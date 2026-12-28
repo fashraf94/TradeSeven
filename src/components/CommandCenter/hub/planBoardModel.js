@@ -137,7 +137,7 @@ const ONLY_END_MARKS = /^(?:[\p{Terminal_Punctuation}…\p{Quotation_Mark}\p{Clo
 const UNSEEN = /^[\s\p{Default_Ignorable_Code_Point}]*$/u;
 
 /** The player's words on one line: a row of spaces or a line break between two words is one space, and none stands at either end. */
-const oneLineOf = (typed) => (typeof typed === 'string' ? typed.trim().replace(/\s+/g, ' ') : '');
+export const oneLineOf = (typed) => (typeof typed === 'string' ? typed.trim().replace(/\s+/g, ' ') : '');
 
 /** The words without what hangs at their end. A hyphen goes only when it is no part of the last word. */
 function unhungOf(words) {
@@ -169,7 +169,7 @@ function cutEndOf(words) {
  * Words that are nothing but hanging marks keep them all, and get the full stop like any words with no end mark (a comma alone is quoted
  * as ",.").
  */
-function quotedWordsOf(words, most) {
+export function quotedWordsOf(words, most) {
   const letters = [...words];
   if (most === null || letters.length <= most) {
     const ended = unhungOf(words) || words;

@@ -42,14 +42,16 @@ function Meter({ form, level, word }) {
 function IdeaSlide({ row, panel, form, reducedMotion, onOpenPlan }) {
   const slide = ideaSlideOf({ row, panel });
   const [chosen, setChosen] = useState(slide.first);
-  const said = slide.parts[chosen] ?? slide.parts[0] ?? null;
+  // What can be asked in the picture: the parts the plan has, and the company where the row says what it sells.
+  const all = slide.sells ? [...slide.parts, { id: 'company', line: slide.sells }] : slide.parts;
+  const said = all.find((one) => one.id === chosen) ?? slide.parts[0] ?? null;
   return (
     <Slide
-      form={form} title={slide.heading} least={150}
+      form={form} above={slide.above} title={slide.heading} least={150}
       beside={slide.levelWord ? <Meter form={form} level={slide.level} word={slide.levelWord} /> : null}
-      picture={<MonitorPicture slide={slide} form={form} chosen={slide.parts.indexOf(said)} onChoose={setChosen} reducedMotion={reducedMotion} />}
+      picture={<MonitorPicture slide={slide} form={form} chosen={said?.id ?? null} onChoose={setChosen} reducedMotion={reducedMotion} />}
     >
-      <Reading form={form} lines={said ? [said.line] : []} all={slide.parts.map((part) => [part.line])}>
+      <Reading form={form} lines={said ? [said.line] : []} all={all.map((one) => [one.line])}>
         <Act form={form} word={slide.door} onPress={onOpenPlan} data-hub-monitor-act="open" />
       </Reading>
     </Slide>

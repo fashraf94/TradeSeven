@@ -86,17 +86,19 @@ const sizeOf = (form) => (form.isPhone ? 16 : 18);
 const headingStyle = (size) => ({ margin: 0, minWidth: 0, fontSize: size, fontWeight: 600, lineHeight: 1.35, letterSpacing: '-0.01em', color: C.ink, textWrap: 'balance', overflowWrap: 'anywhere' });
 /**
  * One slide: its heading, its picture in the room that is left (never under `least` pixels, or, with null, under what the words in it need), and
- * what stands under it. `labels` stand by the heading. `holds` keeps its height, so the row never moves: `{ title, head, room, lines, under }`, the
- * heading and the least height of the row it stands in, the words that keep the picture's least room, the longest text it can say and the room of
- * what stands under that text. The picture gives way to a longer text and comes back after it; and what opens in this slide's place holds the same.
+ * what stands under it. `above` stands over the heading, smaller, and `labels` by it. `holds` keeps its height, so the row never moves:
+ * `{ title, head, room, lines, under }`, the heading and the least height of the row it stands in, the words that keep the picture's least room,
+ * the longest text it can say and the room of what stands under that text. The picture gives way to a longer text and comes back after it; and what
+ * opens in this slide's place holds the same.
  */
-export function Slide({ form, title, labels = null, size = sizeOf(form), beside = null, least, picture, holds = null, children }) {
+export function Slide({ form, above = null, title, labels = null, size = sizeOf(form), beside = null, least, picture, holds = null, children }) {
   const box = { gridArea: '1 / 1', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: form.isPhone ? 9 : 10, padding: form.isPhone ? '13px 14px 10px' : '16px 24px 12px' };
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', height: '100%' }}>
       <div style={{ ...box, gridTemplateRows: `auto minmax(${least === null ? 'min-content' : `${least}px`}, 1fr) auto` }}>
         <div style={{ display: 'flex', flexWrap: form.isPhone ? 'wrap' : 'nowrap', alignItems: labels ? 'center' : 'flex-start', justifyContent: 'space-between', gap: form.isPhone ? '6px 8px' : 14, minWidth: 0 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 8px', minWidth: 0, flex: labels ? '1 1 0' : undefined }}>
+            {above ? <p data-hub-monitor-above="" style={{ flex: '1 0 100%', margin: 0, minWidth: 0, fontSize: form.isPhone ? 13 : 14, lineHeight: 1.4, color: C.ink2, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{above}</p> : null}
             <h4 data-hub-monitor-title="" style={headingStyle(size)}>{title}</h4>
             {labels ? <Labels labels={labels} isSmall={form.isPhone} /> : null}
           </div>

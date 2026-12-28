@@ -6,11 +6,13 @@
 //   - The approved pictures of what an idea is about come with the build's second session; this is the one they fall back to.
 //   - A part with a source has a whole wire with a light running along it, an open one a dashed wire. The badge says it in words, on a phone to a
 //     screen reader alone.
+//   - The company can be pressed where its row says what it sells: its name is the button, and the building over it is a part of that button. Else
+//     the name is a name.
 // No effect, timer, listener or observer.
 
 import React from 'react';
 import { cssVar } from '../../../theme/cssTokens';
-import { C, tint } from '../hub/hubStyle';
+import { C, HAIR_2, tint } from '../hub/hubStyle';
 import { picturePlacesOf } from '../hub/monitorDrawings';
 import { Label } from '../HubParts';
 import { companyColor, Light, Mark } from './MonitorParts';
@@ -34,15 +36,21 @@ function Building() {
   );
 }
 
+/** What is said under the picture has a rim. */
+const rimOf = (isChosen) => (isChosen ? `0 0 0 3px ${tint('scrim', 0.13)}` : 'none');
+
 /**
- * @param {object} p.slide      ideaSlideOf(...)'s
- * @param {number} p.chosen     the part that is said under the picture
- * @param {function} p.onChoose the player asks for another one
+ * @param {object} p.slide        ideaSlideOf(...)'s
+ * @param {string|null} p.chosen  what is said under the picture: a part's id, or 'company'
+ * @param {function} p.onChoose   the player asks for another one
  */
 export default function MonitorPicture({ slide, form, chosen, onChoose, reducedMotion }) {
   const places = picturePlacesOf(slide.parts, form);
   const { width, height, floor, scale } = places;
   const at = (v, of) => `${(v / of) * 100}%`;
+  // A length of the drawing in the room it has: the picture is as wide and as high as that room lets its shape be.
+  const [across, down] = [(v) => `min(100cqw, calc(100cqh * ${width / height})) * ${v / width}`, (v) => `min(100cqh, calc(100cqw * ${height / width})) * ${v / height}`];
+  const nameStyle = { position: 'absolute', left: '50%', top: at(floor, height), transform: 'translateX(-50%)', marginTop: 5, width: 'max-content', maxWidth: '86%', fontSize: form.isPhone ? 13 : 14, fontWeight: 600, lineHeight: 1.25, textAlign: 'center', color: C.ink };
   return (
     <div style={{ position: 'absolute', inset: 0, containerType: 'size' }}>
       {/* Its own shape in whatever room there is, so nothing in it is ever stretched. */}
@@ -59,19 +67,30 @@ export default function MonitorPicture({ slide, form, chosen, onChoose, reducedM
             )))}
           <g transform={`translate(${places.x} ${floor}) scale(${scale})`}><Building /></g>
         </svg>
-        <span data-hub-monitor-company="" style={{ position: 'absolute', left: '50%', top: at(floor, height), transform: 'translateX(-50%)', marginTop: 5, width: 'max-content', maxWidth: '86%', fontSize: form.isPhone ? 13 : 14, fontWeight: 600, lineHeight: 1.25, textAlign: 'center', color: C.ink }}>{slide.stock}</span>
+        {slide.sells ? (
+          <button
+            type="button"
+            aria-pressed={chosen === 'company'}
+            onClick={() => onChoose('company')}
+            data-hub-monitor-company=""
+            style={{ ...nameStyle, appearance: 'none', fontFamily: 'inherit', cursor: 'pointer', padding: '2px 10px', borderRadius: 99, background: 'none', border: `1px solid ${HAIR_2}`, boxShadow: rimOf(chosen === 'company') }}
+          >
+            <span data-hub-monitor-building="" style={{ position: 'absolute', left: '50%', bottom: '100%', transform: 'translateX(-50%)', width: `calc(${across(132 * scale)})`, height: `calc(${down(134 * scale)} + 6px)` }} />
+            {slide.stock}
+          </button>
+        ) : <span data-hub-monitor-company="" style={nameStyle}>{slide.stock}</span>}
         {/* A badge has its own width: near the picture's edge it would be squeezed into what is left of the room. */}
-        {places.badges.map(({ part, x, y }, i) => {
+        {places.badges.map(({ part, x, y }) => {
           const tone = part.open ? 'amber' : 'teal';
           return (
             <button
               key={part.id}
               type="button"
-              aria-pressed={i === chosen}
+              aria-pressed={part.id === chosen}
               aria-label={form.isPhone ? part.badge : undefined}
-              onClick={() => onChoose(i)}
+              onClick={() => onChoose(part.id)}
               data-hub-monitor-badge={part.id}
-              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'absolute', left: at(x, width), top: at(y, height), transform: 'translate(-50%, -50%)', width: 'max-content', display: 'flex', alignItems: 'center', gap: 7, padding: form.isPhone ? 6 : '7px 12px 7px 8px', borderRadius: 99, whiteSpace: 'nowrap', color: C.ink, background: `linear-gradient(${tint(tone, 0.12)}, ${tint(tone, 0.12)}), ${C.surface}`, border: part.open ? `1px dashed ${cssVar('amber')}` : `1px solid ${tint('teal', 0.5)}`, boxShadow: i === chosen ? `0 0 0 3px ${tint('scrim', 0.13)}` : 'none' }}
+              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'absolute', left: at(x, width), top: at(y, height), transform: 'translate(-50%, -50%)', width: 'max-content', display: 'flex', alignItems: 'center', gap: 7, padding: form.isPhone ? 6 : '7px 12px 7px 8px', borderRadius: 99, whiteSpace: 'nowrap', color: C.ink, background: `linear-gradient(${tint(tone, 0.12)}, ${tint(tone, 0.12)}), ${C.surface}`, border: part.open ? `1px dashed ${cssVar('amber')}` : `1px solid ${tint('teal', 0.5)}`, boxShadow: rimOf(part.id === chosen) }}
             >
               <span style={{ color: cssVar(tone) }}><Mark name={part.open ? 'open' : 'check'} size={form.isPhone ? 24 : 18} weight={2.4} /></span>
               {form.isPhone ? null : <Label size={13} weight={600}>{part.badge}</Label>}

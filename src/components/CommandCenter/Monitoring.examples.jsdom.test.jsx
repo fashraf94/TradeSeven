@@ -14,7 +14,7 @@ vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => net.nex
 vi.mock('../AgentForm/AgentForm', () => ({ default: () => null }));
 
 import * as service from '../../services/directionPlansService';
-import { here, openRow, press, said } from './__fixtures__/monitoringKit';
+import { here, openRow, press, said, slide } from './__fixtures__/monitoringKit';
 import { readWorlds } from './__fixtures__/monitoringWorlds';
 import { all, holesIn, q } from './__fixtures__/plansHubKit';
 import { planSlidesOf } from './hub/monitorModel';
@@ -51,6 +51,9 @@ it.each(EXAMPLES.flatMap(([name, world]) => [[name, 292, world], [name, 932, wor
   expect(all('[data-hub-monitor-title]').filter((el) => el.textContent === '')).toEqual([]);
   // The plan's own test, whole.
   expect(said('wrong')).toContain(panel.test.line);
+  // What the company sells is the row's own line, whole, on a press; a row without one shows none, whatever the panel holds.
+  const [company, sent] = [q('[data-hub-monitor-company]'), panel.parts?.link?.sells ?? null];
+  if (world.row.sells) { press(company); expect(said('idea')).toBe(world.row.sells); } else expect([company.tagName, sent !== null && slide('idea').textContent.includes(sent)]).toEqual(['SPAN', false]);
   // The archetype's line, whole, and never without its labels, on its card and beside the agent.
   const labels = panel.scan?.labels ?? [];
   expect(all('[data-hub-answer="worth"] [data-hub-monitor-label]').map((el) => el.textContent)).toEqual(labels);

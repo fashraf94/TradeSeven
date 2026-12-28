@@ -128,33 +128,34 @@ export function headOf(panel, row, stock) {
 
 // ── the idea's two parts ────────────────────────────────────────────────────
 
-/** A part by its name in the approved words, what its source says of it, and the second part's own line, as the plan keeps it. */
+/** A part by its name in the approved words, and what its source says of it. */
 const partOf = (id, part, stock) => (part === null || part === undefined ? null : {
-  id, open: part.open, name: id === 'premise' ? PLANS.page.whatIsTrue : M.answers.reaches(stock), state: M.answers.states[part.state] ?? null, own: part.sells ?? null,
+  id, open: part.open, name: id === 'premise' ? PLANS.page.whatIsTrue : M.answers.reaches(stock), state: M.answers.states[part.state] ?? null,
 });
 /** The parts the plan has, first what has to be true, then how it reaches the stock. null when they could not be read; [] for a plan with none. */
 export const partsOf = (panel, stock) => (panel.parts === null ? null : [partOf('premise', panel.parts.premise, stock), partOf('link', panel.parts.link, stock)].filter(Boolean));
 
 /**
- * What a part says when it is asked. An open first part is filled with the player's own words, in quotes (`quote`, followedIdea.js); the plan's
- * stored line for it is about the source, not about the part, and is never used. Every other part has its state, after its own line (`own`) where
- * that is to be said, or else after its name.
+ * What a part says when it is asked: its name and its state. An open first part says the player's own words instead, in quotes (`quote`,
+ * followedIdea.js); the plan's stored line for it is about the source, not about the part, and is never used. Neither is the panel's copy of what
+ * the company sells for the second part: that line is the company's own.
  */
-export function partLineOf(part, { quote = null, own = null } = {}) {
+export function partLineOf(part, quote = null) {
   if (part.id === 'premise' && part.open && quote) return say(M.idea.noSourceYet(quote));
-  return say(part.state && `${part.state}.`, own ?? `${part.name}.`);
+  return say(part.state && `${part.state}.`, `${part.name}.`);
 }
 
-/** The idea's slide: the heading, the evidence level, the parts with what each says, and which of them is said first. */
+/**
+ * The idea's slide: the heading with what stands above it, the evidence level, the parts with what each says, which of them is said first (its id,
+ * null without parts), and what the company says when it is asked: what it sells, or null.
+ */
 export function ideaSlideOf({ row, panel }) {
   const stock = stockOf(row);
-  const { heading, quote } = ideaOf(row);
-  // A plan without an opening is headed by its stored line, which is the second part's own: it is not said twice.
-  const lineFor = (part) => partLineOf(part, { quote, own: part.own === heading ? null : part.own });
-  const parts = (partsOf(panel, stock) ?? []).map((part) => ({ ...part, badge: part.open ? M.idea.open : M.idea.hasSource, line: lineFor(part) }));
+  const { heading, above, quote, sells } = ideaOf(row);
+  const parts = (partsOf(panel, stock) ?? []).map((part) => ({ ...part, badge: part.open ? M.idea.open : M.idea.hasSource, line: partLineOf(part, quote) }));
   return {
-    heading: heading ?? M.slides.idea, level: panel.level, levelWord: M.idea.levels[panel.level] ?? null,
-    parts, first: Math.max(0, parts.findIndex((part) => part.open)), company: companyOf(row), stock, symbol: row.symbol, door: M.idea.openPlan(stock),
+    heading: heading ?? M.slides.idea, above, level: panel.level, levelWord: M.idea.levels[panel.level] ?? null,
+    parts, first: (parts.find((part) => part.open) ?? parts[0])?.id ?? null, sells: sells && say(sells), company: companyOf(row), stock, symbol: row.symbol, door: M.idea.openPlan(stock),
   };
 }
 
@@ -304,7 +305,7 @@ export function mindOf({ row, panel, today }) {
   const read = panel.update?.current ? panel.update.read ?? null : null;
   const { scan } = panel;
   return [
-    open && { id: 'open', word: M.idea.open, line: partLineOf(open, { quote }), tone: 'open', to: { tab: 'dig' } },
+    open && { id: 'open', word: M.idea.open, line: partLineOf(open, quote), tone: 'open', to: { tab: 'dig' } },
     own && { id: 'report', word: M.mind.report(stock), short: M.mind.report(row.symbol), line: say(M.mind.expected(formatHubMarketDate(own.day))), tone: 'company', to: { tab: 'calendar', day: own.day } },
     panel.test && { id: 'test', word: M.mind.test, line: say(panel.test.line), tone: 'check', to: { tab: 'plan', slide: 'wrong' } },
     around && { id: 'around', word: stockOf(around), short: around.symbol, line: say(M.mind.reports(formatHubMarketDate(around.day))), tone: 'around', to: { tab: 'calendar', day: around.day } },

@@ -274,21 +274,50 @@ describe('the words around the agent', () => {
 // ── the idea ────────────────────────────────────────────────────────────────
 
 describe('the idea\'s slide', () => {
+  const SELLS = 'Data centers need new power lines, and Quanta is hired to build them.';
   const badges = () => all('[data-hub-monitor-badge]').map((el) => [el.dataset.hubMonitorBadge, el.textContent]);
-  it('the idea as its heading, the level in words, a badge for each part, and the open one is said first', () => {
+  const company = () => q('[data-hub-monitor-company]');
+  /** What the slide's top says: the line above the heading, and the heading. */
+  const top = () => [textOf('[data-hub-monitor-above]'), slide('idea').querySelector('[data-hub-monitor-title]').textContent];
+  /** What can be pressed in the picture, and which of it is said. */
+  const pressed = () => Object.fromEntries([...slide('idea').querySelectorAll('[aria-pressed]')].map((el) => [el.dataset.hubMonitorBadge ?? 'company', el.getAttribute('aria-pressed')]));
+  it('the half from "If" on as its heading with the player\'s words above it, the level in words, a badge for each part, and the open one is said first', () => {
     show('quiet');
-    expect([slide('idea').querySelector('[data-hub-monitor-title]').textContent, textOf('[data-hub-monitor-level]'), badges(), said('idea')]).toEqual([
-      'You said "Data centers are running short of power." If you are right, Quanta Services does more business.', 'Research Thin', [['premise', 'Still open'], ['link', 'Has a source']], 'No source yet shows this part of the idea: "Data centers are running short of power."',
+    expect([top(), textOf('[data-hub-monitor-level]'), badges(), said('idea')]).toEqual([
+      ['You said "Data centers are running short of power."', 'If you are right, Quanta Services does more business.'], 'Research Thin', [['premise', 'Still open'], ['link', 'Has a source']], 'No source yet shows this part of the idea: "Data centers are running short of power."',
     ]);
+    // The line above is read before the heading, and is no part of it.
+    expect(q('[data-hub-monitor-above]').compareDocumentPosition(slide('idea').querySelector('[data-hub-monitor-title]'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     press('[data-hub-monitor-badge="link"]');
-    expect([said('idea'), all('[data-hub-monitor-badge]').map((el) => el.getAttribute('aria-pressed'))]).toEqual(['Data centers need new power lines, and Quanta is hired to build them. Supported by a source.', ['false', 'true']]);
+    expect([said('idea'), pressed()]).toEqual(['How it reaches Quanta Services. Supported by a source.', { company: 'false', premise: 'false', link: 'true' }]);
     press('[data-hub-monitor-slide="idea"] [data-hub-monitor-act="open"]');
     expect([row.did.opened, textOf('[data-hub-monitor-slide="idea"] [data-hub-monitor-act="open"]')]).toEqual([1, 'Open the Quanta Services plan']);
   });
+  it('the company says what it sells when it is pressed, by its name or by its building; nothing says so before', () => {
+    show('quiet');
+    expect([company().tagName, company().textContent, said('idea').includes(SELLS), pressed()]).toEqual(['BUTTON', 'Quanta Services', false, { company: 'false', premise: 'true', link: 'false' }]);
+    press('[data-hub-monitor-company]');
+    expect([said('idea'), pressed()]).toEqual([SELLS, { company: 'true', premise: 'false', link: 'false' }]);
+    press('[data-hub-monitor-badge="premise"]');
+    expect([said('idea').includes(SELLS), pressed()]).toEqual([false, { company: 'false', premise: 'true', link: 'false' }]);
+    press('[data-hub-monitor-building]');
+    expect([said('idea'), pressed().company]).toEqual([SELLS, 'true']);
+    // Everything the box can say keeps its room there, so nothing moves at a press.
+    expect([...slide('idea').querySelectorAll('[data-hub-monitor-reading] p[aria-hidden]')].map((el) => el.textContent)).toEqual(['No source yet shows this part of the idea: "Data centers are running short of power."', 'How it reaches Quanta Services. Supported by a source.', SELLS]);
+  });
+  it('an older plan has no line on what the company sells and shows none: the name is a name, and no press says it', () => {
+    show('older');
+    expect([top(), company().tagName, company().textContent, q('[data-hub-monitor-building]')]).toEqual([['You asked about "Data centers are running short of power."', 'If demand goes up, Quanta Services does more business.'], 'SPAN', 'Quanta Services', null]);
+    for (const id of ['link', 'premise']) { press(`[data-hub-monitor-badge="${id}"]`); expect(slide('idea').textContent, id).not.toContain(SELLS); }
+    expect(said('idea')).toBe('No source yet shows this part of the idea: "Data centers are running short of power."');
+  });
   it('only the parts the plan has: one badge for a plan from a direction, none for a plan from a company, and no count for either', () => {
     show('parts_one');
+    // An offered direction has one sentence, and quotes nothing.
+    expect(top()).toEqual([null, 'If more power lines get built and repaired, Quanta Services sells more.']);
     expect([badges(), textOf('[data-hub-answer-under]') === null || !/ of /.test(textOf('[data-hub-answer="truer"] [data-hub-answer-under]') ?? '')]).toEqual([[['link', 'Has a source']], true]);
     show('parts_none');
+    expect([top(), pressed()]).toEqual([[null, 'Will the backlog keep growing?'], {}]);
     expect([badges(), said('idea'), textOf('[data-hub-monitor-company]'), q('[data-hub-answer="truer"] [data-hub-answer-under]')]).toEqual([[], '', 'Quanta Services', null]);
   });
   it('on a phone a badge has its mark, and its words for a screen reader, and is as wide as its mark wherever it stands', () => {

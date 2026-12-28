@@ -178,8 +178,8 @@ const IDEAS = {
   ticker: { input: { read: 'ticker', text: 'PWR' }, premise: null, candidates: [], choice: { by: null, fromContext: false } },
 };
 
-/** The research as its last step stored it: the session with its row, and its record, for `symbol`. */
-function researchOf({ idea: { offerId = null, ...idea } = IDEAS.two, wrongIf = null, symbol = 'PWR', name = 'Quanta Services Inc', done = '2026-12-22T20:10:00.000Z' } = {}) {
+/** The research as its last step stored it: the session with its row, and its record, for `symbol`. `isOlder`: a row stored before the opening sentence was built. */
+function researchOf({ idea: { offerId = null, ...idea } = IDEAS.two, wrongIf = null, symbol = 'PWR', name = 'Quanta Services Inc', done = '2026-12-22T20:10:00.000Z', isOlder = false } = {}) {
   const docs = formDocs({ sessionId: ID, userId: PLAYER });
   const [session, record] = [docs[SESSION], docs[RECORD]];
   const [one] = record.findings;
@@ -198,6 +198,8 @@ function researchOf({ idea: { offerId = null, ...idea } = IDEAS.two, wrongIf = n
     nextCheck: { ...form.fields.nextCheck, date: '2026-12-30', rule: 'default', what: 'Whether the backlog is still growing.', firstCheckSessions: 5, earningsRead: 'ok', earningsWithin15: [], earningsSymbol: null },
   });
   session.planRow = planRowOf({ form, findings: record.findings, urls: new Map(), nowIso: done, offerId });
+  // It keeps neither where the plan came from nor what the company sells; its form still holds that line.
+  if (isOlder) for (const fact of ['cameFrom', 'sells']) delete session.planRow[fact];
   return docs;
 }
 const REPORTS = (night) => ({ ...reportDates('PWR', ['2027-02-19'], night), ...reportDates('DUK', ['2027-02-09'], night), ...reportDates('ETN', ['2027-01-29'], night), ...reportDates('MTZ', [], night) });
@@ -368,6 +370,7 @@ const WORLDS = {
   before_one: () => worldOf({ prices: { after: AFTER_FIVE.slice(0, 2) }, now: '2026-12-28T15:00:00.000Z', on: OFF, reports: false, research: { idea: IDEAS.offered } }),
   words_area: () => afterFirst({}, { research: { idea: { ...IDEAS.area, candidates: [candidate({ sells: LONG.sells200 })] } } }),
   words_long: () => afterFirst({}, { research: { idea: thought({ input: typed(LONG.words500) }) } }),
+  older: () => afterFirst({}, { research: { isOlder: true } }),
   // ── the plan's own test ──
   test_date: () => afterFirst({}, { research: { wrongIf: { ...dateWrongIf('2027-01-29'), text: 'No new contract for a power line is named by then.' } } }),
   test_date_passed: () => afterFirst({}, { research: { wrongIf: { ...dateWrongIf('2026-12-28'), text: 'No new contract for a power line is named by then.' } } }),
@@ -518,10 +521,14 @@ describe('what the examples stand for is what they are', () => {
     expect([LONG.sells200.length > 190 && LONG.sells200.length <= 200, of('words_area').row.sells, of('words_area').panel.parts.link.sells]).toEqual([true, LONG.sells200, LONG.sells200]);
   });
   it('where each plan came from, which the sentence it opens with is made by', () => {
-    expect(Object.fromEntries(['quiet', 'words_long', 'parts_one', 'before_one', 'words_area', 'diversifier', 'parts_second_open', 'parts_none'].map((n) => { const { cameFrom, sells } = of(n).row; return [n, [cameFrom.kind, cameFrom.offerId, sells]]; }))).toEqual({
+    expect(Object.fromEntries(['quiet', 'words_long', 'parts_one', 'before_one', 'words_area', 'diversifier', 'parts_second_open', 'parts_none', 'older'].map((n) => { const { cameFrom, sells } = of(n).row; return [n, [cameFrom.kind, cameFrom.offerId, sells]]; }))).toEqual({
       quiet: ['thought', null, SELLS], words_long: ['thought', null, SELLS], parts_one: ['offered', 'electric-grid-equipment', SELLS], before_one: ['offered', 'electric-grid-equipment', SELLS],
       words_area: ['area', null, LONG.sells200], diversifier: ['area', null, 'Data centers buy its switches.'], parts_second_open: ['company', null, null], parts_none: ['company', null, null],
+      older: ['area', null, null],
     });
+    // the older row has no line on what the company sells, though the research it was made from still does, and the panel sends that one
+    expect([of('older').panel.parts, of('older').row.idea]).toEqual([of('quiet').panel.parts, SELLS]);
+    expect(of('older').panel.parts.link.sells).toBe(SELLS);
   });
   it('the next check: a day ahead, the day itself, a day gone by, and none while checks are off', () => {
     expect(['before_off', 'before_on', 'before_due', 'quiet', 'due', 'overdue'].map((n) => of(n).panel.check.next)).toEqual([

@@ -130,16 +130,17 @@ describe.each(['phone', 'desktop'])('the Plans tab\'s row, %s', (layout) => {
   });
 
   // Review PT-2, since monitoring in tabs (the go of 27 Dec 2026, ruling 3): a plan the player follows is a row of the board's other half, which is
-  // a list of its own (sections/FollowedRows.jsx). Closed, the row says nothing of the idea. Open, its first slide is headed by the same sentence,
-  // whole, or by the row's line where a plan has none.
-  it.each(Object.entries(KINDS))('a followed plan, %s: its row says nothing of the idea, and the open row is headed by it', (_name, { sent, opening, line }) => {
+  // a list of its own (sections/FollowedRows.jsx). Closed, the row says nothing of the idea. Open, its first slide says the same sentence: the half
+  // from "If" on is its heading, and the half that quotes the player stands above it. A plan without a sentence is headed by the row's line.
+  it.each(Object.entries(KINDS))('a followed plan, %s: its row says nothing of the idea, and the open row opens with it', (_name, { sent, kind, opening, line }) => {
     const row = rowOf({ ...sent, ...FOLLOWED });
     expect(row.kind).toBe('followed');
     showBoard(layout, row);
     expect([all('[data-hub-followed-row="closed"]').length, one('[data-hub-plan-idea]'), one('[data-hub-plan-direction]')]).toEqual([1, null, null]);
     for (const words of [SELLS, QUESTION, sent.direction].filter(Boolean)) expect(one('[data-hub-followed-row]').textContent, words).not.toContain(words);
     expect(one('[data-hub-followed-row]').textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
-    expect(ideaSlideOf({ row, panel: { parts: null, level: null } }).heading).toBe(opening ?? line);
+    const { above, heading } = ideaSlideOf({ row, panel: { parts: null, level: null } });
+    expect([[above, heading].filter(Boolean).join(' '), above !== null, heading.includes('"')]).toEqual([opening ?? line, ['thought', 'area'].includes(kind), false]);
   });
 
   it('a long typed thought is cut at a whole word, with "\u2026" inside the quotes and no full stop after it; the rest of the sentence is whole', () => {
