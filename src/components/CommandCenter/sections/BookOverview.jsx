@@ -13,26 +13,28 @@
 //      PracticeField/ideaBookPartsOptions.js). A row or a slot header opens its built detail in place under it, at every width
 //      (PH-27). One open at a time, as on the screen;
 //   5. the marks stamp — the table's own last line ("Marks as of the close …");
-//      then, with the form switch on and a plan followed, the plans they follow, as the Plans tab's own list (FollowedRows.jsx; monitoring in tabs,
-//      the go of Dec 27, 2026). Its one site is a literal ternary on that switch, so with it off this file is the code it was;
+//      then, with the form switch on and a plan followed, a short row for each plan they follow, which leads to it in Monitoring
+//      (FollowedShort.jsx; the founder's decision of Dec 28, 2026). For a player with the five tabs the agent's desk row says Plans, where it
+//      leads. Both sites are literal ternaries on that switch, so with it off this file is the code it was;
 //   6. under the table, in today's order: the games rows, reviews available, the Game history row, Recent activity and the daily
 //      brief — today's phone Overview list itself (PhoneTabs.jsx PhoneOverview), which in this layout draws no next-action card
 //      (the strip above has it) and, on the wide compositions, the wide words and activity limit (PH-1).
 // The parts take their layout from the hub (hub/bookTabs.js bookPartsLayoutOf, PH-28), handed in. Nothing here measures, reads,
 // waits or listens: the view is the book scope's one read (HubBookScope.jsx), the rest are the shell's sections and actions.
 
-import React, { useState } from 'react';
+import React, { use, useState } from 'react';
 import { SHARED_RESEARCH_FORM_MODE } from '../../../config/sharedResearchFlags';
 import { BookLine, PosTable, Strip } from '../../PracticeField/IdeaBookScreen';
 import { IdeaBookPartsOptions } from '../../PracticeField/ideaBookPartsOptions';
 import { deployDisplay } from '../hub/deployDisplay';
-import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubCopy';
+import { HubPlansContext } from '../hub/hubBookRead';
+import { HUB_COPY as COPY, PLANS_HUB_COPY as PLANS, PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubCopy';
 import { NEXT_ACTION_KINDS } from '../hub/nextAction';
-import { bookTabForDesk } from '../hub/bookTabs';
+import { BOOK_TABS, bookTabForDesk } from '../hub/bookTabs';
 import { C, tint } from '../hub/hubStyle';
 import { HubButton, Icon } from '../HubParts';
 import { PhoneOverview } from '../PhoneTabs';
-import { OverviewFollowed } from './FollowedRows';
+import OverviewFollowed from './FollowedShort';
 import HubHold from './HubHold';
 
 /**
@@ -42,6 +44,11 @@ import HubHold from './HubHold';
 const HUB_PARTS = /* @__PURE__ */ Object.freeze({
   cash: false,
   deskLabel: (item) => BOOK.deskRowLabel(item.deskName, item.text, BOOK.tabs[bookTabForDesk(item.desk)]),
+});
+/** The same for a player with the five tabs: what Ideas is in the four is Plans in theirs. */
+const HUB_PARTS_OF_FIVE = /* @__PURE__ */ Object.freeze({
+  cash: false,
+  deskLabel: (item) => BOOK.deskRowLabel(item.deskName, item.text, bookTabForDesk(item.desk) === BOOK_TABS.IDEAS ? PLANS.tab : BOOK.tabs[bookTabForDesk(item.desk)]),
 });
 
 /**
@@ -115,7 +122,7 @@ export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring =
  * @param {object} props.view     the book's view (the scope's read, `read.book`), as the server built it
  * @param {'p320'|'p390'|'desk'} props.layout  the parts' layout, from the hub's composition (PH-28)
  * @param {object} props.sections the shell's sections (the next action, the deploy state, games, activity, brief, career)
- * @param {object} props.actions  the shell's actions, and with the form switch on `openPlans`: the way to the Plans tab (BookLayout.jsx)
+ * @param {object} props.actions  the shell's actions, and with the form switch on `openMonitoring`: the way to that section (BookLayout.jsx)
  * @param {(desk: string) => void} props.onDesk  a desk row's tap: its desk id
  */
 export default function BookOverview({ view, layout, sections, actions, onDesk, width = null }) {
@@ -132,13 +139,13 @@ export default function BookOverview({ view, layout, sections, actions, onDesk, 
         holding={actions.nextActionHolding}
         rowBelow={needsYouRowBelow(width)}
       />
-      <IdeaBookPartsOptions.Provider value={HUB_PARTS}>
+      <IdeaBookPartsOptions.Provider value={SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.tab ? HUB_PARTS_OF_FIVE : HUB_PARTS}>
         <Strip items={view.strip} onDesk={onDesk} />
         <PosTable view={view} layout={layout} open={open} setOpen={setOpen} />
       </IdeaBookPartsOptions.Provider>
       {SHARED_RESEARCH_FORM_MODE === 'allowlist' ? (
         <>
-          <OverviewFollowed onOpenPlans={actions.openPlans} />
+          <OverviewFollowed onOpenMonitoring={actions.openMonitoring} />
           <div data-hub-book-under="" style={{ marginTop: 10 }}>
             <PhoneOverview sections={sections} actions={actions} />
           </div>

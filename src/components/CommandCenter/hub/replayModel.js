@@ -12,7 +12,7 @@
 
 import { formatHubMarketDate } from './activityDates';
 import { PLANS_HUB_COPY as PLANS } from './hubCopy';
-import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from './monitorCopy';
+import { MONITOR_COPY as M } from './monitorCopy';
 import { shortDay } from './monitorModel';
 
 const say = (text, lead = null) => ({ lead, text });
@@ -62,7 +62,7 @@ const RING = { pullback_touch: 'low', pullback_close: 'close', prior_close_at_or
 const PACE = { regime_stack: 0.5, slow_rising: 0.68 };
 
 /** Why the first night has no picture, in the approved words or the drafts. Every reason without a line of its own says the same. */
-const noThenLineOf = (why) => ({ row_not_kept: M.replay.notKept, split_since: M.replay.split, too_long_ago: M.replay.tooFar, night_not_finished: D.thenNotReady }[why] ?? D.thenNotShown);
+const noThenLineOf = (why) => ({ row_not_kept: M.replay.notKept, split_since: M.replay.split, too_long_ago: M.replay.tooFar, night_not_finished: M.replay.thenNotReady }[why] ?? M.replay.thenNotShown);
 
 /**
  * The replay, made ready once for as long as it is the same one.
@@ -97,7 +97,7 @@ export function replayOf({ replay, price, pattern, followed, stock }) {
     hasThen: Boolean(picture), isTrend, marksThen, marksNow, now, picture, price, pattern,
     why: picture ? null : noThenLineOf(then.why),
     // Without tonight's numbers: the split that keeps them from being read against each other, or that they could not be read.
-    noNumbers: isNumber(now.close.value) ? null : then.why === 'split_since' ? M.replay.split : D.tonightNotRead,
+    noNumbers: isNumber(now.close.value) ? null : then.why === 'split_since' ? M.replay.split : M.replay.tonightNotRead,
     // The chart's mark where the price line starts: the follow, or the first close when that is another day, or the follow's day is not known.
     start: followed === then.night ? { word: M.replay.followed, day: shortDay(then.night) } : { word: M.replay.firstClose(shortDay(then.night)), day: null },
     // A close no better than tonight's is not news beside tonight's distance.
@@ -239,7 +239,7 @@ export function thenAndNowOf(model) {
   };
   // With no number of tonight at all the sentence says so once, and no cell does.
   const isKnown = now.close.value !== null;
-  const tonight = (mark) => (!isKnown ? null : mark.holds === null ? { text: D.notKnownTonight, isMissing: true } : { holds: mark.holds });
+  const tonight = (mark) => (!isKnown ? null : mark.holds === null ? { text: M.replay.notKnownTonight, isMissing: true } : { holds: mark.holds });
   const price = { id: 'price', name: table.price, short: table.price, then: picture ? { text: picture.latest.close.text } : null, now: isKnown ? { text: now.close.text } : null };
   const marks = marksThen.map((mark, i) => ({ id: mark.id, name: names[mark.id][0], short: names[mark.id][1], then: mark.holds === null ? null : { holds: mark.holds }, now: tonight(marksNow[i]) }));
   const level = (code) => model.levels.find((one) => one.code === code) ?? null;

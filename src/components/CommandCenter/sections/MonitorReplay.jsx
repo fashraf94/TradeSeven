@@ -17,7 +17,7 @@ import { cssVar } from '../../../theme/cssTokens';
 import { formatHubMarketDate } from '../hub/activityDates';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, tint } from '../hub/hubStyle';
-import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from '../hub/monitorCopy';
+import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { followedDayOf, shortDay } from '../hub/monitorModel';
 import { companyOf, stockOf } from '../hub/planBoardModel';
 import { lineOf } from '../hub/planChartModel';
@@ -37,7 +37,7 @@ function Round({ form, word, onPress, children, ...rest }) {
 }
 
 /** The way back to the three answers. As the replay opens without a play button yet, it takes the focus. */
-const Back = ({ form, onClose, ...rest }) => <Round form={form} word={D.backToAnswers} onPress={onClose} data-hub-replay-back="" {...rest}><Mark name="cross" size={18} weight={2.2} /></Round>;
+const Back = ({ form, onClose, ...rest }) => <Round form={form} word={M.replay.back} onPress={onClose} data-hub-replay-back="" {...rest}><Mark name="cross" size={18} weight={2.2} /></Round>;
 
 function Views({ model, form, view, onPick }) {
   const words = form.isPhone ? { then: shortDay(model.night), now: M.replay.nowShort, next: M.replay.views.next } : M.replay.views;
@@ -309,7 +309,7 @@ export default function MonitorReplay({ ref, monitor, monitoring, onClose, ...re
     >
       {status === 'loading' ? null : (
         <div role="alert" data-hub-replay={status}>
-          <Reading form={form} lines={[{ lead: null, text: status === 'refused' ? D.replayNotShown : D.notLoaded }]}>
+          <Reading form={form} lines={[{ lead: null, text: status === 'refused' ? M.replay.notShown : M.notLoaded }]}>
             {status === 'error' ? <Act form={form} word={PLANS.retry} onPress={monitoring.replay} data-hub-monitor-act="retry" style={{ flex: 'none' }} /> : null}
           </Reading>
         </div>

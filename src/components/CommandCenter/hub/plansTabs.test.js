@@ -12,7 +12,7 @@ vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => { th
 
 import { BOOK_TAB_ORDER } from './bookTabs';
 import { DEPLOY_DISPLAY_STATES } from './deployDisplay';
-import { NOTICE_STATES, PLANS_SHEETS, STRIP_STAYS, hubTabOrderOf, noticeStateOf, openingTabOf, plansCountOf, plansNoneYet, plansSheetLapsed, shownTabOf, stripAsideCss } from './plansTabs';
+import { NOTICE_STATES, PLANS_SHEETS, STRIP_STAYS, followedRowsOf, hubTabOrderOf, isPlansSection, noticeStateOf, openingTabOf, plansCountOf, plansNoneYet, plansSheetLapsed, shownTabOf, stripAsideCss } from './plansTabs';
 import { plansViewOf } from '../../../services/directionPlansService';
 import { PLANS_ANSWERS, asOwner } from '../__fixtures__/plansFixtures';
 
@@ -20,24 +20,31 @@ const scope = (body, over = {}) => { const view = plansViewOf(body); return { ta
 const NOBODY = { tab: false, pilot: false, read: { status: 'off', view: null, error: null } };
 
 describe('the tabs', () => {
-  it('Plans joins the four between Ideas and Setups, only for a player who has it', () => {
-    expect(hubTabOrderOf(scope(PLANS_ANSWERS.empty))).toEqual(['overview', 'ideas', 'plans', 'setups', 'partnership']);
+  it('a player who has Plans has Monitoring in the place of Ideas, and Plans after it; everyone else has the four, with Ideas', () => {
+    expect(hubTabOrderOf(scope(PLANS_ANSWERS.empty))).toEqual(['overview', 'monitoring', 'plans', 'setups', 'partnership']);
     expect(hubTabOrderOf(NOBODY)).toBe(BOOK_TAB_ORDER);
     expect(hubTabOrderOf(null)).toBe(BOOK_TAB_ORDER);
+    expect(BOOK_TAB_ORDER).toEqual(['overview', 'ideas', 'setups', 'partnership']);
+    expect(hubTabOrderOf(scope(PLANS_ANSWERS.empty)).filter(isPlansSection)).toEqual(['monitoring', 'plans']);
   });
 
   it('a pilot player opens on Plans, unless they had picked another part of today\'s hub; the founder opens as today', () => {
     const [pilot, owner] = [scope(PLANS_ANSWERS.empty), scope(asOwner(PLANS_ANSWERS.empty))];
     // today's phone tabs and wide areas, as the layout arrives over them
-    expect(['overview', 'loadout', undefined, 'research', 'partnership'].map((t) => openingTabOf(pilot, t))).toEqual(['plans', 'plans', 'plans', 'ideas', 'partnership']);
-    expect(['overview', 'loadout', undefined, 'research', 'partnership'].map((t) => openingTabOf(owner, t))).toEqual(['overview', 'overview', 'overview', 'ideas', 'partnership']);
+    expect(['overview', 'loadout', undefined, 'research', 'partnership'].map((t) => openingTabOf(pilot, t))).toEqual(['plans', 'plans', 'plans', 'plans', 'partnership']);
+    expect(['overview', 'loadout', undefined, 'research', 'partnership'].map((t) => openingTabOf(owner, t))).toEqual(['overview', 'overview', 'overview', 'plans', 'partnership']);
+    // a player with the four opens as the book layout does
+    for (const four of [NOBODY, null]) expect(['overview', 'loadout', undefined, 'research', 'partnership'].map((t) => openingTabOf(four, t))).toEqual(['overview', 'overview', 'overview', 'ideas', 'partnership']);
   });
 
-  it('a Plans tab that is no longer theirs falls back to the Overview; every other tab stays', () => {
-    expect(shownTabOf(scope(PLANS_ANSWERS.empty), 'plans')).toBe('plans');
-    expect(shownTabOf(NOBODY, 'plans')).toBe('overview');
-    expect(shownTabOf(null, 'plans')).toBe('overview');
-    expect(shownTabOf(NOBODY, 'setups')).toBe('setups');
+  it('every tab asked for, for a player with the five and without them: a door to Ideas leads to Plans, and Plans and Monitoring that are not theirs fall back to the Overview', () => {
+    const ASKED = ['overview', 'ideas', 'monitoring', 'plans', 'setups', 'partnership'];
+    const shown = (plans) => ASKED.map((tab) => shownTabOf(plans, tab));
+    expect(shown(scope(PLANS_ANSWERS.empty))).toEqual(['overview', 'plans', 'monitoring', 'plans', 'setups', 'partnership']);
+    expect(shown(scope(asOwner(PLANS_ANSWERS.empty)))).toEqual(['overview', 'plans', 'monitoring', 'plans', 'setups', 'partnership']);
+    for (const four of [NOBODY, null]) expect(shown(four)).toEqual(['overview', 'ideas', 'overview', 'overview', 'setups', 'partnership']);
+    // whatever is asked for, what is drawn is one of the player's own
+    for (const plans of [scope(PLANS_ANSWERS.empty), NOBODY, null]) for (const tab of shown(plans)) expect(hubTabOrderOf(plans)).toContain(tab);
   });
 
   it('the count is the server\'s, above zero only', () => {
@@ -91,8 +98,18 @@ describe('the phone\'s Deploy strip on the Plans tab', () => {
   });
 });
 
+it('the plans followed are the rows of that kind, once the plans were sent: one that ended is among them at a count of 0', () => {
+  const rowsOf = (body) => followedRowsOf(plansViewOf(body)).map((row) => row.planId);
+  expect([PLANS_ANSWERS.boardBoth, PLANS_ANSWERS.boardChoose, PLANS_ANSWERS.boardEnded].map(rowsOf)).toEqual([['plan-tidewater', 'plan-alder'], [], ['plan-alder']]);
+  expect(rowsOf({ ...PLANS_ANSWERS.boardEnded, counts: { toChoose: 0, following: 0, max: 5 } })).toEqual(['plan-alder']);
+  // No count without its number: an answer before the note is accepted, one with a count missing, and no answer.
+  expect(rowsOf(PLANS_ANSWERS.noticeDue)).toEqual([]);
+  expect(followedRowsOf({ ...plansViewOf(PLANS_ANSWERS.boardBoth), counts: { toChoose: 3, following: null, max: 5 } })).toEqual([]);
+  expect(followedRowsOf(null)).toEqual([]);
+});
+
 it('is pure: it reads only its arguments', () => {
   const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'plansTabs.js'), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(src).not.toMatch(/\b(?:Date|Math\.random|performance|localStorage|sessionStorage|fetch|window|document|navigator)\b/);
-  expect([...src.matchAll(/from '([^']+)'/g)].map((m) => m[1])).toEqual(['./bookTabs']);
+  expect([...src.matchAll(/from '([^']+)'/g)].map((m) => m[1])).toEqual(['./bookTabs', './planBoardModel']);
 });

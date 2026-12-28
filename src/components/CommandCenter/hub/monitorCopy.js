@@ -1,10 +1,7 @@
 // src/components/CommandCenter/hub/monitorCopy.js
 //
-// Monitoring in tabs — EVERY WORD ITS SCREENS SAY, in two tables.
-//   - MONITOR_DRAFTS is the one block of lines the founder has NOT approved yet (the go of Dec 27, 2026, section 1.4): the fifteen of the plan
-//     thread's last words and the eight the design added. The founder approves or changes them on the build's local page, which marks each in
-//     its place. Ten of them belong to the second session's tabs and are read by nothing yet; they stand here so the block is whole.
-//   - MONITOR_COPY is what the founder approved, on cards, on Dec 24 and 25, 2026: a later card wins over an earlier one.
+// Monitoring in tabs — EVERY WORD ITS SCREENS SAY, in one table. The founder approved each, on cards, on Dec 24, 25 and 28, 2026: a later card wins
+// over an earlier one. No line here is a draft, and none is written here that is not on a card.
 // A word the hub had already is not written twice: "Stop following", "Keep following", "What has to be true", "Try again", the chart's play
 // words and its levels' names are read from PLANS_HUB_COPY. The scan's word and line, a check's own line, the plan's test and the steps are the server's, as sent.
 //   - `agent` is what the research agent is called where the word stands: `agentOf` below.
@@ -14,36 +11,11 @@
 /** The research agent's name; without one, the hub's own words for it, small inside a sentence. The guide's own rule (guideCopy.js agentCalled), which may not be read while the guide is off; a test holds the two equal. */
 export const agentOf = (name) => (name ? { first: name, inside: name } : { first: 'Your agent', inside: 'your agent' });
 
-/** NOT APPROVED YET. Every line here is a draft until the founder says yes to it on the local page. */
-export const MONITOR_DRAFTS = /* @__PURE__ */ Object.freeze({
-  // The last words of the screens (the plan thread, Dec 27, 2026): fifteen.
-  beforeOpen: (who) => `${who} reports before the market opens.`,
-  afterClose: (who) => `${who} reports after the market closes.`,
-  notReadAhead: 'Report dates further ahead are not read yet.',
-  notCovered: (company) => `No report calendar lists ${company}.`,
-  citedAbout: (stock) => `About ${stock}`,
-  citedFact: 'A fact in the plan',
-  citedQuestion: 'The open question',
-  noCheckThisWeek: 'No check yet this week.',
-  thenNotShown: 'That day\'s pattern cannot be shown, so there is nothing to compare it with.',
-  thenNotReady: 'That night\'s pattern is not ready yet.',
-  notKnownTonight: 'Not known tonight',
-  tonightNotRead: 'Tonight\'s numbers could not be read.',
-  replayNotShown: 'The replay cannot be shown right now.',
-  updateGone: 'This update is no longer here.',
-  notLoaded: 'This could not be loaded.',
-  // After the screens' first look (the design thread, Dec 27, 2026): eight, in that page's order.
-  threeQuestions: 'The first check answers three questions.',
-  onePartOpen: 'One part has a source. The other is still open.',
-  linkHasSource: (stock) => `A source shows how it reaches ${stock}. Whether it is happening is still open.`,
-  noSourceCounts: 'No source counts toward this plan yet.',
-  checksOff: 'Checks are switched off right now. Nothing was asked.',
-  splitSince: (stock) => `Not shown. ${stock} or its sector fund split its shares since you followed.`,
-  showOnCalendar: 'Show on the calendar',
-  backToAnswers: 'Back to the three answers',
-});
-
 export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
+  /** The section: its name in the row of sections, which an open row says to a screen reader alone, and the link that leads to it. */
+  section: Object.freeze({ name: 'Monitoring', open: 'Open Monitoring' }),
+  /** A read that failed, with "Try again" beside it. */
+  notLoaded: 'This could not be loaded.',
   /** The list of followed plans: its count, its five columns, and what each row says of its last check. `day` is the server's own short day. */
   rows: Object.freeze({
     count: (n, max) => `Following ${n} of ${max}`,
@@ -60,7 +32,6 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
   }),
   /** The head: one line chosen by the server's code, and the two days under it. */
   head: Object.freeze({
-    title: 'Monitoring',
     days: (checked, next) => `Checked ${checked} · next check ${next}`,
     checked: (day) => `Checked ${day}`,
     next: (day) => `Next check ${day}`,
@@ -99,7 +70,8 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     wrong: 'Is anything going wrong?',
     truer: 'Is the idea more true or less true?',
     worth: 'Is there something worth a new plan?',
-    /** What each question's answer comes from: the guide's own three lines, said before the first check. */
+    /** The heading before the first check, and what each question's answer comes from then: the guide's own three lines. */
+    threeQuestions: 'The first check answers three questions.',
     willRead: 'It reads the news against what could go wrong.',
     willShow: 'It shows which parts of the idea have a source, and which do not.',
     willLook: (archetype) => `${archetype} looks for its pattern on the chart.`,
@@ -120,8 +92,11 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
       supported: 'Supported by a source', not_supported: 'Not supported yet',
     }),
     everyPart: 'Every part of the idea has a source.',
+    onePartOpen: 'One part has a source. The other is still open.',
     health: 'Plan health',
     was: (state) => `was ${state}`,
+    /** An answer was given on an update that is not there any more. */
+    updateGone: 'This update is no longer here.',
   }),
   /** What the player can do, and the line after each. */
   act: Object.freeze({
@@ -132,6 +107,7 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     whileStrained: (agent) => `While strained, ${agent.inside} looks again every market day.`,
     asked: (agent) => `Asked. ${agent.first} looks again at the next check.`,
     already: 'Already asked. It runs at the next check.',
+    checksOff: 'Checks are switched off right now. Nothing was asked.',
     askFrom: (day) => `You can ask again from ${day}.`,
     stopped: (stock) => `You stopped following ${stock}.`,
     seeWhy: 'See why',
@@ -157,6 +133,8 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     noSetDay: 'No set day.',
     looks: 'Each check looks for it.',
     noReport: (company) => `No report date yet for ${company}.`,
+    notReadAhead: 'Report dates further ahead are not read yet.',
+    notCovered: (company) => `No report calendar lists ${company}.`,
   }),
   /** The price since the follow. A percent is text already, with its sign. */
   price: Object.freeze({
@@ -168,6 +146,7 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     never: 'Price never changes how sure the research is.',
     none: (stock) => `No nightly prices for ${stock} yet.`,
     later: 'Shown after the first market day closes.',
+    splitSince: (stock) => `Not shown. ${stock} or its sector fund split its shares since you followed.`,
   }),
   /** What has built up: the follow, and each check. */
   built: Object.freeze({
@@ -177,6 +156,25 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     checked: 'Checked.',
     early: 'Checked early after a price move.',
     untouched: 'Nothing touched the idea.',
+  }),
+  /** The calendar. */
+  calendar: Object.freeze({
+    /** Read aloud, for the four kinds of days as a group. */
+    show: 'Show on the calendar',
+    beforeOpen: (who) => `${who} reports before the market opens.`,
+    afterClose: (who) => `${who} reports after the market closes.`,
+  }),
+  /** Dig Deeper: what a source was cited for, and what the sources say of the idea. */
+  dig: Object.freeze({
+    about: (stock) => `About ${stock}`,
+    fact: 'A fact in the plan',
+    question: 'The open question',
+    linkHasSource: (stock) => `A source shows how it reaches ${stock}. Whether it is happening is still open.`,
+    noSourceCounts: 'No source counts toward this plan yet.',
+  }),
+  /** The agent's notes. */
+  notes: Object.freeze({
+    noCheckYet: 'No check yet this week.',
   }),
   /** Read aloud. */
   spoken: Object.freeze({
@@ -190,6 +188,9 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
   replay: Object.freeze({
     open: 'Replay the pattern',
     openShort: 'Replay',
+    /** Read aloud. */
+    back: 'Back to the three answers',
+    notShown: 'The replay cannot be shown right now.',
     title: (archetype) => `The ${archetype}'s pattern`,
     views: Object.freeze({ then: 'When you followed', now: 'Where it is now', next: 'Next hurdles' }),
     nowShort: 'Now',
@@ -225,6 +226,10 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     notKept: 'The pattern from that day was not kept, so there is nothing to compare it with.',
     split: 'The stock split since then, so that day\'s pattern cannot be compared with today\'s prices.',
     tooFar: 'That day is too far back to draw, so there is nothing to compare it with.',
+    thenNotShown: 'That day\'s pattern cannot be shown, so there is nothing to compare it with.',
+    thenNotReady: 'That night\'s pattern is not ready yet.',
+    notKnownTonight: 'Not known tonight',
+    tonightNotRead: 'Tonight\'s numbers could not be read.',
     /** Next hurdles: a level's name with its price, then how far it is. */
     level: Object.freeze({
       target: (price) => `The plan's target, ${price}.`,

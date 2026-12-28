@@ -30,8 +30,7 @@ import useGuideMarks from './hub/useGuideMarks';
  *   told       the run whose "You brought a thought" sheet was closed
  *   seen       the pointers that are behind them, by name: those they went on from, and the one that asks for the player once one was opened
  *   playing    a plan's pattern is open in its player: no pointer stands on the page meanwhile
- *   after      this visit's first Follow, until the guide is finished: { end, done }. `end` once the player asked where the plan is; `done` the run
- *              that had nothing left to show them then, or null: any other one is at the end with them
+ *   after      this visit's first Follow, until the guide is finished: { end }, true once the player asked where the plan is
  */
 const FRESH = /* @__PURE__ */ Object.freeze({
   pick: null, saving: false, failed: false, saved: null, refused: null, thoughts: {}, open: null, sent: null, cleared: 0, saw: null, told: null, seen: [], playing: false, after: null,

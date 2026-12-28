@@ -1,22 +1,30 @@
 // src/components/CommandCenter/hub/plansTabs.js
 //
-// The Plans tab — THE FIVE TABS, pure. Used only with the form switch on, and only for a player the server admits: Plans
-// joins the book layout's four (hub/bookTabs.js, whose list and pin stay as they are) between Ideas and Setups.
+// The Plans tab — THE FIVE TABS, pure. Used only with the form switch on, and only for a player the server admits. Their hub has Monitoring, the
+// plans they follow, in the place of Ideas, and Plans, only for finding new ones, after it (the founder's decision of Dec 28, 2026). The book
+// layout's four (hub/bookTabs.js) and their pin stay as they are, Ideas with them, for everyone else.
 //
 // `plans` everywhere below is the hub's plans scope (HubPlansScope.jsx): `{ tab, pilot, read, … }`, or null outside it.
 //
 //   - which tabs there are, and which one a layout opens on: Plans for a pilot player, unless they had already picked another part of
 //     today's hub before the layout arrived; the book layout's own rule for everyone else;
+//   - WHERE A DOOR LEADS (`shownTabOf`), the one rule that knows both orders: every door to Ideas leads to Plans for a player with the five, and
+//     a player without them is never left on Monitoring or Plans;
 //   - the count on the tab: the server's number of plans to choose from, only above zero;
 //   - what the notice asks of the player before anything else on the tab is theirs to use;
 //   - the notice's sheet: a key of its own beside the book layout's (hub/useHubSheets.js opens any key), and when it has lapsed;
-//   - when the phone's Deploy strip steps aside: on the Plans tab, unless a deployment is under way or has an answer to show.
+//   - when the phone's Deploy strip steps aside: on Plans and Monitoring, unless a deployment is under way or has an answer to show.
 // Reads only its arguments. No clock, no I/O.
 
 import { BOOK_TABS, BOOK_TAB_ORDER, bookTabOf } from './bookTabs';
+import { BOARD_HALVES } from './planBoardModel';
 
 export const PLANS_TAB = 'plans';
-export const PLANS_TAB_ORDER = /* @__PURE__ */ Object.freeze(['overview', 'ideas', 'plans', 'setups', 'partnership']);
+export const MONITORING_TAB = 'monitoring';
+export const PLANS_TAB_ORDER = /* @__PURE__ */ Object.freeze(['overview', 'monitoring', 'plans', 'setups', 'partnership']);
+
+/** The two that read the player's plans: one frame draws both, behind one gate (sections/PlansTab.jsx). */
+export const isPlansSection = (tab) => tab === PLANS_TAB || tab === MONITORING_TAB;
 
 /** The tabs a player has. */
 export function hubTabOrderOf(plans) {
@@ -26,12 +34,16 @@ export function hubTabOrderOf(plans) {
 /** The tab a layout opens on, from today's selection when it arrives. A pilot player who had picked nothing opens on Plans. */
 export function openingTabOf(plans, selection) {
   const tab = bookTabOf(selection);
-  return plans?.pilot === true && tab === BOOK_TABS.OVERVIEW ? PLANS_TAB : tab;
+  return shownTabOf(plans, plans?.pilot === true && tab === BOOK_TABS.OVERVIEW ? PLANS_TAB : tab);
 }
 
-/** The tab drawn: a Plans tab that is no longer the player's (a read that took it away) falls back to the Overview. */
+/**
+ * The tab drawn for a tab asked for, by a door or picked before the player's tabs changed. With the five there is no Ideas: what it had for
+ * finding ideas is on Plans. Without them (a read that took them away) there is no Plans and no Monitoring: the Overview.
+ */
 export function shownTabOf(plans, tab) {
-  return tab === PLANS_TAB && plans?.tab !== true ? BOOK_TABS.OVERVIEW : tab;
+  if (plans?.tab === true) return tab === BOOK_TABS.IDEAS ? PLANS_TAB : tab;
+  return isPlansSection(tab) ? BOOK_TABS.OVERVIEW : tab;
 }
 
 /** The count on the Plans tab: the server's own, or null for none. */
@@ -56,7 +68,10 @@ export function plansLoaded(view) {
   return Boolean(view) && view.counts.toChoose !== null && view.counts.following !== null;
 }
 
-/** Is there a plan to draw, in either half? */
+/** The rows of the plans they follow, for Monitoring and the Overviews: once their plans were sent. One that ended keeps its row for some days. */
+export const followedRowsOf = (view) => (plansLoaded(view) ? view.rows.filter((row) => row.kind === BOARD_HALVES.FOLLOWED) : []);
+
+/** Is there a plan at all, to choose from or followed? */
 export function plansAnyYet(view) {
   return plansLoaded(view) && (view.rows.length > 0 || view.counts.toChoose > 0 || view.counts.following > 0);
 }
@@ -76,10 +91,10 @@ export function plansSheetLapsed(plans, sheet) {
   return sheet.sheet === PLANS_SHEETS.NOTICE && (plans?.tab !== true || noticeStateOf(plans.read?.view) !== NOTICE_STATES.DUE);
 }
 
-/** The strip's states (hub/deployDisplay.js) that keep it on the Plans tab: a deployment under way, or one with an answer to show. */
+/** The strip's states (hub/deployDisplay.js) that keep it on Plans and Monitoring: a deployment under way, or one with an answer to show. */
 export const STRIP_STAYS = /* @__PURE__ */ Object.freeze(['submitting', 'verifying', 'finishing', 'confirmed', 'existing', 'failed', 'uncertain']);
 
-/** The phone's Plans tab, in the page's words: the strip draws nothing in any other state. It stays mounted, so nothing of it resets. */
+/** The phone's Plans and Monitoring, in the page's words: the strip draws nothing in any other state. It stays mounted, so nothing of it resets. */
 export function stripAsideCss() {
   return `[data-hub-strip]${STRIP_STAYS.map((state) => `:not([data-hub-strip="${state}"])`).join('')} { display: none !important; }`;
 }

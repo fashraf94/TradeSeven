@@ -11,7 +11,7 @@ vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => net.
 
 import * as service from '../../../services/directionPlansService';
 import { readWorlds } from '../__fixtures__/monitoringWorlds';
-import { agentOf, MONITOR_DRAFTS } from './monitorCopy';
+import { agentOf, MONITOR_COPY } from './monitorCopy';
 import {
   besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, headOf, ideaSlideOf, isBefore, isKept, marketDaysOn, mindOf, nextCheckOf, partLineOf, partsOf, planSlidesOf, priceSlideOf, rowStateOf, shortDay, tabsOf, tenthsText, wrongSlideOf,
 } from './monitorModel';
@@ -306,7 +306,7 @@ describe('what proves it wrong', () => {
   it('a company the sources do not cover is said to be that', () => {
     const { calendar } = W.no_report_date.panel;
     const { row, panel, today } = changed('no_report_date', { calendar: { ...calendar, noDate: calendar.noDate.map((one) => ({ ...one, why: 'not_covered' })) } });
-    expect(readAll(wrongSlideOf({ row, panel, today }).lines)[1]).toBe(MONITOR_DRAFTS.notCovered(STOCK));
+    expect(readAll(wrongSlideOf({ row, panel, today }).lines)[1]).toBe(MONITOR_COPY.wrong.notCovered(STOCK));
   });
   it('the day itself, and a day behind, have no count: no "0 days"', () => {
     expect(['2027-02-18', '2027-02-19', '2027-02-20'].map((today) => wrongSlideOf({ ...W.quiet, today }).count)).toEqual([{ days: '1 day', unit: 'until its next report' }, null, null]);

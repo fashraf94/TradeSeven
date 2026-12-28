@@ -21,7 +21,7 @@ import { bandAgentNameOf } from '../hub/bandModel';
 import { rovingIndex } from '../hub/composition';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, PHONE_TARGET, tint } from '../hub/hubStyle';
-import { agentOf, MONITOR_COPY as M, MONITOR_DRAFTS as D } from '../hub/monitorCopy';
+import { agentOf, MONITOR_COPY as M } from '../hub/monitorCopy';
 import { formOf, mindPlacesOf, tourFrameAt, tourMomentOf, tourOf } from '../hub/monitorDrawings';
 import { headOf, mindOf, tabsOf } from '../hub/monitorModel';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
@@ -119,24 +119,15 @@ function Mind({ words, form, reducedMotion, onGo, children }) {
 
 // ── the head ────────────────────────────────────────────────────────────────
 
+/** What is so now, and under it when a check was and when the next one is. The section it stands in is named Monitoring, so here that word is only read aloud. */
 function Head({ head, form, titleId }) {
-  const title = <h3 id={titleId} style={{ margin: 0, fontSize: form.isPhone ? 19 : 24, fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.015em', color: C.ink }}>{M.head.title}</h3>;
-  const now = head.now ? <p data-hub-monitor-now="" style={{ margin: 0, gridColumn: '1 / 3', fontSize: form.isPhone ? 13.5 : 15, fontWeight: 600, lineHeight: 1.4, color: C.ink, textWrap: form.isPhone ? 'pretty' : 'balance', minHeight: form.isPhone ? 38 : 0 }}><StateDot state={head.dot} style={{ marginRight: 7, verticalAlign: 1 }} />{head.now}</p> : null;
-  const small = { margin: 0, fontSize: form.isPhone ? 12 : 13, lineHeight: 1.4, color: C.ink3 };
-  if (form.isPhone) {
-    return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', alignItems: 'baseline', gap: '1px 10px', padding: '8px 14px 0' }}>
-        {title}
-        <p data-hub-monitor-days="" style={{ ...small, textAlign: 'right' }}>{head.next}</p>
-        {now}
-      </div>
-    );
-  }
+  const { isPhone } = form;
+  const when = isPhone ? head.next : head.days;
   return (
-    <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 5, paddingRight: 12 }}>
-      {title}
-      {now}
-      {head.days ? <p data-hub-monitor-days="" style={{ ...small, textWrap: 'balance' }}>{head.days}</p> : null}
+    <div style={isPhone ? { padding: '8px 14px 0' } : { minWidth: 0, alignSelf: 'center', paddingRight: 12 }}>
+      <h3 id={titleId} style={{ margin: 0, position: 'absolute' }}><Unseen>{M.section.name}</Unseen></h3>
+      {head.now ? <p data-hub-monitor-now="" style={{ margin: 0, fontSize: isPhone ? 15.5 : 20, fontWeight: 600, lineHeight: 1.35, letterSpacing: '-0.01em', color: C.ink, textWrap: isPhone ? 'pretty' : 'balance', overflowWrap: 'anywhere' }}><StateDot state={head.dot} style={{ marginRight: 7, verticalAlign: isPhone ? 1 : 2 }} />{head.now}</p> : null}
+      {when ? <p data-hub-monitor-days="" style={{ margin: isPhone ? '1px 0 0' : '5px 0 0', fontSize: isPhone ? 12 : 13, lineHeight: 1.4, color: C.ink3, textWrap: 'balance' }}>{when}</p> : null}
     </div>
   );
 }
@@ -153,7 +144,7 @@ function Tabs({ tabs, open, form, panelId }) {
     event.currentTarget.querySelector(`[data-hub-monitor-tab="${built[to].id}"]`)?.focus({ preventScroll: true });
   };
   return (
-    <div role="tablist" aria-label={M.head.title} onKeyDown={onKeyDown} style={{ display: 'flex', gap: form.isPhone ? 0 : 4, justifyContent: form.isPhone ? 'space-between' : 'flex-start', padding: form.isPhone ? '0 6px' : '0 20px', borderBottom: `1px solid ${HAIR}` }}>
+    <div role="tablist" aria-label={M.section.name} onKeyDown={onKeyDown} style={{ display: 'flex', gap: form.isPhone ? 0 : 4, justifyContent: form.isPhone ? 'space-between' : 'flex-start', padding: form.isPhone ? '0 6px' : '0 20px', borderBottom: `1px solid ${HAIR}` }}>
       {tabs.map((tab) => {
         const [isOpen, isBuilt] = [tab === open, tab.slides.length > 0];
         const inset = form.isPhone ? 6 : 12;
@@ -351,14 +342,14 @@ export default function Monitoring({ keys, id, row, monitor, monitoring, width, 
   const { status, error } = monitor;
   return (
     <motion.section
-      id={id} aria-labelledby={status === 'ready' ? `${id}-title` : undefined} aria-label={status === 'ready' ? undefined : M.head.title} data-hub-monitor={status} data-hub-monitor-form={form.isNarrow ? 'narrow' : form.isPhone ? 'phone' : 'wide'}
+      id={id} aria-labelledby={status === 'ready' ? `${id}-title` : undefined} aria-label={status === 'ready' ? undefined : M.section.name} data-hub-monitor={status} data-hub-monitor-form={form.isNarrow ? 'narrow' : form.isPhone ? 'phone' : 'wide'}
       initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={motionToken('smooth', { reducedMotion })}
       style={{ minHeight: heightOf(form), minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', border: `1px solid ${HAIR_2}`, borderTop: 'none', borderRadius: '0 0 18px 18px', background: `radial-gradient(900px 260px at 66% 0, ${tint('teal', 0.09)}, transparent 70%), linear-gradient(${C.raised}, ${C.surface} 190px)` }}
     >
       {status === 'loading' ? <LoadingLine style={{ padding: form.isPhone ? 14 : 24 }}>{PLANS.page.loading}</LoadingLine> : null}
       {status === 'error' ? (
         <div role="alert" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: form.isPhone ? 14 : 24, fontSize: 14, lineHeight: 1.5, color: C.ink }}>
-          <span style={{ flex: '1 1 220px', minWidth: 0 }}>{error?.message ?? D.notLoaded}</span>
+          <span style={{ flex: '1 1 220px', minWidth: 0 }}>{error?.message ?? M.notLoaded}</span>
           <Act form={form} word={PLANS.retry} onPress={monitoring.retry} data-hub-monitor-act="retry" style={{ flex: 'none' }} />
         </div>
       ) : null}

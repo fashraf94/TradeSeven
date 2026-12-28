@@ -12,7 +12,7 @@
 import { calendarDaysBetween, formatHubMarketDate, weekdaysBetween } from './activityDates';
 import { ideaOf } from './followedIdea';
 import { HUB_COPY, PLANS_HUB_COPY as PLANS } from './hubCopy';
-import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from './monitorCopy';
+import { MONITOR_COPY as M } from './monitorCopy';
 import { companyOf, stockOf } from './planBoardModel';
 
 const say = (text, lead = null) => ({ lead, text });
@@ -66,6 +66,9 @@ export function rowStateOf(row, panel = null) {
   const line = { quiet: M.rows.quiet, read_through: M.rows.readThrough, gap: M.rows.gap }[check.code];
   return { line: line && check.words ? line(check.words) : null, dot };
 }
+
+/** "Following 3 of 5", over the plans followed; without the most there can be, how many there are. */
+export const followingLineOf = ({ following, max }) => (max === null ? PLANS.pilot.following(following) : M.rows.count(following, max));
 
 /** The row's "Next check": the day, that it is due, or nothing for a plan that ended and while checks are off. */
 export function nextCheckOf(check) {
@@ -217,7 +220,7 @@ function truerAnswerOf(panel, stock, before) {
   if (before) return { ...shared, say: beforeWordOf(panel), mood: 'waits', lines: panel.ended ? [] : [say(M.answers.willShow)] };
   if (parts === null) return { ...shared, say: M.answers.notKnown, mood: 'unknown', lines: [] };
   const lines = two
-    ? [say({ 0: M.head.noSource, 1: D.onePartOpen, 2: M.answers.everyPart }[sourced])]
+    ? [say({ 0: M.head.noSource, 1: M.answers.onePartOpen, 2: M.answers.everyPart }[sourced])]
     : parts.map((part) => partLineOf(part));
   return { ...shared, say: M.answers.noChange, mood: 'holds', lines: said(...lines) };
 }
@@ -249,7 +252,7 @@ export function checkSlideOf({ row, panel, archetype }) {
   const isWhole = answers.length === 3;
   const name = before ? M.slides.firstCheck : M.slides.lastCheck;
   return {
-    before, title: !isWhole ? name : before ? D.threeQuestions : M.answers.title, answers,
+    before, title: !isWhole ? name : before ? M.answers.threeQuestions : M.answers.title, answers,
     // The mark is the shown update's, so it is asked for only under the last check's own.
     mark: panel.actions.mark && panel.update?.current ? { given: panel.update.mark ?? null } : null,
   };
@@ -274,7 +277,7 @@ export function doneLineOf(done, { panel, stock, agent }) {
   if (done?.op === 'stop') return M.act.stopped(stock);
   if (done?.op !== 'again') return null;
   if (done.request === 'too_soon') return done.allowedFrom ? M.act.askFrom(done.allowedFrom) : null;
-  return { sent: M.act.asked(agent), open: M.act.already, off: D.checksOff }[done.request] ?? null;
+  return { sent: M.act.asked(agent), open: M.act.already, off: M.act.checksOff }[done.request] ?? null;
 }
 
 /** What stands beside the buttons and the head does not say: a check that is due and has no day, and a strained plan's nightly look. */
@@ -321,9 +324,9 @@ export function mindOf({ row, panel, today }) {
 function noReportLineOf(panel, stock) {
   const own = panel.calendar?.noDate.find((one) => one.symbol === panel.symbol) ?? null;
   if (own === null) return null;
-  if (own.why === 'not_covered') return D.notCovered(stock);
+  if (own.why === 'not_covered') return M.wrong.notCovered(stock);
   // The research looked only as far as its own few weeks, so "no date yet" would claim more than was read.
-  return own.why === 'none' && panel.calendar.reports?.by === 'nightly' ? M.wrong.noReport(stock) : D.notReadAhead;
+  return own.why === 'none' && panel.calendar.reports?.by === 'nightly' ? M.wrong.noReport(stock) : M.wrong.notReadAhead;
 }
 
 /**
@@ -358,7 +361,7 @@ export const marketDaysOn = ({ start, end, closed }) => (start && end ? weekdays
 
 // ── the price since the follow ──────────────────────────────────────────────
 
-const WHY_NO_PRICE = { no_price: (stock) => M.price.none(stock), starts_later: () => M.price.later, split_since: (stock) => D.splitSince(stock) };
+const WHY_NO_PRICE = { no_price: (stock) => M.price.none(stock), starts_later: () => M.price.later, split_since: (stock) => M.price.splitSince(stock) };
 
 /** One day's two moves, as the approved line says them. The last day's are the server's own text. */
 function priceLineOf({ price, stock }, at) {

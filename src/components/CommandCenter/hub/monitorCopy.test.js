@@ -1,14 +1,13 @@
 // src/components/CommandCenter/hub/monitorCopy.test.js
 //
-// The monitoring screens' words, TO THE LETTER. Each expected line is typed here from the founder's cards of Dec 24 and 25, 2026 (named in the
-// first column), never read from the table. The drafts are typed from the two pages of Dec 27, 2026, and stay drafts until the founder says yes
-// on the local page. A changed word is a new approval, and both files change with it.
+// The monitoring screens' words, TO THE LETTER. Each expected line is typed here from the founder's cards of Dec 24, 25 and 28, 2026 (named in the
+// first column), never read from the table. A changed word is a new approval, and both files change with it.
 
 import { describe, expect, it } from 'vitest';
 import { ROW } from '../../../../api/_utils/directionPlans/lines.js';
 import { GUIDE_COPY, agentCalled } from './guideCopy';
 import { PLANS_HUB_COPY } from './hubCopy';
-import { MONITOR_COPY, MONITOR_DRAFTS as D, agentOf } from './monitorCopy';
+import { MONITOR_COPY, agentOf } from './monitorCopy';
 
 /** The table, noting each line that a row below reads: a line nobody typed from its card is found by its name. */
 const read = new Set();
@@ -25,7 +24,7 @@ const M = watched(MONITOR_COPY);
 const [SHADOW, NOBODY] = [agentOf('Shadow'), agentOf(null)];
 const DAY = 'Wed Dec 30';
 const TF = 'Trend Follower';
-const { rows, head, mind, idea, answers, act, wrong, price, built, spoken, replay } = M;
+const { section, rows, head, mind, idea, answers, act, wrong, price, built, calendar, dig, notes, spoken, replay } = M;
 
 const APPROVED = [
   // Dec 24, the update panel
@@ -80,7 +79,7 @@ const APPROVED = [
   ['beside the update', answers.health, 'Plan health'],
   ['beside the update', answers.was('Holding'), 'was Holding'],
   // Dec 25, monitoring in tabs
-  ['the top', head.title, 'Monitoring'],
+
   ['the top', head.days(DAY, 'Thu Jan 7'), 'Checked Wed Dec 30 · next check Thu Jan 7'],
   ['words, the report', mind.report('Quanta'), 'Quanta\'s report'],
   ['words, the report', mind.expected('Fri Feb 19'), 'Expected Fri Feb 19.'],
@@ -152,6 +151,33 @@ const APPROVED = [
   ['passed, a stop', `${replay.level.stop('$416.96')} ${replay.broken} ${replay.nowAbove('3.9%')} ${replay.didBreak}`, 'The plan\'s stop, $416.96. Broken. It is now 3.9% above the last close. That breaks the pattern, not the idea.'],
   // Dec 27, approved words in a new spot
   ['now, a whole pattern without a stop and a target', replay.noLevels, 'This plan came in without a stop and a target.'],
+  // Dec 28, 12:04 PM: the fourteen the first session showed on its local page
+  ['before the first check', answers.threeQuestions, 'The first check answers three questions.'],
+  ['two parts, one of them open', answers.onePartOpen, 'One part has a source. The other is still open.'],
+  ['after Check again, with checks off', act.checksOff, 'Checks are switched off right now. Nothing was asked.'],
+  ['after an answer, the update gone', answers.updateGone, 'This update is no longer here.'],
+  ['no report date, and only some weeks read', wrong.notReadAhead, 'Report dates further ahead are not read yet.'],
+  ['no report date, a company no calendar has', wrong.notCovered('Quanta'), 'No report calendar lists Quanta.'],
+  ['price, after a split', price.splitSince('Quanta'), 'Not shown. Quanta or its sector fund split its shares since you followed.'],
+  ['the replay, that night not finished', replay.thenNotReady, 'That night\'s pattern is not ready yet.'],
+  ['the replay, any other reason', replay.thenNotShown, 'That day\'s pattern cannot be shown, so there is nothing to compare it with.'],
+  ['the replay, a number missing', replay.notKnownTonight, 'Not known tonight'],
+  ['the replay, no number', replay.tonightNotRead, 'Tonight\'s numbers could not be read.'],
+  ['the replay, not at all', replay.notShown, 'The replay cannot be shown right now.'],
+  ['a read that failed', M.notLoaded, 'This could not be loaded.'],
+  ['read aloud', replay.back, 'Back to the three answers'],
+  // Dec 28, 12:05 PM: the nine of the other tabs, and Monitoring's own two
+  ['calendar, before the open', calendar.beforeOpen('Quanta'), 'Quanta reports before the market opens.'],
+  ['calendar, after the close', calendar.afterClose('Quanta'), 'Quanta reports after the market closes.'],
+  ['calendar, read aloud', calendar.show, 'Show on the calendar'],
+  ['Dig Deeper, cited for', dig.about('Quanta'), 'About Quanta'],
+  ['Dig Deeper, cited for', dig.fact, 'A fact in the plan'],
+  ['Dig Deeper, cited for', dig.question, 'The open question'],
+  ['Dig Deeper, from a direction', dig.linkHasSource('Quanta'), 'A source shows how it reaches Quanta. Whether it is happening is still open.'],
+  ['Dig Deeper, no source', dig.noSourceCounts, 'No source counts toward this plan yet.'],
+  ['Agent Notes, no check yet', notes.noCheckYet, 'No check yet this week.'],
+  ['the section\'s name', section.name, 'Monitoring'],
+  ['the link to it', section.open, 'Open Monitoring'],
 ];
 
 /** The words that come in sets. Read here, with the rows above, so the row that counts what was read sees them too. */
@@ -178,33 +204,6 @@ const SETS = [
   ['the high, when it is not the first', [level.thenHigh(20, '$457.30')], ['Then: its 20-session high, $457.30.']],
 ];
 
-/** The page's fifteen, then the design's eight, each with the session that shows it. */
-const DRAFTS = [
-  ['1', 2, D.beforeOpen('Quanta'), 'Quanta reports before the market opens.'],
-  ['1', 2, D.afterClose('Quanta'), 'Quanta reports after the market closes.'],
-  ['1', 1, D.notReadAhead, 'Report dates further ahead are not read yet.'],
-  ['1', 1, D.notCovered('Quanta'), 'No report calendar lists Quanta.'],
-  ['1', 2, D.citedAbout('Quanta'), 'About Quanta'],
-  ['1', 2, D.citedFact, 'A fact in the plan'],
-  ['1', 2, D.citedQuestion, 'The open question'],
-  ['1', 2, D.noCheckThisWeek, 'No check yet this week.'],
-  ['1', 1, D.thenNotShown, 'That day\'s pattern cannot be shown, so there is nothing to compare it with.'],
-  ['1', 1, D.thenNotReady, 'That night\'s pattern is not ready yet.'],
-  ['1', 1, D.notKnownTonight, 'Not known tonight'],
-  ['1', 1, D.tonightNotRead, 'Tonight\'s numbers could not be read.'],
-  ['1', 1, D.replayNotShown, 'The replay cannot be shown right now.'],
-  ['1', 1, D.updateGone, 'This update is no longer here.'],
-  ['1', 1, D.notLoaded, 'This could not be loaded.'],
-  ['Part 3, 1', 1, D.threeQuestions, 'The first check answers three questions.'],
-  ['Part 3, 2', 1, D.onePartOpen, 'One part has a source. The other is still open.'],
-  ['Part 3, 3', 2, D.linkHasSource('Quanta'), 'A source shows how it reaches Quanta. Whether it is happening is still open.'],
-  ['Part 3, 4', 2, D.noSourceCounts, 'No source counts toward this plan yet.'],
-  ['Part 3, 5', 1, D.checksOff, 'Checks are switched off right now. Nothing was asked.'],
-  ['Part 3, 6', 1, D.splitSince('Quanta'), 'Not shown. Quanta or its sector fund split its shares since you followed.'],
-  ['Part 3, 7', 2, D.showOnCalendar, 'Show on the calendar'],
-  ['Part 3, 8', 1, D.backToAnswers, 'Back to the three answers'],
-];
-
 describe('the monitoring screens\' words are the approved ones', () => {
   it.each(APPROVED)('%s: %s', (_where, said, approved) => {
     expect(said).toBe(approved);
@@ -222,21 +221,6 @@ describe('the monitoring screens\' words are the approved ones', () => {
   });
 });
 
-describe('the drafts are one block, and stay drafts', () => {
-  it.each(DRAFTS)('page %s, session %i: %s', (_page, _session, said, draft) => {
-    expect(said).toBe(draft);
-  });
-
-  it('there are twenty-three, fifteen and eight', () => {
-    expect(Object.keys(D)).toHaveLength(23);
-    expect(DRAFTS).toHaveLength(23);
-  });
-
-  it('no draft stands among the approved lines as well', () => {
-    const drafts = new Set(DRAFTS.map(([, , said]) => said));
-    expect(APPROVED.filter(([, said]) => drafts.has(said))).toEqual([]);
-  });
-});
 
 describe('what the words lean on', () => {
   it('without a name the agent is the hub\'s own words, small inside a sentence, as the guide calls it', () => {
@@ -258,12 +242,12 @@ describe('what the words lean on', () => {
 
   it('a word main has is not written again', () => {
     const { page, chart, retry } = PLANS_HUB_COPY;
-    const said = JSON.stringify([MONITOR_COPY, D], (_key, value) => (typeof value === 'function' ? value('x', 'y', 'z') : value));
+    const said = JSON.stringify(MONITOR_COPY, (_key, value) => (typeof value === 'function' ? value('x', 'y', 'z') : value));
     for (const word of [page.keep, page.stop, page.stopAsks, page.whatIsTrue, page.loading, retry, chart.pause, chart.resume, chart.again, chart.average('x'), chart.high('x')]) expect(said, word).not.toContain(`"${word}"`);
   });
 
   it('no em dash, and nothing that says the agent is at work now', () => {
-    const said = JSON.stringify([APPROVED.map(([, words]) => words), SETS.map(([, words]) => words), DRAFTS.map(([, , words]) => words)]);
+    const said = JSON.stringify([APPROVED.map(([, words]) => words), SETS.map(([, words]) => words)]);
     expect(said).not.toMatch(/[\u2013\u2014]/);
     expect(said).not.toMatch(/\b(?:is checking|is reading|is looking|working on it)\b/i);
   });

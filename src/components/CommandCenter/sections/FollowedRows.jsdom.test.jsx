@@ -3,8 +3,8 @@
 // src/components/CommandCenter/sections/FollowedRows.jsdom.test.jsx
 //
 // Monitoring in tabs — THE LIST OF THE PLANS FOLLOWED, alone: what a row says for every one of the server's examples, in both forms; one row open
-// at a time; the keys and the focus; and that the row that was pressed keeps its place on the screen. In the hub, with the real reads, it is
-// CommandCenterHub.monitoring.jsdom.test.jsx.
+// at a time; the keys and the focus; and that the row that was pressed keeps its place on the screen. And the short rows of an Overview, which lead
+// to it (FollowedShort.jsx). In the hub, with the real reads, both are CommandCenterHub.monitoring.jsdom.test.jsx's.
 
 import React, { useState } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +21,8 @@ import { readWorlds } from '../__fixtures__/monitoringWorlds';
 import { all, holesIn, q } from '../__fixtures__/plansHubKit';
 import { HubPlansContext } from '../hub/hubBookRead';
 import { HubAgentFormContext } from '../HubAgentForm';
-import FollowedRows, { OverviewFollowed } from './FollowedRows';
+import FollowedRows from './FollowedRows';
+import OverviewFollowed, { FollowingLine } from './FollowedShort';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,8 +55,8 @@ function Hub({ rows, counts, part: Part, more = {}, start = null }) {
     </HubAgentFormContext.Provider>
   );
 }
-const List = ({ rows, counts }) => <FollowedRows rows={rows} counts={counts} beside={<b data-beside="" />} onOpenPlan={(row) => did.push(['page', row.planId])} onNewIdea={() => did.push(['idea'])} />;
-const Overview = () => <OverviewFollowed onOpenPlans={() => did.push(['plans', arriving.current])} beside={null} />;
+const List = ({ rows, counts }) => <FollowedRows rows={rows} counts={counts} onOpenPlan={(row) => did.push(['page', row.planId])} onNewIdea={() => did.push(['idea'])} />;
+const Overview = () => <OverviewFollowed onOpenMonitoring={() => did.push(['monitoring', arriving.current])} />;
 const show = (rows, { width = WIDE, counts = COUNTS, part = List, ...more } = {}) => { layout.state.followedWidth = width; view = mount(<Hub rows={rows} counts={counts} part={part} {...more} />); };
 const plan = (id) => q(`[data-hub-followed-plan="${id}"]`);
 const button = (id) => plan(id).querySelector('[data-hub-plan-row]');
@@ -114,10 +115,12 @@ describe('a row, on a phone', () => {
 });
 
 describe('the count above the rows', () => {
-  it.each([[{ following: 2, max: 5 }, 'Following 2 of 5'], [{ following: 0, max: 5 }, 'Following 0 of 5'], [{ following: null, max: 5 }, 'Following'], [{ following: 2, max: null }, 'Following']])('%o: "%s", and it names the list', (counts, words) => {
+  it.each([[{ following: 2, max: 5 }, 'Following 2 of 5'], [{ following: 0, max: 5 }, 'Following 0 of 5'], [{ following: 2, max: null }, 'Following 2 plans'], [{ following: 1, max: null }, 'Following 1 plan']])('%o: "%s", and it names the list; the same over the short rows', (counts, words) => {
     show([rowOf('quiet')], { counts });
     expect([q('[data-hub-followed-count]').textContent, q('[data-hub-followed]').getAttribute('aria-labelledby')]).toEqual([words, q('[data-hub-followed-count]').id]);
-    expect(q('[data-beside]').parentElement).toBe(q('[data-hub-followed-count]').parentElement);
+    view.unmount();
+    show([rowOf('quiet')], { counts: { toChoose: 0, ...counts }, part: Overview });
+    expect([q('[data-hub-followed-count]').textContent, q('[data-hub-followed-short]').getAttribute('aria-labelledby')]).toEqual([words, q('[data-hub-followed-count]').id]);
   });
 });
 
@@ -212,27 +215,68 @@ describe('the row that was pressed keeps its place on the screen', () => {
   });
 });
 
-describe('the list on an Overview', () => {
+describe('the short rows on an Overview', () => {
+  const short = (id) => q(`[data-hub-short="${id}"]`);
+  const cells = (id) => [...short(id).closest('[data-hub-short-row]').children].map((el) => el.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const choose = { kind: 'choose', sessionId: 'form-1', symbol: 'NRTL', name: 'Northline Grid' };
+  beforeEach(() => { arriving.current = null; });
+
   it('the plans followed alone, ended ones too; nothing with none, or while the tab was not read', () => {
-    const choose = { kind: 'choose', sessionId: 'form-1', symbol: 'NRTL', name: 'Northline Grid' };
     show([choose, rowOf('quiet'), rowOf('ended_player')], { part: Overview });
-    expect([all('[data-hub-followed-plan]').map((el) => el.dataset.hubFollowedPlan), q('[data-hub-followed-count]').textContent]).toEqual([['quiet', 'ended_player'], 'Following 2 of 5']);
+    expect([all('[data-hub-short]').map((el) => el.dataset.hubShort), q('[data-hub-followed-count]').textContent]).toEqual([['quiet', 'ended_player'], 'Following 2 of 5']);
     view.unmount();
     show([choose], { part: Overview });
-    expect(q('[data-hub-followed]')).toBeNull();
+    expect(q('[data-hub-followed-short]')).toBeNull();
     view.unmount();
     view = mount(<HubPlansContext.Provider value={{ monitor: null, monitoring: {}, read: { view: null } }}><Overview /></HubPlansContext.Provider>);
-    expect(q('[data-hub-followed]')).toBeNull();
+    expect(q('[data-hub-followed-short]')).toBeNull();
     view.unmount();
     view = mount(<Overview />);
-    expect(q('[data-hub-followed]')).toBeNull();
+    expect(q('[data-hub-followed-short]')).toBeNull();
   });
-  it('what it opens is on the Plans tab, which is told what takes the focus: the plan\'s page, or the box, for which a page left open gives way', () => {
+  it.each(NAMES)('%s, wide: the company, the last check as its row in Monitoring says it, and "Next check {day}" when there is one', (name) => {
+    show([rowOf(name)]);
+    const [state, next] = [inRow(name, 'state'), inRow(name, 'next')];
+    const company = row(name).firstElementChild.textContent;
+    view.unmount();
+    show([rowOf(name)], { part: Overview });
+    const { check } = W[name].row;
+    expect(cells(name)).toEqual([company, state, next === null ? null : check.next.day ? `Next check ${next}` : next].filter(Boolean));
+    const { symbol, name: known } = W[name].row;
+    expect([short(name).getAttribute('aria-label'), holesIn(view.host)]).toEqual([`Open monitoring for ${known ? { PWR: 'Quanta Services', CSCO: 'Cisco Systems' }[symbol] : symbol}`, []]);
+  });
+  it.each(NAMES)('%s, on a phone: the company, then the last check on a line of its own', (name) => {
+    show([rowOf(name)], { part: Overview, width: PHONE });
+    expect([cells(name).length <= 2, q('[data-hub-short-next]'), short(name).closest('[data-hub-short-row]').style.minHeight]).toEqual([true, null, '58px']);
+  });
+  it('a press opens that plan in Monitoring, whose row is to take the focus, and chooses the section; one that is open there stays as it is', () => {
     show([rowOf('quiet'), rowOf('ended_test')], { part: Overview, start: 'quiet' });
-    click(q('[data-hub-monitor-name="idea"]'));
-    click(q('[data-hub-monitor-act="open"]'));
-    click(button('ended_test'));
-    click(q('[data-hub-monitor-act="newIdea"]'));
-    expect(did).toEqual([['plans', 'page'], ['page', 'quiet'], ['open', 'ended_test'], ['plans', 'box'], ['closePage']]);
+    click(short('ended_test'));
+    click(short('ended_test'));
+    expect(did).toEqual([['open', 'ended_test'], ['monitoring', { row: 'ended_test' }], ['monitoring', { row: 'ended_test' }]]);
+    // The way in beside the count asks for no row.
+    arriving.current = null;
+    click(q('[data-hub-open-monitoring]'));
+    expect(did.at(-1)).toEqual(['monitoring', null]);
+  });
+  it('its row says the check of the open plan as it was read', () => {
+    show([{ ...rowOf('quiet'), check: W.before_on.row.check }], { part: Overview, start: 'quiet' });
+    expect(cells('quiet').slice(1)).toEqual(['Checked Dec 30 · quiet', 'Next check Thu Jan 7']);
+  });
+  it('the arrow points to where a press leads, and the row says to a screen reader what it does', () => {
+    show([rowOf('quiet')], { part: Overview });
+    const arrow = short('quiet').closest('[data-hub-short-row]').querySelector(':scope > span[aria-hidden="true"]');
+    expect([arrow.querySelector('path').getAttribute('d'), short('quiet').hasAttribute('aria-expanded')]).toEqual([q('[data-hub-open-monitoring] path').getAttribute('d'), false]);
+  });
+});
+
+describe('the one line Plans keeps', () => {
+  it.each([[1, 'Following 1 plan'], [2, 'Following 2 plans'], [5, 'Following 5 plans']])('%i followed: "%s", and the way to Monitoring', (n, words) => {
+    const onOpen = vi.fn();
+    view = mount(<FollowingLine n={n} onOpen={onOpen} />);
+    const line = q('[data-hub-following-line]');
+    expect([line.firstElementChild.textContent, line.querySelectorAll('button').length, line.querySelector('button').textContent]).toEqual([words, 1, 'Open Monitoring']);
+    click(line.querySelector('button'));
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });

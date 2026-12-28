@@ -2,8 +2,9 @@
 //
 // src/components/CommandCenter/CommandCenterHub.monitoring.jsdom.test.jsx
 //
-// Monitoring in tabs, in the connected hub at both sites (the go of Dec 27, 2026): the plans followed, a row each, in the three places they stand in
-// (the Plans tab, a pilot player's Overview, the book layout's Overview), and what a tap on one asks for, opens and leads to. What an open row
+// Monitoring in tabs, in the connected hub at both sites (the go of Dec 27, 2026): the plans followed, a row each, in the section of their own (the
+// founder's decision of Dec 28, 2026), for a pilot player and for the owner of a book; what a tap on one asks for, opens and leads to; and the short
+// rows on both Overviews, which lead there. What an open row
 // draws is Monitoring.jsdom.test.jsx's and Monitoring.examples.jsdom.test.jsx's, what a row says is FollowedRows.jsdom.test.jsx's, and what the hook
 // makes of each answer is useHubPlans.monitoring.jsdom.test.jsx's. Where the screen lands after a press was measured in a browser.
 
@@ -30,13 +31,13 @@ vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.ro
 
 import CommandCenterHub from './CommandCenterHub';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
-import { MONITOR_COPY as M, MONITOR_DRAFTS as DRAFTS } from './hub/monitorCopy';
+import { MONITOR_COPY as M } from './hub/monitorCopy';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import useIdeaBook from '../PracticeField/useIdeaBook';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { sceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenes.js';
-import { answers as ANSWERS } from './__fixtures__/monitoringAnswers.json';
+import { answers as ANSWERS, worlds as WORLDS } from './__fixtures__/monitoringAnswers.json';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P, asOwner } from './__fixtures__/plansFixtures';
 import { NOW, SITES, all, good, held, openHub, panelOf, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
 import { byRole, injectTokens, installFakeLayout, mount, mountFakeBottomNav } from './__fixtures__/hubTestKit';
@@ -107,18 +108,26 @@ const asked = () => f.route.named('readPanel').map((call) => new URLSearchParams
 /** What was sent, not only read. */
 const sent = () => f.route.calls.filter((call) => call.body !== null && call.name !== 'readPlan').map((call) => call.name);
 
-/** Each place the list stands in: how a player gets there, and what it is called when the place is a tab. */
-const PLACES = [
-  ['the Plans tab', async (site, view) => { await open(site, view); }, 'Plans'],
-  ['a pilot player\'s Overview', async (site, view) => { await open(site, view); await pick('Overview'); }, 'Overview'],
-  ['the Overview over a book', async (site, view) => { await openOwner(site, view); }, 'Overview'],
+/** The two kinds of player, each in Monitoring. A pilot player's hub opens on Plans, a book owner's on the Overview. */
+const PLAYERS = [
+  ['a pilot player', async (site, view) => { await open(site, view); await pick('Monitoring'); }],
+  ['the owner of a book', async (site, view) => { await openOwner(site, view); await pick('Monitoring'); }],
 ];
+/** Where each of them has the short rows. */
+const OVERVIEWS = [
+  ['a pilot player\'s Overview', async (site, view) => { await open(site, view); await pick('Overview'); }],
+  ['the Overview over a book', async (site, view) => { await openOwner(site, view); }],
+];
+const short = (id) => q(`[data-hub-short="${id}"]`);
+const shortIds = () => all('[data-hub-short]').map((el) => el.dataset.hubShort);
+/** What a short row says, its parts apart: the company, the last check, the next one. */
+const shortSays = (id) => [...short(id).closest('[data-hub-short-row]').children].map((el) => el.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
 
-describe.each(SITES)('the plans followed, in the hub, %s', (site) => {
-  describe.each(PLACES)('%s', (_, enter, name) => {
+describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
+  describe.each(PLAYERS)('%s', (_, enter) => {
     it('has a row for each under the server\'s count, and asks for no plan until one is tapped', async () => {
       await enter(site, A.boardFollowing);
-      expect([tabOn(), count(), rowIds(), opened(), region()]).toEqual([name, 'Following 2 of 5', [TIDEWATER.planId, ALDER.planId], [], null]);
+      expect([tabOn(), count(), rowIds(), opened(), region()]).toEqual(['Monitoring', 'Following 2 of 5', [TIDEWATER.planId, ALDER.planId], [], null]);
       expect([all('[data-hub-followed]').length, asked(), sent()]).toEqual([1, [], []]);
     });
 
@@ -129,7 +138,7 @@ describe.each(SITES)('the plans followed, in the hub, %s', (site) => {
       await tap(row(ALDER.planId));
       expect([opened(), region().dataset.hubMonitor, region().textContent.includes(PLANS.page.loading)]).toEqual([[ALDER.planId], 'loading', true]);
       await ask.land();
-      expect([region().dataset.hubMonitor, textOf('[data-hub-monitor] h3')]).toEqual(['ready', M.head.title]);
+      expect([region().dataset.hubMonitor, textOf('[data-hub-monitor] h3')]).toEqual(['ready', M.section.name]);
       expect(region().closest('[data-hub-followed-plan]').dataset.hubFollowedPlan).toBe(ALDER.planId);
       expect([asked(), sent(), page()]).toEqual([[ALDER.planId], [], null]);
     });
@@ -148,9 +157,9 @@ describe.each(SITES)('the plans followed, in the hub, %s', (site) => {
       await enter(site, A.boardFollowing);
       await tap(row(TIDEWATER.planId));
       await go('price');
-      await pick('Ideas');
+      await pick('Setups');
       expect(region()).toBeNull();
-      await pick(name);
+      await pick('Monitoring');
       expect([opened(), region().dataset.hubMonitor, asked()]).toEqual([[TIDEWATER.planId], 'ready', [TIDEWATER.planId]]);
     });
 
@@ -162,7 +171,7 @@ describe.each(SITES)('the plans followed, in the hub, %s', (site) => {
       expect([tabOn(), page()?.dataset.hubPlanPage, document.activeElement === page()]).toEqual(['Plans', 'followed', true]);
       expect(f.route.named('readPlan').map((call) => call.body.planId)).toEqual([ALDER.planId]);
       await tap('[data-hub-plan-back]');
-      expect([page(), tabOn(), document.activeElement === row(ALDER.planId), opened()]).toEqual([null, 'Plans', true, [ALDER.planId]]);
+      expect([page(), tabOn(), document.activeElement === row(ALDER.planId), opened(), asked()]).toEqual([null, 'Monitoring', true, [ALDER.planId], [ALDER.planId]]);
     });
 
     it('a plan that ended stays in the list; "See why" opens its page, and "Start a new idea" the box', async () => {
@@ -173,8 +182,8 @@ describe.each(SITES)('the plans followed, in the hub, %s', (site) => {
       expect(['keep', 'again', 'stop', 'why', 'newIdea'].filter((name_) => button(name_) !== null)).toEqual(['why', 'newIdea']);
       await tap(button('newIdea'));
       expect([tabOn(), document.activeElement === q('[data-hub-plans-words]'), page()]).toEqual(['Plans', true, null]);
-      await pick(name);
-      if (opened().length === 0) await tap(row(ENDED.planId));
+      await pick('Monitoring');
+      expect(opened()).toEqual([ENDED.planId]);
       await go('check');
       await tap(button('why'));
       expect([tabOn(), page()?.dataset.hubPlanPage, document.activeElement === page()]).toEqual(['Plans', 'followed', true]);
@@ -220,81 +229,123 @@ describe.each(SITES)('the plans followed, in the hub, %s', (site) => {
       await enter(site, A.boardFollowing);
       f.route.on.readPanel = refused(500, { error: 'server_error' });
       await tap(row(TIDEWATER.planId));
-      expect([region().dataset.hubMonitor, region().textContent.includes(DRAFTS.notLoaded), rowIds().length, count()]).toEqual(['error', true, 2, 'Following 2 of 5']);
+      expect([region().dataset.hubMonitor, region().textContent.includes(M.notLoaded), rowIds().length, count()]).toEqual(['error', true, 2, 'Following 2 of 5']);
       f.route.on.readPanel = good({ panel: panelOf(TIDEWATER) });
       await tap(button('retry'));
       expect([region().dataset.hubMonitor, asked().length]).toEqual(['ready', 2]);
     });
 
-    it('with none followed there is no list', async () => {
+    it('with none followed there is no list: it says so, and nothing is asked', async () => {
       await enter(site, A.boardChoose);
-      expect([q('[data-hub-followed]'), asked()]).toEqual([null, []]);
+      expect([q('[data-hub-followed]'), textOf('[data-hub-monitoring-none] > span'), asked()]).toEqual([null, PLANS.pilot.noneFollowed, []]);
     });
   });
 
-  it('one row in all the places: opened on the Overview, it is open on the Plans tab too', async () => {
-    await open(site, A.boardFollowing);
-    await pick('Overview');
-    await tap(row(ALDER.planId));
-    await pick('Plans');
-    expect([opened(), asked()]).toEqual([[ALDER.planId], [ALDER.planId]]);
-    await tap(row(TIDEWATER.planId));
-    await pick('Overview');
-    expect([opened(), asked()]).toEqual([[TIDEWATER.planId], [ALDER.planId, TIDEWATER.planId]]);
+  describe.each(OVERVIEWS)('%s', (_, enter) => {
+    it('has a short row a plan under the server\'s count: the company, the last check and the next one, and no more; nothing opens there', async () => {
+      await enter(site, A.boardFollowing);
+      expect([tabOn(), count(), shortIds(), rowIds(), region()]).toEqual(['Overview', 'Following 2 of 5', [TIDEWATER.planId, ALDER.planId], [], null]);
+      const last = 'Not checked yet · first check Jan 5';
+      // On a phone there is no next check.
+      expect(shortSays(TIDEWATER.planId)).toEqual(site === 'desktop' ? ['TDWR Tidewater Pumps', last, 'Next check Tue Jan 5'] : ['TDWR Tidewater Pumps', last]);
+      expect([short(TIDEWATER.planId).getAttribute('aria-label'), short(TIDEWATER.planId).hasAttribute('aria-expanded'), all('[data-hub-followed-columns], [data-hub-followed-test], [data-hub-followed-short] [data-hub-plan-evidence]').length]).toEqual(['Open monitoring for Tidewater Pumps', false, 0]);
+      expect([asked(), sent()]).toEqual([[], []]);
+    });
+
+    it('a press leads to that plan in Monitoring, open, and its row has the focus; pressed again later, it is not asked for a second time', async () => {
+      await enter(site, A.boardFollowing);
+      await tap(short(ALDER.planId));
+      expect([tabOn(), opened(), document.activeElement === row(ALDER.planId), region().dataset.hubMonitor, asked(), sent()]).toEqual(['Monitoring', [ALDER.planId], true, 'ready', [ALDER.planId], []]);
+      await pick('Overview');
+      await tap(short(ALDER.planId));
+      expect([tabOn(), opened(), document.activeElement === row(ALDER.planId), asked()]).toEqual(['Monitoring', [ALDER.planId], true, [ALDER.planId]]);
+      await pick('Overview');
+      await tap(short(TIDEWATER.planId));
+      expect([opened(), document.activeElement === row(TIDEWATER.planId), asked()]).toEqual([[TIDEWATER.planId], true, [ALDER.planId, TIDEWATER.planId]]);
+      // Once: coming back to the section later moves the focus nowhere.
+      await pick('Overview');
+      act(() => tabs()[1].focus());
+      await pick('Monitoring');
+      expect([opened(), document.activeElement === tabs()[1]]).toEqual([[TIDEWATER.planId], true]);
+    });
+
+    it('"Open Monitoring" beside the count leads there, with the focus on its name', async () => {
+      await enter(site, A.boardFollowing);
+      expect(byRole(q('[data-hub-followed-short]'), 'button', PLANS.pilot.openPlans)).toHaveLength(0);
+      await tap(byRole(q('[data-hub-followed-short]'), 'button', M.section.open)[0]);
+      expect([tabOn(), document.activeElement === tabs()[1]]).toEqual(['Monitoring', true]);
+    });
+
+    it('a short row says the check of the open plan as it was read, as its row in Monitoring does', async () => {
+      f.route.on.readPanel = good({ panel: { ...panelOf(ALDER), check: WORLDS.quiet.panel.check } });
+      await enter(site, A.boardFollowing);
+      expect(shortSays(ALDER.planId)[1]).toBe('Not checked yet · first check Jan 5');
+      await tap(short(ALDER.planId));
+      // On a phone an open row leaves it to the head right under it: there it is read from the wide list.
+      act(() => layout.resize({ followedWidth: 932 }));
+      const inList = textOf(`[data-hub-followed-plan="${ALDER.planId}"] [data-hub-followed-state]`);
+      await pick('Overview');
+      expect([inList, shortSays(ALDER.planId)[1]]).toEqual(['Checked Dec 30 · quiet', 'Checked Dec 30 · quiet']);
+    });
+
+    it('a plan that ended keeps its short row, with the server\'s line and no next check', async () => {
+      await enter(site, { ...A.boardEnded, counts: { ...A.boardEnded.counts, following: 0 } });
+      expect([count(), shortIds(), shortSays(ENDED.planId).slice(1)]).toEqual(['Following 0 of 5', [ENDED.planId], [ENDED.ended]]);
+    });
   });
 
-  it('a plan\'s page left open on the Plans tab gives way to the box, for a new idea asked for on the Overview', async () => {
+  it('with none followed the Overviews are as they were: today\'s line and "Open Plans" for a pilot player, nothing over a book', async () => {
+    await open(site, A.boardChoose);
+    await pick('Overview');
+    const place = q('[data-hub-pilot-followed]');
+    expect([byRole(place, 'button', PLANS.pilot.openPlans).length, place.textContent.includes(PLANS.pilot.noneFollowed), q('[data-hub-followed-short]')]).toEqual([1, true, null]);
+    mounted.unmount();
+    forgetHubPlansForTests();
+    await openOwner(site, A.boardChoose);
+    expect([q('[data-hub-book-overview]') !== null, q('[data-hub-followed-short]')]).toEqual([true, null]);
+  });
+
+  it('a plan\'s page left open on Plans gives way to the box, for a new idea asked for in Monitoring', async () => {
     const both = { ...A.boardFollowing, rows: [TIDEWATER, ENDED], counts: { toChoose: 0, following: 1, max: 5 } };
     await open(site, both);
+    await pick('Monitoring');
     await tap(row(TIDEWATER.planId));
     await go('idea');
     await tap(button('open'));
     expect(page()).not.toBeNull();
-    await pick('Overview');
+    await pick('Monitoring');
     await tap(row(ENDED.planId));
     await go('check');
     await tap(button('newIdea'));
     expect([page(), document.activeElement === q('[data-hub-plans-words]')]).toEqual([null, true]);
   });
 
-  it('what was asked for on the Overview takes the focus once: coming back to the tab later moves nothing', async () => {
+  it('what was asked for in Monitoring takes the focus once: coming back to Plans later moves nothing', async () => {
     await open(site, A.boardFollowing);
-    await pick('Overview');
+    await pick('Monitoring');
     await tap(row(TIDEWATER.planId));
     await go('idea');
     await tap(button('open'));
     expect(document.activeElement).toBe(page());
-    await pick('Ideas');
+    await pick('Setups');
     act(() => tabs()[2].focus());
     await pick('Plans');
     expect([page() !== null, document.activeElement]).toEqual([true, tabs()[2]]);
   });
 
-  it('the pilot\'s Overview keeps its door beside the count, and with none followed today\'s line', async () => {
-    await open(site, A.boardFollowing);
-    await pick('Overview');
-    const place = q('[data-hub-pilot-followed]');
-    expect([byRole(place, 'button', PLANS.pilot.openPlans).length, place.textContent.includes(PLANS.pilot.noneFollowed)]).toEqual([1, false]);
-    mounted.unmount();
-    forgetHubPlansForTests();
-    await open(site, A.boardChoose);
-    await pick('Overview');
-    expect([byRole(q('[data-hub-pilot-followed]'), 'button', PLANS.pilot.openPlans).length, q('[data-hub-pilot-followed]').textContent.includes(PLANS.pilot.noneFollowed)]).toEqual([1, true]);
-  });
-
-  it('over a book the list stands after the positions and before the games', async () => {
+  it('over a book the short rows stand after the positions and before the games', async () => {
     await openOwner(site, A.boardFollowing);
-    const [table, list, under] = ['[data-ib="pos-table"], [data-ib="positions"]', '[data-hub-followed]', '[data-hub-book-under]'].map((sel) => q(`[data-hub-book-overview] :is(${sel})`));
+    const [table, list, under] = ['[data-ib="pos-table"], [data-ib="positions"]', '[data-hub-followed-short]', '[data-hub-book-under]'].map((sel) => q(`[data-hub-book-overview] :is(${sel})`));
     expect([table, list, under].every(Boolean)).toBe(true);
     expect([table.compareDocumentPosition(list), list.compareDocumentPosition(under)].map((at) => Boolean(at & Node.DOCUMENT_POSITION_FOLLOWING))).toEqual([true, true]);
   });
 
-  it('someone the Plans tab is not for, and the switch off: the Overview over a book as it was, and nothing asked', async () => {
+  it('someone the five are not for, and the switch off: the Overview over a book as it was, and nothing asked', async () => {
     f.route.on.book = { book: BOOK };
     f.route.on.list = refused(404, { error: 'not_found' });
     mounted = await openHub(CommandCenterHub, site, layout);
     const drawn = () => { const clone = q('[data-hub-book-overview]').cloneNode(true); return clone.innerHTML.replace(/_r_\w+_|«r\w+»/g, '#'); };
-    expect(q('[data-hub-followed]')).toBeNull();
+    expect(q('[data-hub-followed-short]')).toBeNull();
     const notFor = drawn();
     mounted.unmount();
     forgetHubPlansForTests();
@@ -303,6 +354,6 @@ describe.each(SITES)('the plans followed, in the hub, %s', (site) => {
     const before = f.route.calls.length;
     mounted = await openHub(CommandCenterHub, site, layout);
     await settle();
-    expect([q('[data-hub-followed]'), f.route.calls.length - before, drawn() === notFor]).toEqual([null, 0, true]);
+    expect([q('[data-hub-followed-short]'), f.route.calls.length - before, drawn() === notFor]).toEqual([null, 0, true]);
   });
 });

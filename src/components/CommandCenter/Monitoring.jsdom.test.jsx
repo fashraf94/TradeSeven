@@ -21,7 +21,7 @@ import { press as key } from './__fixtures__/hubTestKit';
 import { acts, button, go, here, openRow, press, said, settle, slide } from './__fixtures__/monitoringKit';
 import { all, q, textOf } from './__fixtures__/plansHubKit';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
-import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from './hub/monitorCopy';
+import { MONITOR_COPY as M } from './hub/monitorCopy';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // Some rows draw a whole open row several times over: more than five seconds on a machine that is busy with other tests.
@@ -56,7 +56,7 @@ describe('while its panel is read, and when that fails', () => {
     show('quiet', { monitor: { status: 'error', panel: null, error: { network: false, message: 'This plan is not yours.' } } });
     expect(textOf('[role="alert"]')).toBe(`This plan is not yours.${PLANS.retry}`);
     show('quiet', { monitor: { status: 'error', panel: null, error: { network: true, message: null } } });
-    expect(textOf('[role="alert"]')).toBe(`${D.notLoaded}${PLANS.retry}`);
+    expect(textOf('[role="alert"]')).toBe(`${M.notLoaded}${PLANS.retry}`);
     press('[data-hub-monitor-act="retry"]');
     expect(row.did.retried).toBe(1);
   });
@@ -443,7 +443,7 @@ describe('the four answers of the player', () => {
     show('quiet', { monitor: { error: { network: true, message: null } } });
     expect(said('check')).toBe(PLANS.notice.dropped);
     show('quiet', { monitor: { error: { network: false, message: null } } });
-    expect(said('check')).toBe(D.notLoaded);
+    expect(said('check')).toBe(M.notLoaded);
     show('quiet', { monitor: { gone: true } });
     expect(said('check')).toBe('This update is no longer here.');
   });
@@ -485,7 +485,7 @@ describe('what proves it wrong', () => {
   });
   it('no report date: that dates further ahead are not read yet while only the research looked, and that there is none once the nightly read ran', () => {
     show('no_report_known');
-    expect([q('[data-hub-monitor-count]'), said('wrong').endsWith(D.notReadAhead)]).toEqual([null, true]);
+    expect([q('[data-hub-monitor-count]'), said('wrong').endsWith(M.wrong.notReadAhead)]).toEqual([null, true]);
     show('no_report_date');
     expect(said('wrong').endsWith('No report date yet for Quanta Services.')).toBe(true);
   });

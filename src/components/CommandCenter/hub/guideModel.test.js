@@ -29,11 +29,11 @@ const at = (view, more = {}) => guideAtOf({ view, archetype: TF, ...more });
 const finishedForm = { sessionId: 's1', symbol: 'PWR', name: 'Quanta', state: 'finished', parts: [] };
 
 describe('the part, from the first row that fits', () => {
-  it('this visit\'s first Follow shows part 5, also with the "over" mark that same Follow wrote', () => {
+  it('a plan followed, by this visit\'s first Follow too, is today\'s tab: part 5 is Monitoring\'s, over the plan\'s row', () => {
     const view = viewIs({ rows: [followed('s1')], following: 1 });
-    expect(at(view, { over: true, after: { id: 's1' } })).toEqual({ part: PART.FOLLOW, line: LINE.END });
     expect(at(view, { over: true })).toBeNull();
     expect(at(view)).toBeNull();
+    expect(Object.values(LINE)).not.toContain('end');
   });
 
   it('the "over" mark is today\'s tab in every other state', () => {

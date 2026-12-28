@@ -195,8 +195,8 @@ function startOf(uid, key) {
  *   draft: { current: { text: string, offer: object|null, from?: object|null, next?: object } }, cleared: number,   the words in the box (with the guide: the
  *           thought they came from too, and what the box has after them), and how often they were taken out of it
  *   board: { current: object|null },   what the player last picked on the board
- *   arriving: { current: 'page'|'box'|null },   what the Plans tab gives the focus to when it is drawn next, dropped as it is given: the plan's page
- *           just asked for, here or on an Overview, or the box
+ *   arriving: { current: 'page'|'box'|{ row: string }|null },   what Plans or Monitoring gives the focus to when it is drawn next, dropped as it is given:
+ *           the plan's page just asked for, the box, or a followed plan's row
  *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null,
  *           chart: { status: 'loading'|'ready'|'refused'|'error', picture?: object, code?: string }|null }|null,   no chart: it is off, or the plan has ended
  *   openPage: (row: object) => void, retryChart: () => void, closePage: () => void, follow: () => Promise<boolean>, stopFollowing: () => Promise<boolean>,   true once the plan is another thing than it was: its control has gone

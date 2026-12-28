@@ -4,13 +4,13 @@
 // idea book, in its empty version. An invited player has no book, and several of the book's parts cannot be drawn without one (they
 // read its fields), so none of them is used here, nor any of their styles or words: this file takes only the hub's own parts.
 //
-//   Overview     "Nothing has been bought" and one sentence; "Needs you", as today; the plans they follow, as the Plans tab's own list
-//                (FollowedRows.jsx), or that there are none; and today's games and activity
-//   Ideas        nothing held, no finished ideas. No doors: the research flow behind them is not a pilot player's
+//   Overview     "Nothing has been bought" and one sentence; "Needs you", as today; a short row for each plan they follow, which leads to it in
+//                Monitoring (FollowedShort.jsx), or that there are none; and today's games and activity
 //   Setups       one line
 //   Partnership  no finished ideas
 //   the sheets   the agent's: today's brief, the empty Updates, and the door to the Plans tab. The archetype's: its name and the Updates
 //
+// Their other two sections, Monitoring and Plans, are every player's (PlansTab.jsx).
 // Every line is a fact about a player with no book, never a promise. No effect, timer, listener or observer.
 
 import React, { use } from 'react';
@@ -20,35 +20,33 @@ import { PLANS_HUB_COPY as PLANS, PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubC
 import { C } from '../hub/hubStyle';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
 import { pilotArchetypeOf, pilotStatusOf } from '../hub/pilotBand';
-import { BOARD_HALVES } from '../hub/planBoardModel';
-import { PLANS_TAB } from '../hub/plansTabs';
+import { MONITORING_TAB, PLANS_TAB, followedRowsOf } from '../hub/plansTabs';
 import { HubAgentFormContext } from '../HubAgentForm';
 import HubSheet from '../HubSheet';
 import { HubLink, Row, Section } from '../HubParts';
 import { PhoneOverview } from '../PhoneTabs';
 import { NeedsYouStrip, needsYouRowBelow } from './BookOverview';
 import BriefSection from './BriefSection';
-import { OverviewFollowed } from './FollowedRows';
+import OverviewFollowed from './FollowedShort';
 
 /** One fact, on its own line. (Its style is written here, not in a constant: a top-level read of the colours ships with the switch off.) */
 function Fact({ children }) {
   return <div style={{ fontSize: 13, color: C.ink2, lineHeight: 1.45, padding: '0 4px', textWrap: 'pretty' }}>{children}</div>;
 }
 
-/** The plans they follow, a row each, with the door to the tab; with none, that there are none; nothing but the door while no count has come. */
-function Followed({ view, onOpenPlans }) {
-  const door = <HubLink onPress={onOpenPlans}>{PLANS.pilot.openPlans}</HubLink>;
-  if (view?.rows?.some((row) => row.kind === BOARD_HALVES.FOLLOWED)) return <div data-hub-pilot-followed=""><OverviewFollowed onOpenPlans={onOpenPlans} beside={door} /></div>;
+/** The plans they follow, a short row each; with none, that there are none, and the door to Plans; nothing but the door while no count has come. */
+function Followed({ view, onOpenPlans, onOpenMonitoring }) {
+  if (followedRowsOf(view).length > 0) return <div data-hub-pilot-followed=""><OverviewFollowed onOpenMonitoring={onOpenMonitoring} /></div>;
   const line = pilotStatusOf(view) ?? (view?.counts?.following === 0 ? PLANS.pilot.noneFollowed : null);
   return (
     <div data-hub-pilot-followed="" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 }}>
       {line ? <Fact>{line}</Fact> : null}
-      {door}
+      <HubLink onPress={onOpenPlans}>{PLANS.pilot.openPlans}</HubLink>
     </div>
   );
 }
 
-function PilotOverview({ plans, sections, actions, onOpenPlans, width }) {
+function PilotOverview({ plans, sections, actions, onOpenPlans, onOpenMonitoring, width }) {
   return (
     <div data-hub-pilot="overview" style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
       <div style={{ padding: '0 4px' }}>
@@ -64,7 +62,7 @@ function PilotOverview({ plans, sections, actions, onOpenPlans, width }) {
         holding={actions.nextActionHolding}
         rowBelow={needsYouRowBelow(width)}
       />
-      <Followed view={plans.read.view} onOpenPlans={onOpenPlans} />
+      <Followed view={plans.read.view} onOpenPlans={onOpenPlans} onOpenMonitoring={onOpenMonitoring} />
       <div style={{ marginTop: 10 }}>
         <PhoneOverview sections={sections} actions={actions} />
       </div>
@@ -72,19 +70,9 @@ function PilotOverview({ plans, sections, actions, onOpenPlans, width }) {
   );
 }
 
-function PilotIdeas() {
-  return (
-    <div data-hub-pilot="ideas" style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
-      <Section label={BOOK.ideas.inPortfolio}><Fact>{BOOK.ideas.inPortfolioEmpty}</Fact></Section>
-      <Section label={BOOK.ideas.finished}><Fact>{PLANS.pilot.noFinishedIdeas}</Fact></Section>
-    </div>
-  );
-}
-
-/** A pilot player's panel for a tab other than Plans. */
+/** A pilot player's panel for a tab other than Plans and Monitoring. */
 export function PilotPanel({ tab, plans, sections, actions, onSelectTab, width = null }) {
-  if (tab === BOOK_TABS.OVERVIEW) return <PilotOverview plans={plans} sections={sections} actions={actions} onOpenPlans={() => onSelectTab(PLANS_TAB)} width={width} />;
-  if (tab === BOOK_TABS.IDEAS) return <PilotIdeas />;
+  if (tab === BOOK_TABS.OVERVIEW) return <PilotOverview plans={plans} sections={sections} actions={actions} onOpenPlans={() => onSelectTab(PLANS_TAB)} onOpenMonitoring={() => onSelectTab(MONITORING_TAB)} width={width} />;
   if (tab === BOOK_TABS.SETUPS) return <div data-hub-pilot="setups"><Fact>{PLANS.pilot.noSetups}</Fact></div>;
   return <section aria-label={BOOK.partnership.history} data-hub-pilot="partnership"><Fact>{PLANS.pilot.noFinishedIdeas}</Fact></section>;
 }

@@ -72,7 +72,7 @@ afterEach(() => {
 
 const open = async (site) => { mounted = await openHub(CommandCenterHub, site, layout); };
 const openRow = (id) => tap(`[data-hub-plan-row="${id}"]`);
-const half = (name) => tap(`[data-hub-plans-choice="half:${name}"]`);
+
 const asked = () => f.route.named('readChart').map((call) => call.url);
 const urlOf = (id) => `/api/forge/shared-research?picture=${id}`;
 const stage = () => q('[data-hub-plan-stage]').dataset.hubPlanStage;
@@ -94,7 +94,6 @@ describe.each(SITES)('a plan\'s chart in the hub, %s', (site) => {
     expect([asked(), stage(), textOf('[data-hub-plan-tile="target"]')]).toEqual([[urlOf('form-northline')], 'rest', expect.stringContaining(PICTURES.T1.levels.target.text)]);
     whole();
     await tap('[data-hub-plan-back]');
-    await half('followed');
     await openFollowed('plan-tidewater');
     expect([asked(), stage()]).toEqual([[urlOf('form-northline'), urlOf('plan-tidewater')], 'rest']);
     whole();

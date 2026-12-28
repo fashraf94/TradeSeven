@@ -1,7 +1,7 @@
 // src/components/CommandCenter/sections/PlanBoard.jsx
 //
 // The Plans tab, session 2 — THE BOARD (the go of 23 Dec 2026, section 4): the plans to choose from, arranged by confidence, time span or risk
-// (hub/planBoardModel.js), and the plans followed, as the list each of whose rows opens in place (FollowedRows.jsx; the go of Dec 27, 2026).
+// (hub/planBoardModel.js). The plans followed have a section of their own, Monitoring, and this never shows them in their place.
 // Every fact on a row is the server's line, drawn as sent; a field it did not send draws nothing, so a row closes up around what it has.
 //   - A level is never drawn without its counts, and nothing is ever written in the ring (sections/PlanParts.jsx PlanRing).
 //   - What confidence is not ("not the odds of a profit") is on the board in every arrangement, since a row always shows its level.
@@ -20,7 +20,6 @@ import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { BOARD_HALVES, BOARD_SORTS, OPENING_WORDS_MOST, chartLineOf, lanesOf, measuresOf, openingOf, rowIdOf } from '../hub/planBoardModel';
 import { Label, Tag, useHubComposition } from '../HubParts';
-import FollowedRows from './FollowedRows';
 import { EvidenceWords, PlanRing, joined, planLayoutId, planLayoutOf, quoted } from './PlanParts';
 
 /** A line of a row. Spans, not blocks: they sit in a button. */
@@ -130,47 +129,38 @@ function Lane({ lane, onOpen, arriveRow, reducedMotion }) {
 
 /**
  * @param {object[]} p.rows      every row the server sent
- * @param {string[]} p.held      those not drawn yet: their plans are still in their boxes in the run. A half that holds one is not empty
- * @param {{ half: string|null, sort: string }} p.shown   what the player picked; no half picked: the plans to choose from, unless there are none
- *                                             to draw and some are followed
- * @param {Function} p.onOpen     opens a plan's own page, by its row; `onNewIdea`: the box above the board, by the press
+ * @param {string[]} p.held      those not drawn yet: their plans are still in their boxes in the run. A board that holds one is not empty
+ * @param {{ sort: string }} p.shown   what the player picked
+ * @param {Function} p.onOpen     opens a plan's own page, by its row
  * @param {Function} p.arrive     and `arriveRow`: the refs of the board and of each row, for the focus on the way back (PlansTab.jsx)
  */
-export default function PlanBoard({ rows, held, counts, shown, onShow, onOpen, onNewIdea, arrive, arriveRow, reducedMotion }) {
-  const inHalf = (half) => rows.filter((row) => row.kind === half);
-  const half = shown.half ?? (inHalf(BOARD_HALVES.CHOOSE).every((row) => held.includes(rowIdOf(row))) && inHalf(BOARD_HALVES.FOLLOWED).length > 0 ? BOARD_HALVES.FOLLOWED : BOARD_HALVES.CHOOSE);
-  const mine = inHalf(half).filter((row) => !held.includes(rowIdOf(row)));
-  const empty = inHalf(half).length === 0;
-  const choosing = half === BOARD_HALVES.CHOOSE;
+export default function PlanBoard({ rows, held, counts, shown, onShow, onOpen, arrive, arriveRow, reducedMotion }) {
+  const titleId = useId();
+  const all = rows.filter((row) => row.kind === BOARD_HALVES.CHOOSE);
+  const mine = all.filter((row) => !held.includes(rowIdOf(row)));
   return (
-    <div ref={arrive} data-hub-plans-board={half} data-hub-plans-sort={shown.sort} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+    <section ref={arrive} aria-labelledby={titleId} data-hub-plans-board="" data-hub-plans-sort={shown.sort} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px 18px' }}>
-        <Choices
-          label={PLANS.board.which}
-          name="half"
-          value={half}
-          options={[[BOARD_HALVES.CHOOSE, PLANS.board.toChoose(counts.toChoose)], [BOARD_HALVES.FOLLOWED, PLANS.board.following(counts.following)]]}
-          onChoose={(next) => onShow({ ...shown, half: next })}
-        />
-        {choosing && mine.length > 0 ? (
+        {/* It takes the focus on the way back from the page of a plan whose row is not here any more. */}
+        <h2 id={titleId} tabIndex={-1} data-hub-plans-board-title="" style={{ margin: 0, fontSize: 15.5, fontWeight: 600, lineHeight: 1.35, color: C.ink }}>{PLANS.board.toChoose(counts.toChoose)}</h2>
+        {mine.length > 0 ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px', minWidth: 0 }}>
             <span aria-hidden="true" style={{ fontSize: 13, color: C.ink2 }}>{PLANS.board.arrange}</span>
-            <Choices label={PLANS.board.arrange} name="sort" value={shown.sort} options={BOARD_SORTS.map((key) => [key, PLANS.board.sorts[key]])} onChoose={(sort) => onShow({ ...shown, half, sort })} />
+            <Choices label={PLANS.board.arrange} name="sort" value={shown.sort} options={BOARD_SORTS.map((key) => [key, PLANS.board.sorts[key]])} onChoose={(sort) => onShow({ ...shown, sort })} />
           </div>
         ) : null}
       </div>
       <p data-hub-plans-measure="" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: C.ink2, textWrap: 'pretty' }}>
         <strong data-hub-plans-nothing-bought="" style={{ display: 'block', color: C.ink, fontWeight: 600 }}>{PLANS.nothingBought}</strong>
-        {mine.length > 0 ? measuresOf(choosing ? shown.sort : 'confidence').map((line) => <span key={line} style={{ display: 'block' }}>{line}</span>) : null}
+        {mine.length > 0 ? measuresOf(shown.sort).map((line) => <span key={line} style={{ display: 'block' }}>{line}</span>) : null}
       </p>
-      {!choosing && mine.length > 0 ? <FollowedRows rows={mine} counts={counts} onOpenPlan={onOpen} onNewIdea={onNewIdea} arriveRow={arriveRow} /> : null}
-      {choosing && mine.length > 0 ? (
+      {mine.length > 0 ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 12, alignItems: 'start' }}>
           {lanesOf(mine, shown.sort).map((lane) => <Lane key={lane.key} lane={lane} onOpen={onOpen} arriveRow={arriveRow} reducedMotion={reducedMotion} />)}
         </div>
       ) : null}
-      {empty ? <p data-hub-plans-half-empty="" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: C.ink }}>{choosing ? PLANS.board.noneToChoose : PLANS.board.noneFollowed}</p> : null}
-      {choosing && mine.length > 0 ? <p data-hub-plans-foot="" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: C.ink2, textWrap: 'pretty' }}>{PLANS.board.foot}</p> : null}
-    </div>
+      {all.length === 0 ? <p data-hub-plans-board-empty="" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: C.ink }}>{PLANS.board.noneToChoose}</p> : null}
+      {mine.length > 0 ? <p data-hub-plans-foot="" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: C.ink2, textWrap: 'pretty' }}>{PLANS.board.foot}</p> : null}
+    </section>
   );
 }

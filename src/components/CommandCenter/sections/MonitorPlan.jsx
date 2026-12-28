@@ -13,7 +13,7 @@ import { cssVar } from '../../../theme/cssTokens';
 import { formatHubMarketDate } from '../hub/activityDates';
 import { HUB_COPY, PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, PHONE_TARGET, tint } from '../hub/hubStyle';
-import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from '../hub/monitorCopy';
+import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { builtPlacesOf, GAUGE, pricePlacesOf, wrongPlacesOf } from '../hub/monitorDrawings';
 import { besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, ideaSlideOf, isKept, priceSlideOf, shortDay, wrongSlideOf } from '../hub/monitorModel';
 import { Label } from '../HubParts';
@@ -210,7 +210,7 @@ function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, a
   const { done, error, gone, busy } = monitor;
   const isWaiting = busy !== null;
   const doneLine = done !== null && done !== read ? doneLineOf(done, { panel, stock: ideaSlideOf({ row, panel }).stock, agent }) : null;
-  const refused = gone ? D.updateGone : error !== null && error !== read ? error.message ?? (error.network ? PLANS.notice.dropped : D.notLoaded) : null;
+  const refused = gone ? M.answers.updateGone : error !== null && error !== read ? error.message ?? (error.network ? PLANS.notice.dropped : M.notLoaded) : null;
   const act = (op, more) => () => { setStop(null); setRead(null); monitoring.answer({ op, ...more }); };
   // The question stays while its answer is out, so the focus does; a refused stop puts it back where the player pressed.
   const stops = async () => { setRead(null); setStop(await monitoring.answer({ op: 'stop' }) ? null : 'stays'); };

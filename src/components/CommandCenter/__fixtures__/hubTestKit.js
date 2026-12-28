@@ -10,7 +10,8 @@
 //   [data-hub="shell"]     the hub root   → hubWidth
 //   [data-ft-bottom-nav]   App's nav      → navHeight
 //   [data-hub-strip]       the strip      → stripHeight
-//   [data-hub-followed]    the list of the plans followed (sections/FollowedRows.jsx) → followedWidth; none given: a phone's
+//   [data-hub-followed]    the list of the plans followed (sections/FollowedRows.jsx) → followedWidth; none given: a phone's. The same for the
+//                          short one on an Overview, [data-hub-followed-short] (sections/FollowedShort.jsx)
 // Every other element keeps jsdom's own (zero) box. It proves the arithmetic
 // the code is given, not real geometry; the headless-browser measurements in
 // the S1 build report do that.
@@ -41,7 +42,7 @@ export function installFakeLayout(initial = {}) {
     if (this.matches?.('[data-hub="shell"]')) return box(state.hubWidth, 900);
     if (this.matches?.('[data-ft-bottom-nav]')) return box(state.hubWidth, state.navHeight);
     if (this.matches?.('[data-hub-strip]')) return box(state.hubWidth, state.stripHeight);
-    if (this.matches?.('[data-hub-followed]')) return box(state.followedWidth, 400);
+    if (this.matches?.('[data-hub-followed], [data-hub-followed-short]')) return box(state.followedWidth, 400);
     return originalRect.call(this);
   };
 

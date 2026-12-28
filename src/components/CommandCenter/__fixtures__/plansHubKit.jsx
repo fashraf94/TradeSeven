@@ -93,8 +93,13 @@ export const all = (sel) => [...document.querySelectorAll(sel)];
 export const textOf = (sel) => q(sel)?.textContent ?? null;
 export const panel = () => q('[data-hub-book-panel]');
 export async function tap(target) { click(typeof target === 'string' ? q(target) : target); await settle(); }
-/** A followed plan's own page, the way a player gets there: its row, open in place, then "Open the {stock} plan" on the idea's slide. */
+/** The hub's sections in the row over the panel; the one that is chosen, by its name without its count; and a press on one of them. */
+export const sections = () => all('[data-hub-book-tabs] [role="tab"]');
+export const sectionOn = () => sections().find((el) => el.getAttribute('aria-selected') === 'true')?.textContent.replace(/,.*$/, '').trim() ?? null;
+export const pickSection = (name) => tap(sections().find((el) => el.textContent.startsWith(name)));
+/** A followed plan's own page, the way a player gets there: its row in Monitoring, open in place, then "Open the {stock} plan" on the idea's slide. */
 export async function openFollowed(planId) {
+  if (sectionOn() !== 'Monitoring') await pickSection('Monitoring');
   const row = q(`[data-hub-plan-row="${planId}"]`);
   if (row.getAttribute('aria-expanded') !== 'true') await tap(row);
   await tap('[data-hub-monitor-name="idea"]');

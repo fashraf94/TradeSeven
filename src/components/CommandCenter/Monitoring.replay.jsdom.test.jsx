@@ -20,7 +20,7 @@ import { readWorlds } from './__fixtures__/monitoringWorlds';
 import { button, go, here, openRow, press, said, sizedButtons, slide } from './__fixtures__/monitoringKit';
 import { all, holesIn, q, textOf } from './__fixtures__/plansHubKit';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
-import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from './hub/monitorCopy';
+import { MONITOR_COPY as M } from './hub/monitorCopy';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // Each row draws a whole open row several times over: more than five seconds on a machine that is busy with other tests.
@@ -127,14 +127,14 @@ describe('when it does not come', () => {
   const failed = (replay, width) => { row.show(W.quiet, { width }); go('check'); press(DOOR); row.again(W.quiet, { width, monitor: { replay } }); };
   it('the draft for one that cannot be shown, whatever the reason, with the way back and nothing to press again', () => {
     failed({ status: 'refused', code: 'archetype_has_no_family' });
-    expect([textOf('[data-hub-replay="refused"]'), q('[data-hub-monitor-act="retry"]'), q(BACK) !== null, q(PLAY)]).toEqual([D.replayNotShown, null, true, null]);
+    expect([textOf('[data-hub-replay="refused"]'), q('[data-hub-monitor-act="retry"]'), q(BACK) !== null, q(PLAY)]).toEqual([M.replay.notShown, null, true, null]);
     expect(q('[data-hub-replay="refused"]').getAttribute('role')).toBe('alert');
   });
   it('the draft for one that was not loaded, with a button that asks again', () => {
     for (const width of [292, 932]) {
       row.reset();
       failed({ status: 'error' }, width);
-      expect(textOf('[data-hub-replay="error"]')).toBe(`${D.notLoaded}${PLANS.retry}`);
+      expect(textOf('[data-hub-replay="error"]')).toBe(`${M.notLoaded}${PLANS.retry}`);
       press(button('retry'));
       expect(row.did.replayed).toBe(2);
     }
@@ -228,7 +228,7 @@ describe('a whole pattern', () => {
   it('a number of tonight that is not there: its mark says so, and it has no word on the chart', () => {
     open(changed('quiet', ({ now }) => { now.sma50_5ago = { value: null, text: null, why: 'not_read' }; now.sma20 = { value: null, text: null, why: 'not_read' }; }));
     view('now');
-    expect(table().slice(2, 5).map((line) => line[2])).toEqual([D.notKnownTonight, D.notKnownTonight, D.notKnownTonight]);
+    expect(table().slice(2, 5).map((line) => line[2])).toEqual([M.replay.notKnownTonight, M.replay.notKnownTonight, M.replay.notKnownTonight]);
     expect(words()).toEqual(['Target $450.84', 'Now', 'Stop $416.96', '50-day']);
     expect(holesIn(document.body)).toEqual([]);
   });

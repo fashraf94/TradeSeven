@@ -1,12 +1,11 @@
 // src/components/CommandCenter/sections/FollowedRows.jsx
 //
-// Monitoring in tabs — THE PLANS THE PLAYER FOLLOWS, AS A LIST, and the open one under its own row (Monitoring.jsx). One part in three places (the
-// go of Dec 27, 2026, ruling 3): the Plans tab's Following half (PlanBoard.jsx), a pilot player's Overview (PilotSections.jsx) and the book
-// layout's (BookOverview.jsx).
+// Monitoring in tabs — THE PLANS THE PLAYER FOLLOWS, AS A LIST, and the open one under its own row (Monitoring.jsx). It stands in the section named
+// for it (MonitoringSection.jsx; the founder's decision of Dec 28, 2026); the Overviews have a short row a plan that leads here (FollowedShort.jsx).
 //   - A row says what the server sent for it: the company, the plan's whole test, the next check, the research's level with its counts, and the last
 //     check. A fact that was not sent draws nothing. On a phone a row is the company and, on a line of its own, the last check.
-//   - ONE ROW IS OPEN AT A TIME, wherever the list stands. Which one is the hook's (src/hooks/useHubPlans.js `monitor`), so it is still open on the
-//     Plans tab when it was opened on an Overview. The row that was pressed keeps its place on the screen when an open one above it closes.
+//   - ONE ROW IS OPEN AT A TIME. Which one is the hook's (src/hooks/useHubPlans.js `monitor`), so it is still open when the player comes back from
+//     another section. The row that was pressed keeps its place on the screen when an open one above it closes.
 //   - The whole row is pressed, by one button laid over it. So its words are still read aloud one by one, and the button has a short name.
 //   - Its last two cells come from the open panel once that was read: a row never says another check than what stands under it.
 // No effect, timer, listener or observer: the width comes from the hub's own measuring part (hub/useHubWidth.js).
@@ -16,12 +15,11 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { motionToken } from '../../../theme/motion';
 import { etMarketDate } from '../hub/activityDates';
 import { HubPlansContext } from '../hub/hubBookRead';
-import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, tint } from '../hub/hubStyle';
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { formOf } from '../hub/monitorDrawings';
-import { nextCheckOf, rowStateOf } from '../hub/monitorModel';
-import { BOARD_HALVES, rowIdOf, stockOf } from '../hub/planBoardModel';
+import { followingLineOf, nextCheckOf, rowStateOf } from '../hub/monitorModel';
+import { rowIdOf, stockOf } from '../hub/planBoardModel';
 import { useHubWidth } from '../hub/useHubWidth';
 import { Icon } from '../HubParts';
 import Monitoring from './Monitoring';
@@ -45,8 +43,18 @@ function RowTest({ row }) {
   return <Cell said={row.test ? M.rows.wrongIf(row.test.line) : null}>{row.test ? <span data-hub-followed-test="">{row.test.line}</span> : null}</Cell>;
 }
 
+/** The company of a row, here and on an Overview: its symbol, and its short name when one was sent. */
+export function RowCompany({ row }) {
+  return (
+    <div style={{ minWidth: 0, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+      <strong style={{ fontSize: 15.5, fontWeight: 700, color: C.ink }}>{row.symbol}</strong>
+      {row.name ? <>{' '}<span style={{ marginLeft: 3, fontSize: 13.5, color: C.ink3 }}>{stockOf(row)}</span></> : null}
+    </div>
+  );
+}
+
 /** What the last check found, after its dot. */
-function RowState({ line, dot, isPhone }) {
+export function RowState({ line, dot, isPhone }) {
   if (line === null) return null;
   return <span data-hub-followed-state="" style={{ fontSize: isPhone ? 13 : undefined, lineHeight: 1.4, color: C.ink2 }}><StateDot state={dot} style={{ marginRight: 7, verticalAlign: 1 }} />{line}</span>;
 }
@@ -83,10 +91,7 @@ function FollowedRow({ row, form, width, today, monitor, monitoring, onPress, ar
           borderStyle: 'solid', borderWidth: 1, borderColor: isOpen ? `${HAIR_2} ${HAIR_2} transparent` : `${HAIR} transparent transparent`, borderRadius: isOpen ? '18px 18px 0 0' : 0, background: isOpen ? C.raised : undefined,
         }}
       >
-        <div style={{ minWidth: 0, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
-          <strong style={{ fontSize: 15.5, fontWeight: 700, color: C.ink }}>{row.symbol}</strong>
-          {row.name ? <>{' '}<span style={{ marginLeft: 3, fontSize: 13.5, color: C.ink3 }}>{stock}</span></> : null}
-        </div>
+        <RowCompany row={row} />
         {isPhone ? null : <WideCells row={row} check={panel ? panel.check : row.check} state={state} />}
         <motion.span aria-hidden="true" initial={false} animate={{ rotate: isOpen ? 180 : 0 }} transition={motionToken('snappy', { reducedMotion })} style={{ display: 'flex', color: C.ink3, gridColumn: isPhone ? 2 : undefined, gridRow: isPhone ? '1 / 3' : undefined }}><Icon name="chevD" size={18} /></motion.span>
         {/* An open row on a phone says it in the head right under this line. One whose panel did not come still says it here. */}
@@ -116,12 +121,11 @@ const hoverCss = () => `@media (hover: hover) { [data-hub-followed-row="closed"]
 /**
  * @param {object[]} p.rows          the followed plans' rows, in the server's order: at least one
  * @param {object} p.counts          the server's own: how many are followed, and how many can be
- * @param {React.ReactNode} p.beside what stands beside the count
  * @param {function} p.onOpenPlan    a plan's own page, by its row
- * @param {function} p.onNewIdea     the box where a direction is given, by the press
- * @param {function} p.arriveRow     the ref of every row's button, for the focus on the way back from a plan's page (PlansTab.jsx)
+ * @param {function} p.onNewIdea     the box where a direction is given
+ * @param {function} p.arriveRow     the ref of every row's button, for the focus of a row that was asked for (MonitoringSection.jsx)
  */
-export default function FollowedRows({ rows, counts, beside = null, onOpenPlan, onNewIdea, arriveRow }) {
+export default function FollowedRows({ rows, counts, onOpenPlan, onNewIdea, arriveRow }) {
   const { monitor, monitoring } = use(HubPlansContext);
   const reducedMotion = useReducedMotion() === true;
   const titleId = useId();
@@ -143,14 +147,10 @@ export default function FollowedRows({ rows, counts, beside = null, onOpenPlan, 
     const moved = was.el.getBoundingClientRect().top - was.top;
     if (moved !== 0) scrollerOf(el)?.scrollBy?.({ top: moved, behavior: 'instant' });
   }, []);
-  const { following, max } = counts;
   return (
     <section ref={list} aria-labelledby={titleId} data-hub-followed="" style={{ minWidth: 0 }}>
       <style>{hoverCss()}</style>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '2px 12px', marginBottom: 8 }}>
-        <h2 id={titleId} data-hub-followed-count="" style={{ margin: 0, fontSize: 15, fontWeight: 600, lineHeight: 1.35, color: C.ink }}>{Number.isInteger(following) && Number.isInteger(max) ? M.rows.count(following, max) : PLANS.board.following(null)}</h2>
-        {beside}
-      </div>
+      <h2 id={titleId} data-hub-followed-count="" style={{ margin: '0 0 6px', minHeight: 36, display: 'flex', alignItems: 'center', fontSize: 15.5, fontWeight: 600, lineHeight: 1.35, color: C.ink }}>{followingLineOf(counts)}</h2>
       {form.isPhone ? null : (
         <div aria-hidden="true" data-hub-followed-columns="" style={{ display: 'grid', gridTemplateColumns: COLUMNS, gap: 14, padding: '0 17px 7px', fontSize: 12, lineHeight: 1.35, color: C.ink3 }}>
           {['plan', 'wrong', 'next', 'research', 'last'].map((column) => <span key={column} style={{ minWidth: 0 }}>{M.rows.columns[column]}</span>)}
@@ -166,18 +166,3 @@ export default function FollowedRows({ rows, counts, beside = null, onOpenPlan, 
   );
 }
 
-/**
- * The same list on an Overview, while there is a plan to draw in it; nothing with none. What it opens is on the Plans tab, so that tab is chosen
- * (`onOpenPlans`), and gives the focus to what was asked for once it is drawn. A plan's page left open there gives way when the player wants the box.
- */
-export function OverviewFollowed({ onOpenPlans, beside }) {
-  const plans = use(HubPlansContext);
-  const view = plans?.read.view ?? null;
-  const rows = view === null ? [] : view.rows.filter((row) => row.kind === BOARD_HALVES.FOLLOWED);
-  if (rows.length === 0) return null;
-  const to = (what) => {
-    plans.arriving.current = what;
-    onOpenPlans();
-  };
-  return <FollowedRows rows={rows} counts={view.counts} beside={beside} onOpenPlan={(row) => { to('page'); plans.openPage(row); }} onNewIdea={() => { to('box'); plans.closePage(); }} />;
-}
