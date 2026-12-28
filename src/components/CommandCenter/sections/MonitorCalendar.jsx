@@ -15,7 +15,7 @@ import { chosenDay, chosenEvent, KINDS, monthSlideOf, switched } from '../hub/mo
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { dayWordOf, monthPlacesOf, widthOf } from '../hub/monitorDrawings';
 import { Label } from '../HubParts';
-import { companyColor, Mark, Said, Slide } from './MonitorParts';
+import { Alone, companyColor, Mark, Said, Slide } from './MonitorParts';
 
 // ── the kinds ───────────────────────────────────────────────────────────────
 
@@ -206,7 +206,7 @@ function DayBox({ slide, calendar, form, onChoose }) {
  * @param {object} p.shown      which kinds are off and which day is chosen, for all months at once; `onShown` takes the next one
  */
 export default function MonitorCalendar({ month, calendar, shown, onShown, form }) {
-  if (calendar === null) return <Slide form={form} title={M.tabs.calendar} least={0} picture={<p style={{ margin: 0, fontSize: 14, lineHeight: 1.45, color: C.ink2 }}>{M.answers.notKnown}</p>} />;
+  if (calendar === null) return <Slide form={form} title={M.tabs.calendar} least={0} picture={<Alone>{M.answers.notKnown}</Alone>} />;
   const slide = monthSlideOf(calendar, month, shown);
   const places = monthPlacesOf(form);
   return (

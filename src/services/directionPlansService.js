@@ -484,6 +484,11 @@ const panelShapes = () => {
       noDate: [{ symbol: aText, name: aText, relation: aText, why: isText }],
     },
     pattern: { now: orNone({ night: isDay, held: aNumber, of: aNumber, step: orNone({ number: isNumber, heading: isText }) }), replay: isTrueOrFalse },
+    sources: [{ site: isText, day: aDay, parts: [isText] }],
+    notes: {
+      weeks: [{ week: isDay, days: [aText], code: aText, numbers: { checks: isNumber, every: isTrueOrFalse }, did: orNone([{ day: isDay, code: isText }]), next: aDay }],
+      older: isTrueOrFalse,
+    },
   };
 };
 
@@ -499,13 +504,16 @@ function partsOfPanel(v) {
     parts: made('parts') ? v.parts : null,
     calendar: made('calendar') ? v.calendar : null,
     pattern: made('pattern') ? v.pattern : null,
+    // An empty list is a plan for which no source counts.
+    sources: made('sources') ? v.sources : null,
+    notes: made('notes') ? v.notes : null,
   };
 }
 
 /**
  * One followed plan's panel (api/_utils/planUpdates/panel.js panelOf), or null for one the screens cannot stand on: no plan, no stock, or a
- * newest update that is not whole. `parts`, `calendar` and `pattern` are null when they could not be read; within `parts`, a null is a part the
- * plan does not have.
+ * newest update that is not whole. `parts`, `calendar`, `pattern`, `sources` and `notes` are null when they could not be read; within `parts`, a
+ * null is a part the plan does not have.
  */
 function panelOf(v) {
   if (!isObject(v) || !text(v.planId) || whole(v.rev) === null || !text(v.symbol)) return null;

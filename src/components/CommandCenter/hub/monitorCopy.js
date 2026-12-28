@@ -215,9 +215,16 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
   }),
   /** Dig Deeper: what a source was cited for, and what the sources say of the idea. */
   dig: Object.freeze({
+    /** The second slide, and what a source says: its site and its day, and since when it is there. */
+    standsOn: 'What the research stands on',
+    source: (site, day) => `${site}, ${day}.`,
+    noDay: 'date not stated',
+    wasThere: 'It was there when you made the plan.',
+    /** What it was cited for, where no other tab has the word already. */
     about: (stock) => `About ${stock}`,
     fact: 'A fact in the plan',
     question: 'The open question',
+    /** With no part open, for a plan that came from a direction; and with no source at all. */
     linkHasSource: (stock) => `A source shows how it reaches ${stock}. Whether it is happening is still open.`,
     noSourceCounts: 'No source counts toward this plan yet.',
   }),

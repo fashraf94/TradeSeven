@@ -173,6 +173,16 @@ const part = (v, of) => `${(v / of) * 100}%`;
 export function Drawing({ width, height, children, ...rest }) {
   return <svg {...rest} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', overflow: 'visible' }}>{children}</svg>;
 }
+/** A drawing in its own shape, as large as the room lets it be, so nothing in it is ever stretched. What stands over it takes its place by shares of it. */
+export function Fitted({ width, height, children }) {
+  return (
+    <div style={{ position: 'absolute', inset: 0, containerType: 'size' }}>
+      <div style={{ position: 'absolute', inset: 0, margin: 'auto', width: `min(100cqw, calc(100cqh * ${width / height}))`, aspectRatio: `${width} / ${height}` }}>{children}</div>
+    </div>
+  );
+}
+/** What a slide says in its picture's place when there is none to draw. */
+export const Alone = ({ children }) => <p style={{ margin: 0, fontSize: 14, lineHeight: 1.45, color: C.ink2 }}>{children}</p>;
 /** A line of a drawing. With `isDot` it is one round dot as wide as the line: a dot is a line of no length, so it is never stretched. */
 export function Line({ d, color, width = 2, dash, ...rest }) {
   return <path {...rest} d={d} fill="none" strokeWidth={width} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" style={{ stroke: color }} />;

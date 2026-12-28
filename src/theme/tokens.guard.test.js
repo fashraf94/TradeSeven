@@ -19,6 +19,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import * as ideaPictures from '../data/ideaPictures';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -357,12 +358,15 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/hub/followedIdea.js',
   'src/components/CommandCenter/hub/monitorCalendarModel.js',
   'src/components/CommandCenter/hub/monitorCopy.js',
+  'src/components/CommandCenter/hub/monitorDigModel.js',
   'src/components/CommandCenter/hub/monitorDrawings.js',
   'src/components/CommandCenter/hub/monitorModel.js',
+  'src/components/CommandCenter/hub/monitorPictures.js',
   'src/components/CommandCenter/hub/replayDrawings.js',
   'src/components/CommandCenter/hub/replayModel.js',
   'src/components/CommandCenter/sections/FollowedRows.jsx',
   'src/components/CommandCenter/sections/MonitorCalendar.jsx',
+  'src/components/CommandCenter/sections/MonitorDig.jsx',
   'src/components/CommandCenter/sections/MonitorParts.jsx',
   'src/components/CommandCenter/sections/MonitorPicture.jsx',
   'src/components/CommandCenter/sections/MonitorPlan.jsx',
@@ -623,6 +627,61 @@ describe('token guard — no core-palette hex reintroduced in migrated files (A4
 
   it('the migrated dashboard stays free of core-palette literals', () => {
     expect(scanFile('src/components/Dashboard/CommandDashboardDesktop.jsx')).toEqual({});
+  });
+});
+
+/**
+ * THE ONE EXCEPTION to docs/BUILD_RULES.md section 10, approved by the founder on December 28, 2026: the 54 drawings of what a followed plan's idea is
+ * about keep their own colors. The file is not on the list above, whose files move towards none: it is held at exactly these, each of them once.
+ */
+const OWN_COLORS = Object.freeze({
+  'src/data/ideaPictures.js': [
+    '#222836', '#2b3242', '#3a4358', '#7b8299', '#a9b0c6', '#e8eaf2', '#4f8ef7', '#7fb0ff', '#2f5fb8', '#16233d', '#5eead4', '#2d4a52', '#f0c75e', '#d9ad3f',
+    '#ff9d5c', '#c08a55', '#e0b27e', '#3f9f7a', '#0d1117', '#e8c9a8', '#d9814a', '#f0cfa3', '#d99a4e', '#6b4630', '#f7dcae', '#d97a3c', '#57bd94', '#9a6a3c',
+  ],
+});
+/** The files that take its drawings: they pick them, place them and draw them. */
+const PICTURE_READERS = Object.freeze([
+  'src/components/CommandCenter/hub/monitorDrawings.js', 'src/components/CommandCenter/hub/monitorPictures.js', 'src/components/CommandCenter/sections/MonitorPicture.jsx',
+]);
+
+describe('one file has colors of its own, and no other (section 10, the founder, December 28, 2026)', () => {
+  const [[file, colors], ...others] = Object.entries(OWN_COLORS);
+  /** Every raw color in a file's code but one written as a name, which the row on its paints sees. */
+  const rawColorsIn = (text) => stripComments(text).match(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/g) ?? [];
+
+  it('it is the only exception, and section 10 names it and no other file', () => {
+    expect([file, others]).toEqual(['src/data/ideaPictures.js', []]);
+    const rules = read('docs/BUILD_RULES.md');
+    const said = rules.slice(rules.indexOf('\n## 10.'), rules.indexOf('\n## 11.')).split(/\r?\n/).filter((line) => /\bexception\b/i.test(line));
+    expect(said).toHaveLength(1);
+    expect(said[0].match(/`[^`]+`/g)).toEqual([`\`${file}\``, '`src/theme/tokens.guard.test.js`']);
+    expect(said[0]).toContain('approved by the founder on December 28, 2026');
+    expect(GUARDED_FILES).not.toContain(file);
+  });
+
+  it('it holds these colors, each written once: an added, a changed and a twice written one are seen', () => {
+    const code = read(file);
+    expect(
+      rawColorsIn(code),
+      `${file} no longer holds exactly the approved colors. REMEDY: a new drawing takes one of the colors that are there; a new color there is the founder's own yes, `
+        + 'and any other file takes its colors from the --ft-* tokens (docs/BUILD_RULES.md section 10).',
+    ).toEqual(colors);
+    for (const more of ["const MORE = '#abc';", "['r', 0, 0, 1, 1, 0, '#222836'],", "fill: 'rgb(1, 2, 3)'", "fill: 'hsl(1 2% 3%)'", "fill: 'oklch(0.5 0.1 20)'"]) expect(rawColorsIn(`${code}\n${more}\n`), more).not.toEqual(colors);
+  });
+
+  it('its drawings are painted with these and nothing else, a name of a color included, and none of them is unused', () => {
+    const paintsOf = ([kind, ...v]) => (kind === 'g' ? v[1].flatMap(paintsOf) : { r: [v[5], v[7]], c: [v[3], v[4]], e: [v[4], v[5]], p: [v[1], v[2]] }[kind]);
+    const paints = new Set(Object.values(ideaPictures.IDEA_PICTURES).flatMap(({ shapes }) => shapes.flatMap(paintsOf)).filter(Boolean));
+    expect([...paints].sort()).toEqual([...colors].sort());
+  });
+
+  it('it gives its drawings and no color, to three files alone, and those have no color of their own', () => {
+    expect(Object.keys(ideaPictures)).toEqual(['IDEA_PICTURES']);
+    const sources = readdirSync(path.join(REPO_ROOT, 'src'), { recursive: true }).map((name) => `src/${name.split(path.sep).join('/')}`).filter((name) => /\.[mc]?[jt]sx?$/.test(name) && !/\.test\.[mc]?[jt]sx?$/.test(name));
+    expect(sources.length).toBeGreaterThan(500);
+    expect(sources.filter((rel) => rel !== file && /\bideaPictures\b/.test(stripComments(read(rel)))).sort()).toEqual([...PICTURE_READERS]);
+    for (const rel of PICTURE_READERS) expect([BASELINE[rel], rawColorsIn(read(rel))], rel).toEqual([{}, []]);
   });
 });
 

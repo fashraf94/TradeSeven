@@ -190,6 +190,10 @@ const APPROVED = [
   ['calendar, beside a date', [calendar.inDays(7), calendar.daysAgo(3), calendar.expected], ['in 7 days', '3 days ago', 'expected date']],
   ['calendar, beside a date, one day', [calendar.inDays(1), calendar.daysAgo(1)], ['in 1 day', '1 day ago']],
   ['calendar, no date (the later card of Dec 25)', calendar.noDate, 'No report date published yet'],
+  // Dec 25, Dig Deeper
+  ['Dig Deeper, the second slide', dig.standsOn, 'What the research stands on'],
+  ['Dig Deeper, under a source', `${dig.source('powerwatch.example', DAY)} ${dig.wasThere}`, 'powerwatch.example, Wed Dec 30. It was there when you made the plan.'],
+  ['Dig Deeper, a source with no date (Dec 23)', dig.noDay, 'date not stated'],
   // Dec 28, 12:05 PM: the nine of the other tabs, and Monitoring's own two
   ['calendar, before the open', calendar.beforeOpen('Quanta'), 'Quanta reports before the market opens.'],
   ['calendar, after the close', calendar.afterClose('Quanta'), 'Quanta reports after the market closes.'],

@@ -67,8 +67,8 @@ describe('while its panel is read, and when that fails', () => {
 describe('the frame', () => {
   it('four tabs by their names: the first is open, and one that is not built yet opens nothing', () => {
     show('quiet');
-    expect(all('[role="tab"]').map((el) => [el.textContent, el.getAttribute('aria-selected'), el.getAttribute('aria-disabled'), el.tabIndex])).toEqual([['Plan', 'true', null, 0], ['Calendar', 'false', null, -1], ['Dig Deeper', 'false', 'true', -1], ['Agent Notes', 'false', 'true', -1]]);
-    for (const id of ['dig', 'notes']) press(`[data-hub-monitor-tab="${id}"]`);
+    expect(all('[role="tab"]').map((el) => [el.textContent, el.getAttribute('aria-selected'), el.getAttribute('aria-disabled'), el.tabIndex])).toEqual([['Plan', 'true', null, 0], ['Calendar', 'false', null, -1], ['Dig Deeper', 'false', null, -1], ['Agent Notes', 'false', 'true', -1]]);
+    press('[data-hub-monitor-tab="notes"]');
     expect([here(), all('[role="tab"][aria-selected="true"]').length, q('[role="tabpanel"]').getAttribute('aria-labelledby')]).toEqual([['idea'], 1, q('[data-hub-monitor-tab="plan"]').id]);
   });
   it('the arrows and the names move it, the first has nothing before it and the last nothing after it, and its place is read aloud', () => {
@@ -230,11 +230,13 @@ describe('the words around the agent', () => {
     press('[data-hub-monitor-word="test"]');
     expect(here()).toEqual(['wrong']);
   });
-  it('a word that belongs to a tab that is not built yet is said, and moves nothing', () => {
+  it('the word for what is still open leads to the tab that shows it, and the player\'s place in this one is kept', () => {
     show('quiet');
     go('price');
     press('[data-hub-monitor-word="open"]');
-    expect([lit(), caption(), here()]).toEqual([['open'], ['No source yet shows this part of the idea: "Data centers are running short of power."'], ['price']]);
+    expect([lit(), caption(), here()]).toEqual([['open'], ['No source yet shows this part of the idea: "Data centers are running short of power."'], ['open']]);
+    press('[data-hub-monitor-tab="plan"]');
+    expect(here()).toEqual(['price']);
   });
   it('the agent has its own name where a sentence names it, and the hub\'s words for it without one', () => {
     show('strained');

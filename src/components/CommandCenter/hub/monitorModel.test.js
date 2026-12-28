@@ -110,7 +110,8 @@ describe('the idea\'s slide', () => {
   ])('%s: headed "%s", and above it %s', (name, heading, above, levelWord, parts, first, sells) => {
     const slide = ideaSlideOf(W[name]);
     expect([slide.heading, slide.above, slide.levelWord, slide.parts.map((part) => [part.badge, read(part.line)]), slide.first, slide.sells && read(slide.sells)]).toEqual([heading, above, levelWord, parts, first, sells]);
-    expect([slide.company, slide.stock, slide.symbol, slide.door]).toEqual(['Quanta Services Inc', STOCK, 'PWR', `Open the ${STOCK} plan`]);
+    // The company closes its pictures, by the name every sentence has.
+    expect([slide.pictures.at(-1), slide.door]).toEqual([{ id: 'building-crews', label: STOCK }, `Open the ${STOCK} plan`]);
   });
   it('before a press: an open part, wherever it stands; else what the company sells; else the first part; else nothing', () => {
     const first = (name, sells, over) => { const { row, panel } = changed(name, over); return ideaSlideOf({ row: { ...row, sells }, panel }).first; };

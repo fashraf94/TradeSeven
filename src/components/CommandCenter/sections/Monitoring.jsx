@@ -26,6 +26,7 @@ import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { agentOf, MONITOR_COPY as M } from '../hub/monitorCopy';
 import { calendarOf, calendarSlidesOf, monthOf, shownAt, SHOWN } from '../hub/monitorCalendarModel';
+import { digSlides } from '../hub/monitorDigModel';
 import { formOf, mindPlacesOf, tourFrameAt, tourMomentOf, tourOf } from '../hub/monitorDrawings';
 import { headOf, mindOf, tabsOf } from '../hub/monitorModel';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
@@ -34,6 +35,7 @@ import { stockOf } from '../hub/planBoardModel';
 import usePlanPlay from '../hub/usePlanPlay';
 import { Label, LoadingLine } from '../HubParts';
 import MonitorCalendar from './MonitorCalendar';
+import MonitorDig from './MonitorDig';
 import MonitorPlan from './MonitorPlan';
 import { Act, companyColor, Labels, Light, Mark, Said, StateDot } from './MonitorParts';
 import { Unseen } from './PlanParts';
@@ -217,7 +219,7 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
   const archetype = panel.pattern?.now?.title?.split(',')[0] ?? pilotArchetypeOf(use(PerGameLoadoutContext)?.agent)?.name ?? PLANS.board.fromArchetype;
   const words = useMemo(() => mindOf({ row, panel, today }), [row, panel, today]);
   const calendar = useMemo(() => calendarOf({ row, panel, agent, today }), [row, panel, agent, today]);
-  const tabs = tabsOf(panel, { calendar: calendar === null ? notReadOf('calendar') : { slides: calendarSlidesOf(calendar, form), home: calendar.home } });
+  const tabs = tabsOf(panel, { calendar: calendar === null ? notReadOf('calendar') : { slides: calendarSlidesOf(calendar, form), home: calendar.home }, dig: { slides: digSlides() } });
   const [tab, setTab] = useState('plan');
   const open = tabs.find((one) => one.id === tab) ?? tabs[0];
   const { slides } = open;
@@ -345,6 +347,7 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
             <div key={slide.id} role="group" aria-label={place(i)} inert={i !== at} data-hub-monitor-slide={slide.id} style={{ flex: '0 0 100%', minWidth: 0, scrollSnapAlign: 'start', scrollSnapStop: 'always' }}>
               {open.id === 'plan' ? <MonitorPlan id={slide.id} {...own} /> : null}
               {open.id === 'calendar' ? <MonitorCalendar month={slide.id} calendar={calendar} shown={shown} onShown={setShown} form={form} /> : null}
+              {open.id === 'dig' ? <MonitorDig id={slide.id} row={row} panel={panel} form={form} today={today} reducedMotion={reducedMotion} /> : null}
             </div>
           ))}
         </div>

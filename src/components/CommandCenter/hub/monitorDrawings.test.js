@@ -9,10 +9,11 @@ import { describe, expect, it, vi } from 'vitest';
 const net = vi.hoisted(() => ({ next: null }));
 vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => net.next }));
 
+import { IDEA_PICTURES } from '../../../data/ideaPictures';
 import * as service from '../../../services/directionPlansService';
 import { readWorlds } from '../__fixtures__/monitoringWorlds';
 import { calendarDaysBetween } from './activityDates';
-import { builtPlacesOf, dayWordOf, formOf, GAUGE, mindPlacesOf, monthPlacesOf, picturePlacesOf, pricePlacesOf, tourFrameAt, tourMomentOf, tourOf, widthOf, wrongPlacesOf } from './monitorDrawings';
+import { builtPlacesOf, dayWordOf, formOf, gapPlacesOf, GAUGE, insideOf, mindPlacesOf, monthPlacesOf, pricePlacesOf, scenePlacesOf, tourFrameAt, tourMomentOf, tourOf, widthOf, wrongPlacesOf } from './monitorDrawings';
 import { builtSlideOf, ideaSlideOf, mindOf, priceSlideOf, wrongSlideOf } from './monitorModel';
 
 const { worlds: W } = await readWorlds(service, net);
@@ -259,22 +260,87 @@ describe('the calendar\'s month', () => {
   });
 });
 
-describe('the idea\'s plain picture', () => {
-  it('a wire and a badge for each part the plan has: what has to be true on the left, how it reaches the stock on the right', () => {
-    for (const form of FORMS) {
-      for (const [name, sides] of [['quiet', ['left', 'right']], ['parts_one', ['right']], ['parts_none', []]]) {
-        const { parts } = ideaSlideOf(W[name]);
-        const places = picturePlacesOf(parts, form);
-        expect(places.badges.map((one) => (one.x < places.middle ? 'left' : 'right')), name).toEqual(sides);
-        // On a phone a badge is its mark alone, 36 px across; on a wide row it holds its words.
-        for (const { x, y, points } of places.badges) { const half = form.isPhone ? 18 : 74; expect([inside(x, half, places.width - half), inside(y, 0, places.height)]).toEqual([true, true]); for (const [px, py] of points) expect([inside(px, 0, places.width), inside(py, 0, places.height)]).toEqual([true, true]); }
+describe('the idea\'s pictures on one ground line', () => {
+  const ALL = Object.keys(IDEA_PICTURES);
+  const [PREMISE, LINK] = [{ id: 'premise' }, { id: 'link' }];
+  const named = (ids) => ids.map((id) => ({ id, label: id }));
+  /** Every drawing at every place it can have, with the parts a plan can have there. */
+  const SCENES = ALL.flatMap((id, i) => {
+    const [next, after] = [ALL[(i + 17) % ALL.length], ALL[(i + 31) % ALL.length]];
+    return [[[id], []], [[id], [LINK]], [[id], [PREMISE, LINK]], [[id, next], [LINK]], [[id, next], [PREMISE, LINK]], [[id, next, after], [PREMISE, LINK]], [[id, next, after], [PREMISE]]];
+  });
+  const boxOf = ({ id, x, top }, scale) => { const [left, right] = IDEA_PICTURES[id].box; return { from: x + left * scale, to: x + right * scale, top }; };
+  /** Half of a badge: its mark alone on a phone, with its words on a wide row. */
+  const halfOf = (form) => (form.isPhone ? 18 : (widthOf('Has a source', 13) + 47) / 2);
+
+  it('every drawing at every place, at every width: whole inside its room, and none on the next one or on its name', () => {
+    for (const form of FORMS) for (const [ids, parts] of SCENES) {
+      const { width, height, floor, scale, stations } = scenePlacesOf({ pictures: named(ids), parts }, form);
+      const at = `${ids.join(' ')} with ${parts.length} at ${form.width}`;
+      const boxes = stations.map((one) => boxOf(one, scale));
+      expect([width, stations.map((one) => one.id), boxes.every((box) => box.from >= -0.5 && box.to <= width + 0.5 && floor + box.top >= 0), height > floor], at).toEqual([form.picture, ids, true, true]);
+      for (let i = 1; i < boxes.length; i += 1) {
+        const [one, next] = [stations[i - 1], stations[i]];
+        expect([boxes[i - 1].to < boxes[i].from, one.middle + one.most / 2 < next.middle - next.most / 2], at).toEqual([true, true]);
+      }
+      expect(stations.every((one) => one.middle - one.most / 2 >= -0.5 && one.middle + one.most / 2 <= width + 0.5), at).toBe(true);
+    }
+  });
+  it('a badge and its wire for each part and no other, whole inside the room; on a wide row a badge lies on no picture', () => {
+    for (const form of FORMS) for (const [ids, parts] of SCENES) {
+      const { width, floor, scale, stations, badges } = scenePlacesOf({ pictures: named(ids), parts }, form);
+      const at = `${ids.join(' ')} with ${parts.map((one) => one.id).join(' ')} at ${form.width}`;
+      const half = halfOf(form);
+      expect(badges.map((one) => one.part), at).toEqual(parts);
+      for (const { x, y, points } of badges) {
+        expect([inside(x, half, width - half), floor + y - 17 >= 0, y < 0], at).toEqual([true, true, true]);
+        for (const [px, py] of points ?? []) expect([inside(px, 0, width), py > -floor && py < 0], at).toEqual([true, true]);
+        if (!form.isPhone) for (const box of stations.map((one) => boxOf(one, scale))) expect(x + half <= box.from + 0.5 || x - half >= box.to - 0.5 || y + 17 <= box.top + 0.5, `${at}: ${x} ${y} on ${JSON.stringify(box)}`).toBe(true);
       }
     }
   });
-  it('a light runs the way the idea does: to the company from what has to be true, and on from the company', () => {
-    const { badges, middle } = picturePlacesOf(ideaSlideOf(W.quiet).parts, formOf(932));
-    for (const { points, part } of badges) expect(points[0][0] < points.at(-1)[0], part.id).toBe(true);
-    expect([badges[0].points.at(-1)[0] < middle, badges[1].points[0][0] > middle]).toEqual([true, true]);
+  it('the second part\'s wire reaches the company, the first part\'s stands before it, and a light runs the way the idea does', () => {
+    for (const form of FORMS) {
+      const ends = (ids, parts) => { const places = scenePlacesOf({ pictures: named(ids), parts }, form); return [places.stations, Object.fromEntries(places.badges.map((one) => [one.part.id, one]))]; };
+      const near = (point, wire) => Math.abs(point[0] - wire[0]) < 0.2 && Math.abs(point[1] - wire[1]) < 0.2;
+      // Three pictures: a wire between each two.
+      const [three, both] = ends(['ships', 'drinks', 'clothing'], [PREMISE, LINK]);
+      expect([near(both.premise.points[0], three[0].right), near(both.premise.points.at(-1), three[1].left), near(both.link.points[0], three[1].right), near(both.link.points.at(-1), three[2].left)], `${form.width}`).toEqual([true, true, true, true]);
+      // Two: the first part's badge stands over the first picture, on a wire that carries no light.
+      const [two, over] = ends(['ships', 'drinks'], [PREMISE, LINK]);
+      expect([over.premise.x, over.premise.y < two[0].top, over.premise.points, near(over.link.points[0], two[0].right), near(over.link.points.at(-1), two[1].left)], `${form.width}`).toEqual([two[0].middle, true, null, true, true]);
+      // The company alone: one at each side of it.
+      const [[company], beside] = ends(['ships'], [PREMISE, LINK]);
+      expect([beside.premise.x < company.middle, beside.link.x > company.middle, near(beside.premise.points.at(-1), company.left), near(beside.link.points[0], company.right)], `${form.width}`).toEqual([true, true, true, true]);
+      for (const { points } of [both.premise, both.link, over.link, beside.premise, beside.link]) expect(points.every((point, i) => i === 0 || point[0] > points[i - 1][0]), `${form.width}`).toBe(true);
+    }
+  });
+  it('as large as the approved drawing has them, a little smaller where three badges with words need the room, and never under 0.8 on a wide row', () => {
+    const scaleOf = (count, width) => scenePlacesOf({ pictures: named(ALL.slice(0, count)), parts: [PREMISE, LINK].slice(count === 1 ? 2 : 0) }, formOf(width)).scale.toFixed(2);
+    expect([1, 2, 3].map((count) => scaleOf(count, 1124))).toEqual(['1.02', '1.02', '1.02']);
+    expect([1, 2, 3].map((count) => scaleOf(count, 932))).toEqual(['1.02', '1.02', '0.85']);
+    expect([1, 2, 3].map((count) => scaleOf(count, 772))).toEqual(['1.02', '0.98', '0.92']);
+    expect([1, 2, 3].map((count) => scaleOf(count, 390))).toEqual(['1.00', '0.74', '0.52']);
+    for (const form of FORMS.filter((one) => !one.isPhone)) for (const [ids, parts] of SCENES) expect(scenePlacesOf({ pictures: named(ids), parts }, form).scale).toBeGreaterThanOrEqual(0.8);
+  });
+});
+
+describe('what is still open, as a gap between two pictures', () => {
+  it('two circles and a ring between them, all whole in their room and none on another', () => {
+    for (const form of FORMS) {
+      const { width, height, y, r, ring, left, middle, right } = gapPlacesOf(form);
+      expect([left - r >= 0, left + r < middle - ring, middle + ring < right - r, right + r <= width, y - r >= 0, y + r < height], `${form.width}`).toEqual([true, true, true, true, true, true]);
+      expect(left + right).toBeCloseTo(width, 1);
+    }
+  });
+  it('every drawing stands whole in its circle, its middle on the circle\'s, on a line that ends at the circle', () => {
+    for (const id of Object.keys(IDEA_PICTURES)) for (const r of [30, 60, 84]) {
+      const { box: [left, right, top] } = IDEA_PICTURES[id];
+      const { scale, x, y, ground } = insideOf(id, r);
+      const corners = [[left, 0], [right, 0], [left, top], [right, top]].map(([cx, cy]) => Math.hypot(x + cx * scale, y + cy * scale));
+      expect([Math.max(...corners) < r * 0.9, Math.max(...corners) - Math.min(...corners) < 0.5, y > 0], `${id} in ${r}`).toEqual([true, true, true]);
+      expect(Math.hypot(ground, y), `${id} in ${r}`).toBeCloseTo(r, 0);
+    }
   });
 });
 

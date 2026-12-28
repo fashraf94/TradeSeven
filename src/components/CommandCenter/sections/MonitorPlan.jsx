@@ -17,6 +17,7 @@ import { C, HAIR, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { builtPlacesOf, GAUGE, pricePlacesOf, wrongPlacesOf } from '../hub/monitorDrawings';
 import { besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, ideaSlideOf, isKept, priceSlideOf, shortDay, wrongSlideOf } from '../hub/monitorModel';
+import { stockOf } from '../hub/planBoardModel';
 import { Label } from '../HubParts';
 import { Act, arriveHere, companyColor, CONTAINER, DayAlone, Dot, Drawing, Labels, Line, longestOf, Mark, Over, Reading, Sign, Slide, standsUnder } from './MonitorParts';
 import MonitorPicture from './MonitorPicture';
@@ -214,7 +215,7 @@ function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, a
   const question = useId();
   const { done, error, gone, busy } = monitor;
   const isWaiting = busy !== null;
-  const doneLine = done !== null && done !== read ? doneLineOf(done, { panel, stock: ideaSlideOf({ row, panel }).stock, agent }) : null;
+  const doneLine = done !== null && done !== read ? doneLineOf(done, { panel, stock: stockOf(row), agent }) : null;
   const refused = gone ? M.answers.updateGone : error !== null && error !== read ? error.message ?? (error.network ? PLANS.notice.dropped : M.notLoaded) : null;
   const act = (op, more) => () => { setStop(null); setRead(null); monitoring.answer({ op, ...more }); };
   // The question stays while its answer is out, so the focus does; a refused stop puts it back where the player pressed.

@@ -9,6 +9,7 @@
 //     phone's under 760.
 // Pure: no React, clock, storage or read.
 
+import { IDEA_PICTURES } from '../../../data/ideaPictures';
 import { calendarDaysBetween, weekdaysBetween } from './activityDates';
 
 const clamp = (v, least, most) => Math.max(least, Math.min(v, most));
@@ -250,32 +251,108 @@ export function builtPlacesOf({ level, marks }, { picture: width, isPhone }) {
   };
 }
 
-// ── the idea's plain picture ────────────────────────────────────────────────
+// ── the idea's pictures ─────────────────────────────────────────────────────
 
 /**
- * The company alone, with a wire and a badge on the side of each part the plan has: what has to be true on the left, how it reaches the stock on
- * the right. The approved pictures are another build's; this is the plain one they fall back to.
+ * The approved scene: where the pictures' middles stand by how many there are, as shares of the width, and how large they are there. A phone's sizes are
+ * for a picture 360 wide. `foot` is the room the names have under the ground.
  */
-export function picturePlacesOf(parts, { picture: width, isPhone }) {
-  const height = isPhone ? 200 : 232;
-  const [floor, scale] = [height - (isPhone ? 40 : 36), isPhone ? 1 : 1.02];
-  const middle = width / 2;
-  // The building is 200 wide in its own drawing, with a wire's end at each shoulder.
-  const [shoulder, top] = [65 * scale, floor - 134 * scale];
-  const reach = Math.min(isPhone ? 118 : 215, middle - (isPhone ? 18 : 74));
-  const y = top + (isPhone ? 6 : 10);
-  const joins = floor - 103 * scale;
-  return {
-    width, height, floor, scale, x: middle - 100 * scale, middle,
-    badges: parts.map((part) => {
-      const way = part.id === 'premise' ? -1 : 1;
-      const [mark, wall] = [middle + way * reach, middle + way * shoulder];
-      // A light runs the way the idea does: from what has to be true to the company, and from the company on.
-      const [a, b] = way < 0 ? [[mark, y], [wall, joins]] : [[wall, joins], [mark, y]];
-      // On a phone the wire goes over the roof's height, on a wide row it hangs.
-      const bend = [(a[0] + b[0]) / 2, isPhone ? Math.min(y, joins) - 54 : (y + joins) / 2 + 34];
-      const at = (t) => [0, 1].map((k) => round((1 - t) ** 2 * a[k] + 2 * (1 - t) * t * bend[k] + t ** 2 * b[k]));
-      return { part, x: round(mark), y: round(y), path: `M${round(a[0])} ${round(a[1])}Q${round(bend[0])} ${round(bend[1])} ${round(b[0])} ${round(b[1])}`, points: Array.from({ length: 9 }, (_, i) => at(i / 8)) };
-    }),
+const SCENE = /* @__PURE__ */ Object.freeze({
+  wide: { middles: { 1: [0.5], 2: [0.267, 0.733], 3: [0.149, 0.5, 0.851] }, scales: { 1: 1.02, 2: 1.02, 3: 1.02 }, foot: 36 },
+  phone: { middles: { 1: [0.5], 2: [0.244, 0.756], 3: [0.167, 0.5, 0.828] }, scales: { 1: 1, 2: 0.74, 3: 0.52 }, foot: 44 },
+});
+/** What a badge with its words needs between two pictures on a wide row, and how small the pictures may get for it. */
+const BADGE_ROOM = 140;
+const LEAST_SCALE = 0.8;
+/** How large three pictures are where the badges stand over them instead. */
+const UNDER_BADGES = 0.92;
+/** A picture's own width in its drawing, about. */
+const DRAWN = 200;
+/** Half a badge, over its middle. */
+const HALF_BADGE = 17;
+/** How large a drawing is: it is 200 wide, so a hundredth of it would be two pixels. */
+const exact = (v) => Math.round(v * 1e4) / 1e4;
+
+/** A point of the curve from `a` to `b` that is bent to `bend`, `t` of the way along it; the curve itself, with nine of its points for a light. */
+const pointOf = (a, b, bend, t) => [0, 1].map((k) => round((1 - t) ** 2 * a[k] + 2 * (1 - t) * t * bend[k] + t ** 2 * b[k]));
+const wireOf = (a, b, bend) => ({
+  path: `M${round(a[0])} ${round(a[1])}Q${round(bend[0])} ${round(bend[1])} ${round(b[0])} ${round(b[1])}`, points: Array.from({ length: 9 }, (_, i) => pointOf(a, b, bend, i / 8)),
+});
+
+/**
+ * The pictures of a plan's idea on one ground line, a wire and a badge for each part the plan has. Up is negative, from the ground at 0, which stands
+ * `floor` under the drawing's top.
+ *   - The second part's badge sits on the wire that reaches the company. The first part's sits on the wire between the first two pictures, or over the
+ *     picture when one stands before the company.
+ *   - With the company alone they stand at its two sides: what has to be true on the left, how it reaches the stock on the right.
+ *   - On a phone a wire goes over the pictures. On a wide row it hangs between them, and goes over them where a badge would leave them too little room.
+ * @param {Array} p.pictures   monitorPictures.js picturesOf(...)'s, the company last
+ * @param {Array} p.parts      the parts the plan has, each with its `id`
+ */
+export function scenePlacesOf({ pictures, parts }, { picture: width, isPhone }) {
+  const count = pictures.length;
+  const { middles, scales, foot } = SCENE[isPhone ? 'phone' : 'wide'];
+  const at = middles[count].map((share) => share * width);
+  const between = count === 1 ? width : Math.min(...at.slice(1).map((x, i) => x - at[i]));
+  const beside = (between - BADGE_ROOM) / DRAWN;
+  const isOver = !isPhone && count > 1 && beside < LEAST_SCALE;
+  const scale = count === 1 ? scales[1] : isPhone ? (scales[count] * width) / 360 : isOver ? UNDER_BADGES : Math.min(scales[count], beside);
+  const stations = pictures.map(({ id, label }, i) => {
+    const { wires: [lx, ly, rx, ry], box: [left, right, top] } = IDEA_PICTURES[id];
+    const x = at[i] - ((left + right) / 2) * scale;
+    return {
+      id, label, x: round(x), middle: round(at[i]), left: [x + lx * scale, ly * scale], right: [x + rx * scale, ry * scale], top: round(top * scale), across: round((right - left) * scale),
+      // A name is as wide as its share of the picture, and never wider than what is on both sides of its middle.
+      most: round(count === 1 ? width * 0.86 : Math.min(between - 8, 2 * at[i], 2 * (width - at[i]))),
+    };
+  });
+  const company = stations[count - 1];
+  /** How high or low a wire is bent. Its middle is halfway between that and its ends: over the higher of two pictures there stands the whole badge. */
+  const bendOf = (a, b, over) => {
+    const ends = (a[1] + b[1]) / 2;
+    if (isOver) return 2 * (over - HALF_BADGE - 4) - ends;
+    return isPhone ? Math.min(a[1], b[1]) - (count === 3 ? 46 : 54) : ends + 34;
   };
+  const joins = (one, next) => {
+    const [a, b] = [one.right, next.left];
+    const bend = [(a[0] + b[0]) / 2, bendOf(a, b, Math.min(one.top, next.top))];
+    // A wire can meet a picture well inside it. Where it hangs, its badge sits in the middle of what is free between the two, so it covers neither.
+    const free = (one.middle + one.across / 2 + next.middle - next.across / 2) / 2;
+    const [x, y] = pointOf(a, b, bend, isPhone || isOver ? 0.5 : (free - a[0]) / (b[0] - a[0]));
+    return { ...wireOf(a, b, bend), x, y };
+  };
+  const placeOf = (part) => {
+    if (count === 1) {
+      const way = part.id === 'premise' ? -1 : 1;
+      const [x, y] = [company.middle + way * Math.min(isPhone ? 118 : 215, company.middle - (isPhone ? HALF_BADGE + 1 : 74)), company.top + (isPhone ? 6 : 10)];
+      // A light runs the way the idea does: from what has to be true to the company, and from the company on.
+      const [a, b] = way < 0 ? [[x, y], company.left] : [company.right, [x, y]];
+      return { ...wireOf(a, b, [(a[0] + b[0]) / 2, bendOf(a, b)]), x: round(x), y: round(y) };
+    }
+    if (part.id === 'link') return joins(stations[count - 2], company);
+    if (count === 3) return joins(stations[0], stations[1]);
+    const { middle: x, top } = stations[0];
+    const y = round(top - (isPhone ? 24 : 21));
+    return { path: `M${x} ${y}V${round(top - 2)}`, points: null, x, y };
+  };
+  const badges = parts.map((part) => ({ part, ...placeOf(part) }));
+  const floor = Math.ceil(Math.max(...stations.map((one) => -one.top), ...badges.flatMap((one) => [HALF_BADGE - one.y, ...(one.points ?? []).map(([, up]) => -up)]))) + 4;
+  return { width, height: floor + foot, floor, scale: exact(scale), stations, badges };
+}
+
+// ── what is still open ──────────────────────────────────────────────────────
+
+/** Two circles, what is happening and the company, and the ring on the wire between them. `foot` is the room the names have under them. */
+export function gapPlacesOf({ picture: width, isPhone }) {
+  const [r, ring, foot] = isPhone ? [width * 0.165, width * 0.08, 42] : [84, 36, 32];
+  const left = isPhone ? r + 3 : width * 0.25;
+  return { width, height: round(2 * r + 10 + foot), y: round(r + 5), r: round(r), ring: round(ring), left: round(left), middle: width / 2, right: round(width - left) };
+}
+
+/** A picture in a circle of radius `r`, its own middle on the circle's: how large, moved by how much, and half the ground line it stands on there. */
+export function insideOf(id, r) {
+  const { box: [left, right, top] } = IDEA_PICTURES[id];
+  const scale = (r * 0.88) / Math.hypot((right - left) / 2, top / 2);
+  const y = (-top / 2) * scale;
+  return { scale: exact(scale), x: round(-((left + right) / 2) * scale), y: round(y), ground: round(Math.sqrt(r * r - y * y)) };
 }

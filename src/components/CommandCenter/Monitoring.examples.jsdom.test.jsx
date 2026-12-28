@@ -54,8 +54,8 @@ it.each(EXAMPLES.flatMap(([name, world]) => [[name, 292, world], [name, 932, wor
   expect(said('wrong')).toContain(panel.test.line);
   // What the company sells is the row's own line, whole, on a press; a row without one shows none, whatever the panel holds.
   const [company, sent] = [q('[data-hub-monitor-company]'), panel.parts?.link?.sells ?? null];
-  // Its name has one size, whether it can be pressed or not.
-  expect(company.lastElementChild.style.fontSize).toBe(width === 292 ? '13px' : '14px');
+  // Its name has one size, whether it can be pressed or not. Three pictures on the narrowest phone leave each name a little less.
+  expect(company.lastElementChild.style.fontSize).toBe(width === 932 ? '14px' : all('[data-hub-monitor-drawn]').length === 3 ? '12px' : '13px');
   if (world.row.sells) { press(company); expect(said('idea')).toBe(world.row.sells); } else expect([company.tagName, sent !== null && slide('idea').textContent.includes(sent)]).toEqual(['SPAN', false]);
   // The archetype's line, whole, and never without its labels, on its card and beside the agent.
   const labels = panel.scan?.labels ?? [];

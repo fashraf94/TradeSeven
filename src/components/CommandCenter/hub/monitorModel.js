@@ -13,7 +13,8 @@ import { calendarDaysBetween, formatHubMarketDate, weekdaysBetween } from './act
 import { ideaOf } from './followedIdea';
 import { HUB_COPY, PLANS_HUB_COPY as PLANS } from './hubCopy';
 import { MONITOR_COPY as M } from './monitorCopy';
-import { companyOf, stockOf } from './planBoardModel';
+import { picturesOf } from './monitorPictures';
+import { stockOf } from './planBoardModel';
 
 export const say = (text, lead = null) => ({ lead, text });
 /** Only what there is to say. */
@@ -155,8 +156,8 @@ export function partLineOf(part, quote = null) {
 const hasNoPart = (parts) => parts !== null && parts.length === 0;
 
 /**
- * The idea's slide: the heading with what stands above it, the evidence level, the parts with what each says, what the company says when it is
- * asked (what it sells, or null), and `alone`: what is said for a plan with neither, its own test, or null.
+ * The idea's slide: the heading with what stands above it, the evidence level, its pictures, the parts with what each says, what the company says when
+ * it is asked (what it sells, or null), and `alone`: what is said for a plan with neither, its own test, or null.
  * `first` is what is said before a press: an open part, because what has no source is the first thing to read; else what the company sells, which
  * is the player's next question under the heading; else the first part. null with none of them.
  */
@@ -167,9 +168,9 @@ export function ideaSlideOf({ row, panel }) {
   const parts = (read ?? []).map((part) => ({ ...part, badge: part.open ? M.idea.open : M.idea.hasSource, line: partLineOf(part, quote) }));
   return {
     heading: heading ?? M.slides.idea, above, level: panel.level, levelWord: M.idea.levels[panel.level] ?? null,
-    parts, first: parts.find((part) => part.open)?.id ?? (sells ? 'company' : parts[0]?.id ?? null), sells: sells && say(sells),
+    pictures: picturesOf({ row, panel, parts: read }), parts, first: parts.find((part) => part.open)?.id ?? (sells ? 'company' : parts[0]?.id ?? null), sells: sells && say(sells),
     alone: hasNoPart(read) && !sells && panel.test ? say(panel.test.line, M.wrong.test) : null,
-    company: companyOf(row), stock, symbol: row.symbol, door: M.idea.openPlan(stock),
+    door: M.idea.openPlan(stock),
   };
 }
 

@@ -47,7 +47,7 @@ describe('the panel', () => {
   });
 
   /** The parts the screens draw from, as they were sent. */
-  const AS_SENT = ['planId', 'rev', 'symbol', 'name', 'following', 'ended', 'check', 'health', 'update', 'earlier', 'parts', 'price', 'scan', 'calendar', 'level', 'pattern', 'actions'];
+  const AS_SENT = ['planId', 'rev', 'symbol', 'name', 'following', 'ended', 'check', 'health', 'update', 'earlier', 'parts', 'price', 'scan', 'calendar', 'level', 'pattern', 'sources', 'notes', 'actions'];
   it.each(Object.keys(WORLDS))('%s: every part of the server\'s own answer comes through as it was sent', async (name) => {
     const { panel: said } = WORLDS[name];
     const { ok, panel } = await panelFrom({ panel: said });
@@ -66,7 +66,7 @@ describe('the panel', () => {
     /** Every place in a part, by its path; a list by its first entry. */
     const placesOf = (value, at = []) => (value === null || typeof value !== 'object' ? [at] : [at, ...Object.keys(value).filter((key) => !Array.isArray(value) || key === '0').flatMap((key) => placesOf(value[key], [...at, key]))]);
     const put = (value, [key, ...rest], to) => { if (key === undefined) return to; const copy = Array.isArray(value) ? [...value] : { ...value }; copy[key] = put(value[key], rest, to); return copy; };
-    const UNREAD = { price: { state: 'withheld', why: 'not_read' }, scan: { state: 'not_read' }, parts: null, calendar: null, pattern: null, earlier: null };
+    const UNREAD = { price: { state: 'withheld', why: 'not_read' }, scan: { state: 'not_read' }, parts: null, calendar: null, pattern: null, earlier: null, sources: null, notes: null };
 
     it.each(Object.keys(UNREAD))('%s: any one place of it of another kind, or the part itself, and the rest of the panel stands', async (key) => {
       let found = 0;
@@ -80,11 +80,19 @@ describe('the panel', () => {
         for (const rest of AS_SENT) if (rest !== key) expect(panel[rest], `${key} ${place.join('.')} ${rest}`).toEqual(said[rest]);
       }
       expect(found).toBeGreaterThan(2);
-      for (const none of [undefined, 'x', 7, []]) expect((await withPart(key, none))[key], String(none)).toEqual(UNREAD[key]);
+      // An empty list says something of the sources alone (the row after this one).
+      for (const none of [undefined, 'x', 7, key === 'sources' ? {} : []]) expect((await withPart(key, none))[key], String(none)).toEqual(UNREAD[key]);
     });
     it('a price and a scan sent as null are an ended plan\'s; a part of the idea sent as null is one the plan does not have', async () => {
       expect([(await withPart('price', null)).price, (await withPart('scan', null)).scan]).toEqual([null, null]);
       expect((await withPart('parts', { premise: null, link: null, open: 0 })).parts).toEqual({ premise: null, link: null, open: 0 });
+    });
+    it('no source that counts is an empty list and never "not read"; a source without a day, and a week whose answers could not be read, come through', async () => {
+      expect([(await withPart('sources', [])).sources, (await withPart('sources', null)).sources]).toEqual([[], null]);
+      const undated = [{ ...said.sources[0], day: null }];
+      expect((await withPart('sources', undated)).sources).toEqual(undated);
+      const notes = { ...said.notes, weeks: said.notes.weeks.map((week) => ({ ...week, did: null, code: null })) };
+      expect((await withPart('notes', notes)).notes).toEqual(notes);
     });
     it('a newest update that is not whole is no panel to stand on: the read failed', async () => {
       for (const [key, v] of [['updateId', null], ['line', { text: '' }], ['line', 'x'], ['answers', null], ['answers', [7]], ['current', 'yes'], ['why', 'x'], ['read', { headlines: 'six' }]]) expect(await panelFrom({ panel: { ...said, update: { ...said.update, [key]: v } } }), key).toEqual(FAILED);
