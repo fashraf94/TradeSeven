@@ -63,7 +63,7 @@ function world() {
     'agents/agt-played': { ownerId: 'someone', name: 'Played The Week' },
     // `users/{uid}` as its one writer writes it — the names NESTED under
     // `profile` (src/firebase/authService.js; this build's review record, RAWID-1).
-    [`users/${ADA}`]: { _v: 1, auth: { uid: ADA, email: 'ada@example.com' }, profile: { username: 'ada', displayName: 'ada', avatarUrl: null, bio: null } },
+    [`users/${ADA}`]: { _v: 1, auth: { uid: ADA, email: 'ada@example.com' }, profile: { username: 'Ada L', displayName: 'Ada L', avatarUrl: null, bio: null } },
     [`users/${GONE}`]: { _v: 1, auth: { uid: GONE, email: 'gone@example.com' }, profile: { username: 'gone', displayName: 'Gone Away', avatarUrl: null, bio: null } },
   };
 }
@@ -118,16 +118,26 @@ describe('the names — the server\'s, for the viewer\'s own backed pods (D-af)'
     // a lone label is).
     const cpu = expect.stringMatching(/^CPU — /);
     expect(res.body.pods['g-play']).toEqual({
-      [ADA]: { label: 'Shadow', secondary: 'ada', player: 'ada', agent: 'Shadow' },
+      [ADA]: { label: 'Shadow', secondary: 'Ada L', player: 'Ada L', agent: 'Shadow' },
       [CY]: { label: UNNAMED_TEAM_LABEL, secondary: null, player: null, agent: null },
       'cpu-3': { label: cpu, secondary: null, player: cpu, agent: cpu },
       [GONE]: { label: 'Gone Away', secondary: null, player: 'Gone Away', agent: null },
     });
   });
 
+  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address reads "Player", beside the agent\'s name', async () => {
+    for (const name of ['ada', 'ada@example.com']) {
+      const doc = DB.store.get(`users/${ADA}`);
+      DB.store.set(`users/${ADA}`, { ...doc, profile: { ...doc.profile, username: name, displayName: name } });
+      const res = await get({ groupIds: 'g-play,g-done' });
+      expect(res.body.pods['g-play'][ADA], name).toEqual({ label: 'Shadow', secondary: 'Player', player: 'Player', agent: 'Shadow' });
+      expect(res.body.pods['g-done'][ADA], name).toEqual({ label: 'Played The Week', secondary: 'Player', player: 'Player', agent: 'Played The Week' });
+    }
+  });
+
   it('settled: the agent settlement RECORDED names the team; a recorded agent that is gone falls to the player', async () => {
     const res = await get({ groupIds: 'g-done' });
-    expect(res.body.pods['g-done'][ADA]).toEqual({ label: 'Played The Week', secondary: 'ada', player: 'ada', agent: 'Played The Week' });
+    expect(res.body.pods['g-done'][ADA]).toEqual({ label: 'Played The Week', secondary: 'Ada L', player: 'Ada L', agent: 'Played The Week' });
     expect(res.body.pods['g-done'][CY]).toEqual({ label: UNNAMED_TEAM_LABEL, secondary: null, player: null, agent: null });
   });
 

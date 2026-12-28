@@ -172,6 +172,7 @@ const uid28 = (head) => `${head}${'0'.repeat(27 - head.length)}Z`;
 const VIEWER = uid28('Viewer');
 const NAMED = uid28('AdaLovelace');     // an agent and a profile on file
 const BARE = uid28('CyHarrison');       // NOTHING on file — the HON-17 seat
+const HALF = uid28('Halfway');          // an agent, and a name that is half the player's e-mail
 const NOW = new Date('2026-09-22T14:00:00.000Z');   // Tue of the backing week W40
 const W40_MONDAY = '2026-09-28';
 const P1 = 'grd-p1';   // the upcoming pod (forming, window open)
@@ -182,7 +183,7 @@ function world() {
   const lobby = { isLiveDraft: false, createdAt: '2026-09-22T13:00:00.000Z', updatedAt: '2026-09-22T13:00:00.000Z' };
   return {
     // P1 — a LOBBY pod: no seatNames, two human seats and a CPU.
-    [`tournamentGroups/${P1}`]: { ...lobby, status: 'forming', baseLayerWeek: '2026-W40', players: [{ odUserId: NAMED }, { odUserId: BARE }, { odUserId: 'cpu-1', isCpu: true }] },
+    [`tournamentGroups/${P1}`]: { ...lobby, status: 'forming', baseLayerWeek: '2026-W40', players: [{ odUserId: NAMED }, { odUserId: BARE }, { odUserId: HALF }, { odUserId: 'cpu-1', isCpu: true }] },
     [`backingPools/${P1}`]: {
       groupId: P1, status: 'open', formationPath: 'lobby', slotId: null, battleMondayEtDate: W40_MONDAY,
       backingWeekStart: '2026-09-21T04:00:00.000Z', opensAt: '2026-09-22T13:00:00.000Z', closesAt: '2026-09-28T03:59:59.000Z',
@@ -217,7 +218,10 @@ function world() {
     // The production shape — names NESTED under `profile` (src/firebase/authService.js;
     // this build's review record, RAWID-1: the guard's world used to seed a
     // top-level shape production never writes).
-    [`users/${NAMED}`]: { _v: 1, auth: { uid: NAMED, email: 'ada@example.com' }, profile: { username: 'ada', displayName: 'ada', avatarUrl: null, bio: null } },
+    [`users/${NAMED}`]: { _v: 1, auth: { uid: NAMED, email: 'ada@example.com' }, profile: { username: 'Ada L', displayName: 'Ada L', avatarUrl: null, bio: null } },
+    // What a Google sign-in without a name used to store: half the e-mail, twice.
+    'agents/agt-half': { ownerId: HALF, name: 'Kestrel' },
+    [`users/${HALF}`]: { _v: 1, auth: { uid: HALF, email: 'hal.way@example.com' }, profile: { username: 'hal.way', displayName: 'hal.way', avatarUrl: null, bio: null } },
     // The viewer may stake: attested, one completed battle, not seated in P1.
     [`eligibility/${VIEWER}`]: { adultAttestedAt: '2026-09-14T13:30:00.000Z', termsVersion: TERMS_VERSION, acceptedAt: '2026-09-14T13:30:00.000Z', source: 'backing_beta' },
     'agentBattles/viewer-done': { ownerId: VIEWER, status: 'completed', completedAt: '2026-09-01T20:00:00.000Z' },
@@ -246,7 +250,7 @@ beforeAll(async () => {
   R.stake = await call(stakeHandler, { method: 'POST', body: { groupId: P1, teamOdUserId: BARE, amount: 100, requestId: 'guard-1' } });
   R.pods = await call(podsHandler);
   R.cards = {};
-  for (const seat of [NAMED, BARE, 'cpu-1']) R.cards[seat] = await call(cardHandler, { query: { groupId: P1, odUserId: seat } });
+  for (const seat of [NAMED, BARE, HALF, 'cpu-1']) R.cards[seat] = await call(cardHandler, { query: { groupId: P1, odUserId: seat } });
   R.resultsList = await call(resultsHandler);
   R.resultsOne = await call(resultsHandler, { query: { groupId: P0 } });
   R.labels = await call(labelsHandler, { query: { groupIds: [P0, P1, P2].join(',') } });
@@ -276,7 +280,7 @@ const RESPONSES = () => [
 describe('the guard\'s own patterns are not vacuous', () => {
   it('a Firebase uid, an `od-` id and a `cpu-` id are caught; a name, a CPU\'s agent name and "Unnamed team" are not', () => {
     for (const id of [BARE, NAMED, VIEWER, 'od-x', 'od-a', 'cpu-3', 'Winner: CyHarrison00000000000000000Z']) expect(idShaped(id), id).toBe(true);
-    for (const ok of ['Shadow', 'ada', 'CPU — Diversifier', 'Unnamed team', 'Winner: Unnamed team', 'Good-looking', '2026-09-28T03:59:59.000Z', 'lobby-w40-a', 'Played The Week']) {
+    for (const ok of ['Shadow', 'Ada L', 'CPU — Diversifier', 'Unnamed team', 'Winner: Unnamed team', 'Good-looking', '2026-09-28T03:59:59.000Z', 'lobby-w40-a', 'Played The Week']) {
       expect(idShaped(ok), ok).toBe(false);
     }
   });
@@ -286,7 +290,7 @@ describe('the guard\'s own patterns are not vacuous', () => {
     const stakeId = ids.find((id) => id.startsWith('stk_'));
     expect(stakeId, 'the stake route minted a stake document').toBeTruthy();
     for (const planted of [`Pod ${P1}`, `stake ${stakeId}`, 'agent agt-played', `Your backing ${P0}`]) expect(knownIdIn(planted, ids), planted).not.toBeNull();
-    for (const ok of ['Shadow', 'Unnamed team', 'CPU — Diversifier', 'Winner: Unnamed team', 'Backed · 100 BP on Unnamed team', 'ada']) expect(knownIdIn(ok, ids), ok).toBeNull();
+    for (const ok of ['Shadow', 'Unnamed team', 'CPU — Diversifier', 'Winner: Unnamed team', 'Backed · 100 BP on Unnamed team', 'Ada L']) expect(knownIdIn(ok, ids), ok).toBeNull();
   });
 
   it('the world really is the HON-17 shape: every endpoint answered, and the settled winner has no name on file', () => {
@@ -307,6 +311,13 @@ describe('ROW 1 — every backing endpoint\'s response carries NO raw id outside
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('NAMES: no response carries half the player\'s e-mail; that player reads "Player", beside their agent (Kestrel)', () => {
+    for (const [name, res] of RESPONSES()) expect(JSON.stringify(res.body), name).not.toMatch(/hal\.way|@example/i);
+    expect(R.cards[HALF].body.team).toMatchObject({ displayName: 'Player', label: 'Kestrel', secondary: 'Player' });
+    const seat = R.pods.body.pods.find((p) => p.groupId === P1).teams.find((t) => t.odUserId === HALF);
+    expect([seat.label, seat.secondary]).toEqual(['Kestrel', 'Player']);
   });
 });
 
@@ -428,6 +439,9 @@ describe('ROW 2 — every backing surface, rendered from those responses, shows 
     expect(desktop).toContain('Shadow');
     // The player's name from the NESTED profile (RAWID-1) reaches the card:
     // the human-and-agent unit names both halves.
-    expect(all).toContain('Back ada & Shadow');
+    expect(all).toContain('Back Ada L & Shadow');
+    // …and a player whose stored name is half an e-mail is shown by the agent, never by the half.
+    expect(all).toContain('Kestrel');
+    expect(all).not.toMatch(/hal\.way/i);
   });
 });

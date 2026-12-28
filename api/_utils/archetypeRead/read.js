@@ -22,10 +22,13 @@
 //                        levels rule, the list, the "not trusted" list)
 //
 // EVERY NUMBER IN A LINE IS A STORED NUMBER (rule 4): a reading of the row by its fixed name, or one of the row's own
-// levels. A line that speaks of a night says its date, the row's own (version 3 of the lines). Two are read off two stored
+// levels. A line that speaks of a night says its date, the row's own (version 3 of the lines). Three are read off two stored
 // numbers, and `how` says so: the volume multiple (tonight's volume over the usual
-// volume, cut to one decimal: format.js says why it is cut) and the multiple a breakout needs (the rule's own number,
-// which the row's stored floor over its stored average must equal).
+// volume, cut to one decimal: format.js says why it is cut), the multiple a breakout needs (the rule's own number,
+// which the row's stored floor over its stored average must equal), and how far a Contrarian's B1 closed above its floor.
+//
+// ONE LINE, A PART OF IT IN OTHER WORDS (version 5 of the lines): B1 at its floor or less than 0.1% above it, and the trend R1, R2 and R9
+// open with. The words are lines.js's; the code stays the line's own.
 //
 // A ROW THIS FILE CANNOT READ SAYS NOTHING. One of another stock or night, one made by other rules, one whose state no
 // mapping knows, one that lacks a number its line needs: each gets no code and no line, with its reason. A wrong sentence
@@ -33,10 +36,10 @@
 //
 // THE PLAN'S HEALTH AND STATE CHANGE NO ANSWER (rule 10): nothing here reads them. An ended plan gets the same plain lines.
 
-import { ANSWER_WORDS, LINES_VERSION, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, READ_LINES, SAME_DAY_BREAKOUT } from './lines.js';
+import { ANSWER_WORDS, FLOOR_GAP, LINES_VERSION, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, READ_LINES, SAME_DAY_BREAKOUT, TREND_OPENING } from './lines.js';
 import { ANSWERS, NO_FAMILY_WHY, NOT_COMPUTED_WHY, READ_VERSION, ROLES, ROW_NOT_UNDERSTOOD, STATES } from './model.js';
 import { FAMILIES, NIGHT, familyOfArchetype } from './families.js';
-import { dayText, isWholeUnits, priceText, tenthsCutOf, tenthsText, unitsOf } from './format.js';
+import { dayText, isWholeUnits, percentOverCutOf, priceText, tenthsCutOf, tenthsText, unitsOf } from './format.js';
 import { ROW_ANSWERS, SCAN_VERSION, STOCK_UNIVERSE, multiplyDecimal, toDecimal, toNumber } from './source.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -74,6 +77,15 @@ function frozen(v) {
 for (const code of ['T1', 'T2', 'T9']) {
   if (!READ_LINES[code].startsWith(`${SAME_DAY_BREAKOUT.after}.`)) throw new Error(`archetypeRead: line ${code} no longer opens with "${SAME_DAY_BREAKOUT.after}."`);
 }
+
+// A part of a line that other words stand in for is in that line, once: a line that lost it would be said without them.
+for (const [code, part] of [['B1', FLOOR_GAP.inPlaceOf], ...['R1', 'R2', 'R9'].map((code) => [code, TREND_OPENING.inPlaceOf])]) {
+  if (READ_LINES[code].split(part).length !== 2) throw new Error(`archetypeRead: line ${code} no longer says "${part}" once`);
+}
+/** The line with `words` where it says `part`. */
+const inPlace = (line, part, words) => line.split(part).join(words);
+/** What B1 says in place of its gap, by how the gap was cut (valueOf): a night at its floor, and one that would read 0.0. */
+const GAP_IN_WORDS = Object.freeze({ at_the_floor: FLOOR_GAP.atTheFloor, under_a_tenth: FLOOR_GAP.underATenth });
 
 // ── a placeholder's value, read on the row ──────────────────────────────────
 
@@ -115,6 +127,13 @@ export function valueOf(row, name, source) {
     // the row was made with this very multiple: its stored floor is the multiple times its stored average, exactly
     if (toNumber(multiplyDecimal(toDecimal(source.value), toDecimal(over))) !== stored) return null;
     return known(source.value, tenthsText(unitsOf(source.value, 1)), [`readings.${source.stored}`, `readings.${source.over}`], 'the_rules_multiple');
+  }
+  if (source.kind === 'percent_over') {
+    const gap = PLACEHOLDER_FORMATS[name] === 'cut_percent' ? percentOverCutOf(readingOf(row, source.of), readingOf(row, source.over)) : null;
+    // under the other, or not known: nothing is said of the row
+    if (gap === null) return null;
+    const how = gap.equal ? 'at_the_floor' : gap.tenths === 0n ? 'under_a_tenth' : 'cut_to_one_decimal';
+    return known(Number(tenthsText(gap.tenths)), tenthsText(gap.tenths), [`readings.${source.of}`, `readings.${source.over}`], how);
   }
   if (source.kind === 'night') {
     const text = PLACEHOLDER_FORMATS[name] === 'day' ? dayText(row.session) : null;
@@ -228,7 +247,12 @@ export function readOf({ family, symbol, door, cover = null }) {
   if (missing.length > 0) return notUnderstood('numbers', missing.map((what) => ({ what, why: ROW_NOT_UNDERSTOOD })));
   const drawn = m.showLevels ? row.levels : null;
   if (m.showLevels && !(isObject(drawn) && hasText(drawn.rule) && isNumber(drawn.stop) && (drawn.target === null || isNumber(drawn.target)))) return notUnderstood('levels');
-  const text = m.sameDayBreakout ? `${SAME_DAY_BREAKOUT.after}${SAME_DAY_BREAKOUT.add}${READ_LINES[m.code].slice(SAME_DAY_BREAKOUT.after.length)}` : READ_LINES[m.code];
+  let text = m.sameDayBreakout ? `${SAME_DAY_BREAKOUT.after}${SAME_DAY_BREAKOUT.add}${READ_LINES[m.code].slice(SAME_DAY_BREAKOUT.after.length)}` : READ_LINES[m.code];
+  if (m.trend !== null) text = inPlace(text, TREND_OPENING.inPlaceOf, TREND_OPENING.words[m.trend]);
+  if (Object.hasOwn(facts, 'gap') && Object.hasOwn(GAP_IN_WORDS, facts.gap.how)) {
+    text = inPlace(text, FLOOR_GAP.inPlaceOf, GAP_IN_WORDS[facts.gap.how]);
+    delete facts.gap; // the line says no number for it, so the answer holds none
+  }
   return answer({
     said: m.answer, code: m.code, reason: m.reason, line: filled(text, facts), facts, checks: checksOf(row),
     notKnown: m.notKnown.map((n) => ({ ...n })),

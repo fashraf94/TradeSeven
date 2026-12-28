@@ -3,6 +3,7 @@ import { ArrowRight, Eye, EyeOff, Mail, Lock, User } from 'lucide-react';
 import DesktopBackground from '../components/DesktopBackground';
 import FantasyTradesLogo from '../components/FantasyTradesLogo';
 import { useCooldown } from '../hooks/useCooldown';
+import { USERNAME_GIVES_EMAIL_AWAY, nameGivesEmailAway } from '../constants/leagueTournament';
 
 /**
  * Human-readable Firebase Auth error messages
@@ -66,6 +67,10 @@ const HomeScreen = ({
     }
     if (username.trim().length < 3) {
       setError('Username must be at least 3 characters');
+      return;
+    }
+    if (nameGivesEmailAway(username, [email])) {
+      setError(USERNAME_GIVES_EMAIL_AWAY);
       return;
     }
     await trigger(async () => {
