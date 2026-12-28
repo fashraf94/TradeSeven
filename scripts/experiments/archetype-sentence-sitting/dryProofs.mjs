@@ -342,7 +342,12 @@ export async function proofsOf({ out, say = () => {} }) {
     const { pack, file, printDir } = stoppedRun;
     const again = dryOf('tf1', { expected: pack.expected, countsPath: path.join(out, '7a-counts.md') });
     const r1 = await run(['sitting', file, '--print', path.join(out, '7a-print'), '--founder-said-go', pack.expected.go], again.dry);
-    check('a second start is refused: the pack is spent', r1.code === EXIT.refused && r1.lines.some((l) => l.startsWith('REFUSED: this pack is spent')) && again.t.made.length === 0, `exit ${r1.code}`);
+    // refused by the marker that is there, before anything is loaded or written: the words are the ones of a pack that
+    // was started on, and not the ones of two sittings started at one moment
+    const SPENT = 'REFUSED: this pack is spent: a sitting was started on it. A stopped sitting is not started again; only its unmade calls may be finished, with the finish command, on the exam owner\'s word';
+    check('a second start is refused: the pack is spent', r1.code === EXIT.refused && r1.lines.includes(SPENT) && !r1.lines.some((l) => l.startsWith('load ')) && again.t.made.length === 0 && !existsSync(path.join(out, '7a-print')), `exit ${r1.code}`);
+    const free = await run(['sitting', file, '--print', path.join(out, '7a-print')], again.dry);
+    check('and without the go the free check says so too: a spent pack is never "everything loaded"', free.code === EXIT.refused && free.lines.includes(SPENT) && !free.lines.some((l) => l.startsWith('Everything loaded')), `exit ${free.code}`);
     const wrongGo = dryOf('tf1', { expected: pack.expected, countsPath: path.join(out, '7b-counts.md') });
     const r2 = await run(['finish', file, '--print', printDir, '--founder-said-go', pack.expected.go], wrongGo.dry);
     check('finishing is refused with the sitting\'s own go: it has a go of its own', r2.code === EXIT.refused && r2.lines.some((l) => l.includes(`its go is: --founder-said-go finish-${pack.expected.go}`)) && wrongGo.t.made.length === 0, `exit ${r2.code}`);

@@ -82,7 +82,7 @@ describe('THE DRY RUN', () => {
     const { checks, screen, shown } = await proofsOf({ out });
     expect(checks.filter((c) => !c.holds).map((c) => `${c.part}: ${c.what} (${c.detail})`)).toEqual([]);
     expect([...new Set(checks.map((c) => c.part))]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(checks.length).toBeGreaterThanOrEqual(93);
+    expect(checks.length).toBeGreaterThanOrEqual(94);
     for (const part of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) expect(checks.filter((c) => c.part === part).length, `part ${part}`).toBeGreaterThanOrEqual(1);
     expect(screen.length).toBeGreaterThan(300);
     expect(shown.checkPack.at(-1)).toBe('No request was made, no key was read, and nothing was spent.');
@@ -253,6 +253,20 @@ describe('a run that cannot write, or cannot reach its judge', () => {
     expect([code, lines.at(-2), lines.at(-1)]).toEqual([2, 'REFUSED: this pack is spent: another sitting has just been started on it', 'Nothing was spent.']);
     expect(readFileSync(`${s.file}.spent`, 'utf8')).toBe(theirs);
     expect([s.t.made.length, s.j.made.length, existsSync(s.print), existsSync(s.dry.countsPath)]).toEqual([0, 0, false, false]);
+  });
+  it('A PACK THAT IS SPENT IS REFUSED BY THE MARKER THAT IS THERE, before a case is loaded: with the go, and by the free check without it', async () => {
+    const s = sittingOf();
+    expect((await paid(s)).code).toBe(0);
+    const spent = 'REFUSED: this pack is spent: a sitting was started on it. A stopped sitting is not started again; only its unmade calls may be finished, with the finish command, on the exam owner\'s word';
+    const again = { t: dryTurnOf(), j: dryAskOf() };
+    const dry = { ...s.dry, turn: again.t.turn, ask: again.j.ask, countsPath: path.join(s.dir, 'counts-2.md') };
+    const print2 = path.join(s.dir, 'print-2');
+    for (const go of [['--founder-said-go', s.go], []]) {
+      const r = await run(['sitting', s.file, '--print', print2, ...go], dry);
+      expect([r.code, r.lines.at(-2), r.lines.at(-1)], go.join(' ')).toEqual([2, spent, 'Nothing was spent.']);
+      expect(r.lines.some((l) => l.startsWith('load ') || l.startsWith('Everything loaded'))).toBe(false);
+    }
+    expect([again.t.made.length, again.j.made.length, existsSync(print2)]).toEqual([0, 0, false]);
   });
   it('a run keeps its running mark in the print while its calls are made, under its own process number, and takes it away when it ends', async () => {
     const s = sittingOf();
