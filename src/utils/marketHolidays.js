@@ -1,21 +1,7 @@
-// 2026 US Stock Market Holidays (NYSE/NASDAQ)
-export const US_MARKET_HOLIDAYS_2026 = [
-  '2026-01-01', // New Year's Day
-  '2026-01-19', // MLK Jr. Day
-  '2026-02-16', // Presidents' Day
-  '2026-04-03', // Good Friday
-  '2026-05-25', // Memorial Day
-  '2026-06-19', // Juneteenth
-  '2026-07-03', // Independence Day (observed - Jul 4 is Saturday)
-  '2026-09-07', // Labor Day
-  '2026-11-26', // Thanksgiving
-  '2026-12-25', // Christmas
-];
+// Trading-day helpers. They hold no dates: the holidays come from the calendar of record.
+import { isMarketHoliday } from './marketCalendar.js';
 
-export function isMarketHoliday(dateString) {
-  // dateString format: 'YYYY-MM-DD'
-  return US_MARKET_HOLIDAYS_2026.includes(dateString);
-}
+export { isMarketHoliday };
 
 export function formatDateString(date) {
   const yyyy = date.getFullYear();

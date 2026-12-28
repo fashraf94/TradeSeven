@@ -33,6 +33,7 @@ import {
 // 25 13,14 schedule): FantasyTimes consensus seeding — the load-bearing half
 // of that cron. seedConsensus/flushExpiredCatalysts are self-contained utils.
 import { isPreMarketWindow, isTodayHoliday, formatDateString, getETDate } from '../_utils/marketSchedule.js';
+import { isMarketHoliday } from '../../src/utils/marketCalendar.js';
 import { seedConsensus } from '../_utils/fantasyTimesConsensus.js';
 import { flushExpiredCatalysts } from '../_utils/validatedCatalystCache.js';
 import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
@@ -134,17 +135,6 @@ function getEasternTime() {
   return new Date(etString);
 }
 
-// 2026 US Stock Market Holidays (NYSE/NASDAQ)
-// Duplicated from src/utils/marketHolidays.js since serverless functions can't import from src/.
-const US_MARKET_HOLIDAYS_2026 = [
-  '2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03',
-  '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07',
-  '2026-11-26', '2026-12-25',
-];
-
-function isMarketHoliday(dateStr) {
-  return US_MARKET_HOLIDAYS_2026.includes(dateStr);
-}
 
 function formatDateStr(d) {
   const yyyy = d.getFullYear();
