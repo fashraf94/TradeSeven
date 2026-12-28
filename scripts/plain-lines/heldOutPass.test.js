@@ -16,8 +16,10 @@
 import nodeFs, { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import readline from 'node:readline';
 import { PassThrough, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { parse } from '@babel/parser';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const vendor = vi.hoisted(() => ({ calls: 0 }));
@@ -28,7 +30,7 @@ vi.mock('../../api/_utils/sharedResearch/modelTurn.js', async (importOriginal) =
 
 import {
   CAP_REACHED, CAP_USD_MOST, COUNTS_NAME, DRY_PREFIX, END_LINE, GO_WORD, KEY_NAME, PRINT_NAME, REPO_ROOT, RULE_FILES, RULE_LOADS, TOOL_ERROR, TYPED_AHEAD_SETTLE_MS, canBeAFolder, countsOf,
-  dryTurnOf, formBlockOf, inACheckout, isInside, loadsHashOf, main as mainOf, mostOneCallUsd, passOver, pinsOf, readRecords, realOf, refusalsOf, rulesHashOf, sittingOf, symbolsOf, unseenOf,
+  dryTurnOf, formBlockOf, inACheckout, isInside, loadsHashOf, main as mainOf, mostOneCallUsd, passOver, pinsOf, readRecords, realOf, refusalsOf, rulesHashOf, sittingOf, symbolsOf, unbuiltBlockOf, unseenOf,
 } from './heldOutPass.js';
 import { PLAIN_CALL_ATTEMPTS, PLAIN_CALL_MS, plainReservationOf } from '../../api/_utils/plainLines/call.js';
 import { REFUSALS } from '../../api/_utils/plainLines/checks.js';
@@ -277,11 +279,11 @@ describe('THE DRY RUN ON MADE-UP FORMS, end to end', () => {
     const [all, unmarked, marked] = page.split(/^### /m).slice(1);
     expect(all).toContain('- records read: 8; by the form\'s state: complete 7; open 1');
     expect(all).toContain('- forms that get plain lines (complete, with a company, a filled test of a known kind and a filled question): 6');
-    expect(all).toContain('- not run, and why: no_plain_input 1; not_complete 1');
+    expect(all).toContain('- forms not carried through the call and its checks, and why (a form the tool failed on may still have had its call made and paid for: the next line counts those): no_plain_input 1; not_complete 1');
     expect(all).toContain('- stored tests by kind: date 1; figure 2; news 2; price 1');
     expect(all).toContain('- stored tests by kind, for each sitting: made-up-sitting/run-20270101: date 1; made-up-sitting/run-20270101: figure 2; made-up-sitting/run-20270101: news 2; made-up-sitting/run-20270101: price 1');
     expect(all).toContain('- forms the tool failed on after a call was started for them, by what came back from the call (the call and its money are in the counts of calls below; their lines are in none of the counts of lines, numbers and rows): none');
-    expect(all).toContain('- forms whose block the tool could not build for the exam owner\'s file (they are in every count here; that file holds a note in their place): 0');
+    expect(all).toContain('- forms whose block the tool could not build for the exam owner\'s file: 0; of them, with a note in that file in their place: 0 (each is counted on this page as any other form is)');
     expect(all).toContain('- calls made (one that may have been made and did not answer the tool counts as one; the call of a form the tool then failed on is among them): 6; timeouts: 1; failed, by reason: bad_answer 1; timeout 1; no call, by reason: none');
     expect(all).toContain('- calls whose cost is known: 5, $0.011000 in all; calls whose cost is not known (counted at the most one call can cost): 1');
     expect(all).toContain('- the plain test, written by: code 1; model 5');
@@ -515,6 +517,12 @@ describe('THE CAP', () => {
       CAP_REACHED, 'code', 'Zentrobe Sheds\'s stock falls 20% from its Dec 21 close', { reason: 'missing', category: CAP_REACHED },
     ]);
     expect(countsOf(rows).notRun).toEqual({ no_plain_input: 1, not_complete: 1, [CAP_REACHED]: 4 });
+    // a form the cap stopped had no call: its block does not say that its route word was sent (the fourth review)
+    const stopped = formBlockOf(ran[2], 3).join('\n');
+    expect(stopped).toContain(`- the route word, not sent (no call was made for this form): ${ran[2].record.route}\n`);
+    expect(stopped).toContain('- the call: NOT RUN, the cap was reached\n');
+    expect(stopped).not.toContain('- the route word sent: ');
+    expect(formBlockOf(ran[0], 1).join('\n')).toContain(`- the route word sent: ${ran[0].record.route}\n`);
   });
 
   it('with known costs the cap still looks at the most a call can cost, not at what calls have cost so far', async () => {
@@ -561,6 +569,25 @@ describe('the tool\'s own files', () => {
   const core = readFileSync(path.join(HERE, 'heldOutPass.js'), 'utf8');
   const cli = readFileSync(path.join(HERE, 'held-out-pass.mjs'), 'utf8');
   const codeOf = (src) => src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*|#!)/.test(l)).join('\n');
+  /**
+   * The code alone, by the parser's own tokens: every comment taken out, and every text of words emptied (a string, or
+   * a part of a template, that is not exactly one name). What a template holds between its braces is code and stays,
+   * and so does a name standing alone between quote marks: fs['writeFileSync'] is a use of the file system.
+   */
+  const codeAloneOf = (src) => {
+    let out = src;
+    const tokens = [...parse(src, { sourceType: 'module', tokens: true }).tokens].sort((a, b) => b.start - a.start);
+    for (const t of tokens) {
+      const kind = typeof t.type === 'string' ? t.type : t.type.label;
+      const raw = src.slice(t.start, t.end);
+      const put = (text) => { out = out.slice(0, t.start) + text + out.slice(t.end); };
+      if (kind === 'CommentBlock' || kind === 'CommentLine') put('');
+      else if (kind === 'string' && !/^(['"])[\w$]+\1$/.test(raw)) put('\'\'');
+      else if (kind === 'template' && !/^[\w$]+$/.test(raw)) put('');
+      else if (kind === 'regexp') put('/x/');
+    }
+    return out;
+  };
 
   it('the file the founder starts hands the arguments, the environment and the terminal to the tool, and does nothing else', () => {
     expect(codeOf(cli).trim()).toBe([
@@ -594,7 +621,8 @@ describe('the tool\'s own files', () => {
       '../../api/_utils/sharedResearch/modelTurn.js', '../../api/_utils/plainLines/call.js', '../../api/_utils/plainLines/checks.js', '../../api/_utils/plainLines/lines.js',
       '../../api/_utils/plainLines/numbers.js', '../../api/_utils/plainLines/prompt.js', '../../api/_utils/plainLines/tradeWords.js', '../../api/_utils/plainLines/view.js',
     ]);
-    expect(core).not.toMatch(/import\(/);
+    // no load is called, with or without a gap or a comment before the bracket (the fourth review)
+    expect(codeAloneOf(core)).not.toMatch(/\bimport\s*\(|\brequire\s*\(/);
   });
 
   it('it writes two files and no other, each made only where none is, adds only to the one it made, and makes no folder but the one it was given', () => {
@@ -627,7 +655,8 @@ describe('the tool\'s own files', () => {
   });
 
   it('EVERY USE OF THE FILE SYSTEM IS ONE OF THESE, however it is written (the third review): a rewrite that reaches a write another way turns this row red', () => {
-    const code = codeOf(core);
+    // strings, a template's words and comments are no code: a writing name in a sentence is no use of the file system
+    const code = codeAloneOf(core);
     // the names of node:fs that can write, make, move or remove, read from the module itself
     const WRITERS = Object.keys(nodeFs).filter((k) => /^(write|append|mk|open|create|cp|copy|rename|rm|unlink|truncate|ftruncate|symlink|link|chmod|lchmod|fchmod|chown|lchown|fchown|utimes|lutimes|futimes|fsync|fdatasync)/.test(k));
     expect(WRITERS.length).toBeGreaterThan(40);
@@ -640,10 +669,12 @@ describe('the tool\'s own files', () => {
     const fsUseOf = (text) => {
       const uses = {};
       const count = (key) => { uses[key] = (uses[key] ?? 0) + 1; };
-      for (const m of text.matchAll(/(?<![\w$.:])fs\b(\.[\w$]+\(|\s*=\s*nodeFs\b|\)|,)?/g)) {
-        if (m[1] === undefined) count('fs, in another way');
-        else if (m[1].startsWith('.')) count(`fs${m[1]}`);
-        else if (m[1].trim().startsWith('=')) count('fs = nodeFs');
+      // the handle spread into another object ({ ...fs }) is a use too (the fourth review)
+      for (const m of text.matchAll(/(?:(\.\.\.)|(?<![\w$.:]))fs\b(\.[\w$]+\(|\s*=\s*nodeFs\b|\)|,)?/g)) {
+        if (m[1] !== undefined) count('fs, spread');
+        else if (m[2] === undefined) count('fs, in another way');
+        else if (m[2].startsWith('.')) count(`fs${m[2]}`);
+        else if (m[2].trim().startsWith('=')) count('fs = nodeFs');
         else {
           // handed on: the name before the bracket this argument stands in
           let depth = 0;
@@ -673,7 +704,8 @@ describe('the tool\'s own files', () => {
     expect(fsUseOf(code)).toEqual(FS_USE);
     // THE REWRITES THE REVIEW NAMED, and five more: each is seen
     const at = 'const countsPath = path.join(a.out, names.counts);';
-    expect(code.split(at)).toHaveLength(2);
+    expect(core.split(at)).toHaveLength(2);
+    const withLine = (line) => fsUseOf(codeAloneOf(core.replace(at, `${at}\n  ${line}`)));
     const rewrites = [
       'const { writeFileSync: w } = fs; w(path.join(a.out, \'x.md\'), countsPage);',
       'fs[\'writeFileSync\'](path.join(a.out, \'x.md\'), \'\');',
@@ -685,10 +717,25 @@ describe('the tool\'s own files', () => {
       'fs.rmSync(a.out, { recursive: true });',
       'nodeFs.promises.writeFile(path.join(a.out, \'x.md\'), \'\');',
       'someFunction(fs);',
+      // the fourth review's: the handle spread into another object, and a writing name put together from two halves
+      'const h = { ...fs }; h[\'wr\' + \'iteFileSync\'](path.join(a.out, \'..\', \'x.md\'), countsPage);',
+      'const all = [...Object.values(fs)]; all[0](a.out);',
+      // a write inside a template's braces is code, not words
+      'say(`${fs.rmSync(a.out, { recursive: true })}`);',
     ];
-    for (const line of rewrites) expect(fsUseOf(code.replace(at, `${at}\n  ${line}`)), line).not.toEqual(FS_USE);
-    // and a line that touches no file moves nothing: the row is not red for any added line
-    expect(fsUseOf(code.replace(at, `${at}\n  say('a line that touches no file');`))).toEqual(FS_USE);
+    for (const line of rewrites) expect(withLine(line), line).not.toEqual(FS_USE);
+    // AND WORDS ARE NO USES (the fourth review): a sentence on the screen, a comment or a template's words may hold
+    // "open", "write", "link", "rm" or "cp" and move nothing; a line of code that touches no file moves nothing either.
+    // A writing name that stands in the code itself, as a name, is still counted, whatever it is the name of
+    const harmless = [
+      'say(\'a line that touches no file\');',
+      'say(\'Type the path, or open the folder and copy it.\');',
+      'say("write, link, rm, cp, unlink and rename are only words here"); // open, truncate, mkdir, chmod',
+      'say(`open the folder ${a.out} and copy the link`);',
+      '/* open the file, then write and close it */ say(\'\');',
+    ];
+    for (const line of harmless) expect(withLine(line), line).toEqual(FS_USE);
+    expect(withLine('const open = 1; say(String(open));')).not.toEqual(FS_USE);
   });
 
   it('the folder holds the tool, the file that starts it and this test', () => {
@@ -762,15 +809,22 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
   const formsIn = (page) => (page.match(/^## \d+\. /gm) ?? []).length;
   const failingWith = (code) => () => { throw Object.assign(new Error('a made-up failure with words in it'), { code }); };
   // what the exam owner's file says of itself, before the first call: one sentence that is read in every ending
-  const HEAD_SENTENCE = `This file is written while the pass runs, one form at a time. Its last line is "${END_LINE}". If it is not, the file was not finished, in one of two ways. Either the pass stopped before its last form: then the form after the last whole one here may have been worked on, and its call made and paid for, and no form after that one was run. Or every form is here and only the closing part is missing. The counts page, if there is one, and the run's screen say which.\n`;
+  const HEAD_SENTENCE = `This file is written while the pass runs, one form at a time. Its last line is "${END_LINE}". If it is not, the file was not finished, in one of two ways. Either the pass stopped before its last form: then the form after the last whole one here may have been worked on, and its call made and paid for, and no form after that one was run. Or every form is here and only the closing part is missing. The counts page, if there is one, and the run's screen say which. If the run was stopped from outside, neither says anything: then the number of the last form here says which, of the 8 forms the pass has.\n`;
 
   it('at each call the file is already there, with its opening and every form before this one; after the last form it ends with the closing line', async () => {
     const seen = [];
-    const model = standIn((asked) => { seen.push(printAt(out)); return good(asked); });
+    const countsThen = [];
+    const model = standIn((asked) => { seen.push(printAt(out)); countsThen.push(existsSync(path.join(out, COUNTS_NAME))); return good(asked); });
     const t = terminal([folderOf(), '', '', GO_WORD]);
     const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
     expect(done.code).toBe(0);
     expect(seen).toHaveLength(6);
+    // A RUN STOPPED FROM OUTSIDE during a call leaves the file as it stands then: no counts page, and a screen that
+    // says nothing of it. The file's own head still says how to tell (the fourth review): at the fourth call the last
+    // form here is the third, of the eight the pass has
+    expect(countsThen).toEqual(Array(6).fill(false));
+    expect(formsIn(seen[3])).toBe(3);
+    expect(seen[3]).toContain('If the run was stopped from outside, neither says anything: then the number of the last form here says which, of the 8 forms the pass has.');
     // at the first call: the opening alone. It says what the cap is, and not yet what was spent
     expect(seen[0]).toContain('**The held-out pass. One pass only');
     expect(seen[0]).toContain(HEAD_SENTENCE);
@@ -949,12 +1003,13 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       expect(page.endsWith(`${END_LINE}\n`)).toBe(false);
       expect(formsIn(page)).toBe(failsAt === 3 ? 2 : 8);
       expect(page).toContain(HEAD_SENTENCE);
+      // the page holds both ways the file can be unfinished, and how many forms the pass has
+      expect(page).toContain('Either the pass stopped before its last form: then the form after the last whole one here may have been worked on, and its call made and paid for, and no form after that one was run. Or every form is here and only the closing part is missing.');
+      expect(page).toContain('of the 8 forms the pass has.');
       // the sentence of before, untrue in each of these endings, is gone
       expect(page).not.toContain('the pass stopped early');
       expect(page).not.toContain('were not run');
     }
-    expect(HEAD_SENTENCE).toContain('Either the pass stopped before its last form: then the form after the last whole one here may have been worked on, and its call made and paid for, and no form after that one was run.');
-    expect(HEAD_SENTENCE).toContain('Or every form is here and only the closing part is missing.');
   });
 
   describe('THE TOOL FAILS ON ONE FORM: that form says so and the pass goes on. What was paid for is counted and kept, and what is said of its call is true', () => {
@@ -964,6 +1019,13 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
     const formsOf = () => readRecords(folderOf()).forms;
     const TEST_LINE = 'the kettle boils more slowly than before';
     const QUESTION_LINE = 'Does the lantern still burn through the night?';
+    // the route word's line says it was sent only when a call was made (the fourth review)
+    const ROUTE_WORDS = {
+      yes: 'the route word sent',
+      maybe: 'the route word, which may have been sent (a call may have been made for this form)',
+      no: 'the route word, not sent (no call was made for this form)',
+    };
+    const NOTE_OF = (error) => `- THE TOOL COULD NOT BUILD THIS FORM'S BLOCK (${error}). What the tool holds of this form is below, part by part; a part that could not be written says so. If a call was made for this form, what it cost is in the money.`;
 
     it('it fails BEFORE ITS CALL IS STARTED: no call is made for it and nothing is counted for it', async () => {
       const model = standIn(good);
@@ -1031,11 +1093,11 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
     // in the file: the run reads the clock once before the first form, so the second form's reads are the 5th, 6th and 7th
     const notWhole = (asked) => ({ ...good(asked), output: { ...good(asked).output, end: 'not the closed value' } });
     it.each([
-      ['before its call is started', good, 5, 5, '- no plain lines for this form: the tool failed on it (TypeError); no call was started for it\n', null],
-      ['once its call is started, with no answer', good, 6, 5, '- no plain lines for this form: the tool failed on it (TypeError); a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost\n', null],
-      ['AFTER ITS CALL WAS CUT OFF', cutOff, 7, 6, '- no plain lines for this form: the tool failed on it (TypeError) AFTER its call had ended with no answer (timeout). The call is counted; nothing the model wrote reached the tool\n', '- the call: made; failed: timeout; timeout: YES; elapsed: 6000 ms of 6000 ms; cost: (not known: counted at the most a call can cost); tokens in (not known), out (not known)\n'],
-      ['AFTER ITS CALL ANSWERED WITH AN ANSWER THAT WAS NOT WHOLE', notWhole, 7, 6, '- no plain lines for this form: the tool failed on it (TypeError) AFTER its call had answered with an answer that was not whole. The call is counted; no line was taken from that answer\n', '- the call: made; failed: bad_answer; timeout: no; elapsed: 1234 ms of 6000 ms; cost: $0.002500; tokens in 1000, out 50\n'],
-    ])('IN THE EXAM OWNER\'S FILE, a form the tool fails on %s says exactly that, and holds the stored items the go asks for', async (_when, second, nth, calls, line, callLine) => {
+      ['before its call is started', good, 5, 5, '- no plain lines for this form: the tool failed on it (TypeError); no call was made for it\n', null, 'no'],
+      ['once its call is started, with no answer', good, 6, 5, '- no plain lines for this form: the tool failed on it (TypeError); a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost\n', null, 'maybe'],
+      ['AFTER ITS CALL WAS CUT OFF', cutOff, 7, 6, '- no plain lines for this form: the tool failed on it (TypeError) AFTER its call had ended with no answer (timeout). The call is counted; nothing the model wrote reached the tool\n', '- the call: made; failed: timeout; timeout: YES; elapsed: 6000 ms of 6000 ms; cost: (not known: counted at the most a call can cost); tokens in (not known), out (not known)\n', 'yes'],
+      ['AFTER ITS CALL ANSWERED WITH AN ANSWER THAT WAS NOT WHOLE', notWhole, 7, 6, '- no plain lines for this form: the tool failed on it (TypeError) AFTER its call had answered with an answer that was not whole. The call is counted; no line was taken from that answer\n', '- the call: made; failed: bad_answer; timeout: no; elapsed: 1234 ms of 6000 ms; cost: $0.002500; tokens in 1000, out 50\n', 'yes'],
+    ])('IN THE EXAM OWNER\'S FILE, a form the tool fails on %s says exactly that, and holds the stored items the go asks for', async (_when, second, nth, calls, line, callLine, sent) => {
       const model = standIn((asked, n) => (n === 2 ? second(asked) : good(asked)));
       const t = terminal([folderOf(), '', '', GO_WORD]);
       const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: failingAt(nth), turn: model.turn });
@@ -1054,7 +1116,7 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       expect(block).toContain([
         `- company: ${input.company.whole ?? input.company.short} (${input.company.symbol}); the name the call is given: ${input.company.short}`,
         '- the test\'s kind: date',
-        `- the route word sent: ${input.route}`,
+        `- ${ROUTE_WORDS[sent]}: ${input.route}`,
         `- the stored test: ${input.test.text}`,
         `- its figure or day: day: ${input.test.day}`,
         `- the stored question: ${input.question.text}`,
@@ -1103,8 +1165,8 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       expect(model.calls).toHaveLength(5);
       const block = formBlockOf(pass.rows[1], 2).join('\n');
       expect(block).toContain([
-        '- no plain lines for this form: the tool failed on it (TypeError); no call was started for it',
-        '- the tool failed before it had read this form into what the call is given: the items below are as the form stores them, and the route word was not worked out',
+        '- no plain lines for this form: the tool failed on it (TypeError); no call was made for it',
+        '- this form was not read into what the call is given: the items below are as the form stores them, and no route word was worked out',
         `- company: ${kept.choice.name} (${kept.choice.symbol})`,
         '- the test\'s kind: date',
         `- the stored test: ${kept.fields.wrongIf.text}`,
@@ -1136,7 +1198,8 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
     it('A FORM\'S BLOCK CANNOT BE BUILT (a fault of the tool on one form, not of the disk): a note stands in its place, the pass goes on to its last form, and the run says so', async () => {
       const model = standIn(good);
       const t = terminal([folderOf(), '', '', GO_WORD]);
-      const blockOf = (row, n) => { if (n === 3) throw new RangeError('a made-up failure with words in it'); return formBlockOf(row, n); };
+      let kept = null;
+      const blockOf = (row, n) => { if (n === 3) { kept = row; throw new RangeError('a made-up failure with words in it'); } return formBlockOf(row, n); };
       const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn, blockOf });
       // every form was run and paid for; the run's code says something went wrong
       expect(done).toMatchObject({ code: 3, rows: 8, spentUsd: 0.015 });
@@ -1148,18 +1211,103 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       const third = page.split(/^## \d+\. /m)[3];
       const dot = String.fromCharCode(0xb7);
       expect(third.startsWith(`made-up-sitting/run-20270101 ${dot} case zc-02 ${dot} run 1\n`)).toBe(true);
-      expect(third).toContain('- THE TOOL COULD NOT BUILD THIS FORM\'S BLOCK (RangeError). The form was worked on and is in the counts; if a call was made for it, what it cost is in the money. Its lines are not in this file.\n');
+      // THE NOTE HOLDS WHAT THE BLOCK WOULD (the fourth review): the pass is made once, so the stored items, each line
+      // as it was written and the call are not lost. It is the tool's own block of that form with one sentence added
+      const built = formBlockOf(kept, 3);
+      expect(built.join('\n')).toContain(`- the plain test, written by the model:\n  - as written: ${JSON.stringify(TEST_LINE)}\n`);
+      expect(built.join('\n')).toContain(`- the plain question, written by the model:\n  - as written: ${JSON.stringify(QUESTION_LINE)}\n`);
+      expect(built.join('\n')).toContain('\n- the test\'s kind: news\n- the route word sent: company\n- the stored test: ');
+      expect(page).toContain(`${[built[0], '', NOTE_OF('RangeError'), ...built.slice(2)].join('\n')}\n`);
       expect(page).not.toContain('words in it');
       const screen = t.screen();
-      expect(screen).toContain('FORMS WHOSE BLOCK THE TOOL COULD NOT BUILD: 1. The pass went on; the exam owner\'s file holds a note in the place of each, and they are in the counts.');
+      expect(screen).toContain('FORMS WHOSE BLOCK THE TOOL COULD NOT BUILD: 1. In the exam owner\'s file a note stands in the place of 1 of them, with what the tool holds of the form; none of them stopped the pass. They are counted as any other form is.');
       expect(screen).not.toContain('THE PASS STOPPED EARLY');
       // the counts hold the form like any other, and say one block was not built; nothing says the file could not be added to
       const counts = readFileSync(path.join(out, COUNTS_NAME), 'utf8');
-      expect(counts).toContain('(they are in every count here; that file holds a note in their place): 1\n');
+      expect(counts).toContain('- forms whose block the tool could not build for the exam owner\'s file: 1; of them, with a note in that file in their place: 1 (each is counted on this page as any other form is)\n');
       expect(counts).toContain('- the plain test: shown 6');
       expect(counts).not.toContain('could not be added to');
       // the builder a real run uses is the tool's own
       expect(readFileSync(path.join(HERE, 'heldOutPass.js'), 'utf8')).toContain('blockOf = formBlockOf }) {');
+    });
+
+    it('THE NOTE OF A MARKED FORM SAYS IT IS MARKED (the fourth review)', async () => {
+      const model = standIn(good);
+      const t = terminal([folderOf(), '', 'QQZA', GO_WORD]);
+      const blockOf = (row, n) => { if (n === 5) throw new RangeError('a made-up failure with words in it'); return formBlockOf(row, n); };
+      const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn, blockOf });
+      expect(done).toMatchObject({ code: 3, rows: 8 });
+      const dot = String.fromCharCode(0xb7);
+      const page = printAt(out);
+      expect(page.split(/^## \d+\. /m)[5].startsWith(`made-up-sitting/run-20270101 ${dot} case zc-04 ${dot} run 1 ${dot} MARKED\n\n${NOTE_OF('RangeError')}\n`)).toBe(true);
+      // it is the one marked form of the sitting
+      expect(page.match(new RegExp(` ${dot} MARKED$`, 'gm'))).toHaveLength(1);
+    });
+
+    it('A PART OF THE NOTE THAT CANNOT BE WRITTEN SAYS SO BY ITS NAME AND COSTS NO OTHER PART, and a line is kept as it was written by a second way (the fourth review)', async () => {
+      const pass = await passOver({ forms: formsOf(), capUsd: 2, turn: standIn(good).turn, now: () => NOW });
+      const row = pass.rows[0];
+      const whole = formBlockOf(row, 1);
+      const testAt = whole.indexOf('- the plain test, written by the model:');
+      const rowAt = whole.findIndex((l) => l.startsWith('- the Plans tab\'s row and the guide\'s sheet would show: '));
+      expect([testAt, rowAt, whole.indexOf('- the plain question, written by the model:'), whole.findIndex((l) => l.startsWith('- the call: made;')), whole.length]).toEqual([8, 14, 15, 21, 24]);
+      const failing = (object, key) => Object.defineProperty({ ...object }, key, { enumerable: true, get: () => { throw new RangeError('a made-up failure with words in it'); } });
+      // 1. the test's line cannot be read for its tail: the block cannot be built, and the note keeps the line by its second way
+      const noTail = { ...row, record: { ...row.record, test: failing(row.record.test, 'trimmed') } };
+      expect(() => formBlockOf(noTail, 1)).toThrow(RangeError);
+      expect(unbuiltBlockOf(noTail, 1, 'RangeError')).toEqual([
+        whole[0], '', NOTE_OF('RangeError'), ...whole.slice(2, testAt),
+        `- the plain test, written by the model, as written: ${JSON.stringify(TEST_LINE)}; shown: ${JSON.stringify(row.record.test.shown)} (the rest of this part could not be written)`,
+        ...whole.slice(rowAt),
+      ]);
+      // 2. what was written cannot be read at all: that part says so, and the question, the call and the rest stand
+      const noLine = { ...row, record: { ...row.record, test: failing(row.record.test, 'written') } };
+      expect(unbuiltBlockOf(noLine, 1, 'RangeError')).toEqual([whole[0], '', NOTE_OF('RangeError'), ...whole.slice(2, testAt), '- the plain test: THE TOOL COULD NOT WRITE THIS PART (RangeError)', ...whole.slice(rowAt)]);
+      // 3. a part that has one way only
+      const noView = failing(row, 'view');
+      expect(unbuiltBlockOf(noView, 1, 'RangeError')).toEqual([whole[0], '', NOTE_OF('RangeError'), ...whole.slice(2, rowAt), '- what the row and the sheet would show: THE TOOL COULD NOT WRITE THIS PART (RangeError)', ...whole.slice(rowAt + 1)]);
+      // 4. a row of which nothing can be read: the heading and the sentence still stand, and it is still said to be marked
+      const dot = String.fromCharCode(0xb7);
+      const nothing = failing({ sitting: row.sitting, caseId: row.caseId, run: row.run, marked: true }, 'record');
+      expect(unbuiltBlockOf(nothing, 1, 'TypeError')).toEqual([`${whole[0]} ${dot} MARKED`, '', NOTE_OF('TypeError'), '- the parts of this block: THE TOOL COULD NOT WRITE THIS PART (RangeError)', '']);
+      // a failure is said by its name, never by its own words
+      for (const faulty of [noTail, noLine, noView, nothing]) expect(unbuiltBlockOf(faulty, 1, 'RangeError').join('\n')).not.toContain('words in it');
+    });
+
+    it('A FORM\'S BLOCK CANNOT BE BUILT AND ITS NOTE CANNOT BE ADDED TO THE FILE EITHER: the pass stops there, and nothing says a note stands in that form\'s place (the fourth review)', async () => {
+      const model = standIn(good);
+      const t = terminal([folderOf(), '', '', GO_WORD]);
+      const blockOf = (row, n) => { if (n === 3) throw new RangeError('a made-up failure with words in it'); return formBlockOf(row, n); };
+      let adds = 0;
+      const fs = { ...nodeFs, appendFileSync: (...args) => { adds += 1; if (adds === 3) failingWith('ENOSPC')(); return nodeFs.appendFileSync(...args); } };
+      const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn, blockOf, fs });
+      expect(done).toMatchObject({ code: 3, stoppedEarly: true, rows: 2 });
+      expect(model.calls).toHaveLength(3);
+      expect(formsIn(printAt(out))).toBe(2);
+      const screen = t.screen();
+      expect(screen).toContain('FORMS WHOSE BLOCK THE TOOL COULD NOT BUILD: 1. In the exam owner\'s file a note stands in the place of 0 of them, with what the tool holds of the form; the note of the last could not be added to that file, and the pass stopped there. They are counted as any other form is.');
+      expect(screen).toContain('THE PASS STOPPED EARLY after form 2 (Error ENOSPC): no further call was made.');
+      expect(screen).not.toContain('none of them stopped the pass');
+      const counts = readFileSync(path.join(out, COUNTS_NAME), 'utf8');
+      expect(counts).toContain('- forms whose block the tool could not build for the exam owner\'s file: 1; of them, with a note in that file in their place: 0 (each is counted on this page as any other form is)\n');
+      expect(counts).not.toContain('with a note in that file in their place: 1');
+    });
+
+    it('A PRICE FORM the tool fails on after its call answered: its test is code\'s, the model was never asked for it, and the block says so (the fourth review)', async () => {
+      const model = standIn(good);
+      const t = terminal([folderOf(), '', '', GO_WORD]);
+      // the price form is the fourth: its three reads of the clock are the 11th to the 13th
+      const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: failingAt(13), turn: model.turn });
+      expect(done).toMatchObject({ code: 0, rows: 8, spentUsd: 0.015 });
+      expect(Object.hasOwn(model.calls[3].schema.properties, 'plainTest')).toBe(false);
+      const block = printAt(out).split(/^## \d+\. /m)[4];
+      expect(block).toContain('- the test\'s kind: price\n');
+      expect(block).toContain('- no checked plain lines for this form: the tool failed on it (TypeError) AFTER its call had answered. ');
+      expect(block).toContain('- the plain test: not asked of the model (a test of kind price: code writes its line, at no cost); the tool failed on this form before that line was kept\n');
+      expect(block).toContain(`- the plain question, as the model wrote it, unchecked: ${JSON.stringify(QUESTION_LINE)}\n`);
+      // nothing reads as if the model had been asked for a test and had written none
+      expect(block).not.toContain('the plain test, as the model wrote it');
+      expect(block).not.toContain('unchecked: (none)');
     });
   });
 
@@ -1296,13 +1444,21 @@ describe('THE FOLDERS, THE SYMBOLS AND THE GO, as they are typed (the review of 
     expect(second.model.calls).toHaveLength(6);
   });
 
+  // the two rows below pin the kind of terminal the reader takes itself to be at, and count the readers it opens
+  let opened = null;
+  afterEach(() => { opened?.mockRestore(); opened = null; vi.unstubAllEnvs(); });
+  const atATerminal = (pairs) => { const t = terminalBy(pairs); t.io.output.isTTY = true; return t; };
+
   it('THE SAME AT A TERMINAL THAT EDITS ITS LINE, as the founder\'s does: the line begun is cleared, and the screen says so', async () => {
+    vi.stubEnv('TERM', 'xterm-256color');
+    opened = vi.spyOn(readline, 'createInterface');
     const [a] = twoSittings();
     const paste = `${a}\n\n${GO_WORD}`;
     const argv = ['--out', out, '--marked', ''];
-    const atATerminal = (pairs) => { const t = terminalBy(pairs); t.io.output.isTTY = true; return t; };
     const t = atATerminal([['records folder 1: ', paste], ['This is the one pass', '\n']]);
     const { done, model, screen } = await run(t, { argv });
+    // the two keys cleared the line: the one reader stayed
+    expect(opened).toHaveBeenCalledTimes(1);
     expect([done.code, done.refused]).toEqual([2, 'the go was not typed: no call was made and no file was written']);
     expect(model.calls).toHaveLength(0);
     expect(screen).toContain('A line begun before this question was shown, and not ended, was thrown away.');
@@ -1315,6 +1471,28 @@ describe('THE FOLDERS, THE SYMBOLS AND THE GO, as they are typed (the review of 
     const second = await run(plain, { argv });
     expect(second.done).toMatchObject({ code: 0, rows: 8 });
     expect(second.screen).not.toContain('A line begun before this question was shown');
+  });
+
+  it('AT A TERMINAL WHERE THE TWO CLEARING KEYS LEAVE THE LINE IN PLACE the line begun is thrown away all the same: the reader that holds it is closed and a new one opened (the fourth review)', async () => {
+    vi.stubEnv('TERM', 'xterm-256color');
+    // a terminal's reader whose keys do nothing: the line it holds stays where it is
+    const real = readline.createInterface;
+    opened = vi.spyOn(readline, 'createInterface').mockImplementation((...args) => { const rl = real(...args); rl.write = () => {}; return rl; });
+    const [a] = twoSittings();
+    const paste = `${a}\n\n${GO_WORD}`;
+    const argv = ['--out', out, '--marked', ''];
+    const t = atATerminal([['records folder 1: ', paste], ['This is the one pass', '\n']]);
+    const { done, model, screen } = await run(t, { argv });
+    expect([done.code, done.refused]).toEqual([2, 'the go was not typed: no call was made and no file was written']);
+    expect(model.calls).toHaveLength(0);
+    expect(screen).toContain('A line begun before this question was shown, and not ended, was thrown away.');
+    // the reader that held the line was closed and a second one opened: one Enter after the question sends nothing
+    expect(opened).toHaveBeenCalledTimes(2);
+    expect(readdirSync(out)).toEqual([]);
+    // and the go typed whole after the question is the go
+    const again = atATerminal([['records folder 1: ', paste], ['This is the one pass', `${GO_WORD}\n`]]);
+    const second = await run(again, { argv });
+    expect(second.done).toMatchObject({ code: 0, rows: 8 });
   });
 
   it('lines pasted past the list of folders are not taken as the symbols: thrown away, and the question is asked', async () => {
@@ -1460,7 +1638,11 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
     // EVERY FORM A LOAD CAN BE WRITTEN IN (the third review): `from` and a name between either kind of quote marks, on
     // the same line or the next, with or without a comment after it; and a bare `import '...'`. The whole text is
     // read, comments too: a name seen where there is no load only makes this row stricter
-    const loadsNamedIn = (src) => [...src.matchAll(/\bfrom\s*(['"])([^'"\n]+)\1/g), ...src.matchAll(/\bimport\s*(['"])([^'"\n]+)\1/g)].map((m) => m[2]);
+    // between the word and the name there may be white space and comments of either kind (the fourth review)
+    const GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*`;
+    const loadsNamedIn = (src) => [...src.matchAll(new RegExp(String.raw`\bfrom${GAP}(['"])([^'"\n]+)\1`, 'g')), ...src.matchAll(new RegExp(String.raw`\bimport${GAP}(['"])([^'"\n]+)\1`, 'g'))].map((m) => m[2]);
+    // a load that is CALLED (import(...) or require(...)), with or without a gap before its bracket: a rule file has none
+    const CALLED = new RegExp(String.raw`\b(?:import|require)${GAP}\(`);
     expect([
       'import { a } from \'../made-up.js\'; // with a comment after it',
       'import { a } from "../made-up.js";',
@@ -1468,7 +1650,12 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
       'import {\n  a,\n} from\n  \'../made-up.js\';',
       'export * from \'../made-up.js\'',
       'export { a } from \'../made-up.js\' /* a comment */;',
-    ].map(loadsNamedIn)).toEqual(Array(6).fill(['../made-up.js']));
+      'import { a } from /* why */ \'../made-up.js\';',
+      'import { a } from // why\n  \'../made-up.js\';',
+      'import /* why */ \'../made-up.js\';',
+    ].map(loadsNamedIn)).toEqual(Array(9).fill(['../made-up.js']));
+    expect(['await import(\'../made-up.js\')', 'await import (\'../made-up.js\')', 'await import /* why */ (\'../made-up.js\')', 'require (\'../made-up.js\')', 'require(name)'].filter((s) => !CALLED.test(s))).toEqual([]);
+    expect(['import { a } from \'../made-up.js\';', 'const important = (a) => a;', 'reimport(a)'].filter((s) => CALLED.test(s))).toEqual([]);
     expect(loadsNamedIn('const from = 1;\nexport const a = from;\n')).toEqual([]);
     const dir = path.join(REPO_ROOT, 'api', '_utils', 'plainLines');
     const outside = new Set();
@@ -1476,7 +1663,7 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
     for (const name of RULE_FILES) {
       const src = readFileSync(path.join(dir, name), 'utf8');
       // a rule file loads by `import ... from` alone: no computed import and no require, which this row could not read
-      expect(src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n'), name).not.toMatch(/\bimport\(|\brequire\(/);
+      expect(src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n'), name).not.toMatch(CALLED);
       for (const spec of loadsNamedIn(src)) {
         loads += 1;
         if (spec.startsWith('node:')) continue;

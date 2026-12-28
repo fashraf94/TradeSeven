@@ -614,6 +614,75 @@ describe('number: a number or a day only when the stored line holds it', () => {
   ])('nothing written against a figure is left unread: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
+  // WHAT IS WRITTEN AGAINST A NUMBER IS READ TO ITS END (the review of 28 Dec 2026, fourth round, LM-1 to LM-9), through
+  // the check's own door: money after a size, a money sign or a money code standing apart, a unit with a slash, the
+  // coin of the money named before it, money and sizes named by a longer word, the word minus with a hyphen, a day's
+  // number with a size after it, a numeral that is no plain digit with a unit, and a number in words with one.
+  const HALF_SIGN = sign(0xbd);
+  const EUROS_AFTER_SIZE = { text: 'Zentrobe Sheds reports sales below 1.2 billion euros.', figure: '1.2 billion euros', day: null };
+  const DOLLARS_WITH_SIZE = { text: 'Zentrobe Sheds reports sales below $1.2 billion.', figure: '$1.2 billion', day: null };
+  const EURO_SIGN_APART = { text: `Zentrobe Sheds' price falls below ${EURO} 50.`, figure: `${EURO} 50`, day: null };
+  const MONEY_CODE = { text: 'Zentrobe Sheds\' price falls below CHF 50.', figure: 'CHF 50', day: null };
+  const SIZE_WITH_SLASH = { text: 'Zentrobe Sheds reports sales below $3 bn/year.', figure: '$3 bn/year', day: null };
+  const WORD_WITH_PERCENT = { text: 'Zentrobe Sheds\' sales fall by two percent.', figure: 'two percent', day: null };
+  const WORD_ALONE = { text: 'Zentrobe Sheds sells fewer than two sheds.', figure: 'two sheds', day: null };
+  const US_CENTS = { text: 'Zentrobe Sheds\' price falls below 50 US cents.', figure: '50 US cents', day: null };
+  const EURO_CENTS = { text: 'Zentrobe Sheds\' price falls below 50 euro cents.', figure: '50 euro cents', day: null };
+  const YUAN = { text: 'Zentrobe Sheds\' price falls below 50 yuan.', figure: '50 yuan', day: null };
+  const MINUS_FIVE = { text: 'Zentrobe Sheds\' growth falls below -5%.', figure: '-5%', day: null };
+  const DAY_IN_WORDS = { text: 'Zentrobe Sheds has not opened its second yard by June 30.', figure: null, day: '2027-06-30' };
+  const FRACTION = { text: `Zentrobe Sheds sells ${HALF_SIGN} of its sheds.`, figure: null, day: null };
+  const TWO_OF_ONE_SIZE = { text: 'Zentrobe Sheds reports sales between 1.2 billion and 1.5 billion euros.', figure: '1.2 billion and 1.5 billion euros', day: null };
+  it.each([
+    ['stored euros after a size, written as dollars (LM-1)', EUROS_AFTER_SIZE, 'the kettle brings in below $1.2bn', 'number/digit'],
+    ['stored euros after a size, written bare (LM-1)', EUROS_AFTER_SIZE, 'the kettle brings in below 1.2bn', 'number/digit'],
+    ['stored euros after a size, written with the euro sign', EUROS_AFTER_SIZE, `the kettle brings in below ${EURO}1.2bn`, 'shown'],
+    ['stored euros after a size, written the same way', EUROS_AFTER_SIZE, 'the kettle brings in below 1.2bn euros', 'shown'],
+    ['stored dollars with a size, written as euros after it (LM-1)', DOLLARS_WITH_SIZE, 'the kettle brings in below 1.2bn euros', 'number/digit'],
+    ['stored dollars with a size, written as dollars', DOLLARS_WITH_SIZE, 'the kettle brings in below $1.2bn', 'shown'],
+    ['stored dollars, written with a euro sign and a space (LM-2)', DOLLARS, `the kettle costs under ${EURO} 50`, 'number/digit'],
+    ['stored dollars, written with a euro sign after a space (LM-2)', DOLLARS, `the kettle costs under 50 ${EURO}`, 'number/digit'],
+    ['stored dollars, written with a dollar sign and a space', DOLLARS, 'the kettle costs under $ 50', 'shown'],
+    ['a stored euro sign and a space, written as dollars (LM-2)', EURO_SIGN_APART, 'the kettle costs under $50', 'number/digit'],
+    ['a stored euro sign and a space, written joined', EURO_SIGN_APART, `the kettle costs under ${EURO}50`, 'shown'],
+    ['a stored euro sign and a space, written with the word', EURO_SIGN_APART, 'the kettle costs under 50 euros', 'shown'],
+    ['a stored money code, written as dollars (LM-3)', MONEY_CODE, 'the kettle costs under $50', 'number/digit'],
+    ['a stored money code, written bare (LM-3)', MONEY_CODE, 'the kettle costs under 50', 'number/digit'],
+    ['a stored money code, written as a money word the list holds', MONEY_CODE, 'the kettle costs under 50 francs', 'number/digit'],
+    ['a stored size with a slash, written bare (LM-4)', SIZE_WITH_SLASH, 'the kettle brings in below $3', 'number/digit'],
+    ['a stored size with a slash, written without the slash (LM-4)', SIZE_WITH_SLASH, 'the kettle brings in below $3bn', 'number/digit'],
+    ['a bare 19, written with a percent and a slash (LM-4)', BARE, 'the kettle sells 19 percent/year fewer lanterns', 'number/digit'],
+    // LM-5, the go's letter for the refusal: a number in words is asked for by its word alone. The row's rule asks for more (lines.test.js)
+    ['a stored number in words with a percent, written bare: the same word, so it is shown (LM-5)', WORD_WITH_PERCENT, 'the kettle falls by two', 'shown'],
+    ['a stored bare number in words, written with a percent: the same word, so it is shown (LM-5)', WORD_ALONE, 'the kettle sells two percent fewer lanterns', 'shown'],
+    ['a stored fraction sign, written with a percent (LM-5)', FRACTION, `the kettle sells ${HALF_SIGN} percent of its lanterns`, 'number/digit'],
+    ['a stored fraction sign, written the same way', FRACTION, `the kettle sells ${HALF_SIGN} of its lanterns`, 'shown'],
+    ['stored "US cents", written as dollars (LM-6)', US_CENTS, 'the kettle costs under $50', 'number/digit'],
+    ['stored "US cents", written as cents', US_CENTS, 'the kettle costs under 50 cents', 'shown'],
+    ['stored "euro cents", written as euros (LM-6)', EURO_CENTS, `the kettle costs under ${EURO}50`, 'number/digit'],
+    ['stored "euro cents", written the same way', EURO_CENTS, 'the kettle costs under 50 euro cents', 'shown'],
+    ['stored yuan, written as dollars (LM-7)', YUAN, 'the kettle costs under $50', 'number/digit'],
+    ['stored yuan, written the same way', YUAN, 'the kettle costs under 50 yuan', 'shown'],
+    ['stored dollars, written as yuan (LM-7)', DOLLARS, 'the kettle costs under 50 yuan', 'number/digit'],
+    ['a bare 19, written with a size in the plural (LM-7)', BARE, 'the kettle sells 19 millions of lanterns', 'number/digit'],
+    ['a bare 19, written in bips (LM-7)', BARE, 'the kettle sells 19 bips fewer', 'number/digit'],
+    ['a bare 19, written in grand (LM-7)', BARE, 'the kettle sells 19 grand of lanterns', 'number/digit'],
+    ['a stored 5%, written "minus-5%" (LM-8)', PLUS, 'the kettle slows to below minus-5%', 'number/digit'],
+    ['a stored 5%, written "negative-5%" (LM-8)', PLUS, 'the kettle slows to below negative-5%', 'number/digit'],
+    ['a stored -5%, written "minus-5%"', MINUS_FIVE, 'the kettle slows to below minus-5%', 'shown'],
+    ['a stored day, written with a size after its number (LM-9)', DAY_IN_WORDS, 'the kettle sold in June 30 m lanterns', 'number/digit'],
+    ['a stored day, written as the day', DAY_IN_WORDS, 'the kettle is not lit by June 30', 'shown'],
+    ['money after two stored figures of one size, the first written as dollars', TWO_OF_ONE_SIZE, 'the kettle brings in above $1.2 billion', 'number/digit'],
+    ['money after two stored figures of one size, the first written with the euro sign', TWO_OF_ONE_SIZE, `the kettle brings in above ${EURO}1.2 billion`, 'shown'],
+  ])('what is written against a number is read to its end: %s', (_name, stored, line, expected) => {
+    expect(outcomeOf(clause(line, { stored }))).toBe(expected);
+  });
+  it('the question reads money after a size and a money code the same way, from the stored question (LM-1, LM-3)', () => {
+    const euros = { text: 'Will Zentrobe Sheds keep sales above 1.2 billion euros?' };
+    expect(outcomeOf(asked('Does the kettle keep bringing in more than $1.2bn?', { stored: euros }))).toBe('number/digit');
+    expect(outcomeOf(asked(`Does the kettle keep bringing in more than ${EURO}1.2bn?`, { stored: euros }))).toBe('shown');
+    expect(outcomeOf(asked('Does the kettle still cost more than $50?', { stored: { text: 'Will Zentrobe Sheds keep its price above CHF 50?' } }))).toBe('number/digit');
+  });
   // every hyphen and dash a plain clause may hold is read alike; the two it may not hold are stopped by the shape rule
   it.each([
     ['the hyphen U+2010', sign(0x2010), 'number/digit'],

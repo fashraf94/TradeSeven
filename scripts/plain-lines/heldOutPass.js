@@ -25,7 +25,8 @@
 //   - the exam owner's file: every form, with its stored test and question and each line as written, trimmed,
 //     refused, shown. It is OPENED BEFORE THE FIRST CALL, so a folder that cannot be written costs nothing, and each
 //     form is added to it as that form finishes, so a pass that is stopped keeps what it paid for. Its last line says
-//     the pass ended; without that line the pass stopped early. The chat does not read it back;
+//     the pass ended; without that line the file was not finished (the pass stopped early, or only the closing part
+//     is missing: the file's own head says how to tell). The chat does not read it back;
 //   - the counts page: numbers only. No sentence, no company's name and no model line is on it or on the screen.
 //
 // A change to the prompt or the rules after the pass spends the held-out side: ask before it.
@@ -316,14 +317,14 @@ const rowShowsOf = (view) => (view?.test?.case === ROW_CASES.KEEPS_ALL ? 'the pl
 /** Every count the pass reports, for one set of rows. Holds numbers and the tool's own fixed labels, nothing else. */
 export function countsOf(rows) {
   const c = {
-    records: rows.length, byState: {}, getPlainLines: 0, notRun: {}, toolFailedAfterCall: {}, blockNotBuilt: 0, capStoppedByKind: {}, byKind: {}, bySitting: {},
+    records: rows.length, byState: {}, getPlainLines: 0, notRun: {}, toolFailedAfterCall: {}, blockNotBuilt: 0, blockNoted: 0, capStoppedByKind: {}, byKind: {}, bySitting: {},
     calls: 0, callFailed: {}, timeouts: 0, noCall: {}, costKnown: 0, costKnownUsd: 0, costUnknown: 0, elapsedMs: [],
     testBy: {}, test: {}, testByKind: {}, testRefusedCategory: {}, testTrimmed: {}, question: {}, questionByKind: {}, questionRefusedCategory: {}, questionTrimmed: {},
     testHoldsNumber: {}, questionHoldsNumber: {}, rowShows: {}, rowShowsByKind: {},
   };
   for (const row of rows) {
     add(c.byState, row.state);
-    if (row.blockError) c.blockNotBuilt += 1;
+    if (row.blockError) { c.blockNotBuilt += 1; if (row.blockNoted) c.blockNoted += 1; }
     if (row.record === null) {
       add(c.notRun, row.notRun);
       // a form the tool failed on, whose stored form does get plain lines, is one of the forms that get them: the count
@@ -394,9 +395,9 @@ function countLines(c, label) {
     '',
     `- records read: ${c.records}; by the form's state: ${shownBag(c.byState)}`,
     `- forms that get plain lines (complete, with a company, a filled test of a known kind and a filled question): ${c.getPlainLines}`,
-    `- not run, and why: ${shownBag(c.notRun)}`,
+    `- forms not carried through the call and its checks, and why (a form the tool failed on may still have had its call made and paid for: the next line counts those): ${shownBag(c.notRun)}`,
     `- forms the tool failed on after a call was started for them, by what came back from the call (the call and its money are in the counts of calls below; their lines are in none of the counts of lines, numbers and rows): ${shownBag(c.toolFailedAfterCall)}`,
-    `- forms whose block the tool could not build for the exam owner's file (they are in every count here; that file holds a note in their place): ${c.blockNotBuilt}`,
+    `- forms whose block the tool could not build for the exam owner's file: ${c.blockNotBuilt}; of them, with a note in that file in their place: ${c.blockNoted} (each is counted on this page as any other form is)`,
     `- forms the cap never ran, by kind (they are in none of the counts of calls, lines, numbers and rows below): ${shownBag(c.capStoppedByKind)}`,
     `- stored tests by kind: ${shownBag(c.byKind)}`,
     `- stored tests by kind, for each sitting: ${shownBag(c.bySitting)}`,
@@ -487,10 +488,12 @@ export function unseenOf(v) {
   const found = [...String(v ?? '')].filter((ch) => /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|[^\S ]/u.test(ch)).map((ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
   return found.length > 0 ? [...new Set(found)].join(', ') : null;
 }
+/** Who wrote a line: code (a test of kind `price`) or the model. */
+const writerOf = (line) => (line.by === 'code' ? 'CODE (no model, no cost)' : 'the model');
 function lineBlock(name, line, own) {
   const unseen = unseenOf(line.written);
   return [
-    `- ${name}, written by ${line.by === 'code' ? 'CODE (no model, no cost)' : 'the model'}:`,
+    `- ${name}, written by ${writerOf(line)}:`,
     `  - as written: ${verbatim(line.written)}`,
     ...(unseen ? [`  - as written, it holds characters that do not show on a page: ${unseen}`] : []),
     `  - a tail dropped before the checks: ${line.trimmed ?? 'no'}`,
@@ -501,17 +504,32 @@ function lineBlock(name, line, own) {
 }
 
 /**
- * The stored items of a form the tool failed on, as far as the tool holds them (the go, section 4: company, kind,
- * route word, the stored test with its figure or day, the stored question): from what the call is given, or, when the
- * tool failed before it had read that, straight from the stored form.
+ * The route word's line says it was SENT only when a call was made for the form: with no call, or with one that may
+ * have been made and never came back to the tool, the line says that.
+ */
+const ROUTE_WORDS = Object.freeze({
+  yes: 'the route word sent',
+  maybe: 'the route word, which may have been sent (a call may have been made for this form)',
+  no: 'the route word, not sent (no call was made for this form)',
+});
+function routeSentOf(row) {
+  if (row.record) return row.record.call.made === true ? 'yes' : 'no';
+  const paid = row.paid ?? null;
+  return paid === null ? 'no' : paid.how === 'unknown' ? 'maybe' : 'yes';
+}
+
+/**
+ * The stored items of a form, as far as the tool holds them (the go, section 4: company, kind, route word, the stored
+ * test with its figure or day, the stored question): from what the call is given, or, when the form was never read
+ * into that, straight from the stored form.
  */
 function storedLinesOf(row) {
   if (row.input) {
-    const { company, test, question, route } = row.input;
+    const { company, test, question } = row.input;
     return [
       `- company: ${oneLine(company.whole ?? company.short)} (${oneLine(company.symbol)}); the name the call is given: ${oneLine(company.short)}`,
       `- the test's kind: ${test.check}`,
-      `- the route word sent: ${oneLine(route)}`,
+      `- ${ROUTE_WORDS[routeSentOf(row)]}: ${oneLine(row.record ? row.record.route : row.input.route)}`,
       `- the stored test: ${oneLine(test.text)}`,
       `- its figure or day: ${figureOrDayOf(test)}`,
       `- the stored question: ${oneLine(question.text)}`,
@@ -522,7 +540,7 @@ function storedLinesOf(row) {
   const wrongIf = isObject(fields.wrongIf) ? fields.wrongIf : {};
   const choice = isObject(form.choice) ? form.choice : {};
   return [
-    '- the tool failed before it had read this form into what the call is given: the items below are as the form stores them, and the route word was not worked out',
+    '- this form was not read into what the call is given: the items below are as the form stores them, and no route word was worked out',
     `- company: ${oneLine(choice.name)} (${oneLine(choice.symbol)})`,
     `- the test's kind: ${oneLine(wrongIf.check)}`,
     `- the stored test: ${oneLine(wrongIf.text)}`,
@@ -531,82 +549,114 @@ function storedLinesOf(row) {
   ];
 }
 
+/** The call's line of a form the tool failed on after its call had come back. */
+const paidCallLineOf = (call) => `- the call: made; failed: ${call.failed ?? 'no'}; timeout: ${call.timedOut ? 'YES' : 'no'}; elapsed: ${call.elapsedMs ?? '(not known)'} ms of ${call.budgetMs ?? PLAIN_CALL_MS} ms; cost: ${call.costUsd === null ? '(not known: counted at the most a call can cost)' : usd(call.costUsd)}; tokens in ${call.inputTokens ?? '(not known)'}, out ${call.outputTokens ?? '(not known)'}`;
+/** The call's line of a form that was carried through, or that the cap never ran. */
+function callLineOf(row) {
+  if (row.notRun === CAP_REACHED) return '- the call: NOT RUN, the cap was reached';
+  const { call } = row.record;
+  return `- the call: ${call.made ? 'made' : `not made (${call.why})`}; failed: ${call.failed ?? 'no'}; timeout: ${call.timedOut ? 'YES' : 'no'}; elapsed: ${call.elapsedMs ?? '(not known)'} ms of ${call.budgetMs ?? PLAIN_CALL_MS} ms; cost: ${call.costUsd === null ? '(not known)' : usd(call.costUsd)}; tokens in ${call.inputTokens ?? '(not known)'}, out ${call.outputTokens ?? '(not known)'}`;
+}
+
 /**
- * The lines of a form the tool itself failed on: what is true of its call (none started; one that may have been made
- * and never came back; one that came back with a whole answer, with an answer that was not whole, or with none), the
- * stored items the go asks for, and, when a whole answer had come, what the model wrote, as it came and UNCHECKED.
+ * The parts of the block of a form the tool itself failed on: what is true of its call (none made; one that may have
+ * been made and never came back; one that came back with a whole answer, with an answer that was not whole, or with
+ * none), the stored items the go asks for, and, when a whole answer had come, what the model wrote, as it came and
+ * UNCHECKED. For a test of kind `price` the model is not asked for the test, and the block says so (the go, section
+ * 4: "by code or by model").
  */
-function toolErrorLinesOf(row) {
+function toolErrorPartsOf(row) {
   const paid = row.paid ?? null;
-  const stored = storedLinesOf(row);
-  if (paid === null) return [`- no plain lines for this form: the tool failed on it (${row.error}); no call was started for it`, ...stored];
-  if (paid.how === 'unknown') return [`- no plain lines for this form: the tool failed on it (${row.error}); a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost`, ...stored];
-  const { call, written } = paid;
-  const callLine = `- the call: made; failed: ${call.failed ?? 'no'}; timeout: ${call.timedOut ? 'YES' : 'no'}; elapsed: ${call.elapsedMs ?? '(not known)'} ms of ${call.budgetMs ?? PLAIN_CALL_MS} ms; cost: ${call.costUsd === null ? '(not known: counted at the most a call can cost)' : usd(call.costUsd)}; tokens in ${call.inputTokens ?? '(not known)'}, out ${call.outputTokens ?? '(not known)'}`;
-  if (paid.how === 'ended') return [`- no plain lines for this form: the tool failed on it (${row.error}) AFTER its call had ended with no answer (${call.failed}). The call is counted; nothing the model wrote reached the tool`, ...stored, callLine];
-  if (paid.how === 'not_whole') return [`- no plain lines for this form: the tool failed on it (${row.error}) AFTER its call had answered with an answer that was not whole. The call is counted; no line was taken from that answer`, ...stored, callLine];
+  const failed = `the tool failed on it (${row.error})`;
+  const what = 'what happened to this form';
+  const stored = ['the stored items', () => storedLinesOf(row)];
+  if (paid === null) return [[what, () => [`- no plain lines for this form: ${failed}; no call was made for it`]], stored];
+  if (paid.how === 'unknown') return [[what, () => [`- no plain lines for this form: ${failed}; a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost`]], stored];
+  const call = ['the call', () => [paidCallLineOf(paid.call)]];
+  if (paid.how === 'ended') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had ended with no answer (${paid.call.failed}). The call is counted; nothing the model wrote reached the tool`]], stored, call];
+  if (paid.how === 'not_whole') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had answered with an answer that was not whole. The call is counted; no line was taken from that answer`]], stored, call];
   return [
-    `- no checked plain lines for this form: the tool failed on it (${row.error}) AFTER its call had answered. The call is counted; what the model wrote is below as it came, UNCHECKED, and is in none of the counts of lines`,
-    ...stored,
-    `- the plain test, as the model wrote it, unchecked: ${verbatim(written.test)}`,
-    `- the plain question, as the model wrote it, unchecked: ${verbatim(written.question)}`,
-    callLine,
+    [what, () => [`- no checked plain lines for this form: ${failed} AFTER its call had answered. The call is counted; what the model wrote is below as it came, UNCHECKED, and is in none of the counts of lines`]],
+    stored,
+    ['the plain test', () => [row.input.test.check === 'price'
+      ? '- the plain test: not asked of the model (a test of kind price: code writes its line, at no cost); the tool failed on this form before that line was kept'
+      : `- the plain test, as the model wrote it, unchecked: ${verbatim(paid.written.test)}`]],
+    ['the plain question', () => [`- the plain question, as the model wrote it, unchecked: ${verbatim(paid.written.question)}`]],
+    call,
   ];
 }
 
-/** The note that stands in the exam owner's file for a form whose block the tool could not build. */
-export function unbuiltBlockOf(row, n, error) {
+/**
+ * The parts of one form's block, in order: [the part's name, how it is built, a second way where it has one].
+ * formBlockOf joins them. When that cannot be done, unbuiltBlockOf builds each on its own, so a part that cannot be
+ * built costs no other part.
+ */
+function blockPartsOf(row) {
+  if (row.record === null) {
+    if (row.notRun === TOOL_ERROR) return toolErrorPartsOf(row);
+    return [['why this form has no plain lines', () => {
+      const why = row.notRun === 'not_complete' ? `its stored form is not complete (state: ${row.state})` : 'it holds no chosen company, no filled test of a known kind or no filled question';
+      return [`- no plain lines for this form: ${why}`];
+    }]];
+  }
+  // a line's second way: who wrote it, what was written and what is shown, and no more
+  const bare = (name, key) => () => [`- ${name}, written by ${writerOf(row.record[key])}, as written: ${verbatim(row.record[key].written)}; shown: ${verbatim(row.record[key].shown)} (the rest of this part could not be written)`];
   return [
-    `## ${n}. ${oneLine(row?.sitting)} · case ${oneLine(row?.caseId)} · run ${oneLine(row?.run)}`,
+    ['the stored items', () => storedLinesOf(row)],
+    ['the plain test', () => lineBlock('the plain test', row.record.test, row.input.company.written), bare('the plain test', 'test')],
+    ['what the row and the sheet would show', () => [`- the Plans tab's row and the guide's sheet would show: ${rowShowsOf(row.view)}`]],
+    ['the plain question', () => lineBlock('the plain question', row.record.question, row.input.company.written), bare('the plain question', 'question')],
+    ['the call', () => [callLineOf(row)]],
+    ['the words version', () => [`- words version: ${row.record.wordsVersion}`]],
+  ];
+}
+const headingOf = (row, n) => `## ${n}. ${oneLine(row?.sitting)} · case ${oneLine(row?.caseId)} · run ${oneLine(row?.run)}${row?.marked ? ' · MARKED' : ''}`;
+
+/** One form's block in the exam owner's file. */
+export function formBlockOf(row, n) {
+  return [headingOf(row, n), '', ...blockPartsOf(row).flatMap(([, build]) => build()), ''];
+}
+
+/**
+ * The note that stands in the exam owner's file for a form whose block the tool could not build. The pass is made
+ * once, so the note still holds what the block would: each part is built on its own, by its second way where it has
+ * one, and a part that cannot be built says so by its name.
+ */
+export function unbuiltBlockOf(row, n, error) {
+  let heading;
+  try { heading = headingOf(row, n); } catch { heading = `## ${n}. (this form's heading could not be written)`; }
+  let parts;
+  try { parts = blockPartsOf(row); } catch (err) { parts = [['the parts of this block', () => { throw err; }]]; }
+  const built = parts.flatMap(([name, ...ways]) => {
+    let failed = null;
+    for (const build of ways) {
+      try { return build(); } catch (err) { failed = nameOf(err); }
+    }
+    return [`- ${name}: THE TOOL COULD NOT WRITE THIS PART (${failed})`];
+  });
+  return [
+    heading,
     '',
-    `- THE TOOL COULD NOT BUILD THIS FORM'S BLOCK (${error}). The form was worked on and is in the counts; if a call was made for it, what it cost is in the money. Its lines are not in this file.`,
+    `- THE TOOL COULD NOT BUILD THIS FORM'S BLOCK (${error}). What the tool holds of this form is below, part by part; a part that could not be written says so. If a call was made for this form, what it cost is in the money.`,
+    ...built,
     '',
   ];
 }
 /** What the screen's progress line adds for a form: nothing when its call was made. */
 const progressNoteOf = (row) => (row.notRun === TOOL_ERROR ? ' (the tool failed on it)' : row.record && row.record.call.made ? '' : ' (no call)');
 
-/** One form's block in the exam owner's file. */
-export function formBlockOf(row, n) {
-  const head = `## ${n}. ${row.sitting} · case ${row.caseId} · run ${row.run ?? '(none)'}${row.marked ? ' · MARKED' : ''}`;
-  if (row.record === null) {
-    if (row.notRun === TOOL_ERROR) return [head, '', ...toolErrorLinesOf(row), ''];
-    const why = row.notRun === 'not_complete' ? `its stored form is not complete (state: ${row.state})` : 'it holds no chosen company, no filled test of a known kind or no filled question';
-    return [head, '', `- no plain lines for this form: ${why}`, ''];
-  }
-  const { input, record } = row;
-  const { call } = record;
-  const own = input.company.written;
-  return [
-    head,
-    '',
-    `- company: ${oneLine(input.company.whole ?? input.company.short)} (${oneLine(input.company.symbol)}); the name the call is given: ${oneLine(input.company.short)}`,
-    `- the test's kind: ${input.test.check}`,
-    `- the route word sent: ${record.route}`,
-    `- the stored test: ${oneLine(input.test.text)}`,
-    `- its figure or day: ${figureOrDayOf(input.test)}`,
-    `- the stored question: ${oneLine(input.question.text)}`,
-    ...lineBlock('the plain test', record.test, own),
-    `- the Plans tab's row and the guide's sheet would show: ${rowShowsOf(row.view)}`,
-    ...lineBlock('the plain question', record.question, own),
-    row.notRun === CAP_REACHED
-      ? '- the call: NOT RUN, the cap was reached'
-      : `- the call: ${call.made ? 'made' : `not made (${call.why})`}; failed: ${call.failed ?? 'no'}; timeout: ${call.timedOut ? 'YES' : 'no'}; elapsed: ${call.elapsedMs ?? '(not known)'} ms of ${call.budgetMs ?? PLAIN_CALL_MS} ms; cost: ${call.costUsd === null ? '(not known)' : usd(call.costUsd)}; tokens in ${call.inputTokens ?? '(not known)'}, out ${call.outputTokens ?? '(not known)'}`,
-    `- words version: ${record.wordsVersion}`,
-    '',
-  ];
-}
-
 /**
  * The exam owner's file is written in three parts: what it OPENS with, before the first call; each form as it
  * finishes (formBlockOf); and what it CLOSES with, whose last line is END_LINE.
  */
 export function printOpeningOf(head) {
+  // every record that could be read is one form of the pass
+  const forms = head.folders.reduce((n, f) => n + f.files - f.unreadable, 0);
   return [
     `# Plain lines, the held-out pass: every form, for the exam's owner${head.dry ? ' (DRY RUN ON MADE-UP FORMS)' : ''}`,
     '',
     ...headOf({ ...head, markedCount: head.markedSymbols }),
-    `This file is written while the pass runs, one form at a time. Its last line is "${END_LINE}". If it is not, the file was not finished, in one of two ways. Either the pass stopped before its last form: then the form after the last whole one here may have been worked on, and its call made and paid for, and no form after that one was run. Or every form is here and only the closing part is missing. The counts page, if there is one, and the run's screen say which.`,
+    `This file is written while the pass runs, one form at a time. Its last line is "${END_LINE}". If it is not, the file was not finished, in one of two ways. Either the pass stopped before its last form: then the form after the last whole one here may have been worked on, and its call made and paid for, and no form after that one was run. Or every form is here and only the closing part is missing. The counts page, if there is one, and the run's screen say which. If the run was stopped from outside, neither says anything: then the number of the last form here says which, of the ${forms} forms the pass has.`,
     'Each line "as written" stands between double quote marks exactly as it came: a line break shows as \\n, a tab as \\t, a double quote mark as \\".',
     '',
     '',
@@ -877,6 +927,8 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
         block = unbuiltBlockOf(row, n, row.blockError);
       }
       fs.appendFileSync(printPath, `${block.join('\n')}\n`, 'utf8');
+      // the note was added: it stands in the form's place. One that could not be added stops the pass (the throw above)
+      if (row.blockError) row.blockNoted = true;
       // the screen's progress line never stops the pass: the files say what happened
       try { if (n % 10 === 0 || n === of) say(`form ${n} of ${of}${progressNoteOf(row)}`); } catch { /* the screen is gone */ }
     },
@@ -893,7 +945,8 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
   };
   const sayCountsNotWritten = (error) => say(`THE COUNTS PAGE COULD NOT BE WRITTEN (${error}). The counts are on this screen, below.`);
   const unbuilt = rows.filter((r) => r.blockError).length;
-  if (unbuilt > 0) say(`FORMS WHOSE BLOCK THE TOOL COULD NOT BUILD: ${unbuilt}. The pass went on; the exam owner's file holds a note in the place of each, and they are in the counts.`);
+  const noted = rows.filter((r) => r.blockNoted).length;
+  if (unbuilt > 0) say(`FORMS WHOSE BLOCK THE TOOL COULD NOT BUILD: ${unbuilt}. In the exam owner's file a note stands in the place of ${noted} of them, with what the tool holds of the form${noted === unbuilt ? '; none of them stopped the pass' : '; the note of the last could not be added to that file, and the pass stopped there'}. They are counted as any other form is.`);
 
   if (stoppedEarly) {
     // the exam owner's file could not be added to: no further call was made. The money so far is said, and the counts
