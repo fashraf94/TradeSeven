@@ -90,7 +90,9 @@ export async function openHub(Hub, site, layout) {
 
 export const q = (sel) => document.querySelector(sel);
 export const all = (sel) => [...document.querySelectorAll(sel)];
-export const textOf = (sel) => q(sel)?.textContent ?? null;
+/** The words of a place, with the space that keeps a dot in its row read as a space. */
+export const wordsOf = (el) => el?.textContent.replaceAll('\u00a0', ' ') ?? null;
+export const textOf = (sel) => wordsOf(q(sel));
 export const panel = () => q('[data-hub-book-panel]');
 export async function tap(target) { click(typeof target === 'string' ? q(target) : target); await settle(); }
 /** The hub's sections in the row over the panel; the one that is chosen, by its name without its count; and a press on one of them. */

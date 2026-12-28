@@ -66,8 +66,9 @@ describe('S4\'s helpers stay out of the main bundle (merge round: the deploy pro
     const code = src('activityDates.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     const topLevel = code.split('\n').filter((line) => /^const \w+ = new Intl\./.test(line));
     expect(topLevel).toEqual([]);
-    // Five of S4's, and the DRB stale fix's two (the ET date the brief's age counts to, and the "Generated" weekday).
-    expect((code.match(/new Intl\.DateTimeFormat/g) || []).length).toBe(7);
+    // Five of S4's, the DRB stale fix's two (the ET date the brief's age counts to, and the "Generated" weekday), and monitoring's two (a month's
+    // name in its calendar, a weekday's in its weekly notes).
+    expect((code.match(/new Intl\.DateTimeFormat/g) || []).length).toBe(9);
   });
 });
 

@@ -18,7 +18,7 @@ import * as service from '../../../services/directionPlansService';
 import { click, injectTokens, installFakeLayout, mount, press as key } from '../__fixtures__/hubTestKit';
 import { monitorOf } from '../__fixtures__/monitoringKit';
 import { readWorlds } from '../__fixtures__/monitoringWorlds';
-import { all, holesIn, q } from '../__fixtures__/plansHubKit';
+import { all, holesIn, q, wordsOf } from '../__fixtures__/plansHubKit';
 import { HubPlansContext } from '../hub/hubBookRead';
 import { HubAgentFormContext } from '../HubAgentForm';
 import FollowedRows from './FollowedRows';
@@ -61,7 +61,7 @@ const show = (rows, { width = WIDE, counts = COUNTS, part = List, ...more } = {}
 const plan = (id) => q(`[data-hub-followed-plan="${id}"]`);
 const button = (id) => plan(id).querySelector('[data-hub-plan-row]');
 const row = (id) => plan(id).querySelector('[data-hub-followed-row]');
-const inRow = (id, part) => row(id).querySelector(`[data-hub-followed-${part}]`)?.textContent ?? null;
+const inRow = (id, part) => wordsOf(row(id).querySelector(`[data-hub-followed-${part}]`));
 const opened = () => all('[data-hub-monitor]').map((el) => el.closest('[data-hub-followed-plan]').dataset.hubFollowedPlan);
 /** The words a screen reader is given for a row, its button's name aside. */
 const heard = (id) => { const copy = row(id).cloneNode(true); copy.querySelectorAll('[aria-hidden="true"]').forEach((el) => el.remove()); return [...copy.children].map((el) => el.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean); };
@@ -104,6 +104,16 @@ describe('a row, on a phone', () => {
     expect([q('[data-hub-followed-columns]'), inRow(name, 'test'), inRow(name, 'next'), row(name).querySelector('[data-hub-plan-evidence]')]).toEqual([null, null, null, null]);
     expect(heard(name)).toEqual([row(name).firstElementChild.textContent, inRow(name, 'state')].filter(Boolean));
     expect(holesIn(plan(name))).toEqual([]);
+  });
+  it('no row of the last check, nor of the days in the head, begins with the dot: it stays with the words before it', () => {
+    for (const width of [WIDE, PHONE]) {
+      show([rowOf('quiet'), rowOf('strained')], { width });
+      const raw = (id) => row(id).querySelector('[data-hub-followed-state]').textContent;
+      expect([raw('quiet'), raw('strained')], `${width}`).toEqual(['Checked Dec 30\u00a0· quiet', 'Strained\u00a0· your call']);
+      view.unmount();
+    }
+    show([rowOf('quiet')], { start: 'quiet' });
+    expect(q('[data-hub-monitor-days]').textContent).toBe('Checked Wed Dec 30\u00a0· next check Thu Jan 7');
   });
   it('an open row leaves the last check to the head under it; one whose panel did not come keeps it', () => {
     show([rowOf('quiet')], { width: PHONE, start: 'quiet' });

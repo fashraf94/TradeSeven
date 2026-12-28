@@ -151,18 +151,18 @@ function DayLine({ form, day, beside = null }) {
   );
 }
 
-/** The companies whose next report has no day. On a phone it is one line, and the names give way in it. */
+/** The companies whose next report has no day. On a phone the names and what is said of them share a row when both fit in it. */
 function Foot({ lines, form }) {
   const { isPhone } = form;
   return lines.map(({ id, kind, lead, text }) => {
-    const isOneLine = isPhone && lead !== null;
+    const isShared = isPhone && lead !== null;
     return (
       <p key={id} data-hub-calendar-foot={id} style={{ margin: 0, display: 'flex', alignItems: 'flex-start', gap: isPhone ? 6 : 8, minWidth: 0, fontSize: isPhone ? 12 : 13, lineHeight: isPhone ? 1.25 : 1.4, color: C.ink2 }}>
         <KindMark kind={kind} size={isPhone ? 13 : 15} style={{ marginTop: isPhone ? 1 : 2 }} />
-        <span style={{ minWidth: 0, display: isOneLine ? 'flex' : 'block', gap: 4, overflowWrap: 'anywhere' }}>
-          {lead ? <strong style={{ display: 'block', minWidth: 0, fontWeight: 600, color: C.ink, ...(isOneLine ? { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : null) }}>{lead}</strong> : null}
+        <span style={{ minWidth: 0, display: isShared ? 'flex' : 'block', flexWrap: 'wrap', gap: '0 4px', overflowWrap: 'anywhere' }}>
+          {lead ? <strong style={{ display: 'block', minWidth: 0, fontWeight: 600, color: C.ink }}>{lead}</strong> : null}
           {lead ? ' ' : null}
-          <span style={isOneLine ? { flexShrink: 0, whiteSpace: 'nowrap' } : null}>{text}</span>
+          <span>{text}</span>
         </span>
       </p>
     );

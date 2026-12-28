@@ -17,9 +17,9 @@ vi.mock('../AgentForm/AgentForm', () => ({ default: () => <canvas data-figure=""
 
 import * as service from '../../services/directionPlansService';
 import { press as key } from './__fixtures__/hubTestKit';
-import { go, here, openRow, press, slide, wordsOf } from './__fixtures__/monitoringKit';
+import { go, here, openRow, press, slide } from './__fixtures__/monitoringKit';
 import { readWorlds } from './__fixtures__/monitoringWorlds';
-import { all, holesIn, q, textOf } from './__fixtures__/plansHubKit';
+import { all, holesIn, q, textOf, wordsOf } from './__fixtures__/plansHubKit';
 import { calendarOf, SHOWN } from './hub/monitorCalendarModel';
 import { agentOf } from './hub/monitorCopy';
 import { formOf } from './hub/monitorDrawings';
@@ -224,6 +224,19 @@ describe('the four kinds', () => {
     expect(foot()).toEqual([['MasTec No report date published yet', false], ['MasTec No report date published yet', true]]);
     press(kind('around'));
     expect(foot()).toEqual([['MasTec No report date published yet', true]]);
+  });
+  it('no name at the foot is ever cut: on a phone the sentence takes a row of its own when both do not fit', () => {
+    for (const width of [932, 772, 362, 332, 292]) {
+      show('reports_missing', { width });
+      const foot = [...month().querySelectorAll('[data-hub-calendar-foot]')];
+      expect(foot.length, `${width}`).toBeGreaterThan(0);
+      for (const el of foot) {
+        expect([el, ...el.querySelectorAll('*')].filter((one) => one.style.whiteSpace === 'nowrap' || one.style.textOverflow || one.style.overflow).length, `${width}`).toBe(0);
+        const [lead, text] = el.querySelector('strong') ? [el.querySelector('strong'), el.querySelector('strong').parentElement] : [null, null];
+        if (lead && width < 760) expect([text.style.display, text.style.flexWrap], `${width}`).toEqual(['flex', 'wrap']);
+      }
+      row.close();
+    }
   });
 });
 

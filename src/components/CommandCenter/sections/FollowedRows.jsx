@@ -23,7 +23,7 @@ import { rowIdOf, stockOf } from '../hub/planBoardModel';
 import { useHubWidth } from '../hub/useHubWidth';
 import { Icon } from '../HubParts';
 import Monitoring from './Monitoring';
-import { StateDot } from './MonitorParts';
+import { keepDots, StateDot } from './MonitorParts';
 import { EvidenceWords, Unseen } from './PlanParts';
 
 /** The five columns and the arrow's. The plan's whole test has the widest. */
@@ -56,7 +56,7 @@ export function RowCompany({ row }) {
 /** What the last check found, after its dot. */
 export function RowState({ line, dot, isPhone }) {
   if (line === null) return null;
-  return <span data-hub-followed-state="" style={{ fontSize: isPhone ? 13 : undefined, lineHeight: 1.4, color: C.ink2 }}><StateDot state={dot} style={{ marginRight: 7, verticalAlign: 1 }} />{line}</span>;
+  return <span data-hub-followed-state="" style={{ fontSize: isPhone ? 13 : undefined, lineHeight: 1.4, color: C.ink2 }}><StateDot state={dot} style={{ marginRight: 7, verticalAlign: 1 }} />{keepDots(line)}</span>;
 }
 
 function WideCells({ row, check, state }) {

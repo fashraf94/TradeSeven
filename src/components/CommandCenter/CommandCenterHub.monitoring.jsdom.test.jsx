@@ -39,7 +39,7 @@ import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { sceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenes.js';
 import { answers as ANSWERS, worlds as WORLDS } from './__fixtures__/monitoringAnswers.json';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P, asOwner } from './__fixtures__/plansFixtures';
-import { NOW, SITES, all, good, held, openHub, panelOf, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { NOW, SITES, all, good, held, openHub, panelOf, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf, wordsOf } from './__fixtures__/plansHubKit';
 import { byRole, injectTokens, installFakeLayout, mount, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -230,7 +230,7 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
       await tap(button('stops'));
       expect(f.route.named('panel').map(({ body }) => [body.action, body.op, body.planId, body.rev])).toEqual([['panel', 'stop', TIDEWATER.planId, 7]]);
       expect([f.route.named('list').length - lists, count(), opened(), button('newIdea') !== null]).toEqual([1, 'Following 1 of 5', [TIDEWATER.planId], true]);
-      const states = () => all('[data-hub-followed-state]').map((el) => el.textContent);
+      const states = () => all('[data-hub-followed-state]').map(wordsOf);
       // On a phone an open row says it in the head right under it.
       const other = 'Not checked yet · first check Jan 5';
       expect(states()).toEqual(site === 'desktop' ? [line, other] : [other]);

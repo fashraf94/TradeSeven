@@ -35,7 +35,7 @@ import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P, PLANS_REQUESTS } from './__fixtures__/plansFixtures';
-import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openFollowed, openHub, panel, pickSection, plansRoute, q, readsOf, refused, rowIds, sectionOn, sections, settle, tap, textOf, toClosedList } from './__fixtures__/plansHubKit';
+import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openFollowed, openHub, panel, pickSection, plansRoute, q, readsOf, refused, rowIds, sectionOn, sections, settle, tap, textOf, toClosedList, wordsOf } from './__fixtures__/plansHubKit';
 import { byRole, injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -213,7 +213,7 @@ describe.each(SITES)('the board, %s', (site) => {
   it('state 33, how each followed plan stands: its last check in words, and the dot before them', async () => {
     await open(site, A.boardHealth);
     await toClosedList();
-    expect(all('[data-hub-followed-state]').map((el) => [el.textContent, el.querySelector('[data-hub-monitor-dot]').dataset.hubMonitorDot])).toEqual([
+    expect(all('[data-hub-followed-state]').map((el) => [wordsOf(el), el.querySelector('[data-hub-monitor-dot]').dataset.hubMonitorDot])).toEqual([
       ['Checked Dec 21 · quiet', 'holds'], ['Strained · your call', 'strained'], ['It ended on Dec 21', 'broken'], ['Not checked yet · first check Jan 5', 'waits'],
     ]);
   });

@@ -38,7 +38,7 @@ import MonitorCalendar from './MonitorCalendar';
 import MonitorDig from './MonitorDig';
 import MonitorNotes from './MonitorNotes';
 import MonitorPlan from './MonitorPlan';
-import { Act, companyColor, Labels, Light, Mark, Said, StateDot } from './MonitorParts';
+import { Act, companyColor, keepDots, Labels, Light, Mark, Said, StateDot } from './MonitorParts';
 import { Unseen } from './PlanParts';
 
 /** The height the open row has on each form before its panel is there: what it then has, or a little less (measured in a browser at six widths). */
@@ -135,7 +135,7 @@ function Head({ head, form, titleId }) {
     <div style={isPhone ? { padding: '8px 14px 0' } : { minWidth: 0, alignSelf: 'center', paddingRight: 12 }}>
       <h3 id={titleId} style={{ margin: 0, position: 'absolute' }}><Unseen>{M.section.name}</Unseen></h3>
       {head.now ? <p data-hub-monitor-now="" style={{ margin: 0, fontSize: isPhone ? 15.5 : 20, fontWeight: 600, lineHeight: 1.35, letterSpacing: '-0.01em', color: C.ink, textWrap: isPhone ? 'pretty' : 'balance', overflowWrap: 'anywhere' }}><StateDot state={head.dot} style={{ marginRight: 7, verticalAlign: isPhone ? 1 : 2 }} />{head.now}</p> : null}
-      {when ? <p data-hub-monitor-days="" style={{ margin: isPhone ? '1px 0 0' : '5px 0 0', fontSize: isPhone ? 12 : 13, lineHeight: 1.4, color: C.ink3, textWrap: 'balance' }}>{when}</p> : null}
+      {when ? <p data-hub-monitor-days="" style={{ margin: isPhone ? '1px 0 0' : '5px 0 0', fontSize: isPhone ? 12 : 13, lineHeight: 1.4, color: C.ink3, textWrap: 'balance' }}>{keepDots(when)}</p> : null}
     </div>
   );
 }

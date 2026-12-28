@@ -69,7 +69,8 @@ export function StateDot({ state, style }) {
 }
 
 /** The dot between two facts stays with the fact before it: no row of a text begins with one. */
-const keepDots = (text) => text && text.replaceAll(' · ', '\u00a0· ');
+export const keepDots = (text) => text && text.replaceAll(' · ', '\u00a0· ');
+
 /** Paragraphs as one running text; what stands in front of one is in bold. After one that does not end as a sentence does, the next begins a line. */
 export function Said({ lines }) {
   const isDone = ({ lead, text }) => /[.?!"]$/.test(text || lead);

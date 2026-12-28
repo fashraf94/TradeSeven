@@ -6,7 +6,7 @@
 
 import React, { act, useRef } from 'react';
 import { click, mount } from './hubTestKit';
-import { q, all } from './plansHubKit';
+import { q, all, wordsOf } from './plansHubKit';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
 import { HubAgentFormContext } from '../HubAgentForm';
 import Monitoring from '../sections/Monitoring';
@@ -48,8 +48,6 @@ export function openRow() {
 export const slide = (id) => q(`[data-hub-monitor-slide="${id}"]`);
 /** The slides a player can reach: always one. */
 export const here = () => all('[data-hub-monitor-slide]').filter((el) => !el.hasAttribute('inert')).map((el) => el.dataset.hubMonitorSlide);
-/** The words of a place, with the space that keeps a dot in its row read as a space. */
-export const wordsOf = (el) => el?.textContent.replaceAll('\u00a0', ' ') ?? null;
 /** What the box under a slide's picture says. */
 export const said = (id) => wordsOf(slide(id)?.querySelector('[data-hub-monitor-said]'));
 /** The buttons under a slide by their names, the two of "Was this useful?" left out. */
