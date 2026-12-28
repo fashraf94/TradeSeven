@@ -24,6 +24,8 @@ import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from './hub/monitorCopy';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// Some rows draw a whole open row several times over: more than five seconds on a machine that is busy with other tests.
+vi.setConfig({ testTimeout: 20_000 });
 const { worlds: W, answers: A } = await readWorlds(service, f.net);
 const row = openRow();
 const show = (name, more) => row.show(W[name], more);

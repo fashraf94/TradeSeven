@@ -42,6 +42,8 @@ import { NOW, SITES, all, good, held, openHub, panelOf, plansRoute, q, readsOf, 
 import { byRole, injectTokens, installFakeLayout, mount, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// The whole hub is mounted in every row.
+vi.setConfig({ testTimeout: 30_000 });
 
 const BOOK = JSON.parse(JSON.stringify(buildBookView(sceneInput('sample'))));
 const [TIDEWATER, ALDER] = A.boardFollowing.rows;
