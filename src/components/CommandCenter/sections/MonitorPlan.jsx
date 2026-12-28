@@ -5,7 +5,8 @@
 //   - What is said is hub/monitorModel.js's, where a thing stands is hub/monitorDrawings.js's. Nothing here reads a fact on its own.
 //   - THE FOUR ANSWERS stand under the last check: Keep following, Check again, Stop following (which asks first), and "Was this useful?". What an
 //     answer did stands in the buttons' place and takes the focus; the player's next press on one of the three brings the buttons back.
-//   - A stored line is shown whole. Where it needs the room, the three small pictures give way.
+//   - A stored line is shown whole. Where it needs the room, the three small pictures give way: on a phone down to 44 px and no further, and the
+//     open row grows for the rest.
 // No effect, timer, listener or observer.
 
 import React, { useId, useState } from 'react';
@@ -44,23 +45,24 @@ function IdeaSlide({ row, panel, form, reducedMotion, onOpenPlan }) {
   const [chosen, setChosen] = useState(slide.first);
   // What can be asked in the picture: the parts the plan has, and the company where the row says what it sells.
   const all = slide.sells ? [...slide.parts, { id: 'company', line: slide.sells }] : slide.parts;
-  const said = all.find((one) => one.id === chosen) ?? slide.parts[0] ?? null;
+  const said = all.find((one) => one.id === chosen) ?? all[0] ?? null;
+  const line = said?.line ?? slide.alone;
+  const door = <Act form={form} word={slide.door} onPress={onOpenPlan} data-hub-monitor-act="open" />;
   return (
     <Slide
       form={form} above={slide.above} title={slide.heading} least={150}
       beside={slide.levelWord ? <Meter form={form} level={slide.level} word={slide.levelWord} /> : null}
       picture={<MonitorPicture slide={slide} form={form} chosen={said?.id ?? null} onChoose={setChosen} reducedMotion={reducedMotion} />}
     >
-      <Reading form={form} lines={said ? [said.line] : []} all={all.map((one) => [one.line])}>
-        <Act form={form} word={slide.door} onPress={onOpenPlan} data-hub-monitor-act="open" />
-      </Reading>
+      {/* With nothing to say there is no box, and the button stands where it always does. */}
+      {line === null ? <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{door}</div> : <Reading form={form} lines={[line]} all={all.map((one) => [one.line])}>{door}</Reading>}
     </Slide>
   );
 }
 
 // ── the last check, in three answers ────────────────────────────────────────
 
-/** A small picture with less room than this gives way: it has what the words leave it, and they are never cut. */
+/** A small picture with less room than this gives way: it has what the words leave it, and they are never cut. On a phone it never has less than PICTURE_LEAST. */
 const GIVES_WAY = `${CONTAINER} (max-height: 27px) { [data-hub-answer-picture] > svg { display: none !important; } }`;
 
 const box = { display: 'block', width: '100%', height: '100%' };
@@ -109,8 +111,11 @@ function WatchPicture({ isFound }) {
   );
 }
 
+/** The least height of a small picture on a phone, where the open row grows for what is left: the hand on the gauge matters most when a plan is strained. */
+const PICTURE_LEAST = 44;
+
 /** The three cards share their rows, so their words stand on one line however long a question is. What belongs to the picture, and the door, stand under it; on a phone last. */
-const cardsOf = (form, cards) => <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))`, gridTemplateRows: 'minmax(0, 1fr) repeat(3, auto)', columnGap: form.isPhone ? 7 : 12, height: '100%', minHeight: form.isPhone ? 0 : 132 }}>{cards}</div>;
+const cardsOf = (form, cards) => <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))`, gridTemplateRows: `minmax(${form.isPhone ? PICTURE_LEAST : 0}px, 1fr) repeat(3, auto)`, columnGap: form.isPhone ? 7 : 12, height: '100%', minHeight: form.isPhone ? 0 : 132 }}>{cards}</div>;
 const cardOf = (form, isChosen = false) => ({ position: 'relative', display: 'grid', gridRow: '1 / -1', gridTemplateRows: 'subgrid', gridTemplateColumns: 'minmax(0, 1fr)', justifyItems: 'center', alignItems: 'center', rowGap: 4, minWidth: 0, minHeight: 0, padding: form.isNarrow ? '8px 2px 6px' : form.isPhone ? '8px 5px 6px' : '12px 12px 10px', borderRadius: 16, textAlign: 'center', background: tint('scrim', isChosen ? 0.065 : 0.03), border: `1px solid ${isChosen ? tint('scrim', 0.26) : HAIR}` });
 const underRow = (form) => (form.isPhone ? 4 : 2);
 const doorOf = (form) => (form.isPhone ? 36 : 38);

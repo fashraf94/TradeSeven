@@ -184,16 +184,16 @@ describe('a whole pattern', () => {
   it('next hurdles: the levels from the highest to the lowest with tonight\'s price among them, the first hurdle said, the report last', () => {
     open('quiet');
     view('next');
-    expect(levels()).toEqual(['1Target$450.84', 'Now$441.30', '20-day average$435.34', 'Stop$416.96', '50-day average$404.59', '2Quanta Services\'s reportFeb 19']);
+    expect(levels()).toEqual(['1Target$450.84', 'Now$441.30', '20-day average$435.34', 'Stop$416.96', '50-day average$404.59', '2Quanta Services\' reportFeb 19']);
     expect([chosen(), said('check'), words()]).toEqual(['target', 'The plan\'s target, $450.84. 2.2% above the last close. It came within 1.6% on Tue Dec 29.', []]);
     press('[data-hub-replay-level="report"]');
-    expect([chosen(), said('check')]).toEqual(['report', 'Quanta Services\'s report, expected Fri Feb 19. The one hurdle that is about the idea, not the price.']);
+    expect([chosen(), said('check')]).toEqual(['report', 'Quanta Services\' report, expected Fri Feb 19. The one hurdle that is about the idea, not the price.']);
   });
   it('a level the price has passed has its mark, its price struck through, and says so to a screen reader; it is no hurdle any more', () => {
     const markOf = (code) => q(`[data-hub-replay-level="${code}"] path`)?.getAttribute('d') ?? null;
     open('replay_reached');
     view('next');
-    expect(levels()).toEqual(['Now$458.90', '20-session highPassed.$457.30', 'TargetReached.$450.84', '20-day average$437.80', 'Stop$416.96', '1Quanta Services\'s reportFeb 19']);
+    expect(levels()).toEqual(['Now$458.90', '20-session highPassed.$457.30', 'TargetReached.$450.84', '20-day average$437.80', 'Stop$416.96', '1Quanta Services\' reportFeb 19']);
     const struck = all('[data-hub-replay-level]').filter((el) => el.lastElementChild.style.textDecoration === 'line-through').map((el) => el.dataset.hubReplayLevel);
     expect(struck).toEqual(['high20', 'target']);
     const reached = markOf('target');
@@ -265,7 +265,7 @@ describe('nothing kept from the first night', () => {
     open('price_split_since');
     expect([said('check'), words()]).toEqual([M.replay.split, []]);
     view('next');
-    expect([levels(), chosen()]).toEqual([['1Quanta Services\'s reportFeb 19'], 'report']);
+    expect([levels(), chosen()]).toEqual([['1Quanta Services\' reportFeb 19'], 'report']);
   });
   it('without one day to draw there is the day of the follow alone, and the ladder has the room', () => {
     open('replay_too_long_ago', { width: 292 });

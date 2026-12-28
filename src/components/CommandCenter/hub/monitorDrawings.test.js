@@ -60,8 +60,8 @@ describe('the words around the agent', () => {
   });
   it('a company\'s name without room beside the agent gives way to its symbol, and to nothing else', () => {
     const text = (width, id, row = {}) => mindPlacesOf(mindOf({ ...W.quiet, row: { ...W.quiet.row, ...row } }), formOf(width)).words.find((one) => one.id === id).text;
-    expect([text(932, 'report'), text(362, 'report'), text(292, 'report')]).toEqual(['Quanta Services\'s report', 'PWR\'s report', 'PWR\'s report']);
-    expect([text(772, 'report'), text(362, 'report', { name: 'Eaton Corporation PLC' })]).toEqual(['Quanta Services\'s report', 'Eaton\'s report']);
+    expect([text(932, 'report'), text(362, 'report'), text(292, 'report')]).toEqual(['Quanta Services\' report', 'PWR\'s report', 'PWR\'s report']);
+    expect([text(772, 'report'), text(362, 'report', { name: 'Eaton Corporation PLC' })]).toEqual(['Quanta Services\' report', 'Eaton\'s report']);
     const long = { name: 'Universal Health Realty Income Trust', symbol: 'UHT' };
     expect([text(932, 'report', long), text(772, 'report', long), text(362, 'report', long)]).toEqual(['UHT\'s report', 'UHT\'s report', 'UHT\'s report']);
     expect(text(292, 'test')).toBe('The plan\'s test');

@@ -485,8 +485,8 @@ describe('what the client holds of its own is the server\'s', () => {
     const listOf = (name) => JSON.parse(service.match(new RegExp(`^const ${name} = (\\[[^\\]]*\\]);`, 'm'))[1].replaceAll('\'', '"'));
     expect([listOf('CHECK_CODES'), listOf('PANEL_OPS'), listOf('REQUEST_STATES')]).toEqual([[...CHECK_STATES], [...PANEL_OPS], [...REQUEST_STATES]]);
   });
-  it('the server\'s own lines are drafts, like the screens\' new ones, until the founder has approved them', () => {
-    expect(LINES_STATUS).toBe('draft');
+  it('the server\'s own five lines are approved, like every line of the screens: the founder\'s yes of December 28, 2026', () => {
+    expect(LINES_STATUS).toBe('approved');
   });
   it('how far a level is from a close is by its rule, for every price: one decimal, two when one would read 0.0, none at the close itself', () => {
     let two = 0;

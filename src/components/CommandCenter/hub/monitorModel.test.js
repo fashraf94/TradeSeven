@@ -98,19 +98,32 @@ describe('the idea\'s slide', () => {
   const [RIGHT, DEMAND, QUESTION] = [`If you are right, ${STOCK} does more business.`, `If demand goes up, ${STOCK} does more business.`, 'Will the backlog keep growing?'];
   it.each([
     ['quiet', RIGHT, `You said ${OWN_WORDS}`, 'Thin', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 'premise', SELLS],
-    ['parts_shown', RIGHT, `You said ${OWN_WORDS}`, 'Well supported', [['Has a source', SHOWN], ['Has a source', REACHES]], 'premise', SELLS],
-    ['parts_stale', RIGHT, `You said ${OWN_WORDS}`, 'Thin', [['Has a source', 'What has to be true. Shown, but the source is old.'], ['Has a source', REACHES]], 'premise', SELLS],
+    ['parts_shown', RIGHT, `You said ${OWN_WORDS}`, 'Well supported', [['Has a source', SHOWN], ['Has a source', REACHES]], 'company', SELLS],
+    ['parts_stale', RIGHT, `You said ${OWN_WORDS}`, 'Thin', [['Has a source', 'What has to be true. Shown, but the source is old.'], ['Has a source', REACHES]], 'company', SELLS],
     ['parts_unconfirmed', RIGHT, `You said ${OWN_WORDS}`, 'Supported', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 'premise', SELLS],
     ['parts_second_open', QUESTION, null, 'Thin', [['Has a source', SHOWN], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 'link', null],
     ['parts_both_open', QUESTION, null, 'Thin', [['Still open', NO_SOURCE], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 'premise', null],
-    ['parts_one', `If more power lines get built and repaired, ${STOCK} sells more.`, null, 'Well supported', [['Has a source', REACHES]], 'link', SELLS],
-    ['words_area', DEMAND, 'You asked about "Companies that build power lines."', 'Well supported', [['Has a source', REACHES]], 'link', W.words_area.row.sells],
+    ['parts_one', `If more power lines get built and repaired, ${STOCK} sells more.`, null, 'Well supported', [['Has a source', REACHES]], 'company', SELLS],
+    ['words_area', DEMAND, 'You asked about "Companies that build power lines."', 'Well supported', [['Has a source', REACHES]], 'company', W.words_area.row.sells],
     ['parts_none', QUESTION, null, 'Well supported', [], null, null],
     ['older', DEMAND, `You asked about ${OWN_WORDS}`, 'Thin', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 'premise', null],
   ])('%s: headed "%s", and above it %s', (name, heading, above, levelWord, parts, first, sells) => {
     const slide = ideaSlideOf(W[name]);
     expect([slide.heading, slide.above, slide.levelWord, slide.parts.map((part) => [part.badge, read(part.line)]), slide.first, slide.sells && read(slide.sells)]).toEqual([heading, above, levelWord, parts, first, sells]);
     expect([slide.company, slide.stock, slide.symbol, slide.door]).toEqual(['Quanta Services Inc', STOCK, 'PWR', `Open the ${STOCK} plan`]);
+  });
+  it('before a press: an open part, wherever it stands; else what the company sells; else the first part; else nothing', () => {
+    const first = (name, sells, over) => { const { row, panel } = changed(name, over); return ideaSlideOf({ row: { ...row, sells }, panel }).first; };
+    expect([first('quiet', SELLS), first('parts_second_open', SELLS), first('parts_shown', SELLS), first('parts_one', SELLS), first('parts_none', SELLS)]).toEqual(['premise', 'link', 'company', 'company', 'company']);
+    expect([first('quiet', null), first('parts_second_open', null), first('parts_shown', null), first('parts_one', null), first('parts_none', null)]).toEqual(['premise', 'link', 'premise', 'link', null]);
+    // Parts that could not be read leave the company's line, or nothing.
+    expect([first('quiet', SELLS, { parts: null }), first('quiet', null, { parts: null })]).toEqual(['company', null]);
+  });
+  it('a plan with no part and no line on its company says its own test in their place, and nothing without a test; for parts that were not read neither', () => {
+    const { row, panel } = W.parts_none;
+    const alone = (one) => { const { alone: line } = ideaSlideOf(one); return line && read(line); };
+    expect(alone(W.parts_none)).toBe('The plan\'s own test: Quanta\'s backlog of signed work shrinks in its next report.');
+    expect([alone({ row, panel: { ...panel, test: null } }), alone({ row, panel: { ...panel, parts: null } }), alone({ row: { ...row, sells: SELLS }, panel }), alone(W.older), alone(W.parts_one)]).toEqual([null, null, null, null, null]);
   });
   it('a long thought is cut above the heading, as the open part and beside the agent, each as the board\'s row cuts it', () => {
     const { row, panel, today } = W.words_long;
@@ -174,10 +187,22 @@ describe('the last check, in three answers', () => {
     ['parts_both_open', 'No change', ['Neither part of the idea has a source yet.'], '0 of 2 parts'],
     // one part: its state alone, no count, and never "every part"
     ['parts_one', 'No change', [`How it reaches ${STOCK}. Supported by a source.`], null],
-    ['parts_none', 'No change', [], null],
+    // no part: the plan's open question
+    ['parts_none', 'No change', ['The open question: Will the backlog keep growing?'], null],
   ])('%s: "Is the idea more true or less true?" "%s"', (name, say, lines, count) => {
     const one = answer(name, 'truer');
     expect([one.ask, one.say, readAll(one.lines), one.count]).toEqual(['Is the idea more true or less true?', say, lines, count]);
+  });
+  it('a plan with no part draws one open part and says its open question, before the first check as well; a plan without a question draws it and says nothing', () => {
+    const { row, panel } = W.parts_none;
+    const truer = (one) => { const { say, parts, lines, count } = checkSlideOf({ ...one, archetype: 'X' }).answers[1]; return [say, parts.map((part) => part.open), readAll(lines), count]; };
+    const waits = { ...W.before_on.panel, parts: panel.parts };
+    expect(truer(W.parts_none)).toEqual(['No change', [true], ['The open question: Will the backlog keep growing?'], null]);
+    expect(truer({ row, panel: waits })).toEqual(['Wed Dec 30', [true], ['The open question: Will the backlog keep growing?'], null]);
+    expect([truer({ row: { ...row, idea: null }, panel }), truer({ row: { ...row, idea: '' }, panel: waits })]).toEqual([['No change', [true], [], null], ['Wed Dec 30', [true], [], null]]);
+    // Not read is not none, before the first check and after it.
+    expect(truer({ row, panel: { ...waits, parts: null } })).toEqual(['Wed Dec 30', [], ['It shows which parts of the idea have a source, and which do not.'], null]);
+    expect(truer({ row, panel: { ...panel, parts: null } })).toEqual(['Not known this time', [], [], null]);
   });
   it('the parts that could not be read are not known, which is not the same as a plan that has none', () => {
     const slide = checkSlideOf({ ...changed('quiet', { parts: null }), archetype: 'X' });
@@ -239,7 +264,7 @@ describe('what the player can do', () => {
 describe('the words around the agent', () => {
   it('each only when its fact was sent, in the drawing\'s order, and each leads to where it stands', () => {
     expect(mindOf(W.quiet).map((one) => [one.word, read(one.line), one.to])).toEqual([
-      ['Still open', NO_SOURCE, { tab: 'dig' }], [`${STOCK}'s report`, 'Expected Fri Feb 19.', { tab: 'calendar', day: '2027-02-19' }], ['The plan\'s test', 'Quanta\'s backlog of signed work shrinks in its next report.', { tab: 'plan', slide: 'wrong' }],
+      ['Still open', NO_SOURCE, { tab: 'dig' }], [`${STOCK}' report`, 'Expected Fri Feb 19.', { tab: 'calendar', day: '2027-02-19' }], ['The plan\'s test', 'Quanta\'s backlog of signed work shrinks in its next report.', { tab: 'plan', slide: 'wrong' }],
       ['Eaton', 'It reports Fri Jan 29.', { tab: 'calendar', day: '2027-01-29' }], ['6 headlines', 'All read for the last check.', { tab: 'plan', slide: 'check', answer: 'wrong' }], ['Waiting', W.quiet.panel.pattern.now.step.line, { tab: 'plan', slide: 'check', answer: 'worth' }],
     ]);
   });

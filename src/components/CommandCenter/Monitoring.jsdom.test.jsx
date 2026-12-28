@@ -212,7 +212,7 @@ describe('the words around the agent', () => {
 
   it('each has a stored fact behind it, and one of them is said', () => {
     show('quiet');
-    expect(words()).toEqual(['Still open', 'Quanta Services\'s report', 'The plan\'s test', 'Eaton', '6 headlines', 'Waiting']);
+    expect(words()).toEqual(['Still open', 'Quanta Services\' report', 'The plan\'s test', 'Eaton', '6 headlines', 'Waiting']);
     expect([lit(), caption()]).toEqual([['open'], ['No source yet shows this part of the idea: "Data centers are running short of power."']]);
     show('before_off');
     expect(words()).toEqual(['Still open', 'The plan\'s test', 'Found']);
@@ -318,7 +318,24 @@ describe('the idea\'s slide', () => {
     expect([badges(), textOf('[data-hub-answer-under]') === null || !/ of /.test(textOf('[data-hub-answer="truer"] [data-hub-answer-under]') ?? '')]).toEqual([[['link', 'Has a source']], true]);
     show('parts_none');
     expect([top(), pressed()]).toEqual([[null, 'Will the backlog keep growing?'], {}]);
-    expect([badges(), said('idea'), textOf('[data-hub-monitor-company]'), q('[data-hub-answer="truer"] [data-hub-answer-under]')]).toEqual([[], '', 'Quanta Services', null]);
+    expect([badges(), said('idea'), textOf('[data-hub-monitor-company]'), q('[data-hub-answer="truer"] [data-hub-answer-under]')]).toEqual([[], 'The plan\'s own test: Quanta\'s backlog of signed work shrinks in its next report.', 'Quanta Services', null]);
+  });
+  it('a plan with no part has its open question in the second answer: one open ring, and the question when it is pressed', () => {
+    const rings = () => [...slide('check').querySelectorAll('[data-hub-answer="truer"] [data-hub-answer-picture] circle')].map((el) => el.getAttribute('stroke-dasharray'));
+    show('parts_none');
+    expect([rings(), textOf('[data-hub-answer="truer"] [data-hub-answer-says]')]).toEqual([['5 5'], 'No change']);
+    press('[data-hub-answer-press="truer"]');
+    expect(said('check')).toBe('The open question: Will the backlog keep growing?');
+    // Parts that could not be read have no ring and no question.
+    show('quiet', { monitor: { panel: { ...W.quiet.panel, parts: null } } });
+    press('[data-hub-answer-press="truer"]');
+    expect([rings(), said('check')]).toEqual([[], '']);
+  });
+  it('with no line at all there is no box: the button to the plan stands alone', () => {
+    show('parts_none', { monitor: { panel: { ...W.parts_none.panel, test: null } } });
+    expect([slide('idea').querySelector('[data-hub-monitor-reading]'), slide('idea').querySelector('[data-hub-monitor-act="open"]').textContent]).toEqual([null, 'Open the Quanta Services plan']);
+    press('[data-hub-monitor-act="open"]');
+    expect(row.did.opened).toBe(1);
   });
   it('on a phone a badge has its mark, and its words for a screen reader, and is as wide as its mark wherever it stands', () => {
     show('quiet', { width: 362 });
@@ -352,6 +369,12 @@ describe('the three answers', () => {
   it('the health\'s words under the first, the parts\' count under the second, and nothing under the third', () => {
     show('strained');
     expect(all('[data-hub-answer]').map((card) => card.querySelector('[data-hub-answer-under]')?.textContent ?? null)).toEqual(['Plan health Strained · was Not checked yet', '1 of 2 parts', null]);
+  });
+  it('on a phone the three pictures give way down to 44 px and no further, in the room that is kept for them as well; on a wide row to nothing', () => {
+    const tracks = () => [slide('check').querySelector('[data-hub-answers]').lastElementChild, slide('check').querySelector('[data-hub-monitor-holds]')?.children[1].firstElementChild].filter(Boolean).map((el) => el.style.gridTemplateRows);
+    for (const width of [292, 332, 362]) { show('strained', { width }); expect(tracks(), `${width}`).toEqual(['minmax(44px, 1fr) repeat(3, auto)', 'minmax(44px, 1fr) repeat(3, auto)']); }
+    show('strained');
+    expect(new Set(tracks())).toEqual(new Set(['minmax(0px, 1fr) repeat(3, auto)']));
   });
   it('on a phone the cards\' words stand once more, unseen, to keep their room: the same words, and nothing that can be found or pressed', () => {
     for (const name of ['quiet', 'diversifier', 'before_on', 'ended_test', 'contrarian']) {

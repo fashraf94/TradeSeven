@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { ROW } from '../../../../api/_utils/directionPlans/lines.js';
 import { GUIDE_COPY, agentCalled } from './guideCopy';
 import { PLANS_HUB_COPY } from './hubCopy';
-import { MONITOR_COPY, agentOf } from './monitorCopy';
+import { MONITOR_COPY, agentOf, possessiveOf } from './monitorCopy';
 
 /** The table, noting each line that a row below reads: a line nobody typed from its card is found by its name. */
 const read = new Set();
@@ -82,6 +82,12 @@ const APPROVED = [
 
   ['the top', head.days(DAY, 'Thu Jan 7'), 'Checked Wed Dec 30 · next check Thu Jan 7'],
   ['words, the report', mind.report('Quanta'), 'Quanta\'s report'],
+  // Dec 28, the design's change C: the usual spelling of a name's ending, in the two lines that have one
+  ['words, the report', mind.report('Quanta Services'), 'Quanta Services\' report'],
+  ['words, the report', mind.report('Kohl\'s'), 'Kohl\'s report'],
+  ['words, the report', mind.report('PWR'), 'PWR\'s report'],
+  ['hurdle, the report', replay.report('Quanta Services', 'Fri Feb 19'), 'Quanta Services\' report, expected Fri Feb 19.'],
+  ['hurdle, the report', replay.report('Kohl\'s', 'Fri Feb 19'), 'Kohl\'s report, expected Fri Feb 19.'],
   ['words, the report', mind.expected('Fri Feb 19'), 'Expected Fri Feb 19.'],
   ['words, the test', mind.test, 'The plan\'s test'],
   ['words, a company', mind.reports('Fri Jan 29'), 'It reports Fri Jan 29.'],

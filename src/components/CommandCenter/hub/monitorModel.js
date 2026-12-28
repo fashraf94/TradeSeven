@@ -149,17 +149,25 @@ export function partLineOf(part, quote = null) {
   return say(part.state && `${part.state}.`, `${part.name}.`);
 }
 
+/** A plan whose parts were read and are none: it came from a company or a ticker alone. Parts that could not be read are not none. */
+const hasNoPart = (parts) => parts !== null && parts.length === 0;
+
 /**
- * The idea's slide: the heading with what stands above it, the evidence level, the parts with what each says, which of them is said first (its id,
- * null without parts), and what the company says when it is asked: what it sells, or null.
+ * The idea's slide: the heading with what stands above it, the evidence level, the parts with what each says, what the company says when it is
+ * asked (what it sells, or null), and `alone`: what is said for a plan with neither, its own test, or null.
+ * `first` is what is said before a press: an open part, because what has no source is the first thing to read; else what the company sells, which
+ * is the player's next question under the heading; else the first part. null with none of them.
  */
 export function ideaSlideOf({ row, panel }) {
   const stock = stockOf(row);
   const { heading, above, quote, sells } = ideaOf(row);
-  const parts = (partsOf(panel, stock) ?? []).map((part) => ({ ...part, badge: part.open ? M.idea.open : M.idea.hasSource, line: partLineOf(part, quote) }));
+  const read = partsOf(panel, stock);
+  const parts = (read ?? []).map((part) => ({ ...part, badge: part.open ? M.idea.open : M.idea.hasSource, line: partLineOf(part, quote) }));
   return {
     heading: heading ?? M.slides.idea, above, level: panel.level, levelWord: M.idea.levels[panel.level] ?? null,
-    parts, first: (parts.find((part) => part.open) ?? parts[0])?.id ?? null, sells: sells && say(sells), company: companyOf(row), stock, symbol: row.symbol, door: M.idea.openPlan(stock),
+    parts, first: parts.find((part) => part.open)?.id ?? (sells ? 'company' : parts[0]?.id ?? null), sells: sells && say(sells),
+    alone: hasNoPart(read) && !sells && panel.test ? say(panel.test.line, M.wrong.test) : null,
+    company: companyOf(row), stock, symbol: row.symbol, door: M.idea.openPlan(stock),
   };
 }
 
@@ -212,14 +220,20 @@ function wrongAnswerOf(panel, stock, before) {
 /** What stands in the first two answers' places before the first check: its day, or that nothing was checked yet. */
 const beforeWordOf = (panel) => (!panel.ended && panel.check.next?.day ? formatHubMarketDate(panel.check.next.day) : M.rows.notChecked);
 
-/** "Is the idea more true or less true?" The parts do not change after the research, so a check's answer is always "No change". */
-function truerAnswerOf(panel, stock, before) {
+/**
+ * "Is the idea more true or less true?" The parts do not change after the research, so a check's answer is always "No change".
+ * A plan with no part has its open question in their place, before the first check and after it: the picture of one open part, and the question.
+ */
+function truerAnswerOf({ row, panel }, stock, before) {
   const parts = partsOf(panel, stock);
+  const isAsked = hasNoPart(parts);
   const two = parts?.length === 2;
   const sourced = parts?.filter((part) => !part.open).length ?? 0;
-  const shared = { id: 'truer', ask: M.answers.truer, parts: parts ?? [], count: two ? M.answers.parts(sourced, parts.length) : null };
-  if (before) return { ...shared, say: beforeWordOf(panel), mood: 'waits', lines: panel.ended ? [] : [say(M.answers.willShow)] };
+  const shared = { id: 'truer', ask: M.answers.truer, parts: isAsked ? [{ id: 'question', open: true }] : parts ?? [], count: two ? M.answers.parts(sourced, parts.length) : null };
+  const question = isAsked ? said(say(row.idea || null, `${M.dig.question}:`)) : null;
+  if (before) return { ...shared, say: beforeWordOf(panel), mood: 'waits', lines: question ?? (panel.ended ? [] : [say(M.answers.willShow)]) };
   if (parts === null) return { ...shared, say: M.answers.notKnown, mood: 'unknown', lines: [] };
+  if (isAsked) return { ...shared, say: M.answers.noChange, mood: 'holds', lines: question };
   const lines = two
     ? [say({ 0: M.head.noSource, 1: M.answers.onePartOpen, 2: M.answers.everyPart }[sourced])]
     : parts.map((part) => partLineOf(part));
@@ -249,7 +263,7 @@ function worthAnswerOf(panel, archetype, before) {
  */
 export function checkSlideOf({ row, panel, archetype }) {
   const [stock, before] = [stockOf(row), isBefore(panel)];
-  const answers = [wrongAnswerOf(panel, stock, before), truerAnswerOf(panel, stock, before), worthAnswerOf(panel, archetype, before)].filter(Boolean);
+  const answers = [wrongAnswerOf(panel, stock, before), truerAnswerOf({ row, panel }, stock, before), worthAnswerOf(panel, archetype, before)].filter(Boolean);
   const isWhole = answers.length === 3;
   const name = before ? M.slides.firstCheck : M.slides.lastCheck;
   return {

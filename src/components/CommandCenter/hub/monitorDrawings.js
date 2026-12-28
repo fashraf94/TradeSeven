@@ -35,9 +35,12 @@ export function formOf(width) {
   };
 }
 
-/** About how wide a semi-bold text is, for choosing between two that both fit somewhere. By the letters it has, never measured. */
+/**
+ * About how wide a semi-bold text is, for choosing between two that both fit somewhere. By the letters it has, never measured, and as wide as in
+ * the widest font a player can have: Inter, which the app names first, has wider digits and a wider hyphen than a computer's own.
+ */
 export function widthOf(text, size) {
-  const letter = (one) => (/[iljtfrI.,:;'!|() -]/.test(one) ? 0.33 : /[mwMW@%]/.test(one) ? 0.9 : /[A-Z&]/.test(one) ? 0.68 : 0.58);
+  const letter = (one) => (/[iljtfrI.,:;'!|() ]/.test(one) ? 0.33 : /[mwMW@%]/.test(one) ? 0.9 : /[A-Z&]/.test(one) ? 0.68 : /[0-9$]/.test(one) ? 0.65 : one === '-' ? 0.6 : 0.58);
   return [...text].reduce((sum, one) => sum + letter(one), 0) * size;
 }
 

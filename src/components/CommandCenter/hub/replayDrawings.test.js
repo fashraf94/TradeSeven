@@ -173,8 +173,8 @@ describe('the ladder', () => {
       if (at.length > 0) expect(at.at(-1) + chip / 2, label).toBeLessThanOrEqual(REPLAY_LEAST - (report ? chip + 3.9 : 0));
       const across = places === null ? form.picture : width;
       for (const row of [...rows, report].filter(Boolean)) expect(widthOf(row.name, 12) + widthOf(row.text, 12) + wire + 44, `${label} ${row.name}`).toBeLessThanOrEqual(across + 0.01);
-      // The chart beside it keeps a real part of the row.
-      if (places) expect(form.picture - width, label).toBeGreaterThanOrEqual(110);
+      // The chart beside it keeps a real part of the row: two fifths of it on the narrowest phone, once the names have their room.
+      if (places) expect(form.picture - width, label).toBeGreaterThanOrEqual(105);
     }
   });
   it('a chip is as near to its own price as its neighbors let it be', () => {
@@ -186,8 +186,24 @@ describe('the ladder', () => {
   });
   it('the names stand in full on a wide row and where there is no chart, and short beside a phone\'s chart', () => {
     const names = (name, width) => { const model = modelOf(name); const { rows, report } = ladderOf(model, replayPlacesOf(model, formOf(width)), formOf(width)); return [...rows.map((row) => row.name), report?.name]; };
-    expect(names('quiet', 932)).toEqual(['Target', 'Now', '20-day average', 'Stop', '50-day average', 'Quanta Services\'s report']);
+    expect(names('quiet', 932)).toEqual(['Target', 'Now', '20-day average', 'Stop', '50-day average', 'Quanta Services\' report']);
     expect(names('quiet', 362)).toEqual(['Target', 'Now', '20-day', 'Stop', '50-day', 'Report']);
-    expect(names('replay_too_long_ago', 292)).toEqual(['20-session high', 'Now', '20-day average', '50-day average', 'Quanta Services\'s report']);
+    expect(names('replay_too_long_ago', 292)).toEqual(['20-session high', 'Now', '20-day average', '50-day average', 'Quanta Services\' report']);
+  });
+  it('beside a phone\'s chart the chips have the room their names and prices take in Inter, the widest font a player can have', () => {
+    // Measured in Edge on Dec 28, 2026, at 12 px: a name at the weight 500, a price at 700 with digits of one width.
+    const NAMES = { target: 36.8, now: 26.5, sma20: 44.3, sma50: 44.3, stop: 26.4, high20: 26.6, report: 38.3 };
+    const priceWide = (text) => [...text].reduce((sum, one) => sum + (/[0-9$]/.test(one) ? 7.95 : 3.6), 0);
+    // The chip's own: its two edges and sides, its mark, and the air on both sides of the name.
+    const OWN = 2 + 5 + 18 + 5 + 5 + 7;
+    let seen = 0;
+    for (const [name, model] of MODELS) for (const width of [292, 332, 362, 388]) {
+      const places = replayPlacesOf(model, formOf(width));
+      if (places === null) continue;
+      const { rows, report, wire, width: has } = ladderOf(model, places, formOf(width));
+      for (const row of rows) { expect(NAMES[row.code] + priceWide(row.text) + OWN, `${name}, ${width}: ${row.name} ${row.text}`).toBeLessThanOrEqual(has - wire); seen += 1; }
+      if (report) expect(NAMES.report + 41 + OWN, `${name}, ${width}: ${report.name} ${report.text}`).toBeLessThanOrEqual(has - wire);
+    }
+    expect(seen).toBeGreaterThan(100);
   });
 });

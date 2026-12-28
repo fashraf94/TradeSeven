@@ -11,6 +11,9 @@
 /** The research agent's name; without one, the hub's own words for it, small inside a sentence. The guide's own rule (guideCopy.js agentCalled), which may not be read while the guide is off; a test holds the two equal. */
 export const agentOf = (name) => (name ? { first: name, inside: name } : { first: 'Your agent', inside: 'your agent' });
 
+/** A name with its possessive ending, by the usual rule: "Eaton's", "Quanta Services'", and "Kohl's" as it is. A symbol is in capitals, so it always has the first. */
+export const possessiveOf = (name) => (/[^\p{L}\p{N}]s$/u.test(name) ? name : `${name}${/s$/.test(name) ? '\'' : '\'s'}`);
+
 export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
   /** The section: its name in the row of sections, which an open row says to a screen reader alone, and the link that leads to it. */
   section: Object.freeze({ name: 'Monitoring', open: 'Open Monitoring' }),
@@ -47,7 +50,7 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
   }),
   /** The words around the agent, and what each says. */
   mind: Object.freeze({
-    report: (stock) => `${stock}'s report`,
+    report: (stock) => `${possessiveOf(stock)} report`,
     expected: (day) => `Expected ${day}.`,
     test: 'The plan\'s test',
     reports: (day) => `It reports ${day}.`,
@@ -257,7 +260,7 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     closeUnder: 'A close under it breaks the pattern, not the idea.',
     didBreak: 'That breaks the pattern, not the idea.',
     aDip: 'A dip to it that closes back above is what a new pattern needs.',
-    report: (stock, day) => `${stock}'s report, expected ${day}.`,
+    report: (stock, day) => `${possessiveOf(stock)} report, expected ${day}.`,
     aboutIdea: 'The one hurdle that is about the idea, not the price.',
   }),
 });
