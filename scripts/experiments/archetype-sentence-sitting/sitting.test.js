@@ -18,7 +18,7 @@ import { CAP_USD, SENTENCE_ATTEMPTS, SENTENCE_MAX_OUTPUT_TOKENS, SENTENCE_PRICE,
 import { CASE_KEYS, LOAD_REFUSALS, callsOf, canonical, docOf, isFirstCall, loadOf, pinCheckOf, sameVersions, sha256Of, summaryOf, versionsOfLoaded } from './pack.mjs';
 import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, PACKS, PACK_CALLS, PACK_MIX, PRACTICE_GO, PRACTICE_JUDGES, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
 import { CALL_TIMEOUT_MS, FAILED_KINDS, SENTENCE_KIND, SHOWN_WITHIN_MS, cameOf, requestOf, sentenceCallOf } from './sentence.mjs';
-import { KEY_NAMES, MODES, argsOf, commitOf, folderHashOf, inRepository, keyLineOf, keyOf, nameOf, rootsOf, scrubbedOf, sizeAndHashOf } from './where.mjs';
+import { KEY_NAMES, MODES, argsOf, commitOf, folderHashOf, inRepository, isAliveOf, isNetworkPath, keyLineOf, keyOf, nameOf, rootsOf, scrubbedOf, sizeAndHashOf, writing } from './where.mjs';
 
 const TMP = mkdtempSync(path.join(os.tmpdir(), 'archetype-sentence-sitting-test-'));
 afterAll(() => { rmSync(TMP, { recursive: true, force: true }); });
@@ -371,6 +371,7 @@ describe('one sentence call', () => {
     expect(record.packet).toBe(packet);
     expect(record.came).toEqual({ output: answerOf(packet, good) });
     expect(record.sentenceSeen).toBe(good);
+    expect(record.answerSeen).toBe(JSON.stringify(answerOf(packet, good)));
     expect(Object.keys(record.beyond)).toEqual(['numbers', 'dates']);
     expect(record.ceilingMicro).toBe(sentenceCeilingOf(requestOf('tf1', packet)).callMicro);
   });
@@ -387,6 +388,14 @@ describe('one sentence call', () => {
     expect(hidden).toMatchObject({ outcome: 'refused', shown: null, inTime: false, beyond: null, sentenceSeen: 'The close\\u{200B} is above both averages.' });
     expect(hidden.refused.map((r) => r.code)).toContain('invisible_character');
     expect(hidden.came.output.sentence.includes(unseen)).toBe(true);
+    // THE ANSWER AS THE MODEL WROTE IT, the whole of it and not the sentence alone, with what nobody can see as codes
+    expect(hidden.answerSeen).toBe(JSON.stringify(answerOf(packet, 'The close\\u{200B} is above both averages.')).split('\\\\u{').join('\\u{'));
+    expect(hidden.answerSeen.includes(unseen)).toBe(false);
+    expect(hidden.answerSeen).toContain('The close\\u{200B} is above both averages.');
+  });
+  it('a call that got no answer keeps no "answer as written": there was none, and the record says so with null', async () => {
+    for (const reason of ['aborted', 'model_refusal', 'output_cut_off', 'unparseable_output']) expect((await run({ ok: false, reason, usage, model: SENTENCE_MODEL, attempts: 1, elapsedMs: 1200, stopReason: null })).record.answerSeen).toBe(null);
+    expect((await run('throws')).record.answerSeen).toBe(null);
   });
   it.each([
     ['aborted', 'failed', 'deadline', 'deadline'],
@@ -441,7 +450,11 @@ describe('the command\'s arguments', () => {
     expect(argsOf(['sitting', 'f']).go).toBe(null);
   });
   it('a closed list: an option it does not know is refused, and so is one that is another mode\'s', () => {
-    for (const option of ['--go', '--yes', '--cap', '--judge', '--model', '--founder-said-go=sitting-tf1-a', '--dry', '--force', '--help']) expect(argsOf(['sitting', 'f', option]).why).toBe(`an option this runner does not know: ${option}`);
+    for (const option of ['--go', '--yes', '--cap', '--judge', '--model', '--dry', '--force', '--help']) expect(argsOf(['sitting', 'f', option]).why).toBe(`an option this runner does not know: ${option}`);
+    // an option written with "=" is named, and what was typed after the "=" is never said back to the screen
+    expect(argsOf(['sitting', 'f', '--founder-said-go=sitting-tf1-a']).why).toBe('an option this runner does not know: --founder-said-go');
+    expect(argsOf(['sitting', 'f', '--keys=C:\\made-up\\place=x']).why).toBe('an option this runner does not know: --keys');
+    expect(argsOf(['sitting', 'f', '--token=made-up-value']).why).not.toMatch(/made-up-value/);
     expect(argsOf(['check-pack', 'f', '--founder-said-go', 'sitting-tf1-a']).why).toBe('check-pack takes no --founder-said-go');
     expect(argsOf(['check-pack', 'f', '--print', 'p']).why).toBe('check-pack takes no --print');
     expect(argsOf(['facts', '--keys', 'k']).why).toBe('facts takes no --keys');
@@ -527,5 +540,36 @@ describe('the command\'s arguments', () => {
     expect(inRepository(roots, CHECKOUT)).toBe(true);
     expect(inRepository(roots, TMP)).toBe(false);
     expect(inRepository(roots, path.join(TMP, 'not', 'there', 'yet'))).toBe(false);
+  });
+  it('a network path is known by its two leading slashes, either way round; a path on a drive of this machine is none', () => {
+    for (const p of ['\\\\made-up-host\\share\\a.json', '//made-up-host/share/a.json', '\\\\made-up-host', '\\/made-up-host\\share', '\\\\?\\C:\\a']) expect(isNetworkPath(p), p).toBe(true);
+    for (const p of ['C:\\Users\\made-up\\a.json', 'C:/Users/made-up/a.json', '/home/made-up/a.json', 'a\\\\b', 'relative//path', '', TMP, CHECKOUT]) expect(isNetworkPath(p), p).toBe(false);
+  });
+  it('a write is tried again, a few times, and given up at once on the error the caller names', () => {
+    const tried = [];
+    const failing = (code, until) => () => { tried.push(code); if (tried.length < until) throw Object.assign(new Error('made up'), { code }); return 'written'; };
+    expect(writing(failing('EBUSY', 3), { waitMs: 0 })).toBe('written');
+    expect(tried.length).toBe(3);
+    tried.length = 0;
+    expect(() => writing(failing('EBUSY', 99), { tries: 4, waitMs: 0 })).toThrow('made up');
+    expect(tried.length).toBe(4);
+    // "it is there already" is no passing trouble: a second try would only find it there again, or write over it
+    tried.length = 0;
+    expect(() => writing(failing('EEXIST', 99), { tries: 4, waitMs: 0, giveUp: (err) => err?.code === 'EEXIST' })).toThrow('made up');
+    expect(tried.length).toBe(1);
+    tried.length = 0;
+    expect(writing(failing('EBUSY', 2), { tries: 4, waitMs: 0, giveUp: (err) => err?.code === 'EEXIST' })).toBe('written');
+    expect(tried.length).toBe(2);
+  });
+  it('whether a process is still there is asked with no signal sent: this one is, a number no process has is not', () => {
+    expect(isAliveOf(process.pid)).toBe(true);
+    const asked = [];
+    const real = process.kill;
+    try {
+      // the question alone, on a made-up process table: signal 0, and the answer read from how it fails
+      process.kill = (pid, signal) => { asked.push([pid, signal]); if (pid === 11) return true; throw Object.assign(new Error('made up'), { code: pid === 12 ? 'EPERM' : 'ESRCH' }); };
+      expect([isAliveOf(11), isAliveOf(12), isAliveOf(13)]).toEqual([true, true, false]);
+    } finally { process.kill = real; }
+    expect(asked).toEqual([[11, 0], [12, 0], [13, 0]]);
   });
 });

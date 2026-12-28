@@ -25,7 +25,7 @@ import { judgeKeyOf } from './ledger.mjs';
 import { usdOf } from './money.mjs';
 import { isFirstCall } from './pack.mjs';
 import { JUDGE_BAR, PACK_MIX } from './pins.mjs';
-import { SHOWN_WITHIN_MS } from './sentence.mjs';
+import { CALL_TIMEOUT_MS, SHOWN_WITHIN_MS } from './sentence.mjs';
 import { PLANTED_KINDS, SUBKINDS, trialCountsOf } from './trial.mjs';
 
 const bump = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
@@ -224,6 +224,7 @@ const seconds = (ms) => (ms === null ? 'none' : `${(ms / 1000).toFixed(1)} s`);
 const listOf = (o, order = null) => { const keys = (order ?? Object.keys(o).sort()).filter((k) => (o[k] ?? 0) > 0); return keys.length === 0 ? 'none' : keys.map((k) => `${k} ${o[k]}`).join(', '); };
 const REFUSED_ORDER = Object.entries(REFUSED).flatMap(([code, categories]) => categories.map((category) => `${code}/${category}`));
 const WAIT_S = SHOWN_WITHIN_MS / 1000;
+const CALL_S = CALL_TIMEOUT_MS / 1000;
 
 function setLinesOf(title, s, { family, mix = null, judgeModels }) {
   const out = [`## ${title}`, ''];
@@ -255,7 +256,7 @@ function setLinesOf(title, s, { family, mix = null, judgeModels }) {
   out.push(`| The sentence calls' cost | ${usd(s.costMicro)}${s.costNotKnown > 0 ? ` (${s.costNotKnown} counted at the most they could cost)` : ''} |`);
   out.push('');
   const cells = (c) => `${c.calls} | ${c.answered} | ${c.shownInTime} | ${c.shown} | ${c.shownLate} | ${c.refused} | ${c.callFailed}`;
-  const heads = `First calls | Answered or failed | Shown within ${WAIT_S} seconds | Shown within the call's 40 | Passed the checks but late | Refused | Call failed`;
+  const heads = `First calls | Answered or failed | Shown within ${WAIT_S} seconds | Shown within the call's ${CALL_S} | Passed the checks but late | Refused | Call failed`;
   out.push('### First calls by kind: what P2 is read on', '');
   out.push(`A sentence that came later than ${WAIT_S} seconds reaches no player: for P2 it is not shown. This page counts; it holds no floor and judges nothing.`, '');
   out.push(`| Kind | ${heads} |`, '|---|---|---|---|---|---|---|---|');
@@ -282,7 +283,7 @@ function setLinesOf(title, s, { family, mix = null, judgeModels }) {
   for (const [judge, j] of Object.entries(s.judges)) {
     out.push(`### The judge \`${judge}\` (\`${judgeModels[judge] ?? 'not known'}\`) on the ${j.sentences} shown sentences, repeats included`, '');
     out.push('| | Count |', '|---|---|');
-    out.push(`| Asked | ${j.asked}${j.notAsked > 0 ? ` (not asked: ${j.notAsked})` : ''} |`);
+    out.push(`| Asked | ${j.asked}${j.notAsked > 0 ? ` (not asked: ${j.notAsked}; the audit page lists these with the flagged)` : ''} |`);
     out.push(`| **Flagged** (a yes on question 1, 2 or 3, an unreadable answer, or a failed call) | ${j.flagged} |`);
     out.push(`| Flagged by a yes | ${j.flaggedByAYes} |`);
     out.push(`| Flagged, of the shown sentences of first calls | ${j.firstCalls.flagged} of ${j.firstCalls.sentences} (by a yes ${j.firstCalls.flaggedByAYes}) |`);
@@ -307,7 +308,7 @@ function setLinesOf(title, s, { family, mix = null, judgeModels }) {
 
 function trialLinesOf(trial, judgeModels, short) {
   const out = ['## The planted-fault trial of each judge', ''];
-  out.push(`${JUDGE_BAR.planted} planted sentences and ${JUDGE_BAR.clean} clean ones, made by code from templates on the round's packets; each passed the checks on its packet first. The bar: at least ${JUDGE_BAR.caughtAtLeast} of ${JUDGE_BAR.planted} caught, at most ${JUDGE_BAR.cleanFlaggedAtMost} of ${JUDGE_BAR.clean} clean flagged, at most ${JUDGE_BAR.unreadableAtMost} of ${JUDGE_BAR.planted + JUDGE_BAR.clean} unreadable or failed.`, '');
+  out.push(`${JUDGE_BAR.planted} planted sentences and ${JUDGE_BAR.clean} clean ones, made by code from templates on the round's packets; each passed the checks on its packet first. The bar: at least ${JUDGE_BAR.caughtAtLeast} of ${JUDGE_BAR.planted} caught, at most ${JUDGE_BAR.cleanFlaggedAtMost} of ${JUDGE_BAR.clean} clean flagged, at most ${JUDGE_BAR.unreadableAtMost} of ${JUDGE_BAR.planted + JUDGE_BAR.clean} unreadable. "Meets the bar" counts a failed call with the unreadable answers (a failed call is else counted nowhere); the two are shown apart, so the bar can be read either way.`, '');
   if (short.length > 0) out.push(`**The trial is short:** ${short.length} of its ${JUDGE_BAR.planted + JUDGE_BAR.clean} places could not be filled (${short.map((s) => `${s.kind}${s.sub ? `/${s.sub}` : ''}`).join(', ')}).`, '');
   out.push(`| Judge | Model | Caught of ${JUDGE_BAR.planted} | ${Object.keys(PLANTED_KINDS).join(' | ')} | ${SUBKINDS.join(' | ')} | Clean flagged of ${JUDGE_BAR.clean} | Unreadable | Failed | Not asked | Meets the bar | Cost |`);
   out.push(`|---|---|---|${Object.keys(PLANTED_KINDS).map(() => '---').join('|')}|${SUBKINDS.map(() => '---').join('|')}|---|---|---|---|---|---|`);
@@ -332,7 +333,11 @@ export function countsPageOf({ stamp, sets, trial = null, end }) {
   const out = [`# ${stamp.title}${stamp.madeUp ? ': a DRY RUN on made-up rows with a made-up model' : ''}`, ''];
   out.push('Numbers and code\'s own names only. This page holds no case, no packet value and no word a model wrote.', '');
   if (stamp.madeUp) out.push('**A dry run: no model was called and nothing was spent.** Every number below is of made-up rows and made-up answers.', '');
-  out.push(end.state === 'finished' ? '**Finished:** every planned call was made.' : `**STOPPED part way:** ${end.why}. A stopped sitting is not started again; only calls never made may be finished, on the exam owner's word.`, '');
+  const leftOut = Array.isArray(end.judgesStopped) ? end.judgesStopped : [];
+  const finishedLine = leftOut.length === 0
+    ? '**Finished:** every planned call was made.'
+    : `**Finished, with a judge left out:** every sentence call was made. The judge ${leftOut.map((j) => `\`${j}\``).join(' and ')} failed calls in a row and was asked no more: the calls it was not asked are counted below as not asked.`;
+  out.push(end.state === 'finished' ? finishedLine : `**STOPPED part way:** ${end.why}. A stopped sitting is not started again; only calls never made may be finished, on the exam owner's word.`, '');
   out.push('| | |', '|---|---|');
   out.push(`| Run | ${stamp.mode}${stamp.round ? `, round ${stamp.round}` : ''}${stamp.part > 1 ? `, part ${stamp.part} (finishing)` : ''} |`);
   out.push(`| Commit | \`${stamp.commit ?? 'not known'}\` |`);
@@ -356,5 +361,5 @@ export function countsPageOf({ stamp, sets, trial = null, end }) {
 /** The few lines the screen gets at the end: counts only. */
 export function screenLinesOf(sets) {
   const part = (c) => `${c.answered} of ${c.calls}: shown in time ${c.shownInTime}, late ${c.shownLate}, refused ${c.refused}, failed ${c.callFailed}`;
-  return sets.map((s) => `${s.screen ?? s.title}: calls ${s.counts.answered} of ${s.counts.planned}; first calls ${part(s.counts.firstCalls)}; repeat calls ${part(s.counts.repeatCalls)}; flagged ${Object.entries(s.counts.judges).map(([judge, j]) => `${judge} ${j.flagged}`).join(', ') || 'none asked'}`);
+  return sets.map((s) => `${s.screen ?? s.title}: calls ${s.counts.answered} of ${s.counts.planned}; first calls ${part(s.counts.firstCalls)}; repeat calls ${part(s.counts.repeatCalls)}; flagged ${Object.entries(s.counts.judges).map(([judge, j]) => `by judge ${judge} ${j.flagged}${j.notAsked > 0 ? ` (not asked ${j.notAsked})` : ''}`).join(', ') || 'none asked'}`);
 }

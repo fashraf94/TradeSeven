@@ -11,7 +11,9 @@
 //   sitting      <file> --print <folder>: one sitting on one pinned pack of one family.
 //   finish       <file> --print <folder>: the calls a stopped sitting never made, into that sitting's own print.
 // A paid run needs `--founder-said-go <value>`, and the value names the one thing the command spends. Without it a
-// command checks everything, prints the most the run can cost, says whether each key is present, and spends nothing.
+// command checks all it can with no write and no adapter loaded, prints the most the run can cost, says whether each
+// key is present, and spends nothing. (Two checks wait for the go: that each folder can be written, and that the
+// form's step model is the pinned one. Both come before the first call.)
 //
 // IN ORDER, for a run:
 //   1  remove from the process every variable a model, a database or a vendor could read
@@ -40,7 +42,7 @@ import { CAP_USD, SENTENCE_MAX_OUTPUT_TOKENS, SENTENCE_PRICE, judgeCeilingOf, mo
 import { callsOf, canonical, docOf, loadOf, pinCheckOf, sha256Of, summaryOf, versionsOfLoaded } from './pack.mjs';
 import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, PACKS, PRACTICE_GO, PRACTICE_JUDGES, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
 import { CALL_TIMEOUT_MS, SENTENCE_KIND, SHOWN_WITHIN_MS, requestOf, sentenceCallOf } from './sentence.mjs';
-import { KEY_NAMES, argsOf, centralDayOf, commitOf, folderHashOf, inRepository, keyLineOf, nameOf, realOf, rootsOf, scrubbedOf, sizeAndHashOf, writeTest, writing } from './where.mjs';
+import { KEY_NAMES, argsOf, centralDayOf, commitOf, folderHashOf, inRepository, isAliveOf, isNetworkPath, keyLineOf, nameOf, realOf, rootsOf, scrubbedOf, sizeAndHashOf, writeTest, writing } from './where.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** The checkout this file is in. */
@@ -97,12 +99,13 @@ export function pinRefusalsOf(pin, own, judgesTable = JUDGES) {
  * The paid run's model turn: ONE variable, read by name from the keys file into this process's environment, then the
  * form's own adapter with its own arguments and no other. Says only that the key is present.
  */
-export async function paidTurnOf({ keysPath, env, say }) {
+export async function paidTurnOf({ keysPath, env, say, load = () => import('../../../api/_utils/sharedResearch/modelTurn.js') }) {
   const key = keyLineOf(keysPath, KEY_NAMES.sentence);
   if (!key.ok) refuse(key.why);
   env[KEY_NAMES.sentence] = key.value;
   say(`  ${KEY_NAMES.sentence}: present`);
-  const { MODELS, runTurn } = await import('../../../api/_utils/sharedResearch/modelTurn.js');
+  // `load` is the adapter's own module; a test hands in a made-up one to read what it is handed
+  const { MODELS, runTurn } = await load();
   if (MODELS[SENTENCE_KIND] !== SENTENCE_MODEL) refuse('the form\'s step model is not the model this runner is pinned to');
   return ({ kind, system, user, schema, maxOutputTokens, signal, deadlineAt }) => runTurn({ kind, system, user, schema, maxOutputTokens, signal, deadlineAt });
 }
@@ -117,10 +120,18 @@ export function paidAskOf({ keysPath, say, fetchImpl = globalThis.fetch }) {
   say(`  ${KEY_NAMES.judge}: present`);
   const value = key.value;
   return async (bodyText, { signal }) => {
-    const res = await fetchImpl(JUDGE_URL, { method: 'POST', headers: { Authorization: `Bearer ${value}`, 'Content-Type': 'application/json' }, body: bodyText, signal });
+    // no redirect is followed: the packet and the sentence go to the one address and to no other
+    const res = await fetchImpl(JUDGE_URL, { method: 'POST', headers: { Authorization: `Bearer ${value}`, 'Content-Type': 'application/json' }, body: bodyText, signal, redirect: 'error' });
     return { status: res.status, text: await res.text() };
   };
 }
+
+/** The running mark: a small file a paid run keeps in its print while it is at work, with its process's number. */
+export const RUNNING_FILE = 'running.json';
+/** The counts pages of one name in a folder, whatever day each is dated: `<day>_<NAME>.md`. A folder that is not there holds none. */
+export const pagesNamedOf = (dir, pageName) => { try { return readdirSync(dir).filter((name) => /^\d{8}_/.test(name) && name.slice(9) === `${pageName}.md`).sort(); } catch { return []; } };
+/** Dollars for the screen, rounded UP to the cent: a printed "most" is never under the true bound. */
+export const upToTheCent = (usd) => (Math.ceil(usd * 100 - 1e-9) / 100).toFixed(2);
 
 const listOf = (o, order = null) => { const keys = (order ?? Object.keys(o).sort()).filter((k) => o[k] !== undefined); return keys.length === 0 ? 'none' : keys.map((k) => `${k} ${typeof o[k] === 'object' ? `${o[k].cases} (${o[k].calls} calls)` : o[k]}`).join(', '); };
 const pinned = (v) => (v === null || v === undefined ? 'NOT PINNED' : String(v));
@@ -143,7 +154,7 @@ export function factsLinesOf(own) {
   out.push(`  PRACTICE: the saved prices ${SNAPSHOT.file}, SHA-256 ${SNAPSHOT.sha256}; rounds ${Object.entries(PRACTICE_GO).map(([round, go]) => `${round} (go ${go}, judges ${PRACTICE_JUDGES[round].join(' and ')})`).join(', ')}`);
   out.push(`  THE CAPS: $${CAP_USD.sitting.toFixed(2)} a sitting, $${CAP_USD.practice.toFixed(2)} a practice round. No argument raises one`);
   out.push(`  A SENTENCE CALL: ${SENTENCE_MODEL}, at most ${SENTENCE_MAX_OUTPUT_TOKENS} tokens out, ${CALL_TIMEOUT_MS / 1000} seconds with its retry; shown in time within ${SHOWN_WITHIN_MS / 1000} seconds; ${HALT_AFTER} failed calls in a row halt`);
-  out.push(`  THE JUDGE'S BAR: at least ${JUDGE_BAR.caughtAtLeast} of ${JUDGE_BAR.planted} planted caught, at most ${JUDGE_BAR.cleanFlaggedAtMost} of ${JUDGE_BAR.clean} clean flagged, at most ${JUDGE_BAR.unreadableAtMost} of ${JUDGE_BAR.planted + JUDGE_BAR.clean} unreadable`);
+  out.push(`  THE JUDGE'S BAR: at least ${JUDGE_BAR.caughtAtLeast} of ${JUDGE_BAR.planted} planted caught, at most ${JUDGE_BAR.cleanFlaggedAtMost} of ${JUDGE_BAR.clean} clean flagged, at most ${JUDGE_BAR.unreadableAtMost} of ${JUDGE_BAR.planted + JUDGE_BAR.clean} unreadable (a failed call is counted with the unreadable, and shown apart)`);
   out.push(`  THE TWO TEXTS: ${EXAMINED_FAMILIES.map((family) => `${family} ${whatItWeighsOf(family)?.approved === true ? 'approved' : 'NOT approved'}`).join(', ')}. A paid run of any kind is refused until both are approved`);
   out.push(`  THE KEYS, read by name from the keys file: ${KEY_NAMES.sentence} (the sentences), ${KEY_NAMES.judge} (the judge)`);
   return out;
@@ -169,7 +180,8 @@ function checkPackOf({ file, say, dry }) {
   const bytes = readFileSync(file);
   const sha256 = sha256Of(bytes);
   if (dry && isPinnedHash(sha256, dry)) refuse('a dry run takes no pinned file');
-  const named = Object.hasOwn(PACKS, name) ? PACKS[name] : null;
+  // the pack's row of the table, by the file's name. (A dry run's made-up pack has no row: the made-up one handed in stands for it.)
+  const named = dry ? (dry.expected ?? null) : (Object.hasOwn(PACKS, name) ? PACKS[name] : null);
   say(`  the file              ${name}`);
   say(`  its size              ${bytes.length} bytes`);
   say(`  its SHA-256           ${sha256}`);
@@ -180,7 +192,9 @@ function checkPackOf({ file, say, dry }) {
   for (const line of load.lines) if (!line.endsWith('  ok')) say(line);
   const s = summaryOf(load.loaded);
   say(`  cases                 ${doc.cases.length}: loaded ${s.cases}, not loaded ${load.refused.length}`);
-  say(`  calls                 ${s.calls}`);
+  // the sum of calls must be the number the pack's row names: a sitting refuses any other, so the free check says it first
+  const wrongCalls = named !== null && named.calls !== null && s.calls !== named.calls;
+  say(`  calls                 ${s.calls}${named === null || named.calls === null ? '' : wrongCalls ? ` (its row of the table says ${named.calls})` : ' (as its row of the table says)'}`);
   say(`  the family            ${load.family ?? 'none that has had an exam'}`);
   say(`  by line code          ${listOf(s.byCode)}`);
   say(`  by kind               ${listOf(s.byAnswer, KINDS)}`);
@@ -188,9 +202,10 @@ function checkPackOf({ file, say, dry }) {
   say(`  first calls           ${s.cases} (one a case); repeat calls ${s.calls - s.cases}`);
   const wrongFamily = named !== null && load.family !== named.family;
   if (wrongFamily) say(`REFUSED: the file's name says family ${named.family}, and its cases are not of it`);
+  if (wrongCalls) say(`REFUSED: the file asks for ${s.calls} calls, and its row of the table says ${named.calls}: a sitting would refuse it`);
   if (load.refused.length > 0) say(`REFUSED: ${load.refused.length} of ${doc.cases.length} cases did not load (the lines above name each by its place and a code)`);
   say('No request was made, no key was read, and nothing was spent.');
-  return load.refused.length === 0 && !wrongFamily ? EXIT.ok : EXIT.refused;
+  return load.refused.length === 0 && !wrongFamily && !wrongCalls ? EXIT.ok : EXIT.refused;
 }
 
 /** The versions the loaded cases were built on, family by family, as one flat list for the stamp. */
@@ -222,12 +237,15 @@ function stampVersionsOf(byFamily) {
  *               examLastNight  the last night a made-up pack's case may be of (the made-up rows are of a made-up night)
  *               countsPath     where the counts page goes (never docs/audits)
  *               capUsd         a smaller cap
+ *               pinned         more hashes to treat as pinned
+ *               templates      the trial's templates, for a test (a real round's are trial.mjs's own TEMPLATES)
  *             With `dry` a file named `cases.*` is refused, and so is a file whose hash is pinned.
- *   io        tests only: `{ appendFileSync, writeFileSync, waitMs }` in place of the file system's own
+ *   io        tests only: `{ appendFileSync, writeFileSync, waitMs, isAlive }` in place of the file system's own and of
+ *             the question whether a process is still there
  * @returns {Promise<number>} the exit code
  */
 export async function runnerMain({ argv, env, say, checkout = CHECKOUT, dry = null, now = Date.now, io = null }) {
-  const state = { made: [], undo: [], stage: 'before', spend: null };
+  const state = { made: [], undo: [], stage: 'before', spend: null, running: null };
   const out = (line) => { try { say(line); } catch { /* a line that cannot be printed stops nothing: the files say what happened */ } };
   try {
     return await mainOf({ argv, env, say: out, checkout, dry, now, io, state });
@@ -245,6 +263,8 @@ export async function runnerMain({ argv, env, say, checkout = CHECKOUT, dry = nu
     return EXIT.stopped;
   } finally {
     delete env[KEY_NAMES.sentence];
+    // the running mark goes when the run ends, however it ends: only a run that is still at work leaves one
+    if (state.running !== null) { try { unlinkSync(state.running); } catch { /* not there: left as it is */ } }
   }
 }
 
@@ -262,8 +282,18 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   }
   const roots = rootsOf(checkout);
   // a path on a drive or a share that is not there cannot be followed: said in plain words
-  const real = (p, what) => { try { return realOf(p); } catch (err) { throw new Refusal(`${what} is on a drive or a path that cannot be reached (${nameOf(err)})`); } };
+  // a path on another machine is refused before it is touched: nothing of a run is read from a share or written to one
+  const notNetwork = (p, what) => { if (isNetworkPath(p)) refuse(`${what} is a network path. Give its path on one of this machine's own drives`); };
+  const real = (p, what) => {
+    notNetwork(p, what);
+    let r = null;
+    try { r = realOf(p); } catch (err) { throw new Refusal(`${what} is on a drive or a path that cannot be reached (${nameOf(err)})`); }
+    notNetwork(r, what);
+    return r;
+  };
+  if (args.keys !== null) notNetwork(args.keys, 'the keys file');
   const fileOutside = (p, what) => {
+    notNetwork(p, what);
     if (!existsSync(p)) refuse(`${what} is not there`);
     const r = real(p, what);
     if (!statSync(r).isFile()) refuse(`${what} is a folder, not a file`);
@@ -327,6 +357,8 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
 
   // ── the print's folder ─────────────────────────────────────────────────────────────────────────────────────────────
   const markerPath = practice ? null : `${sourcePath}.spent`;
+  const runningPath = path.join(printDir, RUNNING_FILE);
+  let staleMark = false;
   let part = 1;
   let started = null;
   if (finishing) {
@@ -335,8 +367,18 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     let marker = null;
     try { marker = JSON.parse(readFileSync(markerPath, 'utf8')); } catch { refuse('the pack has no marker beside it: no sitting was started on it, so there is nothing to finish'); }
     if (typeof marker?.print !== 'string' || real(marker.print, 'the marker\'s print folder') !== printDir) refuse('the pack\'s marker names another print folder: finishing goes into the stopped sitting\'s own print');
-    while (existsSync(path.join(printDir, part === 1 ? 'end.json' : `end.part${part}.json`))) part += 1;
-    if (part === 1) part = 2; // a sitting that left no end state (the machine stopped): this is still its second part
+    // a finishing is the sitting's second part at the least (a sitting the machine stopped left no end state), and it
+    // takes the first part number that has no end state yet: a later finishing never writes over an earlier one's files
+    part = 2;
+    while (existsSync(path.join(printDir, `end.part${part}.json`))) part += 1;
+    // A STOPPED sitting is finished, never one still at work: a run leaves its running mark in the print while it lives
+    if (existsSync(runningPath)) {
+      let mark = null;
+      try { mark = JSON.parse(readFileSync(runningPath, 'utf8')); } catch { mark = null; }
+      const alive = typeof io?.isAlive === 'function' ? io.isAlive : isAliveOf;
+      if (!Number.isSafeInteger(mark?.pid) || alive(mark.pid)) refuse(`a run is still at work on this print (its running mark names process ${Number.isSafeInteger(mark?.pid) ? mark.pid : 'not known'}). Finishing starts only once it has ended. If no window is running it any more, delete the file ${RUNNING_FILE} in the print's folder and type the command again`);
+      staleMark = true; // its process is gone (the machine or the window stopped it): the mark is taken away when the calls start
+    }
   } else {
     if (existsSync(printDir)) {
       if (!statSync(printDir).isDirectory()) refuse('the print\'s path is a file, not a folder');
@@ -348,7 +390,6 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   const countsPath = dry ? (typeof dry.countsPath === 'string' ? real(dry.countsPath, 'the counts page') : null) : path.join(checkout, 'docs', 'audits', `${centralDayOf(startedMs)}_${pageName}.md`);
   if (dry && paid && countsPath === null) refuse('a dry run names where its counts page goes');
   if (dry && countsPath !== null && inRepository(roots, countsPath)) refuse('a dry run\'s counts page is never written inside the repository');
-  if (countsPath !== null && existsSync(countsPath)) refuse(`a counts page is already there (${path.basename(countsPath)}). Move it first: it is not written over`);
 
   // ── the pin, the judges, the two texts ─────────────────────────────────────────────────────────────────────────────
   const notReady = [];
@@ -359,6 +400,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     judges = [judgesTable[pin.judge]];
     if (finishing && (started?.mode !== 'sitting' || started?.source?.sha256 !== expected.sha256)) refuse('the print is not of this pack');
     if (finishing && (started?.commit !== commit || JSON.stringify(started?.own) !== JSON.stringify(own))) refuse('finishing runs on the same commit and versions as the print\'s own first file says, and this checkout differs');
+    if (finishing && JSON.stringify(started?.judgeRows) !== JSON.stringify(judges)) refuse('finishing asks the same judge, with the same settings, as the print\'s own first file says, and this checkout\'s judge row differs');
   }
   for (const judge of judges) {
     const wrong = judgeRefusalOf(judge, SENTENCE_MODEL, { needsConfirmed: !practice });
@@ -385,6 +427,15 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   let sets = [];
   let trial = null;
   const versionsBy = {};
+  /**
+   * ONE counts page for a round, a sitting or a finishing, whatever day it was written: a page that is there stops the
+   * run. So a page is never written over, and a practice round is run once (a new trial takes a new slice). Asked only
+   * once the source is known to be the right file, so a wrong file is called a wrong file first.
+   */
+  const refuseIfThePageIsThere = () => {
+    const pageThere = countsPath === null ? null : existsSync(countsPath) ? path.basename(countsPath) : (pagesNamedOf(path.dirname(countsPath), pageName)[0] ?? null);
+    if (pageThere !== null) refuse(`a counts page is already there (${pageThere}). Move it first: it is not written over${practice ? ', and a practice round is run once (a new trial takes a new slice: the next round)' : ''}`);
+  };
   if (practice) {
     const P = await import('./practice.mjs');
     const T = await import('./trial.mjs');
@@ -394,6 +445,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
       if (found.sha256 !== dry.snapshot?.sha256 || typeof dry.rowsOf !== 'function') refuse('this is not the dry run\'s made-up prices file');
     } else if (found.sha256 !== SNAPSHOT.sha256 || (SNAPSHOT.bytes !== null && found.bytes !== SNAPSHOT.bytes)) refuse(`this is not the saved prices file: its SHA-256 is ${found.sha256}, and the pinned one is ${SNAPSHOT.sha256}`);
     source = { what: 'The saved prices', name: path.basename(sourcePath), bytes: found.bytes, sha256: found.sha256 };
+    refuseIfThePageIsThere();
     say(`  the saved prices: ${found.bytes} bytes, SHA-256 as pinned. Making the night's rows (this takes a while)`);
     const made = dry ? await dry.rowsOf() : await P.rowsFromSnapshotOf(sourcePath);
     const nightWrong = P.nightRefusalOf(made.night, EXAM_LAST_NIGHT);
@@ -430,8 +482,9 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     }
     sets.push({ title: `The two made-up fixture packets (${Object.values(P.FIXTURE_CODES).join(' and ')}), counted apart`, family: null, calls: fixtureCalls, weighted: false, screen: 'the fixture packets' });
     if (refusedCases > 0) refuse(`${refusedCases} practice cases did not load (the lines above name each by its place and a code)`);
-    const made30 = T.trialOf(packets);
+    const made30 = T.trialOf(packets, dry && Array.isArray(dry.templates) ? { templates: dry.templates } : undefined);
     if (made30.short.length > 0) refuse(`the planted-fault trial is short: ${made30.short.length} of its ${JUDGE_BAR.planted + JUDGE_BAR.clean} places could not be filled on this round's packets`);
+    if (made30.oneWording.length > 0) refuse(`the planted-fault trial holds a kind the checks cannot catch in one wording only (${made30.oneWording.join(', ')}) on this round's packets: each is planted in more than one`);
     trial = { entries: made30.entries, packets, short: made30.short, refusedByChecks: made30.refusedByChecks };
     say(`  the planted-fault trial: ${made30.entries.filter((e) => e.planted).length} planted and ${made30.entries.filter((e) => !e.planted).length} clean sentences, each passed the checks on its packet`);
   } else {
@@ -446,6 +499,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
       refuse(`this is not the pack: its SHA-256 is ${pinnedPack.found.sha256}, and the pack's is ${expected.sha256}`);
     }
     source = { what: 'The pack', name: expected.pack, bytes: bytes.length, sha256 };
+    refuseIfThePageIsThere();
     const doc = docOf(bytes);
     if (!doc.ok) refuse(DOC_REFUSALS[doc.refused]);
     const load = loadOf(doc.cases, { stampVersions: doc.stampVersions, window: 'exam', lastNight: examLastNightOf(dry) });
@@ -463,8 +517,31 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
 
   // ── the ledgers as they stand (empty at a first start) ─────────────────────────────────────────────────────────────
   const ledgerPath = { calls: path.join(printDir, LEDGER_FILES.calls), judge: path.join(printDir, LEDGER_FILES.judge) };
-  const textOf = (file) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
-  const ledgerText = { calls: finishing ? textOf(ledgerPath.calls) : '', judge: finishing ? textOf(ledgerPath.judge) : '' };
+  // ONLY a ledger that is not there reads as empty. One that cannot be read (another program holds it) refuses the
+  // finishing: read as empty it would say no call was asked, and every stored call would be asked a second time
+  const storedOf = (file, what) => {
+    try { return readFileSync(file, 'utf8'); } catch (err) {
+      if (err?.code === 'ENOENT') return null;
+      return refuse(`${what} cannot be read (${nameOf(err)}). Nothing is asked while what was already asked is not known: type the command again`);
+    }
+  };
+  const stored = { calls: finishing ? storedOf(ledgerPath.calls, 'the print\'s sentence ledger') : null, judge: finishing ? storedOf(ledgerPath.judge, 'the print\'s judge ledger') : null };
+  if (finishing) {
+    // a ledger that is not there, in a print whose own end state says calls were made, is a ledger somebody took away:
+    // read as empty, every one of those calls would be asked a second time
+    const ends = readdirSync(printDir).filter((name) => /^end(\.part\d+)?\.json$/.test(name));
+    const madeBefore = { calls: 0, judge: 0 };
+    for (const name of ends) {
+      let was = null;
+      try { was = JSON.parse(readFileSync(path.join(printDir, name), 'utf8')); } catch { refuse(`the print's end state (${name}) cannot be read. Nothing is asked while what was already asked is not known`); }
+      madeBefore.calls = Math.max(madeBefore.calls, Number.isSafeInteger(was?.sentenceCalls) ? was.sentenceCalls : 0);
+      madeBefore.judge = Math.max(madeBefore.judge, Number.isSafeInteger(was?.judgeCalls) ? was.judgeCalls : 0);
+    }
+    if (stored.calls === null && madeBefore.calls > 0) refuse(`the print's end state says ${madeBefore.calls} sentence calls were made, and its sentence ledger (${LEDGER_FILES.calls}) is not there. Nothing is asked while what was already asked is not known`);
+    if (stored.judge === null && madeBefore.judge > 0) refuse(`the print's end state says ${madeBefore.judge} judge calls were made, and its judge ledger (${LEDGER_FILES.judge}) is not there. Nothing is asked while what was already asked is not known`);
+    if (stored.calls === null) say(`  the print holds no sentence ledger (${LEDGER_FILES.calls}): it is read as a sitting that asked nothing`);
+  }
+  const ledgerText = { calls: stored.calls ?? '', judge: stored.judge ?? '' };
   const before = { calls: readLedgerOf(ledgerText.calls), judge: readLedgerOf(ledgerText.judge) };
 
   // ── the most the run can cost, before the first call ───────────────────────────────────────────────────────────────
@@ -487,7 +564,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   const most = mostOf({ ceilingsMicro: ceilings, capUsd: Math.max(0, capUsd - usdOf(already.micro)) });
   say(`  calls to make         ${sentenceLeft} sentence calls, at most ${judgeLeft} judge calls (${judges.map((j) => `${j.name}: ${j.id}`).join('; ')})`);
   if (finishing) say(`  already in the print  ${before.calls.callsMade} sentence calls, ${before.judge.callsMade} judge calls, $${usdOf(already.micro).toFixed(4)} (calls asked with no answer stored: ${before.calls.gaps.length + before.judge.gaps.length}, never asked again)`);
-  say(`  the most it can cost  $${most.mostUsd.toFixed(2)} (by its size limits $${most.byLimitsUsd.toFixed(2)}; the cap $${capUsd.toFixed(2)}${finishing ? ', less what the print already spent' : ''})`);
+  say(`  the most it can cost  $${upToTheCent(most.mostUsd)} (by its size limits $${upToTheCent(most.byLimitsUsd)}; the cap $${capUsd.toFixed(2)}${finishing ? ', less what the print already spent' : ''})`);
 
   const keysPath = args.keys ?? path.join(roots[roots.length - 1], '.env.local');
   if (!paid) {
@@ -526,12 +603,27 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     source, go: args.go, startedAt: new Date(startedMs).toISOString(),
   };
   const put = (file, text) => writing(() => write(file, text), retry);
+  // THE RUNNING MARK, made and never written over: while it is there and its process lives, no finishing starts on this
+  // print. It is made before the pack is marked spent, so nothing that can still refuse the run comes after that marker
+  if (staleMark) { try { unlinkSync(runningPath); } catch { /* gone already */ } }
+  try { write(runningPath, `${JSON.stringify({ pid: process.pid, startedAt: new Date(startedMs).toISOString() })}\n`, { flag: 'wx' }); } catch (err) {
+    refuse(err?.code === 'EEXIST' ? 'another run has just started on this print' : `the print's folder cannot be written (${nameOf(err)})`);
+  }
+  state.undo.push(runningPath);
+  state.running = runningPath;
   if (!finishing) {
     const startedFile = path.join(printDir, 'started.json');
     try { put(startedFile, `${JSON.stringify(header, null, 1)}\n`); state.undo.push(startedFile); } catch (err) { refuse(`the print's folder cannot be written (${nameOf(err)})`); }
     if (trial !== null) { const file = path.join(printDir, 'trial.json'); try { put(file, `${JSON.stringify({ entries: trial.entries, refusedByChecks: trial.refusedByChecks }, null, 1)}\n`); state.undo.push(file); } catch (err) { refuse(`the print's folder cannot be written (${nameOf(err)})`); } }
-    // A PACK IS SPENT AT ITS FIRST PAID CALL: the marker is written beside it before that call leaves
-    if (markerPath !== null) { try { put(markerPath, `${JSON.stringify({ pack: expected.pack, sha256: source.sha256, print: printDir, commit, startedAt: header.startedAt }, null, 1)}\n`); } catch (err) { refuse(`the pack cannot be marked spent (${nameOf(err)})`); } }
+    // A PACK IS SPENT AT ITS FIRST PAID CALL: the marker is written beside it before that call leaves. It is MADE, never
+    // written over: of two sittings started on one pack at one moment, the second finds the first one's marker here
+    if (markerPath !== null) {
+      try { write(markerPath, `${JSON.stringify({ pack: expected.pack, sha256: source.sha256, print: printDir, commit, startedAt: header.startedAt }, null, 1)}\n`, { flag: 'wx' }); } catch (err) {
+        if (err?.code === 'EEXIST') refuse('this pack is spent: another sitting has just been started on it');
+        try { unlinkSync(markerPath); } catch { /* it was never made */ }
+        refuse(`the pack cannot be marked spent (${nameOf(err)})`);
+      }
+    }
   }
   state.stage = 'calls';
   say(finishing ? 'The calls that were never made start now.' : 'Everything loaded. The calls start now.');
@@ -541,16 +633,26 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   state.spend = spend;
   const live = { calls: before.calls, judge: before.judge };
   const rescued = [];
-  /** One ledger line, added. A line that cannot be added goes to this machine's temporary folder, and the run stops. */
-  const addLine = (which, line) => {
-    ledgerText[which] += `${line}\n`;
-    try { writing(() => append(ledgerPath[which], `${line}\n`), retry); return true; } catch {
+  /**
+   * One ledger line, added. A line that cannot be added goes to this machine's temporary folder, and the run stops.
+   * A ledger whose last line was cut short (a stop in the middle of a write) gets a line feed first, and so does every
+   * second try of one write: a new line never joins a fragment, which would hide it from whoever finishes the sitting.
+   * `keep`: an ANSWER came, whatever the file did, so it stays in this run's counts. An ASKED line that reached no file
+   * left no request, so it is in no count.
+   */
+  const addLine = (which, line, { keep = false } = {}) => {
+    const lead = ledgerText[which] !== '' && !ledgerText[which].endsWith('\n') ? '\n' : '';
+    let tries = 0;
+    let ok = true;
+    try { writing(() => { tries += 1; append(ledgerPath[which], `${tries > 1 ? '\n' : lead}${line}\n`); }, retry); } catch {
+      ok = false;
       try {
         const dir = realOf(path.join(os.tmpdir(), `archetype-sentence-print-${startedMs}`));
         if (!inRepository(roots, dir)) { mkdirSync(dir, { recursive: true }); appendFileSync(path.join(dir, LEDGER_FILES[which]), `${line}\n`); if (!rescued.includes(dir)) rescued.push(dir); }
       } catch { /* said below: the line is in no file */ }
-      return false;
     }
+    if (ok || keep) ledgerText[which] += `${lead}${line}\n`;
+    return ok;
   };
   let stopped = null;
   const iso = () => new Date(now()).toISOString();
@@ -560,6 +662,9 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   /** One judge call, unless the ledger has any line for it. False when the run must stop. */
   const judgeStep = async (key, judge, family, packet, sentence, about) => {
     if (hasAnyLine(live.judge, key) || judgeHalted.has(judge.name)) return true;
+    // a sitting stops when its judge failed that many calls in a row AND a call is still to make: this one. (A stop
+    // with nothing left to make would call a whole sitting "stopped part way".)
+    if (!practice && failStreak[judge.name] >= HALT_AFTER) { stopped = { why: `the judge failed ${HALT_AFTER} calls in a row`, code: 'judge_failures' }; return false; }
     const ceiling = judgeCeilOf(judge, family, packet, sentence);
     if (!spend.mayStart(ceiling)) { stopped = { why: 'the next call could have passed the cap', code: 'cap' }; return false; }
     if (!addLine('judge', askedLineOf(key, { at: iso(), ceilingMicro: ceiling }))) { stopped = { why: 'the judge\'s ledger could not be written', code: 'ledger' }; return false; }
@@ -567,12 +672,10 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     const record = { ...about, ...(await judgeCallOf({ judge, family, packet, sentence, ask, now })) };
     spend.add(record.costMicro);
     live.judge.answers.set(key, record);
-    if (!addLine('judge', answerLineOf(key, { at: iso(), record }))) { stopped = { why: 'the judge\'s ledger could not be written', code: 'ledger' }; return false; }
+    if (!addLine('judge', answerLineOf(key, { at: iso(), record }), { keep: true })) { stopped = { why: 'the judge\'s ledger could not be written', code: 'ledger' }; return false; }
     failStreak[judge.name] = record.state === 'failed' ? failStreak[judge.name] + 1 : 0;
-    if (failStreak[judge.name] >= HALT_AFTER) {
-      // in practice a judge that cannot be reached is left out for the rest of the round; a sitting stops, so its unmade calls can be finished
-      if (practice) { judgeHalted.add(judge.name); say(`  the judge ${judge.name} failed ${HALT_AFTER} calls in a row: it is asked no more in this round`); } else { stopped = { why: `the judge failed ${HALT_AFTER} calls in a row`, code: 'judge_failures' }; return false; }
-    }
+    // in practice a judge that cannot be reached is left out for the rest of the round (a sitting stops at its next call, above)
+    if (practice && failStreak[judge.name] >= HALT_AFTER) { judgeHalted.add(judge.name); say(`  the judge ${judge.name} failed ${HALT_AFTER} calls in a row: it is asked no more in this round`); }
     return true;
   };
 
@@ -588,6 +691,11 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
       let record = live.calls.answers.get(c.call) ?? null;
       if (record === null) {
         if (live.calls.asked.has(c.call)) continue; // asked, and no answer stored: never asked again
+        // THREE FAILED CALLS IN A ROW HALT: taken here, where a call is still to make, so three failures that end the
+        // pack leave a whole sitting and not one "stopped part way"
+        if (failStreak.sentence >= HALT_AFTER) { stopped = { why: `${HALT_AFTER} sentence calls failed in a row`, code: 'call_failures' }; break; }
+        // and a sitting whose judge is down asks for no more sentences: the next call, of either kind, is where it stops
+        if (!practice && judges.some((j) => failStreak[j.name] >= HALT_AFTER)) { stopped = { why: `the judge failed ${HALT_AFTER} calls in a row`, code: 'judge_failures' }; break; }
         const ceiling = sentenceCeilingOf(requestOf(c.family, c.packet)).callMicro;
         if (!spend.mayStart(ceiling)) { stopped = { why: 'the next call could have passed the cap', code: 'cap' }; break; }
         if (!addLine('calls', askedLineOf(c.call, { at: iso(), ceilingMicro: ceiling }))) { stopped = { why: 'the ledger could not be written', code: 'ledger' }; break; }
@@ -597,9 +705,8 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
         live.calls.answers.set(c.call, record);
         made += 1;
         say(`  call ${String(made).padStart(3, '0')} of ${String(sentenceLeft).padStart(3, '0')}  ${record.outcome}${record.outcome === 'failed' ? ` (${record.failed})` : ''}`);
-        if (!addLine('calls', answerLineOf(c.call, { at: iso(), record }))) { stopped = { why: 'the ledger could not be written', code: 'ledger' }; break; }
+        if (!addLine('calls', answerLineOf(c.call, { at: iso(), record }), { keep: true })) { stopped = { why: 'the ledger could not be written', code: 'ledger' }; break; }
         failStreak.sentence = record.outcome === 'failed' ? failStreak.sentence + 1 : 0;
-        if (failStreak.sentence >= HALT_AFTER) { stopped = { why: `${HALT_AFTER} sentence calls failed in a row`, code: 'call_failures' }; break; }
       }
       // every sentence that passed the checks goes to the judge, a slow one too; a refused one never does
       if (record.outcome === 'shown') for (const judge of judges) if (!(await judgeStep(judgeKeyOf(c.call, judge.name), judge, c.family, c.packet, record.shown, { of: 'sentence', call: c.call }))) break callLoop;
@@ -614,7 +721,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   const counted = sets.map((s) => ({ ...s, counts: setCountsOf({ calls: s.calls, answers: after.calls.answers, gaps: new Set(after.calls.gaps), judges: judgeNames, judgeAnswers: after.judge.answers, judgeGaps: new Set(after.judge.gaps) }) }));
   const trialCounts = trial === null ? null : { counts: trialCountsBy({ entries: trial.entries, judges: judgeNames, judgeAnswers: after.judge.answers }), short: trial.short };
   const end = {
-    state: stopped === null ? 'finished' : 'stopped', why: stopped?.why ?? null, code: stopped?.code ?? null, spentMicro: spend.micro,
+    state: stopped === null ? 'finished' : 'stopped', why: stopped?.why ?? null, code: stopped?.code ?? null, judgesStopped: [...judgeHalted], spentMicro: spend.micro,
     sentenceCalls: after.calls.callsMade, judgeCalls: after.judge.callsMade, torn: after.calls.torn + after.judge.torn,
   };
   const stamp = {
@@ -630,7 +737,9 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   tryPut(path.join(printDir, `counts${suffix}.json`), `${JSON.stringify({ stamp, sets: counted.map((s) => ({ title: s.title, family: s.family, counts: s.counts })), trial: trialCounts, end }, null, 1)}\n`);
   tryPut(path.join(printDir, `load${suffix}.txt`), `${loadLines.join('\n')}\n`);
   tryPut(path.join(printDir, part > 1 ? `end.part${part}.json` : 'end.json'), `${JSON.stringify({ ...end, part, go: args.go, commit, finishedAt: stamp.finishedAt }, null, 1)}\n`);
-  const pageWritten = tryPut(countsPath, page);
+  // the counts page is MADE, never written over: a page another run put there in the meantime stays as it is
+  let pageWritten = true;
+  try { writing(() => write(countsPath, page, { flag: 'wx' }), { ...retry, giveUp: (err) => err?.code === 'EEXIST' }); } catch (err) { pageWritten = false; notWritten.push(`${path.basename(countsPath)} (${nameOf(err)})`); }
 
   say('');
   for (const line of screenLinesOf(counted)) say(line);
@@ -645,6 +754,6 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     return EXIT.stopped;
   }
   if (notWritten.length > 0) { say('Every call was made, but not every file was written (the lines above).'); return EXIT.stopped; }
-  say('Finished: every planned call was made.');
+  say(judgeHalted.size === 0 ? 'Finished: every planned call was made.' : `Finished, with a judge left out: every sentence call was made. The judge ${[...judgeHalted].join(' and ')} failed ${HALT_AFTER} calls in a row and was asked no more; the calls it was not asked are counted as not asked.`);
   return EXIT.ok;
 }

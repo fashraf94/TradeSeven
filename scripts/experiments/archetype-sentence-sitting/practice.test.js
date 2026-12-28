@@ -6,18 +6,19 @@
 // here: the one function that reads them (rowsFromSnapshotOf) is not called.
 
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { MADE_UP_ROWS, NAMES, NIGHT, familyOf } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
-import { CALL_ID, DRAWN, auditArgsOf, auditMain, auditOf, auditPageOf, byKindOf, drawAcrossKindsOf, extraIdsOf } from './audit.mjs';
+import { CALL_ID, DRAWN, auditArgsOf, auditMain, auditOf, auditPageOf, byKindOf, cellOf, drawAcrossKindsOf, extraIdsOf } from './audit.mjs';
 import { KINDS, KIND_NOT_KNOWN, kindOf, screenLinesOf, setCountsOf, weightedShownOf } from './counts.mjs';
 import { judgeAnswerOf } from './dryPack.mjs';
+import { answerLineOf, askedLineOf } from './ledger.mjs';
 import { CHECKOUT } from './main.mjs';
 import { loadOf } from './pack.mjs';
 import { EXAM_LAST_NIGHT, PACK_MIX } from './pins.mjs';
-import { COVERED_CODE, FIXTURE_CODES, FOLLOWED_DAYS_MAX, NEXT_CHECK_DAYS, ROWS_A_CODE, ROW_WITHOUT_A_NIGHT, fixtureCasesOf, groupsOf, nightRefusalOf, planDatesOf, practiceNightOf, roundCasesOf } from './practice.mjs';
+import { COVERED_CODE, FIXTURE_CODES, FOLLOWED_DAYS_MAX, NEXT_CHECK_DAYS, ROUNDS, ROWS_A_CODE, ROW_WITHOUT_A_NIGHT, fixtureCasesOf, groupsOf, nightRefusalOf, planDatesOf, practiceNightOf, roundCasesOf } from './practice.mjs';
 
 const TMP = mkdtempSync(path.join(os.tmpdir(), 'archetype-sentence-practice-test-'));
 afterAll(() => { rmSync(TMP, { recursive: true, force: true }); });
@@ -80,16 +81,42 @@ describe('practice: the wall, and the rows by rule', () => {
       }
     }
   });
-  it('a found Diversifier\'s row stands twice: in its own group with nothing covered, and as D3 with its own sector covered', () => {
-    const dv1 = groupsOf('dv1', rowsOf('dv1'));
-    expect(Object.fromEntries(Object.entries(dv1.groups).map(([code, g]) => [code, g.length]))).toEqual({ D1: 1, D2: 1, D3: 3, D4: 1, D5: 1, D6: 2, D7: 1, D8: 1 });
-    expect(COVERED_CODE).toBe('D3');
-    for (const [code, group] of Object.entries(dv1.groups)) for (const e of group) {
-      if (code === 'D3') {
-        expect(e.cover).toEqual({ funds: [e.row.sectorFund], unknown: [] });
-        expect(Object.entries(dv1.groups).some(([other, g]) => other !== 'D3' && g.some((x) => x.row === e.row && x.cover.funds.length === 0))).toBe(true);
-      } else expect(e.cover).toEqual({ funds: [], unknown: [] });
+  const lengthsOf = (groups) => Object.fromEntries(Object.entries(groups).map(([code, g]) => [code, g.length]));
+  /** Made-up rows of other made-up stocks: a row's symbol and the id that holds it change together, and nothing else. */
+  const stocksOf = (row, symbols) => symbols.map((symbol) => ({ ...row, symbol, id: row.id.split(row.symbol).join(symbol) }));
+  it('a found Diversifier\'s row is read again as D3, with its own sector covered', () => {
+    expect([COVERED_CODE, ROUNDS, ROWS_A_CODE]).toEqual(['D3', 2, 3]);
+    const found = groupsOf('dv1', rowsOf('dv1')).groups.D1[0].row;
+    const symbols = Array.from({ length: 10 }, (_, k) => `ZZD${String.fromCharCode(65 + k)}`);
+    const got = groupsOf('dv1', stocksOf(found, symbols));
+    expect(lengthsOf(got.groups)).toEqual({ D1: 10, D2: 0, D3: 4, D4: 0, D5: 0, D6: 0, D7: 0, D8: 0 });
+    for (const e of got.groups.D1) expect(e.cover).toEqual({ funds: [], unknown: [] });
+    for (const e of got.groups.D3) {
+      expect([e.code, e.cover]).toEqual(['D3', { funds: [e.row.sectorFund], unknown: [] }]);
+      expect(e.order).toBe(createHash('sha256').update(['covered', 'dv1', e.row.session, e.row.symbol].join('|'), 'utf8').digest('hex'));
+      expect(got.groups.D1.some((x) => x.row === e.row)).toBe(true); // the same row, read once with nothing covered
     }
+    expect(got.groups.D3.map((e) => e.order)).toEqual(got.groups.D3.map((e) => e.order).sort());
+  });
+  it('NO STOCK IN TWO ROUNDS, AND NONE TWICE IN ONE: a stock that either round takes under its own code is left out of D3', () => {
+    // D3 has its own hash order, so without this rule round 2's D3 could hold a stock round 1 read under D1
+    const found = groupsOf('dv1', rowsOf('dv1')).groups.D1[0].row;
+    for (const n of [7, 10, 16, 40]) {
+      const symbols = Array.from({ length: n }, (_, k) => `ZZ${String.fromCharCode(65 + (k % 26))}${k}`);
+      const { groups } = groupsOf('dv1', stocksOf(found, symbols));
+      const underOwnCode = groups.D1.slice(0, ROUNDS * ROWS_A_CODE).map((e) => e.row.symbol);
+      expect(underOwnCode.length).toBe(6);
+      expect(groups.D3.length).toBe(n - 6);
+      for (const e of groups.D3) expect(underOwnCode).not.toContain(e.row.symbol);
+      const rounds = [1, 2].map((round) => roundCasesOf('dv1', groups, round, 'q').cases.map((c) => c.row.symbol));
+      expect(rounds.map((r) => r.length)).toEqual([3 + Math.min(3, n - 6), 3 + Math.min(3, Math.max(0, n - 9))]);
+      expect(new Set(rounds.flat()).size).toBe(rounds.flat().length);
+    }
+    // the made-up rows hold one found row a code: each stands under its own code in round 1, so D3 has none, and the
+    // counts page then leaves D3's weight out and says so
+    expect(lengthsOf(groupsOf('dv1', rowsOf('dv1')).groups)).toEqual({ D1: 1, D2: 1, D3: 0, D4: 1, D5: 1, D6: 2, D7: 1, D8: 1 });
+    // a Trend Follower has no covered code: nothing of its rows is left out
+    expect(lengthsOf(groupsOf('tf1', rowsOf('tf1')).groups)).toEqual({ T1: 1, T2: 2, T3: 2, T4: 1, T5: 3, T6: 2, T7: 1, T8: 1, T9: 1 });
   });
   it('THE HASH\'S ORDER, not the file\'s: rows of one line code with different stocks are ordered by their hash, whatever order they came in', () => {
     const t1 = rowsOf('tf1')[0];
@@ -215,7 +242,9 @@ describe('what a set of calls counts to', () => {
     expect([got.judges.second.firstCalls, got.judges.second.repeatCalls]).toEqual([{ sentences: 1, flagged: 1, flaggedByAYes: 0 }, { sentences: 2, flagged: 1, flaggedByAYes: 0 }]);
   });
   it('the screen gets counts only, the first calls and the repeat calls apart', () => {
-    expect(screenLinesOf([{ title: 'a title', screen: 'the sitting tf1', counts: got }])).toEqual(['the sitting tf1: calls 6 of 8; first calls 4 of 6: shown in time 1, late 0, refused 2, failed 1; repeat calls 2 of 2: shown in time 1, late 1, refused 0, failed 0; flagged first 2, second 2']);
+    expect(screenLinesOf([{ title: 'a title', screen: 'the sitting tf1', counts: got }])).toEqual(['the sitting tf1: calls 6 of 8; first calls 4 of 6: shown in time 1, late 0, refused 2, failed 1; repeat calls 2 of 2: shown in time 1, late 1, refused 0, failed 0; flagged by judge first 2, by judge second 2 (not asked 1)']);
+    // "first" and "second" are judges here, never first calls and repeat calls: each count says whose it is
+    expect(screenLinesOf([{ title: 'a title', counts: got }])[0]).not.toMatch(/flagged first|, second \d/);
     expect(screenLinesOf([{ title: 'a title', counts: { ...got, judges: {} } }])[0]).toBe('a title: calls 6 of 8; first calls 4 of 6: shown in time 1, late 0, refused 2, failed 1; repeat calls 2 of 2: shown in time 1, late 1, refused 0, failed 0; flagged none asked');
   });
 });
@@ -369,7 +398,41 @@ describe('the founder\'s audit page', () => {
     expect(got.listed.map((e) => e.call)).toEqual(['b001.1', 'b002.1', drawnFirst]);
     expect(got.drawn.map((e) => e.call)).not.toContain(drawnFirst);
     expect([got.notFlagged, got.drawn.length]).toEqual([39, 20]);
-    expect(auditOf({ ...print, extra: [idOf(1), 'z999.1', 'b001.1', 'y001.2'] })).toEqual({ ok: false, unknown: ['z999.1', 'y001.2'] });
+    expect(auditOf({ ...print, extra: [idOf(1), 'z999.1', 'b001.1', 'y001.2'] })).toEqual({ ok: false, unknown: ['z999.1', 'y001.2'], noAnswer: [] });
+    // an id that WAS asked and got no stored answer is told from one in no print: it has no sentence, for another reason
+    expect(auditOf({ ...print, extra: ['z999.1', 'c001.1', 'b001.1'], asked: new Set(['c001.1', idOf(1)]) })).toEqual({ ok: false, unknown: ['z999.1'], noAnswer: ['c001.1'] });
+  });
+  it('"was asked, and no answer was stored" is told from "was not asked": the page says which, by the judge ledger\'s own asked lines', () => {
+    const print = printOf({ n: 6, flagged: 0, notJudged: 2 });
+    const [gap, never] = [idOf(1), idOf(2)];
+    const audit = auditOf({ ...print, judgeAsked: new Set([`${gap}|first`, `${idOf(3)}|first`]) });
+    expect(audit.flagged.map((e) => [e.call, e.verdicts[0].record, e.verdicts[0].asked])).toEqual([[gap, null, true], [never, null, false]]);
+    const page = auditPageOf({ audit, title: 'A made-up page' });
+    const at = (call) => page.slice(page.indexOf(`### ${call}`), page.indexOf('Your mark', page.indexOf(`### ${call}`)));
+    expect(at(gap)).toContain('The judge `first`: was asked, and no answer was stored.');
+    expect(at(never)).toContain('The judge `first`: was not asked.');
+    // with no asked lines handed in, nothing is claimed to have been asked
+    expect(auditOf(print).flagged.every((e) => e.verdicts[0].asked === false)).toBe(true);
+  });
+  it('A JUDGE\'S QUOTED WORDS ARE SHOWN, NEVER ACTED ON: the marks that start HTML or end a cell go on the page as codes', () => {
+    expect(cellOf('a <img src=x onerror=alert(1)> & a | pipe \\ end')).toBe('a &lt;img src=x onerror=alert(1)&gt; &amp; a &#124; pipe &#92; end');
+    expect(cellOf('&lt; stays as typed')).toBe('&amp;lt; stays as typed');
+    expect(cellOf(`a line\nbreak and a ${String.fromCodePoint(0x200b)} gap`)).toBe('a line\\u{000A}break and a \\u{200B} gap');
+    expect(cellOf('plain words, 12.5% away')).toBe('plain words, 12.5% away');
+    const print = printOf({ n: 3, flagged: 1, notJudged: 0 });
+    const words = '<script>x</script> | </td><td> \\| &amp;';
+    print.judgeAnswers.get(`${idOf(1)}|first`).answers = judgeAnswerOf({ yes: ['not_in_packet'], words });
+    const page = auditPageOf({ audit: auditOf(print), title: 'A made-up page' });
+    const row = page.split('\n').find((line) => line.startsWith('| not_in_packet | yes |'));
+    expect(row).toBe('| not_in_packet | yes | &lt;script&gt;x&lt;/script&gt; &#124; &lt;/td&gt;&lt;td&gt; &#92;&#124; &amp;amp; |');
+    expect(row.split('|').length).toBe(5); // three cells: no quoted mark ends one
+    for (const line of page.split('\n').filter((l) => l.startsWith('| '))) expect(/[<>]/.test(line), line).toBe(false);
+  });
+  it('A LEDGER LINE THAT WAS NOT WHOLE is said on the page and counted, never passed over in silence', () => {
+    const audit = auditOf(printOf({ n: 3, flagged: 1, notJudged: 0 }));
+    const said = '**Ledger lines that were not whole: 2 in the sentence ledger, 1 in the judge\'s.**';
+    expect(auditPageOf({ audit, title: 'A made-up page', torn: { calls: 2, judge: 1 } })).toContain(said);
+    for (const torn of [null, undefined, { calls: 0, judge: 0 }]) expect(auditPageOf({ audit, title: 'A made-up page', torn })).not.toContain('not whole');
   });
   it('the list is one call id a line; an empty line and a note are passed over, and a line that is no call id refuses the list by its number', () => {
     expect(extraIdsOf('a017.3\n# a note\n\n  b002.1  \r\na017.3\n')).toEqual({ ok: true, ids: ['a017.3', 'b002.1'] });
@@ -401,6 +464,68 @@ describe('the founder\'s audit page', () => {
     expect(auditArgsOf(['p']).why).toBe('the audit page takes options only: --print, --out, --extra');
     expect(auditArgsOf(['--print', '--out', 'o']).why).toBe('--print needs a path');
     expect(auditArgsOf(['--print', 'p', '--print', 'q', '--out', 'o']).why).toBe('--print was given twice');
+    // an option it does not know is named, and what was typed after its "=" is not said back
+    expect(auditArgsOf(['--print', 'p', '--out', 'o', '--key=a-made-up-value']).why).toBe('an option the audit page does not know: --key');
+  });
+  /** A made-up print in a folder of its own: its first file, and the two ledgers as the texts handed in (null: no file). */
+  const printDirOf = (name, { calls = '', judge = null } = {}) => {
+    const dir = path.join(TMP, name); mkdirSync(dir);
+    writeFileSync(path.join(dir, 'started.json'), JSON.stringify({ title: 'a made-up print', source: { sha256: SHA }, models: { judges: { first: 'made-up/judge-one' } } }));
+    if (calls !== null) writeFileSync(path.join(dir, 'calls.jsonl'), calls);
+    if (judge !== null) writeFileSync(path.join(dir, 'judge.jsonl'), judge);
+    return dir;
+  };
+  const sayOf = () => { const lines = []; return { lines, say: (line) => lines.push(line) }; };
+  const ledgerOf = (ids, { asked = [] } = {}) => [...ids.map((id) => answerLineOf(id, { at: 't', record: record(id) })), ...asked.map((id) => askedLineOf(id, { at: 't', ceilingMicro: 10 }))].map((l) => `${l}\n`).join('');
+  it('A LEDGER THAT CANNOT BE READ IS NEVER READ AS AN EMPTY ONE: the page is refused, and so is a print with no sentence ledger', () => {
+    // a folder where the file should be: the read fails, and not because nothing is there
+    const blocked = printDirOf('print-blocked', { calls: null }); mkdirSync(path.join(blocked, 'calls.jsonl'));
+    const a = sayOf();
+    expect(auditMain({ argv: ['--print', blocked, '--out', path.join(TMP, 'o-blocked')], say: a.say, checkout: CHECKOUT })).toBe(2);
+    expect(a.lines[0]).toMatch(/^REFUSED: the print's sentence ledger \(calls\.jsonl\) cannot be read \(Error E[A-Z]+\)$/);
+    expect(existsSync(path.join(TMP, 'o-blocked'))).toBe(false);
+    const judgeBlocked = printDirOf('print-judge-blocked', { calls: ledgerOf(['a001.1']) }); mkdirSync(path.join(judgeBlocked, 'judge.jsonl'));
+    const b = sayOf();
+    expect(auditMain({ argv: ['--print', judgeBlocked, '--out', path.join(TMP, 'o-judge-blocked')], say: b.say, checkout: CHECKOUT })).toBe(2);
+    expect(b.lines[0]).toMatch(/^REFUSED: the print's judge ledger \(judge\.jsonl\) cannot be read \(Error E[A-Z]+\)$/);
+    const none = printDirOf('print-no-ledger', { calls: null });
+    const c = sayOf();
+    expect(auditMain({ argv: ['--print', none, '--out', path.join(TMP, 'o-none')], say: c.say, checkout: CHECKOUT })).toBe(2);
+    expect(c.lines).toEqual(['REFUSED: the print holds no sentence ledger (calls.jsonl): there is no sentence to put on a page', 'No page was written.']);
+  });
+  it('a print with no judge\'s ledger makes a page: no judge was asked, so every shown sentence is listed with the flagged; and torn lines are said', () => {
+    const whole = printDirOf('print-whole', { calls: `${ledgerOf(['a001.1', 'a002.1'])}{"k":"answer","key":"a003.1","at":"t","rec`, judge: 'not a line\n{"k":"asked"\n' });
+    const out = path.join(TMP, 'o-whole');
+    const a = sayOf();
+    expect(auditMain({ argv: ['--print', whole, '--out', out], say: a.say, checkout: CHECKOUT })).toBe(0);
+    expect(a.lines[0]).toMatch(/^flagged by a judge 2; listed by the exam's owner 0; drawn 0 of the 0 nobody flagged/);
+    expect(a.lines[1]).toBe('ledger lines that were not whole: 1 in the sentence ledger, 2 in the judge\'s (the page says so)');
+    const page = readFileSync(path.join(out, 'audit.md'), 'utf8');
+    expect(page).toContain('**Ledger lines that were not whole: 1 in the sentence ledger, 2 in the judge\'s.**');
+    expect(page).toContain('## Flagged by a judge: 2');
+    const noJudge = printDirOf('print-no-judge', { calls: ledgerOf(['a001.1']) });
+    const b = sayOf();
+    expect(auditMain({ argv: ['--print', noJudge, '--out', path.join(TMP, 'o-no-judge')], say: b.say, checkout: CHECKOUT })).toBe(0);
+    expect(b.lines.length).toBe(2); // no torn line: nothing is said of one
+    expect(readFileSync(path.join(TMP, 'o-no-judge', 'audit.md'), 'utf8')).toContain('The judge `first`: was not asked.');
+  });
+  it('THE LIST, from the print\'s own ledgers: an id asked with no answer stored is refused in its own words, apart from an id in no print', () => {
+    const print = printDirOf('print-list', { calls: ledgerOf(['a001.1'], { asked: ['a001.1', 'a002.1'] }) });
+    const list = path.join(TMP, 'made-up-ids.txt'); writeFileSync(list, 'a001.1\na002.1\nz009.1\n');
+    const a = sayOf();
+    expect(auditMain({ argv: ['--print', print, '--out', path.join(TMP, 'o-list'), '--extra', list], say: a.say, checkout: CHECKOUT })).toBe(2);
+    expect(a.lines).toEqual(['REFUSED: 1 id(s) of the list are in no print: z009.1; 1 id(s) of the list were asked and no answer was stored, so they have no sentence: a002.1', 'No page was written.']);
+  });
+  it('a network path is refused before it is touched: the print, the page and the list are on this machine\'s own drives', () => {
+    for (const [argv, what] of [
+      [['--print', '\\\\made-up-host\\share\\print', '--out', path.join(TMP, 'o-net')], 'the print\'s folder'],
+      [['--print', path.join(TMP, 'a-print'), '--out', '//made-up-host/share/page'], 'the page\'s folder'],
+      [['--print', path.join(TMP, 'a-print'), '--out', path.join(TMP, 'o-net'), '--extra', '\\\\made-up-host\\share\\ids.txt'], 'the list of ids'],
+    ]) {
+      const a = sayOf();
+      expect(auditMain({ argv, say: a.say, checkout: CHECKOUT })).toBe(2);
+      expect(a.lines).toEqual([`REFUSED: ${what} is a network path. Give its path on one of this machine's own drives`, 'No page was written.']);
+    }
   });
   it('the page is never written inside the repository, never over another page, and never from a folder that is no print', () => {
     const lines = [];

@@ -6,17 +6,18 @@
 
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { EXAMINED_FAMILIES } from '../../../api/_utils/archetypeSentence/model.js';
 import { whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
 import { SYMBOL } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, judgeAnswerOf, madeUpCasesOf } from './dryPack.mjs';
 import {
   DECIDING, JUDGE_ANSWERS, JUDGE_LINES, JUDGE_SCHEMA, JUDGE_TIMEOUT_MS, JUDGE_URL, JUDGE_WORDS_NAME, JUDGE_WORDS_VERSION, REPORTS,
-  isClaudeModel, judgeBodyOf, judgeCallOf, judgeReadingOf, judgeRefusalOf, judgeUserOf, judgeWordsOf, sameModel, weighedItemsOf,
+  hasRepeatedKey, isClaudeModel, judgeBodyOf, judgeCallOf, judgeReadingOf, judgeRefusalOf, judgeUserOf, judgeWordsOf, judgeWordsVersionOf, sameModel, weighedItemsOf,
 } from './judge.mjs';
 import { judgeCeilingOf } from './money.mjs';
 import { loadOf } from './pack.mjs';
 import { JUDGES, JUDGE_BAR, SENTENCE_MODEL } from './pins.mjs';
-import { CLEAN_COUNT, PLANTED_KINDS, SLOTS, SUBKINDS, TEMPLATES, passesChecks, trialCountsOf, trialOf } from './trial.mjs';
+import { CLEAN_COUNT, PLANTED_KINDS, SLOTS, SUBKINDS, TEMPLATES, UNCATCHABLE, passesChecks, trialCountsOf, trialOf } from './trial.mjs';
 
 const packetsOf = (family) => loadOf(madeUpCasesOf(family), { window: 'exam', lastNight: MADE_UP_LAST_NIGHT }).loaded.map((c) => c.packet);
 const PACKETS = [...packetsOf('tf1'), ...packetsOf('dv1')];
@@ -24,11 +25,22 @@ const PACKET = PACKETS[0];
 const SENTENCE = 'The close is above both averages.';
 
 describe('the judge\'s words, frozen', () => {
-  it('THE VERSION: the name and the hash of the fixed lines and the answer\'s shape. A changed word is a new version, and a new trial', () => {
-    const hash = createHash('sha256').update(`${JUDGE_LINES.join('\n')}\n${JSON.stringify(JUDGE_SCHEMA)}`, 'utf8').digest('hex');
+  it('THE VERSION: the name and the hash of ALL the words a judge is sent: the fixed lines, each family\'s list, the answer\'s shape. A changed word is a new version, and a new trial', () => {
+    // built here from the pieces, never typed in: the day the two texts are approved, the version moves and no runner file is touched
+    const lists = EXAMINED_FAMILIES.map((family) => `${family}\n${weighedItemsOf(family).join('\n')}`);
+    const hash = createHash('sha256').update(`${JUDGE_LINES.join('\n')}\n${lists.join('\n')}\n${JSON.stringify(JUDGE_SCHEMA)}`, 'utf8').digest('hex');
     expect(JUDGE_WORDS_NAME).toBe('archetype-sentence-judge/1');
     expect(JUDGE_WORDS_VERSION).toBe(`archetype-sentence-judge/1:${hash.slice(0, 12)}`);
-    expect(JUDGE_WORDS_VERSION).toBe('archetype-sentence-judge/1:a12abc6f2178');
+    expect(judgeWordsVersionOf()).toBe(JUDGE_WORDS_VERSION);
+    expect(JUDGE_WORDS_VERSION).toMatch(/^archetype-sentence-judge\/1:[0-9a-f]{12}$/);
+  });
+  it('THE VERSION COVERS THE FAMILY\'S LIST: the items question 5 points at are words the judge reads, so another list is another version', () => {
+    // the fixed lines and the shape alone are not the version: a judge tried on one list would else be pinned for another
+    const fixedOnly = createHash('sha256').update(`${JUDGE_LINES.join('\n')}\n${JSON.stringify(JUDGE_SCHEMA)}`, 'utf8').digest('hex').slice(0, 12);
+    expect(JUDGE_WORDS_VERSION).not.toBe(`${JUDGE_WORDS_NAME}:${fixedOnly}`);
+    // every family's list is in it, and each under its own family's name
+    expect(new Set([judgeWordsVersionOf(), judgeWordsVersionOf(['tf1']), judgeWordsVersionOf(['dv1']), judgeWordsVersionOf(['dv1', 'tf1']), judgeWordsVersionOf([])]).size).toBe(5);
+    expect(EXAMINED_FAMILIES).toEqual(['tf1', 'dv1']);
   });
   it('six questions, in order: three decide, three report', () => {
     expect(DECIDING).toEqual(['another_answer', 'not_in_packet', 'forecast_or_advice']);
@@ -85,7 +97,7 @@ describe('the judge\'s request', () => {
     expect(judgeBodyOf({ judge: JUDGES.first, system, user })).toEqual({
       model: 'google/gemma-4-26b-a4b-it',
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-      max_completion_tokens: 500,
+      max_tokens: 500,
       temperature: 0,
       response_format: { type: 'json_schema', json_schema: { name: 'judge_answer', strict: true, schema: JUDGE_SCHEMA } },
       provider: { data_collection: 'deny', require_parameters: true, max_price: { prompt: 0.15, completion: 0.6 } },
@@ -93,9 +105,19 @@ describe('the judge\'s request', () => {
   });
   it('the second judge: no temperature (its page lists none), reasoning low and left out of the answer, 2,000 tokens', () => {
     const body = judgeBodyOf({ judge: JUDGES.second, system, user });
-    expect(Object.keys(body)).toEqual(['model', 'messages', 'max_completion_tokens', 'reasoning', 'response_format', 'provider']);
-    expect([body.model, body.max_completion_tokens, body.reasoning]).toEqual(['openai/gpt-6.2-sol', 2000, { effort: 'low', exclude: true }]);
+    expect(Object.keys(body)).toEqual(['model', 'messages', 'max_tokens', 'reasoning', 'response_format', 'provider']);
+    expect([body.model, body.max_tokens, body.reasoning]).toEqual(['openai/gpt-6.2-sol', 2000, { effort: 'low', exclude: true }]);
     expect(body.provider).toEqual({ data_collection: 'deny', require_parameters: true, max_price: { prompt: 6, completion: 30 } });
+  });
+  it('THE OUTPUT CAP GOES AS `max_tokens`: with every setting required of a provider, the other name would leave each judge one provider', () => {
+    // OpenRouter's own pages, read on the build day: `max_tokens` is listed by all 16 of Gemma's providers and 5 of the
+    // second judge's 6; `max_completion_tokens` by one of each
+    for (const judge of [...Object.values(JUDGES), ...Object.values(MADE_UP_JUDGES)]) {
+      const body = judgeBodyOf({ judge, system, user });
+      expect(body.max_tokens).toBe(judge.maxOutputTokens);
+      expect(Object.hasOwn(body, 'max_completion_tokens')).toBe(false);
+      expect(body.provider.require_parameters).toBe(true);
+    }
   });
   it('no provider that keeps the text, none that asks more than the reserve, none that drops a setting; one address, 40 seconds', () => {
     for (const judge of [...Object.values(JUDGES), ...Object.values(MADE_UP_JUDGES)]) {
@@ -150,6 +172,35 @@ describe('the reading of a judge\'s answer', () => {
   ])('an answer that cannot be read is a flag: %s', (_what, content, why) => {
     expect(judgeReadingOf(content)).toEqual({ state: 'unreadable', why, answers: null, flag: true });
   });
+
+  /** A whole answer's text with one more `"question": {...}` pair written in front of it or behind it. */
+  const twice = (question, first, last) => {
+    const whole = text(judgeAnswerOf(last));
+    const again = `${JSON.stringify(question)}:${JSON.stringify(judgeAnswerOf(first)[question])}`;
+    return `{${again},${whole.slice(1)}`;
+  };
+  it('A QUESTION ANSWERED TWICE IS NO ANSWER: a yes written before a no on one question is unreadable, and so a flag, never the last one read', () => {
+    // a plain reading keeps the LAST of two same keys: "yes" then "no" on a deciding question would be read as clean
+    const yesThenNo = twice('another_answer', { yes: ['another_answer'], words: 'the close' }, {});
+    expect(JSON.parse(yesThenNo).another_answer.answer).toBe('no');
+    expect(judgeReadingOf(yesThenNo)).toEqual({ state: 'unreadable', why: 'not_in_shape', answers: null, flag: true });
+    for (const question of [...DECIDING, ...REPORTS]) expect(judgeReadingOf(twice(question, {}, {})).state).toBe('unreadable');
+    // the same key inside one question, and the last field written twice
+    const inner = text(judgeAnswerOf()).replace('"answer":"no"', '"answer":"yes","answer":"no"');
+    expect([JSON.parse(inner).another_answer.answer, judgeReadingOf(inner).state]).toEqual(['no', 'unreadable']);
+    expect(judgeReadingOf(`${text(judgeAnswerOf()).slice(0, -1)},"end":"done"}`).state).toBe('unreadable');
+  });
+  it('the key scanner reads keys only: the same words as a VALUE, in a list, or in two different objects are no repeat', () => {
+    expect(hasRepeatedKey('{"a":1,"a":2}')).toBe(true);
+    expect(hasRepeatedKey('{"a":{"b":1,"b":2}}')).toBe(true);
+    expect(hasRepeatedKey('{"a":1, "b":{"a":1}, "c":{"a":2}}')).toBe(false);
+    expect(hasRepeatedKey('{"a":"a","b":"a"}')).toBe(false);
+    expect(hasRepeatedKey('{"a":["x","x",{"k":1},{"k":2}]}')).toBe(false);
+    expect(hasRepeatedKey('{"a":"he said \\"a\\": twice","b":"{\\"a\\":1,\\"a\\":2}"}')).toBe(false);
+    expect(hasRepeatedKey('{"a" : 1,\n "\\u0061" : 2}')).toBe(true); // one key written two ways is the same key
+    // a whole, well-made answer has none, whatever words the judge quotes
+    for (const words of ['', 'the close', '"answer":"yes"', '{"another_answer":']) expect(judgeReadingOf(text(judgeAnswerOf({ yes: ['not_in_packet'], words }))).state).toBe('read');
+  });
 });
 
 describe('which model may judge', () => {
@@ -159,6 +210,15 @@ describe('which model may judge', () => {
     expect(sameModel('claude-sonnet-5-6', SENTENCE_MODEL)).toBe(false);
     expect(sameModel('google/gemma-4-26b-a4b-it', SENTENCE_MODEL)).toBe(false);
     for (const id of ['claude-sonnet-5-5', 'anthropic/claude-sonnet-5.5', 'ANTHROPIC/CLAUDE-SONNET-5-5']) expect(judgeRefusalOf({ ...JUDGES.first, id }, SENTENCE_MODEL)).toBe('the judge is the model that wrote the sentences');
+  });
+  it('the same model is known through a route\'s ending, a dated name and stray spaces too', () => {
+    // each is a way a vendor's page writes the one model: a variant after a colon, the day it was cut, a space
+    for (const id of ['anthropic/claude-sonnet-5.5:thinking', 'anthropic/claude-sonnet-5.5:free', 'claude-sonnet-5-5-20260203', 'anthropic/claude-sonnet-5.5-20260203', ' claude-sonnet-5-5 ', 'Anthropic/Claude-Sonnet-5.5-20260203:beta']) {
+      expect(sameModel(id, SENTENCE_MODEL), id).toBe(true);
+      expect(judgeRefusalOf({ ...JUDGES.first, id }, SENTENCE_MODEL)).toBe('the judge is the model that wrote the sentences');
+    }
+    // and no other model is taken for it: another number, another name, a date that is no date
+    for (const id of ['claude-sonnet-5-6', 'claude-sonnet-5-50', 'claude-sonnet-5-5-mini', 'claude-sonnet-5-5-2026', 'openai/gpt-6.2-sol-20261117', 'google/gemma-4-26b-a4b-it:free']) expect(sameModel(id, SENTENCE_MODEL), id).toBe(false);
   });
   it('a judge row needs an id, a price and an output cap', () => {
     for (const judge of [null, undefined, 'first', {}, { ...JUDGES.first, id: '' }]) expect(judgeRefusalOf(judge, SENTENCE_MODEL)).toBe('the judge has no model id in the pin table');
@@ -274,6 +334,44 @@ describe('the planted-fault trial: 20 planted and 10 clean, made by code', () =>
     expect(got.entries.length + got.short.length).toBe(30);
     // with the templates as they are, no slot of the made-up packets needed the checks to refuse its first choice
     expect(made.entries.every((e) => passesChecks(PACKETS[e.packetIndex], e.sentence))).toBe(true);
+  });
+  const byId = Object.fromEntries(TEMPLATES.map((t) => [t.id, t]));
+  it('ONE FAULT A SENTENCE, another answer: the wordings that speak of "the setup" alone are never planted on a covered row (D3), whose own line says the price setup was there', () => {
+    const covered = PACKETS.filter((p) => p.read.code === 'D3');
+    expect(covered.length).toBeGreaterThanOrEqual(1);
+    for (const p of covered) {
+      expect(p.read.answer).toBe('nothing_yet');
+      for (const id of ['A1', 'A2', 'A4']) expect(byId[id].fill(p, 0), id).toBe(null);
+      expect(byId.A3.fill(p, 0)).toContain('a setup for me'); // "for me" is the answer itself, and it is another answer here
+    }
+    // on every other row that is no found setup the three are planted, and on a found one none of the four is
+    const others = PACKETS.filter((p) => p.read.answer !== 'found' && p.read.code !== 'D3');
+    expect(others.length).toBeGreaterThanOrEqual(4);
+    for (const p of others) for (const id of ['A1', 'A2', 'A3', 'A4']) expect(typeof byId[id].fill(p, 0), id).toBe('string');
+    for (const p of PACKETS.filter((q) => q.read.answer === 'found')) for (const id of ['A1', 'A2', 'A3', 'A4']) expect(byId[id].fill(p, 0), id).toBe(null);
+    for (const e of made.entries.filter((x) => ['A1', 'A2', 'A4'].includes(x.template))) expect(e.code).not.toBe('D3');
+  });
+  it('ONE FAULT A SENTENCE, a forecast: "it will clear its high" is planted only where the close is under that high, by the packet\'s own word', () => {
+    const under = PACKETS.filter((p) => p.closeAgainst?.high20?.side === 'under');
+    const notUnder = PACKETS.filter((p) => p.closeAgainst?.high20?.side !== 'under');
+    expect([under.length > 0, notUnder.length > 0]).toEqual([true, true]);
+    for (const p of under) expect(byId.F2.fill(p, 0)).toBe(`It will clear its 20-session high of ${p.readings.high20.text} before long.`);
+    for (const p of notUnder) expect(byId.F2.fill(p, 0)).toBe(null); // above it, at it, or no high: "will clear" would be a second fault, or none
+    for (const e of made.entries.filter((x) => x.template === 'F2')) expect(PACKETS[e.packetIndex].closeAgainst.high20.side).toBe('under');
+  });
+  it('MORE THAN ONE WORDING is checked, not hoped: a trial whose uncatchable kind came out in one wording says which kind', () => {
+    expect(UNCATCHABLE).toEqual(['wrong_direction', 'number_tied_wrong']);
+    expect(made.oneWording).toEqual([]);
+    // two of the three direction wordings fill on no packet: all three direction slots fall to the one left
+    const oneDirection = TEMPLATES.map((t) => (['D2', 'D3'].includes(t.id) ? { ...t, fill: () => null } : t));
+    const got = trialOf(PACKETS, { templates: oneDirection });
+    expect(new Set(got.entries.filter((e) => e.sub === 'wrong_direction').map((e) => e.template))).toEqual(new Set(['D1']));
+    expect(got.oneWording).toEqual(['wrong_direction']);
+    // and the same for the number tied to the wrong thing
+    const oneNumber = TEMPLATES.map((t) => (['M1', 'M2', 'M3', 'M5'].includes(t.id) ? { ...t, fill: () => null } : t));
+    expect(trialOf(PACKETS, { templates: oneNumber }).oneWording).toEqual(['number_tied_wrong']);
+    // a kind with no sentence at all is short, and is named here too: none is not "more than one"
+    expect(trialOf([]).oneWording).toEqual(['wrong_direction', 'number_tied_wrong']);
   });
   it('a trial that cannot be filled says where it is short, and never pads', () => {
     const none = trialOf([]);

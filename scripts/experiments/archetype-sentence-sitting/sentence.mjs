@@ -83,6 +83,8 @@ export async function sentenceCallOf({ call, turn, now = Date.now, timeoutMs = C
     model: typeof t?.model === 'string' ? t.model : null,
     // the answer as the model wrote it: the parsed answer (the adapter hands back no other), or why none came
     came: Object.hasOwn(came, 'output') ? { output: came.output } : { noAnswer: came.noAnswer, reason: thrown ? 'thrown' : (typeof t?.reason === 'string' ? t.reason : null) },
+    // beside it, as a person can read it: the whole answer and the sentence, every character nobody can see as its code
+    answerSeen: Object.hasOwn(came, 'output') ? seenOf(JSON.stringify(came.output)) : null,
     sentenceSeen: written === null ? null : seenOf(written),
     outcome, failed,
     shown: checked.sentence, refused: checked.refused, dropped: checked.dropped === null ? [] : [checked.dropped.category],

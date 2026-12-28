@@ -10,25 +10,30 @@
 //       loads a pack with no pin and no go: its name, size and SHA-256, its cases and calls by line code and by kind,
 //       and each case that does not load by its place and a code. Nothing of a case. No request, no key read.
 //   node --max-old-space-size=4096 scripts/experiments/archetype-sentence-sitting/run.mjs practice --snapshot <file> --print <folder> [--round 2]
-//       checks everything for one practice round, prints the most it can cost, says whether each key is present, and
-//       spends nothing. With `--founder-said-go practice-1` (or `practice-2`): the round.
+//       checks all it can for one practice round with no write and no adapter loaded, prints the most it can cost,
+//       says whether each key is present, and spends nothing. (Two checks wait for the go, and both come before the
+//       first call: that each folder can be written, and that the form's step model is the pinned one.) With
+//       `--founder-said-go practice-1` (or `practice-2`): the round. A round is run once.
 //   node scripts/experiments/archetype-sentence-sitting/run.mjs sitting <pack file> --print <folder>
 //       the same for one sitting on one pinned pack. With `--founder-said-go sitting-tf1-a` (the pack's own value): the
 //       sitting.
 //   node scripts/experiments/archetype-sentence-sitting/run.mjs finish <pack file> --print <the stopped sitting's folder>
 //       what a stopped sitting never asked. With `--founder-said-go finish-sitting-tf1-a`, given only on the exam
-//       owner's word: those calls, and no call that has any line in the print's ledgers.
+//       owner's word: those calls, and no call that has any line in the print's ledgers. Refused while a run is still
+//       at work on the print (its running.json names a process that is alive).
 //
-// Every file and folder named must be outside the repository. A print's folder must be empty or not there yet, except
-// when finishing. `--keys <file>` names the keys file (default: the main checkout's .env.local); two variables are
-// read from it, by name.
+// Every file and folder named must be outside the repository, and on one of this machine's own drives (a network path
+// is refused). A print's folder must be empty or not there yet, except when finishing. `--keys <file>` names the keys
+// file (default: the main checkout's .env.local); two variables are read from it, by name.
 //
 // What it writes:
 //   committed later by the builder   docs/audits/<day>_ARCHETYPE_SENTENCE_<run>_COUNTS.md: numbers and code's names only
 //   never committed, in <folder>     started.json (before the first call), calls.jsonl and judge.jsonl (the ledgers:
 //                                    one line before a request leaves, one when anything comes back), load.txt,
-//                                    counts.md, counts.json, end.json; a practice round also trial.json
-//   never committed, beside a pack   <pack file>.spent, written before a sitting's first paid call
+//                                    counts.md, counts.json, end.json; a practice round also trial.json; while the run
+//                                    is at work, running.json; a finishing adds end.part2.json and the like, and
+//                                    writes over nothing
+//   never committed, beside a pack   <pack file>.spent, made before a sitting's first paid call and never written over
 //
 // Exit codes: 0 finished (or checked, with nothing spent); 2 refused before anything was spent; 3 stopped part way.
 //

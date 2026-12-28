@@ -14,19 +14,20 @@
 // dry-run.mjs prints these; a test runs them too, so a proof that stops holding turns a test red.
 
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { beyondTheLineOf } from '../../../api/_utils/archetypeSentence/checks.js';
 import { MADE_UP_ROWS, NAMES, NIGHT, familyOf } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
 import { auditMain } from './audit.mjs';
 import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, cleanSentenceOf, contentOf, dryAskOf, dryTurnOf, judgeAnswerOf, leaksOf, madeUpPackOf, madeUpPinOf, packFileOf } from './dryPack.mjs';
 import { LEDGER_FILES, askedLineOf, readLedgerOf } from './ledger.mjs';
-import { CHECKOUT, EXIT, HALT_AFTER, ownOf, runnerMain } from './main.mjs';
+import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, ownOf, runnerMain } from './main.mjs';
 import { loadOf } from './pack.mjs';
 import { EXAM_LAST_NIGHT, JUDGE_BAR, PACKS, SENTENCE_MODEL, SNAPSHOT } from './pins.mjs';
-import { groupsOf, roundCasesOf } from './practice.mjs';
+import { fixtureCasesOf, groupsOf, roundCasesOf } from './practice.mjs';
 import { trialOf } from './trial.mjs';
-import { inRepository, nameOf, realOf, rootsOf } from './where.mjs';
+import { commitOf, inRepository, nameOf, realOf, rootsOf } from './where.mjs';
 
 const UNSEEN = String.fromCodePoint(0x200b);
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -78,9 +79,15 @@ export async function proofsOf({ out, say = () => {} }) {
   title(1, 'The whole path, on the made-up pack of each family');
   const first = {};
   {
-    const cp = await run(['check-pack', packPath.tf1], { examLastNight: MADE_UP_LAST_NIGHT, turn: async () => { throw new Error('no call'); }, ask: async () => { throw new Error('no call'); } });
+    // check-pack is handed the made-up pack's own row (a made-up pack has no row of the real table), and no pin and no go
+    const noCall = { examLastNight: MADE_UP_LAST_NIGHT, turn: async () => { throw new Error('no call'); }, ask: async () => { throw new Error('no call'); } };
+    const cp = await run(['check-pack', packPath.tf1], { ...noCall, expected: packs.tf1.expected });
     shown.checkPack = cp.lines;
     check('check-pack loads the made-up pack with no pin and no go (exit code 0)', cp.code === EXIT.ok && cp.lines.some((l) => l.includes(`its SHA-256           ${packs.tf1.expected.sha256}`)) && cp.lines.some((l) => l.startsWith('  by line code')) && cp.lines.at(-1) === 'No request was made, no key was read, and nothing was spent.', `exit ${cp.code}`);
+    const cpWrong = await run(['check-pack', packPath.tf1], { ...noCall, expected: { ...packs.tf1.expected, calls: 112 } });
+    check('check-pack says the file asks for the calls its row names, and refuses a file whose calls are not the row\'s (exit code 2)',
+      cp.lines.includes('  calls                 22 (as its row of the table says)') && cpWrong.code === EXIT.refused && cpWrong.lines.includes('  calls                 22 (its row of the table says 112)')
+      && cpWrong.lines.at(-2) === 'REFUSED: the file asks for 22 calls, and its row of the table says 112: a sitting would refuse it', `exit ${cpWrong.code}`);
     // tf1: one of each thing that can come back. The cases stand in the order of the made-up rows' names
     const p = (k) => packetOfCase('tf1', k);
     const script = new Map([
@@ -153,6 +160,20 @@ export async function proofsOf({ out, say = () => {} }) {
       && shown.checkPack.includes('  first calls           14 (one a case); repeat calls 8'));
     check('tf1: the repeated cases are counted by how many different sentences each got', page.includes('Repeated cases: 2 cases, 10 calls, 8 shown. How many different sentences a repeated case got: 3 different: 1 case; 4 different: 1 case.'));
     check('tf1: the judge\'s flags are given for the shown sentences of first calls and of repeat calls apart', page.includes('| Flagged, of the shown sentences of first calls | 4 of 8 (by a yes 2) |') && page.includes('| Flagged, of the shown sentences of repeat calls | 4 of 6 (by a yes 0) |'));
+    // three rows read off the page against what the print itself holds, counted here a second time
+    const shownRecords = tf1Records.filter((rec) => rec.outcome === 'shown');
+    const beyondAgain = shownRecords.map((rec) => beyondTheLineOf({ packet: rec.packet, sentence: rec.shown }));
+    const beyondRow = `| Shown sentences with a packet number or date that code's line does not hold | ${beyondAgain.filter((b) => b.numbers + b.dates > 0).length} (numbers ${beyondAgain.reduce((n, b) => n + b.numbers, 0)}, dates ${beyondAgain.reduce((n, b) => n + b.dates, 0)}) |`;
+    check('tf1: the page\'s count of packet numbers and dates that code\'s line does not hold is the core\'s own count over the shown sentences, and it is not nothing',
+      page.includes(beyondRow) && beyondAgain.some((b) => b.numbers + b.dates > 0) && shownRecords.every((rec, k) => rec.beyond.numbers === beyondAgain[k].numbers && rec.beyond.dates === beyondAgain[k].dates), beyondRow);
+    const tf1Judged = [...answersOf(first.tf1.printDir, LEDGER_FILES.judge).answers.values()];
+    const spentAgain = [...tf1Records, ...tf1Judged].reduce((sum, rec) => sum + rec.costMicro, 0);
+    const spentRow = `| Spent | $${(spentAgain / 1e6).toFixed(4)} of the $5.00 cap: ${tf1Records.length} sentence calls, ${tf1Judged.length} judge calls |`;
+    check('tf1: the page\'s money is the sum of every stored call\'s cost, sentence and judge, and the page names the commit it ran on',
+      page.includes(spentRow) && spentAgain > 0 && page.includes(`| Commit | \`${commitOf(CHECKOUT) ?? 'not known'}\` |`), spentRow);
+    check('tf1: the print keeps the answer as the model wrote it, whole, with a character nobody can see as its code',
+      tf1Records.filter((rec) => rec.came?.output !== undefined).every((rec) => typeof rec.answerSeen === 'string' && !rec.answerSeen.includes(UNSEEN)) && tf1Records.find((rec) => rec.call === 'a002.1').answerSeen.includes('\\u{200B}')
+      && tf1Records.filter((rec) => rec.came?.output === undefined).every((rec) => rec.answerSeen === null));
     // the audit page, with the exam owner's list
     const extra = path.join(out, '1-extra-ids.txt');
     writeFileSync(extra, '# the exam owner\'s list\na003.1\n');
@@ -181,6 +202,22 @@ export async function proofsOf({ out, say = () => {} }) {
     check('it stopped because the next call could have passed the cap', end.code === 'cap', String(end.code));
     check('what was spent is under the cap, and reserved money was counted', end.spentMicro <= 40_000 && a.t.made.length < pack.expected.calls, `$${(end.spentMicro / 1e6).toFixed(4)} of $0.04 after ${a.t.made.length} sentence calls`);
     check('no call was started after the refusal', a.t.made.length === end.sentenceCalls && a.j.made.length === end.judgeCalls);
+    // by the ledger's own lines: when a sentence call was started, what the sentence calls before it had cost, plus its
+    // own WHOLE ceiling, fit under the cap. (The judge's calls only add to what was spent, so this is the least the
+    // runner had counted: a call that fails this was started past the cap.)
+    const capLedger = answersOf(printDir, LEDGER_FILES.calls);
+    let spentBefore = 0;
+    let everyCallFit = capLedger.asked.size > 0;
+    let closest = 0;
+    for (const [key, asked] of capLedger.asked) {
+      if (asked.ceilingMicro <= 0 || spentBefore + asked.ceilingMicro > 40_000) everyCallFit = false;
+      closest = Math.max(closest, spentBefore + asked.ceilingMicro);
+      spentBefore += capLedger.answers.get(key)?.costMicro ?? asked.ceilingMicro;
+    }
+    check('every sentence call that was started fit under the cap with its WHOLE ceiling, by the ledger\'s own lines', everyCallFit && capLedger.asked.size === a.t.made.length, `${capLedger.asked.size} sentence calls; the closest came to $${(closest / 1e6).toFixed(4)} of $0.04`);
+    // and the stop was no early one: the call that was refused did not fit
+    const nextCeiling = capLedger.asked.size > 0 ? Math.max(...[...capLedger.asked.values()].map((x) => x.ceilingMicro)) : 0;
+    check('the stop was not early: with one more call of the largest ceiling the cap would have been passed', end.spentMicro + nextCeiling > 40_000, `$${(end.spentMicro / 1e6).toFixed(4)} spent, the largest ceiling $${(nextCeiling / 1e6).toFixed(4)}`);
     check('the counts page says it stopped', readFileSync(path.join(out, '2-counts.md'), 'utf8').includes('**STOPPED part way:** the next call could have passed the cap.'));
   }
 
@@ -197,13 +234,20 @@ export async function proofsOf({ out, say = () => {} }) {
     // a real sitting (nothing made up is handed in): a name that is no pack of the table, then each real name
     const r2 = await run(['sitting', packPath.tf1, '--print', path.join(out, '3b-print'), ...noKeys], null);
     check('a real sitting refuses a file whose name is no pack of the table', r2.code === EXIT.refused && r2.lines.some((l) => l.startsWith('REFUSED: the file\'s name is not one of the packs this runner knows: cases.archetype-sentence-tf1-a.json, ')), `exit ${r2.code}`);
+    // a real name is refused for one of two reasons and no other: the sitting's pin does not hold (today, when nothing
+    // is pinned), or, once the pin commit is in, the bytes are not the pinned pack's. Any other refusal fails this proof.
     let refusedToday = 0;
+    const whyRefused = new Set();
     for (const name of Object.keys(PACKS)) {
       writeFileSync(path.join(named, name), packs.tf1.bytes); // made-up bytes under the real name, in this dry run's own folder
       const r = await run(['sitting', path.join(named, name), '--print', path.join(out, '3c-print'), ...noKeys], null);
-      if (r.code === EXIT.refused && r.lines.some((l) => l.startsWith('REFUSED: '))) refusedToday += 1;
+      const why = r.lines.find((l) => l.startsWith('REFUSED: ')) ?? '';
+      const onThePin = why.startsWith('REFUSED: the sitting\'s pin does not hold: ') && why.endsWith('. A sitting runs only on the pinned versions');
+      const onThePack = why.startsWith('REFUSED: this is not the pack: ') || why === 'REFUSED: this pack is not pinned yet: a sitting takes only a pinned pack (check-pack reads a pack with no pin)';
+      if (r.code === EXIT.refused && (onThePin || onThePack)) refusedToday += 1;
+      whyRefused.add(onThePin ? 'the pin does not hold' : onThePack ? 'not the pinned pack' : `another reason: ${why.slice(0, 60)}`);
     }
-    check('a real sitting refuses the made-up bytes under each of the four real names (today because nothing is pinned)', refusedToday === Object.keys(PACKS).length, `${refusedToday} of ${Object.keys(PACKS).length}`);
+    check('a real sitting refuses the made-up bytes under each of the four real names, on the pin or on the pack\'s own bytes and for no other reason', refusedToday === Object.keys(PACKS).length, `${refusedToday} of ${Object.keys(PACKS).length}: ${[...whyRefused].join(', ')}`);
     const flipped = Buffer.from(packs.tf1.bytes);
     flipped[flipped.length - 20] = flipped[flipped.length - 20] === 0x61 ? 0x62 : 0x61;
     const flippedPath = path.join(out, '3-one-byte-changed.json');
@@ -302,20 +346,34 @@ export async function proofsOf({ out, say = () => {} }) {
     const wrongGo = dryOf('tf1', { expected: pack.expected, countsPath: path.join(out, '7b-counts.md') });
     const r2 = await run(['finish', file, '--print', printDir, '--founder-said-go', pack.expected.go], wrongGo.dry);
     check('finishing is refused with the sitting\'s own go: it has a go of its own', r2.code === EXIT.refused && r2.lines.some((l) => l.includes(`its go is: --founder-said-go finish-${pack.expected.go}`)) && wrongGo.t.made.length === 0, `exit ${r2.code}`);
-    // the machine stopped between a request and its answer: one more call was asked, and nothing came back
-    appendFileSync(path.join(printDir, LEDGER_FILES.calls), `${askedLineOf('a005.1', { at: '2026-12-27T18:00:00.000Z', ceilingMicro: 30_000 })}\n`);
+    // the machine stopped between a request and its answer: one more call was asked, and of its answer only the start
+    // of a line reached the file, with no line feed after it
+    appendFileSync(path.join(printDir, LEDGER_FILES.calls), `${askedLineOf('a005.1', { at: '2026-12-27T18:00:00.000Z', ceilingMicro: 30_000 })}\n{"k":"answer","key":"a005.1","at":"2026-12-27T18:0`);
     const before = answersOf(printDir, LEDGER_FILES.calls);
+    const firstPart = Object.fromEntries(['started.json', 'end.json', 'counts.md', 'counts.json', 'load.txt'].map((name) => [name, readFileSync(path.join(printDir, name), 'utf8')]));
+    // a run that is still at work on the print keeps a running mark there, with its process's number. This process is alive.
+    const mark = path.join(printDir, RUNNING_FILE);
+    writeFileSync(mark, `${JSON.stringify({ pid: process.pid, startedAt: '2026-12-27T18:00:00.000Z' })}\n`);
+    const early = dryOf('tf1', { expected: pack.expected, countsPath: path.join(out, '7e-counts.md') });
+    const r0 = await run(['finish', file, '--print', printDir, '--founder-said-go', `finish-${pack.expected.go}`], early.dry);
+    check('finishing is refused while a run is still at work on the print: its running mark names a process that is alive', r0.code === EXIT.refused && r0.lines.some((l) => l.startsWith('REFUSED: a run is still at work on this print (its running mark names process ')) && early.t.made.length === 0 && early.j.made.length === 0 && !existsSync(path.join(printDir, 'end.part2.json')), `exit ${r0.code}`);
+    unlinkSync(mark);
     const fin = dryOf('tf1', { expected: pack.expected, countsPath: path.join(out, '7c-counts.md') });
     const r3 = await run(['finish', file, '--print', printDir, '--founder-said-go', `finish-${pack.expected.go}`], fin.dry, fin.t.clock.now);
     const after = answersOf(printDir, LEDGER_FILES.calls);
     const askedTwice = fin.t.made.filter((m) => before.asked.has(m.call));
     check('finishing asks only the calls never made (exit code 0)', r3.code === EXIT.ok && fin.t.made.length === pack.expected.calls - before.asked.size && askedTwice.length === 0, `exit ${r3.code}; ${fin.t.made.length} asked, ${before.asked.size} already in the ledger`);
+    check('a line cut off in the middle stays one torn line: the finishing starts on a line of its own, and every call it asks has its two lines in the ledger',
+      before.torn === 1 && after.torn === 1 && fin.t.made.length > 0 && fin.t.made.every((m) => after.asked.has(m.call) && after.answers.has(m.call)) && after.asked.size === pack.expected.calls, `${after.torn} torn, ${after.asked.size} asked of ${pack.expected.calls}`);
+    check('the finishing left no running mark, and the first part\'s files are byte for byte what they were', !existsSync(mark) && Object.entries(firstPart).every(([name, text]) => readFileSync(path.join(printDir, name), 'utf8') === text));
     check('a stored answer is never asked again, whatever it was: the failed calls keep their records', [...before.answers.keys()].every((call) => JSON.stringify(after.answers.get(call)) === JSON.stringify(before.answers.get(call))));
     check('a call that was asked with no answer stored is never asked again, and is counted', !after.answers.has('a005.1') && readFileSync(path.join(out, '7c-counts.md'), 'utf8').includes('| Asked, and no answer was stored (never asked again) | 1 | 1 | 0 |'));
     check('the finishing writes its own counts and end state, and writes over nothing', existsSync(path.join(printDir, 'end.json')) && existsSync(path.join(printDir, 'end.part2.json')) && existsSync(path.join(printDir, 'counts.part2.md')) && readFileSync(path.join(out, '7c-counts.md'), 'utf8').includes('part 2 (finishing)'));
+    const partTwo = Object.fromEntries(['end.part2.json', 'counts.part2.md', 'counts.part2.json', 'load.part2.txt'].map((name) => [name, readFileSync(path.join(printDir, name), 'utf8')]));
     const third = dryOf('tf1', { expected: pack.expected, countsPath: path.join(out, '7d-counts.md') });
     const r4 = await run(['finish', file, '--print', printDir, '--founder-said-go', `finish-${pack.expected.go}`], third.dry);
     check('finishing a second time asks nothing', third.t.made.length === 0 && third.j.made.length === 0 && r4.code === EXIT.ok, `exit ${r4.code}`);
+    check('and it is part 3 beside part 2: the second part\'s files are byte for byte what they were', existsSync(path.join(printDir, 'end.part3.json')) && readFileSync(path.join(out, '7d-counts.md'), 'utf8').includes('part 3 (finishing)') && Object.entries(partTwo).every(([name, text]) => readFileSync(path.join(printDir, name), 'utf8') === text));
   }
 
   // ── 8. the versions, and the two texts ─────────────────────────────────────────────────────────────────────────────
@@ -346,6 +404,8 @@ export async function proofsOf({ out, say = () => {} }) {
 
   // ── 9. the judge ───────────────────────────────────────────────────────────────────────────────────────────────────
   title(9, 'The judge');
+  const practiceCases = [];
+  const practiceIds = [];
   const madeUpRows = { tf1: [], dv1: [] };
   for (const name of NAMES) madeUpRows[familyOf(name)].push(MADE_UP_ROWS[name]);
   const prices = path.join(out, '9-made-up-prices.ndjson');
@@ -399,6 +459,14 @@ export async function proofsOf({ out, say = () => {} }) {
     check('the print keeps the trial\'s 30 sentences, and no pack is marked', existsSync(path.join(printDir, 'trial.json')) && JSON.parse(readFileSync(path.join(printDir, 'trial.json'), 'utf8')).entries.length === JUDGE_BAR.planted + JUDGE_BAR.clean && !existsSync(`${prices}.spent`));
     for (const e of entries) sentences.add(e.sentence);
     for (const rec of answersOf(printDir, LEDGER_FILES.calls).answers.values()) if (typeof rec.shown === 'string') sentences.add(rec.shown);
+    // the practice round's own cases (p001…, q001…, the two fixture cases f001 and f002) and the trial's ids (t001…)
+    for (const [k, family] of ['tf1', 'dv1'].entries()) practiceCases.push(...roundCasesOf(family, groupsOf(family, madeUpRows[family]).groups, 1, ['p', 'q'][k]).cases);
+    practiceCases.push(...fixtureCasesOf());
+    for (const e of entries) practiceIds.push(e.id);
+    const practiceTexts = [...contentOf(practiceCases, [...sentences]), ...practiceIds];
+    const practiceLeaks = leaksOf(page, practiceTexts);
+    check('the practice page holds no id of a practice case or of a trial sentence, no value of a packet and no sentence', page.length > 0 && practiceCases.length > 2 && practiceIds.length === JUDGE_BAR.planted + JUDGE_BAR.clean && practiceLeaks.length === 0, `${practiceLeaks.length} found of ${practiceTexts.length} looked for`);
+    check('a practice page says so, and says it is a dry run', page.startsWith('# The archetype\'s own sentence (task 6.1): practice round 1') && page.includes('a DRY RUN'), page.split('\n')[0]);
   }
 
   // ── 10. the wall ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -437,13 +505,14 @@ export async function proofsOf({ out, say = () => {} }) {
     const bare = await run(['sitting', file, '--print', path.join(out, '10f-print'), '--founder-said-go'], dryOf('tf1', { expected: fresh.expected }).dry);
     check('a go with any other value is refused, and so is a bare go', goes.every(Boolean) && bare.code === EXIT.refused && bare.lines.includes('REFUSED: --founder-said-go needs its typed value: the one thing this command spends'), goes.join());
     check('nothing was written for any of them', ['10a-print', '10b-print', '10c-print', '10d-print', '10e-print', '10f-print', '10g-print'].every((f) => !existsSync(path.join(out, f))) && !existsSync(`${file}.spent`));
-    check('no run above said a word about a key: none was looked for', !screen.some((line) => /_KEY\b/.test(line)));
+    check('no run above said a word about a key or a keys file: none was looked for', !screen.some((line) => /_KEY\b|[Kk]eys file|KEYS|key is not ready|: present \(/.test(line)));
   }
 
   // ── 11. the screen ─────────────────────────────────────────────────────────────────────────────────────────────────
   title(11, 'The screen');
   {
-    const texts = contentOf([...packs.tf1.cases, ...packs.dv1.cases], [...sentences]);
+    // every case of every run above: the two made-up packs', the practice round's own, and the trial's ids
+    const texts = [...new Set([...contentOf([...packs.tf1.cases, ...packs.dv1.cases, ...practiceCases], [...sentences]), ...practiceIds])];
     const leaking = screen.filter((line) => leaksOf(line, texts.filter((t) => t !== 'z999.1')).length > 0);
     check('every printed line of every run above holds counts and codes only: no id of a case, no value of a packet, no sentence', leaking.length === 0 && screen.length > 300 && texts.length > 100, `${screen.length} lines scanned against ${texts.length} texts; ${leaking.length} hold one`);
   }

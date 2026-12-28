@@ -102,15 +102,24 @@ export function rootsOf(checkout) {
 }
 
 const pause = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
-/** One write, tried again a moment later when it fails: a file another program holds for a moment is let go. Throws the last failure. */
-export function writing(what, { tries = 4, waitMs = 250 } = {}) {
+/**
+ * One write, tried again a moment later when it fails: a file another program holds for a moment is let go. Throws the
+ * last failure. `giveUp(err)` names a failure no second try can mend (a file that is already there).
+ */
+export function writing(what, { tries = 4, waitMs = 250, giveUp = () => false } = {}) {
   for (let k = 1; ; k += 1) {
     try { return what(); } catch (err) {
-      if (k >= tries) throw err;
+      if (k >= tries || giveUp(err)) throw err;
       pause(waitMs);
     }
   }
 }
+/** Is a process of this machine still there? Signal 0 asks, and sends nothing to it. */
+export function isAliveOf(pid) {
+  try { process.kill(pid, 0); return true; } catch (err) { return err?.code === 'EPERM'; }
+}
+/** A path on another machine (`\\server\share\...`): the runner's "inside the repository" cannot be told for one, so none is taken. */
+export const isNetworkPath = (p) => /^[\\/]{2}/.test(String(p));
 /** Write one small file into a folder and take it away again: the folder can be written. */
 export function writeTest(dir, write, retry) {
   const file = path.join(dir, `.runner-write-test-${process.pid}`);
@@ -202,7 +211,7 @@ export function argsOf(argv) {
         out.round = Number(v);
       } else out[key] = v;
       k += 1;
-    } else if (a.startsWith('--')) return no(`an option this runner does not know: ${a}`);
+    } else if (a.startsWith('--')) return no(`an option this runner does not know: ${a.split('=')[0]}`); // its name only: a value typed after "=" is never printed
     else if (out.mode === null) {
       if (!MODES.includes(a)) return no(`the first word is the mode, one of: ${MODES.join(', ')}`);
       out.mode = a;

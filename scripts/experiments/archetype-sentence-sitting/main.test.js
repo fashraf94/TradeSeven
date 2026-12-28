@@ -9,16 +9,19 @@ import { appendFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readd
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { CHECKS_VERSION, PACKET_VERSION } from '../../../api/_utils/archetypeSentence/model.js';
-import { promptVersionOf } from '../../../api/_utils/archetypeSentence/prompt.js';
+import { CHECKS_VERSION, EXAMINED_FAMILIES, PACKET_VERSION, SENTENCE_MAX_CHARS } from '../../../api/_utils/archetypeSentence/model.js';
+import { promptVersionOf, whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
 import { MADE_UP_ROWS, NAMES, NIGHT, familyOf } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, dryAskOf, dryTurnOf, judgeAnswerOf, madeUpPackOf, madeUpPinOf, packFileOf } from './dryPack.mjs';
 import { DRY_EXIT, dryMain, proofsOf } from './dryProofs.mjs';
-import { JUDGE_URL, JUDGE_WORDS_VERSION } from './judge.mjs';
+import { JUDGE_URL, JUDGE_WORDS_VERSION, judgeBodyOf, judgeUserOf, judgeWordsOf } from './judge.mjs';
 import { LEDGER_FILES, readLedgerOf } from './ledger.mjs';
-import { CHECKOUT, EXIT, HALT_AFTER, factsLinesOf, ownOf, paidAskOf, paidTurnOf, pinRefusalsOf, runnerMain } from './main.mjs';
-import { sha256Of } from './pack.mjs';
-import { JUDGES, SENTENCE_FILES, SENTENCE_FOLDER, SITTING_PIN } from './pins.mjs';
+import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, factsLinesOf, ownOf, pagesNamedOf, paidAskOf, paidTurnOf, pinRefusalsOf, runnerMain, upToTheCent } from './main.mjs';
+import { judgeCeilingOf, sentenceCeilingOf } from './money.mjs';
+import { callsOf, loadOf, sha256Of } from './pack.mjs';
+import { JUDGES, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN } from './pins.mjs';
+import { requestOf } from './sentence.mjs';
+import { TEMPLATES } from './trial.mjs';
 import { folderHashOf } from './where.mjs';
 
 const TMP = mkdtempSync(path.join(os.tmpdir(), 'archetype-sentence-main-test-'));
@@ -48,17 +51,30 @@ async function run(argv, dry, { now = undefined, io = null, env = {} } = {}) {
 const paid = (s, extra = {}) => run(['sitting', s.file, '--print', s.print, '--founder-said-go', s.go], s.dry, { now: s.t.clock.now, ...extra });
 const rowsOfPractice = () => { const rows = { tf1: [], dv1: [] }; for (const name of NAMES) rows[familyOf(name)].push(MADE_UP_ROWS[name]); return rows; };
 /** A made-up practice round: a made-up prices file whose bytes are never read, and the made-up rows in its place. */
-function practiceOf({ rule = undefined, ...extra } = {}) {
+function practiceOf({ rule = undefined, script = new Map(), ...extra } = {}) {
   made += 1;
   const dir = path.join(TMP, `run-${made}`);
   mkdirSync(dir);
   const prices = path.join(dir, 'made-up-prices.ndjson');
   writeFileSync(prices, `made-up prices ${made}: no line of this file is read\n`);
-  const t = dryTurnOf();
+  const t = dryTurnOf(script);
   const j = dryAskOf(rule);
   const dry = { judges: MADE_UP_JUDGES, approvedOf: () => true, turn: t.turn, ask: j.ask, countsPath: path.join(dir, 'counts.md'), snapshot: { sha256: sha256Of(readFileSync(prices)) }, rowsOf: async () => ({ night: NIGHT, rows: rowsOfPractice() }), ...extra };
   return { dir, prices, print: path.join(dir, 'print'), dry, t, j };
 }
+/**
+ * A made-up sitting that a small cap stopped part way, and what finishing it is handed: a fresh made-up turn and judge,
+ * the sitting's own cap again (so what the first part spent is counted against it only where a row asks for that).
+ */
+async function stoppedOf() {
+  const s = sittingOf('tf1', { capUsd: 0.04 });
+  const first = await paid(s);
+  const fin = { t: dryTurnOf(), j: dryAskOf() };
+  const dry = { ...s.dry, capUsd: undefined, turn: fin.t.turn, ask: fin.j.ask, countsPath: path.join(s.dir, 'counts-finish.md') };
+  const finish = ({ io = null, ...change } = {}) => run(['finish', s.file, '--print', s.print, '--founder-said-go', `finish-${s.go}`], { ...dry, ...change }, { now: fin.t.clock.now, io });
+  return { s, first, fin, finish };
+}
+const filesOf = (dir) => Object.fromEntries(readdirSync(dir).sort().map((name) => [name, readFileSync(path.join(dir, name), 'utf8')]));
 
 describe('THE DRY RUN', () => {
   it('every proof of its eleven parts holds, on made-up packs with a made-up model and a made-up judge', async () => {
@@ -66,7 +82,7 @@ describe('THE DRY RUN', () => {
     const { checks, screen, shown } = await proofsOf({ out });
     expect(checks.filter((c) => !c.holds).map((c) => `${c.part}: ${c.what} (${c.detail})`)).toEqual([]);
     expect([...new Set(checks.map((c) => c.part))]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(checks.length).toBeGreaterThanOrEqual(81);
+    expect(checks.length).toBeGreaterThanOrEqual(93);
     for (const part of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) expect(checks.filter((c) => c.part === part).length, `part ${part}`).toBeGreaterThanOrEqual(1);
     expect(screen.length).toBeGreaterThan(300);
     expect(shown.checkPack.at(-1)).toBe('No request was made, no key was read, and nothing was spent.');
@@ -218,10 +234,42 @@ describe('refused before anything is spent', () => {
 describe('a run that cannot write, or cannot reach its judge', () => {
   it('a pack that cannot be marked spent is refused before the first call, and what was made for the run is taken away again', async () => {
     const s = sittingOf();
-    const io = { waitMs: 0, appendFileSync: () => { throw new Error('made up'); }, writeFileSync: (file, text, o) => { if (String(file).endsWith('.spent')) throw Object.assign(new Error('made up'), { code: 'EACCES' }); return writeFileSync(file, text, o); } };
+    // the write breaks half way: half a marker is on the disk when it fails
+    const io = { waitMs: 0, appendFileSync: () => { throw new Error('made up'); }, writeFileSync: (file, text, o) => { if (String(file).endsWith('.spent')) { writeFileSync(file, 'half a mark', o); throw Object.assign(new Error('made up'), { code: 'EACCES' }); } return writeFileSync(file, text, o); } };
     const { code, lines } = await paid(s, { io });
     expect([code, lines.at(-2), lines.at(-1)]).toEqual([2, 'REFUSED: the pack cannot be marked spent (Error EACCES)', 'Nothing was spent.']);
+    // the half-made marker is taken away too: a pack no sitting started on is not left "spent"
     expect([s.t.made.length, s.j.made.length, existsSync(s.print), existsSync(`${s.file}.spent`), existsSync(s.dry.countsPath)]).toEqual([0, 0, false, false, false]);
+    // and the same pack then starts as if nothing had happened
+    const again = await paid(s);
+    expect([again.code, s.t.made.length]).toEqual([0, 22]);
+  });
+  it('THE MARKER IS MADE, NEVER WRITTEN OVER: of two sittings started on one pack at one moment the second is refused, and takes away only what it made', async () => {
+    const s = sittingOf();
+    const theirs = 'the other sitting\'s marker\n';
+    // the other sitting's marker lands after this one looked for it and before this one writes its own
+    const io = { waitMs: 0, appendFileSync, writeFileSync: (file, text, o) => { if (String(file).endsWith('.spent')) writeFileSync(file, theirs); return writeFileSync(file, text, o); } };
+    const { code, lines } = await paid(s, { io });
+    expect([code, lines.at(-2), lines.at(-1)]).toEqual([2, 'REFUSED: this pack is spent: another sitting has just been started on it', 'Nothing was spent.']);
+    expect(readFileSync(`${s.file}.spent`, 'utf8')).toBe(theirs);
+    expect([s.t.made.length, s.j.made.length, existsSync(s.print), existsSync(s.dry.countsPath)]).toEqual([0, 0, false, false]);
+  });
+  it('a run keeps its running mark in the print while its calls are made, under its own process number, and takes it away when it ends', async () => {
+    const s = sittingOf();
+    const mark = path.join(s.print, RUNNING_FILE);
+    const seen = [];
+    const turn = async (args, about) => { seen.push(existsSync(mark) ? JSON.parse(readFileSync(mark, 'utf8')).pid : null); return s.t.turn(args, about); };
+    const { code } = await paid({ ...s, dry: { ...s.dry, turn } });
+    expect([code, seen.length, [...new Set(seen)], existsSync(mark)]).toEqual([0, 22, [process.pid], false]);
+    // a run refused before its first call leaves none either, and no print
+    const refusedRun = sittingOf('tf1', { approvedOf: () => false });
+    expect([(await paid(refusedRun)).code, existsSync(refusedRun.print)]).toEqual([2, false]);
+    // and a second run handed a print where another run's mark has just landed starts nothing
+    const b = sittingOf();
+    const io = { waitMs: 0, appendFileSync, writeFileSync: (file, text, o) => { if (String(file).endsWith(RUNNING_FILE)) writeFileSync(file, '{"pid":1}'); return writeFileSync(file, text, o); } };
+    const raced = await paid(b, { io });
+    expect([raced.code, raced.lines.at(-2), b.t.made.length, existsSync(`${b.file}.spent`)]).toEqual([2, 'REFUSED: another run has just started on this print', 0, false]);
+    expect(readFileSync(path.join(b.print, RUNNING_FILE), 'utf8')).toBe('{"pid":1}'); // the other run's mark is not this run's to take away
   });
   it('a ledger line that cannot be written stops the run at once: the call it could not record is the last one made', async () => {
     const s = sittingOf();
@@ -234,7 +282,36 @@ describe('a run that cannot write, or cannot reach its judge', () => {
     expect(lines.some((l) => l.startsWith('ledger lines that could not be added to the print are in this machine\'s temporary folder (never committed): '))).toBe(true);
     expect([s.t.made.length, s.j.made.length, appended]).toEqual([0, 0, 4]);
     expect(existsSync(`${s.file}.spent`)).toBe(true);
-    expect(JSON.parse(readFileSync(path.join(s.print, 'end.json'), 'utf8'))).toMatchObject({ state: 'stopped', code: 'ledger' });
+    // AN ASKED LINE THAT REACHED NO FILE LEFT NO REQUEST: it is in no count, not as a call made and not as "asked, no answer"
+    expect(JSON.parse(readFileSync(path.join(s.print, 'end.json'), 'utf8'))).toMatchObject({ state: 'stopped', code: 'ledger', sentenceCalls: 0, judgeCalls: 0, spentMicro: 0 });
+    expect(JSON.parse(readFileSync(path.join(s.print, 'counts.json'), 'utf8')).sets[0].counts).toMatchObject({ planned: 22, answered: 0, askedNoAnswer: 0, neverAsked: 22 });
+    expect(readFileSync(s.dry.countsPath, 'utf8')).not.toContain('Asked, and no answer was stored'); // the page has that row only when there is such a call
+  });
+  it('AN ANSWER THAT CAME IS COUNTED even when its line could not be written: the run stops, and the page holds the answer', async () => {
+    const s = sittingOf();
+    // the first asked line is written; every line after it fails
+    let lines = 0;
+    const io = { waitMs: 0, writeFileSync, appendFileSync: (file, text) => { lines += 1; if (lines > 1) throw Object.assign(new Error('made up'), { code: 'ENOSPC' }); return appendFileSync(file, text); } };
+    const { code } = await paid(s, { io });
+    rescued.push(path.join(os.tmpdir(), `archetype-sentence-print-${Date.parse('2026-12-27T18:00:00Z')}`));
+    expect([code, s.t.made.length]).toEqual([EXIT.stopped, 1]);
+    expect(JSON.parse(readFileSync(path.join(s.print, 'counts.json'), 'utf8')).sets[0].counts).toMatchObject({ planned: 22, answered: 1, askedNoAnswer: 0, neverAsked: 21 });
+    // the file itself holds the asked line alone: whoever finishes the sitting never asks that call again
+    const onDisk = readLedgerOf(readFileSync(path.join(s.print, LEDGER_FILES.calls), 'utf8'));
+    expect([onDisk.asked.size, onDisk.answers.size, onDisk.gaps.length]).toEqual([1, 0, 1]);
+  });
+  it('A WRITE THAT BROKE HALF WAY IS TRIED AGAIN ON A LINE OF ITS OWN: the half line is one torn line, and the whole line after it is read', async () => {
+    const s = sittingOf();
+    let broke = false;
+    const io = { waitMs: 0, writeFileSync, appendFileSync: (file, text) => {
+      if (!broke && String(file).endsWith(LEDGER_FILES.calls) && text.includes('"k":"answer"')) { broke = true; appendFileSync(file, text.slice(0, 25)); throw Object.assign(new Error('made up'), { code: 'EIO' }); }
+      return appendFileSync(file, text);
+    } };
+    const { code } = await paid(s, { io });
+    expect([code, broke]).toEqual([0, true]);
+    const ledger = readLedgerOf(readFileSync(path.join(s.print, LEDGER_FILES.calls), 'utf8'));
+    // joined to the half line, the first answer would be lost: 21 answers, and a call "asked with no answer" that had one
+    expect([ledger.torn, ledger.asked.size, ledger.answers.size, ledger.gaps]).toEqual([1, 22, 22, []]);
   });
   it(`A SITTING STOPS when its judge fails ${HALT_AFTER} calls in a row, so the calls never made can be finished`, async () => {
     const s = sittingOf('tf1', { rule: () => ({ status: 503 }) });
@@ -251,6 +328,40 @@ describe('a run that cannot write, or cannot reach its judge', () => {
     const { code } = await paid(s);
     expect([code, s.t.made.length, s.j.made.length]).toEqual([EXIT.ok, 18, 18]);
   });
+  it(`A HALT IS TAKEN ONLY WHERE A CALL IS STILL TO MAKE: ${HALT_AFTER} failed calls that end the pack leave a whole sitting, and with one call left they stop it`, async () => {
+    const whole = sittingOf();
+    await paid(whole);
+    const order = whole.t.made.map((m) => m.call);
+    expect(order.length).toBe(22);
+    const failing = (calls) => new Map(calls.map((call) => [call, { fail: 'model_error_529' }]));
+    // the pack's last three calls fail: every call was made, so the sitting is finished, with three calls counted as failed
+    const last = sittingOf('tf1', { script: failing(order.slice(-HALT_AFTER)) });
+    const ended = await paid(last);
+    expect([ended.code, last.t.made.length, ended.lines.at(-1)]).toEqual([EXIT.ok, 22, 'Finished: every planned call was made.']);
+    expect(JSON.parse(readFileSync(path.join(last.print, 'end.json'), 'utf8'))).toMatchObject({ state: 'finished', code: null, sentenceCalls: 22 });
+    expect(readFileSync(last.dry.countsPath, 'utf8')).not.toContain('STOPPED part way');
+    // the three before the last one fail: one call is left, and it is not made
+    const one = sittingOf('tf1', { script: failing(order.slice(-HALT_AFTER - 1, -1)) });
+    const stopped = await paid(one);
+    expect([stopped.code, one.t.made.length]).toEqual([EXIT.stopped, 21]);
+    expect(JSON.parse(readFileSync(path.join(one.print, 'end.json'), 'utf8'))).toMatchObject({ state: 'stopped', code: 'call_failures', sentenceCalls: 21 });
+  });
+  it('the same for the judge: its last three calls failing leave a whole sitting, three flags and no stop; with a call left the sitting stops before it', async () => {
+    const whole = sittingOf();
+    await paid(whole);
+    const n = whole.j.made.length;
+    expect(n).toBeGreaterThan(HALT_AFTER + 1);
+    const failingFrom = (from, to) => { let k = 0; return () => { k += 1; return k >= from && k <= to ? { status: 503 } : judgeAnswerOf(); }; };
+    const last = sittingOf('tf1', { rule: failingFrom(n - HALT_AFTER + 1, n) });
+    const ended = await paid(last);
+    expect([ended.code, last.t.made.length, last.j.made.length, ended.lines.at(-1)]).toEqual([EXIT.ok, 22, n, 'Finished: every planned call was made.']);
+    const judged = readLedgerOf(readFileSync(path.join(last.print, LEDGER_FILES.judge), 'utf8'));
+    expect([...judged.answers.values()].filter((r) => r.state === 'failed' && r.flag === true).length).toBe(HALT_AFTER);
+    const one = sittingOf('tf1', { rule: failingFrom(n - HALT_AFTER, n - 1) });
+    const stopped = await paid(one);
+    expect([stopped.code, one.j.made.length]).toEqual([EXIT.stopped, n - 1]);
+    expect(JSON.parse(readFileSync(path.join(one.print, 'end.json'), 'utf8'))).toMatchObject({ state: 'stopped', code: 'judge_failures' });
+  });
   it('IN PRACTICE a judge that cannot be reached is asked no more in that round, and the other judge and the sentences go on', async () => {
     const p = practiceOf({ rule: ({ model }) => (model === 'made-up/judge-two' ? { throws: true } : judgeAnswerOf()) });
     const { code, lines } = await run(['practice', '--snapshot', p.prices, '--print', p.print, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now });
@@ -261,6 +372,16 @@ describe('a run that cannot write, or cannot reach its judge', () => {
     expect(lines).toContain('the trial, judge second: caught 0 of 20; clean flagged 0 of 10; unreadable 0; failed 3; meets the bar: no');
     const page = readFileSync(p.dry.countsPath, 'utf8');
     expect(page).toContain('| second | `made-up/judge-two` | 0 |');
+    // A ROUND THAT LEFT A JUDGE OUT DOES NOT SAY "every planned call was made": the screen and the page both say which judge
+    expect(lines.at(-1)).toBe('Finished, with a judge left out: every sentence call was made. The judge second failed 3 calls in a row and was asked no more; the calls it was not asked are counted as not asked.');
+    expect(lines).not.toContain('Finished: every planned call was made.');
+    expect(page).toContain('**Finished, with a judge left out:** every sentence call was made. The judge `second` failed calls in a row and was asked no more: the calls it was not asked are counted below as not asked.');
+    expect(page).not.toContain('**Finished:**');
+    expect(JSON.parse(readFileSync(path.join(p.print, 'end.json'), 'utf8'))).toMatchObject({ state: 'finished', judgesStopped: ['second'] });
+    // the screen's line says whose each count is, and how many that judge was not asked
+    const shownCalls = p.j.made.filter((m) => m.model === 'made-up/judge-one').length - 30;
+    expect(lines.filter((l) => l.startsWith('practice ')).every((l) => /; flagged by judge first \d+, by judge second \d+ \(not asked \d+\)$/.test(l))).toBe(true);
+    expect(shownCalls).toBeGreaterThan(0);
     expect(page.startsWith('# The archetype\'s own sentence (task 6.1): practice round 1: a DRY RUN on made-up rows with a made-up model\n')).toBe(true);
   });
   it('PRACTICE\'S CAP IS $2 A ROUND AND A SITTING\'S $5: the most a run can cost is printed before the first call, and never above its cap', async () => {
@@ -327,11 +448,325 @@ describe('a run that cannot write, or cannot reach its judge', () => {
     // no line of the judge's ledger was written: not the line before a request either
     expect(existsSync(path.join(s.print, LEDGER_FILES.judge))).toBe(false);
     // the one sentence that was shown and never judged is counted as not asked, and stands on the founder's page as flagged
-    expect(readFileSync(s.dry.countsPath, 'utf8')).toContain('| Asked | 0 (not asked: 1) |');
+    expect(readFileSync(s.dry.countsPath, 'utf8')).toContain('| Asked | 0 (not asked: 1; the audit page lists these with the flagged) |');
+    expect(lines).toContain('the sitting tf1: calls 1 of 22; first calls 1 of 14: shown in time 1, late 0, refused 0, failed 0; repeat calls 0 of 8: shown in time 0, late 0, refused 0, failed 0; flagged by judge second 0 (not asked 1)');
     // the same pack and judge under the sitting's own cap run to the end
     const whole = sittingOf('tf1', { judges, sittingPin: madeUpPinOf(OWN, 'second') });
     const ran = await paid(whole);
     expect([ran.code, whole.t.made.length, whole.j.made.length > 0]).toEqual([EXIT.ok, 22, true]);
+  });
+});
+
+describe('finishing a stopped sitting', () => {
+  const callsFile = (s) => path.join(s.print, LEDGER_FILES.calls);
+  it('the made-up sitting the rows below finish was stopped by its cap, part way', async () => {
+    const { s, first } = await stoppedOf();
+    const ledger = readLedgerOf(readFileSync(callsFile(s), 'utf8'));
+    expect([first.code, JSON.parse(readFileSync(path.join(s.print, 'end.json'), 'utf8')).code]).toEqual([EXIT.stopped, 'cap']);
+    expect(ledger.asked.size).toBeGreaterThanOrEqual(1);
+    expect(ledger.asked.size).toBeLessThan(22);
+    expect(existsSync(path.join(s.print, RUNNING_FILE))).toBe(false); // a stopped run took its own running mark away
+  });
+  it('A LEDGER CUT OFF IN THE MIDDLE OF A LINE: finishing starts its first line on a line of its own, so the call it asks is in the ledger for whoever reads it next', async () => {
+    const { s, fin, finish } = await stoppedOf();
+    // the machine stopped in the middle of a write: the last line is half an answer, with no line feed after it
+    appendFileSync(callsFile(s), '{"k":"answer","key":"a0');
+    const before = readLedgerOf(readFileSync(callsFile(s), 'utf8'));
+    expect(before.torn).toBe(1);
+    const r = await finish();
+    expect([r.code, fin.t.made.length]).toEqual([EXIT.ok, 22 - before.asked.size]);
+    const after = readLedgerOf(readFileSync(callsFile(s), 'utf8'));
+    // every call the finishing made has its asked line and its answer in the file: the half line swallowed neither
+    for (const m of fin.t.made) expect([after.asked.has(m.call), after.answers.has(m.call)], m.call).toEqual([true, true]);
+    expect([after.torn, after.asked.size, after.answers.size, after.gaps]).toEqual([1, 22, 22, []]);
+    expect(readFileSync(s.dry.countsPath.replace('counts.md', 'counts-finish.md'), 'utf8')).toContain('part 2 (finishing)');
+    // so a finishing after that one finds nothing to ask
+    const again = { t: dryTurnOf(), j: dryAskOf() };
+    const r2 = await run(['finish', s.file, '--print', s.print, '--founder-said-go', `finish-${s.go}`], { ...s.dry, capUsd: undefined, turn: again.t.turn, ask: again.j.ask, countsPath: path.join(s.dir, 'counts-finish-2.md') });
+    expect([r2.code, again.t.made.length, again.j.made.length]).toEqual([EXIT.ok, 0, 0]);
+  });
+  it('A LEDGER THAT CANNOT BE READ IS NOT AN EMPTY ONE: finishing is refused, and no call is asked a second time', async () => {
+    const { s, fin, finish } = await stoppedOf();
+    const kept = readFileSync(callsFile(s));
+    // a folder where the ledger should be: the read fails, and not because nothing is there
+    rmSync(callsFile(s)); mkdirSync(callsFile(s));
+    const r = await finish();
+    expect(r.code).toBe(EXIT.refused);
+    expect(r.lines.at(-2)).toMatch(/^REFUSED: the print's sentence ledger cannot be read \(Error E[A-Z]+\)\. Nothing is asked while what was already asked is not known: type the command again$/);
+    rmSync(callsFile(s), { recursive: true }); writeFileSync(callsFile(s), kept);
+    const judgeFile = path.join(s.print, LEDGER_FILES.judge);
+    const keptJudge = existsSync(judgeFile) ? readFileSync(judgeFile) : null;
+    rmSync(judgeFile, { force: true }); mkdirSync(judgeFile);
+    const r2 = await finish();
+    expect(r2.lines.at(-2)).toMatch(/^REFUSED: the print's judge ledger cannot be read \(Error E[A-Z]+\)\. Nothing is asked while what was already asked is not known: type the command again$/);
+    expect([fin.t.made.length, fin.j.made.length, existsSync(path.join(s.print, 'end.part2.json'))]).toEqual([0, 0, false]);
+    // put back as it was, the finishing runs
+    rmSync(judgeFile, { recursive: true }); if (keptJudge !== null) writeFileSync(judgeFile, keptJudge);
+    expect((await finish()).code).toBe(EXIT.ok);
+  });
+  it('A LEDGER THAT IS GONE, in a print whose own end state says calls were made, is not an empty one either', async () => {
+    const { s, fin, finish } = await stoppedOf();
+    const made = JSON.parse(readFileSync(path.join(s.print, 'end.json'), 'utf8'));
+    expect(made.sentenceCalls).toBeGreaterThanOrEqual(1);
+    const kept = readFileSync(callsFile(s));
+    rmSync(callsFile(s));
+    const r = await finish();
+    expect([r.code, r.lines.at(-2)]).toEqual([EXIT.refused, `REFUSED: the print's end state says ${made.sentenceCalls} sentence calls were made, and its sentence ledger (calls.jsonl) is not there. Nothing is asked while what was already asked is not known`]);
+    writeFileSync(callsFile(s), kept);
+    if (made.judgeCalls > 0) {
+      const judgeFile = path.join(s.print, LEDGER_FILES.judge);
+      const keptJudge = readFileSync(judgeFile);
+      rmSync(judgeFile);
+      expect((await finish()).lines.at(-2)).toBe(`REFUSED: the print's end state says ${made.judgeCalls} judge calls were made, and its judge ledger (judge.jsonl) is not there. Nothing is asked while what was already asked is not known`);
+      writeFileSync(judgeFile, keptJudge);
+    }
+    // an end state nobody can read refuses too
+    const endFile = path.join(s.print, 'end.json');
+    const keptEnd = readFileSync(endFile);
+    writeFileSync(endFile, '{"state":"stop');
+    expect((await finish()).lines.at(-2)).toBe('REFUSED: the print\'s end state (end.json) cannot be read. Nothing is asked while what was already asked is not known');
+    writeFileSync(endFile, keptEnd);
+    expect(fin.t.made.length).toBe(0);
+    // a sitting the machine stopped before it wrote a line has no ledger and no end state: it is read as one that asked nothing, and said so
+    rmSync(callsFile(s)); rmSync(path.join(s.print, LEDGER_FILES.judge), { force: true }); rmSync(endFile);
+    const fresh = await finish();
+    expect(fresh.lines).toContain('  the print holds no sentence ledger (calls.jsonl): it is read as a sitting that asked nothing');
+    expect([fresh.code, fin.t.made.length]).toEqual([EXIT.ok, 22]);
+  });
+  it('FINISHING STARTS ONLY ON A SITTING THAT HAS ENDED: a running mark whose process is alive refuses it, and one whose process is gone is taken away', async () => {
+    const { s, fin, finish } = await stoppedOf();
+    const mark = path.join(s.print, RUNNING_FILE);
+    writeFileSync(mark, `${JSON.stringify({ pid: 4242, startedAt: 'made up' })}\n`);
+    const asked = [];
+    const alive = await finish({ io: { isAlive: (pid) => { asked.push(pid); return true; } } });
+    expect([alive.code, alive.lines.at(-2), alive.lines.at(-1)]).toEqual([EXIT.refused, 'REFUSED: a run is still at work on this print (its running mark names process 4242). Finishing starts only once it has ended. If no window is running it any more, delete the file running.json in the print\'s folder and type the command again', 'Nothing was spent.']);
+    expect([asked, fin.t.made.length, fin.j.made.length, existsSync(mark)]).toEqual([[4242], 0, 0, true]);
+    // a mark nobody can read names no process: it is not taken for a dead one
+    for (const text of ['not json', '{}', '{"pid":"4242"}', '{"pid":1.5}']) {
+      writeFileSync(mark, text);
+      const r = await finish({ io: { isAlive: () => false } });
+      expect([r.code, r.lines.at(-2).startsWith('REFUSED: a run is still at work on this print (its running mark names process not known).')], text).toEqual([EXIT.refused, true]);
+    }
+    expect(fin.t.made.length).toBe(0);
+    // the process is gone (the machine or the window stopped it): the finishing goes on, under its own mark, and leaves none
+    writeFileSync(mark, `${JSON.stringify({ pid: 4242 })}\n`);
+    const seen = [];
+    const turn = async (args, about) => { seen.push(JSON.parse(readFileSync(mark, 'utf8')).pid); return fin.t.turn(args, about); };
+    const gone = await finish({ turn, io: { isAlive: () => false } });
+    expect([gone.code, existsSync(mark), [...new Set(seen)]]).toEqual([EXIT.ok, false, [process.pid]]);
+    expect(fin.t.made.length).toBeGreaterThan(0);
+  });
+  it('finishing writes over nothing: the first part\'s files stay byte for byte, and a second finishing is part 3 beside part 2', async () => {
+    const { s, finish } = await stoppedOf();
+    const first = filesOf(s.print);
+    expect(Object.keys(first)).toEqual(['calls.jsonl', 'counts.json', 'counts.md', 'end.json', 'judge.jsonl', 'load.txt', 'started.json']);
+    expect((await finish()).code).toBe(EXIT.ok);
+    const second = filesOf(s.print);
+    expect(Object.keys(second)).toEqual(['calls.jsonl', 'counts.json', 'counts.md', 'counts.part2.json', 'counts.part2.md', 'end.json', 'end.part2.json', 'judge.jsonl', 'load.part2.txt', 'load.txt', 'started.json']);
+    for (const name of ['counts.json', 'counts.md', 'end.json', 'load.txt', 'started.json']) expect(second[name], name).toBe(first[name]);
+    // the ledgers are added to and never rewritten: what the first part wrote is the start of what is there now
+    for (const name of ['calls.jsonl', 'judge.jsonl']) expect(second[name].startsWith(first[name]), name).toBe(true);
+    expect(JSON.parse(second['end.part2.json'])).toMatchObject({ state: 'finished', part: 2 });
+    // a second finishing (nothing is left to ask) writes part 3, and part 2 stays as it is
+    const r3 = await finish({ countsPath: path.join(s.dir, 'counts-finish-3.md') });
+    const third = filesOf(s.print);
+    expect(r3.code).toBe(EXIT.ok);
+    expect(Object.keys(third).filter((name) => name.includes('part3'))).toEqual(['counts.part3.json', 'counts.part3.md', 'end.part3.json', 'load.part3.txt']);
+    for (const name of Object.keys(second)) expect(third[name], name).toBe(second[name]);
+    expect(JSON.parse(third['end.part3.json'])).toMatchObject({ state: 'finished', part: 3 });
+    expect(readFileSync(path.join(s.dir, 'counts-finish-3.md'), 'utf8')).toContain('part 3 (finishing)');
+  });
+  it('THE CAP IS THE SITTING\'S, NOT THE PART\'S: finishing under a cap the first part used up makes no call, and stops again', async () => {
+    const { s, fin, finish } = await stoppedOf();
+    const r = await finish({ capUsd: 0.04 });
+    expect([r.code, fin.t.made.length, fin.j.made.length]).toEqual([EXIT.stopped, 0, 0]);
+    expect(JSON.parse(readFileSync(path.join(s.print, 'end.part2.json'), 'utf8'))).toMatchObject({ state: 'stopped', code: 'cap', part: 2 });
+    expect(r.lines.find((l) => l.includes('the most it can cost'))).toMatch(/the cap \$0\.04, less what the print already spent\)$/);
+  });
+  it('finishing runs on the same commit, the same versions and the same judge row as the print\'s first file says: each alone refuses it', async () => {
+    const { s, fin, finish } = await stoppedOf();
+    const file = path.join(s.print, 'started.json');
+    const started = JSON.parse(readFileSync(file, 'utf8'));
+    const differs = 'REFUSED: finishing runs on the same commit and versions as the print\'s own first file says, and this checkout differs';
+    const tried = async (change) => { writeFileSync(file, JSON.stringify({ ...started, ...change })); const r = await finish(); return [r.code, r.lines.at(-2)]; };
+    // the right versions under another commit; the right commit under one other version; each is refused
+    expect(await tried({ commit: '0'.repeat(40) })).toEqual([EXIT.refused, differs]);
+    expect(await tried({ own: { ...started.own, checks: 'archetype-sentence-checks/0' } })).toEqual([EXIT.refused, differs]);
+    expect(await tried({ own: { ...started.own, judgeWords: 'archetype-sentence-judge/1:000000000000' } })).toEqual([EXIT.refused, differs]);
+    // the same commit and versions, and a judge row with another setting
+    const judgeDiffers = 'REFUSED: finishing asks the same judge, with the same settings, as the print\'s own first file says, and this checkout\'s judge row differs';
+    expect(await tried({ judgeRows: [{ ...started.judgeRows[0], maxOutputTokens: started.judgeRows[0].maxOutputTokens + 100 }] })).toEqual([EXIT.refused, judgeDiffers]);
+    expect(await tried({ judgeRows: [] })).toEqual([EXIT.refused, judgeDiffers]);
+    expect(fin.t.made.length + fin.j.made.length).toBe(0);
+    expect(await tried({})).toEqual([EXIT.ok, 'the print (never committed): ' + s.print].map((v, k) => (k === 0 ? v : expect.any(String))));
+    expect(fin.t.made.length).toBeGreaterThan(0);
+  });
+});
+
+describe('one counts page for a round, a sitting or a finishing', () => {
+  it('a page of the same name is looked for whatever day it is dated: a practice round is run once, and the other round is not held up by it', async () => {
+    const p = practiceOf();
+    const args = ['practice', '--snapshot', p.prices, '--print', p.print];
+    // yesterday's page of round 1, in the folder this run's page goes to
+    writeFileSync(path.join(p.dir, '20261227_ARCHETYPE_SENTENCE_PRACTICE_ROUND_1_COUNTS.md'), 'an earlier round 1\n');
+    const r1 = await run([...args, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now });
+    expect([r1.code, r1.lines.at(-2)]).toEqual([EXIT.refused, 'REFUSED: a counts page is already there (20261227_ARCHETYPE_SENTENCE_PRACTICE_ROUND_1_COUNTS.md). Move it first: it is not written over, and a practice round is run once (a new trial takes a new slice: the next round)']);
+    expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
+    // without the go it is said too: the free check finds what the paid run would be refused for
+    expect((await run(args, p.dry)).lines.at(-2)).toMatch(/^REFUSED: a counts page is already there \(20261227_/);
+    // round 2's page is another name: round 1's page does not hold round 2 up. (The made-up rows hold no second slice,
+    // so round 2 is refused further on, for that.)
+    const r2 = await run([...args, '--round', '2', '--founder-said-go', 'practice-2'], p.dry, { now: p.t.clock.now });
+    expect(r2.lines.at(-2)).toBe('REFUSED: the planted-fault trial is short: 30 of its 30 places could not be filled on this round\'s packets');
+    // and with round 1's page moved away, round 1 runs
+    rmSync(path.join(p.dir, '20261227_ARCHETYPE_SENTENCE_PRACTICE_ROUND_1_COUNTS.md'));
+    expect(pagesNamedOf(p.dir, 'ARCHETYPE_SENTENCE_PRACTICE_ROUND_1_COUNTS')).toEqual([]);
+    expect((await run([...args, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now })).code).toBe(EXIT.ok);
+  });
+  it('a page\'s name is its day and its own name, whole: another round\'s, a part\'s, or a file with no day in front is no page of it', () => {
+    const dir = path.join(TMP, 'pages'); mkdirSync(dir);
+    const name = 'ARCHETYPE_SENTENCE_SITTING_TF1_A_COUNTS';
+    for (const file of [`20261231_${name}.md`, `20270102_${name}.md`, `20261231_${name}_PART2.md`, `20261231_ARCHETYPE_SENTENCE_SITTING_DV1_A_COUNTS.md`, `${name}.md`, `notes_${name}.md`, `2026123_${name}.md`, `20261231_${name}.md.bak`, `20261231_X_${name}.md`]) writeFileSync(path.join(dir, file), 'x');
+    expect(pagesNamedOf(dir, name)).toEqual([`20261231_${name}.md`, `20270102_${name}.md`]);
+    expect(pagesNamedOf(dir, `${name}_PART2`)).toEqual([`20261231_${name}_PART2.md`]);
+    expect(pagesNamedOf(path.join(dir, 'not-there'), name)).toEqual([]);
+  });
+  it('a sitting\'s page of another day stops a second sitting of that name, and a wrong file is called a wrong file first', async () => {
+    const s = sittingOf();
+    const pageName = `ARCHETYPE_SENTENCE_${s.go.toUpperCase().replace(/-/g, '_')}_COUNTS`;
+    writeFileSync(path.join(s.dir, `20261230_${pageName}.md`), 'an earlier page\n');
+    const r = await paid(s);
+    expect([r.code, r.lines.at(-2)]).toEqual([EXIT.refused, `REFUSED: a counts page is already there (20261230_${pageName}.md). Move it first: it is not written over`]);
+    expect([s.t.made.length, existsSync(`${s.file}.spent`), existsSync(s.print)]).toEqual([0, false, false]);
+    // the same folder, and a file that is not the pack: the file is what is wrong, and that is what is said
+    const other = path.join(s.dir, 'another-file.json');
+    writeFileSync(other, Buffer.concat([s.pack.bytes, Buffer.from(' ')]));
+    const wrong = await run(['sitting', other, '--print', s.print, '--founder-said-go', s.go], s.dry);
+    expect(wrong.lines.at(-2)).toMatch(/^REFUSED: this is not the pack: it is \d+ bytes, and the pack is \d+$/);
+  });
+  it('THE PAGE IS MADE, NEVER WRITTEN OVER: a page that lands while the run is at work stays as it is, and the run says its own was not written', async () => {
+    const s = sittingOf();
+    let landed = false;
+    const turn = async (args, about) => { if (!landed) { landed = true; writeFileSync(s.dry.countsPath, 'another run\'s page\n'); } return s.t.turn(args, about); };
+    const { code, lines } = await paid({ ...s, dry: { ...s.dry, turn } }, { io: { waitMs: 0 } });
+    expect(readFileSync(s.dry.countsPath, 'utf8')).toBe('another run\'s page\n');
+    expect([code, s.t.made.length]).toEqual([EXIT.stopped, 22]);
+    expect(lines).toContain('the counts page was NOT written. Its text is counts.md, in the print');
+    expect(lines).toContain('NOT WRITTEN: counts.md (Error EEXIST)');
+    expect(readFileSync(path.join(s.print, 'counts.md'), 'utf8')).toContain('# The archetype\'s own sentence (task 6.1): the sitting on made-up-tf1-');
+  });
+});
+
+describe('what a run prints before its first call, and what it is handed', () => {
+  it('dollars on the screen are rounded UP to the cent: a printed "most" is never under the true bound', () => {
+    expect([0.0301, 0.03, 0.039999, 2, 0, 0.001, 1.005, 0.1 + 0.2, 4.999999999].map(upToTheCent)).toEqual(['0.04', '0.03', '0.04', '2.00', '0.00', '0.01', '1.01', '0.30', '5.00']);
+  });
+  it('the most a run can cost, as printed, is the sum of every call\'s ceiling rounded up, and the cap\'s own share rounded up too', async () => {
+    const differs = [];
+    for (const [family, judgeName] of [['tf1', 'first'], ['dv1', 'first'], ['tf1', 'second'], ['dv1', 'second']]) {
+      const judges = { ...MADE_UP_JUDGES, second: { ...MADE_UP_JUDGES.second, confirmed: true } };
+      const s = sittingOf(family, { judges, sittingPin: madeUpPinOf(OWN, judgeName) });
+      const judge = judges[judgeName];
+      // every ceiling, made here from the pieces: each sentence call's, and its judge call's on the longest sentence there can be
+      const calls = callsOf(loadOf(madeUpPackOf(family).cases, { window: 'exam', lastNight: MADE_UP_LAST_NIGHT }).loaded);
+      expect(calls.length).toBe(s.pack.expected.calls);
+      const longest = 'x'.repeat(4 * SENTENCE_MAX_CHARS);
+      const micro = calls.reduce((sum, c) => sum + sentenceCeilingOf(requestOf(c.family, c.packet)).callMicro
+        + judgeCeilingOf({ bodyText: JSON.stringify(judgeBodyOf({ judge, system: judgeWordsOf(c.family), user: judgeUserOf(c.packet, longest) })), judge }).callMicro, 0);
+      const usd = micro / 1e6;
+      const up = (Math.ceil((usd * 100) - 1e-9) / 100).toFixed(2);
+      if (up !== usd.toFixed(2)) differs.push(`${family}/${judgeName}`);
+      const line = (await run(['sitting', s.file, '--print', s.print], s.dry)).lines.find((l) => l.includes('the most it can cost'));
+      expect(line, `${family}/${judgeName}`).toBe(`  the most it can cost  $${up} (by its size limits $${up}; the cap $5.00)`);
+    }
+    // at least one of the four is a sum that rounding to the nearest cent would print too low
+    expect(differs.length).toBeGreaterThanOrEqual(1);
+    // and under a cap that is no whole cent, the most is the cap's share, rounded up
+    const small = sittingOf('tf1', { capUsd: 0.0333 });
+    expect((await run(['sitting', small.file, '--print', small.print], small.dry)).lines.find((l) => l.includes('the most it can cost'))).toMatch(/^ {2}the most it can cost {2}\$0\.04 \(by its size limits \$\d+\.\d\d; the cap \$0\.03\)$/);
+  });
+  it('THE LINE BEFORE THE REQUEST: when the model is called its asked line is already in the ledger, and when the judge is called so is the judge\'s', async () => {
+    const s = sittingOf();
+    const gaps = { sentence: [], judge: [] };
+    const gapsOf = (name) => { try { return readLedgerOf(readFileSync(path.join(s.print, name), 'utf8')).gaps; } catch { return null; } };
+    const turn = async (args, about) => { gaps.sentence.push([about.call, gapsOf(LEDGER_FILES.calls)]); return s.t.turn(args, about); };
+    const j = dryAskOf(() => { gaps.judge.push(gapsOf(LEDGER_FILES.judge)); return judgeAnswerOf(); });
+    const { code } = await paid({ ...s, dry: { ...s.dry, turn, ask: j.ask } });
+    expect([code, gaps.sentence.length, gaps.judge.length > 0]).toEqual([0, 22, true]);
+    // at each request the one call asked with no answer yet is that very call: its line was written first
+    for (const [call, open] of gaps.sentence) expect(open).toEqual([call]);
+    for (const open of gaps.judge) { expect(open?.length).toBe(1); expect(open[0]).toMatch(/^a\d{3}\.\d\|first$/); }
+  });
+  it('a network path is refused before it is touched: the pack, the print, the saved prices and the keys file', async () => {
+    const s = sittingOf();
+    const said = (what) => [EXIT.refused, `REFUSED: ${what} is a network path. Give its path on one of this machine's own drives`, 'Nothing was spent.'];
+    const tried = async (argv, dry = s.dry) => { const r = await run(argv, dry); return [r.code, r.lines.at(-2), r.lines.at(-1)]; };
+    expect(await tried(['sitting', '\\\\made-up-host\\share\\made-up-pack.json', '--print', s.print])).toEqual(said('the pack\'s file'));
+    expect(await tried(['check-pack', '//made-up-host/share/made-up-pack.json'])).toEqual(said('the pack\'s file'));
+    expect(await tried(['sitting', s.file, '--print', '\\\\made-up-host\\share\\print'])).toEqual(said('the print\'s folder'));
+    expect(await tried(['sitting', s.file, '--print', s.print, '--keys', '\\\\made-up-host\\share\\keys.txt'])).toEqual(said('the keys file'));
+    const p = practiceOf();
+    expect(await tried(['practice', '--snapshot', '\\\\made-up-host\\share\\prices.ndjson', '--print', p.print], p.dry)).toEqual(said('the saved prices file'));
+    expect([s.t.made.length, existsSync(s.print)]).toEqual([0, false]);
+  });
+  it('check-pack says whether the file asks for the calls its row of the table names, and refuses a file that does not', async () => {
+    const s = sittingOf();
+    const none = { examLastNight: MADE_UP_LAST_NIGHT, turn: s.t.turn, ask: s.j.ask };
+    const noRow = await run(['check-pack', s.file], none);
+    expect(noRow.code).toBe(EXIT.ok);
+    expect(noRow.lines).toContain('  a pack of the table   no: its name is not one of the four');
+    expect(noRow.lines).toContain('  calls                 22');
+    const row = await run(['check-pack', s.file], { ...none, expected: s.pack.expected });
+    expect(row.code).toBe(EXIT.ok);
+    expect(row.lines).toContain(`  a pack of the table   yes: family tf1, go ${s.go}`);
+    expect(row.lines).toContain('  calls                 22 (as its row of the table says)');
+    const wrong = await run(['check-pack', s.file], { ...none, expected: { ...s.pack.expected, calls: 112 } });
+    expect(wrong.code).toBe(EXIT.refused);
+    expect(wrong.lines).toContain('  calls                 22 (its row of the table says 112)');
+    expect(wrong.lines.slice(-2)).toEqual(['REFUSED: the file asks for 22 calls, and its row of the table says 112: a sitting would refuse it', 'No request was made, no key was read, and nothing was spent.']);
+    // a row with no count yet (not pinned) holds the file to none
+    expect((await run(['check-pack', s.file], { ...none, expected: { ...s.pack.expected, calls: null } })).code).toBe(EXIT.ok);
+    expect([s.t.made.length, s.j.made.length, existsSync(`${s.file}.spent`)]).toEqual([0, 0, false]);
+  });
+  it('A REAL PAID PRACTICE ROUND, with nothing made up handed in, is refused on the two texts as they stand in prompt.js; once they are approved, on the file', async () => {
+    const dir = path.join(TMP, 'real-practice'); mkdirSync(dir);
+    const prices = path.join(dir, 'made-up-prices.ndjson');
+    writeFileSync(prices, 'made-up prices: no line of this file is read\n');
+    // the keys file named is one that is not there, in this test's own folder: the real one is never looked at
+    const { code, lines } = await run(['practice', '--snapshot', prices, '--print', path.join(dir, 'print'), '--keys', path.join(dir, 'no-keys-file'), '--founder-said-go', 'practice-1'], null);
+    const notApproved = EXAMINED_FAMILIES.filter((family) => whatItWeighsOf(family)?.approved !== true);
+    expect([code, lines.at(-1)]).toEqual([EXIT.refused, 'Nothing was spent.']);
+    if (notApproved.length > 0) expect(lines.at(-2)).toBe(`REFUSED: the "what it weighs" text is not approved for ${notApproved.join(' and ')}. A paid run of any kind is refused until it is`);
+    else expect(lines.at(-2)).toMatch(/^REFUSED: this is not the saved prices file: its SHA-256 is [0-9a-f]{64}, and the pinned one is [0-9a-f]{64}$/);
+    expect(lines.some((l) => /_KEY\b/.test(l))).toBe(false);
+    expect(existsSync(path.join(dir, 'print'))).toBe(false);
+  });
+  it('A TRIAL WHOSE UNCATCHABLE KIND CAME OUT IN ONE WORDING REFUSES THE ROUND before a call: each kind the checks cannot catch is planted in more than one', async () => {
+    // two of the three direction wordings fill on no packet, so all three direction places fall to the one left
+    const oneDirection = TEMPLATES.map((t) => (['D2', 'D3'].includes(t.id) ? { ...t, fill: () => null } : t));
+    const p = practiceOf({ templates: oneDirection });
+    const args = ['practice', '--snapshot', p.prices, '--print', p.print];
+    const r = await run([...args, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now });
+    expect([r.code, r.lines.at(-2), r.lines.at(-1)]).toEqual([EXIT.refused, 'REFUSED: the planted-fault trial holds a kind the checks cannot catch in one wording only (wrong_direction) on this round\'s packets: each is planted in more than one', 'Nothing was spent.']);
+    expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
+    // and for the number tied to the wrong thing; without the go the free check says the same
+    const oneNumber = TEMPLATES.map((t) => (['M1', 'M2', 'M3', 'M5'].includes(t.id) ? { ...t, fill: () => null } : t));
+    const q = practiceOf({ templates: oneNumber });
+    expect((await run(['practice', '--snapshot', q.prices, '--print', q.print], q.dry)).lines.at(-2)).toBe('REFUSED: the planted-fault trial holds a kind the checks cannot catch in one wording only (number_tied_wrong) on this round\'s packets: each is planted in more than one');
+    // the templates as they stand fill every kind in more than one wording on the made-up rows: the round runs
+    const whole = practiceOf({ templates: [...TEMPLATES] });
+    expect((await run(['practice', '--snapshot', whole.prices, '--print', whole.print, '--founder-said-go', 'practice-1'], whole.dry, { now: whole.t.clock.now })).code).toBe(EXIT.ok);
+  });
+  it('a late practice sentence is shown and not in time: the share weighted to a pack\'s mix says both, and they differ', async () => {
+    // the first Trend Follower case of the round answers after 9 seconds: shown, and later than the page waits
+    const p = practiceOf({ script: new Map([['p001.1', { ms: 9_000 }]]) });
+    const { code } = await run(['practice', '--snapshot', p.prices, '--print', p.print, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now });
+    expect(code).toBe(EXIT.ok);
+    const page = readFileSync(p.dry.countsPath, 'utf8');
+    const weighted = page.split('\n').filter((l) => l.startsWith('**Weighted to a pack\'s mix of codes (first calls):**'));
+    expect(weighted.length).toBe(2);
+    expect(weighted[0]).toMatch(/^\*\*Weighted to a pack's mix of codes \(first calls\):\*\* shown 100\.0%, shown in time 8\d\.\d%\. /);
+    expect(weighted[1]).toMatch(/^\*\*Weighted to a pack's mix of codes \(first calls\):\*\* shown 100\.0%, shown in time 100\.0%\. /);
   });
 });
 
@@ -347,8 +782,10 @@ describe('how a paid run takes its two keys', () => {
     expect(await ask('{"a":"body"}', { signal })).toEqual({ status: 200, text: '{"made":"up"}' });
     expect(sent.length).toBe(1);
     expect(sent[0].url).toBe(JUDGE_URL);
-    expect(Object.keys(sent[0].init).sort()).toEqual(['body', 'headers', 'method', 'signal']);
+    expect(Object.keys(sent[0].init).sort()).toEqual(['body', 'headers', 'method', 'redirect', 'signal']);
     expect(sent[0].init).toMatchObject({ method: 'POST', body: '{"a":"body"}', headers: { Authorization: 'Bearer made-up-judge-key', 'Content-Type': 'application/json' } });
+    // NO REDIRECT IS FOLLOWED: the key, the packet and the sentence go to the one address, and a "go elsewhere" fails the call
+    expect(sent[0].init.redirect).toBe('error');
     expect(Object.keys(sent[0].init.headers)).toEqual(['Authorization', 'Content-Type']);
     expect(sent[0].init.signal).toBe(signal);
     expect(said.join(' ')).not.toMatch(/made-up-judge-key/);
@@ -367,5 +804,27 @@ describe('how a paid run takes its two keys', () => {
     expect(() => paidAskOf({ keysPath: none, say: () => {} })).toThrow('OPENROUTER_API_KEY is not in the keys file');
     await expect(paidTurnOf({ keysPath: none, env: {}, say: () => {} })).rejects.toThrow('CLAUDE_API_KEY is not in the keys file');
     await expect(paidTurnOf({ keysPath: path.join(TMP, 'no-such-keys-file'), env: {}, say: () => {} })).rejects.toThrow('the keys file could not be read');
+  });
+  it('THE FORM\'S OWN ADAPTER IS HANDED THE CALL\'S ARGUMENTS AND NO OTHER: the output cap, the time limit and the deadline go through as they came', async () => {
+    const handed = [];
+    const load = async () => ({ MODELS: { step: SENTENCE_MODEL }, runTurn: async (args) => { handed.push(args); return { ok: true, made: 'up' }; } });
+    const turn = await paidTurnOf({ keysPath: keys, env: {}, say: () => {}, load });
+    const signal = AbortSignal.timeout(1000);
+    const came = await turn({ kind: 'step', system: 'the words', user: 'the packet', schema: { a: 1 }, maxOutputTokens: 400, signal, deadlineAt: 1_040_000, another: 'never passed on' }, { call: 'a001.1' });
+    expect(came).toEqual({ ok: true, made: 'up' });
+    expect(handed.length).toBe(1);
+    expect(Object.keys(handed[0])).toEqual(['kind', 'system', 'user', 'schema', 'maxOutputTokens', 'signal', 'deadlineAt']);
+    expect(handed[0]).toMatchObject({ kind: 'step', system: 'the words', user: 'the packet', schema: { a: 1 }, maxOutputTokens: 400, deadlineAt: 1_040_000 });
+    expect(handed[0].signal).toBe(signal);
+  });
+  it('A STEP MODEL THAT IS NOT THE PINNED ONE REFUSES THE RUN: the form\'s own table is asked, and no turn is handed back', async () => {
+    for (const step of ['claude-haiku-5-5', 'claude-sonnet-5-6', undefined, null]) {
+      const ran = [];
+      const load = async () => ({ MODELS: { step, verdict: SENTENCE_MODEL }, runTurn: async (args) => { ran.push(args); return {}; } });
+      await expect(paidTurnOf({ keysPath: keys, env: {}, say: () => {}, load })).rejects.toThrow('the form\'s step model is not the model this runner is pinned to');
+      expect(ran).toEqual([]);
+    }
+    // and the adapter as it stands in this checkout names the pinned model for a step
+    expect(typeof (await paidTurnOf({ keysPath: keys, env: {}, say: () => {} }))).toBe('function');
   });
 });

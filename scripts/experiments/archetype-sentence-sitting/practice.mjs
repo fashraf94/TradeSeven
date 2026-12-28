@@ -26,10 +26,12 @@ import { createHash } from 'node:crypto';
 import { CODES, EXAMINED_FAMILIES, ISO_DAY, REFUSALS, isObject } from '../../../api/_utils/archetypeSentence/model.js';
 import { packetOf } from '../../../api/_utils/archetypeSentence/packet.js';
 import { MADE_UP_ROWS, inputFor } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
-import { EXAM_LAST_NIGHT } from './pins.mjs';
+import { EXAM_LAST_NIGHT, PRACTICE_GO } from './pins.mjs';
 
 /** How many rows a line code gets in one round. */
 export const ROWS_A_CODE = 3;
+/** How many rounds practice has: as many as the pin table has typed values for. */
+export const ROUNDS = Object.keys(PRACTICE_GO).length;
 /** The line codes no row of the practice night reaches: called on a made-up fixture packet instead. */
 export const FIXTURE_CODES = Object.freeze({ tf1: 'T9', dv1: 'D8' });
 /** The code a found Diversifier's row reads as when its own sector is covered. */
@@ -94,7 +96,12 @@ export function groupsOf(family, rows) {
       if (again.ok && again.packet.read.code === COVERED_CODE) groups[COVERED_CODE].push({ family, row, cover: covered, plan, code: COVERED_CODE, order: hashOf('covered', family, row.session, row.symbol) });
     }
   }
-  for (const list of Object.values(groups)) list.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
+  const inOrder = (list) => list.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
+  for (const list of Object.values(groups)) inOrder(list);
+  // A NEW SLICE EACH ROUND, AS TO STOCKS TOO: a stock that any round takes under its own code is left out of the covered
+  // group, so no round reads a stock that another round read (and no round reads one stock twice)
+  const takenUnderItsOwnCode = new Set(Object.entries(groups).filter(([code]) => code !== COVERED_CODE).flatMap(([, list]) => list.slice(0, ROUNDS * ROWS_A_CODE).map((entry) => entry.row.symbol)));
+  if (Object.hasOwn(groups, COVERED_CODE)) groups[COVERED_CODE] = groups[COVERED_CODE].filter((entry) => !takenUnderItsOwnCode.has(entry.row.symbol));
   return { groups, noSentence, refused };
 }
 

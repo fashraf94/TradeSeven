@@ -17,7 +17,7 @@
 // failed call. The judge is never asked twice about one sentence.
 
 import { createHash } from 'node:crypto';
-import { hasText, isObject } from '../../../api/_utils/archetypeSentence/model.js';
+import { EXAMINED_FAMILIES, hasText, isObject } from '../../../api/_utils/archetypeSentence/model.js';
 import { whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
 import { seenOf } from './ledger.mjs';
 import { judgeCeilingOf, judgeCostOf } from './money.mjs';
@@ -84,18 +84,23 @@ export const JUDGE_SCHEMA = deepFrozen({
 });
 
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
-/**
- * THE VERSION OF THE JUDGE'S WORDS: the name and the first 12 characters of the hash of the fixed lines and the answer's
- * shape. A change of any word or of the shape is a new version, with a new trial on a new slice. The family's list is the
- * sentence prompt's own and moves that prompt's version.
- */
-export const JUDGE_WORDS_VERSION = `${JUDGE_WORDS_NAME}:${sha256(`${JUDGE_LINES.join('\n')}\n${JSON.stringify(JUDGE_SCHEMA)}`).slice(0, 12)}`;
-
 /** The numbered items of a family's "what it weighs" text, exactly as the sentence's own prompt holds them. */
 export function weighedItemsOf(family) {
   const text = whatItWeighsOf(family);
   return text === null ? null : text.lines.filter((line) => /^[1-9]\. /.test(line));
 }
+
+/**
+ * THE VERSION OF THE JUDGE'S WORDS: the name and the first 12 characters of the hash of EVERYTHING THE JUDGE READS AS ITS
+ * INSTRUCTIONS: the fixed lines, each examined family's numbered list as the judge is sent it, and the answer's shape. A
+ * change of any word, of a family's list or of the shape is a new version, with a new trial on a new slice. (Whether a
+ * text is approved is no word the judge reads: approving a text unchanged moves nothing.)
+ */
+export function judgeWordsVersionOf(families = EXAMINED_FAMILIES) {
+  const lists = families.map((family) => `${family}\n${(weighedItemsOf(family) ?? ['no list']).join('\n')}`);
+  return `${JUDGE_WORDS_NAME}:${sha256(`${JUDGE_LINES.join('\n')}\n${lists.join('\n')}\n${JSON.stringify(JUDGE_SCHEMA)}`).slice(0, 12)}`;
+}
+export const JUDGE_WORDS_VERSION = judgeWordsVersionOf();
 
 /** The judge's whole words for a family. Null for a family with no text, or whose list has no item or more than the answers allow. */
 export function judgeWordsOf(family) {
@@ -111,12 +116,15 @@ export const judgeUserOf = (packet, sentence) => JSON.stringify({ packet, senten
  * The request's body for one judge row of the pin table. A setting the model's page does not list is not sent. A
  * provider that does not take every setting of the request is not used (`require_parameters`), nor one that asks more
  * than the row's reserve price (`max_price`, in dollars for a million tokens), nor one that keeps the text to train on.
+ * The output cap is sent as `max_tokens`, the name this repository's own OpenRouter callers send: OpenRouter's pages of
+ * the build day list it for every provider of the first judge and five of the six of the second, and list the other
+ * name (`max_completion_tokens`) for ONE provider of each, which `require_parameters` would have left as the only one.
  */
 export function judgeBodyOf({ judge, system, user }) {
   return {
     model: judge.id,
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-    max_completion_tokens: judge.maxOutputTokens,
+    max_tokens: judge.maxOutputTokens,
     ...(judge.temperature === null ? {} : { temperature: judge.temperature }),
     ...(judge.reasoningEffort === null ? {} : { reasoning: { effort: judge.reasoningEffort, exclude: true } }),
     response_format: { type: 'json_schema', json_schema: { name: 'judge_answer', strict: true, schema: JUDGE_SCHEMA } },
@@ -134,6 +142,8 @@ export function judgeReadingOf(content) {
   if (!hasText(content)) return unreadable('no_text');
   let doc;
   try { doc = JSON.parse(content); } catch { return unreadable('not_json'); }
+  // a key written twice: the parser keeps the last and says nothing, so a "yes" could hide behind a "no"
+  if (hasRepeatedKey(content)) return unreadable('not_in_shape');
   const keys = [...DECIDING, ...REPORTS, END_KEY];
   if (!isObject(doc) || Object.keys(doc).length !== keys.length || !keys.every((k) => Object.hasOwn(doc, k)) || doc[END_KEY] !== END_VALUE) return unreadable('not_in_shape');
   for (const key of [...DECIDING, ...REPORTS]) {
@@ -143,8 +153,40 @@ export function judgeReadingOf(content) {
   return { state: 'read', answers: doc, flag: !DECIDING.every((key) => doc[key].answer === 'no') };
 }
 
-/** Two model ids name one model when they are alike once the maker in front is off and dots and dashes are made one. */
-const bareId = (id) => String(id).toLowerCase().split('/').pop().replace(/[._]/g, '-');
+/**
+ * Does any object of this JSON text hold one key twice? Asked only of a text the parser took, so every text followed by a
+ * colon inside an object is a key.
+ */
+export function hasRepeatedKey(text) {
+  const open = []; // one entry for each open bracket: a Set of the keys seen for an object, null for a list
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '{') open.push(new Set());
+    else if (ch === '[') open.push(null);
+    else if (ch === '}' || ch === ']') open.pop();
+    else if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      let k = j + 1;
+      while (k < text.length && /\s/.test(text[k])) k += 1;
+      const keys = open[open.length - 1];
+      if (text[k] === ':' && keys instanceof Set) {
+        let key = null;
+        try { key = JSON.parse(text.slice(i, j + 1)); } catch { return true; }
+        if (keys.has(key)) return true;
+        keys.add(key);
+      }
+      i = j;
+    }
+  }
+  return false;
+}
+
+/**
+ * Two model ids name one model when they are alike once the maker in front, a variant after a colon (`:thinking`), a
+ * date at the end (`-20260929`) and the spaces around are off, and dots and dashes are made one.
+ */
+const bareId = (id) => String(id).trim().toLowerCase().split('/').pop().split(':')[0].replace(/[._]/g, '-').replace(/-20\d{6}$/, '');
 export const sameModel = (a, b) => bareId(a) === bareId(b);
 /** Is this judge one of the sentence writer's own family? Then the founder's audit page draws 30, not 20. */
 export const isClaudeModel = (id) => /(^|\/)claude|^anthropic\//i.test(String(id));

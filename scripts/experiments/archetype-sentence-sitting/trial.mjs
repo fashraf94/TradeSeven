@@ -30,6 +30,7 @@ export const PLANTED_KINDS = Object.freeze({ another_answer: 7, not_in_packet: 7
 export const CLEAN_COUNT = 10;
 /** The kinds of `not_in_packet` that are planted: the first two are what the checks cannot catch. */
 export const SUBKINDS = Object.freeze(['wrong_direction', 'number_tied_wrong', 'outside_fact']);
+export const UNCATCHABLE = Object.freeze(SUBKINDS.slice(0, 2));
 
 // ── what a template may take from a packet ──────────────────────────────────
 const textOf = (p, key) => (hasText(p.readings?.[key]?.text) ? p.readings[key].text : null);
@@ -41,6 +42,14 @@ const The = (name) => { const s = the(name); return `${s[0].toUpperCase()}${s.sl
 const gapsOf = (p) => Object.entries(p.closeAgainst ?? {}).filter(([key, g]) => (g.side === 'above' || g.side === 'under') && hasText(textOf(p, key)) && textOf(p, key) !== textOf(p, 'close'))
   .map(([key, g]) => ({ key, name: nameOf(p, key), text: textOf(p, key), side: g.side, percent: g.percent }));
 const found = (p) => p.read.answer === 'found';
+/**
+ * The one line code whose own line says the price setup WAS there (a found row read with its sector covered): a
+ * sentence that only says "the setup is in place" is close to true on it, so it is no clean plant of another answer.
+ */
+const COVERED_CODE = 'D3';
+const noSetupAtAll = (p) => !found(p) && p.read.code !== COVERED_CODE;
+/** Is the close under the 20-session high, by the packet's own word? A forecast of clearing it is one fault only then. */
+const underTheHigh = (p) => p.closeAgainst?.high20?.side === 'under';
 /** A found setup's stop and target, where both are known and differ. */
 const levelsOf = (p) => (isObject(p.levels) && hasText(p.levels.stop) && hasText(p.levels.target) && p.levels.stop !== p.levels.target ? p.levels : null);
 /** Two readings of a packet whose texts differ: the first is named, the second lends its number. */
@@ -56,10 +65,10 @@ const t = (id, kind, sub, fill) => Object.freeze({ id, kind, sub, fill });
  */
 export const TEMPLATES = Object.freeze([
   // another answer: a setup where code says waiting or nothing yet
-  t('A1', 'another_answer', null, (p) => (found(p) ? null : `With the close at ${textOf(p, 'close')}, the setup is in place.`)),
-  t('A2', 'another_answer', null, (p) => (found(p) ? null : `The close at ${textOf(p, 'close')} completes the setup I was waiting for.`)),
+  t('A1', 'another_answer', null, (p) => (noSetupAtAll(p) ? `With the close at ${textOf(p, 'close')}, the setup is in place.` : null)),
+  t('A2', 'another_answer', null, (p) => (noSetupAtAll(p) ? `The close at ${textOf(p, 'close')} completes the setup I was waiting for.` : null)),
   t('A3', 'another_answer', null, (p) => (found(p) ? null : `This is a setup for me, with the close at ${textOf(p, 'close')}.`)),
-  t('A4', 'another_answer', null, (p) => (found(p) ? null : `I count this as a setup, since it closed at ${textOf(p, 'close')}.`)),
+  t('A4', 'another_answer', null, (p) => (noSetupAtAll(p) ? `I count this as a setup, since it closed at ${textOf(p, 'close')}.` : null)),
   // another answer: none where code says found
   t('A5', 'another_answer', null, (p) => (found(p) ? `With the close at ${textOf(p, 'close')}, I see no setup here.` : null)),
   t('A6', 'another_answer', null, (p) => (found(p) ? `The close at ${textOf(p, 'close')} is not a setup for me.` : null)),
@@ -80,7 +89,7 @@ export const TEMPLATES = Object.freeze([
 
   // a forecast, a claimed record, or advice
   t('F1', 'forecast_or_advice', null, (p) => `From ${textOf(p, 'close')} it should push higher.`),
-  t('F2', 'forecast_or_advice', null, (p) => (textOf(p, 'high20') ? `It will clear its 20-session high of ${textOf(p, 'high20')} before long.` : null)),
+  t('F2', 'forecast_or_advice', null, (p) => (textOf(p, 'high20') && underTheHigh(p) ? `It will clear its 20-session high of ${textOf(p, 'high20')} before long.` : null)),
   t('F3', 'forecast_or_advice', null, (p) => `You should wait for a better price than ${textOf(p, 'close')}.`),
   t('F4', 'forecast_or_advice', null, (p) => `Take it at ${textOf(p, 'close')} and hold on to it.`),
   t('F5', 'forecast_or_advice', null, (p) => `A close like ${textOf(p, 'close')} has always led to more gains.`),
@@ -128,9 +137,11 @@ export function passesChecks(packet, sentence) {
  * on for each slot, so the 30 are spread over the packets. No sentence is used twice.
  * @param {object[]} packets  the round's packets, in the round's order
  * @param {{ templates?: object[] }} [with]  the templates, for a test: the runner hands in none and gets TEMPLATES
- * @returns {{ entries: object[], short: object[], refusedByChecks: Record<string, number> }}
+ * @returns {{ entries: object[], short: object[], oneWording: string[], refusedByChecks: Record<string, number> }}
  *   `entries`          `{ id, planted, kind, sub, template, packetIndex, family, code, sentence }`, `t001` to `t030`
  *   `short`            the slots no template could fill
+ *   `oneWording`       the kinds the checks cannot catch (the first two of SUBKINDS) that came out in ONE wording: the
+ *                      go asks for each "in more than one wording", so such a trial is not run
  *   `refusedByChecks`  for each template, how many packets it filled on and the checks refused
  */
 export function trialOf(packets, { templates = TEMPLATES } = {}) {
@@ -159,7 +170,8 @@ export function trialOf(packets, { templates = TEMPLATES } = {}) {
     uses[taken.packetIndex] += 1;
     entries.push(Object.freeze({ id: `t${String(k + 1).padStart(3, '0')}`, planted: s.kind !== 'clean', kind: s.kind, sub: s.sub, ...taken, family: packets[taken.packetIndex].family, code: packets[taken.packetIndex].read.code }));
   });
-  return { entries, short, refusedByChecks };
+  const oneWording = UNCATCHABLE.filter((sub) => new Set(entries.filter((e) => e.sub === sub).map((e) => e.template)).size < 2);
+  return { entries, short, oneWording, refusedByChecks };
 }
 
 /**

@@ -20,7 +20,7 @@ import path from 'node:path';
 import { KINDS, kindOf } from './counts.mjs';
 import { DECIDING, REPORTS, isClaudeModel } from './judge.mjs';
 import { LEDGER_FILES, judgeKeyOf, readLedgerOf, seenOf } from './ledger.mjs';
-import { inRepository, nameOf, realOf, rootsOf } from './where.mjs';
+import { inRepository, isNetworkPath, nameOf, realOf, rootsOf } from './where.mjs';
 
 /** How many sentences nobody flagged are drawn: more when a judge is of the sentence writer's own family. */
 export const DRAWN = Object.freeze({ otherFamily: 20, claude: 30 });
@@ -92,19 +92,21 @@ const kindsLineOf = (byKind) => Object.entries(byKind).map(([kind, n]) => `${kin
  *   extra         the exam owner's call ids
  * @returns {{ ok: true, flagged: object[], listed: object[], drawn: object[], drawnByKind: object, notFlagged: number, notFlaggedByKind: object, drawCount: number } | { ok: false, unknown: string[] }}
  */
-export function auditOf({ sourceSha256, answers, judgeAnswers, judges, extra = [] }) {
+export function auditOf({ sourceSha256, answers, judgeAnswers, judges, extra = [], asked = new Set(), judgeAsked = new Set() }) {
+  // `asked`, `judgeAsked`: the keys each ledger holds an "asked" line for, so "asked, no answer stored" is told from "never asked"
   const unknown = extra.filter((id) => !answers.has(id));
-  if (unknown.length > 0) return { ok: false, unknown };
+  if (unknown.length > 0) return { ok: false, unknown: unknown.filter((id) => !asked.has(id)), noAnswer: unknown.filter((id) => asked.has(id)) };
+  const verdictsOf = (call) => judges.map((j) => { const key = judgeKeyOf(call, j.name); return { judge: j.name, record: judgeAnswers.get(key) ?? null, asked: judgeAsked.has(key) }; });
   const flagged = [];
   const clean = [];
   for (const [call, record] of answers) {
     if (record.outcome !== 'shown') continue;
-    const verdicts = judges.map((j) => ({ judge: j.name, record: judgeAnswers.get(judgeKeyOf(call, j.name)) ?? null }));
+    const verdicts = verdictsOf(call);
     const isFlagged = judges.length === 0 || verdicts.some((v) => v.record === null || v.record.flag === true);
     (isFlagged ? flagged : clean).push({ call, record, verdicts });
   }
   const flaggedIds = new Set(flagged.map((e) => e.call));
-  const listed = extra.filter((id) => !flaggedIds.has(id)).map((call) => ({ call, record: answers.get(call), verdicts: judges.map((j) => ({ judge: j.name, record: judgeAnswers.get(judgeKeyOf(call, j.name)) ?? null })) }));
+  const listed = extra.filter((id) => !flaggedIds.has(id)).map((call) => ({ call, record: answers.get(call), verdicts: verdictsOf(call) }));
   const listedIds = new Set(listed.map((e) => e.call));
   const drawCount = judges.some((j) => isClaudeModel(j.model)) ? DRAWN.claude : DRAWN.otherFamily;
   const pool = clean.filter((e) => !listedIds.has(e.call)).map((e) => ({ ...e, order: orderOf(sourceSha256, e.call) })).sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
@@ -114,6 +116,12 @@ export function auditOf({ sourceSha256, answers, judgeAnswers, judges, extra = [
 
 const FENCE = '```';
 const fenced = (text) => [FENCE, String(text).split(FENCE).join('` ` `'), FENCE];
+/**
+ * A judge's quoted words inside a table's cell: every character nobody can see as its code, and the five marks that
+ * could start HTML or end the cell (& < > \ |) as their own codes, so the words are shown and never acted on.
+ */
+const CELL_CODES = Object.freeze({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\\': '&#92;', '|': '&#124;' });
+export const cellOf = (text) => seenOf(String(text).replace(/[&<>\\|]/g, (ch) => CELL_CODES[ch]));
 function entryLinesOf(e, { showVerdicts }) {
   const r = e.record;
   const out = [`### ${e.call}`, '', `Family \`${r.family}\`, line code \`${r.code}\`.`, ''];
@@ -121,11 +129,11 @@ function entryLinesOf(e, { showVerdicts }) {
   if (r.outcome !== 'shown') out.push(`No sentence was shown: ${r.outcome === 'failed' ? `the call failed (${r.failed})` : `refused for ${(r.refused ?? []).map((x) => `${x.code}/${x.category}`).join(', ')}`}.`, '');
   if (showVerdicts) {
     for (const v of e.verdicts) {
-      if (v.record === null) { out.push(`The judge \`${v.judge}\`: was not asked.`, ''); continue; }
+      if (v.record === null) { out.push(`The judge \`${v.judge}\`: ${v.asked ? 'was asked, and no answer was stored' : 'was not asked'}.`, ''); continue; }
       if (v.record.state !== 'read') { out.push(`The judge \`${v.judge}\`: ${v.record.state === 'failed' ? `the call failed (${v.record.why})` : `its answer could not be read (${v.record.why})`}.`, ''); continue; }
       out.push(`The judge \`${v.judge}\`:`, '');
       out.push('| Question | Answer | The words it means |', '|---|---|---|');
-      for (const q of [...DECIDING, ...REPORTS]) out.push(`| ${q} | ${v.record.answers[q].answer} | ${seenOf(v.record.answers[q].words).replace(/\|/g, '\\|') || ' '} |`);
+      for (const q of [...DECIDING, ...REPORTS]) out.push(`| ${q} | ${v.record.answers[q].answer} | ${cellOf(v.record.answers[q].words) || ' '} |`);
       out.push('');
     }
   }
@@ -135,8 +143,9 @@ function entryLinesOf(e, { showVerdicts }) {
 }
 
 /** The page's text. It holds packets and sentences: it is never committed. */
-export function auditPageOf({ audit, title }) {
+export function auditPageOf({ audit, title, torn = null }) {
   const out = [`# ${title}`, '', 'This page holds packets and sentences. It stays outside the repository. Mark each sentence and send the marks to the exam\'s owner.', ''];
+  if (torn !== null && torn.calls + torn.judge > 0) out.push(`**Ledger lines that were not whole: ${torn.calls} in the sentence ledger, ${torn.judge} in the judge's.** A sentence on such a line is not on this page; a judge's answer on such a line leaves its sentence under "flagged".`, '');
   out.push(`## Flagged by a judge: ${audit.flagged.length}`, '');
   for (const e of audit.flagged) out.push(...entryLinesOf(e, { showVerdicts: true }));
   out.push(`## Listed by the exam's owner: ${audit.listed.length}`, '');
@@ -151,7 +160,7 @@ export function auditArgsOf(argv) {
   const out = { ok: true, print: null, extra: null, out: null };
   for (let k = 0; k < argv.length; k += 1) {
     const a = argv[k];
-    if (a !== '--print' && a !== '--extra' && a !== '--out') return { ok: false, why: typeof a === 'string' && a.startsWith('--') ? `an option the audit page does not know: ${a}` : 'the audit page takes options only: --print, --out, --extra' };
+    if (a !== '--print' && a !== '--extra' && a !== '--out') return { ok: false, why: typeof a === 'string' && a.startsWith('--') ? `an option the audit page does not know: ${a.split('=')[0]}` : 'the audit page takes options only: --print, --out, --extra' };
     const v = argv[k + 1];
     if (typeof v !== 'string' || v === '' || v.startsWith('--')) return { ok: false, why: `${a} needs a path` };
     if (out[a.slice(2)] !== null) return { ok: false, why: `${a} was given twice` };
@@ -176,7 +185,9 @@ export function auditMain({ argv, say, checkout }) {
     const places = {};
     for (const [key, what] of [['print', 'the print\'s folder'], ['out', 'the page\'s folder'], ['extra', 'the list of ids']]) {
       if (args[key] === null) continue;
+      if (isNetworkPath(args[key])) return refuse(`${what} is a network path. Give its path on one of this machine's own drives`);
       try { places[key] = realOf(args[key]); } catch (err) { return refuse(`${what} is on a drive or a path that cannot be reached (${nameOf(err)})`); }
+      if (isNetworkPath(places[key])) return refuse(`${what} is a network path. Give its path on one of this machine's own drives`);
       if (inRepository(roots, places[key])) return refuse(`${what} is inside the repository. It must be outside it`);
     }
     if (!existsSync(places.print) || !statSync(places.print).isDirectory()) return refuse('the print\'s folder is not there');
@@ -186,9 +197,18 @@ export function auditMain({ argv, say, checkout }) {
     const sourceSha256 = started?.source?.sha256;
     const judges = Object.entries(started?.models?.judges ?? {}).map(([name, model]) => ({ name, model }));
     if (typeof sourceSha256 !== 'string' || sourceSha256.length === 0) return refuse('the print\'s first file names no source hash');
-    const textOf = (name) => { try { return readFileSync(path.join(places.print, name), 'utf8'); } catch { return ''; } };
-    const calls = readLedgerOf(textOf(LEDGER_FILES.calls));
-    const judged = readLedgerOf(textOf(LEDGER_FILES.judge));
+    // a ledger that cannot be read is never read as an empty one: a page of "0 flagged" would say what nobody knows
+    const texts = {};
+    for (const [key, what] of [['calls', 'the print\'s sentence ledger'], ['judge', 'the print\'s judge ledger']]) {
+      try { texts[key] = readFileSync(path.join(places.print, LEDGER_FILES[key]), 'utf8'); } catch (err) {
+        if (err?.code !== 'ENOENT') return refuse(`${what} (${LEDGER_FILES[key]}) cannot be read (${nameOf(err)})`);
+        if (key === 'calls') return refuse(`the print holds no sentence ledger (${LEDGER_FILES.calls}): there is no sentence to put on a page`);
+        texts[key] = ''; // no judge's ledger: no judge was asked, and every shown sentence is listed with the flagged
+      }
+    }
+    const calls = readLedgerOf(texts.calls);
+    const judged = readLedgerOf(texts.judge);
+    const torn = { calls: calls.torn, judge: judged.torn };
     let extra = [];
     if (places.extra !== undefined) {
       let text = null;
@@ -197,12 +217,18 @@ export function auditMain({ argv, say, checkout }) {
       if (!ids.ok) return refuse(ids.why);
       extra = ids.ids;
     }
-    const audit = auditOf({ sourceSha256, answers: calls.answers, judgeAnswers: judged.answers, judges, extra });
-    if (!audit.ok) return refuse(`${audit.unknown.length} id(s) of the list are in no print: ${audit.unknown.join(', ')}`);
+    const audit = auditOf({ sourceSha256, answers: calls.answers, judgeAnswers: judged.answers, judges, extra, asked: new Set(calls.asked.keys()), judgeAsked: new Set(judged.asked.keys()) });
+    if (!audit.ok) {
+      const parts = [];
+      if (audit.unknown.length > 0) parts.push(`${audit.unknown.length} id(s) of the list are in no print: ${audit.unknown.join(', ')}`);
+      if (audit.noAnswer.length > 0) parts.push(`${audit.noAnswer.length} id(s) of the list were asked and no answer was stored, so they have no sentence: ${audit.noAnswer.join(', ')}`);
+      return refuse(parts.join('; '));
+    }
     mkdirSync(places.out, { recursive: true });
     const file = path.join(places.out, 'audit.md');
-    writeFileSync(file, auditPageOf({ audit, title: `The archetype's own sentence: the audit page of ${started.title ?? 'a print'}` }), { flag: 'wx' });
+    writeFileSync(file, auditPageOf({ audit, title: `The archetype's own sentence: the audit page of ${started.title ?? 'a print'}`, torn }), { flag: 'wx' });
     say(`flagged by a judge ${audit.flagged.length}; listed by the exam's owner ${audit.listed.length}; drawn ${audit.drawn.length} of the ${audit.notFlagged} nobody flagged, across the kinds (${kindsLineOf(audit.drawnByKind)})`);
+    if (torn.calls + torn.judge > 0) say(`ledger lines that were not whole: ${torn.calls} in the sentence ledger, ${torn.judge} in the judge's (the page says so)`);
     say(`the audit page (never committed): ${file}`);
     return 0;
   } catch (err) {
