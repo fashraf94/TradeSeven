@@ -277,8 +277,8 @@ export function companyInfoOf(plan) {
  * (the read's own view), with its own approved word and line and the night it rests on. `play`: the way into "Play the
  * pattern" is there only for a found setup AND while the plan page's picture is on (answer 10). A player whose archetype
  * has no pattern, or who has no archetype, gets which of the two. Null for a plan that has ended.
- * `labels`: THE READ'S OWN LABELS GO WITH ITS LINE ("Look only", and for some patterns "No finished cases yet"). They are
- * the scan's approved words, every read carries them, and a found setup's line names a stop and a target: it is never
+ * `labels`: THE READ'S OWN LABELS GO WITH ITS LINE ("Look only", and for some patterns a second one about results). They
+ * are the read's own words, every read carries them, and a found setup's line names a stop and a target: it is never
  * sent without them (review UP4-1).
  */
 function scanPartOf(scan, { symbol, todayEt, pictureOn }) {

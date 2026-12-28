@@ -737,6 +737,22 @@ describe('what is drawn is what was sent: places and colours', () => {
     }
   });
 
+  it('a Contrarian\'s target is its 20-day average: its last step draws the stop and the target, and no way to it from the 20-session high', () => {
+    f.reduced = true;
+    for (const layout of LAYOUTS) {
+      for (const name of ['naturalDip', 'R1', 'R1split']) {
+        const chart = model(name, layout);
+        draw(name, layout);
+        press('[data-hub-plan-play]');
+        press('[data-hub-plan-go="4"]');
+        expect(levels().sort()).toEqual(['stop', 'target']);
+        expect(topOf(q('[data-hub-plan-level="target"]'))).toBe(chart.target);
+        expect([q('[data-hub-plan-price-chart] path[stroke-dasharray="6 5"]'), q('[data-hub-plan-peak]'), q('[data-hub-plan-peak-name]')]).toEqual([null, null, null]);
+        expect(q('[data-hub-plan-price-chart]').textContent).not.toContain(WORDS.high(20));
+      }
+    }
+  });
+
   it('the stock and its fund: each line in its own colour, and each name at the end of its line', () => {
     f.reduced = true;
     const { stock, fund } = ANSWERS.naturalTurn.fund.moves;

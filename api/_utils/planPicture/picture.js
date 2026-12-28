@@ -26,7 +26,7 @@
 // and is said only when the last step hands the two on.
 
 import { NOT_AVAILABLE, NO_PICTURE, PICTURE_VERSION, WHY } from './model.js';
-import { ANSWERS, DV1_FAMILY, LABELS, LINES_VERSION, PLAY_THE_PATTERN, ROW_NOT_UNDERSTOOD, STATES, TF1_FAMILY, TILE_LINES, filled, playerViewOf, priceText, scheduleOf } from './source.js';
+import { ANSWERS, CT1_FAMILY, DV1_FAMILY, LABELS, LINES_VERSION, PLAY_THE_PATTERN, ROW_NOT_UNDERSTOOD, STATES, TF1_FAMILY, TILE_LINES, filled, playerViewOf, priceText, scheduleOf } from './source.js';
 import { ratioOf, sizeText } from './format.js';
 import { WINDOW_SESSIONS, continuousWindowOf, drawnOf, fundOf } from './window.js';
 import { playsOf, sameDayBreakoutOf, stepsOf } from './steps.js';
@@ -62,6 +62,10 @@ const DRAWN_BESIDE = Object.freeze({
     'dv1/close_prior': yesterday.facts.C, 'dv1/sma50_prior': yesterday.facts.SMA_slow, 'dv1/move20': moves?.stock ?? null, 'dv1/fund_move20': moves?.fund ?? null,
     'dv1/fund_close': fundClose, 'dv1/fund_close_20ago': fundBase,
   }),
+  // its floor is the drawn low of the 20 sessions before; its low is the last candle's own
+  [CT1_FAMILY]: ({ tonight, volume, low }) => ({
+    'ct1/close': tonight.facts.C, 'ct1/low': low, 'ct1/low20_prior': tonight.facts.swingLow, 'ct1/volume': volume, 'ct1/sma20': tonight.facts.SMA_fast,
+  }),
 });
 
 /**
@@ -69,8 +73,9 @@ const DRAWN_BESIDE = Object.freeze({
  * is no difference: there is then nothing to compare.
  */
 export function differencesOf({ family, row, drawn, fund }) {
+  const last = drawn.candles.days.at(-1);
   const beside = DRAWN_BESIDE[family]({
-    tonight: drawn.tonight, yesterday: drawn.yesterday, volume: drawn.candles.days.at(-1).volume, extensionLimit: drawn.extensionLimit.value, low3: drawn.counts.low3.value,
+    tonight: drawn.tonight, yesterday: drawn.yesterday, volume: last.volume, low: last.low, extensionLimit: drawn.extensionLimit.value, low3: drawn.counts.low3.value,
     fundClose: fund.closes.at(-1)?.close ?? null, fundBase: fund.base?.close ?? null,
     moves: fund.moves.why === null ? { stock: fund.moves.stock.value, fund: fund.moves.fund.value } : null,
   });

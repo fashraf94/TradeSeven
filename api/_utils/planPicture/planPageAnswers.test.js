@@ -15,8 +15,8 @@
 //
 // It sits inside the folder because nothing outside may import it (planPictureImportGuard.test.js). It imports nothing of the screens'.
 //
-// THREE NATURAL-LOOKING STOCKS. The folder's worlds are prices a reader can check by hand: the same step every day, no candle with a
-// body. They hold the rules, and nobody can judge a chart by them. `NATURAL` is three made-up price paths, from whole-number arithmetic
+// FOUR NATURAL-LOOKING STOCKS. The folder's worlds are prices a reader can check by hand: the same step every day, no candle with a
+// body. They hold the rules, and nobody can judge a chart by them. `NATURAL` is four made-up price paths, from whole-number arithmetic
 // with no clock and no chance in it, one for each pattern on main. Each is run as a stock of the technology fund (the row needs a listed
 // one), and its answer names no stock: the page gives it a made-up name.
 
@@ -35,12 +35,12 @@ import { marksSourceOf } from './plan.js';
 import { NO_PICTURE, REFUSALS } from './model.js';
 import { pictureOf } from './picture.js';
 import {
-  MADE_OF, PLAYER, S, caseFoundOn, dateWrongIf, docsOf, historyFrom, keptBars, makeScanDb, otherPlan, otherRow, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionOn, worldOf,
+  MADE_OF, PLAYER, S, caseFoundOn, dateWrongIf, docsOf, historyFrom, keptBars, laterWorld, makeScanDb, otherPlan, otherRow, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionOn, worldOf,
 } from './__fixtures__/worlds.js';
 
 const FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'src', 'components', 'CommandCenter', '__fixtures__', 'planPageAnswers.json');
 
-// ── the three made-up stocks ────────────────────────────────────────────────
+// ── the four made-up stocks ─────────────────────────────────────────────────
 
 const cents = (v) => Number(v.toFixed(2));
 /** A fixed run of numbers from −0.5 to 0.5: the same ones every time. */
@@ -95,6 +95,12 @@ const NATURAL = {
     stock: { seed: 5, swing: 1.9, wick: 0.9, volume: 1_700_000, path: [[0, 96], [40, 104], [70, 108], [92, 117], [103, 124], [109, 121], [115, 113.4], [120, 109.8], [125, 110.6], [128, 111.9], [129, 116.8]] },
     plan: { wrongIf: priceWrongIf({ level: 102.95, close: 111.9, percent: 8, closeDate: '2026-12-18' }), nextCheck: report('2027-01-28', 'CPVL') },
   },
+  // falling for weeks, it dipped under its 20-session low inside the day and closed back above it, on twice its usual volume
+  naturalDip: {
+    family: 'ct1', symbol: 'CSCO', fund: RISING_FUND,
+    stock: { seed: 17, swing: 1.2, wick: 0.55, volume: 1_500_000, path: [[0, 94], [35, 99], [60, 93], [84, 88.5], [100, 83], [108, 84.6], [116, 79.2], [121, 80.4], [126, 76.6], [128, 75.9], [129, 76.4]], last: { low: 73.1, volume: 3_300_000 } },
+    plan: { wrongIf: priceWrongIf({ level: 69.83, close: 75.9, percent: 8, closeDate: '2026-12-18' }) },
+  },
 };
 
 // ── every answer of the page's state table ──────────────────────────────────
@@ -138,7 +144,7 @@ async function twoNights() {
 /** Why there is no picture: a maker for each of the folder's own reasons. */
 const NONE = {
   no_archetype: world('T1', { docs: { 'agents/agent-1': { ownerId: 'player-9', archetype: 'momentum_chaser' } } }),
-  archetype_has_no_family: world('T1', { archetype: 'contrarian' }),
+  archetype_has_no_family: world('T1', { archetype: 'degen' }),
   two_nights: twoNights,
   no_bar_tonight: world('T1', { docs: changed('dailyBars/AAPL_2026', (year) => { delete year.bars[S]; }) }),
   too_little_history: world('short'),
@@ -171,6 +177,7 @@ const MAKERS = {
   ...Object.fromEntries([
     'T1', 'T2', 'T2b', 'T3', 'T4', 'T5', 'T6', 'T6p', 'T7', 'T8', 'T9', 'D1', 'D2', 'D4', 'D4a', 'D5', 'D6', 'D7', 'D8',
     'T1split', 'D1split', 'splitInside', 'D1fundSplit', 'fundSplit', 'fundGap',
+    'R1', 'R2', 'R9', 'B1', 'B2', 'B3', 'R1volume', 'R1split',
   ].map((name) => [name, world(name)])),
   // a stored day may have no volume (dailyBars/file.js, 2): its candle is drawn, and it has no bar
   dayWithoutVolume: world('T1', { docs: changed('dailyBars/AAPL_2026', (year) => { year.bars[MADE_OF.T1.bars[25].date].volume = null; }) }),
@@ -184,6 +191,11 @@ const MAKERS = {
   wrongIfWithheld: world('T1split', { plan: { wrongIf: priceWrongIf({ closeDate: '2026-08-10' }) } }),
   caseWaiting: world('T1', { docs: caseFoundOn('2026-12-14', 'waiting') }),
   caseFilled: world('T1', { docs: caseFoundOn('2026-12-14', 'filled') }),
+  // the night after a Contrarian's setup the scan still follows: no pattern plays, no level is drawn, and the setup's day is said
+  dipDayAfter: async () => {
+    const w = laterWorld('R1', { later: [[50.3, 50.6]], docs: caseFoundOn(S, 'waiting', { family: 'ct1', symbol: 'CSCO' }) });
+    return (await askedOf({ ...w.docs, [PLAN]: w.plan })).picture;
+  },
   ...Object.fromEntries(Object.entries(NONE).map(([reason, make]) => [`none_${reason}`, make])),
 };
 
@@ -212,8 +224,8 @@ describe('the plan page\'s examples', () => {
     expect(refused[code]).toEqual({ picture: null, code });
     expect(kept.refusals[code]).toEqual({ picture: null, code });
   });
-  it('hold each code the route can answer with, by its name: the two for another player\'s document are said as "not found"', () => {
-    expect(Object.keys(REFUSED).sort()).toEqual(Object.values(REFUSALS).filter((code) => ![REFUSALS.planNotThePlayers, REFUSALS.formNotThePlayers].includes(code)).sort());
+  it('hold each code the route can answer with, by its name: the two for another player\'s document are said as "not found", and one is a replay\'s alone', () => {
+    expect(Object.keys(REFUSED).sort()).toEqual(Object.values(REFUSALS).filter((code) => ![REFUSALS.planNotThePlayers, REFUSALS.formNotThePlayers, REFUSALS.noReplay].includes(code)).sort());
   });
   it('what the view leaves out of a picture is these four parts and no other', () => {
     const pathsOf = (v, at = '') => (Array.isArray(v) ? [...new Set(v.flatMap((x) => pathsOf(x, `${at}[]`)))] : v !== null && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [`${at}.${k}`, ...pathsOf(x, `${at}.${k}`)]) : []);
@@ -227,13 +239,13 @@ describe('the plan page\'s examples', () => {
     expect(Object.keys(NONE).sort()).toEqual(Object.values(NO_PICTURE).sort());
     for (const reason of Object.keys(NONE)) expect([made[`none_${reason}`].state, made[`none_${reason}`].reason]).toEqual(['not_available', reason]);
   });
-  it('the three made-up stocks: each pattern found, with days that rose and days that fell, and a volume of its own each day', () => {
-    const { naturalPullback: up, naturalBreakout: out, naturalTurn: turn } = made;
-    expect([up, out, turn].map((p) => [p.state, p.pattern, p.through])).toEqual([['found', 'pullback_resume', 6], ['found', 'breakout', 6], ['found', 'first_close_above_average', 5]]);
-    expect([up, out, turn].map((p) => [p.levels.stop.value !== null, p.levels.target.value !== null])).toEqual([[true, true], [false, false], [true, true]]);
+  it('the four made-up stocks: each pattern found, with days that rose and days that fell, and a volume of its own each day', () => {
+    const { naturalPullback: up, naturalBreakout: out, naturalTurn: turn, naturalDip: dip } = made;
+    expect([up, out, turn, dip].map((p) => [p.state, p.pattern, p.through])).toEqual([['found', 'pullback_resume', 6], ['found', 'breakout', 6], ['found', 'first_close_above_average', 5], ['found', 'failed_breakdown_reclaim', 4]]);
+    expect([up, out, turn, dip].map((p) => [p.levels.stop.value !== null, p.levels.target.value !== null])).toEqual([[true, true], [false, false], [true, true], [true, true]]);
     // the dip is the session before, so the third step points behind the last candle
     expect(up.steps.map((s) => s.day)).toEqual(['2026-12-21', '2026-12-21', '2026-12-18', '2026-12-21', '2026-12-21', '2026-12-21']);
-    for (const { candles: { days } } of [up, out, turn]) {
+    for (const { candles: { days } } of [up, out, turn, dip]) {
       expect(days).toHaveLength(60);
       expect(days.filter((d) => d.close > d.open).length).toBeGreaterThan(20);
       expect(days.filter((d) => d.close < d.open).length).toBeGreaterThan(15);
@@ -243,6 +255,6 @@ describe('the plan page\'s examples', () => {
   it('name no stock of the list: the sector funds and the made-up companies are the only symbols', () => {
     const symbols = Object.values(made).flatMap((p) => [p.fund?.symbol, p.plan?.nextReport.symbol]).filter(Boolean);
     expect([...new Set(symbols)].sort()).toEqual(['CPVL', 'NRTL', 'XLF', 'XLK']);
-    expect(written).not.toMatch(/\b(?:AAPL|CSCO|MSFT|BAC|GS|CBSH|CAT)\b/);
+    expect(written).not.toMatch(/\b(?:AAPL|CSCO|MSFT|BAC|GS|CBSH|CAT|IBM|ORCL)\b/);
   });
 });
