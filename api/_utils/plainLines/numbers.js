@@ -22,19 +22,28 @@
 //                      EVERYTHING THAT MAKES IT THAT NUMBER, and two figures are the same only when all of it is the same:
 //                        its value;
 //                        its sign: a minus (any hyphen or dash, the minus sign, or the word "minus" or "negative", also
-//                          joined by a hyphen: "minus-5") right before it makes it another number. A dash between two
-//                          figures is a range, not a minus;
+//                          joined by a hyphen: "minus-5") right before it, or joined to the front of the money that
+//                          stands before it ("-CHF 50"), makes it another number. A dash between two figures is a
+//                          range, not a minus;
 //                        its unit, read from what is JOINED to its end ("19%", "1.2bn", "3x"), from what follows a hyphen
 //                          or dash of any kind ("19-percent"), and from the NEXT WORD ("19 percent", "2 pp", "3 M"):
 //                            a unit the code knows, named one way (UNIT_NAMES): a percent, percentage points, basis
-//                              points, a size (thousand, million, billion, trillion, lakh, crore), times, cents, pence,
-//                              points;
+//                              points, a size (hundred, dozen, thousand, million, billion, trillion, lakh, crore),
+//                              times, cents, pence, points;
 //                            anything else joined to it, as it is written ("5G", "30th", "5+", "1/2"), and a single
-//                              letter after a hyphen, as it is written with its hyphen ("10-K" is no ten thousand);
-//                            a next word that is not all letters, as it is written ("3 bn/year", "19 %+", "5 p.m.");
+//                              letter after a hyphen, as it is written with its hyphen ("10-K" is no ten thousand).
+//                              Letters alone end the reading there. PAST ANYTHING ELSE THE READING GOES ON: a unit
+//                              or money written after it is added to it ("10+ percent" is no "10+", and "5bn+
+//                              euros" is euros);
+//                            a next word that is not all letters, as it is written ("3 bn/year", "19 %+", "5 p.m."),
+//                              also when ANOTHER FIGURE STANDS IN IT: a word of letters alone before that figure is
+//                              that figure's own front ("5 Q3" is 5 and Q3), and so are its sign and its money sign;
+//                              anything else written before it is this one's too ("3 bn/FY27" is no bare 3);
 //                            a next word of one to three letters that is none of the short words of NO_UNIT_WORDS, as it
 //                              is written ("5 kg", "1.2 t"). A LONGER NEXT WORD THAT IS ON NO LIST HERE IS NO UNIT: it is
 //                              taken for the thing counted ("19 sheds");
+//                            after a unit kept as it is written, its money is read as it is after a size ("5 mio
+//                              euros", "3 bn+ euros");
 //                        what is joined to its front, as it is written: letters ("Q3", "FY26") and any sign that is no
 //                          minus, no plus and no money ("~5", "<5"). A word and the hyphen that joins it ("mid-5",
 //                          "COVID-19") are a word and a hyphen: no minus, and no part of the figure;
@@ -43,8 +52,10 @@
 //                          the dollar). Any other money is a part of it, wherever it is written:
 //                            a money sign joined to it or standing apart from it, before or after ("€50", "€ 50", "50 €");
 //                            a money word after it or after its size ("50 euros", "1.2 billion euros", "500 million
-//                              yen": MONEY_WORDS), also with whose money it is before the word, as it is written
-//                              ("50 Canadian dollars", "50 Hong Kong dollars");
+//                              yen": MONEY_WORDS; "pounds sterling" is the pound), also with whose money it is before
+//                              the word, as it is written ("50 Canadian dollars", "50 Hong Kong dollars"), and so
+//                              its cents, its pence and its pounds ("50 Canadian cents", "50 British pounds"). Its
+//                              size may be written after its money ("1.2 EUR bn", "50 USD million");
 //                            a word of THREE CAPITAL LETTERS right before it or right after it, as it is written: a
 //                              money code ("CHF 50", "50 CHF"). The code does not know which three capitals are money,
 //                              so "EPS 5" is read the same way: the same only as "EPS 5";
@@ -60,8 +71,10 @@
 //                      dollar and is written once for two such figures of one unit is the money of both ("1.2 billion
 //                      to 1.5 billion euros", "€1.2 to 1.5 billion").
 //                      WHAT IS NOT READ, on purpose: a longer word after a figure that is on no list (a thing counted,
-//                      and so also a kind of money or a measure the lists do not name); a money word after a word in
-//                      small letters ("5 more euros"); a sign that compares, standing apart ("< 5"); a rate ("a year").
+//                      and so also a kind of money or a measure the lists do not name: "2 thirds", "5-year"); a money
+//                      word after a longer word in small letters ("5 more euros"); whose money it is, written after
+//                      the money ("50 dollars Canadian"); "pounds" with neither "sterling" after it nor whose they
+//                      are before it; a sign that compares, standing apart ("< 5"); a rate ("a year").
 //   a numeral that is  a digit of another script, a fraction sign, a raised figure, a Roman numeral's own sign: each run
 //   no plain digit     of them is read as itself WITH WHAT IS WRITTEN AGAINST IT (its sign, its unit, its money), and
 //                      only the same answers for it.
@@ -76,7 +89,10 @@
 //                      THE TWO RULES READ A NUMBER IN WORDS DIFFERENTLY. The refusal asks only for the same word, to
 //                      the go's letter. The row's rule reads it as it reads a figure, with what is written against it:
 //                      a stored "two percent" is not kept by a bare "two", nor "minus two" by "two", nor "two euros"
-//                      by "two" ("half a percent", "half of one percent": the unit after an article is read too);
+//                      by "two" ("half a percent", "half of one percent": the unit after an article is read too),
+//                      nor "two thirds", "two-thirds" or "three-quarters" by "two" or "three": a part of a whole
+//                      after it (PART_WORDS), and any other word joined to it by a hyphen ("two-year"), make it
+//                      another number;
 //   a day of the week  its whole name, in any case, with or without a plural s (the build's addition, for the go's "a
 //                      number or a day").
 //
@@ -114,9 +130,10 @@ const CENT_SIGN = sign(0xa2);
  * case). Whatever is not here is a figure's unit as it is written. A NAME IS IN CAPITALS and what is kept as written is
  * in small letters, so a thing kept as written is never taken for a named unit. A lone "t" is not read as a trillion:
  * "trillion" is on no list of words, so nothing else would stop a plain "5 trillion" answering a stored "5t" of another
- * meaning. "hundred" and "dozen" are not here: after a figure they stay words of the line.
+ * meaning. "hundred" and "dozen" are sizes like the others: "5 hundred" is no 5.
  */
 export const UNIT_NAMES = Object.freeze({
+  hundred: 'HUNDRED', hundreds: 'HUNDRED', dozen: 'DOZEN', dozens: 'DOZEN',
   thousand: 'K', thousands: 'K', k: 'K', grand: 'K',
   million: 'M', millions: 'M', mn: 'M', mm: 'M', m: 'M', mln: 'M',
   billion: 'BN', billions: 'BN', bn: 'BN', b: 'BN', bln: 'BN',
@@ -154,8 +171,22 @@ export const MONEY_WORDS = Object.freeze({
   dinar: 'dinar', dinars: 'dinar', shilling: 'shilling', shillings: 'shilling',
   baht: 'baht', ringgit: 'ringgit', rupiah: 'rupiah', zloty: 'zloty', forint: 'forint',
 });
-/** The sizes: after one, the money may follow in words ("1.2 billion euros"). */
-const SIZE_UNITS = new Set(['K', 'M', 'BN', 'TN', 'LAKH', 'CRORE']);
+/** Money written in two words: [the first word, the second, what it is held as]. "pounds" alone is a weight as well. */
+const TWO_WORD_MONEY = Object.freeze([['pound', /^sterling$/, POUND_SIGN], ['pounds', /^sterling$/, POUND_SIGN]]);
+/** The pound by its word: money only with "sterling" after it, or with whose it is before it ("British pounds"). */
+const POUND_WORDS = new Set(['pound', 'pounds']);
+/**
+ * A PART OF A WHOLE, written after a number in words ("two thirds", "three-quarters"): what it is called. The row's
+ * rule reads it as that number's unit. The refusal asks for a number in words by its word alone (the go's letter).
+ */
+export const PART_WORDS = Object.freeze({
+  halves: 'HALF', third: 'THIRD', thirds: 'THIRD', quarter: 'QUARTER', quarters: 'QUARTER', fourth: 'QUARTER', fourths: 'QUARTER',
+  fifth: 'FIFTH', fifths: 'FIFTH', sixth: 'SIXTH', sixths: 'SIXTH', seventh: 'SEVENTH', sevenths: 'SEVENTH',
+  eighth: 'EIGHTH', eighths: 'EIGHTH', ninth: 'NINTH', ninths: 'NINTH', tenth: 'TENTH', tenths: 'TENTH',
+  hundredth: 'HUNDREDTH', hundredths: 'HUNDREDTH', thousandth: 'THOUSANDTH', thousandths: 'THOUSANDTH',
+});
+/** The sizes: after one, the money may follow in words ("1.2 billion euros"), and one may follow its money ("1.2 EUR bn"). */
+const SIZE_UNITS = new Set(['HUNDRED', 'DOZEN', 'K', 'M', 'BN', 'TN', 'LAKH', 'CRORE']);
 /** The small coins: a unit of the money named before them ("50 euro cents"). */
 const COIN_UNITS = new Set(['CENT', 'PENCE']);
 /**
@@ -172,12 +203,14 @@ export const NO_UNIT_WORDS = Object.freeze([
 ]);
 const NO_UNIT = new Set(NO_UNIT_WORDS);
 /**
- * A word in small letters that says nothing against a figure, also when it is written in three capitals (where any
- * other word is read as a money code): a short word of NO_UNIT_WORDS, a number in words, a month's short name.
+ * NO MONEY CODE, though it may be written in three capitals: a short word of NO_UNIT_WORDS, a number in words, a
+ * month's short name (the word is given here in small letters). It is asked only where three capitals would be read
+ * as a money code. What such a word is then, the reading after a figure says: a short word of the list says nothing,
+ * and any other is a short word kept as it is written ("19 JAN lanterns" holds the unit "jan", as "19 jan" does).
  */
 const saysNothing = (w) => NO_UNIT.has(w) || NUMBER_WORDS.includes(w) || MONTH_OF.has(`${w.slice(0, 1).toUpperCase()}${w.slice(1)}`);
 /** The units two figures can share ("10 to 12%", "$1.2 to $1.5 billion"), and those of them that say a share of something. */
-const SHARED_UNITS = new Set(['%', 'PP', 'BP', 'K', 'M', 'BN', 'TN', 'LAKH', 'CRORE', 'X', 'CENT', 'PENCE', 'PT']);
+const SHARED_UNITS = new Set(['%', 'PP', 'BP', 'HUNDRED', 'DOZEN', 'K', 'M', 'BN', 'TN', 'LAKH', 'CRORE', 'X', 'CENT', 'PENCE', 'PT']);
 const SHARE_UNITS = new Set(['%', 'PP', 'BP']);
 
 const MONTH_ALT = [...MONTH_OF.keys()].sort((a, b) => b.length - a.length).join('|');
@@ -230,10 +263,14 @@ const WORD_MINUS = /(?<![\p{L}\p{N}])(?:minus|negative)\s+$/iu;
 /** The word minus joined to a figure by a hyphen ("minus-5"), and a money sign after it: a minus, not a word and its hyphen. */
 const MINUS_HYPHEN = new RegExp(`^(?:minus|negative)[${DASH}](\\p{L}{0,3}\\p{Sc})?$`, 'iu');
 /** A money sign that stands apart before a figure ("€ 50", "US$ 50"). */
-const SIGN_BEFORE = /(?<![\p{L}\p{N}\p{Sc}])(\p{L}{0,3}\p{Sc})\s+$/u;
-/** A money code that stands before a figure: one of the four the code knows, in any case, or any word of three capitals. */
-const WORD_CODE_BEFORE = /(?<![\p{L}\p{N}])(usd|eur|gbp|jpy)\s+$/iu;
-const CAPS_BEFORE = /(?<![\p{L}\p{N}])(\p{Lu}{3})\s+$/u;
+const SIGN_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}\\p{Sc}])([${DASH}+])?(\\p{L}{0,3}\\p{Sc})\\s+$`, 'u');
+/**
+ * A money code that stands before a figure: one of the four the code knows, in any case, or any word of three
+ * capitals. Each of the three patterns takes a minus or a plus joined to the money's own front ("-CHF 50"); a hyphen
+ * after a word ("mid-CHF 50") is that word's and no minus.
+ */
+const WORD_CODE_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])([${DASH}+])?(usd|eur|gbp|jpy)\\s+$`, 'iu');
+const CAPS_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])([${DASH}+])?(\\p{Lu}{3})\\s+$`, 'u');
 /** A money sign by itself, with the letters that may say whose ("US$"). */
 const MONEY_SIGN = /^\p{L}{0,3}\p{Sc}$/u;
 const CAPS_CODE = /^\p{Lu}{3}$/u;
@@ -303,9 +340,11 @@ function frontOf(ahead) {
   const signed = plain[1] ?? plain[3] ?? '';
   // no money sign is joined to it: one may stand apart before it ("€ 50"), or a money code ("CHF 50")
   const apart = plain[2] ? null : moneyApartBefore(outside);
+  // its minus: joined to that money's own front ("-CHF 50"), or the word minus before the money or before the figure
+  const minus = apart ? apart.negative || WORD_MINUS.test(outside.slice(0, apart.at)) : WORD_MINUS.test(outside);
   return {
     before: '',
-    negative: signed === '' ? WORD_MINUS.test(apart ? outside.slice(0, apart.at) : outside) : signed !== '+',
+    negative: signed === '' ? minus : signed !== '+',
     money: plain[2] ? moneyOf(plain[2]) : apart ? apart.money : null,
   };
 }
@@ -313,16 +352,20 @@ function frontOf(ahead) {
 /** Money that stands apart before a figure: a money sign, or a money code (as it is written when the code does not know it). */
 function moneyApartBefore(outside) {
   const signed = SIGN_BEFORE.exec(outside);
-  if (signed) return { money: moneyOf(signed[1]), at: signed.index };
-  const code = WORD_CODE_BEFORE.exec(outside) ?? CAPS_BEFORE.exec(outside);
-  if (!code) return null;
-  const w = code[1].toLowerCase();
-  if (Object.hasOwn(MONEY_WORDS, w)) return { money: MONEY_WORDS[w], at: code.index };
-  return saysNothing(w) ? null : { money: w, at: code.index };
+  const found = signed ?? WORD_CODE_BEFORE.exec(outside) ?? CAPS_BEFORE.exec(outside);
+  if (!found) return null;
+  // where it begins, and whether a minus is joined to its front
+  const where = { at: found.index, negative: found[1] !== undefined && found[1] !== '+' };
+  if (signed) return { ...where, money: moneyOf(signed[2]) };
+  const w = found[2].toLowerCase();
+  if (Object.hasOwn(MONEY_WORDS, w)) return { ...where, money: MONEY_WORDS[w] };
+  return saysNothing(w) ? null : { ...where, money: w };
 }
 
-const NO_UNIT_AFTER = Object.freeze({ unit: '', money: null, word: null, taken: 0, closedBy: '' });
+const NO_UNIT_AFTER = Object.freeze({ unit: '', money: null, word: null, taken: 0 });
 const HAS_DASH = new RegExp(`[${DASH}]`, 'u');
+/** One hyphen or dash and no space: it joins two words into one. */
+const JOINS = new RegExp(`^[${DASH}]$`, 'u');
 /** One money for a figure from two places it is written in: when the two differ, both, as written. */
 const moneyOfBoth = (one, other) => (one !== null && other !== null && one !== other ? `${one}|${other}` : one ?? other);
 
@@ -343,7 +386,8 @@ function knownOf(word, apart) {
 /**
  * The next word of a text that begins with spaces or dashes, cut at the next space or dash, without what closes it.
  * @returns {null | { text: string, gap: string, closed: boolean, reach: number }}
- *   closed: punctuation or a possessive ends it, so nothing after it is read on; reach: the characters up to its end
+ *   closed: punctuation, a possessive or another figure ends it, so nothing after it is read on; reach: the
+ *   characters up to its end
  */
 function wordAfter(text) {
   const gap = APART.exec(text)?.[0] ?? '';
@@ -351,6 +395,15 @@ function wordAfter(text) {
   const raw = NEXT_WORD.exec(text.slice(gap.length))?.[0] ?? '';
   // a next word that opens a bracket or a quote is the start of something else ("5 (b) the yard")
   if (raw === '' || OPENS.test(raw)) return null;
+  const digitAt = raw.search(/\d/u);
+  if (digitAt !== -1) {
+    // ANOTHER FIGURE STANDS IN THE NEXT WORD. A word of letters alone before it is that figure's own front ("Q3",
+    // "FY27"), and so are its sign and its money sign ("+5", "US$5"). Anything else written before it is read as
+    // THIS figure's next word, as it is written, and nothing after it is read on ("3 bn/FY27", "19 percent/Q3")
+    const head = raw.slice(0, digitAt);
+    if (!/[\p{L}%]/u.test(head) || LETTERS.test(head) || PLAIN_FRONT.test(head)) return null;
+    return { text: head, gap, closed: true, reach: gap.length + head.length };
+  }
   // "U.S." keeps its points: they close nothing
   if (US_DOTTED.test(raw)) return { text: raw.slice(0, -1), gap, closed: false, reach: gap.length + raw.length };
   const close = CLOSES.exec(raw)?.[0] ?? '';
@@ -363,20 +416,24 @@ function wordAfter(text) {
 /**
  * ONE THING WRITTEN AFTER A FIGURE, apart from it: the next word, read as what it says.
  * @returns {null | { kind: 'unit'|'money'|'us'|'written'|'word', text, lower, gap, capital, closed, reach, unit?, money?, unitWord? }}
- *   unit: a unit the code knows, in one word or two; money: money the code knows, or a money code as written;
- *   us: "US" or "U.S.", which says something only before money; written: a word that is not all letters, as written;
- *   word: any other word, all letters. null: no next word, or one that holds a digit (another figure).
+ *   unit: a unit the code knows, in one word or two; money: money the code knows, in one word or two ("pounds
+ *   sterling"), or a money code as written; us: "US" or "U.S.", which says something only before money; written: a
+ *   word that is not all letters, as written; word: any other word, all letters. null: no next word, or one that is
+ *   another figure.
  */
 function partAfter(text) {
   const one = wordAfter(text);
-  if (one === null || /\d/.test(one.text)) return null;
+  if (one === null) return null;
   const lower = one.text.toLowerCase();
   const base = { ...one, lower, capital: /^\p{Lu}/u.test(one.text) };
   if (US_WORD.test(one.text)) return { ...base, kind: 'us' };
   if (PLAIN_WORD.test(one.text) && !one.closed) {
     const two = wordAfter(text.slice(one.reach));
-    const pair = two === null ? undefined : TWO_WORD_UNITS.find(([a, b]) => a === lower && b.test(two.text.toLowerCase()));
+    const second = two === null ? null : two.text.toLowerCase();
+    const pair = second === null ? undefined : TWO_WORD_UNITS.find(([a, b]) => a === lower && b.test(second));
     if (pair) return { ...base, kind: 'unit', unit: pair[2], unitWord: null, closed: two.closed, reach: one.reach + two.reach };
+    const both = second === null ? undefined : TWO_WORD_MONEY.find(([a, b]) => a === lower && b.test(second));
+    if (both) return { ...base, kind: 'money', unit: '', money: both[2], unitWord: null, closed: two.closed, reach: one.reach + two.reach };
   }
   const known = knownOf(one.text, true);
   if (known) return { ...base, kind: known.money === null ? 'unit' : 'money', unit: known.unit, money: known.money, unitWord: known.word };
@@ -387,8 +444,10 @@ function partAfter(text) {
 /**
  * MONEY WRITTEN IN WORDS after a figure or after its size, read from a text that begins with spaces or dashes: the
  * money's own word, sign or code ("euros", "€", "CHF"), also with whose it is before it: "US" (the dollar, and its
- * cents), or one to three words that begin with a capital, as they are written ("Canadian dollars").
- * @returns {null | { money: string, unit: string, closed: boolean, reach: number }}  unit: 'CENT' for "US cents", else ''
+ * cents), or one to three words that begin with a capital, as they are written ("Canadian dollars"). WHOSE IT IS
+ * also makes money of that money's coin and of the pound ("Canadian cents", "British pence", "British pounds"), as
+ * written.
+ * @returns {null | { money: string, unit: string, closed: boolean, reach: number }}  unit: the coin's name, else ''
  */
 function moneyPhraseAt(text) {
   const whose = [];
@@ -401,21 +460,27 @@ function moneyPhraseAt(text) {
   }
   if (part === null) return null;
   const us = whose.length === 1 && whose[0].kind === 'us';
+  const named = whose.map((p) => p.lower).join(' ');
+  const found = { closed: part.closed, reach: at + part.reach };
   if (part.kind === 'money') {
-    const money = whose.length === 0 || (us && part.money === '') ? part.money : `${whose.map((p) => p.lower).join(' ')} ${part.money === '' ? '$' : part.money}`;
-    return { money, unit: '', closed: part.closed, reach: at + part.reach };
+    const money = whose.length === 0 || (us && part.money === '') ? part.money : `${named} ${part.money === '' ? '$' : part.money}`;
+    return { ...found, money, unit: '' };
   }
-  // "50 US cents": cents of the dollar
-  if (us && part.kind === 'unit' && COIN_UNITS.has(part.unit)) return { money: '', unit: part.unit, closed: part.closed, reach: at + part.reach };
+  if (whose.length === 0) return null;
+  // "50 US cents": cents of the dollar. "50 Canadian cents", "50 British pence": the coin of the money whose it is
+  if (part.kind === 'unit' && COIN_UNITS.has(part.unit)) return { ...found, money: us ? '' : named, unit: part.unit };
+  // "50 British pounds": the pound is money when it is said whose it is ("50 US pounds" is a weight)
+  if (!us && part.kind === 'word' && POUND_WORDS.has(part.lower)) return { ...found, money: `${named} pound`, unit: '' };
   return null;
 }
 
 /**
- * What stands at a figure's end, read from the text after it: its unit, then its money, then the coin of that money.
- * @returns {{ unit: string, money: string|null, word: string|null, taken: number, closedBy: string }}
+ * What stands at a figure's end, read from the text after it: its unit, then its money, then the coin or the size of
+ * that money.
+ * @returns {{ unit: string, money: string|null, word: string|null, taken: number }}
  *   unit: its unit's name, or what is joined to it or follows it as written, or ''; money: null for none, '' for the
- *   dollar; word: the unit's own word when a word named it; taken: how many characters after the figure the units and
- *   the money the code KNOWS took (they are no words of their own); closedBy: the punctuation that closes right after it
+ *   dollar; word: the unit's own word when a word named it; taken: how many characters after the figure the reading
+ *   took up to the last unit or money the code KNOWS (they are no words of their own)
  */
 function backOf(behind) {
   const joined = JOINED.exec(behind)[0];
@@ -424,31 +489,46 @@ function backOf(behind) {
   if (/^\d/.test(after)) return { ...NO_UNIT_AFTER, unit: joined.toLowerCase() || '#' };
   const closedBy = CLOSES.exec(joined)?.[0] ?? '';
   const run = joined.slice(0, joined.length - closedBy.length).replace(POSSESSIVE, '');
-  const out = { ...NO_UNIT_AFTER, closedBy };
+  const out = { ...NO_UNIT_AFTER };
   let at = run.length; // how far behind the figure the reading has come
   let open = closedBy === ''; // nothing has closed the reading yet
+  // WHAT IS JOINED TO IT, IS NOT KNOWN AND IS NOT LETTERS ALONE ("5+", "5bn+"): a part of its unit, as it is written.
+  // The reading goes on past it, and what is read after it is added to it: "10+ percent" is "+%" and no "10+",
+  // "5bn+ euros" is euros
+  let written = '';
+  const done = () => (written === '' ? out : { ...out, unit: `${written}${out.unit}` });
+  // a unit or money the code knows: taken, and no word of the line's own
   const take = (part, fields) => {
     Object.assign(out, fields);
     at += part.reach;
     out.taken = at;
     open = !part.closed;
   };
+  // a unit kept as it is written, apart from the figure: its money may follow it as it may follow a size ("5 mio euros")
+  let asWritten = false;
+  const keep = (part, unit) => {
+    out.unit = unit;
+    at += part.reach;
+    open = !part.closed;
+    asWritten = true;
+  };
   let phrase = null;
   if (run !== '') {
     const known = knownOf(run, false);
-    // joined to it and not known: its unit, as it is written
-    if (!known) return { ...out, unit: run.toLowerCase() };
-    Object.assign(out, known, { taken: run.length });
+    if (known) Object.assign(out, known, { taken: run.length });
+    // letters alone that the code does not know are its unit, as written, and they end the reading ("30th", "5G", "5kg")
+    else if (LETTERS.test(run)) return { ...out, unit: run.toLowerCase() };
+    else written = run.toLowerCase();
   }
   if (open && out.unit === '') {
     // no unit is joined: the next word may say what it is, after spaces or a dash of any kind ("19 percent", "19-percent", "2 pp")
     const first = partAfter(behind.slice(at));
-    if (first === null) return out;
-    if (first.kind === 'written') return { ...out, unit: first.unit };
+    if (first === null) return done();
     const single = first.text.length === 1 && HAS_DASH.test(first.gap);
-    if (first.kind === 'unit') {
+    if (first.kind === 'written') keep(first, first.unit);
+    else if (first.kind === 'unit') {
       // a single letter after a hyphen is kept as written, with its hyphen: "10-K" is no ten thousand
-      if (single) return { ...out, unit: `-${first.lower}` };
+      if (single) { out.unit = `-${first.lower}`; return done(); }
       take(first, { unit: first.unit, word: first.unitWord });
     } else {
       // its money in words ("50 euros", "50 US dollars", "50 Canadian dollars"), or else what a short word says
@@ -457,19 +537,21 @@ function backOf(behind) {
         // a short word that says something: none of the short words that say nothing, and no word the other rules
         // read (a month's name, a number in words). "US" with no money after it is one of the words that say nothing
         const says = first.kind === 'word' && first.lower.length <= 3 && !NO_UNIT.has(first.lower) && !MONTH_OF.has(first.text) && !NUMBER_WORDS.includes(first.lower);
-        return says ? { ...out, unit: single ? `-${first.lower}` : first.lower } : out;
+        if (!says) return done();
+        keep(first, single ? `-${first.lower}` : first.lower);
       }
     }
   }
-  // its money, written after its size ("1.2 billion euros", "1.2bn euros")
-  if (phrase === null && open && out.money === null && SIZE_UNITS.has(out.unit)) phrase = moneyPhraseAt(behind.slice(at));
-  if (phrase !== null) take(phrase, { money: moneyOfBoth(out.money, phrase.money), ...(phrase.unit === '' ? {} : { unit: phrase.unit }) });
-  // the coin of the money named right before it ("50 euro cents")
+  // its money, written after its size or after a unit kept as written ("1.2 billion euros", "1.2bn euros", "5 mio euros")
+  if (phrase === null && open && out.money === null && (SIZE_UNITS.has(out.unit) || asWritten)) phrase = moneyPhraseAt(behind.slice(at));
+  if (phrase !== null) take(phrase, { money: moneyOfBoth(out.money, phrase.money), unit: `${out.unit}${phrase.unit}` });
+  // after its money: the coin of that money ("50 euro cents"), or its size ("1.2 EUR bn", "50 USD million")
   if (open && out.money !== null && out.unit === '') {
-    const coin = partAfter(behind.slice(at));
-    if (coin !== null && coin.kind === 'unit' && COIN_UNITS.has(coin.unit)) take(coin, { unit: coin.unit });
+    const next = partAfter(behind.slice(at));
+    const lone = next !== null && next.text.length === 1 && HAS_DASH.test(next.gap);
+    if (next !== null && !lone && next.kind === 'unit' && (COIN_UNITS.has(next.unit) || SIZE_UNITS.has(next.unit))) take(next, { unit: next.unit, word: next.unitWord });
   }
-  return out;
+  return done();
 }
 
 /** Is nothing written against a number, after it? A day's number and its year are a day only then. */
@@ -565,18 +647,28 @@ const UNIT_NAME_SET = new Set(Object.values(UNIT_NAMES));
 
 /**
  * The numbers in words of a text, or its runs of numerals that are no plain digit, EACH WITH WHAT IS WRITTEN AGAINST
- * IT, read the way a figure's is: its sign, what is joined to its front, its unit and its money. `articles`: a unit
- * the code knows by name, or money, is read after an article too ("half a percent", "half of one percent").
+ * IT, read the way a figure's is: its sign, what is joined to its front, its unit and its money. `words`: these are
+ * numbers in words, and two more things are read after one: a unit the code knows by name, or money, after an article
+ * ("half a percent", "half of one percent"); and a part of a whole ("two thirds", "two-thirds") or any other word
+ * joined to it by a hyphen ("two-year"), which make it another number. A number in words joined to it ("twenty-two")
+ * is a number of its own.
  * @returns {{ token: string, negative: boolean, before: string, unit: string, money: string }[]}  in the order written
  */
-function marksIn(s, pattern, articles) {
+function marksIn(s, pattern, words) {
   return [...s.matchAll(pattern)].map((m) => {
     const front = frontOf(s.slice(0, m.index));
     const behind = s.slice(m.index + m[0].length);
     let back = backOf(behind);
-    if (articles && back.unit === '' && back.money === null && ARTICLE_AFTER.test(behind)) {
+    const bare = () => back.unit === '' && back.money === null;
+    if (words && bare() && ARTICLE_AFTER.test(behind)) {
       const past = backOf(behind.replace(ARTICLE_AFTER, ''));
       if (UNIT_NAME_SET.has(past.unit) || past.money !== null) back = past;
+    }
+    if (words && bare()) {
+      const next = wordAfter(behind);
+      const w = next !== null && PLAIN_WORD.test(next.text) ? next.text.toLowerCase() : null;
+      if (w !== null && Object.hasOwn(PART_WORDS, w)) back = { ...back, unit: PART_WORDS[w] };
+      else if (w !== null && JOINS.test(next.gap) && !NUMBER_WORDS.includes(w)) back = { ...back, unit: `-${w}` };
     }
     return { token: m[0].toLowerCase(), negative: front.negative, before: front.before, unit: back.unit, money: moneyOfBoth(front.money, back.money) ?? '' };
   });
@@ -673,17 +765,13 @@ export function storedHoldingsOf({ texts = [], day = null, percent = null } = {}
   const [first = numbersIn(''), ...others] = texts.map((t) => numbersIn(textOf(t)));
   const all = [first, ...others];
   const figures = [...first.figures];
-  const freeWords = [...first.freeWords];
   const wordFigures = [...first.wordFigures];
   const weekdays = [...first.weekdays];
-  const glyphs = [...first.glyphs];
   const glyphFigures = [...first.glyphFigures];
   for (const h of others) {
     addNew(figures, h.figures, sameFigure);
-    addNew(freeWords, h.freeWords);
     addNew(wordFigures, h.wordFigures, sameMark);
     addNew(weekdays, h.weekdays);
-    addNew(glyphs, h.glyphs);
     addNew(glyphFigures, h.glyphFigures, sameMark);
   }
   if (Number.isFinite(percent)) addNew(figures, [{ value: percent, before: '', unit: '%', maybe: false, money: '', year: false }], sameFigure);
@@ -693,10 +781,8 @@ export function storedHoldingsOf({ texts = [], day = null, percent = null } = {}
     days: storedDaysOf([...all.flatMap((h) => h.days), ...(own ? [own] : [])]),
     months: once(all.flatMap((h) => h.months)),
     words: once(all.flatMap((h) => h.words)),
-    freeWords,
     wordFigures,
     weekdays,
-    glyphs,
     glyphFigures,
   };
 }

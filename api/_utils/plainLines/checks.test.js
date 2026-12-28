@@ -677,6 +677,47 @@ describe('number: a number or a day only when the stored line holds it', () => {
   ])('what is written against a number is read to its end: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
+  // THE READING GOES ON TO THE END OF WHAT IS WRITTEN AGAINST A NUMBER (the fifth review, LO-1 to LO-5, LP-1 to LP-3),
+  // through the check's own door: a coin or a pound with whose it is, "pounds sterling", a unit or money after a plus
+  // joined to the figure, a size after its money, a next word with another figure in it, a minus joined to money that
+  // stands apart, and "hundred" after a figure.
+  const POUND = sign(0xa3);
+  const CANADIAN_CENTS = { text: 'Zentrobe Sheds\' price falls below 50 Canadian cents.', figure: '50 Canadian cents', day: null };
+  const PLUS_PERCENT = { text: 'Zentrobe Sheds grows by 10+ percent.', figure: '10+ percent', day: null };
+  const SIZE_PLUS_EUROS = { text: 'Zentrobe Sheds reports sales above 5bn+ euros.', figure: '5bn+ euros', day: null };
+  const POUNDS_STERLING = { text: 'Zentrobe Sheds reports sales below 1.2 billion pounds sterling.', figure: '1.2 billion pounds sterling', day: null };
+  const BRITISH_POUNDS = { text: 'Zentrobe Sheds\' price falls below 50 British pounds.', figure: '50 British pounds', day: null };
+  const FIVE_HUNDRED = { text: 'Zentrobe Sheds sells fewer than 5 hundred sheds.', figure: '5 hundred sheds', day: null };
+  const TWO_THIRDS = { text: 'Zentrobe Sheds\' sales fall by two-thirds.', figure: 'two-thirds', day: null };
+  const EUR_BN = { text: 'Zentrobe Sheds reports sales below 1.2 EUR bn.', figure: '1.2 EUR bn', day: null };
+  const USD_MILLION = { text: 'Zentrobe Sheds reports sales below 50 USD million.', figure: '50 USD million', day: null };
+  const BN_FY = { text: 'Zentrobe Sheds reports sales below $3 bn/FY27.', figure: '$3 bn/FY27', day: null };
+  it.each([
+    ['stored Canadian cents, written as dollars (LO-1)', CANADIAN_CENTS, 'the kettle costs under $50', 'number/digit'],
+    ['stored Canadian cents, written as cents with no word of whose (LO-1)', CANADIAN_CENTS, 'the kettle costs under 50 cents', 'number/digit'],
+    ['stored Canadian cents, written the same way', CANADIAN_CENTS, 'the kettle costs under 50 Canadian cents', 'shown'],
+    ['a stored "10+ percent", written "10+" (LO-2)', PLUS_PERCENT, 'the kettle sells 10+ lanterns', 'number/digit'],
+    ['a stored "10+ percent", written "10+%"', PLUS_PERCENT, 'the kettle grows by 10+%', 'shown'],
+    ['stored euros after "5bn+", written as dollars (LO-2)', SIZE_PLUS_EUROS, 'the kettle brings in above $5bn+ of sheds', 'number/digit'],
+    ['stored euros after "5bn+", written the same way', SIZE_PLUS_EUROS, 'the kettle brings in above 5bn+ euros', 'shown'],
+    ['stored pounds sterling, written as dollars (LO-3)', POUNDS_STERLING, 'the kettle brings in below $1.2bn', 'number/digit'],
+    ['stored pounds sterling, written with the pound sign', POUNDS_STERLING, `the kettle brings in below ${POUND}1.2bn`, 'shown'],
+    ['stored British pounds, written as dollars (LO-3)', BRITISH_POUNDS, 'the kettle costs under $50', 'number/digit'],
+    ['stored British pounds, written the same way', BRITISH_POUNDS, 'the kettle costs under 50 British pounds', 'shown'],
+    ['a stored "5 hundred", written "5" (LO-4)', FIVE_HUNDRED, 'the kettle sells fewer than 5 lanterns', 'number/digit'],
+    ['a stored "5 hundred", written "5 hundred"', FIVE_HUNDRED, 'the kettle sells fewer than 5 hundred lanterns', 'shown'],
+    // LO-5, the go's letter for the refusal: a number in words is asked for by its word alone. The row's rule asks for more (lines.test.js)
+    ['a stored "two-thirds", written "two": the same word, so it is shown (LO-5)', TWO_THIRDS, 'the kettle falls by two', 'shown'],
+    ['a stored "1.2 EUR bn", written without its size (LP-1)', EUR_BN, `the kettle brings in below ${EURO}1.2`, 'number/digit'],
+    ['a stored "1.2 EUR bn", written with its size', EUR_BN, `the kettle brings in below ${EURO}1.2bn`, 'shown'],
+    ['a stored "50 USD million", written "$50" (LP-1)', USD_MILLION, 'the kettle brings in below $50', 'number/digit'],
+    ['a stored "50 USD million", written "$50 million"', USD_MILLION, 'the kettle brings in below $50 million', 'shown'],
+    ['a stored "$3 bn/FY27", written "$3" (LP-2)', BN_FY, 'the kettle brings in below $3', 'number/digit'],
+    ['a stored euro sign and a space, written with a minus joined to the sign (LP-3)', EURO_SIGN_APART, `the kettle costs under -${EURO} 50`, 'number/digit'],
+    ['a stored euro sign and a space, written the same way', EURO_SIGN_APART, `the kettle costs under ${EURO} 50`, 'shown'],
+  ])('the reading goes on to the end of what is written against a number: %s', (_name, stored, line, expected) => {
+    expect(outcomeOf(clause(line, { stored }))).toBe(expected);
+  });
   it('the question reads money after a size and a money code the same way, from the stored question (LM-1, LM-3)', () => {
     const euros = { text: 'Will Zentrobe Sheds keep sales above 1.2 billion euros?' };
     expect(outcomeOf(asked('Does the kettle keep bringing in more than $1.2bn?', { stored: euros }))).toBe('number/digit');

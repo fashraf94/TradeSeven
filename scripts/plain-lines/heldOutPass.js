@@ -28,6 +28,8 @@
 //     the pass ended; without that line the file was not finished (the pass stopped early, or only the closing part
 //     is missing: the file's own head says how to tell). The chat does not read it back;
 //   - the counts page: numbers only. No sentence, no company's name and no model line is on it or on the screen.
+// If the tool fails while counting, neither file is lost: in the place of the counts stand the money and a line that
+// says the counts could not be made, the screen says the money, and the run ends with 3.
 //
 // A change to the prompt or the rules after the pass spends the held-out side: ask before it.
 
@@ -463,6 +465,27 @@ export function countsPageOf({ rows, stoppedEarly = null, printClosed = true, ..
   ].join('\n');
 }
 
+/** What stands where the counts would, when the tool failed while counting. `error`: the failure's name, never its words. */
+const uncountedLineOf = (error, forms) => `**THE COUNTS COULD NOT BE MADE: the tool failed while counting (${error}). The money does not depend on them: it was counted as each call was made. Forms worked on: ${forms}.**`;
+
+/**
+ * The page that stands for the counts page when the counts themselves could not be made: its head, with the money,
+ * and what happened. Numbers and the tool's own fixed words only.
+ */
+export function uncountedPageOf({ rows, error, stoppedEarly = null, printClosed = true, ...head }) {
+  return [
+    `# Plain lines, the held-out pass: counts${head.dry ? ' (DRY RUN)' : ''}`,
+    '',
+    ...headOf({ ...head, markedCount: head.markedSymbols }),
+    uncountedLineOf(error, rows.length),
+    '',
+    ...(stoppedEarly ? [`**THE PASS STOPPED EARLY: the exam owner's file could not be added to after form ${stoppedEarly.after} (${stoppedEarly.error}). No further call was made. The last of the forms worked on is not in that file, or only in part.**`, ''] : []),
+    ...(printClosed ? [] : [`**The pass ran to its end, but the exam owner's file could not be given its closing part: it holds every form and does not end with "${END_LINE}".**`, '']),
+    'This page holds numbers and the tool\'s own fixed words. It holds no sentence, no company\'s name and no line a model wrote.',
+    '',
+  ].join('\n');
+}
+
 /** Refusals in total, by reason's code, over both lines. A form the cap never ran was not refused: it is not in them. */
 export function refusalsOf(rows) {
   const bag = Object.fromEntries(REFUSALS.map((r) => [r, 0]));
@@ -488,12 +511,15 @@ export function unseenOf(v) {
   const found = [...String(v ?? '')].filter((ch) => /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|[^\S ]/u.test(ch)).map((ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
   return found.length > 0 ? [...new Set(found)].join(', ') : null;
 }
-/** Who wrote a line: code (a test of kind `price`) or the model. */
-const writerOf = (line) => (line.by === 'code' ? 'CODE (no model, no cost)' : 'the model');
-function lineBlock(name, line, own) {
+/**
+ * Who wrote a line: code (a test of kind `price`), the model, or nobody. `called` false: no call was made for the
+ * form (the cap was reached before it), so the model was never asked and no line of its was written.
+ */
+const writerOf = (line, called) => (line.by === 'code' ? 'written by CODE (no model, no cost)' : called ? 'written by the model' : 'NOT WRITTEN (no call was made for this form: the model was not asked)');
+function lineBlock(name, line, own, called) {
   const unseen = unseenOf(line.written);
   return [
-    `- ${name}, written by ${writerOf(line)}:`,
+    `- ${name}, ${writerOf(line, called)}:`,
     `  - as written: ${verbatim(line.written)}`,
     ...(unseen ? [`  - as written, it holds characters that do not show on a page: ${unseen}`] : []),
     `  - a tail dropped before the checks: ${line.trimmed ?? 'no'}`,
@@ -562,25 +588,27 @@ function callLineOf(row) {
  * The parts of the block of a form the tool itself failed on: what is true of its call (none made; one that may have
  * been made and never came back; one that came back with a whole answer, with an answer that was not whole, or with
  * none), the stored items the go asks for, and, when a whole answer had come, what the model wrote, as it came and
- * UNCHECKED. For a test of kind `price` the model is not asked for the test, and the block says so (the go, section
- * 4: "by code or by model").
+ * UNCHECKED. For a test of kind `price` the model is not asked for the test, and the block says so IN EVERY ONE OF
+ * THESE ENDINGS (the go, section 4: "by code or by model"), whether or not a call was made or came back.
  */
+const PRICE_TEST_NOT_ASKED = '- the plain test: not asked of the model (a test of kind price: code writes its line, at no cost); the tool failed on this form before that line was kept';
+/** The kind of a form's stored test: from what the call is given, or, when the form was never read into that, from the stored form. */
+const testKindOf = (row) => row.input?.test?.check ?? row.form?.fields?.wrongIf?.check ?? null;
 function toolErrorPartsOf(row) {
   const paid = row.paid ?? null;
   const failed = `the tool failed on it (${row.error})`;
   const what = 'what happened to this form';
   const stored = ['the stored items', () => storedLinesOf(row)];
-  if (paid === null) return [[what, () => [`- no plain lines for this form: ${failed}; no call was made for it`]], stored];
-  if (paid.how === 'unknown') return [[what, () => [`- no plain lines for this form: ${failed}; a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost`]], stored];
+  const priceTest = testKindOf(row) === 'price' ? [['the plain test', () => [PRICE_TEST_NOT_ASKED]]] : [];
+  if (paid === null) return [[what, () => [`- no plain lines for this form: ${failed}; no call was made for it`]], stored, ...priceTest];
+  if (paid.how === 'unknown') return [[what, () => [`- no plain lines for this form: ${failed}; a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost`]], stored, ...priceTest];
   const call = ['the call', () => [paidCallLineOf(paid.call)]];
-  if (paid.how === 'ended') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had ended with no answer (${paid.call.failed}). The call is counted; nothing the model wrote reached the tool`]], stored, call];
-  if (paid.how === 'not_whole') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had answered with an answer that was not whole. The call is counted; no line was taken from that answer`]], stored, call];
+  if (paid.how === 'ended') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had ended with no answer (${paid.call.failed}). The call is counted; nothing the model wrote reached the tool`]], stored, ...priceTest, call];
+  if (paid.how === 'not_whole') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had answered with an answer that was not whole. The call is counted; no line was taken from that answer`]], stored, ...priceTest, call];
   return [
     [what, () => [`- no checked plain lines for this form: ${failed} AFTER its call had answered. The call is counted; what the model wrote is below as it came, UNCHECKED, and is in none of the counts of lines`]],
     stored,
-    ['the plain test', () => [row.input.test.check === 'price'
-      ? '- the plain test: not asked of the model (a test of kind price: code writes its line, at no cost); the tool failed on this form before that line was kept'
-      : `- the plain test, as the model wrote it, unchecked: ${verbatim(paid.written.test)}`]],
+    ...(priceTest.length > 0 ? priceTest : [['the plain test', () => [`- the plain test, as the model wrote it, unchecked: ${verbatim(paid.written.test)}`]]]),
     ['the plain question', () => [`- the plain question, as the model wrote it, unchecked: ${verbatim(paid.written.question)}`]],
     call,
   ];
@@ -599,13 +627,24 @@ function blockPartsOf(row) {
       return [`- no plain lines for this form: ${why}`];
     }]];
   }
-  // a line's second way: who wrote it, what was written and what is shown, and no more
-  const bare = (name, key) => () => [`- ${name}, written by ${writerOf(row.record[key])}, as written: ${verbatim(row.record[key].written)}; shown: ${verbatim(row.record[key].shown)} (the rest of this part could not be written)`];
+  const called = () => row.record.call.made === true;
+  /**
+   * A line's second way: who wrote it, the line as written, the tail dropped, whether it was refused and why, and
+   * what is shown (the fifth review: the pass is made once, so the second way drops none of these). Each item is read
+   * on its own: one that cannot be read says so and costs no other. The line as written must be readable, or the part
+   * says it could not be written.
+   */
+  const bare = (name, key) => () => {
+    const line = row.record[key];
+    const item = (read) => { try { return read(); } catch (err) { return `(could not be read: ${nameOf(err)})`; } };
+    const written = verbatim(line.written);
+    return [`- ${name}, ${item(() => writerOf(line, called()))}, as written: ${written}; a tail dropped before the checks: ${item(() => String(line.trimmed ?? 'no'))}; refused: ${item(() => refusedWords(line))}; shown: ${item(() => verbatim(line.shown))} (the rest of this part could not be written)`];
+  };
   return [
     ['the stored items', () => storedLinesOf(row)],
-    ['the plain test', () => lineBlock('the plain test', row.record.test, row.input.company.written), bare('the plain test', 'test')],
+    ['the plain test', () => lineBlock('the plain test', row.record.test, row.input.company.written, called()), bare('the plain test', 'test')],
     ['what the row and the sheet would show', () => [`- the Plans tab's row and the guide's sheet would show: ${rowShowsOf(row.view)}`]],
-    ['the plain question', () => lineBlock('the plain question', row.record.question, row.input.company.written), bare('the plain question', 'question')],
+    ['the plain question', () => lineBlock('the plain question', row.record.question, row.input.company.written, called()), bare('the plain question', 'question')],
     ['the call', () => [callLineOf(row)]],
     ['the words version', () => [`- words version: ${row.record.wordsVersion}`]],
   ];
@@ -619,8 +658,9 @@ export function formBlockOf(row, n) {
 
 /**
  * The note that stands in the exam owner's file for a form whose block the tool could not build. The pass is made
- * once, so the note still holds what the block would: each part is built on its own, by its second way where it has
- * one, and a part that cannot be built says so by its name.
+ * once, so the note holds as much of the block as can be written: each part is built on its own, by its second,
+ * shorter way where it has one (such a part says so at its end), and a part that cannot be built says so by its name.
+ * Its sentence says exactly that, and no more than that.
  */
 export function unbuiltBlockOf(row, n, error) {
   let heading;
@@ -637,7 +677,7 @@ export function unbuiltBlockOf(row, n, error) {
   return [
     heading,
     '',
-    `- THE TOOL COULD NOT BUILD THIS FORM'S BLOCK (${error}). What the tool holds of this form is below, part by part; a part that could not be written says so. If a call was made for this form, what it cost is in the money.`,
+    `- THE TOOL COULD NOT BUILD THIS FORM'S BLOCK (${error}). What could be written of this form's block is below, part by part: a part written a second, shorter way says so at its end, and a part that could not be written at all says so by its name. If a call was made for this form, what it cost is in the money.`,
     ...built,
     '',
   ];
@@ -677,6 +717,14 @@ export function printClosingOf({ rows, spentUsd, stoppedAtCap }) {
     END_LINE,
     '',
   ].join('\n');
+}
+
+/**
+ * The closing part of the exam owner's file when its counts could not be made: the money, what happened, and
+ * END_LINE. Every form is in the file and the money is said, so the file is finished; only the counts are not there.
+ */
+export function uncountedClosingOf({ rows, spentUsd, stoppedAtCap, error }) {
+  return ['## The money', '', `- ${moneyOf({ spentUsd, stoppedAtCap })}`, '', uncountedLineOf(error, rows.length), '', END_LINE, ''].join('\n');
 }
 
 // ── the dry run's stand-in for the model ─────────────────────────────────────
@@ -943,17 +991,27 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
   const writeCounts = (page) => {
     try { fs.writeFileSync(countsPath, page, { encoding: 'utf8', flag: 'wx' }); return null; } catch (err) { return nameOf(err); }
   };
-  const sayCountsNotWritten = (error) => say(`THE COUNTS PAGE COULD NOT BE WRITTEN (${error}). The counts are on this screen, below.`);
+  /**
+   * THE COUNTS ARE MADE UNDER A GUARD (the fifth review): counting reads every form the pass kept, and a fault of the
+   * tool there costs neither the money on the screen, nor the counts page, nor the end of the exam owner's file. In
+   * the place of the counts stand the money and a line that says they could not be made, and the run ends with 3.
+   */
+  let uncounted = null;
+  const counted = (build, instead) => { try { return build(); } catch (err) { uncounted = nameOf(err); return instead(uncounted); } };
+  const about = { rows, ...head, spentUsd, stoppedAtCap };
+  const sayUncounted = () => say(`THE COUNTS COULD NOT BE MADE (${uncounted}): the tool failed while counting. Counted against the cap: ${usd(spentUsd)}; stopped at the cap: ${stoppedAtCap ? 'YES' : 'no'}. The page below holds the money and no counts.`);
+  const sayCountsNotWritten = (error) => say(`THE COUNTS PAGE COULD NOT BE WRITTEN (${error}). ${uncounted === null ? 'The counts are' : 'What it would hold is'} on this screen, below.`);
   const unbuilt = rows.filter((r) => r.blockError).length;
   const noted = rows.filter((r) => r.blockNoted).length;
-  if (unbuilt > 0) say(`FORMS WHOSE BLOCK THE TOOL COULD NOT BUILD: ${unbuilt}. In the exam owner's file a note stands in the place of ${noted} of them, with what the tool holds of the form${noted === unbuilt ? '; none of them stopped the pass' : '; the note of the last could not be added to that file, and the pass stopped there'}. They are counted as any other form is.`);
+  if (unbuilt > 0) say(`FORMS WHOSE BLOCK THE TOOL COULD NOT BUILD: ${unbuilt}. In the exam owner's file a note stands in the place of ${noted} of them, with what could be written of the form's block${noted === unbuilt ? '; none of them stopped the pass' : '; the note of the last could not be added to that file, and the pass stopped there'}. They are counted as any other form is.`);
 
   if (stoppedEarly) {
     // the exam owner's file could not be added to: no further call was made. The money so far is said, and the counts
     // of what was worked on are kept (numbers only)
     say(`THE PASS STOPPED EARLY after form ${stoppedEarly.after} (${stoppedEarly.error}): no further call was made. The exam owner's file holds the forms before that and does not end with "${END_LINE}".`);
     say(`Counted against the cap so far: ${usd(spentUsd)}. Form ${stoppedEarly.after + 1} was worked on and is not in that file, or only in part: what it cost is in that sum.`);
-    const countsPage = countsPageOf({ rows, ...head, spentUsd, stoppedAtCap, stoppedEarly });
+    const countsPage = counted(() => countsPageOf({ ...about, stoppedEarly }), (error) => uncountedPageOf({ ...about, stoppedEarly, error }));
+    if (uncounted !== null) sayUncounted();
     const countsError = writeCounts(countsPage);
     if (countsError !== null) sayCountsNotWritten(countsError);
     say('');
@@ -965,20 +1023,22 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
 
   // the exam owner's file gets its closing part, and the counts page is written: each on its own
   let closeError = null;
+  const closing = counted(() => printClosingOf({ rows, spentUsd, stoppedAtCap }), (error) => uncountedClosingOf({ rows, spentUsd, stoppedAtCap, error }));
   try {
-    fs.appendFileSync(printPath, printClosingOf({ rows, spentUsd, stoppedAtCap }), 'utf8');
+    fs.appendFileSync(printPath, closing, 'utf8');
   } catch (err) {
     closeError = nameOf(err);
   }
   const printClosed = closeError === null;
-  const countsPage = countsPageOf({ rows, ...head, spentUsd, stoppedAtCap, printClosed });
+  const countsPage = counted(() => countsPageOf({ ...about, printClosed }), (error) => uncountedPageOf({ ...about, printClosed, error }));
   // the counts page is written BEFORE the screen says where the closing counts are: it says only where they are
   const countsError = writeCounts(countsPage);
-  if (!printClosed) say(`THE EXAM OWNER'S FILE COULD NOT BE GIVEN ITS CLOSING PART (${closeError}). THE PASS DID NOT STOP EARLY: every form is in that file, which does not end with "${END_LINE}"; its closing counts are ${countsError === null ? 'on the counts page and ' : ''}on this screen, below.`);
+  if (uncounted !== null) sayUncounted();
+  if (!printClosed) say(`THE EXAM OWNER'S FILE COULD NOT BE GIVEN ITS CLOSING PART (${closeError}). THE PASS DID NOT STOP EARLY: every form is in that file, which does not end with "${END_LINE}"; its closing counts ${uncounted !== null ? 'could not be made' : `are ${countsError === null ? 'on the counts page and ' : ''}on this screen, below`}.`);
   if (countsError !== null) sayCountsNotWritten(countsError);
   say('');
   say(countsPage);
   say(`The exam owner's file: ${printPath}`);
   if (countsError === null) say(`The counts page: ${countsPath}`);
-  return { code: printClosed && countsError === null && unbuilt === 0 ? 0 : 3, rows: rows.length, spentUsd, stoppedAtCap, files: names };
+  return { code: printClosed && countsError === null && unbuilt === 0 && uncounted === null ? 0 : 3, rows: rows.length, spentUsd, stoppedAtCap, files: names };
 }
