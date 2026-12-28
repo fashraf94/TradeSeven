@@ -208,6 +208,55 @@ describe('applyGroupWeekToRanks', () => {
   });
 });
 
+describe('A NAME THAT GIVES AN E-MAIL AWAY — in the career rank records', () => {
+  const profileOf = (uid, name) => ({ auth: { uid, email: `${uid}.half@example.com` }, profile: { username: name, displayName: name } });
+  const HUMANS = ['alice', 'bob', 'cy'];
+  const SEATS = [...HUMANS.map((odUserId) => ({ odUserId })), { odUserId: 'cpu-1', isCpu: true }];
+  const ranksWith = async (names) => {
+    const { db, store } = makeDb(Object.fromEntries(HUMANS.map((uid) => [`users/${uid}`, profileOf(uid, names[uid])])));
+    const summary = await applyGroupWeekToRanks(db, {
+      groupId: 'g1', seats: SEATS, now: NOW,
+      compositeByPlayer: { alice: 60, bob: -20, cy: 15, 'cpu-1': 10 }, ranking: ['alice', 'cy', 'cpu-1', 'bob'],
+    });
+    expect(summary).toEqual({ applied: 4, skipped: 0, errors: 0 });
+    return Object.fromEntries(SEATS.map(({ odUserId }) => [odUserId, store.get(`tournamentRanks/${odUserId}`)]));
+  };
+  const GIVEN_AWAY = { alice: 'alice.half', bob: 'bob.half@example.com', cy: 'Cy' };
+  const ORDINARY = { alice: 'Alice', bob: 'Bob B', cy: 'Cy' };
+  const namesIn = (ranks) => Object.fromEntries(HUMANS.map((uid) => [uid, ranks[uid].displayName]));
+
+  it('a half and a whole address read "Player"; an ordinary name passes unchanged', async () => {
+    const given = await ranksWith(GIVEN_AWAY);
+    expect(namesIn(given)).toEqual({ alice: 'Player', bob: 'Player', cy: 'Cy' });
+    expect(JSON.stringify(given)).not.toContain('half');
+    expect(namesIn(await ranksWith(ORDINARY))).toEqual(ORDINARY);
+  });
+
+  it('A NAME NEVER CHANGES A RANK: the records are the same in everything but the name', async () => {
+    const nameless = (ranks) => JSON.stringify(ranks, (key, value) => (key === 'displayName' ? undefined : value));
+    const [given, ordinary] = [await ranksWith(GIVEN_AWAY), await ranksWith(ORDINARY)];
+    expect(nameless(given)).toBe(nameless(ordinary));
+    expect(HUMANS.map((uid) => given[uid].appliedGroups.g1.placement)).toEqual([1, 4, 2]);
+  });
+
+  it('A NAME NEVER CHANGES AN ORDER: a locked game is ranked by score, then by seat, whatever the players are called', async () => {
+    // Alice and Cy are level: by name, "Alice" would come before "Cy", and "Player" after.
+    const placesWith = async (names) => {
+      const { db, store } = makeDb(Object.fromEntries(HUMANS.map((uid) => [`users/${uid}`, profileOf(uid, names[uid])])));
+      const entry = { bracketGameId: 'b-r1-g1', groupId: 'g1', seats: SEATS, finalScores: { alice: 10, bob: 5, cy: 10, 'cpu-1': 50 }, advancers: ['cpu-1', 'alice'] };
+      expect((await applyLockedGameToRanks(db, { entry, now: NOW })).applied).toBe(4);
+      return Object.fromEntries(SEATS.map(({ odUserId }) => {
+        const { displayName, ...rest } = store.get(`tournamentRanks/${odUserId}`);
+        return [odUserId, { place: rest.appliedGroups.g1.placement, rest, displayName }];
+      }));
+    };
+    const [given, ordinary] = [await placesWith(GIVEN_AWAY), await placesWith(ORDINARY)];
+    expect([given.alice.displayName, ordinary.alice.displayName]).toEqual(['Player', 'Alice']);
+    for (const { odUserId } of SEATS) expect(given[odUserId].rest, odUserId).toEqual(ordinary[odUserId].rest);
+    expect(SEATS.map(({ odUserId }) => given[odUserId].place)).toEqual([2, 4, 3, 1]);
+  });
+});
+
 describe('applyLockedGameToRanks — the sweep/terminal variant (bracket entry alone)', () => {
   it('recomputes the ranking from finalScores with the seat-order tie-break and applies', async () => {
     const { db, store } = makeDb({});

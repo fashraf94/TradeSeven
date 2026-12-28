@@ -249,12 +249,12 @@ describe('the login page itself', () => {
     const h = held();
     fb.read = () => h.p;
     await mount();
-    await act(async () => { await ctx.register('cleo@example.com', 'secret1', 'Cleo'); });
+    await act(async () => { await ctx.register('cleo@example.com', 'secret1', 'Cleo C'); });
     expect(now()).toEqual(IN('cleo'));
     await act(async () => { h.land(answer(undefined)); });
     await pass(0);
     expect(now()).toEqual(IN('cleo'));
-    expect(ctx.user.username).toBe('Cleo');
+    expect(ctx.user.username).toBe('Cleo C');
   });
 
   it('H11 the listener’s later try does not undo what the player did since signing in', async () => {
@@ -325,7 +325,7 @@ describe('CONTROL: what was right stays right', () => {
     await pass(0);
     expect(now()).toEqual(IN('ada'));
     await act(async () => { await ctx.logout(); });
-    await act(async () => { await ctx.register('cleo@example.com', 'secret1', 'Cleo'); });
+    await act(async () => { await ctx.register('cleo@example.com', 'secret1', 'Cleo C'); });
     await pass(0);
     expect(now()).toEqual(IN('cleo'));
   });

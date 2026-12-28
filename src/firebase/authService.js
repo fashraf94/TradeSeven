@@ -15,6 +15,7 @@ import { doc, setDoc, getDoc, updateDoc, runTransaction, serverTimestamp } from 
 import { auth, db } from './config';
 // Practice Field build B7 (ruling B7-2): the idea book's view kept on the device is removed at sign-out itself.
 import { clearStoredIdeaBook } from '../components/PracticeField/ideaBookStore';
+import { USERNAME_GIVES_EMAIL_AWAY, nameGivesEmailAway, nameOthersMaySee } from '../constants/leagueTournament';
 
 /**
  * A new profile, users/{uid}, as a sign-up writes it. One place, so that a profile made later for an account that has
@@ -112,6 +113,10 @@ export async function signUp(email, password, username) {
 
     if (username.length < 3 || username.length > 20) {
       throw new Error('Username must be between 3 and 20 characters');
+    }
+
+    if (nameGivesEmailAway(username, [email])) {
+      throw new Error(USERNAME_GIVES_EMAIL_AWAY);
     }
 
     if (password.length < 6) {
@@ -370,8 +375,9 @@ export async function signInWithGoogle() {
     const userDoc = await getDoc(userRef);
 
     if (!userDoc.exists()) {
-      // First-time Google user — create profile doc
-      const username = user.displayName || user.email.split('@')[0];
+      // First-time Google user — create profile doc. An account without a name, or whose name is an e-mail address or
+      // half of its own, is "Player": other players see this name.
+      const username = nameOthersMaySee(user.displayName, [user.email], user.uid);
       const userData = {
         _v: 1,
         auth: {
@@ -382,7 +388,7 @@ export async function signInWithGoogle() {
         },
         profile: {
           username,
-          displayName: user.displayName || username,
+          displayName: username,
           avatarUrl: user.photoURL || null,
           bio: null,
         },

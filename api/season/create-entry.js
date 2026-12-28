@@ -32,6 +32,7 @@ import { buildRuleSchemaRegistry } from '../_utils/seasonValidation.js';
 import { SEASON_CONFIG, SEASON_STATUS, ENTRY_STATUS } from '../_utils/seasonConfig.js';
 import { buildTradingCalendar, DEFAULT_SESSION_UNIVERSE } from '../_utils/seasonCalendar.js';
 import { FORGE_RULE_TEMPLATES } from '../../src/data/forgeKnowledgeBase.js';
+import { nameOthersMaySee } from '../../src/constants/leagueTournament.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { logStrategyConfig } from '../_utils/shadowLogger.js';
 import { waitUntil } from '@vercel/functions';
@@ -204,10 +205,8 @@ function buildEntryDoc(user, seasonId, season, agentId, bundleId, bundle, bundle
 
   const displayId =
     'player-' + createHash('sha256').update(user.uid).digest('hex').slice(0, 6);
-  const displayName =
-    user.name ||
-    (user.email ? user.email.split('@')[0] : null) ||
-    'Trader';
+  // The season's leaderboard shows this to every signed-in account: never the e-mail, nor half of it.
+  const displayName = nameOthersMaySee(user.name, [user.email], user.uid);
 
   const entryStatus =
     season.status === SEASON_STATUS.ACTIVE
