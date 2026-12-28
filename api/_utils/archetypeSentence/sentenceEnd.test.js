@@ -20,7 +20,7 @@ const SOFT_HYPHEN = ch(0xad);
 const FULLWIDTH_A = ch(0xff21);
 
 describe('the lists', () => {
-  it('the abbreviations whose full stop ends no sentence: the plan check\'s 18, written by hand', () => {
+  it('the abbreviations whose full stop ends no sentence: the 18 of pull request 1246, written by hand', () => {
     expect(ABBREVIATIONS).toEqual(['U.S.', 'U.K.', 'E.U.', 'Inc.', 'Corp.', 'Co.', 'Ltd.', 'vs.', 'No.', 'St.', 'Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Jr.', 'Sr.', 'e.g.', 'i.e.']);
     expect(Object.isFrozen(ABBREVIATIONS)).toBe(true);
   });
@@ -164,6 +164,7 @@ describe('the answer\'s own ending: dropped when it is made only of plain closin
     ['a second sentence', 'It closed above. The stop is near.'],
     ['a backslash', 'It closed above.\\'],
     ['a quote mark right after a figure, with no end mark (inches)', 'The gap is 2.8"'],
+    ['a quote mark right after a figure of another kind (a raised one)', `The gap is 2.8${ch(0xb2)}"`],
     ['an apostrophe right after a word, with no end mark (the word\'s own)', 'It holds the plans\''],
     ['an ending with no word in front of it', '"}'],
     ['an ending with spaces around it and no word', ' "} '],

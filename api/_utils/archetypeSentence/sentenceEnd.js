@@ -3,10 +3,12 @@
 // Beta task 6.1, session 1 — WHERE A SENTENCE ENDS, and what stands after it.
 //
 // THESE ARE THE PLAN CHECK'S RULES, WRITTEN A SECOND TIME (api/_utils/planChecks/paid.js: its abbreviation list and its
-// walk as merged in pull request 1246, and the rule of its trim round of 27 Dec 2026). They are written here and not
-// imported because the plan check's own guard lists every shipped file outside its folder that loads it, and this task
-// may not edit a file of that folder. The walk below is that file's walk, statement for statement; this folder's tests
-// hold it on their own rows.
+// walk as merged in pull request 1246, and the rule of its trim round as merged in pull request 1249). They are written
+// here and not imported because that file does not export the function that drops the ending, the plan check's own guard
+// lists every shipped file outside its folder that loads it, and this task may not edit a file of that folder. The walk
+// below is that file's walk, statement for statement; this folder's tests hold it on their own rows.
+// THREE THINGS DIFFER, on purpose: the abbreviations are the 18 of pull request 1246, without the classes the trim round
+// added; "a character nobody can see" is wider (UNSEEN_CHARACTER); and an ending of white space alone has a name of its own.
 //
 // The length limit lets a model write, inside its last text field, the characters that would close its answer: a quote
 // mark and a brace, a bracket, three backticks. So:
@@ -38,8 +40,10 @@ export const marksFolded = (s) => s.replace(/[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Pd}]/gu
 // ── the lists ───────────────────────────────────────────────────────────────
 
 /**
- * The abbreviations whose full stop ends no sentence: the plan check's own list, closed, matched whole and by case. A
- * full stop after a single capital letter ends nothing either.
+ * The abbreviations whose full stop ends no sentence: the plan check's list as pull request 1246 merged it, closed,
+ * matched whole and by case. A full stop after a single capital letter ends nothing either.
+ * The plan check's trim round added classes for the news it reads (months cut short, states, companies and offices,
+ * titles, "approx."). They are not here: the go names the list of pull request 1246, and every entry widens the limit below.
  * WRITTEN LIMIT: a real second sentence that starts right after one of these, or right after a single capital letter, is
  * not caught by the one-sentence rule.
  */
@@ -199,8 +203,8 @@ function walkOf(text) {
  * character of it is an ENDING_CHAR; else the text stays exactly as written, for the rules to refuse. Plain spaces alone
  * are no ending: they are cut as they always were.
  * Never dropped, though it is made of nothing else: a mark that closes something the sentence opened; a quote mark right
- * after a figure (inches) or right after a word (the plans') where no end mark stands between them, since it may be
- * the word's own; and an ending with no word in front of it, which is no sentence.
+ * after a figure of any kind (inches) or right after a word (the plans') where no end mark stands between them, since
+ * it may be the word's own; and an ending with no word in front of it, which is no sentence.
  * What was dropped is named: `white_space` when it held no mark at all (a tab or a line break after the end), else
  * `line_break_then_closers` when a line break came first, else `backticks` when it held one, else `closers`.
  * @returns {{ text: string, dropped: null|'closers'|'backticks'|'line_break_then_closers'|'white_space' }}
@@ -218,7 +222,7 @@ export function withoutAnswersEnd(line) {
   if (!ending.every((c) => ENDING_CHAR.test(c)) || ending.every((c) => c === ' ')) return asWritten;
   if (!chars.slice(0, from).some((c) => WORD_CHAR.test(c))) return asWritten;
   if (walk.tail !== null && ending.some((c) => walk.open.includes(OPENER_OF[c] ?? c))) return asWritten;
-  if ((ending[0] === '"' && /\d/.test(chars[from - 1])) || (ending[0] === '\'' && WORD_CHAR.test(chars[from - 1]))) return asWritten;
+  if ((ending[0] === '"' && /\p{N}/u.test(chars[from - 1])) || (ending[0] === '\'' && WORD_CHAR.test(chars[from - 1]))) return asWritten;
   const text = ending.join('');
   const kind = !/\S/.test(text) ? 'white_space' : /^[ \t]*[\n\r]/.test(text) ? 'line_break_then_closers' : text.includes('`') ? 'backticks' : 'closers';
   return { text: chars.slice(0, from).join(''), dropped: kind };

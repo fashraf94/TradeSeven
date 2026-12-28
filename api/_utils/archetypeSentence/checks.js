@@ -82,8 +82,11 @@ function datesIn(text) {
 /** A month's name wherever it stands, in any case. In small letters these three are ordinary words. */
 const MONTH_NAME = new RegExp(`(?<!\\p{L})${MONTH}`, 'giu');
 const ORDINARY_IN_SMALL_LETTERS = Object.freeze(['may', 'march', 'mar']);
-/** A figure with an ordinal ending: a day of the month with no month, or a count the packet never writes that way. */
-const ORDINAL_FIGURE = /(?<![\p{L}\p{N}.,])\d+(?:st|nd|rd|th)(?![\p{L}\p{N}])/giu;
+/**
+ * A figure with an ordinal ending, in any case, taken whole with its commas and its decimals ("the 20th", "the 1,220th",
+ * "the 2.8th"): a day of the month with no month, or a count the packet never writes that way.
+ */
+const ORDINAL_FIGURE = /\d+(?:,\d{3})*(?:\.\d+)?(?:st|nd|rd|th)(?![\p{L}\p{N}])/giu;
 /** What is left of a date once the forms are taken out of a text: each stretch is a date no rule can place. */
 function unplacedIn(rest) {
   const months = [...rest.matchAll(MONTH_NAME)].filter((m) => !ORDINARY_IN_SMALL_LETTERS.includes(m[0]));

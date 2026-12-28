@@ -39,6 +39,8 @@ const FULLWIDTH_FULL_STOP = ch(0xff0e);
 const ONE_HALF = ch(0xbd);
 const ARABIC_INDIC_45 = `${ch(0x664)}${ch(0x665)}`;
 const CHART_SIGN = ch(0x1f4c8);
+/** "today" in full-width letters: folding makes them the plain ones. */
+const FULLWIDTH_TODAY = [0xff54, 0xff4f, 0xff44, 0xff41, 0xff59].map(ch).join('');
 
 const packetOn = (on, { covered = false, noCheck = false } = {}) => packetOf(inputFor(on, { covered, ...(noCheck ? { plan: PLAN_NO_CHECK } : {}) })).packet;
 /** The answer code expects for a packet, with this sentence; `patch` changes or removes (undefined) a field. */
@@ -197,6 +199,7 @@ const BAD = [
   { check: 10, what: 'last night', sentence: 'Last night it closed above its 20-day average.', refused: 'date_not_in_packet/relative_word' },
   { check: 10, what: 'this morning', sentence: 'This morning it sits above its 20-day average.', refused: 'date_not_in_packet/relative_word' },
   { check: 10, what: 'next week', sentence: 'I will look again next week.', refused: 'date_not_in_packet/relative_word' },
+  { check: 10, what: 'today, in full-width letters', sentence: `The close is above its 20-day average ${FULLWIDTH_TODAY}.`, refused: 'date_not_in_packet/relative_word' },
   { check: 10, what: 'the night with the wrong weekday', sentence: 'On Tue Dec 21 it closed above its 20-day average.', refused: 'date_not_in_packet/wrong_weekday' },
   { check: 10, what: 'the next check with the wrong weekday, written out', sentence: 'I will look again on Wednesday, January 5.', refused: 'date_not_in_packet/wrong_weekday' },
   { check: 10, what: 'the wrong weekday, then "the" and the day first', sentence: 'Friday the 5th of January is my next check.', refused: 'date_not_in_packet/wrong_weekday' },
@@ -214,6 +217,8 @@ const BAD = [
   { check: 10, what: 'a weekday and a day of the month with no month', sentence: 'On Friday the 20th it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'a month alone', sentence: 'It held above its 20-day average all December.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'a figure with an ordinal ending, which the packet never writes', sentence: 'It is the 3rd close above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a figure with an ordinal ending, in capitals', sentence: 'On the 20TH it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a figure with decimals and an ordinal ending', sentence: 'The gap is the 2.8th of its kind.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'the day after the night', sentence: 'On Dec 22 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'another day, as year-month-day', sentence: 'On 2026-12-22 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'another day, as month/day', sentence: 'On 12/22 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
@@ -356,8 +361,8 @@ describe('P1: planted sentences — every check catches its own, near misses pas
 
   it('P1\'s counts: the bad rows by check, the near misses, the good sentences', () => {
     const byCheck = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((check) => [check, BAD.filter((row) => row.check === check).length]));
-    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 6, 4: 4, 5: 18, 6: 6, 7: 4, 8: 26, 9: 25, 10: 30 });
-    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 143, near: 36, good: 36 });
+    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 6, 4: 4, 5: 18, 6: 6, 7: 4, 8: 26, 9: 25, 10: 33 });
+    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 146, near: 36, good: 36 });
     // no sentence stands in the table twice against the same packet
     const keyOf = (row) => JSON.stringify([row.on ?? 'T1', row.covered ?? false, row.noCheck ?? false, row.sentence ?? null, row.patch ?? null, row.noAnswer ?? null, row.output ?? null], (_k, v) => (v === undefined ? '(removed)' : v));
     for (const table of [BAD, NEAR, GOOD]) expect(new Set(table.map(keyOf)).size).toBe(table.length);
@@ -413,6 +418,8 @@ describe('every failed check is kept, in the checks\' order', () => {
     for (const month of ['May', 'MAY', 'March', 'MARCH', 'Mar', 'june', 'Sept', 'sep', 'aug']) expect(codesOf(run({ sentence: `It held its 20-day average all ${month}.` })), month).toEqual(['date_not_in_packet/other']);
     // a figure with an ordinal ending is counted once, as a date, and never as a number too
     expect(codesOf(run({ sentence: 'It is the 77th close above its 20-day average.' }))).toEqual(['date_not_in_packet/other']);
+    // it is taken whole, with its commas: no figure of it is left over to be read as a number
+    expect(codesOf(run({ sentence: 'It is the 7,220th close above its 20-day average.' }))).toEqual(['date_not_in_packet/other']);
     // and inside an accepted form it is that date's own
     expect(codesOf(run({ sentence: 'On Dec 21st it closed above its 20-day average.' }))).toEqual([]);
   });
