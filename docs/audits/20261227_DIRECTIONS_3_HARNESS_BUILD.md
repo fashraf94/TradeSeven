@@ -20,12 +20,13 @@ and no fenced file changed.
 | Lint gate, whole tree | Exit 0 |
 | `vite build` | Exit 0. The same 129 files as `main`, byte for byte |
 | Full suite, once, on Linux (WSL, Node 20, `TZ=UTC`, 8 workers) | **Exit 1, on one timeout, in a file this branch does not touch.** Test Files: 1 failed, 2,091 passed and 16 skipped, of 2,108. Tests: 1 failed, 58,717 passed and 231 skipped. The red row, in `src/config/backingBetaFlags.test.js`, went past its 5 seconds while another chat's tests ran on the same machine. Run again by itself: exit 0, 13 of 13. The suite was not run a second time |
-| Trial merges | No conflict with `main` (nothing new on it) or with the six open drafts: 1249, 1248, 1247, 1094, 1070 and 980 |
+| `main`, merged in | `main` moved once after the suite, at 6:02 PM Central: pull request 1249, the check on a followed plan. It touches none of these files. Merged in with no conflict; the checks on that merged head are in the pull request |
+| Trial merges | No conflict with the five open drafts: 1248, 1247, 1094, 1070 and 980 |
 | **Can the sitting run today?** | **No, by design.** A real run refuses to start until the plain wording's call is on `main` and `wording.mjs` holds its real names (section 8) |
 | **One company** | A first look whose read names one company stops at the read. That is where that route stores the company it keeps (section 3) |
 
-The suite, the planted bugs and the dry run were made on `b4fb07b37`, the last commit that changes code. The commit after it
-adds only this record and the review's. The sentences in the harness's tests, comments and made-up pack are the
+The suite, the planted bugs and the dry run were made on `b4fb07b37`, the last commit that changes this build's
+code. The commits after it add this record and the review's, and merge `main`. The sentences in the harness's tests, comments and made-up pack are the
 builder's own, and the companies in them are the builder's own picks: nothing there comes from the sealed pack.
 
 ## 2. What was built
