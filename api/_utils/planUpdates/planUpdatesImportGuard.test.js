@@ -237,9 +237,9 @@ describe('one way in: the research route, through answer.js', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planupdates') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
   it('outside the folder only the route imports it, and the route its four functions', () => {
-    // the route; and the route's own panel test, which holds the route's answer equal to the panel's (a test: no file
-    // the app runs but the route loads this folder)
-    expect(importersIn(FILES)).toEqual([ROUTE, 'api/forge/shared-research.panel.route.test.js']);
+    // the route; and two tests (no file the app runs but the route loads this folder): the player's copy's, which holds every stored field
+    // the panel shows in the file (ruling 12 of 27 Dec 2026), and the route's own panel test, which holds the route's answer equal to the panel's
+    expect(importersIn(FILES)).toEqual(['api/_utils/playerExport/model.test.js', ROUTE, 'api/forge/shared-research.panel.route.test.js']);
     expect(importersIn(FILES.filter((f) => !isTest(f.path)))).toEqual([ROUTE]);
     const route = code({ path: ROUTE, text: onDisk(ROUTE) });
     // the fourth is a rule and no reader: the night a plan came in, which the route hands to the pattern's replay, so that

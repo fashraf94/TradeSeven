@@ -27,12 +27,15 @@
 //   checks         OUT  a check's whole record: its inputs, its model calls and their cost ("never read by a player's
 //                       route", planChecks/store.js). What a player may read of a check is its update, below.
 //   updates        IN   what a check had to tell the player (planChecks/store.js: "what a player may read of a check"):
-//                       the plan, the stock, the night, the time, the result, the health before and after, the line,
-//                       the items it names (title, link, publication, date, quote; a report's dates and its two
-//                       earnings figures; a move's day and the three moves), the moves side by side, whether a fact was
-//                       added, whether the plan ended, the next check's date. Out: the player's id, the update's and
-//                       the check's ids, each item's id, what woke the check and who wrote the line (our codes), the
-//                       price test's state, the words' version, the schema.
+//                       the plan, the stock, the night, the time, the result, the health before and after, the line and
+//                       who wrote it, the items it names (title, link, publication, date, quote; a report's dates and
+//                       its two earnings figures; a move's day and the three moves), the moves side by side, the price
+//                       moves that woke the check early, whether the plan's price test runs and since when it does not,
+//                       what the check read (four counts), whether a fact was added, whether the plan ended, the next
+//                       check's date. So every stored field the update panel shows is in the file (the plan thread's
+//                       ruling 12 of 27 Dec 2026; model.test.js holds it). Out: the player's id, the update's and the
+//                       check's ids, each item's id, our codes (what woke the check, which line it is, why the price
+//                       test stopped, what a report's figures are), the words' version, the schema.
 //   plans          IN   the plan as an invited player reads it: playerView.js PLAYER_ANSWER.plan, the app's own list.
 //                       Out: everything that list leaves out (the player's id, the schema, the source ids, the words'
 //                       version, the last check's id, the counts of strained and calm checks, the reserved fields, and
@@ -71,8 +74,9 @@
 //
 // ONE SOURCE FOR WHAT A PLAYER MAY READ. Where the app already has a list of the fields an invited player may read
 // (invitedPlayers/playerView.js), this module uses it, through the same views the route sends: a field added to a form
-// or a plan reaches a copy only once it is named there. One store has no such list yet (the updates: no route answers a
-// player with one), so its list is here, named field by field.
+// or a plan reaches a copy only once it is named there. An update's list is here, named field by field: the route shows
+// a player one inside the update panel, in the words and the days of the moment it is read, and the file keeps what is
+// stored. model.test.js holds the two together: a stored field that the panel shows and this list leaves out turns it red.
 //
 // THE LETTER. The build prompt lists what goes in: what the player typed or dropped in, the research done for them, the
 // plans they follow or followed, and the checks' updates. Four stores hold that, and only those four go in. Putting
@@ -105,17 +109,22 @@ function cut(value, shape) {
 
 /** One side of the three moves (planChecks/free.js pairOf): the symbol, the two closes and the move between them. */
 const SIDE = Object.freeze({ symbol: P, fromClose: P, toClose: P, move: P });
+/** A price move (planChecks/check.js itemViewOf): the stock's, its sector fund's and the market's, on one day. */
+const MOVE = Object.freeze({ kind: P, symbol: P, day: P, move: P, fundSymbol: P, fundMove: P, marketSymbol: P, marketMove: P });
 /** A check's update (planChecks/check.js builds it): what it had to tell the player. */
 const UPDATE = Object.freeze({
   planId: P, symbol: P, night: P, at: P, result: P,
   health: { before: P, after: P },
-  line: { text: P },
+  line: { text: P, by: P },
   items: [{
-    kind: P, title: P, url: P, source: P, publication: P, publishedDate: P, quote: P,
-    symbol: P, date: P, period: P, epsActual: P, epsEstimate: P,
-    day: P, move: P, fundSymbol: P, fundMove: P, marketSymbol: P, marketMove: P,
+    ...MOVE,
+    title: P, url: P, source: P, publication: P, publishedDate: P, quote: P,
+    date: P, period: P, epsActual: P, epsEstimate: P,
   }],
   moves: { from: P, to: P, stock: SIDE, fund: SIDE, market: SIDE },
+  wokenMoves: [MOVE],
+  priceTest: { running: P, since: P },
+  read: { headlines: P, headlinesCut: P, priceNights: P, reportCalendar: P },
   knownAdded: P, planEnded: P, nextCheckDate: P,
 });
 
