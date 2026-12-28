@@ -103,12 +103,20 @@ export const PRACTICE_JUDGES = Object.freeze({ 1: Object.freeze(['first', 'secon
 export const JUDGE_BAR = Object.freeze({ planted: 20, clean: 10, caughtAtLeast: 17, cleanFlaggedAtMost: 2, unreadableAtMost: 2 });
 
 /**
- * THE EXAM OWNER'S TABLE (the go's ruling 11): of a pack's 32 cases, how many sit on each line code. The practice counts
- * page weighs the shown share by it. If the packs' mix changes, a new table follows.
+ * THE EXAM OWNER'S TABLE (the go's ruling 11), as ruled on December 28, 2026, when the four packs were cut: of every 32
+ * cases of a pack, how many sit on each line code. A pack holds 96 cases, so one here is three cases there. The practice
+ * counts page weighs the shown share by it. If the packs' mix changes, a new table follows.
+ *
+ * It is the packs' real mix, not the one first planned. Three groups of the planned table had no row in the exam's window:
+ *   T1 with the same-day breakout words   those words occur on T2 rows only: its place is T2's
+ *   T9                                    no row in the window: its place is T1's
+ *   D8                                    no row in the window: its place is D1's
+ * So T9 and D8 carry no weight and are not in the table: a practice call on one is counted on the page and adds nothing to
+ * the weighted share. By kind it is still 12 found, 10 waiting and 10 nothing yet.
  */
 export const PACK_MIX = Object.freeze({
-  tf1: Object.freeze({ T1: 6, T2: 2, T3: 3, T9: 1, T4: 4, T5: 3, T6: 3, T7: 5, T8: 5 }),
-  dv1: Object.freeze({ D1: 8, D2: 3, D8: 1, D4: 10, D3: 3, D5: 2, D6: 2, D7: 3 }),
+  tf1: Object.freeze({ T1: 6, T2: 3, T3: 3, T4: 4, T5: 3, T6: 3, T7: 5, T8: 5 }),
+  dv1: Object.freeze({ D1: 9, D2: 3, D4: 10, D3: 3, D5: 2, D6: 2, D7: 3 }),
 });
 
 /** The typed values of `--founder-said-go`, a closed list. Each names the one thing its command spends. */

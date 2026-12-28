@@ -56,11 +56,13 @@ describe('the pin table', () => {
     const all = [...Object.values(PRACTICE_GO), ...sittings, ...sittings.map(finishGoOf)];
     expect(new Set(all).size).toBe(10);
   });
-  it('the weights are the exam owner\'s table, by line code, of 32 a family', () => {
-    expect(PACK_MIX).toEqual({ tf1: { T1: 6, T2: 2, T3: 3, T9: 1, T4: 4, T5: 3, T6: 3, T7: 5, T8: 5 }, dv1: { D1: 8, D2: 3, D8: 1, D4: 10, D3: 3, D5: 2, D6: 2, D7: 3 } });
+  it('the weights are the exam owner\'s table as ruled on December 28, 2026, by line code, of 32 a family: T9 and D8 carry none', () => {
+    expect(PACK_MIX).toEqual({ tf1: { T1: 6, T2: 3, T3: 3, T4: 4, T5: 3, T6: 3, T7: 5, T8: 5 }, dv1: { D1: 9, D2: 3, D4: 10, D3: 3, D5: 2, D6: 2, D7: 3 } });
+    const noWeight = { tf1: ['T9'], dv1: ['D8'] };
     for (const family of EXAMINED_FAMILIES) {
       expect(Object.values(PACK_MIX[family]).reduce((s, w) => s + w, 0)).toBe(32);
-      expect(Object.keys(PACK_MIX[family]).sort()).toEqual(Object.keys(CODES[family]).sort());
+      // every line code has a weight but the one with no row in the exam's window, and the table holds no other code
+      expect([...Object.keys(PACK_MIX[family]), ...noWeight[family]].sort()).toEqual(Object.keys(CODES[family]).sort());
     }
   });
   it('the files of the sentence folder that the pin\'s hash covers are every file of it that is no test', () => {
