@@ -71,6 +71,25 @@ describe('opening a row', () => {
     await comeBack();
     expect(route.calls.map((c) => c.name)).toEqual(['list', 'readPanel', 'list']);
   });
+  // The list calls it as it is drawn (sections/MonitoringSection.jsx), and again with every read of the tab.
+  it('as the player arrives a row opens by itself: not over one that is open, not once the player has closed one, and for the next player again', async () => {
+    const view = await open();
+    await press('arrive', ROW);
+    expect([seen.monitor.id, seen.monitor.status, route.named('readPanel').length]).toEqual(['plan-1', 'ready', 1]);
+    await press('arrive', { ...ROW, planId: 'plan-2' });
+    expect([seen.monitor.id, route.named('readPanel').length]).toEqual(['plan-1', 1]);
+    await press('close');
+    await press('arrive', ROW);
+    expect([seen.monitor, route.named('readPanel').length]).toEqual([null, 1]);
+    // What the player opens is theirs all the same.
+    await openRow();
+    expect(seen.monitor.id).toBe('plan-1');
+    r.identity = { resolved: true, uid: 'uid-B', authEpoch: 1 };
+    await view.rerender();
+    expect(seen.monitor).toBeNull();
+    await press('arrive', ROW);
+    expect([seen.monitor.id, route.named('readPanel').length]).toEqual(['plan-1', 3]);
+  });
   it('one row at a time, and an older answer is dropped: the row that was closed, and the one another took the place of', async () => {
     await open();
     const [first, second] = [held(panelOf('quiet')), held(good({ panel: { ...WORLDS.weeks.panel, planId: 'plan-2' } }))];

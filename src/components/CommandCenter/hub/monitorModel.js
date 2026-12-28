@@ -33,7 +33,8 @@ const planDays = (panel) => (panel.calendar === null ? null : panel.calendar.day
 export const followedDayOf = (panel) => planDays(panel)?.find((d) => d.code === 'followed')?.day ?? null;
 /** The stock's next report that is not behind today, or the first one around it. */
 const reportAhead = (panel, kind, today) => panel.calendar?.days.find((d) => d.kind === kind && d.code === 'report' && d.day >= today) ?? null;
-const isStrained = (panel) => panel.check?.code === 'strained';
+/** Of a panel, or of a row of the tab: both hold the last check. */
+export const isStrained = (plan) => plan.check?.code === 'strained';
 
 // ── the row ─────────────────────────────────────────────────────────────────
 

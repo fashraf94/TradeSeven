@@ -35,7 +35,7 @@ import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P, PLANS_REQUESTS } from './__fixtures__/plansFixtures';
-import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openFollowed, openHub, panel, pickSection, plansRoute, q, readsOf, refused, rowIds, sectionOn, sections, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openFollowed, openHub, panel, pickSection, plansRoute, q, readsOf, refused, rowIds, sectionOn, sections, settle, tap, textOf, toClosedList } from './__fixtures__/plansHubKit';
 import { byRole, injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -123,6 +123,7 @@ describe.each(SITES)('the board, %s', (site) => {
     await tap(choice('sort:risk'));
     await tap(byRole(line, 'button', 'Open Monitoring')[0]);
     expect([sectionOn(), document.activeElement === sections()[1], rowIds()]).toEqual(['Monitoring', true, ['plan-tidewater', 'plan-alder']]);
+    await toClosedList();
     expect([textOf('[data-hub-followed-count]'), textOf('[data-hub-followed-plan="plan-tidewater"] [data-hub-followed-state]')]).toEqual(['Following 2 of 5', 'Not checked yet · first check Jan 5']);
     // What stands over the board is not repeated there, and nothing arranges the list.
     expect([panel().textContent.includes('Nothing has been bought'), panel().textContent.includes(NOT_ODDS), all('[data-hub-plans-choice], [data-hub-plans-lane]').length]).toEqual([false, false, 0]);
@@ -205,13 +206,13 @@ describe.each(SITES)('the board, %s', (site) => {
     // The server does not count a plan that ended, and the line says the count.
     await open(site, { ...A.boardEnded, counts: { ...A.boardEnded.counts, following: 0 } });
     expect(q('[data-hub-following-line]')).toBeNull();
-    await pickSection('Monitoring');
+    await toClosedList();
     expect([rowIds(), textOf('[data-hub-followed-state]')]).toEqual([['plan-alder'], 'You stopped following it on Dec 20']);
   });
 
   it('state 33, how each followed plan stands: its last check in words, and the dot before them', async () => {
     await open(site, A.boardHealth);
-    await pickSection('Monitoring');
+    await toClosedList();
     expect(all('[data-hub-followed-state]').map((el) => [el.textContent, el.querySelector('[data-hub-monitor-dot]').dataset.hubMonitorDot])).toEqual([
       ['Checked Dec 21 · quiet', 'holds'], ['Strained · your call', 'strained'], ['It ended on Dec 21', 'broken'], ['Not checked yet · first check Jan 5', 'waits'],
     ]);
@@ -248,7 +249,7 @@ describe.each(SITES)('the board, %s', (site) => {
     layout.state.followedWidth = 932;
     await open(site, A.boardBoth);
     for (const [place, card, many] of [['Plans', '[data-hub-plan-row]', 3], ['Monitoring', '[data-hub-followed-row]', 2]]) {
-      await pickSection(place);
+      await (place === 'Monitoring' ? toClosedList() : pickSection(place));
       expect(all(card)).toHaveLength(many);
       for (const el of all(card)) expect(el.querySelector('[data-hub-plan-evidence]').textContent).toMatch(/^(Thin|Supported|Well supported) · \d+ sources?, /);
       expect(panel().textContent).not.toMatch(/\$|187\.2|171\.4/);
@@ -478,9 +479,10 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
   it('Back from a followed plan\'s page: Monitoring, that plan still open where it was, its row with the focus, and not asked for again', async () => {
     await open(site, A.boardBoth);
     await openFollowed('plan-alder');
-    expect([sectionOn(), page().dataset.hubPlanPage, f.route.named('readPanel').length]).toEqual(['Plans', 'followed', 1]);
+    const asked = f.route.named('readPanel').length;
+    expect([sectionOn(), page().dataset.hubPlanPage]).toEqual(['Plans', 'followed']);
     await tap('[data-hub-plan-back]');
-    expect([sectionOn(), openedRow(), document.activeElement === row('plan-alder'), f.route.named('readPanel').length, page()]).toEqual(['Monitoring', ['plan-alder'], true, 1, null]);
+    expect([sectionOn(), openedRow(), document.activeElement === row('plan-alder'), f.route.named('readPanel').length, page()]).toEqual(['Monitoring', ['plan-alder'], true, asked, null]);
     // Another plan was opened there while its page was left open: Back opens the page's own again.
     await openFollowed('plan-alder');
     await pickSection('Monitoring');

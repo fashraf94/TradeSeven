@@ -4,16 +4,19 @@
 // opens in place (FollowedRows.jsx), where Ideas stood. It is drawn behind the same gate as Plans (PlansTab.jsx), so here the plans were read.
 //   - With none followed it says so, and the way to Plans stands beside it. The rows say whether there are any, not the count: a plan that ended
 //     keeps its row for some days, when the count is at 0 already. And a plan followed a moment ago, whose row the next read brings, is not none.
+//   - ONE PLAN IS OPEN when the player arrives with none open: the first strained one, else the first. It takes no focus. Once the player has closed
+//     one, none opens by itself until the hub is left (src/hooks/useHubPlans.js `monitoring.arrive`).
 //   - What an open row leads to is on Plans, which is chosen for it: the plan's own page, and the box for a new idea.
 //   - THE FOCUS. A row asked for, on an Overview or back from its plan's page, takes it as it is drawn, and comes on the screen with what it opened.
 //     One that is not in the list any more leaves the focus where the press put it: on the section's name.
 // With the onboarding guide's switch on, the guide's last part stands over the list until it is finished (GuidedMonitoring.jsx).
 // No effect, timer, listener or observer.
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { ONBOARDING_GUIDE_ENABLED } from '../../../config/onboardingGuideFlags';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C } from '../hub/hubStyle';
+import { isStrained } from '../hub/monitorModel';
 import { rowIdOf } from '../hub/planBoardModel';
 import { PLANS_TAB, followedRowsOf } from '../hub/plansTabs';
 import { Card, HubButton } from '../HubParts';
@@ -35,8 +38,9 @@ function NoneFollowed({ onOpenPlans }) {
  * @param {function} p.onSelectTab  another section, by its id
  */
 export default function MonitoringSection({ plans, onSelectTab }) {
-  const { arriving, monitor } = plans;
+  const { arriving, monitor, monitoring } = plans;
   const { view, error } = plans.read;
+  const rows = useMemo(() => followedRowsOf(view), [view]);
   const arriveRow = useCallback((el) => {
     if (!el || arriving.current?.row !== el.dataset.hubPlanRow) return;
     arriving.current = null;
@@ -48,9 +52,10 @@ export default function MonitoringSection({ plans, onSelectTab }) {
   }, [arriving]);
   // The rows are given theirs before the list that holds them: a row still asked for was none of them.
   const arriveList = useCallback((el) => {
-    if (el && arriving.current?.row) arriving.current = null;
-  }, [arriving]);
-  const rows = followedRowsOf(view);
+    if (!el) return;
+    if (arriving.current?.row) arriving.current = null;
+    monitoring.arrive(rows.find(isStrained) ?? rows[0]);
+  }, [arriving, monitoring, rows]);
   if (rows.length === 0) {
     // The plan that is open was among those to choose from when this was read: it was followed since, and the line that a read failed stands above.
     if (view.rows.some((row) => rowIdOf(row) === monitor?.id)) return error ? null : <PlansLine role="status" data-hub-plans-loading="">{PLANS.loading}</PlansLine>;

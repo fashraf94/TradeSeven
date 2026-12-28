@@ -97,6 +97,12 @@ export async function tap(target) { click(typeof target === 'string' ? q(target)
 export const sections = () => all('[data-hub-book-tabs] [role="tab"]');
 export const sectionOn = () => sections().find((el) => el.getAttribute('aria-selected') === 'true')?.textContent.replace(/,.*$/, '').trim() ?? null;
 export const pickSection = (name) => tap(sections().find((el) => el.textContent.startsWith(name)));
+/** Monitoring with every row closed: the one that opened as the player arrived is closed again. */
+export async function toClosedList() {
+  if (sectionOn() !== 'Monitoring') await pickSection('Monitoring');
+  const open = q('[data-hub-followed] [aria-expanded="true"]');
+  if (open) await tap(open);
+}
 /** A followed plan's own page, the way a player gets there: its row in Monitoring, open in place, then "Open the {stock} plan" on the idea's slide. */
 export async function openFollowed(planId) {
   if (sectionOn() !== 'Monitoring') await pickSection('Monitoring');

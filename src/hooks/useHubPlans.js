@@ -203,7 +203,7 @@ function startOf(uid, key) {
  *   monitor: { id: string, status: 'loading'|'ready'|'error', panel: object|null, error: object|null, busy: 'keep'|'again'|'mark'|'stop'|null,
  *              done: { op: string, request: string|null, allowedFrom: string|null }|null, gone: boolean,   `gone`: the update that was answered is no longer there
  *              replay: { status: 'loading'|'ready'|'refused'|'error', replay?: object, code?: string }|null }|null,   the followed row that is open
- *   monitoring: { open: (row: object) => void, close: () => void, retry: () => void, answer: (p: { op: string, mark?: string }) => Promise<boolean>, replay: () => void },
+ *   monitoring: { open: (row: object) => void, arrive: (row: object) => void, close: () => void, retry: () => void, answer: (p: { op: string, mark?: string }) => Promise<boolean>, replay: () => void },
  * }}  `endOf`: the run whose end the last read of the whole tab already knew, so its plans are among the rows; `landed`: every plan whose
  *     row a read of the tab has held
  */
@@ -239,6 +239,8 @@ export default function useHubPlans({ noBook = null } = {}) {
   const arriving = useRef(null);
   const pageRef = useRef(null);
   const monitorRef = useRef(null);
+  // The player closed a followed plan's row: until the hub is left, none opens by itself.
+  const closedRef = useRef(false);
 
   const mine = useCallback(() => hereRef.current && keyRef.current === key, [key]);
 
@@ -541,7 +543,15 @@ export default function useHubPlans({ noBook = null } = {}) {
     if (onMonitor(opened) && PANEL_LOST.includes(out.code)) load();
   }, [key, watch, readMonitor, onMonitor, load]);
 
-  const closeMonitor = useCallback(() => watch(null), [watch]);
+  const closeMonitor = useCallback(() => {
+    closedRef.current = true;
+    watch(null);
+  }, [watch]);
+
+  /** The player arrives at the rows: `row` opens by itself while none is open and the player has closed none. */
+  const arriveAt = useCallback((row) => {
+    if (monitorRef.current === null && !closedRef.current) openMonitor(row);
+  }, [openMonitor]);
 
   const retryMonitor = useCallback(() => {
     const now = monitorRef.current;
@@ -598,7 +608,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     else watch({ ...monitorRef.current, replay: !out.ok ? { status: 'error' } : out.replay ? { status: 'ready', replay: out.replay } : { status: 'refused', code: out.code } });
   }, [uid, watch, onMonitor, refused]);
 
-  const monitoring = useMemo(() => ({ open: openMonitor, close: closeMonitor, retry: retryMonitor, answer: answerPanel, replay: askReplay }), [openMonitor, closeMonitor, retryMonitor, answerPanel, askReplay]);
+  const monitoring = useMemo(() => ({ open: openMonitor, arrive: arriveAt, close: closeMonitor, retry: retryMonitor, answer: answerPanel, replay: askReplay }), [openMonitor, arriveAt, closeMonitor, retryMonitor, answerPanel, askReplay]);
 
   useEffect(() => {
     hereRef.current = true;
@@ -645,6 +655,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     arriving.current = null;
     turn(null);
     watch(null);
+    closedRef.current = false;
     const gone = () => {
       hereRef.current = false;
       loop.leave();

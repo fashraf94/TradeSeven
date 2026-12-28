@@ -108,10 +108,12 @@ const asked = () => f.route.named('readPanel').map((call) => new URLSearchParams
 /** What was sent, not only read. */
 const sent = () => f.route.calls.filter((call) => call.body !== null && call.name !== 'readPlan').map((call) => call.name);
 
-/** The two kinds of player, each in Monitoring. A pilot player's hub opens on Plans, a book owner's on the Overview. */
+/** The row that opened as the player arrived is closed again, and what it asked for is forgotten: a list with every row closed. */
+const shut = async () => { const [id] = opened(); if (id) await tap(row(id)); f.route.calls.length = 0; };
+/** The two kinds of player, each in Monitoring with every row closed. A pilot player's hub opens on Plans, a book owner's on the Overview. */
 const PLAYERS = [
-  ['a pilot player', async (site, view) => { await open(site, view); await pick('Monitoring'); }],
-  ['the owner of a book', async (site, view) => { await openOwner(site, view); await pick('Monitoring'); }],
+  ['a pilot player', async (site, view) => { await open(site, view); await pick('Monitoring'); await shut(); }],
+  ['the owner of a book', async (site, view) => { await openOwner(site, view); await pick('Monitoring'); await shut(); }],
 ];
 /** Where each of them has the short rows. */
 const OVERVIEWS = [
@@ -125,10 +127,21 @@ const shortSays = (id) => [...short(id).closest('[data-hub-short-row]').children
 
 describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
   describe.each(PLAYERS)('%s', (_, enter) => {
-    it('has a row for each under the server\'s count, and asks for no plan until one is tapped', async () => {
+    it('has a row for each under the server\'s count, and with every row closed asks for no plan until one is tapped', async () => {
       await enter(site, A.boardFollowing);
       expect([tabOn(), count(), rowIds(), opened(), region()]).toEqual(['Monitoring', 'Following 2 of 5', [TIDEWATER.planId, ALDER.planId], [], null]);
       expect([all('[data-hub-followed]').length, asked(), sent()]).toEqual([1, [], []]);
+    });
+
+    it('the player who closed the open row finds the list closed again, until the hub is left', async () => {
+      await enter(site, A.boardFollowing);
+      for (const name of ['Setups', 'Monitoring', 'Overview', 'Monitoring']) await pick(name);
+      expect([tabOn(), opened(), asked()]).toEqual(['Monitoring', [], []]);
+      mounted.unmount();
+      forgetHubPlansForTests();
+      await open(site, A.boardFollowing);
+      await pick('Monitoring');
+      expect(opened()).toEqual([TIDEWATER.planId]);
     });
 
     it('a tap opens the row in place: it asks for that plan once, and sends nothing', async () => {
@@ -294,6 +307,47 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
     });
   });
 
+  // The design's wish of Dec 28, 2026: the section shows a plan, and not a closed list.
+  describe('one plan is open when the player arrives with none open', () => {
+    const stands = (one, code) => ({ ...one, check: { ...one.check, code, day: 'Dec 20' } });
+
+    it('the first in the list, read once; the press that led there keeps the focus, and coming back asks for nothing more', async () => {
+      await open(site, A.boardFollowing);
+      act(() => tabs()[1].focus());
+      await pick('Monitoring');
+      expect([opened(), region().dataset.hubMonitor, asked(), document.activeElement === tabs()[1]]).toEqual([[TIDEWATER.planId], 'ready', [TIDEWATER.planId], true]);
+      await pick('Plans');
+      await pick('Monitoring');
+      expect([opened(), asked()]).toEqual([[TIDEWATER.planId], [TIDEWATER.planId]]);
+    });
+
+    it('a strained one before the first', async () => {
+      await open(site, { ...A.boardFollowing, rows: [stands(TIDEWATER, 'quiet'), stands(ALDER, 'strained'), stands({ ...TIDEWATER, planId: 'plan-third' }, 'strained')] });
+      await pick('Monitoring');
+      expect([opened(), asked()]).toEqual([[ALDER.planId], [ALDER.planId]]);
+    });
+
+    it('through "Open Monitoring" too; and a plan that was asked for is the one that opens', async () => {
+      await open(site, A.boardFollowing);
+      await pick('Overview');
+      await tap(byRole(q('[data-hub-followed-short]'), 'button', M.section.open)[0]);
+      expect(opened()).toEqual([TIDEWATER.planId]);
+      mounted.unmount();
+      forgetHubPlansForTests();
+      f.route.calls.length = 0;
+      await open(site, { ...A.boardFollowing, rows: [stands(TIDEWATER, 'strained'), ALDER] });
+      await pick('Overview');
+      await tap(short(ALDER.planId));
+      expect([opened(), asked()]).toEqual([[ALDER.planId], [ALDER.planId]]);
+    });
+
+    it('none while the section says there is nothing to follow, or still reads', async () => {
+      await open(site, A.boardChoose);
+      await pick('Monitoring');
+      expect([region(), asked()]).toEqual([null, []]);
+    });
+  });
+
   it('with none followed the Overviews are as they were: today\'s line and "Open Plans" for a pilot player, nothing over a book', async () => {
     await open(site, A.boardChoose);
     await pick('Overview');
@@ -309,6 +363,7 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
     const both = { ...A.boardFollowing, rows: [TIDEWATER, ENDED], counts: { toChoose: 0, following: 1, max: 5 } };
     await open(site, both);
     await pick('Monitoring');
+    await shut();
     await tap(row(TIDEWATER.planId));
     await go('idea');
     await tap(button('open'));
@@ -323,6 +378,7 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
   it('what was asked for in Monitoring takes the focus once: coming back to Plans later moves nothing', async () => {
     await open(site, A.boardFollowing);
     await pick('Monitoring');
+    await shut();
     await tap(row(TIDEWATER.planId));
     await go('idea');
     await tap(button('open'));
