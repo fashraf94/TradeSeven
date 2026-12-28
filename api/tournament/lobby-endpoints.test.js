@@ -435,6 +435,43 @@ describe('lobby-create', () => {
   });
 });
 
+// ==================== THE NAME A LOBBY STORES ====================
+describe('NAMES — no lobby door stores half the player\'s e-mail nor an address', () => {
+  const email = 'ada.half@example.com';
+  /** The name each door stored for u1, wherever it stored it. */
+  const storedBy = async (door, body, token) => {
+    const { db, store } = withRankings(RANKED_AGENT_U1);
+    h.db = db;
+    h.nextArc = true;
+    h.user = { uid: 'u1', email, ...token };
+    if (door === joinHandler) body = { ...body, lobbyId: (await createLobby(db, { createdBy: 'host', mode: LOBBY_MODE.MATCHMAKING, now: NOW })).id };
+    const { req, res } = makeReqRes(body);
+    await door(req, res);
+    expect(res.statusCode).toBe(200);
+    const lobbies = [...store].filter(([path, doc]) => path.startsWith('tournamentLobby/') && Array.isArray(doc.members));
+    expect(lobbies).toHaveLength(1);
+    // The pod a lobby formed holds no copy of the name; anything of the e-mail anywhere else is part of the answer.
+    const elsewhere = [...store].filter(([path, doc]) => path !== lobbies[0][0] && /ada\.half/i.test(JSON.stringify(doc))).map(([path]) => path);
+    return [lobbies[0][1].members.find((m) => m.odUserId === 'u1').displayName, ...elsewhere].join(' + ');
+  };
+  const DOORS = { quickplay: quickplayHandler, training: trainingHandler, create: createHandler, join: joinHandler, matchmake: matchmakeHandler };
+
+  it.each(Object.keys(DOORS))('%s: a half and a whole address are stored as "Player", an ordinary name as sent', async (door) => {
+    const stored = [];
+    for (const displayName of ['ada.half', email, 'Ada L', undefined]) stored.push(await storedBy(DOORS[door], { displayName }, {}));
+    stored.push(await storedBy(DOORS[door], {}, { name: 'ada.half' }), await storedBy(DOORS[door], {}, { name: 'Ada L' }));
+    expect(stored).toEqual(['Player', 'Player', 'Ada L', 'Player', 'Player', 'Ada L']);
+  });
+
+  it.each(Object.keys(DOORS))('%s: a long name is cut before the e-mail rule reads it, and never through an emoji', async (door) => {
+    const stored = [];
+    for (const displayName of [`ada.half${' '.repeat(72)}z`, 'x'.repeat(79) + String.fromCodePoint(0x1F600), 'x'.repeat(5000)]) {
+      stored.push(await storedBy(DOORS[door], { displayName }, {}));
+    }
+    expect(stored).toEqual(['Player', 'x'.repeat(79), 'x'.repeat(80)]);
+  });
+});
+
 // ==================== JOIN (by id, by code, and the fill-4th-seat form) ====================
 describe('lobby-join', () => {
   it('joins an open lobby by id and stays waiting (no form before 4)', async () => {

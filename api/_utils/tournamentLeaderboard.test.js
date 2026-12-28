@@ -35,6 +35,7 @@ import {
   aggregateTournamentLeaderboards,
 } from './tournamentLeaderboard.js';
 import { GROUP_STATUS } from '../../src/constants/leagueTournament.js';
+import { rankLeaderboardEntries } from '../../src/utils/tournamentSurfaces.js';
 
 const NOW = new Date('2026-06-19T21:20:00.000Z');
 const NOW_ISO = NOW.toISOString();
@@ -224,6 +225,47 @@ describe('resolveDisplayNames — the League name chain (nested profile first, N
     }, { failing: FAILS });
     const names = await resolveDisplayNames(db, [MISSING, NAMELESS, SELF, FAILS]);
     expect(names).toEqual({ [MISSING]: 'Player', [NAMELESS]: 'Player', [SELF]: 'Player', [FAILS]: 'Player' });
+  });
+});
+
+describe('A NAME THAT GIVES AN E-MAIL AWAY — on the month board and in its contrarian list', () => {
+  // The rule is one (leagueTournament.js publicPlayerName); these rows hold that THIS reader uses it. The profile is
+  // the one a Google sign-in without a name used to store: half the e-mail, twice.
+  const profileOf = (uid, name) => ({ _v: 1, auth: { uid, email: `${uid}.half@example.com` }, profile: { username: name, displayName: name, avatarUrl: null, bio: null } });
+  const PLAYERS = ['ada', 'bo', 'cy', 'dee'];
+  const ORDINARY = { ada: 'Ada L', bo: 'Bo', cy: 'Cy the 3rd', dee: 'Dee' };
+  const GIVEN_AWAY = { ada: 'ada.half', bo: 'bo.half@example.com', cy: 'CY.Half', dee: 'Dee' };
+  const board = async (names) => {
+    const { db, store } = makeDb(Object.fromEntries(PLAYERS.map((uid) => [`users/${uid}`, profileOf(uid, names[uid])])));
+    const week = group({ scores: { ada: { user: 20, agent: 30 }, bo: { user: 1, agent: 2 }, cy: { user: 0, agent: 1 }, dee: { user: 0, agent: 1 } } });
+    week.players.forEach((p, i) => { p.picks = [{ symbol: `ONLY${i}` }]; }); // each holds a name nobody else holds
+    await upsertLeaderboardForGroups(db, [week], { now: NOW, heldByGroup: {}, writeFeeds: true });
+    return store.get('tournamentLeaderboards/2026-06');
+  };
+
+  it('a half and a whole address read "Player"; an ordinary name passes unchanged', async () => {
+    const given = await board(GIVEN_AWAY);
+    expect(Object.fromEntries(PLAYERS.map((uid) => [uid, given.entries[uid].displayName]))).toEqual({ ada: 'Player', bo: 'Player', cy: 'Player', dee: 'Dee' });
+    expect(given.feeds.contrarian.map((c) => c.names)).toEqual([['Player']]);  // ada, the week's best
+    expect(JSON.stringify(given)).not.toMatch(/half/i);
+
+    const ordinary = await board(ORDINARY);
+    expect(Object.fromEntries(PLAYERS.map((uid) => [uid, ordinary.entries[uid].displayName]))).toEqual(ORDINARY);
+    expect(ordinary.feeds.contrarian.map((c) => c.names)).toEqual([['Ada L']]);
+  });
+
+  it('A NAME NEVER CHANGES A SCORE OR AN ORDER: the two boards are the same in everything but the names', async () => {
+    const nameless = (doc) => JSON.stringify(doc, (key, value) => (key === 'displayName' || key === 'names' ? undefined : value));
+    const [given, ordinary] = [await board(GIVEN_AWAY), await board(ORDINARY)];
+    expect(nameless(given)).toBe(nameless(ordinary));   // key order too: the text, not the object
+    expect(PLAYERS.map((uid) => given.entries[uid].points)).toEqual([60, 3.5, 1, 1]);
+    // The standings are put in order on the screen, by one function. Cy and Dee are level: by name, Cy would come
+    // before Dee as "Cy the 3rd", and after Dee as "Player".
+    for (const placementEnabled of [false, true]) {
+      const order = (doc) => rankLeaderboardEntries(doc.entries, { placementEnabled }).map((e) => e.odUserId);
+      expect(order(given), `placement ${placementEnabled}`).toEqual(['ada', 'bo', 'cy', 'dee']);
+      expect(order(given), `placement ${placementEnabled}`).toEqual(order(ordinary));
+    }
   });
 });
 

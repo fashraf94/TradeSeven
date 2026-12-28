@@ -38,6 +38,12 @@ import {
   createLeg,
   createPickState,
   createCanonicalOpenEntry,
+  NEUTRAL_PLAYER_NAME,
+  USERNAME_GIVES_EMAIL_AWAY,
+  nameGivesEmailAway,
+  nameOthersMaySee,
+  profileDisplayName,
+  publicPlayerName,
   createAgentLedgerEntry,
   createAgentLedgerDoc,
   createTournamentGroupDoc,
@@ -100,6 +106,7 @@ import {
   LOBBY_MAX_HUMANS,
   LOBBY_DISPLAY_NAME_MAX,
   createLobbyMember,
+  cutName,
   createLobbyDoc,
   lobbyHumanIds,
   lobbyOpenSeatCount,
@@ -1108,6 +1115,28 @@ describe('lobby constants', () => {
   });
 });
 
+describe('cutName — a sent name as it will be stored', () => {
+  const MAX = LOBBY_DISPLAY_NAME_MAX;
+  const letters = (n) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + (i % 26))).join('');
+  const EMOJI = String.fromCodePoint(0x1F600);
+
+  it('a name of up to the cap is only trimmed; a longer one keeps its first characters', () => {
+    for (let n = 0; n <= MAX; n += 1) expect(cutName(`  ${letters(n)} `), String(n)).toBe(letters(n));
+    for (const n of [MAX + 1, MAX + 2, 5000]) expect(cutName(`  ${letters(n)} `), String(n)).toBe(letters(MAX));
+    expect(cutName(`${letters(MAX - 1)} ${letters(5)}`)).toBe(letters(MAX - 1)); // no space left at the end
+    for (const odd of [undefined, null, 7, {}, ['Ada'], '', '   ']) expect(cutName(odd)).toBe('');
+  });
+
+  it('an emoji is kept whole or left out whole, wherever it stands', () => {
+    for (let at = MAX - 4; at <= MAX + 2; at += 1) {
+      const name = `${letters(at)}${EMOJI}zzzzz`;
+      // Only at the last place would the cut halve it: then it goes.
+      expect(cutName(name), String(at)).toBe(at === MAX - 1 ? letters(at) : name.slice(0, MAX));
+    }
+    expect(cutName(EMOJI.repeat(100))).toBe(EMOJI.repeat(MAX / 2));
+  });
+});
+
 describe('createLobbyMember', () => {
   it('trims + caps the display name, keeps odUserId and joinedAt', () => {
     const m = createLobbyMember({ odUserId: 'u1', displayName: '  Ada  ', joinedAt: NOW });
@@ -1753,5 +1782,81 @@ describe('seatIndexByOwner / battlesByOwnerFromSeats (R-F — the league view se
 
   it('an owner-keyed reply (the pre-R-F shape) joins to nothing — a seat is never read by account id', () => {
     expect(battlesByOwnerFromSeats({ 'p-a': { id: 'b-a' } }, players)).toEqual({});
+  });
+});
+
+describe('the name others may see — never an e-mail address, nor half of the player\'s own', () => {
+  const EMAIL = 'ada.love@example.com';
+
+  it('a half (any letter case, spaces at the ends), a whole address and an address inside a name read "Player"', () => {
+    for (const name of ['ada.love', 'ADA.Love', '  ada.love ', EMAIL, 'someone@else.org', 'Ada (ada@home.net)', 'mail me: a@b.co']) {
+      expect(nameGivesEmailAway(name, [EMAIL]), name).toBe(true);
+      expect(nameOthersMaySee(name, [EMAIL]), name).toBe(NEUTRAL_PLAYER_NAME);
+    }
+  });
+
+  it('an ordinary name passes unchanged, near matches included (listed for later, not part of this rule)', () => {
+    for (const name of ['Ada L', 'Ada Love', 'adalove', 'ada.love1', 'ada', '@ada', 'ada@home', 'a @ b.co', 'x@.y', 'example.com']) {
+      expect(nameGivesEmailAway(name, [EMAIL]), name).toBe(false);
+      expect(nameOthersMaySee(name, [EMAIL]), name).toBe(name);
+    }
+    expect(nameOthersMaySee('  Ada L ', [EMAIL])).toBe('Ada L');
+  });
+
+  it('no name, an id or a CPU id reads "Player"; a missing or odd e-mail never throws and never matches', () => {
+    for (const name of [null, undefined, '', '   ', 7, 'uid-1', 'cpu-3', `${'Ada'.padEnd(27, '0')}Z`]) {
+      expect(nameOthersMaySee(name, [EMAIL], 'uid-1'), String(name)).toBe(NEUTRAL_PLAYER_NAME);
+    }
+    for (const emails of [undefined, [], [null], [undefined], [7], [''], ['@example.com']]) {
+      expect(nameOthersMaySee('Ada L', emails)).toBe('Ada L');
+      expect(nameGivesEmailAway('', emails)).toBe(false);
+    }
+  });
+
+  it('the names route\'s rule, moved and not changed: the same answer as the old text of it for every profile shape', () => {
+    // api/tournament/player-names.js:48-57 as it stood on 3afe05322, word for word.
+    const EMAIL_SHAPE = /\S@\S+\.\S/;
+    const beforeTheAt = (email) => (typeof email === 'string' ? email.split('@')[0].trim().toLowerCase() : '');
+    const old = (userDoc, uid) => {
+      const name = profileDisplayName(userDoc, uid);
+      if (name == null || EMAIL_SHAPE.test(name)) return NEUTRAL_PLAYER_NAME;
+      const halves = [userDoc.auth?.email, userDoc.email].map(beforeTheAt);
+      return halves.includes(name.toLowerCase()) ? NEUTRAL_PLAYER_NAME : name;
+    };
+    const names = [undefined, null, '', ' ', 'Ada L', 'ada', ' ADA ', 'ada@x.com', 'bo', 'me@home', 'uid-1', 'cpu-2'];
+    const emails = [undefined, null, 5, '', 'ada@x.com', 'BO@y.org', '@z.com', 'nohalf'];
+    const seen = { [NEUTRAL_PLAYER_NAME]: 0, name: 0 };
+    for (const displayName of names) for (const username of names) for (const email of emails) for (const top of emails) {
+      const doc = { auth: { email }, email: top, profile: { displayName, username }, username: 'Old Timer' };
+      const answer = publicPlayerName(doc, 'uid-1');
+      expect(answer, JSON.stringify(doc)).toBe(old(doc, 'uid-1'));
+      seen[answer === NEUTRAL_PLAYER_NAME ? answer : 'name'] += 1;
+    }
+    for (const doc of [undefined, null, {}, { profile: null }, { profile: 'x' }]) expect(publicPlayerName(doc, 'uid-1')).toBe(old(doc, 'uid-1'));
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(1000); // both answers were reached
+  });
+
+  it('finds an address exactly where the old pattern did, and reads a very long text at once', () => {
+    const old = /\S@\S+\.\S/;
+    let seed = 7;
+    const next = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % n; };
+    const seen = [0, 0];
+    for (let i = 0; i < 60000; i += 1) {
+      const text = Array.from({ length: 1 + next(12) }, () => 'aab@@.. \n\u00a0'[next(10)]).join('');
+      if (text.trim() === '') continue;
+      const was = old.test(text);
+      expect(nameGivesEmailAway(text), JSON.stringify(text)).toBe(was);
+      seen[Number(was)] += 1;
+    }
+    expect(Math.min(...seen)).toBeGreaterThan(1000);
+    // A hand-made request can send a name of any length. The old pattern takes many minutes on this one.
+    const long = 'a@'.repeat(1_000_000);
+    const from = performance.now();
+    expect(nameGivesEmailAway(long)).toBe(false);
+    expect(performance.now() - from).toBeLessThan(2000);
+  });
+
+  it('the sign-up sentence, word for word (the founder\'s ruling 2)', () => {
+    expect(USERNAME_GIVES_EMAIL_AWAY).toBe("Other players see this name, so it can't be your e-mail address or the part before the @.");
   });
 });

@@ -157,6 +157,67 @@ describe('slot-* endpoints — claim → schedule → release', () => {
     expect(res2.body.groupId).toBe(res1.body.groupId); // same occurrence
   });
 
+  it('NAMES: a seat never stores half the player\'s e-mail nor an address; an ordinary name is stored as sent', async () => {
+    // The app sends the profile's name (LiveDraftPicker.jsx); the token adds the e-mail. In the first hour after an
+    // e-mail sign-up the token holds no name, so "sent" is all there is.
+    const email = 'ada.half@example.com';
+    const cases = [
+      ['a half', { name: 'ada.half', email }, 'ada.half', 'Player'],
+      ['a half, first hour', { email }, 'Ada.Half', 'Player'],
+      ['a whole address', { email }, email, 'Player'],
+      ['someone else\'s address', { email }, 'bo@else.org', 'Player'],
+      ['nothing sent, the token\'s name is a half', { name: 'ada.half', email }, undefined, 'Player'],
+      ['no name anywhere', { email }, undefined, 'Player'],
+      ['the player\'s own account id', { email }, 'u1', 'Player'],
+      ['an ordinary name', { name: 'Ada L', email }, 'Ada L', 'Ada L'],
+      ['the sent name counts, not the token\'s', { name: 'Ada at sign-up', email }, 'Ada L', 'Ada L'],
+      ['an ordinary name, first hour', { email }, ' Ada L ', 'Ada L'],
+      ['nothing sent, the token\'s ordinary name', { name: 'Ada L', email }, undefined, 'Ada L'],
+    ];
+    const stored = [];
+    for (const [what, token, displayName] of cases) {
+      h.db = makeDb();
+      h.user = { uid: 'u1', ...token };
+      const res = mockRes();
+      await claimHandler(req('POST', { slotId: 'wed-1900', displayName }), res);
+      expect(res.statusCode, what).toBe(200);
+      const seats = h.db._store.get(`tournamentGroups/${res.body.groupId}`).seatNames;
+      // What a rival is answered: the week's list, asked by another account.
+      h.user = { uid: 'u2', name: 'Bo', email: 'bo@example.com' };
+      const list = mockRes();
+      await scheduleHandler(req('GET'), list);
+      const shown = list.body.slots.find((s) => s.slotId === 'wed-1900').seats;
+      expect(shown, what).toEqual([{ odUserId: 'u1', name: seats.u1 }]);
+      stored.push([what, seats.u1]);
+    }
+    expect(stored).toEqual(cases.map(([what, , , expected]) => [what, expected]));
+  });
+
+  it('LENGTH: a seat stores at most 80 characters of a name, and the e-mail rule reads the name as it is stored', async () => {
+    const email = 'ada.half@example.com';
+    const letters = (n) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + (i % 26))).join('');
+    const cases = [
+      ['5,000 characters', letters(5000), undefined, letters(80)],
+      ['81 characters', letters(81), undefined, letters(80)],
+      ['80 characters', letters(80), undefined, letters(80)],
+      ['once cut, half the player\'s e-mail', `ada.half${' '.repeat(72)}z`, undefined, 'Player'],
+      ['an address after the 80th character', `${letters(80)} ${email}`, undefined, letters(80)],
+      ['an emoji at the 80th place', letters(79) + String.fromCodePoint(0x1F600), undefined, letters(79)],
+      ['nothing sent, the token\'s name has 5,000', undefined, letters(5000), letters(80)],
+      ['nothing sent, the token\'s name once cut is the half', undefined, `ada.half${' '.repeat(72)}z`, 'Player'],
+    ];
+    const stored = [];
+    for (const [what, displayName, name] of cases) {
+      h.db = makeDb();
+      h.user = { uid: 'u1', email, name };
+      const res = mockRes();
+      await claimHandler(req('POST', { slotId: 'wed-1900', displayName }), res);
+      expect(res.statusCode, what).toBe(200);
+      stored.push([what, h.db._store.get(`tournamentGroups/${res.body.groupId}`).seatNames]);
+    }
+    expect(stored).toEqual(cases.map(([what, , , u1]) => [what, { u1 }]));
+  });
+
   it('rejects an unknown slot id with 400', async () => {
     const res = mockRes();
     await claimHandler(req('POST', { slotId: 'nope' }), res);

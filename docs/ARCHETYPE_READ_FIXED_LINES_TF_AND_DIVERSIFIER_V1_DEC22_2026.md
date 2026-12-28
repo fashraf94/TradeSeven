@@ -236,3 +236,28 @@ Step 4 with no target: "Stop {stop}: just under that day's low. No target: it al
 The last step for R9 is section 15's line for T9 and D8. R1, R2 and R9 play all four steps, B2 plays as far as step 2, B3 as far as step 3, and B1 plays nothing.
 
 **Placeholders.** Prices with a dollar sign and two decimals, as in section 5: {low}, {floor}, {average_20}. Readings: {close} = `ct1/close`, {low} = `ct1/low`, {floor} = `ct1/low20_prior`, {average_20} = `ct1/sma20`. {volume_multiple} is `ct1/volume` over `ct1/volume_avg20_prior`, cut and never rounded up. {volume_floor} is the rule's own multiple (1.2 here), not `ct1/volume_floor`, which is in shares.
+
+## 17. Version 5 (approved by Flash as written, 27 Dec 2026)
+
+Flash approved these words after seeing them on the build's local page. They are together here, and in one block named `VERSION_5` in `api/_utils/archetypeRead/lines.js`, so a changed word is one edit in each. The lines' version is `archetype-read-lines/5`. No rule version moves with it: every line says only what a stored row already holds.
+
+The words are the archetype thread's, on the plan thread's page of 27 Dec 2026, "The Contrarian's sentences: how near the floor, and the trend".
+
+**How near the floor a night with no dip closed (B1).** This line stands in place of section 16's B1.
+
+- B1's line: **"Nothing yet. It closed at {close} on {day}, {gap}% above its {floor} floor, and never dipped under it. I am looking for a dip under that floor that closes back above it on active volume."**
+- Two nights say other words in place of "{gap}% above its {floor} floor". When the close is exactly the floor: **"at its {floor} floor"**
+- When the close is above the floor and the percent, once cut, would print 0.0: **"less than 0.1% above its {floor} floor"**
+
+{gap} is a bare number with one decimal, cut and never rounded up, the line supplies the percent sign: `ct1/close` less `ct1/low20_prior`, over `ct1/low20_prior`, worked out on the two stored decimals. A close under its floor cannot be a B1, and a row that says so is not understood.
+
+**The trend a setup was found in (R1, R2 and R9).** The words below stand in place of "It dipped under". Everything after them is section 16's.
+
+| The row's trend (`ct1/trend`) | The words |
+|---|---|
+| `uptrend` | It is in an uptrend, dipped under |
+| `downtrend` | It is in a downtrend, dipped under |
+| `no_trend` | It is in no clear trend, dipped under |
+| not known, or a word that is none of the three | It dipped under |
+
+The trend is the evaluator's own word, the one a Trend Follower's row carries as its regime. The line states it and concludes nothing from it. It is in no step, title or label.

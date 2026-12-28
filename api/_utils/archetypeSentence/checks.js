@@ -16,15 +16,16 @@
 //    7  at most 30 words and 240 characters                              too_long
 //    8  none of rule 5's words                                           banned_word
 //    9  every number is in the packet, once formats are made equal       number_not_in_packet
-//   10  every date is one of the packet's                                date_not_in_packet
+//   10  every date is one of the packet's, and no weekday on its own     date_not_in_packet
+//   11  none of code's own names: a key, an id, a line's code            code_name
 // Each reason carries one category of its closed list (model.js REFUSED), so the counts say what kind of fault it was.
 //
 // WHAT CODE CANNOT CHECK, and the exam measures: a wrong direction word ("above" where the packet says under), a right
 // number tied to the wrong thing, and whether the sentence weighs what the archetype weighs.
 
 import {
-  ANSWER_KEYS, DROPPED, END_FIELD, END_VALUE, NOT_KNOWN_PATHS, REFUSED, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TAIL_DROPPED, hasText, isObject,
-  reasonsOf, refusedOf,
+  ANSWER_KEYS, CODE_NAMES, DROPPED, END_FIELD, END_VALUE, NOT_KNOWN_PATHS, REFUSED, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TAIL_DROPPED, hasText,
+  isObject, reasonsOf, refusedOf,
 } from './model.js';
 import { notKnownOf } from './packet.js';
 import { UNSEEN_CHARACTER, endOfSentence, folded, marksFolded, secondKindOf, unseenKindOf, withoutAnswersEnd } from './sentenceEnd.js';
@@ -46,13 +47,19 @@ const inShape = (output, family) => isObject(output)
 // The forms a date may be written in (accepted as the first look wrote them), for a packet date of 2026-12-18:
 //   Fri Dec 18 · Dec 18 · December 18 · Dec 18th · 18 December · 2026-12-18 · 12/18
 // In those forms a month's name starts with a capital, as a date's does. A weekday, where written, must be that date's
-// ("Tuesday the 5th of January" too). A weekday alone is not checked (the first look, accepted).
+// ("Tuesday the 5th of January" too).
 //
 // OUTSIDE THOSE FORMS (after the reader's review, 27 Dec 2026) a date cannot be placed, and is refused:
 //   a month's name anywhere else in the sentence, in any case: "Dec-20", "DEC 20", "20-Dec", "all December". In small
 //   letters "may", "march" and "mar" are ordinary words, and pass
-//   a figure with an ordinal ending: "the 20th", "Friday the 20th", "its 3rd close"
-// WRITTEN LIMIT: a date written in figures alone in a form not listed above ("21.12.", "12-21") is read as numbers.
+//   a figure with an ordinal ending: "the 20th", "its 3rd close"
+// A WEEKDAY ON ITS OWN IS REFUSED, ALWAYS (session 2, the plan thread, 27 Dec 2026), with a category of its own: a
+// weekday's name anywhere outside those forms, in any case, short or whole, one or many ("on Friday", "Mon", "Mondays",
+// "Monday's close"). In small letters "sat", "sun", "wed" and "weds" are ordinary words, and pass. A weekday inside a form
+// is that date's own: right, it passes; wrong, it is counted as a wrong weekday and never twice.
+// WRITTEN LIMITS: a date written in figures alone in a form not listed above ("21.12.", "12-21") is read as numbers.
+// And the right weekday of a packet date is refused where no form holds the two together: "Monday 12/21", "Dec 21, a
+// Monday".
 
 const MONTH = '(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?!\\p{L})';
 const WEEKDAY = '(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day|sday|nesday|rsday|urday|s|r|rs)?(?!\\p{L})\\.?,?\\s+(?:the\\s+)?)?';
@@ -92,6 +99,11 @@ function unplacedIn(rest) {
   const months = [...rest.matchAll(MONTH_NAME)].filter((m) => !ORDINARY_IN_SMALL_LETTERS.includes(m[0]));
   return [...months, ...rest.matchAll(ORDINAL_FIGURE)].map((m) => ({ index: m.index, length: m[0].length }));
 }
+/** A weekday's name wherever it stands, in any case: short or whole, one or many. In small letters these four are ordinary words. */
+const WEEKDAY_NAME = /(?<!\p{L})(?:Sun(?:days?)?|Mon(?:days?)?|Tue(?:s|sdays?)?|Wed(?:s|nesdays?)?|Thu(?:r|rs|rsdays?)?|Fri(?:days?)?|Sat(?:urdays?)?)(?!\p{L})/giu;
+const WEEKDAYS_ORDINARY_IN_SMALL_LETTERS = Object.freeze(['sat', 'sun', 'wed', 'weds']);
+/** What is left of a weekday once the forms are taken out of a text: each one stands on its own. */
+const weekdaysAloneIn = (rest) => [...rest.matchAll(WEEKDAY_NAME)].filter((m) => !WEEKDAYS_ORDINARY_IN_SMALL_LETTERS.includes(m[0])).map((m) => ({ index: m.index, length: m[0].length }));
 /** A text with the given stretches blanked, each place kept: what is left is read for its numbers. */
 function without(text, spans) {
   const chars = text.split('');
@@ -150,6 +162,32 @@ function numberTextsOf(packet) {
   };
 }
 
+// ── code's own names ────────────────────────────────────────────────────────
+// A SENTENCE IS WORDS (session 2, the plan thread, 27 Dec 2026). Code's names for things are refused, each kind counted
+// as its own category:
+//   underscore   any underscore, with the letters and figures joined to it: regime_stack, sma50_5ago, pullback_resume
+//   backtick     any backtick left once the answer's own ending is off
+//   line_code    a line's code as a whole word, in any case: T1 to T9, D1 to D8
+//   key_or_id    a key or an id that is no ordinary word, whole and in any case: sma20, closeAgainst, nextCheck, tf1
+// The last two lists are model.js CODE_NAMES, derived there from the packet's own lists. A key that is an ordinary word
+// (close, levels, target, stop, plan) is on neither, and passes. A NAME IS TAKEN WHOLE: its figures are no numbers of
+// check 9's, so one fault is counted once.
+
+const escapedName = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The names of a list, each as a whole word in any case: no letter, figure or underscore on either side. */
+const wholeNames = (names) => new RegExp(`(?<![\\p{L}\\p{N}_])(?:${names.map(escapedName).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+const CODE_NAME_PATTERNS = Object.freeze([
+  Object.freeze({ category: 'underscore', pattern: /[\p{L}\p{N}_]*_[\p{L}\p{N}_]*/gu }),
+  Object.freeze({ category: 'backtick', pattern: /`/g }),
+  Object.freeze({ category: 'line_code', pattern: wholeNames(CODE_NAMES.lineCodes) }),
+  Object.freeze({ category: 'key_or_id', pattern: wholeNames(CODE_NAMES.keysAndIds) }),
+]);
+/** Every name of code's in a text, each with where it stands and its kind: the earliest first. No two kinds can start at the same place. */
+function codeNamesIn(text) {
+  return CODE_NAME_PATTERNS.flatMap(({ category, pattern }) => [...text.matchAll(pattern)].map((m) => ({ index: m.index, length: m[0].length, category })))
+    .sort((a, b) => a.index - b.index);
+}
+
 // ── the checks ──────────────────────────────────────────────────────────────
 
 /** The rules on the sentence itself, on what is left once the answer's own ending is off. Every fault, in the checks' order. */
@@ -181,7 +219,9 @@ function sentenceFaultsOf(text, packet) {
   // a date no rule can place (check 10), and that figure is no number of check 9's
   const rest = without(plain, written);
   const unplaced = unplacedIn(rest);
-  const numbersText = without(rest, unplaced.filter((u) => /^\d/.test(rest.slice(u.index))));
+  // code's own names (check 11): each is taken whole, so its figures are no numbers of check 9's either
+  const named = codeNamesIn(plain);
+  const numbersText = without(rest, [...unplaced.filter((u) => /^\d/.test(rest.slice(u.index))), ...named]);
   // 9: the first number that is not the packet's names the category; a numeral that is no plain figure comes first of all
   const strange = [
     ...(OTHER_NUMERAL.test(text) ? [{ index: -1, category: 'other' }] : []),
@@ -189,14 +229,18 @@ function sentenceFaultsOf(text, packet) {
     ...wordsIn(numbersText, NUMBER_WORDS).filter((w) => !words.has(w.word)).map((w) => ({ index: w.index, category: 'in_words' })),
   ].sort((a, b) => a.index - b.index);
   if (strange.length > 0) faults.push(refusedOf('number_not_in_packet', strange[0].category));
-  // 10: the first date that is not the packet's, or cannot be placed, or the first word for a day that only a clock can place
+  // 10: the first date that is not the packet's, or cannot be placed, or the first weekday on its own, or the first word
+  // for a day that only a clock can place
   const dates = datesOf(packet);
   const wrong = [
     ...written.map((d) => ({ index: d.index, category: dateFaultOf(d, dates) })).filter((d) => d.category !== null),
     ...unplaced.map((u) => ({ index: u.index, category: 'other' })),
+    ...weekdaysAloneIn(rest).map((w) => ({ index: w.index, category: 'weekday_alone' })),
     ...relativeDaysIn(plain).map((w) => ({ index: w.index, category: 'relative_word' })),
   ].sort((a, b) => a.index - b.index);
   if (wrong.length > 0) faults.push(refusedOf('date_not_in_packet', wrong[0].category));
+  // 11: the first of code's own names
+  if (named.length > 0) faults.push(refusedOf('code_name', named[0].category));
   return faults;
 }
 
@@ -238,4 +282,48 @@ export function checkAnswer({ packet, came }) {
   const { text, dropped } = withoutAnswersEnd(output.sentence);
   const note = dropped === null ? null : Object.freeze({ code: TAIL_DROPPED, category: DROPPED.includes(dropped) ? dropped : DROPPED[0] });
   return result([...refused, ...sentenceFaultsOf(text, packet)], text.trim(), note);
+}
+
+// ── for the exam's counts ───────────────────────────────────────────────────
+// NO CHECK, AND NO CHECK'S CODE: nothing above calls this, and it refuses nothing (the go for the exam's runner, the plan
+// thread, 27 Dec 2026, ruling 6). The exam's counts page counts the shown sentences that carry a packet number or a packet
+// date that code's own line does not hold. Finding a sentence's numbers and dates is this file's, with its forgiving
+// formats, so the count is made here and handed out as two numbers.
+
+/**
+ * How many of a sentence's numbers and dates are the packet's and are NOT in code's line.
+ *   numbers  each figure, and each number written as a word, that the packet holds (numberTextsOf) and code's line, its
+ *            dates aside, does not. A date's own figures and the figures of one of code's names are no numbers here, as in
+ *            check 9
+ *   dates    each date in an accepted form that is one of the packet's and that code's line does not write
+ * Each is counted every time it is written. A number or a date that is not the packet's at all is not counted here: check
+ * 9 or check 10 refuses that sentence, and it is never shown.
+ * @param {object} a
+ * @param {object} a.packet    the packet the model was shown
+ * @param {string} a.sentence  a sentence, as it would be shown
+ * @returns {{ numbers: number, dates: number }}
+ */
+export function beyondTheLineOf({ packet, sentence }) {
+  if (!isObject(packet) || typeof sentence !== 'string') throw new TypeError('archetypeSentence: the count takes the packet and a sentence');
+  const plain = folded(sentence);
+  const line = packet.read.line;
+  const lineDates = datesIn(line);
+  const allowed = numberTextsOf(packet);
+  const figuresOf = (t) => figuresIn(t).map((f) => f.figure);
+  const wordsOf = (t) => wordsIn(t, NUMBER_WORDS).map((w) => w.word);
+  const [packetFigures, lineFigures] = [new Set(allowed.figures.flatMap(figuresOf)), new Set(figuresOf(without(line, lineDates)))];
+  const [packetWords, lineWords] = [new Set(allowed.words.flatMap(wordsOf)), new Set(wordsOf(line))];
+  // the sentence's numbers, read as check 9 reads them: its dates, a date no rule can place and code's names set aside
+  const written = datesIn(plain);
+  const rest = without(plain, written);
+  const numbersText = without(rest, [...unplacedIn(rest).filter((u) => /^\d/.test(rest.slice(u.index))), ...codeNamesIn(plain)]);
+  const numbers = figuresOf(numbersText).filter((f) => packetFigures.has(f) && !lineFigures.has(f)).length
+    + wordsOf(numbersText).filter((w) => packetWords.has(w) && !lineWords.has(w)).length;
+  // the packet's dates a written date names, placed as check 10 places one; its weekday is not asked again
+  const packetDates = datesOf(packet);
+  const namedBy = (d) => packetDates.filter(({ date }) => Number(date.slice(5, 7)) === d.month && Number(date.slice(8, 10)) === d.day
+    && (d.year === null || (d.year.length === 4 ? date.slice(0, 4) === d.year : date.slice(2, 4) === d.year))).map(({ date }) => date);
+  const inLine = new Set(lineDates.flatMap(namedBy));
+  const dates = written.map(namedBy).filter((named) => named.length > 0 && !named.some((date) => inLine.has(date))).length;
+  return Object.freeze({ numbers, dates });
 }

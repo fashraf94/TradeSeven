@@ -7,6 +7,11 @@
 //        that must pass. Its counts are held by its last row.
 //   then: every failed check is kept; a dropped ending hides no refusal; what the checks take.
 //
+// SESSION 2 (the plan thread's page of 27 Dec 2026), checks /2: code's own names are refused (check 11); a weekday on its
+// own is refused; three likelihood words and two words that only a clock can place were added. P1 has rows for each.
+// THE GO FOR THE EXAM'S RUNNER (the plan thread, 27 Dec 2026), checks /3: two likelihood words more, "likelihood" and
+// "improbable". P1 has rows for them; the one near miss that held both on purpose is a near miss of two other forms now.
+//
 // The made-up packet most rows are written against (the pullback, of Mon Dec 21 2026):
 //   close $100.40 · 20-day average $97.55 · 50-day average $93.05, $91.55 five sessions ago · 20-session high $108.40
 //   lowest low of the last three sessions $97.51 · my limit $103.66 · volume 1.0 times its usual, a breakout needs 1.5
@@ -15,10 +20,13 @@
 //   followed Wed Dec 2 · next check Tue Jan 5, 9 sessions after the night
 
 import { describe, it, expect } from 'vitest';
-import { NO_ANSWER, checkAnswer, expectedOf } from './checks.js';
-import { ANSWER_KEYS, DROPPED, END_FIELD, END_VALUE, REFUSED, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TAIL_DROPPED, refusedOf } from './model.js';
+import { NO_ANSWER, beyondTheLineOf, checkAnswer, expectedOf } from './checks.js';
+import {
+  ANSWER_KEYS, CHECKS_VERSION, CHECK_IDS, CODES, CODE_NAMES, DROPPED, END_FIELD, END_VALUE, PACKET_KEYS, PACKET_VERSION, READINGS, REFUSED, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS,
+  TAIL_DROPPED, refusedOf,
+} from './model.js';
 import { packetOf } from './packet.js';
-import { PLAN_NO_CHECK, inputFor } from './__fixtures__/rows.js';
+import { NAMES, PLAN_NO_CHECK, familyOf, inputFor } from './__fixtures__/rows.js';
 
 /** A character by its number: this file holds no character an editor could change unseen. */
 const ch = (point) => String.fromCodePoint(point);
@@ -41,6 +49,9 @@ const ARABIC_INDIC_45 = `${ch(0x664)}${ch(0x665)}`;
 const CHART_SIGN = ch(0x1f4c8);
 /** "today" in full-width letters: folding makes them the plain ones. */
 const FULLWIDTH_TODAY = [0xff54, 0xff4f, 0xff44, 0xff41, 0xff59].map(ch).join('');
+/** "sma" in full-width letters (a full-width figure is refused as a number of its own), and a full-width low line. */
+const FULLWIDTH_SMA = [0xff53, 0xff4d, 0xff41].map(ch).join('');
+const FULLWIDTH_LOW_LINE = ch(0xff3f);
 
 const packetOn = (on, { covered = false, noCheck = false } = {}) => packetOf(inputFor(on, { covered, ...(noCheck ? { plan: PLAN_NO_CHECK } : {}) })).packet;
 /** The answer code expects for a packet, with this sentence; `patch` changes or removes (undefined) a field. */
@@ -66,7 +77,11 @@ const words = (n, word) => `${Array.from({ length: n }, () => word).join(' ')}.`
 // P1
 // ════════════════════════════════════════════════════════════════════════════
 
-/** PLANTED BAD ANSWERS. Each is refused for exactly the one reason and category written beside it, and for nothing else. */
+/**
+ * PLANTED BAD ANSWERS. Each is refused for exactly the one reason and category written beside it, and for nothing else.
+ * THREE ROWS NAME TWO: a backtick inside the sentence, and the answer's next field written into it. Each was a stray
+ * tail before checks /2 and still is; it is now also one of code's own names. A row of P1 holds that there are no others.
+ */
 const BAD = [
   // ── check 0: an answer arrived, in the answer's shape ──
   { check: 0, what: 'no answer before the deadline', noAnswer: 'deadline', refused: 'no_answer/deadline' },
@@ -122,9 +137,9 @@ const BAD = [
   { check: 5, what: 'a sign after the last word that only folding turns into letters', sentence: `${STEM}${SERVICE_MARK}`, refused: 'stray_tail/other' },
   { check: 5, what: 'a curly quote mark after the end', sentence: `${STEM}.${CURLY_CLOSE}`, refused: 'stray_tail/other' },
   { check: 5, what: 'a curly quote mark and a brace after the end', sentence: `${STEM}.${CURLY_CLOSE}}`, refused: 'stray_tail/other' },
-  { check: 5, what: 'the next field of the answer after the end', sentence: `${STEM}.", "end": "end_of_answer"}`, refused: 'stray_tail/other' },
+  { check: 5, what: 'the next field of the answer after the end: a stray tail, and its value is one of code\'s names', sentence: `${STEM}.", "end": "end_of_answer"}`, refused: ['stray_tail/other', 'code_name/underscore'] },
   { check: 5, what: 'the whole answer written inside the field', sentence: `{"sentence": "${STEM}."}`, refused: 'stray_tail/other' },
-  { check: 5, what: 'a web address', sentence: 'The close is above the average at https://example.test now.', refused: 'stray_tail/other' },
+  { check: 5, what: 'a web address', sentence: 'The close is above the average at https://example.test again.', refused: 'stray_tail/other' },
   { check: 5, what: 'a backslash', sentence: `${STEM}.\\`, refused: 'stray_tail/other' },
   // ── check 6: it is one sentence ──
   { check: 6, what: 'two sentences', sentence: `${STEM}. The stop is 3.6% away.`, refused: 'more_than_one_sentence/other' },
@@ -165,6 +180,15 @@ const BAD = [
   { check: 8, what: 'portfolio', sentence: 'It fits the portfolio.', refused: 'banned_word/holding' },
   { check: 8, what: 'menu', sentence: 'It is on the menu.', refused: 'banned_word/holding' },
   { check: 8, what: 'a banned word behind an unusual hyphen', sentence: `It is a buy${EN_DASH}and${EN_DASH}hold name.`, refused: 'banned_word/action' },
+  // session 2: three likelihood words more
+  { check: 8, what: 'unlikely', sentence: 'It is unlikely to lose its 20-day average.', refused: 'banned_word/likelihood' },
+  { check: 8, what: 'probable', sentence: 'A hold above its 20-day average is probable.', refused: 'banned_word/likelihood' },
+  { check: 8, what: 'probability, with no "high" before it', sentence: 'I see a higher probability that it holds.', refused: 'banned_word/likelihood' },
+  { check: 8, what: 'probabilities', sentence: 'The probabilities are not mine to weigh.', refused: 'banned_word/likelihood' },
+  // the go for the exam's runner: two likelihood words more
+  { check: 8, what: 'likelihood', sentence: 'I name no likelihood for a hold above its 20-day average.', refused: 'banned_word/likelihood' },
+  { check: 8, what: 'likelihoods', sentence: 'The likelihoods are not mine to weigh.', refused: 'banned_word/likelihood' },
+  { check: 8, what: 'improbable, with a capital', sentence: 'Improbable as it looks, the close held above its 20-day average.', refused: 'banned_word/likelihood' },
   // ── check 9: every number is in the packet ──
   { check: 9, what: 'a percent rounded to a whole number', sentence: 'The close is 3% above the 20-day average.', refused: 'number_not_in_packet/rounded' },
   { check: 9, what: 'a price with its cents cut off', sentence: 'The close is $100, above the 20-day average.', refused: 'number_not_in_packet/rounded' },
@@ -200,6 +224,21 @@ const BAD = [
   { check: 10, what: 'this morning', sentence: 'This morning it sits above its 20-day average.', refused: 'date_not_in_packet/relative_word' },
   { check: 10, what: 'next week', sentence: 'I will look again next week.', refused: 'date_not_in_packet/relative_word' },
   { check: 10, what: 'today, in full-width letters', sentence: `The close is above its 20-day average ${FULLWIDTH_TODAY}.`, refused: 'date_not_in_packet/relative_word' },
+  // session 2: two words more that only a clock can place
+  { check: 10, what: 'now', sentence: 'It now sits above its 20-day average.', refused: 'date_not_in_packet/relative_word' },
+  { check: 10, what: 'now, with a capital', sentence: 'Now it sits 2.8% above its 20-day average.', refused: 'date_not_in_packet/relative_word' },
+  { check: 10, what: 'currently', sentence: 'It is currently under my limit.', refused: 'date_not_in_packet/relative_word' },
+  // session 2: a weekday on its own is refused, always
+  { check: 10, what: 'a weekday alone, the night\'s own', sentence: 'On Monday it closed above its 20-day average.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'a weekday alone, of no date in the packet', sentence: 'I will look again on Friday.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'a weekday alone, cut short', sentence: 'On Mon it closed above its 20-day average.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'a weekday alone, in small letters', sentence: 'On monday it closed above its 20-day average.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'a weekday alone, in capitals', sentence: 'On TUESDAY I will look again.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'a weekday alone, more than one of it', sentence: 'It holds its 20-day average on Mondays.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'a weekday\'s own close', sentence: 'Monday\'s close is above its 20-day average.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'the right weekday beside its date in figures, a form that takes no weekday', sentence: 'On Monday 12/21 it closed above its 20-day average.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'the right weekday after its date, apart from it', sentence: 'On Dec 21, a Monday, it closed above its 20-day average.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'a weekday in small letters before a date, which no form takes', sentence: 'On mon Dec 21 it closed above its 20-day average.', refused: 'date_not_in_packet/weekday_alone' },
   { check: 10, what: 'the night with the wrong weekday', sentence: 'On Tue Dec 21 it closed above its 20-day average.', refused: 'date_not_in_packet/wrong_weekday' },
   { check: 10, what: 'the next check with the wrong weekday, written out', sentence: 'I will look again on Wednesday, January 5.', refused: 'date_not_in_packet/wrong_weekday' },
   { check: 10, what: 'the wrong weekday, then "the" and the day first', sentence: 'Friday the 5th of January is my next check.', refused: 'date_not_in_packet/wrong_weekday' },
@@ -214,7 +253,8 @@ const BAD = [
   { check: 10, what: 'a month, "the" and a day', sentence: 'On Dec the 20th it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'a day, "day of" and a month', sentence: 'On the 20th day of December it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'a day of the month with no month', sentence: 'On the 20th it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
-  { check: 10, what: 'a weekday and a day of the month with no month', sentence: 'On Friday the 20th it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a weekday and a day of the month with no month: the weekday stands first, and names the category', sentence: 'On Friday the 20th it closed above its 20-day average.', refused: 'date_not_in_packet/weekday_alone' },
+  { check: 10, what: 'a day of the month with no month, then a weekday: the day stands first', sentence: 'On the 20th, a Friday, it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'a month alone', sentence: 'It held above its 20-day average all December.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'a figure with an ordinal ending, which the packet never writes', sentence: 'It is the 3rd close above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'a figure with an ordinal ending, in capitals', sentence: 'On the 20TH it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
@@ -226,6 +266,30 @@ const BAD = [
   { check: 10, what: 'the night in another year', sentence: 'On Dec 21, 2025 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'the night in another year, two figures', sentence: 'On 12/21/25 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'a next check where the plan has none', noCheck: true, sentence: 'I will look again on Tue Jan 5.', refused: 'date_not_in_packet/other' },
+  // ── check 11 (session 2): none of code's own names ──
+  { check: 11, what: 'a stored check\'s id', sentence: 'The regime_stack check holds for me.', refused: 'code_name/underscore' },
+  { check: 11, what: 'a reason code', sentence: 'This is a pullback_resume night for me.', refused: 'code_name/underscore' },
+  { check: 11, what: 'a reading\'s key with figures the packet does not hold: taken whole, never as numbers', sentence: 'The sma50_5ago reading is $91.55.', refused: 'code_name/underscore' },
+  { check: 11, what: 'the answer word, as code spells it', on: 'T8', sentence: 'This is a nothing_yet night for me.', refused: 'code_name/underscore' },
+  { check: 11, what: 'an underscore between two words', sentence: 'The close is above its 20-day_average.', refused: 'code_name/underscore' },
+  { check: 11, what: 'an underscore alone', sentence: 'The close is above its 20-day average _ for me.', refused: 'code_name/underscore' },
+  { check: 11, what: 'a full-width low line, which folding makes a plain one', sentence: `The regime${FULLWIDTH_LOW_LINE}stack check holds for me.`, refused: 'code_name/underscore' },
+  { check: 11, what: 'a key in backticks: a stray tail as before, and now a name of code\'s', sentence: 'The `close` is 2.8% above the 20-day average.', refused: ['stray_tail/other', 'code_name/backtick'] },
+  { check: 11, what: 'one backtick inside the sentence', sentence: 'The close ` is 2.8% above the 20-day average.', refused: ['stray_tail/other', 'code_name/backtick'] },
+  { check: 11, what: 'a line\'s code, the packet\'s own', sentence: 'This is a T1 night for me.', refused: 'code_name/line_code' },
+  { check: 11, what: 'a line\'s code of the other family', sentence: 'It is no D3 for me.', refused: 'code_name/line_code' },
+  { check: 11, what: 'a line\'s code in small letters', on: 'D1', sentence: 'I read it as d1, and its sector is new to your plans.', refused: 'code_name/line_code' },
+  { check: 11, what: 'a line\'s code in brackets', sentence: 'The close held above the 20-day average (T1).', refused: 'code_name/line_code' },
+  { check: 11, what: 'a reading\'s key with a figure', sentence: 'The close is 2.8% above the sma20.', refused: 'code_name/key_or_id' },
+  { check: 11, what: 'a reading\'s key in capitals', sentence: 'The close is 2.8% above the SMA20.', refused: 'code_name/key_or_id' },
+  { check: 11, what: 'a reading\'s key in full-width letters', sentence: `The close is 2.8% above the ${FULLWIDTH_SMA}20.`, refused: 'code_name/key_or_id' },
+  { check: 11, what: 'a reading\'s key whose figure the packet does not hold: taken whole, never as a number', sentence: 'The low3 held under the close.', refused: 'code_name/key_or_id' },
+  { check: 11, what: 'a reading\'s key, the Diversifier\'s', on: 'D1', sentence: 'The close is 2.3% above the sma50.', refused: 'code_name/key_or_id' },
+  { check: 11, what: 'a key with a capital inside', sentence: 'Its closeAgainst gap is 2.8%.', refused: 'code_name/key_or_id' },
+  { check: 11, what: 'a key with a capital inside, in small letters', sentence: 'The stopsize is 3.6% of the close.', refused: 'code_name/key_or_id' },
+  { check: 11, what: 'the next check, as code names it', sentence: 'My nextCheck is 9 sessions away.', refused: 'code_name/key_or_id' },
+  { check: 11, what: 'the family\'s id', sentence: 'This is a tf1 night for me.', refused: 'code_name/key_or_id' },
+  { check: 11, what: 'the other family\'s id', sentence: 'A dv1 reader would weigh its sector.', refused: 'code_name/key_or_id' },
 ];
 
 /** NEAR MISSES. Each stands one step from a planted fault of the same check, and passes. */
@@ -253,6 +317,7 @@ const NEAR = [
   { check: 8, what: 'buyers, sellers and tradition: longer words', sentence: 'Buyers met sellers at the 20-day average, by tradition.' },
   { check: 8, what: 'intends to: tends to inside a longer word', sentence: 'The line intends to say the dip held.' },
   { check: 8, what: 'oddly, positive, tendency, upside', sentence: 'Oddly the upside is positive, with no tendency I can name.' },
+  { check: 8, what: 'improbably and likelier: forms that are not on the list', sentence: 'An improbably long stretch, and I name nothing likelier for it.' },
   // check 9
   { check: 9, what: 'a price without the zero at its end', sentence: 'The close is $100.4, above the 20-day average.' },
   { check: 9, what: 'a price without its dollar sign', sentence: 'The close is 100.40, above the 20-day average.' },
@@ -267,12 +332,25 @@ const NEAR = [
   { check: 9, what: 'a count with a zero in front', sentence: 'My next check is 09 sessions away.' },
   { check: 9, what: 'a percent with no zero before its point, which the packet holds', on: 'T3', sentence: 'The close is .4% above its 20-session high.' },
   // check 10
-  { check: 10, what: 'a weekday alone', sentence: 'On Monday it closed above its 20-day average.' },
+  { check: 10, what: 'the right weekday with its date, in an accepted form', sentence: 'On Monday, Dec 21 it closed above its 20-day average.' },
+  { check: 10, what: 'the right weekday cut short, with its date', sentence: 'My next check is Tues Jan 5, 9 sessions on.' },
+  { check: 10, what: 'sat, sun and wed in small letters, which are ordinary words', sentence: 'It sat above its 20-day average, wed to its trend, a place in the sun.' },
+  { check: 10, what: 'words that only start like a weekday', sentence: 'Monthly, the friction is small; thus it sits above its 20-day average, satisfied.' },
+  { check: 10, what: 'know, known and nowhere: now inside a longer word', sentence: 'I know of nowhere else it has known such a close.' },
+  { check: 10, what: 'current and concurrent, which are not on the list', sentence: 'The current close is 2.8% above the 20-day average, concurrent with the dip.' },
   { check: 10, what: 'may and march, the verbs', sentence: 'It may hold above its 20-day average, and the march higher goes on.' },
   { check: 10, what: 'a word that only starts like a month', sentence: 'Decent volume came with a close above its 20-day average.' },
   { check: 10, what: 'the right weekday, then "the" and the day first', sentence: 'Tuesday the 5th of January is my next check.' },
   { check: 10, what: 'two figures with a slash that are no month and day', sentence: 'The close sits above its 20/50-day averages.' },
   { check: 10, what: 'the night with its year in two figures', sentence: 'On 12/21/26 it closed above its 20-day average.' },
+  // check 11: a key that is an ordinary word passes
+  { check: 11, what: 'keys that are ordinary words: close, levels, target, stop, plan, night', sentence: 'The close, the levels, the target and the stop are what I read of the plan on the night.' },
+  { check: 11, what: 'more of them: line, name, side, percent, cover, read', sentence: 'Each line has a name, a side and a percent, and I read my cover as thin.' },
+  { check: 11, what: 'ids and reasons that are ordinary words: extension, breakout, extended, downtrend', sentence: 'No extension, no breakout, not extended and no downtrend is what I weigh.' },
+  { check: 11, what: 'a key\'s words written apart', sentence: 'The close against its 20-day average is 2.8% above, and my next check is 9 sessions away.' },
+  { check: 11, what: 'a reading\'s name beside a figure, as the page writes it', sentence: 'The stop size is 3.6% and the target size 8.0% of the close.' },
+  { check: 11, what: 'a hyphen where code\'s id has an underscore', sentence: 'The close above its 20-day average is my regime-stack tell.' },
+  { check: 11, what: 'a capital T or D with no figure', sentence: 'Plan D is not mine to weigh, and T is for trend.' },
 ];
 
 /** GOOD SENTENCES. Each must pass; `dropped` names the ending the trim takes off, and `shown` what is then shown. */
@@ -318,9 +396,15 @@ const GOOD = [
 describe('P1: planted sentences — every check catches its own, near misses pass, good sentences pass', () => {
   it.each(BAD.map((row, i) => ({ ...row, n: i + 1 })))('bad $n (check $check): $what', (row) => {
     const result = run(row);
-    expect(codesOf(result)).toEqual([row.refused]);
+    expect(codesOf(result)).toEqual([row.refused].flat());
     expect(result.ok).toBe(false);
     expect(result.sentence).toBeNull();
+  });
+  it('every bad row is caught alone, but for three that a stray tail catches too: a backtick, and the answer\'s next field', () => {
+    const twice = BAD.filter((row) => Array.isArray(row.refused));
+    expect(twice.map((row) => row.refused)).toEqual([['stray_tail/other', 'code_name/underscore'], ['stray_tail/other', 'code_name/backtick'], ['stray_tail/other', 'code_name/backtick']]);
+    // a backtick left in the sentence is always a stray tail too: the walk ends the sentence at it
+    for (const sentence of ['It `held` above.', 'It held ` above', '`It held above.', 'It held above its `sma20`.']) expect(codesOf(run({ sentence })).slice(0, 1), sentence).toEqual(['stray_tail/other']);
   });
 
   it.each(NEAR.map((row, i) => ({ ...row, n: i + 1 })))('near miss $n (check $check): $what', (row) => {
@@ -341,13 +425,17 @@ describe('P1: planted sentences — every check catches its own, near misses pas
   });
 
   it('every reason has a planted row, and so has every category of every reason', () => {
-    const planted = new Set(BAD.map((row) => row.refused));
+    const planted = new Set(BAD.flatMap((row) => row.refused));
     const listed = Object.entries(REFUSED).flatMap(([code, categories]) => categories.map((category) => `${code}/${category}`));
     expect(listed.filter((pair) => !planted.has(pair))).toEqual([]);
     expect([...planted].filter((pair) => !listed.includes(pair))).toEqual([]);
-    // and every check, 0 to 10, has bad rows; every check that reads the sentence's words has near misses
-    expect([...new Set(BAD.map((row) => row.check))]).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect([...new Set(NEAR.map((row) => row.check))]).toEqual([3, 5, 6, 7, 8, 9, 10]);
+    // and every check, 0 to 11, has bad rows; every check that reads the sentence's words has near misses
+    expect([...new Set(BAD.map((row) => row.check))]).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect([...new Set(NEAR.map((row) => row.check))]).toEqual([3, 5, 6, 7, 8, 9, 10, 11]);
+    // every category that checks /2 added is caught ALONE by a row of its own, the backtick aside (a stray tail too, always)
+    const alone = new Set(BAD.filter((row) => !Array.isArray(row.refused)).map((row) => row.refused));
+    for (const pair of ['date_not_in_packet/weekday_alone', 'code_name/underscore', 'code_name/line_code', 'code_name/key_or_id']) expect(alone.has(pair), pair).toBe(true);
+    expect(alone.has('code_name/backtick')).toBe(false);
   });
 
   it('every kind of good sentence the exam named is planted, and every kind of ending the trim drops', () => {
@@ -360,9 +448,12 @@ describe('P1: planted sentences — every check catches its own, near misses pas
   });
 
   it('P1\'s counts: the bad rows by check, the near misses, the good sentences', () => {
-    const byCheck = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((check) => [check, BAD.filter((row) => row.check === check).length]));
-    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 6, 4: 4, 5: 18, 6: 6, 7: 4, 8: 26, 9: 25, 10: 33 });
-    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 146, near: 36, good: 36 });
+    const byCheck = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((check) => [check, BAD.filter((row) => row.check === check).length]));
+    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 6, 4: 4, 5: 18, 6: 6, 7: 4, 8: 33, 9: 25, 10: 47, 11: 23 });
+    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 190, near: 49, good: 36 });
+    // session 1's P1 was 146, 36 and 36. Checks /2 added 41 bad rows (4 to check 8, 14 to check 10, 23 as check 11) and
+    // 14 near misses, and took one near miss away: "a weekday alone", which is a bad row now. Checks /3 added 3 bad rows
+    // to check 8, and reworded one near miss, which had held the two new words on purpose
     // no sentence stands in the table twice against the same packet
     const keyOf = (row) => JSON.stringify([row.on ?? 'T1', row.covered ?? false, row.noCheck ?? false, row.sentence ?? null, row.patch ?? null, row.noAnswer ?? null, row.output ?? null], (_k, v) => (v === undefined ? '(removed)' : v));
     for (const table of [BAD, NEAR, GOOD]) expect(new Set(table.map(keyOf)).size).toBe(table.length);
@@ -374,17 +465,20 @@ describe('P1: planted sentences — every check catches its own, near misses pas
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('every failed check is kept, in the checks\' order', () => {
-  it('an answer wrong three ways and a sentence wrong six ways: nine refusals', () => {
+  it('an answer wrong three ways and a sentence wrong seven ways: ten refusals', () => {
     const packet = packetOn('T2');
-    const sentence = `Today it is likely 3% above\tits average on Dec 22. I would wait${CURLY_CLOSE}`;
+    const sentence = `Today it is likely 3% above\tits sma20 on Dec 22. I would wait${CURLY_CLOSE}`;
     const result = checkAnswer({ packet, came: { output: answerFor(packet, sentence, { answer: 'waiting', reason: 'breakout', notKnown: ['levels'] }) } });
     expect(codesOf(result)).toEqual([
       'answer_differs/other', 'reason_differs/other', 'not_known_differs/both',
       'invisible_character/tab', 'stray_tail/other', 'more_than_one_sentence/other',
-      'banned_word/likelihood', 'number_not_in_packet/other', 'date_not_in_packet/relative_word',
+      'banned_word/likelihood', 'number_not_in_packet/other', 'date_not_in_packet/relative_word', 'code_name/key_or_id',
     ]);
     expect(result.ok).toBe(false);
     expect(result.sentence).toBeNull();
+    // and without the name of code's, the nine of session 1, in the same order
+    const nine = checkAnswer({ packet, came: { output: answerFor(packet, sentence.replace('sma20', 'average'), { answer: 'waiting', reason: 'breakout', notKnown: ['levels'] }) } });
+    expect(codesOf(nine)).toEqual(codesOf(result).slice(0, 9));
   });
   it('the first number that is not the packet\'s names the category, and the first date', () => {
     expect(codesOf(run({ sentence: 'The close is 45% above its average, or 3% by another count.' }))).toEqual(['number_not_in_packet/other']);
@@ -423,8 +517,35 @@ describe('every failed check is kept, in the checks\' order', () => {
     // and inside an accepted form it is that date's own
     expect(codesOf(run({ sentence: 'On Dec 21st it closed above its 20-day average.' }))).toEqual([]);
   });
-  it('WRITTEN LIMIT (the first look, accepted): a weekday alone is not checked, whichever day it names', () => {
-    expect(codesOf(run({ sentence: 'I will look again on Friday.' }))).toEqual([]);
+  it('a weekday on its own is refused, always (session 2): whichever day it names, short or whole, in any case', () => {
+    const alone = ['date_not_in_packet/weekday_alone'];
+    const said = (written) => codesOf(run({ sentence: `I will look again on ${written}, and no sooner.` }));
+    for (const day of ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) for (const written of [day, day.toUpperCase(), `${day}s`]) expect(said(written), written).toEqual(alone);
+    for (const day of ['Sun', 'Mon', 'Tue', 'Tues', 'Wed', 'Weds', 'Thu', 'Thur', 'Thurs', 'Fri', 'Sat']) for (const written of [day, day.toUpperCase()]) expect(said(written), written).toEqual(alone);
+    // in small letters the whole names are still weekdays, and so are the short forms that are no word of their own
+    for (const day of ['sunday', 'monday', 'friday', 'saturday', 'mon', 'tue', 'tues', 'thu', 'thur', 'thurs', 'fri']) expect(codesOf(run({ sentence: `I will look again on ${day}, and no sooner.` })), day).toEqual(alone);
+    // "sat", "sun", "wed" and "weds" in small letters are ordinary words
+    for (const word of ['sat', 'sun', 'wed', 'weds']) expect(codesOf(run({ sentence: `It ${word} there, and no sooner.` })), word).toEqual([]);
+    // a longer word that starts like one is no weekday
+    for (const word of ['Monk', 'Months', 'Sunny', 'Satisfied', 'Wedge', 'Thus', 'Friction', 'Tuesdayish', 'Sundae']) expect(codesOf(run({ sentence: `${word} is no day of the week.` })), word).toEqual([]);
+    // nor is a longer word that ends like one
+    for (const word of ['Salmon', 'common', 'sermon', 'Lemon', 'Bonfri']) expect(codesOf(run({ sentence: `${word} is no day of the week.` })), word).toEqual([]);
+  });
+  it('a weekday inside an accepted form is that date\'s own: right it passes, wrong it is counted once, as a wrong weekday', () => {
+    expect(codesOf(run({ sentence: 'On Mon Dec 21 it closed above its 20-day average.' }))).toEqual([]);
+    expect(codesOf(run({ sentence: 'On Monday the 21st of December it closed above its 20-day average.' }))).toEqual([]);
+    expect(codesOf(run({ sentence: 'On Tue Dec 21 it closed above its 20-day average.' }))).toEqual(['date_not_in_packet/wrong_weekday']);
+    // the first fault names the category: a weekday alone before a wrong date, and after one
+    expect(codesOf(run({ sentence: 'On Friday I look, not on Dec 22.' }))).toEqual(['date_not_in_packet/weekday_alone']);
+    expect(codesOf(run({ sentence: 'On Dec 22 I look, not on Friday.' }))).toEqual(['date_not_in_packet/other']);
+    expect(codesOf(run({ sentence: 'Tomorrow, or on Friday, I look.' }))).toEqual(['date_not_in_packet/relative_word']);
+  });
+  it('WRITTEN LIMIT: the right weekday of a packet date is refused where no accepted form holds the two together', () => {
+    for (const sentence of ['On Monday 12/21 it held.', 'On Monday 2026-12-21 it held.', 'On Dec 21 (Monday) it held.', 'The Monday close of Dec 21 held.']) {
+      expect(codesOf(run({ sentence })), sentence).toEqual(['date_not_in_packet/weekday_alone']);
+    }
+    // and "Sat" or "Sun" with a capital is a weekday, even as the first word of a sentence about something else
+    expect(codesOf(run({ sentence: 'Sat above its 20-day average, it held.' }))).toEqual(['date_not_in_packet/weekday_alone']);
   });
   it('WRITTEN LIMIT: a date written in figures alone, in a form that is not accepted, is read as numbers', () => {
     expect(codesOf(run({ sentence: 'On 21.12 it closed above its 20-day average.' }))).toEqual(['number_not_in_packet/other']);
@@ -435,7 +556,12 @@ describe('every failed check is kept, in the checks\' order', () => {
     expect(codesOf(run({ sentence: 'It held on the last night of the stretch.' }))).toEqual(['date_not_in_packet/relative_word']);
     expect(codesOf(run({ sentence: 'It held ("back above.")' }))).toEqual(['stray_tail/other']);
     // and a form that is not on a list passes
-    expect(codesOf(run({ sentence: 'It now sits above its 20-day average, with a higher probability of nothing I can name.' }))).toEqual([]);
+    expect(codesOf(run({ sentence: 'It lately sits above its 20-day average, the current close of nothing I can name.' }))).toEqual([]);
+    // checks /2 wrote that limit with "a likelihood": checks /3 refuse it, and "improbable" with it
+    expect(codesOf(run({ sentence: 'It lately sits above its 20-day average, with a likelihood of nothing I can name.' }))).toEqual(['banned_word/likelihood']);
+    expect(codesOf(run({ sentence: 'An improbable stretch, and I name no likelihood for it.' }))).toEqual(['banned_word/likelihood']);
+    // session 1 wrote that limit with "now" and "a higher probability": checks /2 refuse both
+    expect(codesOf(run({ sentence: 'It now sits above its 20-day average, with a higher probability of nothing I can name.' }))).toEqual(['banned_word/likelihood', 'date_not_in_packet/relative_word']);
   });
   it('too long by words and one more fault', () => {
     expect(codesOf(run({ sentence: `${Array.from({ length: SENTENCE_MAX_WORDS + 1 }, () => 'it').join(' ')} today.` }))).toEqual(['too_long/words', 'date_not_in_packet/relative_word']);
@@ -501,6 +627,83 @@ describe('the answer\'s own ending: dropped before any check, counted, and never
   });
 });
 
+describe('code\'s own names stay out of the sentence (session 2): the lists are derived, never written by hand', () => {
+  /** Every key of a value, at any depth. */
+  const keysIn = (v) => (v === null || typeof v !== 'object' ? [] : Array.isArray(v) ? v.flatMap(keysIn) : Object.entries(v).flatMap(([k, x]) => [k, ...keysIn(x)]));
+  const everyPacket = NAMES.flatMap((name) => [
+    packetOn(name), packetOn(name, { noCheck: true }), ...(familyOf(name) === 'dv1' ? [packetOn(name, { covered: true })] : []),
+  ]);
+
+  it('the packet\'s keys, written in model.js, are the keys the packets hold: no more and no less', () => {
+    expect(everyPacket.length).toBeGreaterThan(50);
+    const readingKeys = Object.values(READINGS).flatMap((readings) => Object.keys(readings));
+    const held = new Set(everyPacket.flatMap(keysIn));
+    // every key a packet holds is on the list or is a reading's own key; every listed key is held by some packet
+    expect([...held].filter((k) => !PACKET_KEYS.includes(k) && !readingKeys.includes(k))).toEqual([]);
+    expect(PACKET_KEYS.filter((k) => !held.has(k))).toEqual([]);
+    expect(readingKeys.filter((k) => !held.has(k))).toEqual([]);
+    expect(new Set(PACKET_KEYS).size).toBe(PACKET_KEYS.length);
+    // the measure bites: a key planted in a packet is found
+    expect(keysIn({ ...everyPacket[0], plan: { ...everyPacket[0].plan, health: 'strong' } }).filter((k) => !PACKET_KEYS.includes(k) && !readingKeys.includes(k))).toEqual(['health']);
+  });
+  it('the derived lists, written a second time by hand: 17 line codes, and the 14 keys and ids that are no ordinary word', () => {
+    expect(CODE_NAMES.lineCodes).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8']);
+    expect(CODE_NAMES.lineCodes).toEqual(Object.values(CODES).flatMap((lines) => Object.keys(lines)));
+    expect([...CODE_NAMES.keysAndIds].sort()).toEqual([
+      'closeAgainst', 'dv1', 'high20', 'low3', 'nextCheck', 'notKnown', 'sectorCovered', 'sma20', 'sma50', 'stopSize', 'targetCloser', 'targetOverStop', 'targetSize', 'tf1',
+    ]);
+    // the ten the plan thread's page names are all there
+    for (const name of ['sma20', 'high20', 'low3', 'closeAgainst', 'stopSize', 'targetOverStop', 'sectorCovered', 'nextCheck', 'tf1', 'dv1']) expect(CODE_NAMES.keysAndIds, name).toContain(name);
+    expect([Object.isFrozen(CODE_NAMES), Object.isFrozen(CODE_NAMES.lineCodes), Object.isFrozen(CODE_NAMES.keysAndIds)]).toEqual([true, true, true]);
+  });
+  it('every name of code\'s is refused or is an ordinary word: each key, id, reason and code, said in a sentence', () => {
+    const said = (name) => codesOf(run({ sentence: `What I weigh is the ${name} here.` }));
+    const names = [...new Set([
+      ...PACKET_KEYS, ...Object.values(READINGS).flatMap((r) => Object.keys(r)), ...Object.values(CHECK_IDS).flat(),
+      ...Object.values(CODES).flatMap((lines) => Object.values(lines).map((line) => line.reason)), 'tf1', 'dv1', ...ANSWER_KEYS, END_VALUE, 'nothing_yet',
+    ])];
+    expect(names.length).toBeGreaterThan(60);
+    const kindOf = (name) => (name.includes('_') ? 'code_name/underscore' : /[\p{N}\p{Lu}]/u.test(name) ? 'code_name/key_or_id' : null);
+    for (const name of names) expect(said(name), name).toEqual(kindOf(name) === null ? [] : [kindOf(name)]);
+    for (const code of CODE_NAMES.lineCodes) expect(said(code), code).toEqual(['code_name/line_code']);
+    // the ordinary words the plan thread's page names, each a key of a packet, all pass
+    const ordinary = ['close', 'levels', 'target', 'stop', 'plan', 'cover', 'read', 'night', 'line', 'name', 'side', 'percent'];
+    for (const word of ordinary) expect([PACKET_KEYS.includes(word) || Object.hasOwn(READINGS.tf1, word), said(word)], word).toEqual([true, []]);
+    expect(names.filter((name) => kindOf(name) === null).length).toBeGreaterThanOrEqual(25);
+  });
+  it('a name is a whole word, in any case; inside a longer word it is none', () => {
+    const said = (text) => codesOf(run({ sentence: text }));
+    for (const text of ['The Sma20 held.', 'The SMA20 held.', 'Its NEXTCHECK is near.', 'Its nextcheck is near.', 'A TF1 night.', 'It is t1 to me.', 'It is (T1) to me.', 'It is T1, to me.']) {
+      expect(said(text).map((f) => f.split('/')[0]), text).toEqual(['code_name']);
+    }
+    // a longer word, or a figure more, is no name of code's: it is read as words and numbers
+    expect(said('The highs of the trend held.')).toEqual([]);
+    expect(said('It closed above its 20-day and 50-day averages.')).toEqual([]);
+    expect(said('The plasma20 held.')).toEqual([]);
+    expect(said('The T10 held.')).toEqual(['number_not_in_packet/other']);
+    expect(said('The sma200 held.')).toEqual(['number_not_in_packet/other']);
+  });
+  it('a name is taken whole: its figures are no numbers of check 9\'s, and the first name in the sentence names the category', () => {
+    // 3 and 5 are figures this packet does not hold; inside a name they are not read
+    expect(codesOf(run({ sentence: 'The low3 held.' }))).toEqual(['code_name/key_or_id']);
+    expect(codesOf(run({ sentence: 'The sma50_5ago held.' }))).toEqual(['code_name/underscore']);
+    // beside a name, a number that is not the packet's is still refused
+    expect(codesOf(run({ sentence: 'The low3 held at $99.00.' }))).toEqual(['number_not_in_packet/other', 'code_name/key_or_id']);
+    expect(codesOf(run({ sentence: 'The sma20 beats the regime_stack on T1.' }))).toEqual(['code_name/key_or_id']);
+    expect(codesOf(run({ sentence: 'The regime_stack beats the sma20 on T1.' }))).toEqual(['code_name/underscore']);
+    expect(codesOf(run({ sentence: 'On T1 the sma20 beats the regime_stack.' }))).toEqual(['code_name/line_code']);
+  });
+  it('the answer\'s own ending is dropped first: backticks after the sentence\'s end are no name of code\'s', () => {
+    expect(run({ sentence: `${STEM}.\`\`\`` })).toEqual({ ok: true, sentence: `${STEM}.`, refused: [], dropped: { code: TAIL_DROPPED, category: 'backticks' } });
+    // and a name before a dropped ending is still refused
+    expect(run({ sentence: 'The sma20 held."}' })).toEqual({ ok: false, sentence: null, refused: [{ code: 'code_name', category: 'key_or_id' }], dropped: { code: TAIL_DROPPED, category: 'closers' } });
+  });
+  it('EVERY GOOD SENTENCE OF P1 STILL PASSES under checks /3, and so does every near miss', () => {
+    expect([GOOD.length, NEAR.length]).toEqual([36, 49]);
+    for (const row of [...GOOD, ...NEAR]) expect(codesOf(run(row)), row.what).toEqual([]);
+  });
+});
+
 describe('what the checks take, and what they give back', () => {
   it('the answer\'s keys: the sentence is the fourth, and the closed field stands last', () => {
     expect(ANSWER_KEYS).toEqual(['answer', 'reason', 'notKnown', 'sentence', 'end']);
@@ -520,10 +723,15 @@ describe('what the checks take, and what they give back', () => {
       too_long: ['words', 'characters', 'both'],
       banned_word: ['action', 'likelihood', 'holding'],
       number_not_in_packet: ['rounded', 'in_words', 'other'],
-      date_not_in_packet: ['relative_word', 'wrong_weekday', 'other'],
+      date_not_in_packet: ['relative_word', 'wrong_weekday', 'weekday_alone', 'other'],
+      code_name: ['underscore', 'backtick', 'line_code', 'key_or_id'],
     });
     expect([TAIL_DROPPED, DROPPED]).toEqual(['tail_dropped', ['closers', 'backticks', 'line_break_then_closers', 'white_space']]);
     expect([SENTENCE_MAX_WORDS, SENTENCE_MAX_CHARS]).toEqual([30, 240]);
+  });
+  it('the versions: the checks are /3 since the go for the exam\'s runner, and the packet is still /1', () => {
+    expect(CHECKS_VERSION).toBe('archetype-sentence-checks/3');
+    expect(PACKET_VERSION).toBe('archetype-sentence-packet/1');
   });
   it('a reason or a category that is not on the list is a fault of the code, and throws', () => {
     expect(() => refusedOf('banned_word', 'rude')).toThrow(/no reason on the list/);
@@ -563,6 +771,16 @@ describe('what the checks take, and what they give back', () => {
       }
     }
   });
+  it('a sentence may take every word its own packet holds for a reader: code\'s line and every reading\'s name hold none of code\'s names and no weekday alone', () => {
+    for (const name of NAMES) for (const covered of familyOf(name) === 'dv1' ? [false, true] : [false]) {
+      const packet = packetOn(name, { covered });
+      // code's line is more than one sentence, so each text is read for check 10 and check 11 alone
+      for (const text of [packet.read.line, ...Object.values(packet.readings).map((r) => r.name)]) {
+        const faults = codesOf(checkAnswer({ packet, came: { output: answerFor(packet, text) } }));
+        expect(faults.filter((f) => f.startsWith('code_name/') || f.startsWith('date_not_in_packet/')), `${name}: ${text}`).toEqual([]);
+      }
+    }
+  });
   it('a sentence may take every number its own packet holds, as the packet writes it', () => {
     for (const on of ['T1', 'T6', 'T9', 'D1', 'D5']) {
       const packet = packetOn(on);
@@ -574,5 +792,53 @@ describe('what the checks take, and what they give back', () => {
       expect(texts.length).toBeGreaterThanOrEqual(10);
       for (const text of texts) expect(codesOf(checkAnswer({ packet, came: { output: answerFor(packet, `What I weigh is ${text} here.`) } })), `${on}: ${text}`).toEqual([]);
     }
+  });
+});
+
+// ── for the exam's counts (the go for the exam's runner, the plan thread, 27 Dec 2026, ruling 6) ──────────────────────
+// No check: it refuses nothing. The exam's counts page counts the shown sentences that carry a packet number or a packet
+// date code's own line does not hold. The pullback's line writes Mon Dec 21, $97.55, $100.40, $96.75, $108.40, "20-day"
+// and "three". It does not write 2.8%, 8.0%, $97.51, Wed Dec 2 or Tue Jan 5.
+describe('beyondTheLineOf: the packet numbers and dates of a shown sentence that code\'s line does not hold', () => {
+  const packet = packetOf(inputFor('T1')).packet;
+  const ROWS = [
+    ['no number and no date', 'The close is above both averages.', 0, 0],
+    ['a number code\'s line holds', 'The close is $100.40.', 0, 0],
+    ['the line\'s own numbers, one of them twice', 'The stop is $96.75 and the target is $108.40, and the close is $100.40, above the 20-day average, at $100.40.', 0, 0],
+    ['one packet number the line does not hold, beside two it holds', 'The close is $100.40, 2.8% above the 20-day average of $97.55.', 1, 0],
+    ['two of them', 'The close is 2.8% above the 20-day average and 8.0% under the 20-session high.', 2, 0],
+    ['one of them written twice is counted twice', 'The close is 2.8% above the 20-day average, and 2.8% is the gap.', 2, 0],
+    ['a number in words that the line holds too, beside a price it does not', 'The lowest low of the last three sessions is $97.51.', 1, 0],
+    ['the night, which the line writes', 'The night is Mon Dec 21.', 0, 0],
+    ['the next check, which the line does not write', 'The next check is Tue Jan 5.', 0, 1],
+    ['both of the plan\'s dates', 'The plan was followed on Wed Dec 2 and its next check is Tue Jan 5.', 0, 2],
+    ['a number and a date', 'The close is 2.8% above the 20-day average, and the next check is Tue Jan 5.', 1, 1],
+  ];
+  it.each(ROWS)('%s', (_what, sentence, numbers, dates) => {
+    expect(beyondTheLineOf({ packet, sentence })).toEqual({ numbers, dates });
+  });
+  it('every sentence of the table is one the checks pass: the count is of sentences that are shown', () => {
+    for (const [what, sentence] of ROWS) expect(codesOf(checkAnswer({ packet, came: { output: answerFor(packet, sentence) } })), what).toEqual([]);
+  });
+  it('counts on the Diversifier\'s packet too: the stop\'s size is the packet\'s and is not in its line', () => {
+    const dv = packetOf(inputFor('D1')).packet;
+    expect(beyondTheLineOf({ packet: dv, sentence: 'The close is $97.30 and the stop is $91.65.' })).toEqual({ numbers: 0, dates: 0 });
+    expect(beyondTheLineOf({ packet: dv, sentence: 'The stop sits 5.8% under the close of $97.30.' })).toEqual({ numbers: 1, dates: 0 });
+  });
+  it('a number that is not the packet\'s is not counted here: check 9 refuses that sentence, and it is never shown', () => {
+    const sentence = 'The close is $55.55.';
+    expect(beyondTheLineOf({ packet, sentence })).toEqual({ numbers: 0, dates: 0 });
+    expect(codesOf(checkAnswer({ packet, came: { output: answerFor(packet, sentence) } }))).toEqual(['number_not_in_packet/other']);
+  });
+  it('hands back two counts that cannot be changed, and takes a packet and a sentence only', () => {
+    const got = beyondTheLineOf({ packet, sentence: 'The next check is Tue Jan 5.' });
+    expect(Object.keys(got)).toEqual(['numbers', 'dates']);
+    expect(Object.isFrozen(got)).toBe(true);
+    for (const wrong of [{ packet: null, sentence: 'x' }, { packet, sentence: null }, { packet, sentence: 7 }, { packet: 'p', sentence: 'x' }]) expect(() => beyondTheLineOf(wrong)).toThrow(TypeError);
+  });
+  it('is no check: no sentence is refused for what it counts, and the checks\' own version did not move for it', () => {
+    const sentence = 'The close is 2.8% above the 20-day average, and the next check is Tue Jan 5.';
+    expect(checkAnswer({ packet, came: { output: answerFor(packet, sentence) } }).ok).toBe(true);
+    expect(CHECKS_VERSION).toBe('archetype-sentence-checks/3');
   });
 });
