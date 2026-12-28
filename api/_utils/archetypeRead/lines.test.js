@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
 import * as LINES from './lines.js';
 
-const { ANSWER_WORDS, DRAFTS, FORMATS, LABELS, LINES_VERSION, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES } = LINES;
+const { ANSWER_WORDS, VERSION_4, FORMATS, LABELS, LINES_VERSION, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES } = LINES;
 
 /** Every text of a value, with where it is. */
 function textsOf(value, at) {
@@ -15,8 +15,8 @@ function textsOf(value, at) {
   if (value === null || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([k, v]) => textsOf(v, `${at}.${k}`));
 }
-/** Every text a player could be shown, of every export of the file but its version, its notes on formats and the drafts, which stand in the others (a row below). */
-const SHOWN = Object.entries(LINES).filter(([name]) => !['LINES_VERSION', 'FORMATS', 'PLACEHOLDER_FORMATS', 'NOT_APPROVED_YET', 'DRAFTS'].includes(name)).flatMap(([name, v]) => textsOf(v, name));
+/** Every text a player could be shown, of every export of the file but its version, its notes on formats and version 4's block, whose texts stand in the others (a row below). */
+const SHOWN = Object.entries(LINES).filter(([name]) => !['LINES_VERSION', 'FORMATS', 'PLACEHOLDER_FORMATS', 'NOT_APPROVED_YET', 'VERSION_4'].includes(name)).flatMap(([name, v]) => textsOf(v, name));
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 
 // rule 6, each word in the forms a sentence could carry it
@@ -48,7 +48,7 @@ describe('the lines file', () => {
   });
 
   it('every read carries "Look only": the label is there, and each answer has its word', () => {
-    expect(LABELS).toEqual({ lookOnly: 'Look only', results: DRAFTS.label });
+    expect(LABELS).toEqual({ lookOnly: 'Look only', results: VERSION_4.label });
     expect(ANSWER_WORDS).toEqual({ found: 'Found', waiting: 'Waiting', nothing_yet: 'Nothing yet', not_judged: 'Not judged' });
   });
 
@@ -106,10 +106,10 @@ describe('the lines file', () => {
     expect(sha(PLAY_THE_PATTERN)).toBe('6c2dadc20bf9d77f89ec55f28076ba6e6410cda1a5e4ee59ddd8198b504d37bb');
   });
 
-  // THE DRAFTS ARE ONE BLOCK (the build prompt of 27 Dec 2026, rule 2): this is the one row outside the copy of record that spells
-  // them. When the founder changes a word it is changed in DRAFTS, here, in the copy of record's section 16 and in the hashes.
-  it('version 4: every word the founder has not approved is in DRAFTS, by value, and each stands where a player reads it', () => {
-    expect(DRAFTS).toEqual({
+  // VERSION 4'S WORDS ARE ONE BLOCK (the build prompt of 27 Dec 2026, rule 2): this is the one row outside the copy of record that
+  // spells them. When the founder changes a word it is changed in VERSION_4, here, in the copy of record's section 16 and in the hashes.
+  it('version 4: every word the founder approved on 27 Dec 2026 is in VERSION_4, by value, and each stands where a player reads it', () => {
+    expect(VERSION_4).toEqual({
       label: 'No results shown yet',
       titles: { first_close_above_average: 'Diversifier, Back Above Its Average', failed_breakdown_reclaim: 'Contrarian, Dip and Reclaim' },
       lines: {
@@ -129,10 +129,10 @@ describe('the lines file', () => {
       noTarget: 'Stop {stop}: just under that day\'s low. No target: it already closed at or above its 20-day average ({average_20}).',
     });
     // taken from the block and written nowhere again
-    for (const [code, text] of Object.entries(DRAFTS.lines)) expect(READ_LINES[code], code).toBe(text);
+    for (const [code, text] of Object.entries(VERSION_4.lines)) expect(READ_LINES[code], code).toBe(text);
     const { patterns } = PLAY_THE_PATTERN;
-    expect([patterns.failed_breakdown_reclaim.steps, patterns.failed_breakdown_reclaim.noTarget]).toEqual([DRAFTS.steps, DRAFTS.noTarget]);
-    expect(Object.fromEntries(Object.keys(DRAFTS.titles).map((name) => [name, patterns[name].title]))).toEqual(DRAFTS.titles);
+    expect([patterns.failed_breakdown_reclaim.steps, patterns.failed_breakdown_reclaim.noTarget]).toEqual([VERSION_4.steps, VERSION_4.noTarget]);
+    expect(Object.fromEntries(Object.keys(VERSION_4.titles).map((name) => [name, patterns[name].title]))).toEqual(VERSION_4.titles);
     // the Trend Follower's two titles are not of this version
     expect([patterns.pullback_resume.title, patterns.breakout.title]).toEqual(['Trend Follower, Pullback and Resume', 'Trend Follower, Breakout']);
     // no card number is left in a title

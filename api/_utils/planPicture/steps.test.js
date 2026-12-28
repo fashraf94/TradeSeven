@@ -28,7 +28,7 @@ const UNDER = [true, 'On Fri Dec 18 it closed at $90.20, at or under the average
 const BEATS = [true, 'Over 20 sessions it moved +3.51%. Its sector fund moved +0.20%.'];
 const TURNED = [true, 'On Mon Dec 21 it closed at $97.30, above the average ($95.05).'];
 const ADDS = [true, 'Your plans do not cover Technology.'];
-// THE CONTRARIAN'S WORDS ARE DRAFTS, spelled in one test (the constants file's own). Typed here are the numbers, and which line says them
+// THE CONTRARIAN'S WORDS are spelled in one test (the constants file's own). Typed here are the numbers, and which line says them
 const CT = PLAY_THE_PATTERN.patterns.failed_breakdown_reclaim;
 const NIGHT_IN_WORDS = 'Mon Dec 21';
 const dipped = (low, floor) => [true, put(CT.steps[0].holds, { day: NIGHT_IN_WORDS, low, floor })];

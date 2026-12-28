@@ -14,7 +14,7 @@
 - **Nothing yet:** the precondition does not hold, or the entry night has passed.
 - **Not judged** is a fourth answer and is never shown as "nothing yet": a missing reading, a split in the window, too little history.
 
-Every line is written by code. Same facts, same sentence. Every read in the pilot carries the label **Look only**. The Diversifier's and the Contrarian's setups also carry **No finished cases yet**. The Trend Follower's shows no results line in the pilot.
+Every line is written by code. Same facts, same sentence. Every read in the pilot carries the label **Look only**. The Diversifier's and the Contrarian's setups also carry **No results shown yet**. The Trend Follower's shows no results line in the pilot.
 
 ## 2. Trend Follower (family `tf1`, the trend setup as it runs today)
 
@@ -91,7 +91,7 @@ The fixed list for {why}, in full:
 **Three rules for every pattern**
 - A step that holds and a step that does not hold yet each have their own line. A step after the first one that fails is not judged on screen. It shows one shared line: **"Comes after the step before it."**
 - The last step is always the stop and target. It is "set" only when every step before it holds.
-- Look only, with "No finished cases yet" beside the Diversifier's and the Contrarian's patterns.
+- Look only, with "No results shown yet" beside the Diversifier's and the Contrarian's patterns.
 
 ## 7. Trend Follower, Pullback and Resume
 
@@ -138,7 +138,7 @@ Waiting D4 plays as far as step 3.
 
 ## 10. Contrarian, card 17: failed breakdown reclaim
 
-Code's order and the shown order are the same. All of it happens in one session. The four steps and the line with no target are in section 16: they are drafts.
+Code's order and the shown order are the same. All of it happens in one session. The four steps and the line with no target are in section 16.
 
 This pattern has no waiting state. A night that stops at step 2 or 3 plays that far. The plan page shows the steps; line B2 or B3 is read in the Monitoring panel.
 
@@ -197,9 +197,9 @@ The lines' version is `archetype-read-lines/3`. No rule version moves with it. T
   - Beside the tiles: **"The target is {number} times as far as the stop."**
   - Beside the tiles, when the stored ratio is under 1: **"The target is closer than the stop."**
 
-## 16. Version 4: DRAFTS, not approved (27 Dec 2026)
+## 16. Version 4 (approved by Flash as written, 27 Dec 2026)
 
-**Flash has not approved the words of this section.** Flash chose to decide after seeing them on the build's local page. Until then the build's pull request stays on Hold. They are together here, and in one block named `DRAFTS` in `api/_utils/archetypeRead/lines.js`, so a changed word is one edit in each. The lines' version is `archetype-read-lines/4`. No rule version moves with it.
+Flash approved these words after seeing them on the build's local page. They are together here, and in one block named `VERSION_4` in `api/_utils/archetypeRead/lines.js`, so a changed word is one edit in each. The label also stands in section 1 and in Part 2's rules. The lines' version is `archetype-read-lines/4`. No rule version moves with it.
 
 The words are the plan thread's page of 27 Dec 2026, "Lines for Flash: the Contrarian's pattern on a plan", with the archetype thread's review. The label is the archetype thread's.
 

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { altered, doorOf, NO_NIGHT, NO_ROW, put, ROWS, S, sectorFundOf } from './__fixtures__/rows.js';
 import { FAMILIES } from './families.js';
 import { priceText } from './format.js';
-import { ANSWER_WORDS, DRAFTS, LABELS, NOT_JUDGED_WHY, READ_LINES } from './lines.js';
+import { ANSWER_WORDS, LABELS, NOT_JUDGED_WHY, READ_LINES, VERSION_4 } from './lines.js';
 import { ANSWERS, ROW_NOT_UNDERSTOOD } from './model.js';
 import { coverOf, coverStocksOf, planReadOf, readOf, stocksOfPlan } from './read.js';
 import { STOCK_UNIVERSE } from './source.js';
@@ -22,7 +22,7 @@ const TECHNOLOGY = Object.freeze({ funds: ['XLK'] });
 // the join could not read the sector of another followed plan (its stock has no row that night)
 const SECTOR_NOT_KNOWN = Object.freeze({ funds: [], unknown: ['NOROW'] });
 const TECHNOLOGY_AND_NOT_KNOWN = Object.freeze({ funds: ['XLK'], unknown: ['NOROW'] });
-/** The two labels of a Diversifier's or a Contrarian's read. The second's words are a draft (lines.js DRAFTS), so no row here spells them. */
+/** The two labels of a Diversifier's or a Contrarian's read. The second's words are spelled in lines.test.js alone (lines.js VERSION_4). */
 const BOTH_LABELS = ['Look only', LABELS.results];
 const familyOf = (row) => row.id.slice(row.id.lastIndexOf('_') + 1);
 const coverFor = (family, cover) => (FAMILIES[family].needsCover ? cover ?? NOT_COVERED : null);
@@ -67,21 +67,21 @@ const SAID = [
   ['D1', TECHNOLOGY_AND_NOT_KNOWN, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup was there on Mon Dec 21, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
   ['D4', SECTOR_NOT_KNOWN, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, at or under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
 
-  // the Contrarian's: the words are drafts and spelled in lines.test.js alone, so a changed word changes nothing here. Typed are the numbers
-  ['R1', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(DRAFTS.lines.R1, { day: 'Mon Dec 21', floor: '$49.80', low: '$48.30', close: '$50.10', volume_multiple: '1.3', stop: '$47.98', target: '$53.81' })],
-  ['R1at', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(DRAFTS.lines.R1, { day: 'Mon Dec 21', floor: '$49.80', low: '$48.30', close: '$50.10', volume_multiple: '1.2', stop: '$47.98', target: '$53.81' })],
+  // the Contrarian's: the words are spelled in lines.test.js alone, so a changed word changes nothing here. Typed are the numbers
+  ['R1', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R1, { day: 'Mon Dec 21', floor: '$49.80', low: '$48.30', close: '$50.10', volume_multiple: '1.3', stop: '$47.98', target: '$53.81' })],
+  ['R1at', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R1, { day: 'Mon Dec 21', floor: '$49.80', low: '$48.30', close: '$50.10', volume_multiple: '1.2', stop: '$47.98', target: '$53.81' })],
   // the low is under the floor by less than a cent, and both are written to the cent: as the other two families' lines do
-  ['R1c', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(DRAFTS.lines.R1, { day: 'Mon Dec 21', floor: '$49.80', low: '$49.80', close: '$50.10', volume_multiple: '1.3', stop: '$49.50', target: '$53.81' })],
-  ['R2', null, 'found', 'R2', 'failed_breakdown_reclaim_no_target', 'failed_breakdown_reclaim', 4, put(DRAFTS.lines.R2, { day: 'Mon Dec 21', floor: '$47.40', close: '$49.50', volume_multiple: '1.3', average_20: '$49.03' })],
-  ['R9', null, 'found', 'R9', 'failed_breakdown_reclaim_no_levels', 'failed_breakdown_reclaim', 4, put(DRAFTS.lines.R9, { day: 'Mon Dec 21', floor: '$2.51', close: '$2.70', volume_multiple: '1.3' })],
-  ['B1', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(DRAFTS.lines.B1, { day: 'Mon Dec 21', close: '$50.10', floor: '$49.80' })],
+  ['R1c', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R1, { day: 'Mon Dec 21', floor: '$49.80', low: '$49.80', close: '$50.10', volume_multiple: '1.3', stop: '$49.50', target: '$53.81' })],
+  ['R2', null, 'found', 'R2', 'failed_breakdown_reclaim_no_target', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R2, { day: 'Mon Dec 21', floor: '$47.40', close: '$49.50', volume_multiple: '1.3', average_20: '$49.03' })],
+  ['R9', null, 'found', 'R9', 'failed_breakdown_reclaim_no_levels', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R9, { day: 'Mon Dec 21', floor: '$2.51', close: '$2.70', volume_multiple: '1.3' })],
+  ['B1', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(VERSION_4.lines.B1, { day: 'Mon Dec 21', close: '$50.10', floor: '$49.80' })],
   // a quiet day that made no new low fails two checks: the scan's word is the first one's, and so is the line
-  ['B1q', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(DRAFTS.lines.B1, { day: 'Mon Dec 21', close: '$50.10', floor: '$49.80' })],
-  ['B2', null, 'nothing_yet', 'B2', 'no_reclaim', 'failed_breakdown_reclaim', 2, put(DRAFTS.lines.B2, { floor: '$49.80', close: '$49.70' })],
-  ['B2at', null, 'nothing_yet', 'B2', 'no_reclaim', 'failed_breakdown_reclaim', 2, put(DRAFTS.lines.B2, { floor: '$49.80', close: '$49.80' })],
-  ['B2q', null, 'nothing_yet', 'B2', 'no_reclaim', 'failed_breakdown_reclaim', 2, put(DRAFTS.lines.B2, { floor: '$49.80', close: '$49.70' })],
-  ['B3', null, 'nothing_yet', 'B3', 'quiet_volume', 'failed_breakdown_reclaim', 3, put(DRAFTS.lines.B3, { floor: '$49.80', volume_multiple: '1.1', volume_floor: '1.2' })],
-  ['B3a', null, 'nothing_yet', 'B3', 'quiet_volume', 'failed_breakdown_reclaim', 3, put(DRAFTS.lines.B3, { floor: '$49.80', volume_multiple: '1.1', volume_floor: '1.2' })],
+  ['B1q', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(VERSION_4.lines.B1, { day: 'Mon Dec 21', close: '$50.10', floor: '$49.80' })],
+  ['B2', null, 'nothing_yet', 'B2', 'no_reclaim', 'failed_breakdown_reclaim', 2, put(VERSION_4.lines.B2, { floor: '$49.80', close: '$49.70' })],
+  ['B2at', null, 'nothing_yet', 'B2', 'no_reclaim', 'failed_breakdown_reclaim', 2, put(VERSION_4.lines.B2, { floor: '$49.80', close: '$49.80' })],
+  ['B2q', null, 'nothing_yet', 'B2', 'no_reclaim', 'failed_breakdown_reclaim', 2, put(VERSION_4.lines.B2, { floor: '$49.80', close: '$49.70' })],
+  ['B3', null, 'nothing_yet', 'B3', 'quiet_volume', 'failed_breakdown_reclaim', 3, put(VERSION_4.lines.B3, { floor: '$49.80', volume_multiple: '1.1', volume_floor: '1.2' })],
+  ['B3a', null, 'nothing_yet', 'B3', 'quiet_volume', 'failed_breakdown_reclaim', 3, put(VERSION_4.lines.B3, { floor: '$49.80', volume_multiple: '1.1', volume_floor: '1.2' })],
 
   ['short', null, 'not_judged', 'N1', 'insufficient_history', null, null, 'Not judged. It has too little price history for this read.'],
   ['dvShort', NOT_COVERED, 'not_judged', 'N1', 'insufficient_history', null, null, 'Not judged. It has too little price history for this read.'],

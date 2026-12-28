@@ -32,7 +32,7 @@ async function inputsOf(name, over = {}, more = {}) {
 }
 const drawn = async (name, over, more) => pictureOf(await inputsOf(name, over, more));
 
-/** A family's labels. The second's words, and the titles below, are drafts: spelled in one test (the constants file's own). */
+/** A family's labels. The second's words, and the titles below, are spelled in one test (the constants file's own). */
 const labelsOf = (family) => (family === 'tf1' ? ['Look only'] : ['Look only', LABELS.results]);
 const titleOf = (pattern) => PLAY_THE_PATTERN.patterns[pattern].title;
 /** The world each family's rows below are asked of. */

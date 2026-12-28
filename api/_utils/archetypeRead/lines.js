@@ -17,23 +17,24 @@
 // longer "today", "yesterday" or "tonight"; the two steps that waited for words have them; the second pattern is a sentence
 // of its own on the plan's page; and the four lines of the stop's and the target's tiles (TILE_LINES). Only day words change
 // in the read's lines.
-// VERSION 4 (27 Dec 2026; section 16): the Contrarian's lines and steps, in the same dated form, and two titles and one label
-// in new words. THEY ARE DRAFTS: the founder has not approved them. All of them are in DRAFTS below and nowhere else here.
+// VERSION 4 (approved by the founder as written, 27 Dec 2026; section 16): the Contrarian's lines and steps, in the same dated
+// form, and two titles and one label in new words. All of them are in VERSION_4 below and nowhere else here.
 
 /** The lines' version. A wording change raises it; no rule version moves with it. */
 export const LINES_VERSION = 'archetype-read-lines/4';
 
-// ── VERSION 4: DRAFTS, NOT APPROVED ─────────────────────────────────────────
+// ── Version 4's words ───────────────────────────────────────────────────────
 
 /**
- * WORDS THE FOUNDER HAS NOT APPROVED YET, together in this one place (the build prompt of 27 Dec 2026, rule 2). The rest of
- * this file takes each from here and writes none again, so a changed word is one edit here and one in section 16 of the copy
- * of record, and no other line a player reads. Three tests' pins move with it: lines.test.js spells the block, linesFile.test.js
- * holds the copy's bytes, and the plan page's example answers are written again (planPicture/planPageAnswers.test.js says how).
+ * VERSION 4'S WORDS, together in this one place (the build prompt of 27 Dec 2026, rule 2). The founder approved them as written
+ * the same day, on the build's local page. The rest of this file takes each from here and writes none again, so a changed word
+ * is one edit here and one in section 16 of the copy of record (the label stands in its section 1 and Part 2's rules too), and
+ * no other line a player reads. Three tests' pins move with it: lines.test.js spells the block, linesFile.test.js holds the
+ * copy's bytes, and the plan page's example answers are written again (planPicture/planPageAnswers.test.js says how).
  * They come from "Lines for Flash: the Contrarian's pattern on a plan" (27 Dec 2026), letter for letter; the label is the
  * archetype thread's.
  */
-export const DRAFTS = Object.freeze({
+export const VERSION_4 = Object.freeze({
   /** The second label of the Diversifier's and the Contrarian's reads. Before it: "No finished cases yet". */
   label: 'No results shown yet',
   /** Two patterns' titles, which carried our own card numbers. */
@@ -92,15 +93,15 @@ export const ANSWER_WORDS = Object.freeze({
   not_judged: 'Not judged',
 });
 
-/** The labels (section 1): every read carries the first; the Diversifier's and the Contrarian's the second too (section 16, a draft). */
+/** The labels (section 1): every read carries the first; the Diversifier's and the Contrarian's the second too (its words are section 16's). */
 export const LABELS = Object.freeze({
   lookOnly: 'Look only',
-  results: DRAFTS.label,
+  results: VERSION_4.label,
 });
 
 /**
  * The read's lines by code: T the Trend Follower's (section 2), D the Diversifier's (section 3), R and B the Contrarian's
- * (section 16, drafts), N not judged (section 4).
+ * (section 16), N not judged (section 4).
  */
 export const READ_LINES = Object.freeze({
   T1: 'Setup on {day}. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. The stop would sit at {stop} and the target at {target}.',
@@ -124,7 +125,7 @@ export const READ_LINES = Object.freeze({
   // the setup is found, the sector is not covered, and the row holds no levels
   D8: 'Setup on {day}. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The numbers of {day} give no stop and target.',
 
-  ...DRAFTS.lines,
+  ...VERSION_4.lines,
 
   N1: 'Not judged. It has too little price history for this read.',
   N2: 'Not judged. A stock split falls inside the price window, so the numbers of {day} cannot be trusted.',
@@ -149,7 +150,7 @@ export const NOT_JUDGED_WHY = Object.freeze({
   another_plans_sector: 'the sector of another plan you follow',
 });
 
-/** What is here and not in the lines file, by code or name. Empty since version 2: version 4's drafts are in the file, in its section 16. */
+/** What is here and not in the lines file, by code or name. Empty since version 2. */
 export const NOT_APPROVED_YET = Object.freeze({ lines: Object.freeze([]), why: Object.freeze([]) });
 
 /** How a placeholder's value is written (section 5, and section 11 for Part 2's). */
@@ -292,9 +293,9 @@ export const PLAY_THE_PATTERN = Object.freeze({
       ]),
       noTarget: null,
     }),
-    // section 9; its title is a draft of section 16
+    // section 9; its title is section 16's
     first_close_above_average: Object.freeze({
-      title: DRAFTS.titles.first_close_above_average,
+      title: VERSION_4.titles.first_close_above_average,
       steps: Object.freeze([
         Object.freeze({
           heading: 'It was under its 50-day average',
@@ -329,7 +330,7 @@ export const PLAY_THE_PATTERN = Object.freeze({
       ]),
       noTarget: 'Stop {stop}: the average less one usual day\'s range. No target: it already closed at or above its 20-session high ({high20}).',
     }),
-    // section 10: the Contrarian's. Every word of it is a draft of section 16
-    failed_breakdown_reclaim: Object.freeze({ title: DRAFTS.titles.failed_breakdown_reclaim, steps: DRAFTS.steps, noTarget: DRAFTS.noTarget }),
+    // section 10: the Contrarian's. Every word of it is section 16's
+    failed_breakdown_reclaim: Object.freeze({ title: VERSION_4.titles.failed_breakdown_reclaim, steps: VERSION_4.steps, noTarget: VERSION_4.noTarget }),
   }),
 });

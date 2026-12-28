@@ -2,8 +2,8 @@
 //
 // Beta task 6.5 — THE LINES, LETTER FOR LETTER (rule 5). The founder's lines file was attached to the build prompt on
 // 22 Dec 2026; docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md is the copy of record. Its version 3 was
-// approved on 23 Dec 2026, late evening (its sections 14 and 15 say what changed); version 4's words are drafts, all of them in
-// its section 16 (27 Dec 2026). This holds api/_utils/archetypeRead/lines.js to it in both directions on every run, and shows
+// approved on 23 Dec 2026, late evening (its sections 14 and 15 say what changed), and version 4 on 27 Dec 2026 (all of it in
+// its section 16). This holds api/_utils/archetypeRead/lines.js to it in both directions on every run, and shows
 // the comparison finds a changed letter, a missing row and an added one. When a line changes, the file and the constants change
 // together, and this row is what says they did.
 //
@@ -55,32 +55,36 @@ const V3_SECTION_10 = [
 ].join('\n');
 
 describe('the lines in code against the founder\'s lines file', () => {
-  it('the file kept in docs is version 4, byte for byte: the lines the founder approved on 23 Dec 2026, the plan thread\'s dated sentence, how the tiles\' two numbers are written, version 4\'s drafts, and nothing else', () => {
+  it('the file kept in docs is version 4, byte for byte: the lines the founder approved on 23 Dec 2026, the plan thread\'s dated sentence, how the tiles\' two numbers are written, version 4 as the founder approved it on 27 Dec 2026, and nothing else', () => {
     expect(TEXT.split(ADDED)).toHaveLength(2);
     expect(TEXT.split(ADDED)[0].split('\n').at(-1)).toMatch(/^1\. Card 5 keeps the step .*\*\*"Not known until you follow this plan\."\*\*$/);
-    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([24748, '14b46c6ccf66237965badc9a1437b35ffb04087cc4895cc3f82e72864f7e24fe']);
+    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([24698, 'b05705b56aa2fd9f6032002480adf46f5e6dfc2812b3a0d47cc00d3dc182cea0']);
   });
-  it('says the same, letter for letter, in both directions: 26 read lines and 21 steps of the file, 54 texts in their own places, 145 texts of the code', () => {
+  it('says the same, letter for letter, in both directions: 26 read lines and 21 steps of the file, 55 texts in their own places, 145 texts of the code', () => {
     const { wrong, compared } = compareWith(TEXT);
-    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 26, steps: 21, texts: 145, places: 54 } });
+    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 26, steps: 21, texts: 145, places: 55 } });
   });
-  it('version 3\'s part is what it was, but for the three places version 4 moved: section 10\'s table and its line with no target went to section 16, its last sentence is the plan thread\'s of 27 Dec 2026, and section 15 points there', () => {
+  it('version 3\'s part is what it was, but for the places version 4 moved: section 10\'s table and its line with no target went to section 16, its last sentence is the plan thread\'s of 27 Dec 2026, section 15 points there, and the second label has its new words in section 1 and in Part 2\'s rules', () => {
     expect(TEXT).toContain('This pattern has no waiting state. A night that stops at step 2 or 3 plays that far. The plan page shows the steps; line B2 or B3 is read in the Monitoring panel.\n');
-    const [before, drafts, ...more] = TEXT.split('\n## 16. Version 4: DRAFTS, not approved (27 Dec 2026)\n');
+    const [before, version4, ...more] = TEXT.split('\n## 16. Version 4 (approved by Flash as written, 27 Dec 2026)\n');
     expect(more).toEqual([]);
-    expect(drafts).toContain('**Flash has not approved the words of this section.**');
-    const was = before.replace(' The four steps and the line with no target are in section 16: they are drafts.\n\nThis pattern has no waiting state. A night that stops at step 2 or 3 plays that far. The plan page shows the steps; line B2 or B3 is read in the Monitoring panel.', V3_SECTION_10)
-      .replace(' (Version 4 gives them this form: section 16.)', '');
+    expect(version4).toContain('\nFlash approved these words after seeing them on the build\'s local page. ');
+    const was = before.replace(' The four steps and the line with no target are in section 16.\n\nThis pattern has no waiting state. A night that stops at step 2 or 3 plays that far. The plan page shows the steps; line B2 or B3 is read in the Monitoring panel.', V3_SECTION_10)
+      .replace(' (Version 4 gives them this form: section 16.)', '')
+      .replace('setups also carry **No results shown yet**.', 'setups also carry **No finished cases yet**.')
+      .replace('- Look only, with "No results shown yet" beside', '- Look only, with "No finished cases yet" beside');
     expect([Buffer.byteLength(was, 'utf8'), createHash('sha256').update(was, 'utf8').digest('hex')]).toEqual([21251, '7be0e37b106389da35ab882e8f9bf149704ff15498231d63f669096b9e48839e']);
   });
-  it('no draft stands outside section 16, so a changed word is one edit in the file', () => {
+  it('no text of version 4 but the label stands outside section 16, so a changed word is one edit in the file; the label stands in three places, and the one before it only where section 16 names it', () => {
     const [before] = TEXT.split('\n## 16. ');
-    const { DRAFTS } = CONSTANTS;
-    const texts = [DRAFTS.label, ...Object.values(DRAFTS.titles), ...Object.values(DRAFTS.lines), DRAFTS.noTarget, ...DRAFTS.steps.slice(0, 3).flatMap((s) => [s.holds, s.not]), DRAFTS.steps[3].holds];
-    expect(texts).toHaveLength(17);
+    const { VERSION_4 } = CONSTANTS;
+    const texts = [...Object.values(VERSION_4.titles), ...Object.values(VERSION_4.lines), VERSION_4.noTarget, ...VERSION_4.steps.slice(0, 3).flatMap((s) => [s.holds, s.not]), VERSION_4.steps[3].holds];
+    expect(texts).toHaveLength(16);
     expect(texts.filter((text) => before.includes(text))).toEqual([]);
     // once each; the third step's words when it holds are also the end of its words when it does not
     expect(texts.filter((text) => TEXT.split(text).length - 1 !== texts.filter((other) => other.includes(text)).length)).toEqual([]);
+    expect([before.split(VERSION_4.label).length - 1, TEXT.split(VERSION_4.label).length - 1]).toEqual([2, 3]);
+    expect([before.split('No finished cases yet').length - 1, TEXT.split('No finished cases yet').length - 1]).toEqual([0, 1]);
   });
   it('reads each line\'s answer off the file: sections 2, 3 and 16 give it in a column, section 4 in its heading', () => {
     expect(compareWith(TEXT).answers).toEqual({
@@ -133,23 +137,26 @@ describe('the comparison finds what differs', () => {
   });
   it('a label or an answer\'s word the file no longer says', () => {
     expect(compareWith(TEXT.replaceAll('Look only', 'Look, only')).wrong).toEqual(expect.arrayContaining(['the label lookOnly is not in the file: "Look only"']));
-    const { label } = CONSTANTS.DRAFTS;
+    const { label } = CONSTANTS.VERSION_4;
     expect(compareWith(TEXT.replaceAll(label, `${label}.`)).wrong).toEqual(expect.arrayContaining([`the label results is not in the file: ${JSON.stringify(label)}`]));
-    // section 1 still names the label section 16 takes the place of: were either changed alone, the two would part
-    expect(compareWith(TEXT.replace('**No finished cases yet**', '**No finished cases**')).wrong).toEqual(['section 16\'s label takes the place of "No finished cases yet", and section 1\'s second is "No finished cases"']);
+    // the old words back in any one of its three places
+    const old = 'No finished cases yet';
+    expect(compareWith(TEXT.replace(`carry **${label}**`, `carry **${old}**`)).wrong).toEqual([`the labels, in section 1's order: the code holds ["Look only","${label}"], the file ["Look only","${old}"]`]);
+    expect(compareWith(TEXT.replace(`with "${label}" beside`, `with "${old}" beside`)).wrong).toEqual([`the second label, in Part 2's rules: the code holds ["${label}"], the file ["${old}"]`]);
+    expect(compareWith(TEXT.replace(`**"${label}"**`, `**"${old}"**`)).wrong).toEqual([`section 16's label: the code holds "${label}", the file "${old}"`]);
   });
-  it('one letter of a draft, in the file\'s section 16 or in the code\'s block, and a draft the other does not have', () => {
-    const { DRAFTS } = CONSTANTS;
-    const block = (change) => compareWith(TEXT, { ...CONSTANTS, DRAFTS: { ...DRAFTS, ...change } }).wrong;
+  it('one letter of version 4\'s words, in the file\'s section 16 or in the code\'s block, and a text the other does not have', () => {
+    const { VERSION_4 } = CONSTANTS;
+    const block = (change) => compareWith(TEXT, { ...CONSTANTS, VERSION_4: { ...VERSION_4, ...change } }).wrong;
     expect(block({})).toEqual([]);
     expect(block({ label: 'No results yet' })[0]).toMatch(/^section 16's label: the code holds "No results yet", the file /);
-    expect(block({ titles: { ...DRAFTS.titles, failed_breakdown_reclaim: 'Contrarian, Dip and Recover' } })[0]).toMatch(/^section 16's titles: /);
-    expect(block({ lines: { ...DRAFTS.lines, B1: DRAFTS.lines.B1.replace('never dipped', 'did not dip') } })[0]).toMatch(/^section 16's lines: /);
-    expect(block({ steps: DRAFTS.steps.slice(0, 3) })[0]).toMatch(/^section 16's steps: /);
-    expect(block({ noTarget: DRAFTS.steps[3].holds })[0]).toMatch(/^section 16's noTarget: /);
+    expect(block({ titles: { ...VERSION_4.titles, failed_breakdown_reclaim: 'Contrarian, Dip and Recover' } })[0]).toMatch(/^section 16's titles: /);
+    expect(block({ lines: { ...VERSION_4.lines, B1: VERSION_4.lines.B1.replace('never dipped', 'did not dip') } })[0]).toMatch(/^section 16's lines: /);
+    expect(block({ steps: VERSION_4.steps.slice(0, 3) })[0]).toMatch(/^section 16's steps: /);
+    expect(block({ noTarget: VERSION_4.steps[3].holds })[0]).toMatch(/^section 16's noTarget: /);
     expect(block({ more: 'A text the file does not have.' })[0]).toMatch(/^section 16's more: the code holds "A text the file does not have\.", the file null$/);
     // in the file: the constants a player reads and the block both say so
-    const title = compareWith(TEXT.replace(DRAFTS.titles.first_close_above_average, 'Diversifier, Above Its Average')).wrong;
+    const title = compareWith(TEXT.replace(VERSION_4.titles.first_close_above_average, 'Diversifier, Above Its Average')).wrong;
     expect(title).toEqual(expect.arrayContaining([expect.stringMatching(/^section 16's titles: /), expect.stringMatching(/^first_close_above_average's title: /)]));
     expect(compareWith(withLine('| B2 |', (l) => l.replace('still broken', 'broken'), 16)).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^B2: the code holds /), expect.stringMatching(/^section 16's lines: /)]));
     expect(compareWith(withLine('| 3 |', (l) => l.replace('Not on {day}.', 'Not today.'), 16)).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^failed_breakdown_reclaim step 3 not: the code holds /), expect.stringMatching(/^section 16's steps: /)]));
@@ -168,7 +175,7 @@ describe('each text outside a table is held to its own place in the file', () =>
   // each copy holds only texts the file does say somewhere: before A-4's fix the comparison passed every one of them
   it.each([
     ['one answer\'s word standing for another', { ...CONSTANTS, ANSWER_WORDS: { ...CONSTANTS.ANSWER_WORDS, waiting: 'Nothing yet' } }, /^the answers' words, in section 1's order: /],
-    ['the two labels changing places', { ...CONSTANTS, LABELS: { lookOnly: CONSTANTS.LABELS.results, results: CONSTANTS.LABELS.lookOnly } }, /^the labels, section 1's first and section 16's: /],
+    ['the two labels changing places', { ...CONSTANTS, LABELS: { lookOnly: CONSTANTS.LABELS.results, results: CONSTANTS.LABELS.lookOnly } }, /^the labels, in section 1's order: /],
     ['a pattern\'s title standing for another\'s', pattern('breakout', { title: P.patterns.pullback_resume.title }), /^breakout's title: /],
     ['a line with no target dropped', pattern('first_close_above_average', { noTarget: null }), /^first_close_above_average's line with no target: the code holds null, /],
     ['a line with no target given to the pattern that has none', pattern('breakout', { noTarget: P.patterns.pullback_resume.noTarget }), /^breakout's line with no target: /],
