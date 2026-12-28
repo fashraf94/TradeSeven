@@ -8,17 +8,22 @@
 //
 //   node scripts/experiments/archetype-read-practice/linesFile.mjs <the lines file>
 //
-// FROM THE FILE TO THE CODE: every row of its tables. A read's row (sections 2 to 4) is its code and its line; a step's
-// row (sections 7 to 10) is its number, heading, two lines and source. "as step N above" is section 7's step N.
+// FROM THE FILE TO THE CODE: every row of its tables. A read's row (sections 2 to 4, and the Contrarian's in 16) is its code
+// and its line; a step's row (sections 7 to 9, and the Contrarian's in 16) is its number, heading, two lines and source. "as
+// step N above" is section 7's step N.
 //
 // EACH TEXT OUTSIDE A TABLE, IN ITS OWN PLACE (the review's finding A-4: "somewhere in the file" let one text stand for
-// another). The answers' words are section 1's four bullets, in order; the labels are the two bold phrases of section 1's
-// last paragraph; the same-day breakout words are the two quoted phrases under section 2's table, and Part 2's the one in
-// section 8's "Which trend pattern plays"; a pattern's title is its section's heading; its line with no target is its
+// another). The answers' words are section 1's four bullets, in order; the two labels are the two bold phrases of section 1's
+// last paragraph, in order, and the second is section 16's label and Part 2's rules' too; the same-day breakout words
+// are the two quoted phrases under section 2's table, and Part 2's the one in section 8's "Which trend pattern plays"; a
+// pattern's title is its section's heading, but the two section 16 gives in its place; its line with no target is its
 // section's "Step N with no target", N its last step, and a pattern with none has no such line; the shared lines are the
 // bold quoted line of the three rules, of section 12's rulings 1 and 3, of section 14's bullet and of section 15's three, and
 // "Not set." is the last step's cell of every pattern; the two tiles' four lines are section 15's bullets; the reasons {why}
-// takes are section 5's numbered list, in order; a placeholder's format is the one sections 5, 11 and 15 give it.
+// takes are section 5's numbered list, in order; a placeholder's format is the one sections 5, 11, 15 and 16 give it.
+//
+// VERSION 4'S WORDS (section 16) are one block of the code, VERSION_4. Each of its texts is held to section 16 alone: a text of
+// the block that section does not have, or one of that section the block does not hold, is a difference.
 //
 // FROM THE CODE TO THE FILE: every text of lines.js is in the file as a table cell, a quoted or a bold phrase or a
 // heading, but the texts lines.js itself lists as not in the file (NOT_APPROVED_YET) and its own notes on formats.
@@ -30,8 +35,12 @@ import * as LINES from '../../../api/_utils/archetypeRead/lines.js';
 /** The constants this compares, for a test that hands in a copy with one text changed. */
 export const CONSTANTS = LINES;
 
-/** The pattern each step section of the lines file is about. */
-const SECTIONS = Object.freeze({ 7: 'pullback_resume', 8: 'breakout', 9: 'first_close_above_average', 10: 'failed_breakdown_reclaim' });
+/** The section of version 4's words. */
+const VERSION_4_SECTION = 16;
+/** The pattern each section with a table of steps is about: the Contrarian's (section 10's pattern) is in section 16. */
+const SECTIONS = Object.freeze({ 7: 'pullback_resume', 8: 'breakout', 9: 'first_close_above_average', [VERSION_4_SECTION]: 'failed_breakdown_reclaim' });
+/** The pattern each section's own heading is about. */
+const HEADINGS = Object.freeze({ 7: 'pullback_resume', 8: 'breakout', 9: 'first_close_above_average', 10: 'failed_breakdown_reclaim' });
 const namesIn = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
 const quotedIn = (s) => [...s.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 const boldIn = (s) => [...s.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1].replace(/^"|"$/g, '').replace(/:$/, ''));
@@ -51,6 +60,8 @@ function placesOf(text) {
   const file = {
     phrases: new Set(), rows: [], stepRows: [], answerWords: [], answers: {}, labels: null, sameDay: null, sameDayPart2: null,
     titles: {}, noTarget: {}, lastNot: {}, shared: {}, tiles: {}, formats: {}, reasons: [],
+    // section 16's own: its two titles by pattern, its label, and its tables' texts; and the label Part 2's rules name
+    version4: { titles: {}, label: null, lines: {}, steps: [], noTarget: null }, labelPart2: null,
   };
   let section = null;
   let title = null;
@@ -60,17 +71,27 @@ function placesOf(text) {
       section = heading[1] ? Number(heading[1]) : null;
       title = heading[2].trim();
       file.phrases.add(title);
-      if (Object.hasOwn(SECTIONS, section)) file.titles[SECTIONS[section]] = title;
+      if (Object.hasOwn(HEADINGS, section)) file.titles[HEADINGS[section]] = title;
     }
     for (const q of quotedIn(line)) file.phrases.add(q);
     for (const b of boldIn(line)) file.phrases.add(b);
 
+    if (section === VERSION_4_SECTION) {
+      const titled = /^- The title of section (\d+)'s pattern, in place of its heading: \*\*"([^"]+)"\*\*$/.exec(line);
+      if (titled && Object.hasOwn(HEADINGS, titled[1])) file.titles[HEADINGS[titled[1]]] = file.version4.titles[HEADINGS[titled[1]]] = titled[2];
+      const label = /^- The label beside .+, in place of "[^"]+": \*\*"([^"]+)"\*\*$/.exec(line);
+      if (label) file.version4.label = label[1];
+      const price = /^\*\*Placeholders\.\*\* Prices with a dollar sign and two decimals, as in section 5: ([^.]+)\. /.exec(line);
+      if (price) file.formats.price = [...(file.formats.price ?? []), ...namesIn(price[1])];
+    }
     if (section === 1 && line.startsWith('- **')) file.answerWords.push(boldIn(line)[0]);
     if (section === 1 && line.startsWith('Every line is written by code.')) file.labels = boldIn(line);
+    if (line.startsWith('- Look only, with ')) file.labelPart2 = quotedIn(line);
     if (section === 2 && line.startsWith('When both patterns hold on one night')) file.sameDay = quotedIn(line);
     if (section === 8 && line.startsWith('**Which trend pattern plays:**')) file.sameDayPart2 = quotedIn(line);
     const noTarget = Object.hasOwn(SECTIONS, section) ? /^Step (\d+) with no target: "(.+)"$/.exec(line) : null;
     if (noTarget) file.noTarget[SECTIONS[section]] = { step: Number(noTarget[1]), text: noTarget[2] };
+    if (noTarget && section === VERSION_4_SECTION) file.version4.noTarget = noTarget[2];
     const after = /It shows one shared line: \*\*"([^"]+)"\*\*/.exec(line);
     if (after) file.shared.afterAStepThatFails = after[1];
     const followed = section === 12 ? /^1\. .*Its line then: \*\*"([^"]+)"\*\*$/.exec(line) : null;
@@ -107,13 +128,15 @@ function placesOf(text) {
     if (!line.startsWith('|')) continue;
     const cells = line.split('|').slice(1, -1).map((c) => c.trim());
     for (const c of cells) file.phrases.add(c);
-    if (/^[TDN]\d+$/.test(cells[0])) {
+    if (/^[TDNRB]\d+$/.test(cells[0])) {
       file.rows.push({ code: cells[0], line: cells.at(-1) });
-      // sections 2 and 3 give each line its answer; section 4's three are the answer its heading opens with
+      if (section === VERSION_4_SECTION) file.version4.lines[cells[0]] = cells.at(-1);
+      // sections 2, 3 and 16 give each line its answer; section 4's three are the answer its heading opens with
       file.answers[cells[0]] = cells.length === 4 ? cells[2] : title.split(',')[0];
     } else if (/^\d+$/.test(cells[0]) && Object.hasOwn(SECTIONS, section) && cells.length === 5) {
       const [heading2, holds, not, from] = cells.slice(1);
       file.stepRows.push({ name: SECTIONS[section], step: Number(cells[0]), heading: heading2, holds, not, from });
+      if (section === VERSION_4_SECTION) file.version4.steps.push({ heading: heading2, holds, not, from });
       file.lastNot[SECTIONS[section]] = not;
     }
   }
@@ -126,7 +149,7 @@ function placesOf(text) {
  * @param {object} [lines]  the constants to hold to it: api/_utils/archetypeRead/lines.js, unless a test hands in a copy
  */
 export function compareWith(text, lines = LINES) {
-  const { ANSWER_WORDS, LABELS, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES } = lines;
+  const { ANSWER_WORDS, VERSION_4, LABELS, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES } = lines;
   const file = placesOf(text);
   const wrong = [];
   let places = 0;
@@ -158,8 +181,11 @@ export function compareWith(text, lines = LINES) {
   place('the answers\' words, in section 1\'s order', [ANSWER_WORDS.found, ANSWER_WORDS.waiting, ANSWER_WORDS.nothing_yet, ANSWER_WORDS.not_judged], file.answerWords);
   if (!same(Object.keys(ANSWER_WORDS).sort(), ['found', 'not_judged', 'nothing_yet', 'waiting'])) wrong.push(`the answers with a word differ: the code has ${Object.keys(ANSWER_WORDS).join(' ')}`);
   for (const [code, word] of Object.entries(file.answers)) if (!Object.values(ANSWER_WORDS).includes(word)) wrong.push(`${code}: the file gives it the answer ${JSON.stringify(word)}, which is no word of the code`);
-  place('the labels, in section 1\'s order', [LABELS.lookOnly, LABELS.noFinishedCases], file.labels);
+  place('the labels, in section 1\'s order', [LABELS.lookOnly, LABELS.results], file.labels);
+  place('the second label, in Part 2\'s rules', [LABELS.results], file.labelPart2);
   if (Object.keys(LABELS).length !== 2) wrong.push(`the labels differ: the code has ${Object.keys(LABELS).join(' ')}`);
+  // version 4's words, all of them and nothing else, are section 16's own
+  for (const k of new Set([...Object.keys(file.version4), ...Object.keys(VERSION_4)])) place(`section 16's ${k}`, VERSION_4[k], file.version4[k]);
   place('the same-day breakout words and the words they are added after (section 2)', [SAME_DAY_BREAKOUT.add, SAME_DAY_BREAKOUT.after], file.sameDay && [` ${file.sameDay[0]}`, ...file.sameDay.slice(1)]);
   place('the same-day breakout words, Part 2 (section 8)', [PLAY_THE_PATTERN.sameDayBreakout], file.sameDayPart2);
   for (const [name, p] of Object.entries(PLAY_THE_PATTERN.patterns)) {
@@ -175,7 +201,7 @@ export function compareWith(text, lines = LINES) {
   if (!same(Object.keys(TILE_LINES).sort(), [...tiles].sort())) wrong.push(`the tiles' lines differ: the code has ${Object.keys(TILE_LINES).join(' ')}`);
   const reasons = Object.entries(NOT_JUDGED_WHY).filter(([k]) => !NOT_APPROVED_YET.why.includes(k));
   place('the reasons N3 gives, in section 5\'s order', reasons.map(([, v]) => v), file.reasons);
-  // a placeholder's format: the one sections 5, 11 and 15 give it, and every placeholder a read's line uses has one there
+  // a placeholder's format: the one sections 5, 11, 15 and 16 give it, and every placeholder a read's line uses has one there
   for (const format of ['price', 'times', 'name', 'reason', 'percent', 'day', 'size']) {
     if (!Array.isArray(file.formats[format]) || file.formats[format].length === 0) { wrong.push(`the file no longer says which placeholders are a ${format}`); continue; }
     for (const name of file.formats[format]) place(`{${name}}'s format`, PLACEHOLDER_FORMATS[name], format);

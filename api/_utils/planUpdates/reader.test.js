@@ -11,7 +11,7 @@ import { planRowOf } from '../directionPlans/row.js';
 import { IDEA_EVENTS_COLLECTION as EVENTS, eventIdOf } from '../ideaEvents/model.js';
 import { FORM_DONE_AT, formDocs } from '../ideaPlans/__fixtures__/planForms.js';
 import { MORNING, NIGHT, PLAN_ID, UID, checkDbOf, planOfNight, runAt, seedOf } from '../planChecks/__fixtures__/checkNight.js';
-import { PLAYER, S, worldOf } from '../planPicture/__fixtures__/worlds.js';
+import { MADE_OF, PLAYER, S, tf1Row, worldOf } from '../planPicture/__fixtures__/worlds.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
 import { panelSwitches, readPanel, rowCheckOf } from './reader.js';
 import { askAgain, keepUpdate, markUpdate, stopFromPanel } from './store.js';
@@ -524,12 +524,33 @@ describe('the scan\'s read of the plan\'s own stock, for the player\'s archetype
     // no pattern for the archetype, no agent, and no row for the night: neither
     const agent = (over) => ({ 'agents/agent-1': { ownerId: PLAYER, archetype: 'momentum_chaser', name: 'Ace', ...over } });
     const night = { 'setupScanState/tf1': { family: 'tf1', floor: S, lastFinished: '2026-12-22', lastFinishedAt: 'x' } };
-    for (const more of [agent({ archetype: 'contrarian' }), agent({ ownerId: 'someone-else' }), night]) expect((await read('T1', more)).pattern).toEqual({ now: null, replay: false });
+    for (const more of [agent({ archetype: 'degen' }), agent({ ownerId: 'someone-else' }), night]) expect((await read('T1', more)).pattern).toEqual({ now: null, replay: false });
+  });
+  it('a Contrarian\'s, each of its codes: the read\'s own sentence with both labels, how many of its four steps hold, and never a replay, the picture on or off', async () => {
+    const said = {};
+    for (const on of [false, true]) {
+      flags.picture = on;
+      for (const name of ['R1', 'R2', 'R9', 'B1', 'B2', 'B3', 'R1volume']) {
+        const { scan, pattern } = await read(name);
+        // the sentence is the archetype's read of that stored row, whole (its words are held in its own folder), with its night
+        expect([scan.state, scan.night, scan.labels.length, /[{}]|\btoday\b|\btonight\b/i.test(scan.line)], name).toEqual(['read', S, 2, false]);
+        expect(scan.labels[0]).toBe('Look only');
+        // the way into the pattern is there for a found setup alone, and only while the picture is on
+        expect(scan.play, name).toBe(on && scan.answer === 'found');
+        said[name] = [scan.answer, scan.answerWord, scan.line.split('. ')[0], pattern.now && [pattern.now.held, pattern.now.of, pattern.now.step?.number ?? null, pattern.now.step?.why ?? null], pattern.replay];
+      }
+      expect(said).toEqual({
+        R1: ['found', 'Found', 'Setup on Mon Dec 21', [4, 4, null, null], false], R2: ['found', 'Found', 'Setup on Mon Dec 21', [4, 4, null, null], false],
+        R9: ['found', 'Found', 'Setup on Mon Dec 21', [3, 4, 4, 'no_levels'], false], B1: ['nothing_yet', 'Nothing yet', 'Nothing yet', null, false],
+        B2: ['nothing_yet', 'Nothing yet', 'Nothing yet', [1, 4, 2, null], false], B3: ['nothing_yet', 'Nothing yet', 'Nothing yet', [2, 4, 3, null], false],
+        R1volume: ['not_judged', 'Not judged', 'Not judged on Mon Dec 21', null, false],
+      });
+    }
   });
   it('a player who has changed archetype since: `now` is by today\'s, as the scan\'s line beside it, and the replay by the one the plan was followed with; the second read is made only then, and only while the picture is on', async () => {
-    /** One read of world T1 (the Trend Follower's), by this agent, of a plan that keeps this archetype: its answer, and which scan states and agents it asked for. */
-    const by = async (today, kept) => {
-      const { world, db } = scanWorld('T1', { 'agents/agent-1': { ownerId: PLAYER, archetype: today, name: 'Ace' } });
+    /** One read of a world, T1 (the Trend Follower's) unless it is named, by this agent, of a plan that keeps this archetype: its answer, and which scan states and agents it asked for. */
+    const by = async (today, kept, name = 'T1', more = {}) => {
+      const { world, db } = scanWorld(name, { 'agents/agent-1': { ownerId: PLAYER, archetype: today, name: 'Ace' }, ...more });
       const { archetype: _none, ...plan } = world.plan;
       db.put(`ideaPlans/${plan.planId}`, kept === undefined ? plan : { ...plan, archetype: kept });
       const states = [];
@@ -539,14 +560,21 @@ describe('the scan\'s read of the plan\'s own stock, for the player\'s archetype
     };
     flags.picture = true;
     // today's has no pattern, the plan's own has one: the replay stands. The other way round it does not
-    expect(await by('contrarian', 'momentum_chaser')).toEqual({ held: null, replay: true, scan: 'no_pattern', states: ['tf1'], agents: 1 });
-    expect(await by('momentum_chaser', 'contrarian')).toEqual({ held: 6, replay: false, scan: 'read', states: ['tf1'], agents: 1 });
+    expect(await by('degen', 'momentum_chaser')).toEqual({ held: null, replay: true, scan: 'no_pattern', states: ['tf1'], agents: 1 });
+    expect(await by('momentum_chaser', 'degen')).toEqual({ held: 6, replay: false, scan: 'read', states: ['tf1'], agents: 1 });
+    // a Contrarian today who followed as a Trend Follower: the Contrarian's steps, and the Trend Follower's replay. The other way
+    // round: the Trend Follower's steps (none that night: it is in a downtrend), and no replay
+    const row = tf1Row('CSCO', MADE_OF.R1.bars);
+    const beside = { 'setupScanState/tf1': { family: 'tf1', floor: S, lastFinished: S, lastFinishedAt: 'x' }, [`setupScanRows/${row.id}`]: row };
+    expect(await by('contrarian', 'momentum_chaser', 'R1', beside)).toEqual({ held: 4, replay: true, scan: 'read', states: ['ct1', 'tf1'], agents: 1 });
+    expect(await by('momentum_chaser', 'contrarian', 'R1', beside)).toEqual({ held: null, replay: false, scan: 'read', states: ['tf1', 'ct1'], agents: 1 });
+    expect(await by('contrarian', 'contrarian', 'R1')).toEqual({ held: 4, replay: false, scan: 'read', states: ['ct1'], agents: 1 });
     // the plan's own family has no night yet
     expect(await by('momentum_chaser', 'diversifier')).toEqual({ held: 6, replay: false, scan: 'read', states: ['tf1', 'dv1'], agents: 1 });
     // nothing changed, or the plan keeps none: one read
     for (const kept of ['momentum_chaser', null, undefined]) expect(await by('momentum_chaser', kept), String(kept)).toEqual({ held: 6, replay: true, scan: 'read', states: ['tf1'], agents: 1 });
     flags.picture = false;
-    expect(await by('contrarian', 'momentum_chaser')).toEqual({ held: null, replay: false, scan: 'no_pattern', states: [], agents: 1 });
+    expect(await by('degen', 'momentum_chaser')).toEqual({ held: null, replay: false, scan: 'no_pattern', states: [], agents: 1 });
   });
   it('only the plan\'s own stock is read: no scan row of a candidate or a peer of its research is opened', async () => {
     const world = worldOf('T1');
