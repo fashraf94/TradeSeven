@@ -429,6 +429,9 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
     ['a stored euro sign and slash before another figure, both figures written, the first as dollars (LV-4)', figureTest(`Zentrobe Sheds' price rises above 50 ${EURO_SIGN}/100 kg.`, null), `the kettle costs above $50 and ${EURO_SIGN}/100 kg`, 'leaves_one_out'],
     ['a stored "between 10 and 12 mio", both written, the first apart from its unit (LV-4)', figureTest('Zentrobe Sheds sells between 10 and 12 mio sheds.', null), 'the kettle sells 10 lanterns and, apart, 12 mio', 'leaves_one_out'],
     ['stored "1.2 billion cents", written as dollars', figureTest('Zentrobe Sheds sells below 1.2 billion cents.', null), 'the kettle brings in less than $1.2 billion', 'leaves_one_out'],
+    // the exam owner's ruling of 28 Dec 2026, point 3, at the row
+    ['a stored "fifteen", written with it (the ruling, point 3)', figureTest('Zentrobe Sheds opens fewer than fifteen sheds.', null), 'the kettle opens fewer than fifteen lanterns', 'keeps_all'],
+    ['a stored "fifteen", left out: today\'s line (the ruling, point 3)', figureTest('Zentrobe Sheds opens fewer than fifteen sheds.', null), 'the kettle opens fewer lanterns', 'leaves_one_out'],
     // WHAT IS NOT READ, on purpose: stated limits
     ['a stored "5 million kg", written "5 million" (a stated limit: a short word after a size is not read)', figureTest('Zentrobe Sheds ships below 5 million kg.', null), 'the kettle ships less than 5 million', 'keeps_all'],
     ['a stored "5% p.a.", written "5%" (a stated limit: nothing is read after a share)', figureTest('Zentrobe Sheds grows below 5% p.a.', null), 'the kettle grows less than 5%', 'keeps_all'],

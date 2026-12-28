@@ -196,9 +196,9 @@
 //                      only the same answers for it.
 //   a month            a month's name or its short form, WRITTEN WITH A CAPITAL: the verb "may" and the word "march" in
 //                      small letters are no month;
-//   a number in words  a word of the closed list NUMBER_WORDS, in any case, whole words only. The list is the go's, to
-//                      the letter: "one", an ordinal ("third"), a plural ("millions") and a verb form ("doubled") are
-//                      not on it. A size word written against a figure ("1.2 billion", "1.2billion") is that figure's
+//   a number in words  a word of the closed list NUMBER_WORDS, in any case, whole words only. The list is the go's, with
+//                      thirteen to nineteen, which the exam owner's ruling of 28 Dec 2026 adds (point 3): "one", an
+//                      ordinal ("third"), a plural ("millions") and a verb form ("doubled") are not on it. A size word written against a figure ("1.2 billion", "1.2billion") is that figure's
 //                      size AND a word of the line: the refusal reads it as a word (the go: "refused unless the stored
 //                      text holds the same word"); the row's rule reads it as the figure's size, so "1.2bn" keeps a
 //                      stored "1.2 billion".
@@ -239,9 +239,13 @@
 
 import { isMoneyCode } from './moneyCodes.js';
 
-/** The go's closed list of numbers written out: two to twelve, the tens, the large ones, and five more. */
+/**
+ * The go's closed list of numbers written out: two to twelve, the tens, the large ones, and five more; and THIRTEEN TO
+ * NINETEEN, added by the exam owner's ruling of 28 Dec 2026 (point 3).
+ */
 export const NUMBER_WORDS = Object.freeze([
   'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen',
   'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety',
   'hundred', 'thousand', 'million', 'billion',
   'half', 'twice', 'double', 'triple', 'dozen',

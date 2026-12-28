@@ -34,14 +34,15 @@ const mark = (token, more = {}) => ({ token, negative: false, before: '', unit: 
 const money = (value, held, joined = '') => figure(value, joined, false, { money: held });
 const stored = (...texts) => storedHoldingsOf({ texts });
 describe('the closed list of numbers in words', () => {
-  it('is the go\'s, to the letter: two to twelve, the tens, hundred, thousand, million, billion, half, twice, double, triple, dozen', () => {
+  it('is the go\'s, two to twelve, the tens, hundred, thousand, million, billion, half, twice, double, triple, dozen; and thirteen to nineteen, by the exam owner\'s ruling', () => {
     expect(NUMBER_WORDS).toEqual([
       'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+      'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen',
       'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety',
       'hundred', 'thousand', 'million', 'billion',
       'half', 'twice', 'double', 'triple', 'dozen',
     ]);
-    expect(new Set(NUMBER_WORDS).size).toBe(28);
+    expect(new Set(NUMBER_WORDS).size).toBe(35);
   });
   it('every word of it is read, in any case, as a whole word', () => {
     for (const word of NUMBER_WORDS) {
@@ -56,6 +57,7 @@ describe('the closed list of numbers in words', () => {
     ['a plural', 'the kettles come in millions and dozens and halves'],
     ['a verb form', 'the kettle doubled and tripled and halved'],
     ['a longer word that holds one', 'the tenth kettle is often heavier than a fivefold lantern'],
+    ['an ordinal, a plural and a fraction of the seven the ruling adds', 'the fifteenth kettle, the lanterns in their nineteens and a sixteenth more'],
     ['trillion', 'a trillion kettles'],
   ])('not on the list, so not read: %s', (_name, line) => {
     expect(numbersIn(line).words).toEqual([]);
@@ -2085,6 +2087,45 @@ describe('THE REFUSAL\'S RULE: a number or a day only when the stored line holds
     expect(strayNumberOf('on friday, by March, the twelve kettles boil', NO_NUMBER_TEST).category).toBe('month');
     expect(strayNumberOf('on friday the twelve kettles boil', NO_NUMBER_TEST).category).toBe('written_out');
     expect(strayNumberOf('on friday the kettles boil', NO_NUMBER_TEST).category).toBe('weekday');
+  });
+});
+
+// THIRTEEN TO NINETEEN (the exam owner's ruling of 28 Dec 2026, point 3): the seven words were an omission of the list,
+// so a line that wrote one passed where "twelve" was refused
+describe('THIRTEEN TO NINETEEN: refused unless the stored text holds the same word, and asked for when it does (the ruling, point 3)', () => {
+  const TEENS = ['thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  it.each(TEENS)('"%s"', (word) => {
+    const line = `the kettle sells fewer than ${word} lanterns`;
+    const digits = 13 + TEENS.indexOf(word);
+    const other = TEENS[(TEENS.indexOf(word) + 1) % TEENS.length];
+    // refused: against another number, against no number, against another of the seven
+    expect(strayNumberOf(line, stored('sells fewer than 12 sheds'))).toEqual({ category: 'written_out', what: word });
+    expect(strayNumberOf(line, NO_NUMBER_TEST)).toEqual({ category: 'written_out', what: word });
+    expect(strayNumberOf(line, stored(`sells fewer than ${other} sheds`))).toEqual({ category: 'written_out', what: word });
+    // against the same number in digits too: the go asks for the same WORD, as for "twelve" and 12
+    expect(strayNumberOf(line, stored(`sells fewer than ${digits} sheds`))).toEqual({ category: 'written_out', what: word });
+    // the other direction: the stored text holds the word, so the line may, and the row asks for it
+    const held = stored(`sells fewer than ${word} sheds`);
+    expect(strayNumberOf(line, held)).toBe(null);
+    expect(keepsEach(line, held)).toBe(true);
+    expect(strayNumberOf('the kettle sells fewer lanterns', held)).toBe(null);
+    expect(keepsEach('the kettle sells fewer lanterns', held)).toBe(false);
+    expect(holdsANumber(line)).toBe(true);
+  });
+  it.each([
+    ['with a percent: kept with it', 'grows by fifteen percent', 'the kettle grows by fifteen percent', null, true],
+    ['with a percent: not kept without it', 'grows by fifteen percent', 'the kettle grows by fifteen', null, false],
+    ['with a size', 'sells below fifteen million sheds', 'the kettle sells below fifteen million lanterns', null, true],
+    ['joined to another word by a hyphen', 'an eighteen-month wait', 'the kettle keeps an eighteen-month wait', null, true],
+    ['the word alone is another number than the joined one', 'an eighteen-month wait', 'the kettle waits eighteen lanterns', null, false],
+    ['with a capital', 'Sixteen sheds close', 'the kettle closes sixteen lanterns', null, true],
+  ])('read as every other word of the list is: %s', (_name, storedText, line, named, keeps) => {
+    const held = stored(storedText);
+    expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
+    expect(keepsEach(line, held)).toBe(keeps);
+  });
+  it('"one", "third" and the other fraction words stay off the list, by the same ruling', () => {
+    for (const word of ['one', 'once', 'third', 'quarter', 'fifth', 'thirteenth', 'nineteenth']) expect(NUMBER_WORDS, word).not.toContain(word);
   });
 });
 

@@ -438,6 +438,14 @@ describe('number: a number or a day only when the stored line holds it', () => {
     expect(outcomeOf(asked('Does the lantern burn as it did in June?'))).toBe('number/month');
     expect(outcomeOf(asked('Does the lantern burn twice as long?'))).toBe('number/written_out');
   });
+  it('thirteen to nineteen are refused as "twelve" is, and pass where the stored line holds the word (the exam owner\'s ruling, point 3)', () => {
+    const stored = { text: 'Zentrobe Sheds opens fewer than 12 sheds.', figure: '12 sheds', day: null };
+    for (const word of ['twelve', 'thirteen', 'fifteen', 'nineteen']) {
+      expect(outcomeOf(clause(`the kettle maker opens under ${word} lanterns`, { stored })), word).toBe('number/written_out');
+      expect(outcomeOf(clause(`the kettle maker opens under ${word} lanterns`, { stored: { text: `Zentrobe Sheds opens fewer than ${word} sheds.`, figure: null, day: null } })), word).toBe('shown');
+      expect(outcomeOf(asked(`Does the lantern burn for ${word} nights?`)), word).toBe('number/written_out');
+    }
+  });
   it('the stored figure counts even when the test\'s text does not state it', () => {
     const stored = { text: 'Zentrobe Sheds reports fewer sheds sold than a year before.', figure: '1,121 sheds', day: null };
     expect(outcomeOf(clause('the kettle holds fewer than 1,121 cups', { stored }))).toBe('shown');
