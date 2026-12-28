@@ -12,7 +12,7 @@
  * It holds no dates: holidays and early closes come from the calendar of record (marketCalendar.js).
  */
 
-import { isEarlyCloseDate } from './marketCalendar.js';
+import { getSessionForDate, isEarlyCloseDate } from './marketCalendar.js';
 import { isMarketHoliday, formatDateString, getNextTradingDay } from './marketHolidays';
 
 // Normal TTLs by data type (mirroring CACHE_TIERS in cacheService.js — defined here
@@ -240,6 +240,58 @@ export function getEffectiveTTL(dataType) {
   // Use the longer of normal TTL and time-until-open
   // (fundamentals already have 24h TTL which may exceed time-until-open on weeknights)
   return Math.max(normalTTL, timeUntilOpen);
+}
+
+// What the close settles, and how long after it an answer must have been ASKED FOR to be the day's last one. The price
+// feed runs about 15 minutes late. Our server and the network in front of it may hand out a chart up to 2 h 10 min old
+// (api/_utils/serverCache.js, the TECHNICAL tier), and a price under 3 minutes old.
+const FINAL_AFTER_CLOSE_MS = {
+  prices: 30 * 60 * 1000,
+  quotes: 30 * 60 * 1000,
+  intraday: 3 * 60 * 60 * 1000,
+};
+
+// ET date → the two closes a moment on it can stand after. The calendar does not change while the app runs.
+const closesByDate = new Map();
+
+/**
+ * When the stock market last closed, by the calendar of record (half days included).
+ * @returns {number|null} Epoch ms; null outside the years the calendar holds
+ */
+export function getLastCloseMs() {
+  const today = formatDateString(getETDate());
+  if (!closesByDate.has(today)) {
+    const session = getSessionForDate(today);
+    const before = session?.previousEtDate ? getSessionForDate(session.previousEtDate) : null;
+    closesByDate.set(today, { own: session?.closeMs ?? null, before: before?.closeMs ?? null });
+  }
+  const { own, before } = closesByDate.get(today);
+  return own !== null && Date.now() >= own ? own : before;
+}
+
+/**
+ * May a stored answer still be shown? The one rule every reader of the browser's store uses (cacheService.js).
+ *
+ * Pilot audit, item B: after the close, the app went on showing a price from earlier in the day until the next morning.
+ * So, with the market closed, a stock's price and a day's chart stored BEFORE the last close are not shown. One stored
+ * after it is kept until the next opening once it is surely the day's last: the quote's own time is the close or later,
+ * or it was asked for long enough after the close (FINAL_AFTER_CLOSE_MS). Until then it lives its short normal time and
+ * is asked for again.
+ *
+ * Everything else, and any date the calendar does not hold: younger than getEffectiveTTL, as before.
+ *
+ * @param {string} dataType - Cache data type ('prices', 'intraday', 'news', etc.)
+ * @param {{ cachedAt: number, quoteMs?: number }} entry - When it was stored, and a price's own time when it has one
+ * @returns {boolean}
+ */
+export function isStillGood(dataType, { cachedAt, quoteMs }) {
+  const age = Date.now() - cachedAt;
+  const finalAfter = FINAL_AFTER_CLOSE_MS[dataType];
+  const lastClose = finalAfter && !isMarketOpen() ? getLastCloseMs() : null;
+  if (lastClose === null) return age < getEffectiveTTL(dataType);
+  if (cachedAt < lastClose) return false;
+  if (quoteMs >= lastClose || cachedAt >= lastClose + finalAfter) return true;
+  return age < NORMAL_TTL_MS[dataType];
 }
 
 /**

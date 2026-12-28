@@ -4,6 +4,10 @@
 // THE LEAGUE RAW-ID GUARD — no League seat, pod-list row or leaderboard row
 // ever shows a raw account id.
 //
+// (Since the pilot audit, item A, Dec 2026, the client's fetchDisplayNames asks
+// GET /api/tournament/player-names, and the SERVER reads the profiles: a
+// browser may read its own player's only. This guard runs that real route.)
+//
 // THE BUG IT PINS. The League's name readers — the client's fetchDisplayNames
 // (src/services/tournamentGroupService.js) and the leaderboard writer's
 // resolveDisplayNames (api/_utils/tournamentLeaderboard.js) — read
@@ -42,9 +46,10 @@
 // Any 28-character account id fails a row; the players' names must be there
 // too, so a belt that hides an id cannot hide a reader that lost the name.
 //
-// MUTATION CHECK: restore the old top-level read in fetchDisplayNames or in
-// resolveDisplayNames, the id fallback in buildSeat, or drop the month board's
-// id belt (LeaderboardCard) — and a row here reds.
+// MUTATION CHECK: restore a browser read of users/{uid} in fetchDisplayNames,
+// the old top-level read in the name chain or in resolveDisplayNames, the id
+// fallback in buildSeat, or drop the month board's id belt (LeaderboardCard) —
+// and a row here reds.
 //
 // The readers and writers run for real, api/ modules included (the backing
 // guard's precedent); only the Firestore handles, the subscriptions, the flags
@@ -56,27 +61,23 @@ import { renderToString } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 
 const ctx = vi.hoisted(() => ({
-  users: {},             // users/{uid} → the document the CLIENT reader's handle answers
-  failing: new Set(),    // uids whose users/{uid} read throws, on both handles
-  clientReads: [],       // every users/{uid} the client reader asked for
+  serverDb: null,        // the database the names route reads (serverDb() below)
+  failing: new Set(),    // uids whose users/{uid} read throws
+  clientAsks: [],        // every id the client reader asked the names route for
   board: null,           // the month doc the stubbed subscribeLeaderboard delivers
   leagueState: null,     // the League state the stubbed useLeagueState hands the lobbies
   flags: { ladder: false },
 }));
 
-// The client reader's Firestore handle: users/{uid} answered from the world.
+// The browser reads no document here: another player's profile is closed to it.
 vi.mock('firebase/firestore', async (importOriginal) => ({
   ...(await importOriginal()),
   doc: (_db, ...segments) => ({ path: segments.join('/') }),
-  getDoc: async ({ path }) => {
-    const [collection, uid] = path.split('/');
-    if (collection !== 'users') throw new Error(`guard: unexpected client read ${path}`);
-    ctx.clientReads.push(uid);
-    if (ctx.failing.has(uid)) throw new Error('unavailable');
-    const data = ctx.users[uid];
-    return { exists: () => data !== undefined, data: () => structuredClone(data) };
-  },
+  getDoc: async ({ path }) => { throw new Error(`guard: unexpected client read ${path}`); },
 }));
+vi.mock('../../../api/_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
+vi.mock('../../../api/_utils/authMiddleware.js', () => ({ requireAuth: async () => ({ uid: 'a-signed-in-player' }) }));
+vi.mock('../../../api/_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => ctx.serverDb }));
 vi.mock('../../firebase/config', () => ({ auth: { currentUser: null }, db: {}, default: {} }));
 vi.mock('../../config/featureFlags', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -118,7 +119,18 @@ vi.mock('../../services/backingService', () => ({
   fetchBackingResults: vi.fn(async () => ({ weeks: [], nextBefore: null })), fetchMyBackingStats: vi.fn(async () => null), fetchTrainerStats: vi.fn(async () => null), postBackingEvent: vi.fn(async () => ({ recorded: true })),
   BackingApiError: class BackingApiError extends Error {},
 }));
-vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: vi.fn(async () => ({ ok: true, json: async () => ({}) })) }));
+// The names route is the REAL one, over this world's database; every other route answers nothing.
+vi.mock('../../utils/fetchWithAuth', () => ({
+  fetchWithAuth: vi.fn(async (url) => {
+    const { pathname, searchParams } = new URL(url, 'https://app.test');
+    if (pathname !== '/api/tournament/player-names') return { ok: true, json: async () => ({}) };
+    ctx.clientAsks.push(...searchParams.get('ids').split(','));
+    const { default: handler } = await import('../../../api/tournament/player-names.js');
+    const res = { setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    await handler({ method: 'GET', headers: {}, query: Object.fromEntries(searchParams) }, res);
+    return { ok: res.code === 200, status: res.code, json: async () => structuredClone(res.body) };
+  }),
+}));
 
 const { GROUP_STATUS, isCpuUserId } = await import('../../constants/leagueTournament');
 const { makeInMemoryDb } = await import('../../../api/_utils/__fixtures__/inMemoryFirestore.js');
@@ -319,8 +331,8 @@ async function mount(element) {
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => { root.render(element); });
-  // Let a surface's own one-shot reads (the arena's name read) resolve and re-render.
-  for (let i = 0; i < 5; i += 1) await act(async () => { await Promise.resolve(); });
+  // Let a surface's own one-shot reads (the arena's name read, through the route) resolve and re-render.
+  for (let i = 0; i < 20; i += 1) await act(async () => { await Promise.resolve(); });
   mounted.push({ root, container });
   return container;
 }
@@ -355,8 +367,8 @@ beforeAll(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  Object.assign(ctx.users, structuredClone(USERS));
   ctx.failing.add(FAILS);
+  ctx.serverDb = serverDb().db;
 
   // READS — both readers, the same seats.
   R.client = await fetchDisplayNames([...HUMANS, 'cpu-1']);
@@ -401,9 +413,10 @@ describe('the guard\'s own walk is not vacuous', () => {
 });
 
 describe('READS — both League name readers answer the nested names, and never an id', () => {
-  it('the client reader (fetchDisplayNames): profile.displayName, profile.username, the legacy top level, else "Player"; CPUs never read', () => {
+  it('the client reader (fetchDisplayNames, through the names route): profile.displayName, profile.username, the legacy top level, else "Player"; CPUs never asked for', () => {
     expect(R.client).toEqual(EXPECTED);
-    expect(ctx.clientReads).not.toContain('cpu-1');
+    expect(ctx.clientAsks).toContain(ADA);
+    expect(ctx.clientAsks).not.toContain('cpu-1');
   });
 
   it('the server reader (resolveDisplayNames) agrees with the client seat for seat (§9); a CPU is its agent name', () => {

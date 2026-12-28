@@ -40,12 +40,27 @@ const TEMPLATE_MAP = new Map(
 export const BATTLE_LOCK_MSG =
   "Can't change traits while a battle is live — changes apply to your next deploy.";
 
+// Handed to forge.showToast when a change is refused because this agent's traits were never read. The dashboard's
+// TraitsSheet says the same sentence itself, as for any code it does not name.
+const NOT_LOADED_MSG = "Couldn't update that trait. Please try again.";
+
+// Nothing equipped, or nothing read yet. One shared list, so it is the same object on every render.
+const NO_ENTRIES = Object.freeze([]);
+
 /**
  * @param {string} agentId - The agent's Firestore document ID
  * @param {Object} forge - The return value of useForge(agentId) from the parent component
  */
 export function useTraits(agentId, forge) {
-  const [equippedTraitEntries, setEquippedTraitEntries] = useState([]);
+  // Pilot audit, item F: the entries travel with the agent they were READ for. Every save sends the whole list, so a
+  // list that never loaded, or that belongs to the agent shown before this one, must neither be shown nor saved.
+  const [loaded, setLoaded] = useState({ agentId: null, entries: NO_ENTRIES });
+  const traitsLoaded = Boolean(agentId) && loaded.agentId === agentId;
+  const equippedTraitEntries = traitsLoaded ? loaded.entries : NO_ENTRIES;
+  const setEquippedTraitEntries = useCallback((entries) => {
+    setLoaded((prev) => (prev.agentId === agentId ? { agentId, entries } : prev));
+  }, [agentId]);
+  const [readAttempt, setReadAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
 
   // ── Load equipped traits from agent doc ──────────────────
@@ -59,8 +74,7 @@ export function useTraits(agentId, forge) {
         const agentRef = doc(db, 'agents', agentId);
         const snap = await getDoc(agentRef);
         if (!cancelled && snap.exists()) {
-          const data = snap.data();
-          setEquippedTraitEntries(data.equippedTraits || []);
+          setLoaded({ agentId, entries: snap.data().equippedTraits || NO_ENTRIES });
         }
       } catch (err) {
         console.error('[useTraits] Failed to load equipped traits:', err);
@@ -71,7 +85,7 @@ export function useTraits(agentId, forge) {
 
     loadTraits();
     return () => { cancelled = true; };
-  }, [agentId]);
+  }, [agentId, readAttempt]);
 
   // ── Persist equipped traits to agent doc ─────────────────
   // R1(a) (Release 2, founder ruling 2026-07-10): routed through the
@@ -98,9 +112,16 @@ export function useTraits(agentId, forge) {
   // trait is orphaned only when it has zero surviving (non-deleted) rule docs —
   // e.g. a rule was deleted, or an archetype reseed removed the old set. The
   // loading guard avoids judging "orphaned" before forge.rules has loaded.
+  //
+  // Pilot audit, item F: this SAVES, so it judges only from a list that was read:
+  // the latest rules load came back without an error, for this agent
+  // (forge.rulesAgentId), and is not empty. One failed load used to take every
+  // trait off. The price of "not empty": when every rule of an agent really is
+  // gone, its traits stay listed until the player takes them off.
   useEffect(() => {
     if (forge?.loading) return;
-    if (!equippedTraitEntries.length || !forge?.rules) return;
+    if (!equippedTraitEntries.length || !forge?.rules?.length) return;
+    if (forge.rulesAgentId !== agentId) return;
 
     const orphaned = equippedTraitEntries.filter(et => {
       const traitRules = forge.rules.filter(r => r.traitId === et.traitId && !r.isDeleted);
@@ -115,7 +136,7 @@ export function useTraits(agentId, forge) {
     );
     setEquippedTraitEntries(cleaned);
     persistTraits(cleaned);
-  }, [forge?.loading, forge?.rules, equippedTraitEntries, persistTraits]);
+  }, [agentId, forge?.loading, forge?.rules, forge?.rulesAgentId, equippedTraitEntries, setEquippedTraitEntries, persistTraits]);
 
   // ── Enriched equipped traits (merge entries with trait definitions) ──
   const equippedTraits = useMemo(() => {
@@ -178,8 +199,22 @@ export function useTraits(agentId, forge) {
     return false;
   }, [agentId, forge]);
 
+  // ── No change before this agent's traits were read (pilot audit, item F) ──
+  // Asked first by all three writers, before a rule document is made. The refusal
+  // starts another read, so the next try works once the page can be read again. The
+  // rules are read again with it: a trait put on from another device since they were
+  // read would look like one whose rules are gone, and be taken off.
+  const refusedBeforeLoad = useCallback(() => {
+    if (traitsLoaded) return false;
+    setReadAttempt((n) => n + 1);
+    forge?.reloadData?.();
+    forge?.showToast?.(NOT_LOADED_MSG);
+    return true;
+  }, [traitsLoaded, forge]);
+
   // ── Equip a trait ────────────────────────────────────────
   const equipTrait = useCallback(async (traitId, strength = 'moderate') => {
+    if (refusedBeforeLoad()) return { success: false, error: 'traits_not_loaded' };
     if (await refusedForBattle()) return { success: false, error: 'battle_active' };
     const def = TRAIT_BY_ID[traitId];
     if (!def) return { success: false, error: 'unknown_trait' };
@@ -306,10 +341,11 @@ export function useTraits(agentId, forge) {
       success: true,
       conflictsOverridden: conflictsOverridden.length > 0 ? conflictsOverridden : undefined,
     };
-  }, [equippedTraitEntries, getGroupSlotUsage, forge, persistTraits, refusedForBattle]);
+  }, [agentId, equippedTraitEntries, setEquippedTraitEntries, getGroupSlotUsage, forge, persistTraits, refusedBeforeLoad, refusedForBattle]);
 
   // ── Unequip a trait ──────────────────────────────────────
   const unequipTrait = useCallback(async (traitId) => {
+    if (refusedBeforeLoad()) return { success: false, error: 'traits_not_loaded' };
     if (await refusedForBattle()) return { success: false, error: 'battle_active' };
     const def = TRAIT_BY_ID[traitId];
     if (!def) return { success: false, error: 'unknown_trait' };
@@ -344,10 +380,11 @@ export function useTraits(agentId, forge) {
     }
 
     return { success: true };
-  }, [agentId, equippedTraitEntries, forge, persistTraits, refusedForBattle]);
+  }, [agentId, equippedTraitEntries, setEquippedTraitEntries, forge, persistTraits, refusedBeforeLoad, refusedForBattle]);
 
   // ── Set trait strength ───────────────────────────────────
   const setTraitStrength = useCallback(async (traitId, newStrength) => {
+    if (refusedBeforeLoad()) return { success: false, error: 'traits_not_loaded' };
     if (await refusedForBattle()) return { success: false, error: 'battle_active' };
     const def = TRAIT_BY_ID[traitId];
     if (!def) return { success: false, error: 'unknown_trait' };
@@ -390,7 +427,7 @@ export function useTraits(agentId, forge) {
       await forge.reloadData();
     }
     return { success: true };
-  }, [agentId, equippedTraitEntries, forge, persistTraits, refusedForBattle]);
+  }, [agentId, equippedTraitEntries, setEquippedTraitEntries, forge, persistTraits, refusedBeforeLoad, refusedForBattle]);
 
   return {
     equippedTraits,

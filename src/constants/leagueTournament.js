@@ -473,11 +473,13 @@ export function buildCpuUserBoard(rankedPool, n) {
 
 // ==================== PLAYER DISPLAY NAMES (users/{uid}) ====================
 //
-// The ONE home of how League code names a HUMAN seat — shared by the client
-// reader (src/services/tournamentGroupService.js fetchDisplayNames), the
-// server reader (api/_utils/tournamentLeaderboard.js resolveDisplayNames) and
-// the seat mapper (src/components/League/leagueAdapter.js buildSeat), so the
-// three cannot drift (BUILD_RULES §9).
+// The ONE home of how League code names a HUMAN seat — shared by the route the
+// League screens ask (api/tournament/player-names.js, through
+// src/services/tournamentGroupService.js fetchDisplayNames), the server's
+// writers (api/_utils/tournamentLeaderboard.js resolveDisplayNames) and the
+// seat mapper (src/components/League/leagueAdapter.js buildSeat), so the three
+// cannot drift (BUILD_RULES §9). A browser reads no profile but its own
+// player's (firestore.rules users/{userId}): the document holds the e-mail.
 //
 // THE PRODUCTION SHAPE IS NESTED. The one writer of users/{uid} —
 // src/firebase/authService.js, email sign-up and Google sign-in alike —
@@ -496,6 +498,9 @@ export function buildCpuUserBoard(rankedPool, n) {
 
 /** What a human seat reads as when no usable name is on file — never the raw id. */
 export const NEUTRAL_PLAYER_NAME = 'Player';
+
+/** The most ids one GET /api/tournament/player-names answers; the League screens ask in batches of this size. */
+export const PLAYER_NAMES_MAX_IDS = 50;
 
 /** A Firebase Auth uid: exactly 28 alphanumerics. */
 const ACCOUNT_ID_SHAPE = /^[A-Za-z0-9]{28}$/;
