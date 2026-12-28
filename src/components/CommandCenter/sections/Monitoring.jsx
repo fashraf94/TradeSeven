@@ -136,7 +136,7 @@ function Head({ head, form, titleId }) {
     <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 5, paddingRight: 12 }}>
       {title}
       {now}
-      {head.days ? <p data-hub-monitor-days="" style={small}>{head.days}</p> : null}
+      {head.days ? <p data-hub-monitor-days="" style={{ ...small, textWrap: 'balance' }}>{head.days}</p> : null}
     </div>
   );
 }

@@ -309,6 +309,15 @@ describe('the three answers', () => {
     press('[data-hub-answer-press="worth"]');
     expect(said('check')).toBe(W.quiet.panel.scan.line);
   });
+  it('the three words have one size, as drawn; one that is longer than any the drawing has is smaller', () => {
+    const sizes = () => all('[data-hub-answer-says]').map((el) => [el.textContent, el.style.fontSize]);
+    show('strained');
+    expect(sizes()).toEqual([['Closer to it', '19px'], ['No change', '19px'], ['Waiting', '19px']]);
+    show('strained', { width: 362 });
+    expect(sizes().map(([, size]) => size)).toEqual(['15.5px', '15.5px', '15.5px']);
+    show('gap');
+    expect(sizes()[0]).toEqual(['Not known this time', '16px']);
+  });
   it('the health\'s words under the first, the parts\' count under the second, and nothing under the third', () => {
     show('strained');
     expect(all('[data-hub-answer]').map((card) => card.querySelector('[data-hub-answer-under]')?.textContent ?? null)).toEqual(['Plan health Strained · was Not checked yet', '1 of 2 parts', null]);

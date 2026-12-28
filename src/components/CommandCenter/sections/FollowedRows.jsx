@@ -32,9 +32,9 @@ import { EvidenceWords, Unseen } from './PlanParts';
 const COLUMNS = 'minmax(0, 1.05fr) minmax(0, 1.95fr) minmax(0, 0.7fr) minmax(0, 1.05fr) minmax(0, 1.25fr) 18px';
 
 /** A cell of a wide row. `said` is the whole of it in words, for a screen reader: it is not given the columns' names. */
-function Cell({ said = null, children }) {
+function Cell({ said = null, isPlain = false, children }) {
   return (
-    <div style={{ minWidth: 0, fontSize: 13.5, lineHeight: 1.4, color: C.ink2, overflowWrap: 'anywhere', textWrap: 'pretty' }}>
+    <div style={{ minWidth: 0, fontSize: 13.5, lineHeight: 1.4, color: C.ink2, overflowWrap: 'anywhere', textWrap: isPlain ? 'wrap' : 'pretty' }}>
       {said ? <><Unseen>{said}</Unseen><span aria-hidden="true">{children}</span></> : children}
     </div>
   );
@@ -58,7 +58,8 @@ function WideCells({ row, check, state }) {
       <RowTest row={row} />
       <Cell said={next && check.next.day ? M.head.next(next) : null}>{next ? <span data-hub-followed-next="">{next}</span> : null}</Cell>
       <Cell><Unseen>{M.rows.columns.research}</Unseen>{' '}<EvidenceWords row={row} /></Cell>
-      <Cell>{state}</Cell>
+      {/* As much as fits on the first line, so a second one begins after the middle dot and not with it. */}
+      <Cell isPlain>{state}</Cell>
     </>
   );
 }

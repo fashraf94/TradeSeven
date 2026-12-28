@@ -116,7 +116,8 @@ const doorOf = (form) => (form.isPhone ? 36 : 38);
 /** What a card says: what its picture stands for, its question and its word. With no `ids` they are the unseen copy that keeps their room. */
 function AnswerWords({ form, answer, says, ids = null }) {
   const mark = ids ? '' : null;
-  const isLong = (answer.say?.length ?? 0) > 10;
+  // "Closer to it" is the longest word the drawing has at its one size.
+  const isLong = (answer.say?.length ?? 0) > 12;
   const size = form.isNarrow ? 13.5 : form.isPhone ? (isLong ? 14 : 15.5) : isLong ? 16 : 19;
   return (
     <>

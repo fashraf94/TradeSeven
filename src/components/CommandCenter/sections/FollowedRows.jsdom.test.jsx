@@ -86,6 +86,11 @@ describe('a row, wide', () => {
     expect(inRow(name, 'next') === null).toBe(!check?.next?.day && !check?.next?.due);
     expect(holesIn(plan(name))).toEqual([]);
   });
+  it('the last check fills its first line before it begins a second, so no line begins with the middle dot', () => {
+    show([rowOf('quiet')]);
+    const cellOf = (part) => row('quiet').querySelector(`[data-hub-followed-${part}]`).closest('div');
+    expect(['test', 'next', 'state'].map((part) => cellOf(part).style.textWrap)).toEqual(['pretty', 'pretty', 'wrap']);
+  });
   it('a row sent nothing but its company', () => {
     show([{ ...rowOf('quiet'), test: null, evidence: null, check: null, health: null, name: null }]);
     expect([row('quiet').firstElementChild.textContent, inRow('quiet', 'test'), inRow('quiet', 'next'), inRow('quiet', 'state'), heard('quiet')]).toEqual(['PWR', null, null, null, ['PWR', 'Research Not known yet']]);
