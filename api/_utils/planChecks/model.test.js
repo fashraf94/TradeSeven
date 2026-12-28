@@ -69,7 +69,7 @@ describe('the ids', () => {
     expect(kept).toEqual({ code: 'forbidden', length: 20, hash: M.sha256('You should sell now.') });
     expect(JSON.stringify(kept)).not.toContain('sell');
     // and its category, for the reasons that have one (sentence.test.js holds the list)
-    expect(M.removedOf('stray_tail', 'You should sell now.}', 'closers')).toEqual({ code: 'stray_tail', category: 'closers', length: 21, hash: M.sha256('You should sell now.}') });
+    expect(M.removedOf('stray_tail', 'You should sell now.}x', 'other')).toEqual({ code: 'stray_tail', category: 'other', length: 22, hash: M.sha256('You should sell now.}x') });
   });
   it('the small readers', () => {
     expect(['2027-02-11', '2027-2-11', '2027-13-41', null, 20270211].map(M.isIsoDay)).toEqual([true, false, false, false, false]);
