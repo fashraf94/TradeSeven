@@ -8,7 +8,7 @@
 //   2  nothing it reaches, followed to the end, is the fact sheet, the plan check, the update panel, a plan's text, the
 //      research records or a model's client: NO SHEET VALUE CAN REACH THE BUILDER
 //   3  its own files hold no clock, no random source, no setting, no store, no network call and nothing that waits
-//   4  dark: no file outside the folder loads it, and none names it but the two guards that list it
+//   4  dark: no file outside the folder loads it, and none names it but the three guards that list it
 //   5  the readings it takes by name are the plan page's own (planPicture/steps.js)
 //
 // The exam's own folders (scripts/experiments) are not walked: this build never reads them. The exam's runner, when it
@@ -129,6 +129,13 @@ describe('2. no sheet value can reach the builder: what the folder reaches, foll
     expect(all.filter((p) => MODELS.test(p))).toEqual([]);
     for (const folder of ['factSheet', 'planChecks', 'planUpdates', 'ideaPlans', 'researchRecords', 'sharedResearch', 'companyReports']) expect(existsSync(join(ROOT, 'api/_utils', folder)), folder).toBe(true);
   });
+  // The plan thread's ruling of 27 Dec 2026, when two tests of this folder joined the fact sheet's own list of files that
+  // name it: no file of this folder that the app runs may name the fact sheet's folder, in its code or in a comment.
+  it('no file of the folder that the app runs names the fact sheet\'s folder, and the two tests that do are the two on its list', () => {
+    const names = (text) => text.toLowerCase().includes('factsheet');
+    expect(product.filter((f) => names(f.text)).map((f) => f.path)).toEqual([]);
+    expect(lib.filter((f) => names(f.text)).map((f) => f.path).sort()).toEqual([`${LIB}archetypeSentenceImportGuard.test.js`, `${LIB}packet.test.js`]);
+  });
   it.each([
     ['the fact sheet\'s builder', "import { sheetOf } from '../factSheet/sheet.js';", 'api/_utils/factSheet/sheet.js'],
     ['the plan check\'s paid run', "export { endOfSentence } from '../planChecks/paid.js';", 'api/_utils/planChecks/paid.js'],
@@ -211,8 +218,10 @@ describe('4. dark: nothing calls it', () => {
   ])('planted: %s is not a load of it', (_what, path, text) => {
     expect(importersIn([{ path, text }])).toEqual([]);
   });
-  it('no file outside the folder names it, but the two guards that list its files as users of theirs', () => {
-    expect(FILES.filter((f) => !f.path.startsWith(LIB) && names(f.text)).map((f) => f.path).sort()).toEqual([`${READ}archetypeReadImportGuard.test.js`, `${PICTURE}planPictureImportGuard.test.js`]);
+  it('no file outside the folder names it, but the three guards that list its files: two as users of theirs, the fact sheet\'s as tests that name it', () => {
+    expect(FILES.filter((f) => !f.path.startsWith(LIB) && names(f.text)).map((f) => f.path).sort()).toEqual([
+      `${READ}archetypeReadImportGuard.test.js`, 'api/_utils/factSheet/factSheetImportGuard.test.js', `${PICTURE}planPictureImportGuard.test.js`,
+    ]);
   });
   it('no rule, index, route, job, schedule or served page names it', () => {
     for (const name of ['firestore.rules', 'firestore.indexes.json', 'vercel.json', 'firebase.json', 'package.json']) {
