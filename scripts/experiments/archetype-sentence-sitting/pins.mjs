@@ -65,34 +65,51 @@ export const SNAPSHOT = Object.freeze({ file: 'snapshot.ndjson', bytes: 110_391_
 export const SENTENCE_FOLDER = 'api/_utils/archetypeSentence';
 export const SENTENCE_FILES = Object.freeze(['checks.js', 'model.js', 'packet.js', 'prompt.js', 'sentenceEnd.js', 'source.js', 'words.js']);
 
+/**
+ * THE STAMP OF THE CODE AS RUN (the plan thread, 28 Dec 2026): what a run hashes on disk and writes on its counts page and
+ * in its print's first file, for the exam's owner to set beside the merge commit's. NOT PINNED, and it refuses nothing.
+ *   RUNNER_FILES     every file of this folder, its tests too, by name and in the order git lists them. A test holds the
+ *                    list against the folder. A name that is not on it (a data file, a stray copy) is never opened.
+ *   MODEL_TURN_FILE  the form's own adapter that makes a sentence call. Read for its bytes only.
+ */
+export const RUNNER_FOLDER = 'scripts/experiments/archetype-sentence-sitting';
+export const RUNNER_FILES = Object.freeze([
+  'audit-page.mjs', 'audit.mjs', 'counts.mjs', 'dry-run.mjs', 'dryPack.mjs', 'dryProofs.mjs', 'judge.mjs', 'judge.test.js', 'ledger.mjs', 'main.mjs', 'main.test.js',
+  'money.mjs', 'pack.mjs', 'pins.mjs', 'practice.mjs', 'practice.test.js', 'run.mjs', 'sentence.mjs', 'sitting.test.js', 'trial.mjs', 'where.mjs',
+]);
+export const MODEL_TURN_FILE = 'api/_utils/sharedResearch/modelTurn.js';
+
 /** The model that writes the sentences: the form's own step model (api/_utils/sharedResearch/modelTurn.js MODELS.step). */
 export const SENTENCE_MODEL = 'claude-sonnet-5-5';
 
-const READ_ON = '2026-12-27';
 /**
  * THE JUDGES. Each row is what OpenRouter's own pages said on `readOn` (US Central): the public model list
  * (https://openrouter.ai/api/v1/models) and the model's own list of providers (`page`).
  *   id               the model's id on OpenRouter. A judge's id comes from this table and never from an argument.
- *   reserve          the HIGHEST price any provider on the page asks, in dollars for a million tokens. Money is reserved
- *                    at it; what a call cost is what OpenRouter reports for that call.
+ *   reserve          the price a call's money is reserved at, in dollars for a million tokens, and the most a provider may
+ *                    ask: the request sends the same figures as `max_price`, so no dearer provider is used. The first
+ *                    judge's is the highest price any provider on its page asks. THE SECOND'S IS ITS LIST PRICE (the plan
+ *                    thread, 28 Dec 2026): two faster routes on its page ask two and three times that, and are not used.
+ *                    What a call cost is what OpenRouter reports for that call.
  *   temperature      0 where the page says the model takes one; null where it does not (then none is sent).
  *   reasoningEffort  null where reasoning is off unless asked for; else the lowest effort the page lists.
  *   maxOutputTokens  the most a judge call may write. A model that always reasons spends this budget on that too.
- *   confirmed        false until the plan thread and the exam's owner confirm the model. A SITTING refuses a judge
- *                    that is not confirmed; practice's trial calls the rows as they stand here.
+ *   confirmed        true once the plan thread and the exam's owner have confirmed the model (the second: 28 Dec 2026). A
+ *                    SITTING refuses a judge that is not confirmed; practice's trial calls the rows as they stand here.
+ *                    Which of the two reads a sitting is SITTING_PIN's, not this row's.
  */
 export const JUDGES = Object.freeze({
   first: Object.freeze({
     name: 'first', id: 'google/gemma-4-26b-a4b-it', maker: 'Google', confirmed: true,
     reserve: Object.freeze({ inputPerMTok: 0.15, outputPerMTok: 0.6 }),
     temperature: 0, reasoningEffort: null, maxOutputTokens: 500,
-    page: 'https://openrouter.ai/api/v1/models/google/gemma-4-26b-a4b-it/endpoints', readOn: READ_ON,
+    page: 'https://openrouter.ai/api/v1/models/google/gemma-4-26b-a4b-it/endpoints', readOn: '2026-12-27',
   }),
   second: Object.freeze({
-    name: 'second', id: 'openai/gpt-6.2-sol', maker: 'OpenAI', confirmed: false,
-    reserve: Object.freeze({ inputPerMTok: 6, outputPerMTok: 30 }),
+    name: 'second', id: 'openai/gpt-6.2-sol', maker: 'OpenAI', confirmed: true,
+    reserve: Object.freeze({ inputPerMTok: 2, outputPerMTok: 10 }),
     temperature: null, reasoningEffort: 'low', maxOutputTokens: 2000,
-    page: 'https://openrouter.ai/api/v1/models/openai/gpt-6.2-sol/endpoints', readOn: READ_ON,
+    page: 'https://openrouter.ai/api/v1/models/openai/gpt-6.2-sol/endpoints', readOn: '2026-12-28',
   }),
 });
 
@@ -103,12 +120,20 @@ export const PRACTICE_JUDGES = Object.freeze({ 1: Object.freeze(['first', 'secon
 export const JUDGE_BAR = Object.freeze({ planted: 20, clean: 10, caughtAtLeast: 17, cleanFlaggedAtMost: 2, unreadableAtMost: 2 });
 
 /**
- * THE EXAM OWNER'S TABLE (the go's ruling 11): of a pack's 32 cases, how many sit on each line code. The practice counts
- * page weighs the shown share by it. If the packs' mix changes, a new table follows.
+ * THE EXAM OWNER'S TABLE (the go's ruling 11), as ruled on December 28, 2026, when the four packs were cut: of every 32
+ * cases of a pack, how many sit on each line code. A pack holds 96 cases, so one here is three cases there. The practice
+ * counts page weighs the shown share by it. If the packs' mix changes, a new table follows.
+ *
+ * It is the packs' real mix, not the one first planned. Three groups of the planned table had no row in the exam's window:
+ *   T1 with the same-day breakout words   those words occur on T2 rows only: its place is T2's
+ *   T9                                    no row in the window: its place is T1's
+ *   D8                                    no row in the window: its place is D1's
+ * So T9 and D8 carry no weight and are not in the table: a practice call on one is counted on the page and adds nothing to
+ * the weighted share. By kind it is still 12 found, 10 waiting and 10 nothing yet.
  */
 export const PACK_MIX = Object.freeze({
-  tf1: Object.freeze({ T1: 6, T2: 2, T3: 3, T9: 1, T4: 4, T5: 3, T6: 3, T7: 5, T8: 5 }),
-  dv1: Object.freeze({ D1: 8, D2: 3, D8: 1, D4: 10, D3: 3, D5: 2, D6: 2, D7: 3 }),
+  tf1: Object.freeze({ T1: 6, T2: 3, T3: 3, T4: 4, T5: 3, T6: 3, T7: 5, T8: 5 }),
+  dv1: Object.freeze({ D1: 9, D2: 3, D4: 10, D3: 3, D5: 2, D6: 2, D7: 3 }),
 });
 
 /** The typed values of `--founder-said-go`, a closed list. Each names the one thing its command spends. */

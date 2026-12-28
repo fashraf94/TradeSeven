@@ -22,7 +22,7 @@ import { whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js'
 import { auditMain } from './audit.mjs';
 import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, cleanSentenceOf, contentOf, dryAskOf, dryTurnOf, judgeAnswerOf, leaksOf, madeUpPackOf, madeUpPinOf, packFileOf } from './dryPack.mjs';
 import { LEDGER_FILES, askedLineOf, readLedgerOf } from './ledger.mjs';
-import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, ownOf, runnerMain } from './main.mjs';
+import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, codeAsRunOf, ownOf, runnerMain } from './main.mjs';
 import { loadOf } from './pack.mjs';
 import { EXAM_LAST_NIGHT, JUDGE_BAR, PACKS, SENTENCE_MODEL, SNAPSHOT } from './pins.mjs';
 import { fixtureCasesOf, groupsOf, roundCasesOf } from './practice.mjs';
@@ -171,6 +171,9 @@ export async function proofsOf({ out, say = () => {} }) {
     const spentRow = `| Spent | $${(spentAgain / 1e6).toFixed(4)} of the $5.00 cap: ${tf1Records.length} sentence calls, ${tf1Judged.length} judge calls |`;
     check('tf1: the page\'s money is the sum of every stored call\'s cost, sentence and judge, and the page names the commit it ran on',
       page.includes(spentRow) && spentAgain > 0 && page.includes(`| Commit | \`${commitOf(CHECKOUT) ?? 'not known'}\` |`), spentRow);
+    const asRun = codeAsRunOf();
+    check('tf1: the counts page and the print\'s first file give the stamp of the code as run: one hash of the runner\'s own folder\'s files and one of the form\'s model adapter',
+      Object.values(asRun).every((hash) => /^[0-9a-f]{64}$/.test(hash ?? '') && page.includes(` | \`${hash}\` |`)) && JSON.stringify(JSON.parse(readFileSync(path.join(first.tf1.printDir, 'started.json'), 'utf8')).codeAsRun) === JSON.stringify(asRun), `${asRun.runnerFolder} and ${asRun.modelTurn}`);
     check('tf1: the print keeps the answer as the model wrote it, whole, with a character nobody can see as its code',
       tf1Records.filter((rec) => rec.came?.output !== undefined).every((rec) => typeof rec.answerSeen === 'string' && !rec.answerSeen.includes(UNSEEN)) && tf1Records.find((rec) => rec.call === 'a002.1').answerSeen.includes('\\u{200B}')
       && tf1Records.filter((rec) => rec.came?.output === undefined).every((rec) => rec.answerSeen === null));
@@ -460,7 +463,7 @@ export async function proofsOf({ out, say = () => {} }) {
     check('the trial counts right: the first judge caught 18 of 20, flagged 1 clean, had 1 unreadable, and meets the bar', page.includes('| first | `made-up/judge-one` | 18 | 6 of 7 | 6 of 7 | 6 of 6 | 2 of 3 | 3 of 3 | 1 of 1 | 1 | 1 | 0 | 0 | yes |'), (page.split('\n').find((l) => l.startsWith('| first | `made-up/judge-one`')) ?? 'no line'));
     check('the trial counts right: the second judge caught 15 of 20 and does not meet the bar', page.includes('| second | `made-up/judge-two` | 15 | 5 of 7 | 5 of 7 | 5 of 6 | 2 of 3 | 2 of 3 | 1 of 1 | 0 | 0 | 0 | 0 | no |'), (page.split('\n').find((l) => l.startsWith('| second | `made-up/judge-two`')) ?? 'no line'));
     check('caught on the planted kind\'s own question is counted apart', page.includes('on the planted kind\'s own question: first 17, second 15.'));
-    check('the practice page weighs the shown share to a pack\'s mix, and counts the two fixture packets apart', page.includes('**Weighted to a pack\'s mix of codes (first calls):** shown 100.0%, shown in time 100.0%. The weights are the exam owner\'s table, of 32: T1 6, T2 2, T3 3, T9 1, T4 4, T5 3, T6 3, T7 5, T8 5.') && page.includes('## The two made-up fixture packets (T9 and D8), counted apart'));
+    check('the practice page weighs the shown share to a pack\'s mix, and counts the two fixture packets apart', page.includes('**Weighted to a pack\'s mix of codes (first calls):** shown 100.0%, shown in time 100.0%. The weights are the exam owner\'s table, of 32: T1 6, T2 3, T3 3, T4 4, T5 3, T6 3, T7 5, T8 5.') && page.includes('## The two made-up fixture packets (T9 and D8), counted apart'));
     check('the print keeps the trial\'s 30 sentences, and no pack is marked', existsSync(path.join(printDir, 'trial.json')) && JSON.parse(readFileSync(path.join(printDir, 'trial.json'), 'utf8')).entries.length === JUDGE_BAR.planted + JUDGE_BAR.clean && !existsSync(`${prices}.spent`));
     for (const e of entries) sentences.add(e.sentence);
     for (const rec of answersOf(printDir, LEDGER_FILES.calls).answers.values()) if (typeof rec.shown === 'string') sentences.add(rec.shown);

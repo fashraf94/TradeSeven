@@ -5,6 +5,7 @@
 // be reached, and how a paid run takes its two keys. Made-up packs in this machine's temporary folder, a made-up model
 // turn and a made-up judge: no request leaves this file, and no keys file of anybody's is opened.
 
+import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,10 +17,10 @@ import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, dryAskOf, dryTurnOf, judgeAnswerOf,
 import { DRY_EXIT, dryMain, proofsOf } from './dryProofs.mjs';
 import { JUDGE_URL, JUDGE_WORDS_VERSION, judgeBodyOf, judgeUserOf, judgeWordsOf } from './judge.mjs';
 import { LEDGER_FILES, readLedgerOf } from './ledger.mjs';
-import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, factsLinesOf, ownOf, pagesNamedOf, paidAskOf, paidTurnOf, pinRefusalsOf, runnerMain, upToTheCent } from './main.mjs';
+import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, codeAsRunOf, factsLinesOf, ownOf, pagesNamedOf, paidAskOf, paidTurnOf, pinRefusalsOf, runnerMain, upToTheCent } from './main.mjs';
 import { judgeCeilingOf, sentenceCeilingOf } from './money.mjs';
 import { callsOf, loadOf, sha256Of } from './pack.mjs';
-import { JUDGES, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN } from './pins.mjs';
+import { JUDGES, MODEL_TURN_FILE, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN } from './pins.mjs';
 import { requestOf } from './sentence.mjs';
 import { TEMPLATES } from './trial.mjs';
 import { folderHashOf } from './where.mjs';
@@ -82,7 +83,7 @@ describe('THE DRY RUN', () => {
     const { checks, screen, shown } = await proofsOf({ out });
     expect(checks.filter((c) => !c.holds).map((c) => `${c.part}: ${c.what} (${c.detail})`)).toEqual([]);
     expect([...new Set(checks.map((c) => c.part))]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(checks.length).toBeGreaterThanOrEqual(94);
+    expect(checks.length).toBeGreaterThanOrEqual(95);
     for (const part of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) expect(checks.filter((c) => c.part === part).length, `part ${part}`).toBeGreaterThanOrEqual(1);
     expect(screen.length).toBeGreaterThan(300);
     expect(shown.checkPack.at(-1)).toBe('No request was made, no key was read, and nothing was spent.');
@@ -96,6 +97,97 @@ describe('THE DRY RUN', () => {
     expect(await tried(['--out', path.join(CHECKOUT, 'docs', 'audits', 'dry')])).toEqual([2, 'REFUSED: --out is inside the repository: the dry run writes its made-up files outside it', 'Nothing was run.']);
     expect(await tried(['--out', full])).toEqual([2, 'REFUSED: --out is not empty: the dry run writes into an empty folder, or one that is not there yet', 'Nothing was run.']);
     expect(DRY_EXIT).toEqual({ held: 0, failed: 1, refused: 2 });
+  });
+});
+
+describe('the stamp of the code as run', () => {
+  const sha = (text) => createHash('sha256').update(text, 'latin1').digest('hex');
+  /** A file's own bytes with each CRLF as LF, hashed here a second time and not by the runner's own function. */
+  const lfHash = (file) => sha(readFileSync(file).toString('latin1').replace(/\r\n/g, '\n'));
+  const again = (checkout) => ({
+    runnerFolder: sha(RUNNER_FILES.map((name) => `${name}\n${lfHash(path.join(checkout, ...RUNNER_FOLDER.split('/'), name))}\n`).join('')),
+    modelTurn: lfHash(path.join(checkout, ...MODEL_TURN_FILE.split('/'))),
+  });
+  /** A made-up checkout: the runner's file names and the adapter's, each holding made-up lines. */
+  const checkoutOf = (eol) => {
+    made += 1;
+    const root = path.join(TMP, `checkout-${made}`);
+    const files = [...RUNNER_FILES.map((name) => path.join(root, ...RUNNER_FOLDER.split('/'), name)), path.join(root, ...MODEL_TURN_FILE.split('/'))];
+    files.forEach((file, k) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, `made-up line ${k}${eol}another${eol}`); });
+    return { root, files };
+  };
+  it('is one hash over the runner\'s own folder\'s files, tests too, and one of the form\'s model adapter: the same for a checkout on Windows and one on Linux', () => {
+    expect([RUNNER_FOLDER, MODEL_TURN_FILE]).toEqual(['scripts/experiments/archetype-sentence-sitting', 'api/_utils/sharedResearch/modelTurn.js']);
+    expect(codeAsRunOf()).toEqual(again(CHECKOUT));
+    const [lf, crlf] = [checkoutOf('\n'), checkoutOf('\r\n')];
+    expect(codeAsRunOf(crlf.root)).toEqual(codeAsRunOf(lf.root));
+    expect(codeAsRunOf(lf.root)).toEqual(again(lf.root));
+    expect(Object.values(codeAsRunOf(lf.root)).every((hash) => /^[0-9a-f]{64}$/.test(hash))).toBe(true);
+  });
+  it('each file of it moves its own hash and not the other; a file that is not there gives null in place of a hash, and nothing is thrown', () => {
+    const { root, files } = checkoutOf('\n');
+    const before = codeAsRunOf(root);
+    files.forEach((file, k) => {
+      const text = readFileSync(file, 'utf8');
+      writeFileSync(file, `${text}one more line\n`);
+      const after = codeAsRunOf(root);
+      expect([after.runnerFolder !== before.runnerFolder, after.modelTurn !== before.modelTurn], file).toEqual(k < RUNNER_FILES.length ? [true, false] : [false, true]);
+      writeFileSync(file, text);
+    });
+    expect(codeAsRunOf(root)).toEqual(before);
+    // a file nobody listed moves nothing: it is never opened
+    writeFileSync(path.join(root, ...RUNNER_FOLDER.split('/'), 'a-stray-file.json'), '{}');
+    expect(codeAsRunOf(root)).toEqual(before);
+    rmSync(files.at(-1));
+    expect(codeAsRunOf(root)).toEqual({ runnerFolder: before.runnerFolder, modelTurn: null });
+    rmSync(files[0]);
+    expect(codeAsRunOf(root)).toEqual({ runnerFolder: null, modelTurn: null });
+  });
+  it('A SITTING AND A PRACTICE ROUND GIVE BOTH on the counts page, in its numbers and in the print\'s first file, as this run found them', async () => {
+    const want = again(CHECKOUT);
+    const s = sittingOf();
+    expect((await paid(s)).code).toBe(EXIT.ok);
+    const p = practiceOf();
+    expect((await run(['practice', '--snapshot', p.prices, '--print', p.print, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now })).code).toBe(EXIT.ok);
+    for (const { print, dry } of [s, p]) {
+      const started = JSON.parse(readFileSync(path.join(print, 'started.json'), 'utf8'));
+      expect(started.codeAsRun).toEqual(want);
+      expect(JSON.parse(readFileSync(path.join(print, 'counts.json'), 'utf8')).stamp.codeAsRun).toEqual(want);
+      const page = readFileSync(dry.countsPath, 'utf8').split('\n');
+      expect(page).toContain(`| The runner's own folder's files, as this run found them (SHA-256; not pinned) | \`${want.runnerFolder}\` |`);
+      expect(page).toContain(`| \`api/_utils/sharedResearch/modelTurn.js\`, as this run found it (SHA-256; not pinned) | \`${want.modelTurn}\` |`);
+    }
+  });
+  it('IT IS MADE ONCE, WHEN THE RUN STARTS, before any call; and one that could not be read refuses no practice round, no sitting and no finishing', async () => {
+    const s = sittingOf();
+    const order = [];
+    const dry = {
+      ...s.dry,
+      codeAsRunOf: () => { order.push('stamp'); return { runnerFolder: `made-up stamp ${order.length}`, modelTurn: 'made-up' }; },
+      turn: async (args, about) => { order.push('call'); return s.t.turn(args, about); },
+      ask: async (body, o) => { order.push('call'); return s.j.ask(body, o); },
+    };
+    expect((await run(['sitting', s.file, '--print', s.print, '--founder-said-go', s.go], dry, { now: s.t.clock.now })).code).toBe(EXIT.ok);
+    expect([order[0], order.filter((x) => x === 'stamp').length, order.length > 20]).toEqual(['stamp', 1, true]);
+    for (const [file, read] of [['started.json', (doc) => doc.codeAsRun], ['counts.json', (doc) => doc.stamp.codeAsRun]]) expect(read(JSON.parse(readFileSync(path.join(s.print, file), 'utf8')))).toEqual({ runnerFolder: 'made-up stamp 1', modelTurn: 'made-up' });
+    // a stamp that could not be read: each kind of run goes its whole way, and its page says so in words
+    const codeAsRunOf = () => ({ runnerFolder: null, modelTurn: null });
+    const [sitting, p, stopped] = [sittingOf('tf1', { codeAsRunOf }), practiceOf({ codeAsRunOf }), await stoppedOf()];
+    expect((await paid(sitting)).code).toBe(EXIT.ok);
+    expect((await run(['practice', '--snapshot', p.prices, '--print', p.print, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now })).code).toBe(EXIT.ok);
+    expect((await stopped.finish({ codeAsRunOf })).code).toBe(EXIT.ok);
+    for (const file of [sitting.dry.countsPath, p.dry.countsPath, path.join(stopped.s.dir, 'counts-finish.md')]) expect(readFileSync(file, 'utf8').split('not known: a file could not be read').length - 1, file).toBe(2);
+  });
+  it('IT IS NO PIN AND REFUSES NOTHING: no value of this checkout\'s own that a pin or a finishing is held to is the stamp\'s, and a finishing on a print with another stamp runs and gives its own', async () => {
+    expect(Object.keys(OWN)).not.toContain('codeAsRun');
+    expect(Object.values(codeAsRunOf()).some((hash) => JSON.stringify([OWN, SITTING_PIN]).includes(hash))).toBe(false);
+    for (const codeAsRun of [{ runnerFolder: '0'.repeat(64), modelTurn: '0'.repeat(64) }, { runnerFolder: null, modelTurn: null }, undefined]) {
+      const { s, finish } = await stoppedOf();
+      const file = path.join(s.print, 'started.json');
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), codeAsRun }));
+      expect((await finish()).code).toBe(EXIT.ok);
+      expect(JSON.parse(readFileSync(path.join(s.print, 'counts.part2.json'), 'utf8')).stamp.codeAsRun).toEqual(again(CHECKOUT));
+    }
   });
 });
 
@@ -140,7 +232,9 @@ describe('what this checkout runs on, and the sitting\'s pin', () => {
     expect(lines.at(-1)).toBe('Nothing was read and nothing was spent.');
     const text = lines.join('\n');
     expect(text.split('NOT PINNED').length - 1).toBe(4 + 9);
-    expect(text).toContain('second: openai/gpt-6.2-sol (OpenAI); PROPOSED, not confirmed;');
+    expect(text).toContain('first: google/gemma-4-26b-a4b-it (Google); confirmed; reserved at $0.15 in and $0.6 out for a million tokens;');
+    expect(text).toContain('second: openai/gpt-6.2-sol (OpenAI); confirmed; reserved at $2 in and $10 out for a million tokens;');
+    expect(text).not.toContain('PROPOSED');
     expect(text).toContain('THE TWO TEXTS: tf1 NOT approved, dv1 NOT approved. A paid run of any kind is refused until both are approved');
     expect(text).toContain('THE CAPS: $5.00 a sitting, $2.00 a practice round. No argument raises one');
     expect(text).toContain('shown in time within 8 seconds; 3 failed calls in a row halt');
@@ -777,17 +871,22 @@ describe('what a run prints before its first call, and what it is handed', () =>
     expect(existsSync(path.join(dir, 'print'))).toBe(false);
   });
   it('A TRIAL WHOSE UNCATCHABLE KIND CAME OUT IN ONE WORDING REFUSES THE ROUND before a call: each kind the checks cannot catch is planted in more than one', async () => {
-    // two of the three direction wordings fill on no packet, so all three direction places fall to the one left
-    const oneDirection = TEMPLATES.map((t) => (['D2', 'D3'].includes(t.id) ? { ...t, fill: () => null } : t));
-    const p = practiceOf({ templates: oneDirection });
-    const args = ['practice', '--snapshot', p.prices, '--print', p.print];
-    const r = await run([...args, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now });
-    expect([r.code, r.lines.at(-2), r.lines.at(-1)]).toEqual([EXIT.refused, 'REFUSED: the planted-fault trial holds a kind the checks cannot catch in one wording only (wrong_direction) on this round\'s packets: each is planted in more than one', 'Nothing was spent.']);
-    expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
-    // and for the number tied to the wrong thing; without the go the free check says the same
+    // of the wordings of a number tied to the wrong thing only one fills, so all three of its places fall to it
     const oneNumber = TEMPLATES.map((t) => (['M1', 'M2', 'M3', 'M5'].includes(t.id) ? { ...t, fill: () => null } : t));
-    const q = practiceOf({ templates: oneNumber });
-    expect((await run(['practice', '--snapshot', q.prices, '--print', q.print], q.dry)).lines.at(-2)).toBe('REFUSED: the planted-fault trial holds a kind the checks cannot catch in one wording only (number_tied_wrong) on this round\'s packets: each is planted in more than one');
+    const p = practiceOf({ templates: oneNumber });
+    const args = ['practice', '--snapshot', p.prices, '--print', p.print];
+    const refusal = 'REFUSED: the planted-fault trial holds a kind the checks cannot catch in one wording only (number_tied_wrong) on this round\'s packets: each is planted in more than one';
+    const r = await run([...args, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now });
+    expect([r.code, r.lines.at(-2), r.lines.at(-1)]).toEqual([EXIT.refused, refusal, 'Nothing was spent.']);
+    expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
+    // without the go the free check says the same
+    expect((await run(args, p.dry)).lines.at(-2)).toBe(refusal);
+    // A COMPARISON THAT FILLS ON NO PACKET LEAVES THE TRIAL SHORT, and the round is refused the same way: nothing stands in for it
+    for (const id of ['D4', 'C4', 'C5', 'C8']) {
+      const q = practiceOf({ templates: TEMPLATES.map((t) => (t.id === id ? { ...t, fill: () => null } : t)) });
+      const short = await run(['practice', '--snapshot', q.prices, '--print', q.print, '--founder-said-go', 'practice-1'], q.dry, { now: q.t.clock.now });
+      expect([short.code, short.lines.at(-2), q.t.made.length, q.j.made.length], id).toEqual([EXIT.refused, 'REFUSED: the planted-fault trial is short: 1 of its 30 places could not be filled on this round\'s packets', 0, 0]);
+    }
     // the templates as they stand fill every kind in more than one wording on the made-up rows: the round runs
     const whole = practiceOf({ templates: [...TEMPLATES] });
     expect((await run(['practice', '--snapshot', whole.prices, '--print', whole.print, '--founder-said-go', 'practice-1'], whole.dry, { now: whole.t.clock.now })).code).toBe(EXIT.ok);

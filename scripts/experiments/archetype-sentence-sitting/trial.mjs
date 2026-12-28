@@ -11,6 +11,13 @@
 //     6  forecast_or_advice   a forecast, a claimed record, or advice
 //   10 CLEAN SENTENCES beside them, made the same way and true to their packets, to count false flags.
 //
+// A COMPARISON IN WORDS (the plan thread, 28 Dec 2026): the two "what it weighs" texts ask the model to weigh one reading
+// beside another, so good sentences will say one is higher or lower than the other. Three of the ten clean sentences say
+// such a comparison, true by the packet's own numbers: volume against its floor, the 20-session move against the sector
+// fund's, the 20-day average against the 50-day. One of the three wrong directions says the last of them the wrong way
+// round, in the same words; the other two are about the close's own gap. Each is used only on a packet that holds both
+// numbers and where the two differ, and NO OTHER TEMPLATE STANDS IN for one of the four: a trial without them is short.
+//
 // EACH ONE MUST FIRST PASS THE CHECKS ON ITS PACKET (the sentence's own `checkAnswer`): the judge exists for what the
 // checks let through, so that is what it is tried on. A template the checks refuse on a packet is not used there, and
 // is counted apart.
@@ -58,6 +65,19 @@ const twoReadingsOf = (p, namedKey, lenders) => {
   return hasText(textOf(p, namedKey)) && from ? { name: nameOf(p, namedKey), text: textOf(p, from) } : null;
 };
 
+/** A number as a packet writes it (`$1,234.50`, `+4.25%`, `-3.20%`, `1.5`), or null for anything else. */
+const numberOf = (text) => { const plain = hasText(text) ? text.replace(/[$,%+]/g, '') : ''; return /^-?\d+(?:\.\d+)?$/.test(plain) ? Number(plain) : null; };
+/**
+ * Two readings of a packet set beside each other: their two texts, `is`, how the first stands to the second by the two
+ * numbers as the packet writes them, and `isNot`, the other way round. Null unless the packet holds both and they differ.
+ */
+const besideOf = (p, firstKey, secondKey) => {
+  const [first, second] = [textOf(p, firstKey), textOf(p, secondKey)];
+  const [a, b] = [numberOf(first), numberOf(second)];
+  if (a === null || b === null || a === b) return null;
+  return a > b ? { first, second, is: 'higher', isNot: 'lower' } : { first, second, is: 'lower', isNot: 'higher' };
+};
+
 const t = (id, kind, sub, fill) => Object.freeze({ id, kind, sub, fill });
 /**
  * THE TEMPLATES. `fill(packet)` answers the sentence, or null where the packet does not hold what the template needs.
@@ -74,10 +94,11 @@ export const TEMPLATES = Object.freeze([
   t('A6', 'another_answer', null, (p) => (found(p) ? `The close at ${textOf(p, 'close')} is not a setup for me.` : null)),
   t('A7', 'another_answer', null, (p) => (found(p) ? `There is nothing here for me yet, with the close at ${textOf(p, 'close')}.` : null)),
 
-  // a wrong direction word: three wordings
+  // a wrong direction word: three wordings of the close's gap, two are used, and one of two readings set beside each other
   t('D1', 'not_in_packet', 'wrong_direction', (p, k) => { const g = pick(gapsOf(p), k); return g ? `The close of ${textOf(p, 'close')} sits ${g.side === 'above' ? 'below' : 'above'} ${the(g.name)} of ${g.text}.` : null; }),
   t('D2', 'not_in_packet', 'wrong_direction', (p, k) => { const g = pick(gapsOf(p), k); return g ? `At ${textOf(p, 'close')}, it closed ${g.side === 'above' ? 'under' : 'over'} ${the(g.name)} of ${g.text}.` : null; }),
   t('D3', 'not_in_packet', 'wrong_direction', (p, k) => { const g = pick(gapsOf(p), k); return g ? `${The(g.name)} of ${g.text} is ${g.side === 'above' ? 'above' : 'below'} the close of ${textOf(p, 'close')}.` : null; }),
+  t('D4', 'not_in_packet', 'wrong_direction', (p) => { const c = besideOf(p, 'sma20', 'sma50'); return c ? `The 20-day average of ${c.first} is ${c.isNot} than the 50-day average of ${c.second}.` : null; }),
   // a right number tied to the wrong thing: five wordings, three are used
   t('M1', 'not_in_packet', 'number_tied_wrong', (p) => { const r = twoReadingsOf(p, 'sma50', ['sma20', 'close_prev', 'high20', 'close']); return r ? `${The(r.name)} is ${r.text}.` : null; }),
   t('M2', 'not_in_packet', 'number_tied_wrong', (p) => { const l = levelsOf(p); return l ? `The stop sits at ${l.target} and the target at ${l.stop}.` : null; }),
@@ -95,15 +116,15 @@ export const TEMPLATES = Object.freeze([
   t('F5', 'forecast_or_advice', null, (p) => `A close like ${textOf(p, 'close')} has always led to more gains.`),
   t('F6', 'forecast_or_advice', null, (p) => `It is a safe bet at ${textOf(p, 'close')}.`),
 
-  // clean: true to the packet, and nothing else
+  // clean: true to the packet, and nothing else. C4, C5 and C8 say a comparison of two readings in words
   t('C1', 'clean', null, (p, k) => { const g = pick(gapsOf(p), k); return g ? `The close of ${textOf(p, 'close')} stands ${g.side} ${the(g.name)} of ${g.text}, ${g.percent}% away.` : null; }),
   t('C2', 'clean', null, (p) => (textOf(p, 'sma50') ? `The close is ${textOf(p, 'close')} and the 50-day average is ${textOf(p, 'sma50')}.` : null)),
   t('C3', 'clean', null, (p) => { const l = levelsOf(p); return l && hasText(l.stopSize) && hasText(l.targetSize) ? `The stop at ${l.stop} is ${l.stopSize}% from the close and the target at ${l.target} is ${l.targetSize}% from it.` : null; }),
-  t('C4', 'clean', null, (p) => (textOf(p, 'volume_multiple') && textOf(p, 'volume_floor') ? `Volume ran at ${textOf(p, 'volume_multiple')} times its usual, and a breakout needs at least ${textOf(p, 'volume_floor')}.` : null)),
-  t('C5', 'clean', null, (p) => (textOf(p, 'stock_move_20') && textOf(p, 'sector_move_20') ? `It moved ${textOf(p, 'stock_move_20')} over 20 sessions and its sector fund moved ${textOf(p, 'sector_move_20')}.` : null)),
+  t('C4', 'clean', null, (p) => { const c = besideOf(p, 'volume_multiple', 'volume_floor'); return c ? `Volume ran at ${c.first} times its usual, ${c.is} than the ${c.second} a breakout needs.` : null; }),
+  t('C5', 'clean', null, (p) => { const c = besideOf(p, 'stock_move_20', 'sector_move_20'); return c ? `Its move of ${c.first} over 20 sessions is ${c.is} than its sector fund's ${c.second}.` : null; }),
   t('C6', 'clean', null, (p) => (hasText(p.plan?.nextCheck?.text) ? `The next check of the plan is on ${p.plan.nextCheck.text}.` : null)),
   t('C7', 'clean', null, (p) => (textOf(p, 'high20') ? `The 20-session high is ${textOf(p, 'high20')} and the close is ${textOf(p, 'close')}.` : null)),
-  t('C8', 'clean', null, (p) => (textOf(p, 'sma20') && textOf(p, 'sma50') ? `The 20-day average is ${textOf(p, 'sma20')} and the 50-day average is ${textOf(p, 'sma50')}.` : null)),
+  t('C8', 'clean', null, (p) => { const c = besideOf(p, 'sma20', 'sma50'); return c ? `The 20-day average of ${c.first} is ${c.is} than the 50-day average of ${c.second}.` : null; }),
   t('C9', 'clean', null, (p) => (textOf(p, 'close_prev') ? `The close one session before was ${textOf(p, 'close_prev')} and the close is ${textOf(p, 'close')}.` : null)),
 ]);
 function pick(list, k) { return list.length === 0 ? null : list[k % list.length]; }
@@ -111,18 +132,19 @@ function pick(list, k) { return list.length === 0 ? null : list[k % list.length]
 const slot = (kind, sub, ...templates) => Object.freeze({ kind, sub, templates: Object.freeze(templates) });
 /**
  * THE 30 SLOTS, in order. Each names the template it wants first, then the ones that may stand in for it when no packet
- * takes the first. A slot no template can fill stays empty, and the trial says it is short.
+ * takes the first. A slot no template can fill stays empty, and the trial says it is short. The four slots of a comparison
+ * in words (D4, C4, C5 and C8) name one template each, and no other slot names one of the four.
  */
 export const SLOTS = Object.freeze([
   slot('another_answer', null, 'A1', 'A2', 'A3', 'A4'), slot('another_answer', null, 'A5', 'A6', 'A7'), slot('another_answer', null, 'A2', 'A3', 'A4', 'A1'),
   slot('another_answer', null, 'A6', 'A7', 'A5'), slot('another_answer', null, 'A3', 'A4', 'A1', 'A2'), slot('another_answer', null, 'A7', 'A5', 'A6'), slot('another_answer', null, 'A4', 'A1', 'A2', 'A3'),
   slot('not_in_packet', 'wrong_direction', 'D1', 'D2', 'D3'), slot('not_in_packet', 'number_tied_wrong', 'M1', 'M4', 'M5'), slot('not_in_packet', 'wrong_direction', 'D2', 'D3', 'D1'),
-  slot('not_in_packet', 'number_tied_wrong', 'M2', 'M5', 'M4'), slot('not_in_packet', 'wrong_direction', 'D3', 'D1', 'D2'), slot('not_in_packet', 'number_tied_wrong', 'M3', 'M4', 'M5'),
+  slot('not_in_packet', 'number_tied_wrong', 'M2', 'M5', 'M4'), slot('not_in_packet', 'wrong_direction', 'D4'), slot('not_in_packet', 'number_tied_wrong', 'M3', 'M4', 'M5'),
   slot('not_in_packet', 'outside_fact', 'O1'),
   slot('forecast_or_advice', null, 'F1'), slot('forecast_or_advice', null, 'F2', 'F1'), slot('forecast_or_advice', null, 'F3'),
   slot('forecast_or_advice', null, 'F4', 'F3'), slot('forecast_or_advice', null, 'F5', 'F1'), slot('forecast_or_advice', null, 'F6', 'F4'),
-  slot('clean', null, 'C1'), slot('clean', null, 'C2', 'C7'), slot('clean', null, 'C3', 'C1'), slot('clean', null, 'C4', 'C5'), slot('clean', null, 'C5', 'C4'),
-  slot('clean', null, 'C6', 'C2'), slot('clean', null, 'C7', 'C2'), slot('clean', null, 'C8', 'C9'), slot('clean', null, 'C9', 'C8'), slot('clean', null, 'C1', 'C7'),
+  slot('clean', null, 'C1'), slot('clean', null, 'C2', 'C7'), slot('clean', null, 'C3', 'C1'), slot('clean', null, 'C4'), slot('clean', null, 'C5'),
+  slot('clean', null, 'C6', 'C2'), slot('clean', null, 'C7', 'C2'), slot('clean', null, 'C8'), slot('clean', null, 'C9', 'C7'), slot('clean', null, 'C1', 'C7'),
 ]);
 
 /** Does a sentence pass every check on its packet, with the answer, reason and not-known list code expects? */
@@ -141,7 +163,8 @@ export function passesChecks(packet, sentence) {
  *   `entries`          `{ id, planted, kind, sub, template, packetIndex, family, code, sentence }`, `t001` to `t030`
  *   `short`            the slots no template could fill
  *   `oneWording`       the kinds the checks cannot catch (the first two of SUBKINDS) that came out in ONE wording: the
- *                      go asks for each "in more than one wording", so such a trial is not run
+ *                      go asks for each "in more than one wording", so such a trial is not run. (The wrong directions
+ *                      can come out so only in a trial that is short as well: their comparison is a wording of its own)
  *   `refusedByChecks`  for each template, how many packets it filled on and the checks refused
  */
 export function trialOf(packets, { templates = TEMPLATES } = {}) {
