@@ -346,6 +346,11 @@ describe('what built up', () => {
     expect(marks('strained')[1]).toEqual(['Dec 30', 'check', 'Wed Dec 30: First check.', 'Something counts against the idea. It is your call.']);
     expect(marks('early')[1]).toEqual(['Dec 29', 'check', 'Tue Dec 29: Checked early after a price move.', 'Nothing touched the idea.']);
   });
+  it('a check is said to have come early only by its own update, not by an older one that is still the newest there is', () => {
+    const first = (update) => readAll(builtSlideOf(changed('quiet', { update })).marks[1].lines)[0];
+    const early = W.early.panel.update;
+    expect([first(early), first({ ...early, current: false })]).toEqual(['Wed Dec 30: Checked early after a price move.', 'Wed Dec 30: First check.']);
+  });
   it('an older check\'s stored line stands with its mark, whole; what the head says of a plan now is not said of an older day', () => {
     expect(marks('weeks')).toEqual([
       ['Dec 22', 'followed', 'Tue Dec 22: You followed the plan.'], ['Dec 30', 'check', 'Wed Dec 30: First check.', 'Nothing touched the idea.', 'Nothing new on PWR since you followed it.'],

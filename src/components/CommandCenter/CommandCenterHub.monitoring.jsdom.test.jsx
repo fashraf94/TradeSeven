@@ -178,6 +178,16 @@ describe.each(SITES)('the plans followed, in the hub, %s', (site) => {
       expect([tabOn(), page()?.dataset.hubPlanPage, document.activeElement === page()]).toEqual(['Plans', 'followed', true]);
     });
 
+    it('"Start a new idea" while the box is off: the tab whose line says why has the focus, not a box that cannot take it', async () => {
+      const { runs } = A.boardEnded;
+      await enter(site, { ...A.boardEnded, runs: { ...runs, usedToday: runs.perDay } });
+      await tap(row(ENDED.planId));
+      await go('check');
+      await tap(button('newIdea'));
+      expect([tabOn(), q('[data-hub-plans-words]').disabled, textOf('[data-hub-plans-closed]')]).toEqual(['Plans', true, PLANS.direction.bothUsed]);
+      expect(document.activeElement).toBe(q('[data-hub-plans-words]').closest('[data-hub-book-panel]'));
+    });
+
     it('a stop asks first, is sent for the plan as it was read just before, and the tab is read again', async () => {
       await enter(site, A.boardFollowing);
       await tap(row(TIDEWATER.planId));

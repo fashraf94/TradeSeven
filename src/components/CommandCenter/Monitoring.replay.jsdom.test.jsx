@@ -188,14 +188,19 @@ describe('a whole pattern', () => {
     expect([chosen(), said('check')]).toEqual(['report', 'Quanta Services\'s report, expected Fri Feb 19. The one hurdle that is about the idea, not the price.']);
   });
   it('a level the price has passed has its mark, its price struck through, and says so to a screen reader; it is no hurdle any more', () => {
+    const markOf = (code) => q(`[data-hub-replay-level="${code}"] path`)?.getAttribute('d') ?? null;
     open('replay_reached');
     view('next');
     expect(levels()).toEqual(['Now$458.90', '20-session highPassed.$457.30', 'TargetReached.$450.84', '20-day average$437.80', 'Stop$416.96', '1Quanta Services\'s reportFeb 19']);
     const struck = all('[data-hub-replay-level]').filter((el) => el.lastElementChild.style.textDecoration === 'line-through').map((el) => el.dataset.hubReplayLevel);
     expect(struck).toEqual(['high20', 'target']);
+    const reached = markOf('target');
+    expect([markOf('high20') === reached, markOf('stop')]).toEqual([true, null]);
     open('replay_broken');
     view('next');
     expect(levels().find((one) => one.startsWith('Stop'))).toBe('StopBroken.$416.96');
+    // A broken stop is no good news: its mark is not the one of a target that was reached.
+    expect([markOf('stop') === null, markOf('stop') === reached]).toEqual([false, false]);
     view('now');
     expect(table().at(-2)).toEqual(['Down to the stop', '3.9% below the close', 'Broken']);
   });
