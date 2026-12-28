@@ -22,7 +22,7 @@ import { whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js'
 import { auditMain } from './audit.mjs';
 import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, cleanSentenceOf, contentOf, dryAskOf, dryTurnOf, judgeAnswerOf, leaksOf, madeUpPackOf, madeUpPinOf, packFileOf } from './dryPack.mjs';
 import { LEDGER_FILES, askedLineOf, readLedgerOf } from './ledger.mjs';
-import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, ownOf, runnerMain } from './main.mjs';
+import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, codeAsRunOf, ownOf, runnerMain } from './main.mjs';
 import { loadOf } from './pack.mjs';
 import { EXAM_LAST_NIGHT, JUDGE_BAR, PACKS, SENTENCE_MODEL, SNAPSHOT } from './pins.mjs';
 import { fixtureCasesOf, groupsOf, roundCasesOf } from './practice.mjs';
@@ -171,6 +171,9 @@ export async function proofsOf({ out, say = () => {} }) {
     const spentRow = `| Spent | $${(spentAgain / 1e6).toFixed(4)} of the $5.00 cap: ${tf1Records.length} sentence calls, ${tf1Judged.length} judge calls |`;
     check('tf1: the page\'s money is the sum of every stored call\'s cost, sentence and judge, and the page names the commit it ran on',
       page.includes(spentRow) && spentAgain > 0 && page.includes(`| Commit | \`${commitOf(CHECKOUT) ?? 'not known'}\` |`), spentRow);
+    const asRun = codeAsRunOf();
+    check('tf1: the counts page and the print\'s first file give the stamp of the code as run: one hash of the runner\'s own folder\'s files and one of the form\'s model adapter',
+      Object.values(asRun).every((hash) => /^[0-9a-f]{64}$/.test(hash ?? '') && page.includes(` | \`${hash}\` |`)) && JSON.stringify(JSON.parse(readFileSync(path.join(first.tf1.printDir, 'started.json'), 'utf8')).codeAsRun) === JSON.stringify(asRun), `${asRun.runnerFolder} and ${asRun.modelTurn}`);
     check('tf1: the print keeps the answer as the model wrote it, whole, with a character nobody can see as its code',
       tf1Records.filter((rec) => rec.came?.output !== undefined).every((rec) => typeof rec.answerSeen === 'string' && !rec.answerSeen.includes(UNSEEN)) && tf1Records.find((rec) => rec.call === 'a002.1').answerSeen.includes('\\u{200B}')
       && tf1Records.filter((rec) => rec.came?.output === undefined).every((rec) => rec.answerSeen === null));

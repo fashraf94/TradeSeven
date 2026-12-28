@@ -4,6 +4,7 @@
 // ledger, one sentence call, and the command's arguments. Made-up rows and made-up sentences only (the sentence folder's
 // own fixtures): no pack, no print, no saved prices and no keys file is opened here.
 
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,9 +17,9 @@ import { LEDGER_FILES, answerLineOf, askedLineOf, hasAnyLine, judgeKeyOf, readLe
 import { CHECKOUT } from './main.mjs';
 import { CAP_USD, SENTENCE_ATTEMPTS, SENTENCE_MAX_OUTPUT_TOKENS, SENTENCE_PRICE, judgeCeilingOf, judgeCostOf, mostOf, priceRefusalOf, sentenceCeilingOf, sentenceCostOf, spendOf, usdOf } from './money.mjs';
 import { CASE_KEYS, LOAD_REFUSALS, callsOf, canonical, docOf, isFirstCall, loadOf, pinCheckOf, sameVersions, sha256Of, summaryOf, versionsOfLoaded } from './pack.mjs';
-import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, PACKS, PACK_CALLS, PACK_MIX, PRACTICE_GO, PRACTICE_JUDGES, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
+import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, PACKS, PACK_CALLS, PACK_MIX, PRACTICE_GO, PRACTICE_JUDGES, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
 import { CALL_TIMEOUT_MS, FAILED_KINDS, SENTENCE_KIND, SHOWN_WITHIN_MS, cameOf, requestOf, sentenceCallOf } from './sentence.mjs';
-import { KEY_NAMES, MODES, argsOf, commitOf, folderHashOf, inRepository, isAliveOf, isNetworkPath, keyLineOf, keyOf, nameOf, rootsOf, scrubbedOf, sizeAndHashOf, writing } from './where.mjs';
+import { KEY_NAMES, MODES, argsOf, commitOf, folderHashOf, inRepository, isAliveOf, isNetworkPath, keyLineOf, keyOf, nameOf, rootsOf, scrubbedOf, sizeAndHashOf, textHashOf, writing } from './where.mjs';
 
 const TMP = mkdtempSync(path.join(os.tmpdir(), 'archetype-sentence-sitting-test-'));
 afterAll(() => { rmSync(TMP, { recursive: true, force: true }); });
@@ -70,16 +71,27 @@ describe('the pin table', () => {
     const own = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.js') && !e.name.endsWith('.test.js')).map((e) => e.name).sort();
     expect([...SENTENCE_FILES].sort()).toEqual(own);
   });
-  it('two judges of two other families: Gemma is confirmed, the second is PROPOSED and not confirmed, and neither is the sentence\'s model', () => {
+  it('THE FILES OF THE RUNNER\'S OWN FOLDER that the stamp of the code as run covers are every code file of it, its tests too, each once and in the order git lists them', () => {
+    // names only, and only a code file's: nothing else that may lie in the folder is named or opened
+    const own = readdirSync(path.join(CHECKOUT, ...RUNNER_FOLDER.split('/'))).filter((name) => /\.(?:mjs|js)$/.test(name)).sort();
+    expect([...RUNNER_FILES]).toEqual(own);
+    expect(own).toContain('sitting.test.js');
+    expect([Object.isFrozen(RUNNER_FILES), RUNNER_FILES.length]).toEqual([true, 21]);
+  });
+  it('two judges of two other families, both confirmed, each with the price it is reserved at and the day its page was read; neither is the sentence\'s model', () => {
     expect(Object.keys(JUDGES)).toEqual(['first', 'second']);
     expect([JUDGES.first.id, JUDGES.first.maker, JUDGES.first.confirmed]).toEqual(['google/gemma-4-26b-a4b-it', 'Google', true]);
-    expect([JUDGES.second.id, JUDGES.second.maker, JUDGES.second.confirmed]).toEqual(['openai/gpt-6.2-sol', 'OpenAI', false]);
+    expect([JUDGES.second.id, JUDGES.second.maker, JUDGES.second.confirmed]).toEqual(['openai/gpt-6.2-sol', 'OpenAI', true]);
+    // the first at the highest price of its page; the second at its list price, which is also the most a provider of it may ask
+    expect([JUDGES.first.reserve, JUDGES.first.readOn]).toEqual([{ inputPerMTok: 0.15, outputPerMTok: 0.6 }, '2026-12-27']);
+    expect([JUDGES.second.reserve, JUDGES.second.readOn]).toEqual([{ inputPerMTok: 2, outputPerMTok: 10 }, '2026-12-28']);
+    expect([JUDGES.second.temperature, JUDGES.second.reasoningEffort, JUDGES.second.maxOutputTokens]).toEqual([null, 'low', 2000]);
     for (const [name, j] of Object.entries(JUDGES)) {
       expect(j.name).toBe(name);
       expect(/claude|anthropic/i.test(j.id)).toBe(false);
       expect(j.id).not.toBe(SENTENCE_MODEL);
       expect(j.reserve.inputPerMTok > 0 && j.reserve.outputPerMTok > 0 && j.maxOutputTokens > 0).toBe(true);
-      expect(typeof j.page === 'string' && j.readOn === '2026-12-27').toBe(true);
+      expect(typeof j.page === 'string' && Object.isFrozen(j.reserve)).toBe(true);
     }
     expect(/gemma|google/i.test(JUDGES.second.id)).toBe(false);
     expect(PRACTICE_JUDGES).toEqual({ 1: ['first', 'second'], 2: ['first', 'second'] });
@@ -514,6 +526,11 @@ describe('the command\'s arguments', () => {
     writeFileSync(path.join(crlf, 'b.js'), 'three \r\n');
     expect(folderHashOf(crlf, ['a.js', 'b.js'])).not.toBe(hash);
     expect(() => folderHashOf(lf, ['a.js', 'c.js'])).toThrow();
+    // one file's hash is the SHA-256 of the file as git holds it, its lines ending in a line feed; the folder's is made of them
+    const sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+    expect([textHashOf(path.join(lf, 'a.js')), textHashOf(path.join(crlf, 'a.js'))]).toEqual([sha('one\ntwo\n'), sha('one\ntwo\n')]);
+    expect(hash).toBe(sha(`a.js\n${sha('one\ntwo\n')}\nb.js\n${sha('three\n')}\n`));
+    expect(() => textHashOf(path.join(lf, 'c.js'))).toThrow();
   });
   it('a file\'s size and hash are read piece by piece, and are the bytes\' own', () => {
     const file = path.join(TMP, 'bytes.bin');

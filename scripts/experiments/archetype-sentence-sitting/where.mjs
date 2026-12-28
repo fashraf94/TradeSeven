@@ -173,16 +173,15 @@ export function commitOf(checkout) {
 }
 
 /**
- * One hash of a folder's named files, in the list's order: each file's name and the SHA-256 of its text with every line
- * ending written as a line feed, so a checkout on Windows and one on Linux give the same hash. Throws when a file is
- * not there.
+ * The SHA-256 of one file's text with every line ending written as a line feed: the same for a checkout on Windows and
+ * one on Linux, and the SHA-256 of the file as git holds it. Throws when the file is not there.
  */
+export const textHashOf = (file) => createHash('sha256').update(readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+
+/** One hash of a folder's named files, in the list's order: each file's name and its textHashOf, a line each. Throws when a file is not there. */
 export function folderHashOf(dir, files) {
   const all = createHash('sha256');
-  for (const name of files) {
-    const text = readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n');
-    all.update(`${name}\n${createHash('sha256').update(text, 'utf8').digest('hex')}\n`, 'utf8');
-  }
+  for (const name of files) all.update(`${name}\n${textHashOf(path.join(dir, name))}\n`, 'utf8');
   return all.digest('hex');
 }
 

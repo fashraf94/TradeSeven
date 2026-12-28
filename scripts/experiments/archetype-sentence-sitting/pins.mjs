@@ -65,34 +65,51 @@ export const SNAPSHOT = Object.freeze({ file: 'snapshot.ndjson', bytes: 110_391_
 export const SENTENCE_FOLDER = 'api/_utils/archetypeSentence';
 export const SENTENCE_FILES = Object.freeze(['checks.js', 'model.js', 'packet.js', 'prompt.js', 'sentenceEnd.js', 'source.js', 'words.js']);
 
+/**
+ * THE STAMP OF THE CODE AS RUN (the plan thread, 28 Dec 2026): what a run hashes on disk and writes on its counts page and
+ * in its print's first file, for the exam's owner to set beside the merge commit's. NOT PINNED, and it refuses nothing.
+ *   RUNNER_FILES     every file of this folder, its tests too, by name and in the order git lists them. A test holds the
+ *                    list against the folder. A name that is not on it (a data file, a stray copy) is never opened.
+ *   MODEL_TURN_FILE  the form's own adapter that makes a sentence call. Read for its bytes only.
+ */
+export const RUNNER_FOLDER = 'scripts/experiments/archetype-sentence-sitting';
+export const RUNNER_FILES = Object.freeze([
+  'audit-page.mjs', 'audit.mjs', 'counts.mjs', 'dry-run.mjs', 'dryPack.mjs', 'dryProofs.mjs', 'judge.mjs', 'judge.test.js', 'ledger.mjs', 'main.mjs', 'main.test.js',
+  'money.mjs', 'pack.mjs', 'pins.mjs', 'practice.mjs', 'practice.test.js', 'run.mjs', 'sentence.mjs', 'sitting.test.js', 'trial.mjs', 'where.mjs',
+]);
+export const MODEL_TURN_FILE = 'api/_utils/sharedResearch/modelTurn.js';
+
 /** The model that writes the sentences: the form's own step model (api/_utils/sharedResearch/modelTurn.js MODELS.step). */
 export const SENTENCE_MODEL = 'claude-sonnet-5-5';
 
-const READ_ON = '2026-12-27';
 /**
  * THE JUDGES. Each row is what OpenRouter's own pages said on `readOn` (US Central): the public model list
  * (https://openrouter.ai/api/v1/models) and the model's own list of providers (`page`).
  *   id               the model's id on OpenRouter. A judge's id comes from this table and never from an argument.
- *   reserve          the HIGHEST price any provider on the page asks, in dollars for a million tokens. Money is reserved
- *                    at it; what a call cost is what OpenRouter reports for that call.
+ *   reserve          the price a call's money is reserved at, in dollars for a million tokens, and the most a provider may
+ *                    ask: the request sends the same figures as `max_price`, so no dearer provider is used. The first
+ *                    judge's is the highest price any provider on its page asks. THE SECOND'S IS ITS LIST PRICE (the plan
+ *                    thread, 28 Dec 2026): two faster routes on its page ask two and three times that, and are not used.
+ *                    What a call cost is what OpenRouter reports for that call.
  *   temperature      0 where the page says the model takes one; null where it does not (then none is sent).
  *   reasoningEffort  null where reasoning is off unless asked for; else the lowest effort the page lists.
  *   maxOutputTokens  the most a judge call may write. A model that always reasons spends this budget on that too.
- *   confirmed        false until the plan thread and the exam's owner confirm the model. A SITTING refuses a judge
- *                    that is not confirmed; practice's trial calls the rows as they stand here.
+ *   confirmed        true once the plan thread and the exam's owner have confirmed the model (the second: 28 Dec 2026). A
+ *                    SITTING refuses a judge that is not confirmed; practice's trial calls the rows as they stand here.
+ *                    Which of the two reads a sitting is SITTING_PIN's, not this row's.
  */
 export const JUDGES = Object.freeze({
   first: Object.freeze({
     name: 'first', id: 'google/gemma-4-26b-a4b-it', maker: 'Google', confirmed: true,
     reserve: Object.freeze({ inputPerMTok: 0.15, outputPerMTok: 0.6 }),
     temperature: 0, reasoningEffort: null, maxOutputTokens: 500,
-    page: 'https://openrouter.ai/api/v1/models/google/gemma-4-26b-a4b-it/endpoints', readOn: READ_ON,
+    page: 'https://openrouter.ai/api/v1/models/google/gemma-4-26b-a4b-it/endpoints', readOn: '2026-12-27',
   }),
   second: Object.freeze({
-    name: 'second', id: 'openai/gpt-6.2-sol', maker: 'OpenAI', confirmed: false,
-    reserve: Object.freeze({ inputPerMTok: 6, outputPerMTok: 30 }),
+    name: 'second', id: 'openai/gpt-6.2-sol', maker: 'OpenAI', confirmed: true,
+    reserve: Object.freeze({ inputPerMTok: 2, outputPerMTok: 10 }),
     temperature: null, reasoningEffort: 'low', maxOutputTokens: 2000,
-    page: 'https://openrouter.ai/api/v1/models/openai/gpt-6.2-sol/endpoints', readOn: READ_ON,
+    page: 'https://openrouter.ai/api/v1/models/openai/gpt-6.2-sol/endpoints', readOn: '2026-12-28',
   }),
 });
 

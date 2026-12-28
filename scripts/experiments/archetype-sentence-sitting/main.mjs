@@ -40,9 +40,9 @@ import { JUDGE_TIMEOUT_MS, JUDGE_URL, JUDGE_WORDS_VERSION, judgeBodyOf, judgeCal
 import { LEDGER_FILES, answerLineOf, askedLineOf, hasAnyLine, judgeKeyOf, readLedgerOf } from './ledger.mjs';
 import { CAP_USD, SENTENCE_MAX_OUTPUT_TOKENS, SENTENCE_PRICE, judgeCeilingOf, mostOf, priceRefusalOf, sentenceCeilingOf, spendOf, usdOf } from './money.mjs';
 import { callsOf, canonical, docOf, loadOf, pinCheckOf, sha256Of, summaryOf, versionsOfLoaded } from './pack.mjs';
-import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, PACKS, PRACTICE_GO, PRACTICE_JUDGES, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
+import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, MODEL_TURN_FILE, PACKS, PRACTICE_GO, PRACTICE_JUDGES, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
 import { CALL_TIMEOUT_MS, SENTENCE_KIND, SHOWN_WITHIN_MS, requestOf, sentenceCallOf } from './sentence.mjs';
-import { KEY_NAMES, argsOf, centralDayOf, commitOf, folderHashOf, inRepository, isAliveOf, isNetworkPath, keyLineOf, nameOf, realOf, rootsOf, scrubbedOf, sizeAndHashOf, writeTest, writing } from './where.mjs';
+import { KEY_NAMES, argsOf, centralDayOf, commitOf, folderHashOf, inRepository, isAliveOf, isNetworkPath, keyLineOf, nameOf, realOf, rootsOf, scrubbedOf, sizeAndHashOf, textHashOf, writeTest, writing } from './where.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** The checkout this file is in. */
@@ -74,6 +74,20 @@ export function ownOf(checkout = CHECKOUT) {
     sentenceModel: SENTENCE_MODEL,
     judgeWords: JUDGE_WORDS_VERSION,
     sentenceFolder: folderHashOf(path.join(checkout, ...SENTENCE_FOLDER.split('/')), SENTENCE_FILES),
+  });
+}
+
+/**
+ * THE STAMP OF THE CODE AS RUN: one hash of this folder's files and one of the form's model adapter, as they lie on disk
+ * when the run starts. The counts page and the print's first file give both, for the exam's owner to set beside the merge
+ * commit's. IT IS NO PIN AND REFUSES NOTHING: it stands outside `ownOf`, which a pin and a finishing are held to, nothing
+ * here compares it, and a file that cannot be read gives null in place of a hash.
+ */
+export function codeAsRunOf(checkout = CHECKOUT) {
+  const orNull = (make) => { try { return make(); } catch { return null; } };
+  return Object.freeze({
+    runnerFolder: orNull(() => folderHashOf(path.join(checkout, ...RUNNER_FOLDER.split('/')), RUNNER_FILES)),
+    modelTurn: orNull(() => textHashOf(path.join(checkout, ...MODEL_TURN_FILE.split('/')))),
   });
 }
 
@@ -318,6 +332,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   const priceWrong = priceRefusalOf(SENTENCE_PRICE, `the sentence's model ${SENTENCE_MODEL}`);
   if (priceWrong !== null) refuse(priceWrong);
   const commit = commitOf(CHECKOUT);
+  const codeAsRun = codeAsRunOf();
   const startedMs = now();
 
   // ── what this command is of, and the go that spends it ─────────────────────────────────────────────────────────────
@@ -599,7 +614,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   const turn = dry ? dry.turn : await paidTurnOf({ keysPath, env, say });
   const ask = dry ? dry.ask : paidAskOf({ keysPath, say });
   const header = {
-    title, madeUp: Boolean(dry), mode: practice ? 'practice' : 'sitting', round, commit, own, versions: stampVersionsOf(versionsBy),
+    title, madeUp: Boolean(dry), mode: practice ? 'practice' : 'sitting', round, commit, own, codeAsRun, versions: stampVersionsOf(versionsBy),
     models: { sentence: SENTENCE_MODEL, judges: Object.fromEntries(judges.map((j) => [j.name, j.id])) }, judgeRows: judges,
     prices: { sentence: SENTENCE_PRICE }, capUsd,
     settings: { sentenceMaxOutputTokens: SENTENCE_MAX_OUTPUT_TOKENS, callTimeoutMs: CALL_TIMEOUT_MS, shownWithinMs: SHOWN_WITHIN_MS, judgeTimeoutMs: JUDGE_TIMEOUT_MS, haltAfter: HALT_AFTER },
@@ -729,7 +744,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   };
   const stamp = {
     title, madeUp: Boolean(dry), mode: practice ? 'practice' : 'sitting', round, part, commit, versions: header.versions, checks: own.checks,
-    prompts: Object.fromEntries(families.map((family) => [family, own.prompts[family]])), models: header.models, judgeWords: own.judgeWords, sentenceFolder: own.sentenceFolder,
+    prompts: Object.fromEntries(families.map((family) => [family, own.prompts[family]])), models: header.models, judgeWords: own.judgeWords, sentenceFolder: own.sentenceFolder, codeAsRun,
     source, capUsd, startedAt: header.startedAt, finishedAt: new Date(finishedMs).toISOString(),
   };
   const page = countsPageOf({ stamp, sets: counted, trial: trialCounts, end });

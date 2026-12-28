@@ -324,7 +324,7 @@ function trialLinesOf(trial, judgeModels, short) {
 /**
  * The counts page, as text.
  * @param {object} p
- *   stamp    what the run was: `{ title, madeUp, mode, round, commit, versions, prompts, checks, models, judgeWords, sentenceFolder, source, capUsd, startedAt, finishedAt }`
+ *   stamp    what the run was: `{ title, madeUp, mode, round, commit, versions, prompts, checks, models, judgeWords, sentenceFolder, codeAsRun, source, capUsd, startedAt, finishedAt }`
  *   sets     `[{ title, family, counts, weighted }]`: each family's counts, and a round's fixture calls
  *   trial    null, or `{ counts, short }` for a practice round
  *   end      `{ state: 'finished'|'stopped', why, spentMicro, sentenceCalls, judgeCalls, torn }`
@@ -348,6 +348,10 @@ export function countsPageOf({ stamp, sets, trial = null, end }) {
   for (const [judge, id] of Object.entries(stamp.models.judges)) out.push(`| The judge \`${judge}\` | \`${id}\` |`);
   out.push(`| The judge's words | \`${stamp.judgeWords}\` |`);
   out.push(`| The sentence folder's files (hash) | \`${stamp.sentenceFolder}\` |`);
+  // the code as run: a stamp and no pin. Not compared with anything here
+  const asRun = (hash) => (hash === null ? 'not known: a file could not be read' : `\`${hash}\``);
+  out.push(`| The runner's own folder's files, as this run found them (SHA-256, line ends as line feeds; not pinned) | ${asRun(stamp.codeAsRun.runnerFolder)} |`);
+  out.push(`| \`api/_utils/sharedResearch/modelTurn.js\`, as this run found it (SHA-256, line ends as line feeds; not pinned) | ${asRun(stamp.codeAsRun.modelTurn)} |`);
   out.push(`| ${stamp.source.what} | \`${stamp.source.name}\`, ${stamp.source.bytes === null ? 'size not counted' : `${stamp.source.bytes} bytes`}, SHA-256 \`${stamp.source.sha256}\` |`);
   out.push(`| Started, finished (UTC) | ${stamp.startedAt}, ${stamp.finishedAt} |`);
   out.push(`| Spent | ${usd(end.spentMicro)} of the $${stamp.capUsd.toFixed(2)} cap: ${end.sentenceCalls} sentence calls, ${end.judgeCalls} judge calls |`);

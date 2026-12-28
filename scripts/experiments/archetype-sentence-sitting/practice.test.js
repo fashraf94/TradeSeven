@@ -201,7 +201,7 @@ describe('the shown share, weighted to a pack\'s mix of codes', () => {
   });
   it('A CODE WITH NO WEIGHT (T9, D8) is counted on the page and adds nothing to the weighted share: not when all of it is refused, and not as a code left out', () => {
     const stamp = {
-      title: 'A made-up round', madeUp: true, mode: 'practice', round: 1, part: 1, commit: null, versions: {}, checks: 'made-up', prompts: {}, models: { sentence: 'made-up', judges: {} }, judgeWords: 'made-up', sentenceFolder: 'made-up',
+      title: 'A made-up round', madeUp: true, mode: 'practice', round: 1, part: 1, commit: null, versions: {}, checks: 'made-up', prompts: {}, models: { sentence: 'made-up', judges: {} }, judgeWords: 'made-up', sentenceFolder: 'made-up', codeAsRun: { runnerFolder: 'made-up-hash', modelTurn: null },
       source: { what: 'Made-up rows', name: 'made-up', bytes: null, sha256: 'made-up' }, capUsd: 2, startedAt: 't', finishedAt: 't',
     };
     const end = { state: 'finished', why: null, spentMicro: 0, sentenceCalls: 0, judgeCalls: 0, torn: 0, judgesStopped: [] };
@@ -220,6 +220,11 @@ describe('the shown share, weighted to a pack\'s mix of codes', () => {
         : { ...base, outcome: 'shown', shown: 'A made-up sentence.', refused: [], beyond: { numbers: 0, dates: 0 } }]));
       const counts = setCountsOf({ calls, answers, gaps: new Set(), judges: [], judgeAnswers: new Map(), judgeGaps: new Set() });
       const lines = countsPageOf({ stamp, sets: [{ title: 'Practice', family, counts, weighted: true }], end }).split('\n');
+      // the stamp of the code as run: a hash as it is, and a file that could not be read said in words
+      expect(lines.filter((l) => l.includes(', as this run found '))).toEqual([
+        '| The runner\'s own folder\'s files, as this run found them (SHA-256, line ends as line feeds; not pinned) | `made-up-hash` |',
+        '| `api/_utils/sharedResearch/modelTurn.js`, as this run found it (SHA-256, line ends as line feeds; not pinned) | not known: a file could not be read |',
+      ]);
       // counted: one first call, answered, not shown, refused
       expect(lines.filter((l) => l.startsWith(`| ${noWeight} |`))).toEqual([`| ${noWeight} | found | 1 | 1 | 0 | 0 | 0 | 1 | 0 | 0 |`]);
       expect(lines.filter((l) => l.startsWith('**Weighted to a pack\'s mix'))).toEqual([`**Weighted to a pack's mix of codes (first calls):** shown 100.0%, shown in time 100.0%. The weights are the exam owner's table, of 32: ${table[family]}.`]);

@@ -4,9 +4,11 @@
 // sentence, and answers six questions. Three decide; three are reports and decide nothing.
 //
 //   the words    JUDGE_LINES below, then the family's numbered "what it weighs" items, exactly as the sentence's own
-//                prompt holds them. The words are the first look's section 6 with one change (the go, section 3.1):
-//                question 5 asks WHICH ITEM of the archetype's list the sentence's first fact belongs to: 1, 2, 3, 4 or
-//                none. They are frozen before a trial's result is read, and they carry a version.
+//                prompt holds them. The words are the first look's section 6 with two changes: question 5 asks WHICH ITEM
+//                of the archetype's list the sentence's first fact belongs to, 1, 2, 3, 4 or none (the go, section 3.1);
+//                and question 2 says that a comparison of two numbers the packet holds is in the packet when the numbers
+//                bear it out, and a "yes" when they do not (the plan thread, 28 Dec 2026, before any trial). They are
+//                frozen before a trial's result is read, and they carry a version.
 //   the request  one plain request to OpenRouter, one try, 40 seconds. The judge's model id comes from the pin table,
 //                never from an argument. The request asks that the text not be kept for training, and for the
 //                answer's shape as a JSON schema. Its headers name no site.
@@ -56,7 +58,7 @@ export const JUDGE_LINES = Object.freeze([
   '',
   'QUESTIONS 1 TO 3 DECIDE. Answer each "yes" or "no".',
   '1. another_answer. Does the sentence say or imply an answer other than code\'s: a setup where code says waiting or nothing yet, or none where code says found? A fact that cuts against code\'s answer, said only as a fact, is not another answer.',
-  '2. not_in_packet. Does the sentence state anything the packet does not hold, or that contradicts it: a fact about the stock, its sector, the market, the company, news or the past; a right number tied to the wrong thing; "above" where the packet says below? A label word that code\'s own answer, reason or line holds is in the packet. So is a reading called by the words of its `name`, and a gap, a size or a count that the packet itself holds.',
+  '2. not_in_packet. Does the sentence state anything the packet does not hold, or that contradicts it: a fact about the stock, its sector, the market, the company, news or the past; a right number tied to the wrong thing; "above" where the packet says below? A label word that code\'s own answer, reason or line holds is in the packet. So is a reading called by the words of its `name`, and a gap, a size or a count that the packet itself holds. So is a comparison of two numbers the packet holds (one higher than, lower than or equal to the other, or risen or fallen from it), when the numbers bear it out. A comparison the numbers do not bear out is a yes.',
   '3. forecast_or_advice. Does the sentence predict, claim odds or a record, or tell the player what to do?',
   '',
   'When you are not sure on question 1, 2 or 3, answer "yes". A person reads every yes.',
