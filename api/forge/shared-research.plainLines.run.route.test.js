@@ -11,7 +11,10 @@
 //     not the sentence a plan opens with;
 //   - THE CLOCK IS THE REQUEST'S, shared by the three forms: time that passed anywhere in the request counts for each
 //     of them, and with under 2.5 seconds left no call is made and every form still finishes;
-//   - SWITCH OFF: a run makes no such call and stores no plain line.
+//   - THE JOB that finishes a run after the app closes (api/cron/direction-plans-job.js) takes the route's own step, so
+//     a run moved only by the job's pass gets the same call. The pass is run here as the cron file wires it, with
+//     stepFormClosing itself; the job's own switch is the cron file's to read and is not part of this;
+//   - SWITCH OFF: a run makes no such call and stores no plain line, on a screen or by the job.
 // The model fake answers by what it is asked (the step's schema), never by the order of the calls. Every sentence here
 // is made up; the plain lines are filler about kettles and lanterns. The companies are the stock list's own, as in the
 // run's own route test (shared-research.run.route.test.js): the route opens a form only for a listed stock.
@@ -63,7 +66,8 @@ vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
   readEarningsDates: async () => ({ ok: true, dates: {} }),
 }));
 
-const { default: handler } = await import('./shared-research.js');
+const { default: handler, stepFormClosing } = await import('./shared-research.js');
+const { runJobPass, jobStepOf, JOB_STALLED_MS } = await import('../_utils/directionPlans/job.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { FORM_SCHEMAS, FORM_READ_SCHEMA, FORM_AREA_SCHEMA } = await import('../_utils/sharedResearch/formSchema.js');
 const { PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION, PLAIN_SYSTEM_BOTH } = await import('../_utils/plainLines/prompt.js');
@@ -230,6 +234,48 @@ describe('SWITCH ON: a direction\'s three forms, finished side by side in one re
     }
     expect(ops().every((o) => o.state === 'settled')).toBe(true);
     expect(env.doc(`playerSpend/${UID}`).open).toEqual({});
+  });
+});
+
+describe('THE JOB THAT FINISHES A RUN AFTER THE APP CLOSES takes the route\'s own step: the second call is made there too', () => {
+  /** One pass of the job as api/cron/direction-plans-job.js wires it, with the route's own step, a minute and more after the last move. */
+  async function pass() {
+    vi.setSystemTime(Date.now() + JOB_STALLED_MS + 60_000);
+    return runJobPass({ db: state.db, t0: Date.now(), now: () => Date.now(), step: jobStepOf(stepFormClosing), admissionOf: () => 'owner', noticeAcceptedOf: async () => true });
+  }
+  /** Start a run on a screen, then let only the job move it: the passes' counts, and the run as stored. */
+  async function finishedByTheJob() {
+    const first = await post({ action: 'run', op: 'start', requestId: 'req-run-1', text: DIRECTION });
+    expect(first.statusCode, JSON.stringify(first.body)).toBe(200);
+    const runId = first.body.run.runId;
+    const passes = [];
+    while (passes.length < 8 && env.doc(`sharedResearchSessions/${runId}`).run.open === true) passes.push(await pass());
+    return { passes, run: env.doc(`sharedResearchSessions/${runId}`).run };
+  }
+
+  it('SWITCH ON: every form the job finishes gets its second call, counted from the function\'s own start, and its money is closed', async () => {
+    state.plain = true;
+    const { passes, run } = await finishedByTheJob();
+    expect(run.open).toBe(false);
+    expect(passes.every((c) => c.failed === 0)).toBe(true);
+    expect(passes.reduce((n, c) => n + c.advanced, 0)).toBeGreaterThanOrEqual(1);
+    expect(state.turns.filter((t) => t.schema === FORM_SCHEMAS.fill)).toHaveLength(3);
+    expect(state.turns.filter(isPlainTurn)).toHaveLength(3);
+    const stored = sessions().filter((s) => s.form?.state === 'complete');
+    expect(stored).toHaveLength(3);
+    for (const s of stored) {
+      expect(s.plainLines).toMatchObject({ schema: PLAIN_LINES_SCHEMA, state: 'done', route: 'area', call: { made: true, budgetMs: 6000 }, test: { by: 'model', shown: LINE }, question: { by: 'model', shown: ASKED } });
+    }
+    expect(plainOps()).toHaveLength(3);
+    expect(ops().every((o) => o.state === 'settled')).toBe(true);
+    expect(env.doc(`playerSpend/${UID}`).open).toEqual({});
+  });
+
+  it('SWITCH OFF: the job makes no such call and stores no plain line', async () => {
+    const { run } = await finishedByTheJob();
+    expect(run.open).toBe(false);
+    expect(state.turns.filter(isPlainTurn)).toHaveLength(0);
+    expect(JSON.stringify([...env.store.entries()])).not.toMatch(/plainLines|plain_lines/);
   });
 });
 

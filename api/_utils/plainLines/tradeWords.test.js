@@ -75,6 +75,8 @@ describe('tradeWordIn: whole words, any case, a space or a hyphen inside a phras
     ['at the very start', 'revenue of the kettle', 'revenue'],
     ['at the very end', 'the kettle\'s revenue', 'revenue'],
     ['a short form in small letters', 'the kettle\'s eps and ebitda', 'ebitda'],
+    ['"sell off", which is also how the noun is written', 'the kettle makers sell off their lanterns', 'selloff'],
+    ['the noun with its hyphen', 'a sell-off in kettles', 'selloff'],
   ])('found: %s', (_name, line, listed) => {
     expect(tradeWordIn(line)).toBe(listed);
   });
@@ -86,6 +88,12 @@ describe('tradeWordIn: whole words, any case, a space or a hyphen inside a phras
     ['a phrase with a word between', 'the top of the line kettle'],
     ['a phrase glued together', 'the yearoveryear kettle'],
     ['a form that is not written out', 'the kettle was sequenced and its lantern margined'],
+    // the verbs left out on purpose, in every form but "sell off" (the list's header says why)
+    ['the verb to sell off, in the present', 'the kettle maker sells off its lanterns'],
+    ['the verb to sell off, going on', 'the kettle maker is selling off its lanterns'],
+    ['the verb to sell off, in the past', 'the kettle maker sold off its lanterns'],
+    ['the verb to pull back', 'the kettle maker pulls back and pulled back from the fair'],
+    ['the verb to break out', 'a fire breaks out and broke out in the kettle shed'],
     ['an empty line', ''],
     ['not a text', null],
   ])('not found: %s', (_name, line) => {

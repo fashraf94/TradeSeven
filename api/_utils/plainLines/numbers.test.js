@@ -67,10 +67,14 @@ describe('months and days of the week', () => {
     for (const name of WEEKDAY_NAMES) {
       expect(numbersIn(`the kettle boils on ${name}`).weekdays, name).toEqual([name]);
       expect(numbersIn(`the kettle boils on ${name[0].toUpperCase()}${name.slice(1)}`).weekdays, name).toEqual([name]);
-      expect(numbersIn(`the kettle boils on ${name}s`).weekdays, name).toEqual([]);
+      // with a plural s it is the same day
+      expect(numbersIn(`the kettle boils on ${name}s`).weekdays, name).toEqual([name]);
+      expect(numbersIn(`the kettle boils on ${name}sx`).weekdays, name).toEqual([]);
     }
     // the short forms are words of their own: the sun, he sat, they wed
     expect(numbersIn('the sun sat where they wed').weekdays).toEqual([]);
+    // one named twice is held twice
+    expect(numbersIn('the kettle boils on Friday and again on fridays').weekdays).toEqual(['friday', 'friday']);
   });
 });
 
@@ -105,6 +109,100 @@ describe('figures', () => {
   ])('what is joined to a figure: %s', (_name, line, held) => {
     expect(numbersIn(line).figures).toEqual([held]);
   });
+  // THE SAME UNIT HOWEVER IT IS SPELLED (the review of 28 Dec 2026, LG-1): a percent, a size, percentage points, basis
+  // points and times are each named one way, joined to the figure or written after a space or a hyphen.
+  it.each([
+    ['a percent sign after a space', 'the kettle is 20 % full', figure(20, '|%')],
+    ['the word percent after two spaces', 'the kettle is 20  percent full', figure(20, '|%')],
+    ['the word percent after a hyphen', 'a 20-percent kettle', figure(20, '|%')],
+    ['the word percent joined', 'the kettle is 20percent full', figure(20, '|%')],
+    ['per-cent', 'the kettle is 20 per-cent full', figure(20, '|%')],
+    ['percent as one word after a hyphen and a space', 'the kettle is 20 - percent full', figure(20, '|%')],
+    ['pct', 'the kettle is 20 pct full', figure(20, '|%')],
+    ['pct joined', 'the kettle is 20pct full', figure(20, '|%')],
+    ['percentage points', 'the kettle gains 20 percentage points', figure(20, '|pp')],
+    ['a percentage point, hyphened', 'a 20-percentage-point kettle', figure(20, '|pp')],
+    ['basis points', 'the kettle gains 20 basis points', figure(20, '|bp')],
+    ['bps joined', 'the kettle gains 20bps', figure(20, '|bp')],
+    ['a size word after a space', 'the lantern cost 1.2 billion coins', figure(1.2, '|bn')],
+    ['a size word after a hyphen', 'a 1.2-billion-coin lantern', figure(1.2, '|bn')],
+    ['a size word joined', 'the lantern cost 1.2billion coins', figure(1.2, '|bn')],
+    ['a short size after a space', 'the lantern cost 1.2 bn coins', figure(1.2, '|bn')],
+    ['a short size with a capital', 'the lantern cost $1.2B', figure(1.2, '|bn')],
+    ['million', 'the lantern cost 3 million coins', figure(3, '|m')],
+    ['mn', 'the lantern cost 3mn coins', figure(3, '|m')],
+    ['M', 'the lantern cost $3M', figure(3, '|m')],
+    ['MM', 'the lantern cost $3MM', figure(3, '|m')],
+    ['thousand', 'the lantern cost 3 thousand coins', figure(3, '|k')],
+    ['k', 'the lantern cost 3k coins', figure(3, '|k')],
+    ['trillion, which is on no list of words', 'the lantern cost 1.2 trillion coins', figure(1.2, '|tn')],
+    ['tn', 'the lantern cost 1.2tn coins', figure(1.2, '|tn')],
+    ['a lone t is no trillion', 'the lantern weighs 1.2t', figure(1.2, '|t')],
+    ['times', 'the kettle boils 3 times faster', figure(3, '|x')],
+    ['x', 'the kettle boils 3x faster', figure(3, '|x')],
+    ['a single letter after a space is no size', 'the kettle holds 3 m of rope', figure(3)],
+    ['another word after a space joins nothing', 'the kettle holds 19 sheds', figure(19)],
+    ['a size word that is the start of a longer word joins nothing', 'the kettle holds 3 millionaires', figure(3)],
+  ])('the same unit however it is spelled: %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual([held]);
+  });
+  // A MINUS MAKES ANOTHER NUMBER (LG-2). A hyphen after a figure or a word is a range or a hyphen, not a minus.
+  it.each([
+    ['a hyphen right before it', 'the kettle slows to below -5%', [figure(-5, '|%')]],
+    ['the minus sign', `the kettle slows to below ${String.fromCharCode(0x2212)}5%`, [figure(-5, '|%')]],
+    ['the en dash, after a space', `the kettle slows to below ${String.fromCharCode(0x2013)}5%`, [figure(-5, '|%')]],
+    ['the word minus', 'the kettle slows to minus 5%', [figure(-5, '|%')]],
+    ['the word negative, with a capital', 'Negative 5 cups', [figure(-5)]],
+    ['a minus before a money sign', 'the kettle lost -$1.90', [figure(-1.9)]],
+    ['a minus after a money sign', 'the kettle lost $-1.90', [figure(-1.9)]],
+    ['a minus in brackets', 'the kettle (-5%) slows', [figure(-5, '|%')]],
+    ['at the line\'s start', '-5 cups', [figure(-5)]],
+    ['a range\'s hyphen is no minus', 'between 5-10 cups', [figure(5), figure(10)]],
+    ['a range\'s en dash is no minus', `between 5${String.fromCharCode(0x2013)}10 cups`, [figure(5), figure(10)]],
+    ['a hyphen after a word is no minus', 'the mid-5 kettle and the COVID-19 lantern', [figure(5), figure(19)]],
+    ['a hyphen with a space after it is no minus', 'the kettle - 5 cups', [figure(5)]],
+    ['a hyphen after a percent sign is no minus', 'from 5%-10% full', [figure(5, '|%'), figure(10, '|%')]],
+    ['a hyphen after a closing bracket is no minus', '(the kettle)-5 cups', [figure(5)]],
+    ['a word that ends in minus is no minus', 'the terminus 5 kettle', [figure(5)]],
+    ['a minus is no year', 'the kettle slows to -2027', [figure(-2027)]],
+  ])('a minus: %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual(held);
+  });
+  // TWO FIGURES THAT SHARE ONE UNIT (LG-7): "10 to 12%" is 10% and 12%.
+  it.each([
+    ['a percent, with and', 'between 10 and 12% full', [figure(10, '|%'), figure(12, '|%')]],
+    ['a percent, with to', 'from 10 to 12 percent full', [figure(10, '|%'), figure(12, '|%')]],
+    ['a percent, with a hyphen', 'the kettle is 10-12% full', [figure(10, '|%'), figure(12, '|%')]],
+    ['a percent, with an en dash', `the kettle is 10${String.fromCharCode(0x2013)}12% full`, [figure(10, '|%'), figure(12, '|%')]],
+    ['a percent, with or', 'the kettle is 10 or 12% full', [figure(10, '|%'), figure(12, '|%')]],
+    ['a size, with money signs', 'the lantern cost $1.2 to $1.5 billion', [figure(1.2, '|bn'), figure(1.5, '|bn')]],
+    ['a minus on each', 'between -5 and -3%', [figure(-5, '|%'), figure(-3, '|%')]],
+    ['three in a row share it from the last back', 'the kettle is 8 to 10 to 12% full', [figure(8, '|%'), figure(10, '|%'), figure(12, '|%')]],
+    ['a figure with its own unit keeps it', 'from 10bp to 12% full', [figure(10, '|bp'), figure(12, '|%')]],
+    ['other words between them: nothing is shared', 'the kettle sold 5 lanterns and 12% more cups', [figure(5), figure(12, '|%')]],
+    ['a comma between them: nothing is shared', 'the kettle is 10, 12% full', [figure(10), figure(12, '|%')]],
+    ['a year shares nothing', 'in 2026 and 12% more', [figure(2026, '', true), figure(12, '|%')]],
+    ['letters joined to the second: nothing is shared', 'between 3 and Q4', [figure(3), figure(4, 'q|')]],
+    ['letters that are no shared unit: nothing is shared', 'the 3 to 5G kettles', [figure(3), figure(5, '|g')]],
+  ])('two figures that share one unit: %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual(held);
+  });
+  // A SIZE WORD AFTER A FIGURE IS THE FIGURE'S SIZE: a word of the line for the refusal, no word of its own for the row.
+  it.each([
+    ['a size word after a figure', 'the lantern cost 1.2 billion coins', ['billion'], []],
+    ['a size word on its own', 'the lantern cost a billion coins', ['billion'], ['billion']],
+    ['both', 'the lantern cost 1.2 billion and then a billion more', ['billion'], ['billion']],
+    ['two figures with one size each', 'from 1.2 billion to 1.5 billion coins', ['billion'], []],
+    ['a size word after a number in words', 'the lantern cost two million coins', ['two', 'million'], ['two', 'million']],
+    ['a word the text writes twice is held twice', 'two kettles in two huts', ['two'], ['two', 'two']],
+    ['a short size is no word', 'the lantern cost 1.2bn coins', [], []],
+    ['trillion is no word of the list', 'the lantern cost 1.2 trillion coins', [], []],
+    ['hundred after a figure is no size: it stays a word', 'the lantern cost 5 hundred coins', ['hundred'], ['hundred']],
+  ])('numbers in words beside figures: %s', (_name, line, words, freeWords) => {
+    const h = numbersIn(line);
+    expect(h.words).toEqual(words);
+    expect(h.freeWords).toEqual(freeWords);
+  });
   it.each([
     ['a digit of another script', 'the kettle holds \uFF13\uFF10 cups', ['\uFF13', '\uFF10']],
     ['a fraction sign', 'the kettle is \u00BD as loud', ['\u00BD']],
@@ -132,6 +230,7 @@ describe('days', () => {
     ['a short month and a day', 'the lantern is lit by Jun 30', { year: null, month: 6, day: 30 }],
     ['a short month with its point', 'the lantern is lit by Dec. 21', { year: null, month: 12, day: 21 }],
     ['an ordinal', 'the lantern is lit by June 30th', { year: null, month: 6, day: 30 }],
+    ['an ordinal after "the"', 'the lantern is lit by June the 30th', { year: null, month: 6, day: 30 }],
     ['with its year after a comma', 'the lantern is lit by June 30, 2027', { year: 2027, month: 6, day: 30 }],
     ['with its year and no comma', 'the lantern is lit by June 30 2027', { year: 2027, month: 6, day: 30 }],
     ['the day first', 'the lantern is lit by 30 June', { year: null, month: 6, day: 30 }],
@@ -149,6 +248,12 @@ describe('days', () => {
     ['a month and a figure too large for a day', 'the kettle sold in June 45 lanterns', [6], [45]],
     ['a month and a percent', 'the kettle grew in June 30% faster', [6], [30]],
     ['a month and the word percent', 'the kettle grew in June 30 percent faster', [6], [30]],
+    ['a month and a percent sign after a space', 'the kettle grew in June 30 % faster', [6], [30]],
+    ['a month and the word percent after a hyphen', 'the kettle grew in June 30-percent faster', [6], [30]],
+    ['a month and a figure with its size word', 'the kettle sold in June 30 million lanterns', [6], [30]],
+    ['a month and a figure with its short size', 'the kettle sold in June 30 bn lanterns', [6], [30]],
+    ['a month and a figure in percentage points', 'the kettle grew in June 30 percentage points', [6], [30]],
+    ['a month and a figure of times', 'the kettle boiled in June 30 times', [6], [30]],
     ['a month and a figure with thousands', 'the kettle sold in June 1,121 lanterns', [6], [1121]],
     ['a month and a figure with a decimal', 'the kettle sold in June 3.5 lanterns', [6], [3.5]],
     ['a month and a figure joined to letters', 'the kettle grew in June 30x faster', [6], [30]],
@@ -204,11 +309,11 @@ const PRICE_TEST = storedHoldingsOf({ texts: ['Zentrobe\'s shares fall 20% from 
 const NO_NUMBER_TEST = storedHoldingsOf({ texts: ['Zentrobe stops selling sheds to builders.'] });
 // the day of the month is also the test's own bar: two numbers, one a day and one a figure
 const BAR_AND_DAY_TEST = storedHoldingsOf({ texts: ['Zentrobe sells fewer than 30 sheds by June 30.', '30 sheds'] });
-const NONE = { figures: [], days: [], months: [], words: [], weekdays: [], glyphs: [] };
+const NONE = { figures: [], days: [], months: [], words: [], freeWords: [], weekdays: [], glyphs: [] };
 
 describe('what a stored test holds', () => {
   it('its figures, its months, its numbers in words, and its own day', () => {
-    expect(FIGURE_TEST).toEqual({ ...NONE, figures: [figure(1121), figure(2026, '', true)], months: [6], words: ['half'] });
+    expect(FIGURE_TEST).toEqual({ ...NONE, figures: [figure(1121), figure(2026, '', true)], months: [6], words: ['half'], freeWords: ['half'] });
     expect(DAY_TEST).toEqual({ ...NONE, days: [{ year: 2027, month: 6, day: 30 }] });
     expect(PRICE_TEST).toEqual({ ...NONE, figures: [figure(20, '|%')], days: [{ year: 2026, month: 12, day: 21 }] });
     expect(NO_NUMBER_TEST).toEqual(NONE);
@@ -223,6 +328,19 @@ describe('what a stored test holds', () => {
     expect(storedHoldingsOf({ texts: ['fewer than 30 sheds in 30 yards', '30 sheds'] }).figures).toEqual([figure(30), figure(30)]);
     expect(storedHoldingsOf({ texts: ['fewer sheds than before', '1,121 sheds'] }).figures).toEqual([figure(1121)]);
     expect(BAR_AND_DAY_TEST).toEqual({ ...NONE, figures: [figure(30)], days: [{ year: null, month: 6, day: 30 }], months: [6] });
+  });
+  it('ONE NUMBER SPELLED TWO WAYS in the text and the figure field is held once (LG-3): a size word and its short form', () => {
+    expect(storedHoldingsOf({ texts: ['sales below $1.2 billion', '$1.2bn'] })).toEqual({ ...NONE, figures: [figure(1.2, '|bn')], words: ['billion'] });
+    expect(storedHoldingsOf({ texts: ['sales below $1.2bn', '$1.2 billion'] })).toEqual({ ...NONE, figures: [figure(1.2, '|bn')], words: ['billion'] });
+    expect(storedHoldingsOf({ texts: ['growth under 19 percent', '19%'] }).figures).toEqual([figure(19, '|%')]);
+    // a figure the field writes with another unit, or with none, is another figure: the row then asks for both
+    expect(storedHoldingsOf({ texts: ['growth under 19%', '19'] }).figures).toEqual([figure(19, '|%'), figure(19)]);
+  });
+  it('a word, a day of the week or another numeral the text writes twice is held twice; the figure field adds only what the text does not hold', () => {
+    expect(storedHoldingsOf({ texts: ['fewer than two sheds in two months', 'two sheds'] }).freeWords).toEqual(['two', 'two']);
+    expect(storedHoldingsOf({ texts: ['fewer sheds', 'two sheds'] }).freeWords).toEqual(['two']);
+    expect(storedHoldingsOf({ texts: ['on Friday and on Friday', 'by Friday'] }).weekdays).toEqual(['friday', 'friday']);
+    expect(storedHoldingsOf({ texts: ['\u00BD of \u00BD', '\u00BD'] }).glyphs).toEqual(['\u00BD', '\u00BD']);
   });
   it('a percent the text does not state is held all the same, and a day that is no day is not', () => {
     expect(storedHoldingsOf({ texts: ['the shares fall'], percent: 15, day: 'soon' })).toEqual({ ...NONE, figures: [figure(15, '|%')] });
@@ -241,7 +359,15 @@ describe('THE REFUSAL\'S RULE: a number or a day only when the stored line holds
     ['a stored 1.90 and a written $1.90', 'the kettle costs $1.90', storedHoldingsOf({ texts: ['the lantern costs 1.90'] })],
     ['a stored percent, written as a percent', 'the kettle is 19% full', storedHoldingsOf({ texts: ['the lantern is 19% lit'] })],
     ['a stored percent, written with the word', 'the kettle is 19 percent full', storedHoldingsOf({ texts: ['the lantern is 19% lit'] })],
-    ['a stored percent, written bare', 'the kettle falls by 19', storedHoldingsOf({ texts: ['the lantern is 19% lit'] })],
+    ['a stored percent, written with a space before the sign', 'the kettle is 19 % full', storedHoldingsOf({ texts: ['the lantern is 19% lit'] })],
+    ['a stored "19-percent", written with the sign', 'the kettle is 19% full', storedHoldingsOf({ texts: ['a 19-percent lantern'] })],
+    ['a stored size word, written short', 'the kettle cost $1.2bn', storedHoldingsOf({ texts: ['the lantern cost $1.2 billion'] })],
+    ['a stored size word, written the same', 'the kettle cost 1.2 billion', storedHoldingsOf({ texts: ['the lantern cost $1.2 billion'] })],
+    ['a stored trillion, written short', 'the kettle cost 1.2tn', storedHoldingsOf({ texts: ['the lantern cost $1.2 trillion'] })],
+    ['a stored minus, written as a minus', 'the kettle slows to below -5%', storedHoldingsOf({ texts: ['the lantern dims below -5%'] })],
+    ['a stored minus, written with the word', 'the kettle slows to below minus 5%', storedHoldingsOf({ texts: ['the lantern dims below -5%'] })],
+    ['two stored percents, written with one sign between them', 'the kettle is between 10 and 12% full', storedHoldingsOf({ texts: ['the lantern is between 10% and 12% lit'] })],
+    ['a stored figure with letters before it, written the same', 'the Q3 kettle', storedHoldingsOf({ texts: ['the Q3 lantern'] })],
     ['a stored month, named with a capital', 'the lantern is lit by June', FIGURE_TEST],
     ['a stored month in its short form', 'the lantern is lit by Jun', FIGURE_TEST],
     ['a stored month with its stored year', 'the lantern is lit by June 2026', FIGURE_TEST],
@@ -281,6 +407,25 @@ describe('THE REFUSAL\'S RULE: a number or a day only when the stored line holds
     ['a percent sign the stored figure has not', 'the kettle is 1,121% full', FIGURE_TEST, 'digit', '1121'],
     ['letters the stored figure has not', 'the kettle cost 1,121bn', FIGURE_TEST, 'digit', '1121'],
     ['other letters than the stored figure\'s', 'the kettle cost 1.2m', storedHoldingsOf({ texts: ['the lantern cost 1.2bn'] }), 'digit', '1.2'],
+    // A FIGURE IS ITS VALUE, ITS SIGN AND ITS UNIT (the review of 28 Dec 2026, LG-1, LG-2, LG-5): a plain line may not
+    // add one to a stored figure, take one off it, or turn it into another
+    ['a percent sign after a space, where the stored figure has none', 'the kettle sells 19 % fewer lanterns', storedHoldingsOf({ texts: ['fewer than 19 sheds', '19 sheds'] }), 'digit', '19'],
+    ['the word percent after a hyphen, where the stored figure has none', 'the kettle sells 19-percent fewer lanterns', storedHoldingsOf({ texts: ['fewer than 19 sheds'] }), 'digit', '19'],
+    ['the word percent after two spaces, where the stored figure has none', 'the kettle sells 19  percent fewer lanterns', storedHoldingsOf({ texts: ['fewer than 19 sheds'] }), 'digit', '19'],
+    ['a stored percent, written bare', 'the kettle falls by 19', storedHoldingsOf({ texts: ['the lantern is 19% lit'] }), 'digit', '19'],
+    ['a stored "19-percent", written bare', 'the kettle falls by 19', storedHoldingsOf({ texts: ['a 19-percent lantern'] }), 'digit', '19'],
+    ['a stored "19 %", written bare', 'the kettle falls by 19', storedHoldingsOf({ texts: ['the lantern is 19 % lit'] }), 'digit', '19'],
+    ['a stored size, written bare', 'the kettle brings in below $1.2', storedHoldingsOf({ texts: ['the lantern cost $1.2bn'] }), 'digit', '1.2'],
+    ['a stored size word after a space, written bare', 'the kettle brings in below $1.2', storedHoldingsOf({ texts: ['the lantern cost $1.2 bn'] }), 'digit', '1.2'],
+    ['a stored trillion, written bare', 'the kettle brings in below $1.2', storedHoldingsOf({ texts: ['the lantern cost $1.2 trillion'] }), 'digit', '1.2'],
+    ['a stored billion, written as a trillion', 'the kettle cost 1.2 trillion', storedHoldingsOf({ texts: ['the lantern cost $1.2 billion'] }), 'digit', '1.2'],
+    ['a stored figure with letters before it, written bare', 'the kettle sells 3 lanterns', storedHoldingsOf({ texts: ['fewer sheds in Q3', 'Q3 sheds'] }), 'digit', '3'],
+    ['a stored ordinal, written bare', 'the kettle sells 30 lanterns', storedHoldingsOf({ texts: ['the 30th shed'] }), 'digit', '30'],
+    ['a stored minus, written with no minus', 'the kettle slows to below 5%', storedHoldingsOf({ texts: ['the lantern dims below -5%'] }), 'digit', '5'],
+    ['a minus the stored figure has not', 'the kettle slows to below -5%', storedHoldingsOf({ texts: ['the lantern dims below 5%'] }), 'digit', '-5'],
+    ['the word minus the stored figure has not', 'the kettle slows to minus 5%', storedHoldingsOf({ texts: ['the lantern dims below 5%'] }), 'digit', '-5'],
+    ['a stored short size, written with the size word the stored text does not hold', 'the kettle cost 1.2 billion', storedHoldingsOf({ texts: ['the lantern cost $1.2bn'] }), 'written_out', 'billion'],
+    ['a size word on its own, where the stored one is a figure\'s size', 'the kettle cost a million', storedHoldingsOf({ texts: ['the lantern cost $1.2 billion'] }), 'written_out', 'million'],
     ['a numeral that is no plain digit', 'the kettle is \u00BD as loud as before', NO_NUMBER_TEST, 'digit', '\u00BD'],
     ['a digit of another script', 'the kettle holds \uFF13 cups', FIGURE_TEST, 'digit', '\uFF13'],
     ['a raised figure', 'the kettle covers more m\u00B2', NO_NUMBER_TEST, 'digit', '\u00B2'],
@@ -297,6 +442,7 @@ describe('THE REFUSAL\'S RULE: a number or a day only when the stored line holds
     ['a number in words where the stored test holds a figure of the same size', 'the kettle holds twenty cups', PRICE_TEST, 'written_out', 'twenty'],
     ['a day of the week', 'the kettle stops boiling by friday', NO_NUMBER_TEST, 'weekday', 'friday'],
     ['a day of the week with a capital', 'the kettle stops boiling by Friday', FIGURE_TEST, 'weekday', 'friday'],
+    ['a day of the week with a plural s', 'the kettle boils less on fridays', NO_NUMBER_TEST, 'weekday', 'friday'],
     ['another day of the week than the stored one', 'the kettle boils by monday', storedHoldingsOf({ texts: ['the lantern is lit by Friday'] }), 'weekday', 'monday'],
   ])('refused: %s', (_name, line, stored, category, what) => {
     expect(strayNumberOf(line, stored)).toEqual({ category, what });
@@ -330,6 +476,20 @@ describe('THE ROW\'S RULE: the plain clause drops no number and no day of the st
     ['a figure the stored text writes twice, kept twice', 'fewer than 30 kettles in 30 huts', storedHoldingsOf({ texts: ['fewer than 30 sheds in 30 yards'] })],
     ['a price test: its percent and its close day', 'the kettle falls 20% from its Dec 21 mark', PRICE_TEST],
     ['a stored day of the week', 'the kettle boils by friday', storedHoldingsOf({ texts: ['the lantern is lit by Friday'] })],
+    // by value, not spelling: the same unit however it is spelled
+    ['a stored "19-percent" and a written 19%', 'the kettle is 19% full', storedHoldingsOf({ texts: ['a 19-percent lantern'] })],
+    ['a stored 19% and a written "19 %"', 'the kettle is 19 % full', storedHoldingsOf({ texts: ['the lantern is 19% lit'] })],
+    ['a stored size word and its short form', 'the kettle cost $1.2bn', storedHoldingsOf({ texts: ['the lantern cost $1.2 billion'] })],
+    ['a stored short size and the size word', 'the kettle cost 1.2 billion', storedHoldingsOf({ texts: ['the lantern cost $1.2bn'] })],
+    ['a size word in the text and its short form in the figure field, written either way (LG-3)', 'the kettle cost $1.2bn', storedHoldingsOf({ texts: ['the lantern cost $1.2 billion', '$1.2bn'] })],
+    ['the same, written with the size word', 'the kettle cost 1.2 billion', storedHoldingsOf({ texts: ['the lantern cost $1.2 billion', '$1.2bn'] })],
+    ['two stored figures with one size word each', 'the kettle cost 1.2bn to 1.5bn', storedHoldingsOf({ texts: ['from $1.2 billion to $1.5 billion'] })],
+    ['a stored trillion', 'the kettle cost 1.2 trillion', storedHoldingsOf({ texts: ['the lantern cost $1.2tn'] })],
+    ['a stored minus, kept', 'the kettle slows to below minus 5%', storedHoldingsOf({ texts: ['the lantern dims below -5%'] })],
+    ['two stored percents, written with one sign between them (LG-7)', 'the kettle is between 10 and 12% full', storedHoldingsOf({ texts: ['the lantern is between 10% and 12% lit'] })],
+    ['two stored percents that share one sign, written with two', 'the kettle is between 10% and 12% full', storedHoldingsOf({ texts: ['the lantern is between 10 and 12% lit'] })],
+    ['a word the stored text writes twice, kept twice (LG-4)', 'fewer than two kettles in two huts', storedHoldingsOf({ texts: ['fewer than two sheds in two months'] })],
+    ['the stored day written with "the"', 'the lantern is not lit by June the 30th', DAY_TEST],
   ])('keeps each: %s', (_name, line, stored) => {
     expect(keepsEach(line, stored)).toBe(true);
   });
@@ -358,6 +518,22 @@ describe('THE ROW\'S RULE: the plain clause drops no number and no day of the st
     ['a price test without its close day', 'the kettle falls 20%', PRICE_TEST],
     ['a price test without its percent', 'the kettle falls from its Dec 21 mark', PRICE_TEST],
     ['a price test with its percent written bare', 'the kettle falls 20 from its Dec 21 mark', PRICE_TEST],
+    // a figure is its value, its sign and its unit (LG-1, LG-2)
+    ['a stored "19-percent", written bare', 'the kettle falls by 19', storedHoldingsOf({ texts: ['a 19-percent lantern'] })],
+    ['a stored "19 %", written bare', 'the kettle falls by 19', storedHoldingsOf({ texts: ['the lantern is 19 % lit'] })],
+    ['a stored bare figure, written with a percent sign after a space', 'the kettle sells 19 % fewer lanterns', storedHoldingsOf({ texts: ['fewer than 19 sheds'] })],
+    ['a stored size word after a space, written bare', 'the kettle brings in below $1.2', storedHoldingsOf({ texts: ['the lantern cost $1.2 bn'] })],
+    ['a stored trillion, written bare', 'the kettle brings in below $1.2', storedHoldingsOf({ texts: ['the lantern cost $1.2 trillion'] })],
+    ['a stored billion, written as a million', 'the kettle cost 1.2 million', storedHoldingsOf({ texts: ['the lantern cost $1.2 billion'] })],
+    ['a stored minus, written with no minus', 'the kettle slows to below 5%', storedHoldingsOf({ texts: ['the lantern dims below -5%'] })],
+    ['a stored figure with no minus, written with one', 'the kettle slows to below -5%', storedHoldingsOf({ texts: ['the lantern dims below 5%'] })],
+    ['a stored figure with letters before it, written bare', 'the kettle sells 3 lanterns', storedHoldingsOf({ texts: ['fewer sheds in Q3'] })],
+    // one for one, for words too (LG-4)
+    ['a word the stored text writes twice, kept once', 'the kettle sells fewer than two lanterns', storedHoldingsOf({ texts: ['fewer than two sheds in two months', 'two sheds'] })],
+    ['a day of the week the stored text names twice, kept once', 'the kettle boils on friday', storedHoldingsOf({ texts: ['on Friday and again on Friday'] })],
+    ['a size word on its own is not a figure\'s size', 'the kettle cost 1 billion', storedHoldingsOf({ texts: ['the lantern cost a billion'] })],
+    // the figure field writes the text's number with another unit: both are asked for (it fails safe, to today's line)
+    ['a percent in the text and the bare figure in the field', 'the kettle grows under 19%', storedHoldingsOf({ texts: ['growth under 19%', '19'] })],
   ])('leaves one out: %s', (_name, line, stored) => {
     expect(keepsEach(line, stored)).toBe(false);
   });

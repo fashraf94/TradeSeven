@@ -13,7 +13,8 @@
 //   - no write is STARTED with less than PLAIN_WRITE_MIN_MS left, not even one that was waiting for the request's
 //     turnstile when the time ran out;
 //   - a write that has not answered by the deadline is no longer waited for, and the turnstile is given up at that
-//     same moment, so a stalled write of this stage never holds another form's save;
+//     same moment, so a stalled write of this stage holds another form's save no longer than to this stage's own
+//     deadline (until then it does hold it: the turnstile runs one write at a time);
 //   - the reservation is waited for only until the moment after which no call could follow it anyway (never for less
 //     than PLAIN_WRITE_MIN_MS).
 // A write that is not waited for may still land. When it does not, the lines are not kept (today's words show) and
@@ -30,7 +31,10 @@
 // turnstile); the clock is read again; the call is made (never inside the turnstile: three forms of a run call side by
 // side); the lines are checked; one transaction closes the money and keeps the lines. With no time for a call, or the
 // ledger refusing, no call is made and the lines are kept as `missing`: for a `price` test the line code writes is
-// kept all the same, at no cost.
+// kept all the same, at no cost. THAT KEEPING WRITE NEEDS TIME TOO: with less than PLAIN_WRITE_MIN_MS left to the
+// stage's deadline (past second 27.75 of the request) nothing is stored at all, not the `missing` mark and not a
+// price test's code line. The session then has no `plainLines` field, which every reader takes as "no plain line"
+// (today's words show), exactly as for a plan made before this build.
 //
 // THE MONEY IS CLOSED WHATEVER HAPPENS FROM THE MOMENT THE RESERVATION IS SENT (it counts as set aside from then on,
 // even when its own answer never comes or comes as a failure: the write may have landed): by the keeping transaction,
@@ -155,8 +159,10 @@ export async function runPlainStage({ db, uid, sessionId, stepId, attempt, t0, s
     const close = reserved ? plainCloseOf(outcome) : null;
     const kept = await write(() => store.recordPlainLines(db, { uid, sessionId, opId, nowIso: at, close, build: (s) => (wanted(s) ? plainLines : null) }));
     if (unanswered(kept)) {
-      // the step's answer does not wait: the lines are not kept unless that write still lands, and today's words show
-      console.error(`[plain-lines] PLAIN_LINES_WRITE_LATE ${sessionId}: ${kept === NO_ANSWER ? 'no answer by the deadline' : 'no time left to start'}${reserved ? '; money set aside is closed by that write if it lands, else by the ledger\'s sweep at its maximum' : ''}`);
+      // the step's answer does not wait: the lines are not kept unless that write still lands, and today's words show.
+      // A write that was never started cannot land: money set aside is then the sweep's alone to close.
+      const closing = !reserved ? '' : kept === NO_ANSWER ? '; money set aside is closed by that write if it lands, else by the ledger\'s sweep at its maximum' : '; money set aside is closed by the ledger\'s sweep at its maximum';
+      console.error(`[plain-lines] PLAIN_LINES_WRITE_LATE ${sessionId}: ${kept === NO_ANSWER ? 'no answer by the deadline' : 'no time left to start'}${closing}`);
       reserved = false;
       return { state: 'not_kept' };
     }

@@ -291,6 +291,36 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
     expect(rowCaseOf('the kettle brings in less than $1.2bn', size)).toBe('keeps_all');
     expect(rowCaseOf('the kettle brings in less than 1.2', size)).toBe('leaves_one_out');
   });
+  // THE ROW HAS NO EXACT TEST BESIDE IT, so the clause there must say the test's own numbers: each row is a way a
+  // number changed and the row still read "keeps all" (the review of 28 Dec 2026, LG-1 to LG-4, LG-7).
+  const figureTest = (text, figure) => ({ state: 'filled', check: 'figure', text, value: { figure } });
+  it.each([
+    ['a stored bare 19, written "19 %"', figureTest('Zentrobe Sheds sells fewer than 19 sheds.', '19 sheds'), 'the kettle sells 19 % fewer lanterns', 'leaves_one_out'],
+    ['a stored bare 19, written "19-percent"', figureTest('Zentrobe Sheds sells fewer than 19 sheds.', '19 sheds'), 'the kettle sells 19-percent fewer lanterns', 'leaves_one_out'],
+    ['a stored "19-percent", written bare', figureTest('Zentrobe Sheds reports a 19-percent fall in sheds sold.', '19-percent'), 'the kettle falls by 19', 'leaves_one_out'],
+    ['a stored "19-percent", written 19%', figureTest('Zentrobe Sheds reports a 19-percent fall in sheds sold.', '19-percent'), 'the kettle falls by 19%', 'keeps_all'],
+    ['a stored "19 %", written bare', figureTest('Zentrobe Sheds reports sheds sold 19 % lower.', '19 %'), 'the kettle falls by 19', 'leaves_one_out'],
+    ['a stored "$1.2 bn", written bare', figureTest('Zentrobe Sheds reports sales below $1.2 bn.', '$1.2 bn'), 'the kettle brings in below $1.2', 'leaves_one_out'],
+    ['a stored "$1.2 trillion", written bare', figureTest('Zentrobe Sheds reports sales below $1.2 trillion.', '$1.2 trillion'), 'the kettle brings in below $1.2', 'leaves_one_out'],
+    ['a stored "$1.2 trillion", written short', figureTest('Zentrobe Sheds reports sales below $1.2 trillion.', '$1.2 trillion'), 'the kettle brings in below $1.2tn', 'keeps_all'],
+    ['a stored -5%, written 5%', figureTest('Zentrobe Sheds\' growth falls below -5%.', '-5%'), 'the kettle slows to below 5%', 'leaves_one_out'],
+    ['a stored 5%, written -5%', figureTest('Zentrobe Sheds\' growth falls below 5%.', '5%'), 'the kettle slows to below -5%', 'leaves_one_out'],
+    ['a stored -5%, written "minus 5%"', figureTest('Zentrobe Sheds\' growth falls below -5%.', '-5%'), 'the kettle slows to below minus 5%', 'keeps_all'],
+    // one number, spelled two ways in the text and the figure field, is asked for once
+    ['a size word in the text and its short form in the field, written with the word', figureTest('Zentrobe Sheds reports sales below $1.2 billion.', '$1.2bn'), 'the kettle brings in below $1.2 billion', 'keeps_all'],
+    ['a size word in the text and its short form in the field, written short', figureTest('Zentrobe Sheds reports sales below $1.2 billion.', '$1.2bn'), 'the kettle brings in below $1.2bn', 'keeps_all'],
+    ['a size word in the text and its short form in the field, written bare', figureTest('Zentrobe Sheds reports sales below $1.2 billion.', '$1.2bn'), 'the kettle brings in below $1.2', 'leaves_one_out'],
+    // the field writes the text's number with another unit: both are asked for, so the row keeps today's line
+    ['a percent in the text and the bare figure in the field', figureTest('Zentrobe Sheds reports growth under 19%.', '19'), 'the kettle grows under 19%', 'leaves_one_out'],
+    // one for one, for words too
+    ['a word the test writes twice, written once', figureTest('Zentrobe Sheds sells fewer than two sheds in two months.', 'two sheds'), 'the kettle sells fewer than two lanterns', 'leaves_one_out'],
+    ['a word the test writes twice, written twice', figureTest('Zentrobe Sheds sells fewer than two sheds in two months.', 'two sheds'), 'the kettle sells fewer than two lanterns in two months', 'keeps_all'],
+    // two figures that share one unit
+    ['two stored percents, written with one sign between them', figureTest('Zentrobe Sheds reports growth between 10% and 12%.', '10% and 12%'), 'the kettle grows between 10 and 12%', 'keeps_all'],
+    ['two stored percents, one written bare with other words between', figureTest('Zentrobe Sheds reports growth between 10% and 12%.', '10% and 12%'), 'the kettle grows from 10 lanterns up to 12%', 'leaves_one_out'],
+  ])('the row\'s case: %s', (_name, wrongIf, clause, expected) => {
+    expect(rowCaseOf(clause, wrongIf)).toBe(expected);
+  });
   it('A FIGURE IN THE COMPANY\'S OWN NAME IS NO NUMBER OF THE TEST: the clause need not keep it, and it keeps nothing', () => {
     const names = companyOf({ symbol: 'ZSXS', name: 'Zentrobe 66 Sheds, Inc.' }).written;
     const news = { state: 'filled', check: 'news', text: 'Zentrobe 66 Sheds stops selling sheds to builders.', value: null };

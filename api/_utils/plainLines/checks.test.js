@@ -496,6 +496,69 @@ describe('number: a number or a day only when the stored line holds it', () => {
   it('the verb may and the word march in small letters pass', () => {
     expect(outcomeOf(clause('the lanterns may march past the kettle', { stored: NEWS_TEST }))).toBe('shown');
   });
+  // A FIGURE IS ITS VALUE, ITS SIGN AND ITS UNIT, HOWEVER THE UNIT IS SPELLED (the review of 28 Dec 2026, LG-1, LG-2,
+  // LG-5). Typed forms against stored forms, through the check's own door.
+  const BARE = { text: 'Zentrobe Sheds sells fewer than 19 sheds.', figure: '19 sheds', day: null };
+  const PERCENT = { text: 'Zentrobe Sheds reports growth under 19%.', figure: '19%', day: null };
+  const PERCENT_WORD = { text: 'Zentrobe Sheds reports a 19-percent fall in sheds sold.', figure: '19-percent', day: null };
+  const SIZE_WORD = { text: 'Zentrobe Sheds reports sales below $1.2 billion.', figure: '$1.2bn', day: null };
+  const SIZE_SHORT = { text: 'Zentrobe Sheds reports sales below $1.2bn.', figure: '$1.2bn', day: null };
+  const MINUS = { text: 'Zentrobe Sheds\' growth falls below -5%.', figure: '-5%', day: null };
+  const PLUS = { text: 'Zentrobe Sheds\' growth falls below 5%.', figure: '5%', day: null };
+  it.each([
+    ['a bare 19, written bare', BARE, 'the kettle sells fewer than 19 lanterns', 'shown'],
+    ['a bare 19, written 19%', BARE, 'the kettle sells 19% fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19 %"', BARE, 'the kettle sells 19 % fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19-percent"', BARE, 'the kettle sells 19-percent fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19  percent"', BARE, 'the kettle sells 19  percent fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19 pct"', BARE, 'the kettle sells 19 pct fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19 per cent"', BARE, 'the kettle sells 19 per cent fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19 times"', BARE, 'the kettle sells 19 times fewer lanterns', 'number/digit'],
+    ['a bare 19, written -19', BARE, 'the kettle sells -19 lanterns', 'number/digit'],
+    ['a stored 19%, written 19%', PERCENT, 'the kettle grows under 19%', 'shown'],
+    ['a stored 19%, written "19 %"', PERCENT, 'the kettle grows under 19 % a year', 'shown'],
+    ['a stored 19%, written "19 percent"', PERCENT, 'the kettle grows under 19 percent', 'shown'],
+    ['a stored 19%, written "19-percent"', PERCENT, 'the kettle has under 19-percent growth', 'shown'],
+    ['a stored 19%, written bare', PERCENT, 'the kettle grows by under 19', 'number/digit'],
+    ['a stored 19%, written in percentage points', PERCENT, 'the kettle grows under 19 percentage points', 'number/digit'],
+    ['a stored "19-percent", written 19%', PERCENT_WORD, 'the kettle falls by 19%', 'shown'],
+    ['a stored "19-percent", written bare', PERCENT_WORD, 'the kettle falls by 19', 'number/digit'],
+    ['a stored size word, written with it', SIZE_WORD, 'the kettle brings in below $1.2 billion', 'shown'],
+    ['a stored size word, written short', SIZE_WORD, 'the kettle brings in below $1.2bn', 'shown'],
+    ['a stored size word, written bare', SIZE_WORD, 'the kettle brings in below $1.2', 'number/digit'],
+    ['a stored size word, written as another size', SIZE_WORD, 'the kettle brings in below $1.2 million', 'number/digit'],
+    ['a stored short size, written short', SIZE_SHORT, 'the kettle brings in below $1.2bn', 'shown'],
+    ['a stored short size, written after a space', SIZE_SHORT, 'the kettle brings in below $1.2 bn', 'shown'],
+    ['a stored short size, written bare', SIZE_SHORT, 'the kettle brings in below $1.2', 'number/digit'],
+    // the go: a number in words is refused unless the stored text holds the same WORD
+    ['a stored short size, written with the size word', SIZE_SHORT, 'the kettle brings in below $1.2 billion', 'number/written_out'],
+    ['a stored -5%, written -5%', MINUS, 'the kettle slows to below -5%', 'shown'],
+    ['a stored -5%, written "minus 5%"', MINUS, 'the kettle slows to below minus 5%', 'shown'],
+    ['a stored -5%, written 5%', MINUS, 'the kettle slows to below 5%', 'number/digit'],
+    ['a stored 5%, written -5%', PLUS, 'the kettle slows to below -5%', 'number/digit'],
+    ['a stored 5%, written "minus 5%"', PLUS, 'the kettle slows to below minus 5%', 'number/digit'],
+    ['a stored 5%, written "negative 5%"', PLUS, 'the kettle slows to below negative 5%', 'number/digit'],
+    ['a stored 5%, in a range that is no minus', PLUS, 'the kettle slows to 5%-5% and stays', 'shown'],
+  ])('typed against stored: %s', (_name, stored, line, expected) => {
+    expect(outcomeOf(clause(line, { stored }))).toBe(expected);
+  });
+  it('letters joined to a stored figure are not taken off it: a stored "q3" lends no 3, a stored "30th" no 30', () => {
+    const quarter = { text: 'Zentrobe Sheds reports fewer sheds sold in its q3 than before.', figure: null, day: null };
+    expect(outcomeOf(clause('the kettle sells 3 lanterns fewer', { stored: quarter }))).toBe('number/digit');
+    expect(outcomeOf(clause('the q3 kettle boils more slowly', { stored: quarter }))).toBe('shown');
+    const ordinal = { text: 'Zentrobe Sheds closes its 30th yard.', figure: null, day: null };
+    expect(outcomeOf(clause('the kettle maker shuts 30 huts', { stored: ordinal }))).toBe('number/digit');
+    expect(outcomeOf(clause('the kettle maker shuts its 30th hut', { stored: ordinal }))).toBe('shown');
+  });
+  it('a day of the week with a plural s is a day of the week', () => {
+    expect(outcomeOf(clause('the kettle boils less on fridays', { stored: NEWS_TEST }))).toBe('number/weekday');
+  });
+  it('the question reads its figures the same way, from the stored question', () => {
+    const stored = { text: 'Will Zentrobe Sheds keep growing by more than 19% a year?' };
+    expect(outcomeOf(asked('Does the kettle still grow by more than 19 percent a year?', { stored }))).toBe('shown');
+    expect(outcomeOf(asked('Does the kettle still grow by more than 19 a year?', { stored }))).toBe('number/digit');
+    expect(outcomeOf(asked('Does the kettle still grow by more than -19% a year?', { stored }))).toBe('number/digit');
+  });
 });
 
 describe('trade_word', () => {

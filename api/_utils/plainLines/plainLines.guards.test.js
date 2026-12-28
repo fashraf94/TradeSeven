@@ -19,6 +19,7 @@ import { plainInputOf } from './lines.js';
 import { plainRequestOf } from './prompt.js';
 import { runPlainCall } from './call.js';
 import { TYPED_WORDS, formOf } from './__fixtures__/forms.js';
+import { formRouteOf, threwRouteOf } from '../sharedResearch/formRoute.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
@@ -124,11 +125,13 @@ describe('THE LOG: four lines, each a fixed word, the session\'s id, and a failu
     // every use of the console in the folder is one of the prints read here: a print split over two lines would not be
     expect(codes.map(([name, code]) => [name, (code.match(/\bconsole\b/g) ?? []).length]).filter(([, n]) => n > 0)).toEqual([['stage.js', 4]]);
     expect(prints).toEqual([
-      ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_WRITE_LATE ${sessionId}: ${kept === NO_ANSWER ? \'no answer by the deadline\' : \'no time left to start\'}${reserved ? \'; money set aside is closed by that write if it lands, else by the ledger\\\'s sweep at its maximum\' : \'\'}`'],
+      ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_WRITE_LATE ${sessionId}: ${kept === NO_ANSWER ? \'no answer by the deadline\' : \'no time left to start\'}${closing}`'],
       ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_STAGE_FAILED ${sessionId}: ${nameAndCodeOf(err)}`'],
       ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${closed === NO_ANSWER ? \'no answer by the deadline\' : \'no time left to start\'}; the ledger\'s sweep closes it at its maximum`'],
       ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${nameAndCodeOf(closeErr)}; the ledger\'s sweep closes it at its maximum`'],
     ]);
+    // `closing`, the one part a print takes from a name, is one of three fixed texts
+    expect(read('api/_utils/plainLines/stage.js')).toContain('const closing = !reserved ? \'\' : kept === NO_ANSWER ? \'; money set aside is closed by that write if it lands, else by the ledger\\\'s sweep at its maximum\' : \'; money set aside is closed by the ledger\\\'s sweep at its maximum\';');
     // the name and the code are the failure's own: never its message, which a store or a model can fill with anything
     expect(read('api/_utils/plainLines/stage.js')).toMatch(/const nameAndCodeOf = \(err\) => `\$\{String\(err\?\.name \?\? 'Error'\)\.slice\(0, 40\)\} \$\{Number\.isInteger\(err\?\.code\) \? err\.code : ''\}`\.trimEnd\(\);/);
     for (const name of Object.keys(LOADS)) expect(codeOf(read(`api/_utils/plainLines/${name}`)), name).not.toMatch(/\.message\b|\.stack\b/);
@@ -233,12 +236,27 @@ describe('WHAT THE CALL IS GIVEN: the stored test, the stored question, the comp
     }
   });
   it('the made-up form holds every field of a real route block, each one marked, and a marked field everywhere else a typed word is kept', () => {
-    // the names are the ones sharedResearch/formRoute.js stores: a field added there is added to the fixture here
-    const stored = codeOf(read('api/_utils/sharedResearch/formRoute.js'));
-    for (const name of ['state', 'said', 'failed', 'named', 'eventWord', 'figure', 'area', 'company', 'noneKind', 'line', 'shown', 'wordsVersion', 'kind', 'overrode']) {
-      expect(stored, name).toMatch(new RegExp(`\\b${name}\\b`));
-      expect(Object.hasOwn(formOf().route, name), name).toBe(true);
-    }
+    // THE FIELDS ARE READ FROM THE CODE THAT STORES THEM, not from a list kept here: what the real builder returns
+    // (sharedResearch/formRoute.js, on every branch a made-up sentence can take with no network), and what the route
+    // adds when it stores the block (forge/shared-research.js). A field added in either place fails this row until the
+    // made-up form holds it too.
+    const built = new Set();
+    const turns = [
+      null,
+      { ok: false, reason: 'aborted' },
+      { ok: true, output: { reading: 'idea', area: null, company: null, noneKind: null, plain: 'a made-up reading' } },
+      { ok: true, output: { reading: 'direction', area: 'garden sheds', company: null, noneKind: null, plain: 'a made-up reading' } },
+      { ok: true, output: { reading: 'none', area: null, company: null, noneKind: 'unclear', plain: 'a made-up reading' } },
+      { ok: true, output: { reading: 'nothing the list knows' } },
+    ];
+    for (const turn of turns) for (const key of Object.keys(formRouteOf({ sentence: 'garden sheds sell well in spring', turn }))) built.add(key);
+    for (const key of Object.keys(threwRouteOf({ sentence: 'garden sheds sell well in spring', turn: null }))) built.add(key);
+    const adds = /const route = \{\s*\.\.\.decided,([^}]*)\};/.exec(codeOf(read('api/forge/shared-research.js')));
+    expect(adds, 'the route\'s own additions to the block were not found').not.toBeNull();
+    const added = adds[1].split(',').map((part) => part.trim().split(':')[0].trim()).filter(Boolean);
+    expect(added).toEqual(['stepId', 'calls', 'costUsd', 'elapsedMs', 'at']);
+    expect(Object.keys(formOf().route).sort()).toEqual([...new Set([...built, ...added])].sort());
+    expect(built.size).toBeGreaterThanOrEqual(14);
     const direction = JSON.stringify(formOf({ route: 'direction' }));
     for (const marked of ['XYZZY-TYPED', 'XYZZY-ROUTE', 'XYZZY-NAMED', 'XYZZY-EVENT', 'XYZZY-FIGURE', 'XYZZY-AREA', 'XYZZY-SHOWN', 'XYZZY-REASON', 'XYZZY-PAYERS', 'XYZZY-FACT', 'XYZZY-SOURCE', 'XYZZY-PEER', 'XYZZY-NEXT']) expect(direction, marked).toContain(marked);
     expect(JSON.stringify(formOf({ route: 'one_company' }))).toContain('XYZZY-ROUTED');

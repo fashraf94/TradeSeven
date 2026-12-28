@@ -37,10 +37,13 @@ export function formOf({ kind = 'figure', route = 'idea', read = 'sentence', put
     pass: 3,
     next: 'done',
     input: { read, symbol: read === 'ticker' ? ZENTROBE.symbol : null, text: read === 'sentence' ? TYPED_WORDS : null },
-    // every field a stored route block holds (sharedResearch/formRoute.js), each one marked: the route block is built
-    // from the typed words, and none of it may reach the second call but which of the three routes it was
+    // every field a stored route block holds: the ones sharedResearch/formRoute.js builds and the five the route adds
+    // when it stores the block (forge/shared-research.js). plainLines.guards.test.js reads both lists from the code,
+    // so a field added there fails here. The fields built from the typed words are each marked: none of the block may
+    // reach the second call but which of the three routes it was
     route: {
       state: 'read', kind: route, said: route, failed: null, overrode: null, noneKind: null, stepId: '00000000-0000-4000-8000-000000000001',
+      calls: 1, costUsd: 0.001, elapsedMs: 400, at: '2026-12-17T15:00:00.000Z',
       named: [{ symbol: 'QQZA', name: 'Quillfeather Lanterns XYZZY-NAMED', by: 'whole' }],
       eventWord: 'XYZZY-EVENT', figure: 'XYZZY-FIGURE',
       area: route === 'direction' ? 'garden sheds XYZZY-AREA' : null,

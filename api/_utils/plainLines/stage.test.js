@@ -477,6 +477,42 @@ describe('THE STEP\'S ANSWER NEVER WAITS FOR THE STAGE PAST THE STEP\'S OWN DEAD
     expect(w.calls).toEqual([]);
     expect(saidOf()).toEqual([`[plain-lines] PLAIN_LINES_WRITE_LATE ${S}: no time left to start`]);
   });
+  // A turnstile that lets the first `free` writes through at once and holds every later one until `at` (milliseconds
+  // into the request): another form's save has the turn.
+  const heldFrom = (free, at) => {
+    let n = 0;
+    return async (work) => {
+      n += 1;
+      if (n > free) await new Promise((resolve) => { setTimeout(resolve, Math.max(0, T0 + at - Date.now())); });
+      return work();
+    };
+  };
+  it('MONEY SET ASIDE, then the keeping write\'s turn comes too late: it is never started, nothing is kept, and the log says the sweep closes the money (no write is left that could)', async () => {
+    // the reservation and the call go through; the keeping write waits behind another form's save until second 27.8
+    const w = timed({ inTurn: heldFrom(1, 27_800) });
+    await vi.advanceTimersByTimeAsync(27_800 - 9_000 - 1);
+    expect(w.whats()).toEqual(['reserve@9000', 'turn@9000']);
+    expect(w.out).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.out).toEqual({ state: 'not_kept' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    // no keeping write and no closing write was ever sent
+    expect(w.whats()).toEqual(['reserve@9000', 'turn@9000']);
+    expect(saidOf()).toEqual([`[plain-lines] PLAIN_LINES_WRITE_LATE ${S}: no time left to start; money set aside is closed by the ledger's sweep at its maximum`]);
+  });
+  it('THE RESERVATION\'S turn comes too late for a call to follow (past second 24): it is never sent, no call is made, no money is set aside, and the lines are kept as missing with nothing to close', async () => {
+    // the reservation waits behind another form's save until second 25; its own wait ends at second 24
+    const w = timed({ inTurn: heldFrom(0, 25_000) });
+    await vi.advanceTimersByTimeAsync(24_000 - 9_000);
+    expect(w.calls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.whats()).toEqual(['record@25000']);
+    expect(w.calls[0][2].close).toBeNull();
+    expect(w.out).toMatchObject({ state: 'kept', plainLines: { call: { made: false, why: 'no_time' }, test: { shown: null, refused: { reason: 'missing', category: 'no_time' } }, question: { shown: null, refused: { reason: 'missing', category: 'no_time' } } } });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(w.whats()).toEqual(['record@25000']);
+    expect(saidOf()).toEqual([]);
+  });
   it.each([
     ['a quarter of a second left: the write is started', 27_750, ['record@27750'], 'kept'],
     ['less than that: nothing is started', 27_751, [], 'not_kept'],

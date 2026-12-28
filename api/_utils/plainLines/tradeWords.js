@@ -13,8 +13,10 @@
 //               words are here, never a line);
 //   ACCOUNTING  general accounting and market words.
 // And FORMS: the plural, the verb forms or another spelling of a listed word, written out one by one (no rule guesses a
-// form). Left out on purpose: the verbs "sold off", "pulled back" and "broke out", which people say of a shop, a shopper
-// and a fire.
+// form). Left out on purpose: the VERBS to sell off, to pull back and to break out, in every form but the one a noun
+// is also written as ("sells off", "selling off", "sold off"; "pulls back", "pulled back"; "breaks out", "broke out"):
+// people say them of a shop, a shopper and a fire. "sell off" itself is refused, because the noun is written that way
+// too ("a sell-off"). tradeWords.test.js holds a row for each form that passes.
 //
 // HOW A LINE IS READ. Whole words only, in any case. A phrase's words stand in their order with a space or a hyphen
 // between them, so "year over year" is also "year-over-year" and "same store" is also "same-store". The company's own
