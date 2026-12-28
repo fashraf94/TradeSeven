@@ -149,7 +149,7 @@ function Cell({ cell }) {
   if (cell === null) return null;
   if (cell.isMissing) return <span style={{ display: 'inline-block', fontSize: 11.5, fontWeight: 500, lineHeight: 1.15, color: C.ink3 }}>{cell.text}</span>;
   if (cell.text !== undefined) return cell.text;
-  return <span role="img" aria-label={cell.holds ? PLANS.chart.holds : PLANS.chart.doesNotHold} data-hub-replay-mark={String(cell.holds)} style={{ display: 'inline-grid', placeItems: 'center', width: 20, height: 20, borderRadius: '50%', verticalAlign: 'middle', background: tint(cell.holds ? 'emerald' : 'red', 0.18), color: cell.holds ? C.pos : C.neg }}><Mark name={cell.holds ? 'check' : 'cross'} size={12} weight={3} /></span>;
+  return <span role="img" aria-label={cell.holds ? PLANS.chart.holds : PLANS.chart.doesNotHold} data-hub-replay-mark={String(cell.holds)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 20, borderRadius: '50%', verticalAlign: 'middle', background: tint(cell.holds ? 'emerald' : 'red', 0.18), color: cell.holds ? C.pos : C.neg }}><Mark name={cell.holds ? 'check' : 'cross'} size={12} weight={3} /></span>;
 }
 
 const [ACROSS, DOWN] = ['col', 'row'];
