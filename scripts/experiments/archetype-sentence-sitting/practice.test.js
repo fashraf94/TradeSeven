@@ -509,6 +509,19 @@ describe('the founder\'s audit page', () => {
     expect(b.lines.length).toBe(2); // no torn line: nothing is said of one
     expect(readFileSync(path.join(TMP, 'o-no-judge', 'audit.md'), 'utf8')).toContain('The judge `first`: was not asked.');
   });
+  it('FROM THE PRINT\'S OWN JUDGE LEDGER the page tells "was asked, and no answer was stored" from "was not asked", sentence by sentence', () => {
+    // a001.1: the judge's ledger holds an asked line and no answer (the run stopped there). a002.1: the judge's ledger holds nothing of it
+    const print = printDirOf('print-judge-gap', { calls: ledgerOf(['a001.1', 'a002.1']), judge: `${askedLineOf('a001.1|first', { at: 't', ceilingMicro: 10 })}\n` });
+    const a = sayOf();
+    expect(auditMain({ argv: ['--print', print, '--out', path.join(TMP, 'o-judge-gap')], say: a.say, checkout: CHECKOUT })).toBe(0);
+    expect(a.lines[0]).toMatch(/^flagged by a judge 2; /);
+    const page = readFileSync(path.join(TMP, 'o-judge-gap', 'audit.md'), 'utf8');
+    const at = (call) => page.slice(page.indexOf(`### ${call}`), page.indexOf('Your mark', page.indexOf(`### ${call}`)));
+    expect(at('a001.1')).toContain('The judge `first`: was asked, and no answer was stored.');
+    expect(at('a001.1')).not.toContain('was not asked');
+    expect(at('a002.1')).toContain('The judge `first`: was not asked.');
+    expect(at('a002.1')).not.toContain('no answer was stored');
+  });
   it('THE LIST, from the print\'s own ledgers: an id asked with no answer stored is refused in its own words, apart from an id in no print', () => {
     const print = printDirOf('print-list', { calls: ledgerOf(['a001.1'], { asked: ['a001.1', 'a002.1'] }) });
     const list = path.join(TMP, 'made-up-ids.txt'); writeFileSync(list, 'a001.1\na002.1\nz009.1\n');
