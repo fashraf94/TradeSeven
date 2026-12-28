@@ -61,7 +61,7 @@ This is how the two places already worked. It means **the trend does not show on
 
 ## 6. The planted bugs
 
-38 of 38 caught, on Linux with Node 20, on four copies of the branch. Each copy was green before and after with nothing planted.
+38 of 38 caught, on Linux with Node 20, on four copies of the branch at `d1aa1537e`. Each copy was green before and after with nothing planted.
 
 | Where | Planted | Caught |
 |---|---|---|
@@ -89,13 +89,13 @@ The reader also noted the prompt's own 1.3% (section 5, item 1).
 
 | Check | Result |
 |---|---|
-| Main brought in | Nothing to bring: `origin/main` was still `b0b275397` |
+| Main brought in | `343194319`, which brought pull request 1247 (the 2027 holidays) after the full suite had run. No conflict, and no file in common. On the merged tree `1508a4134`: lint gate and production build exit code 0; of the 2,057 tests of the folders this touches, 2,056 passed and one ran past its 5 seconds on a busy Windows machine (`planUpdates/notes.test.js`). That file alone passes, 33 of 33. **The full suite was not run again on the merged tree;** GitHub runs it. |
 | Full suite, Linux, Node 20, once, after the last code edit, on `4e2c89eb8` | **Exit code 0.** Test Files: 2092 passed, 16 skipped (2108). Tests: 59289 passed, 231 skipped (59520). No row failed. |
 | Lint gate and production build, Linux, Node 20, on `4e2c89eb8` | Both exit code 0 |
 | The 119 tests that read the whole repository, Linux | 119 files, 7,737 tests passed |
 | Every T and D line against main | The 17 lines hash the same on main and here (`4443f1ed…`). A test holds that hash. |
 | The rest of each answer against main | On the ten stocks of the local page the plan's page and the panel answer the same as on main, but for the sentence and the lines version |
-| Test merges with the open drafts 1247 and 1251 | No conflict, and no file in common |
+| Test merges with the open drafts 1251 and 1252 | No conflict, and no file in common |
 
 **Which pinned checks moved, all because the words or their version did:**
 
@@ -114,7 +114,7 @@ The hash of Part 2 (the steps, the titles and the lines the steps share) did **n
 - No model call, vendor call, live site, live database or deploy. Cost: $0.
 - No browser test of the Monitoring screens: they are another build.
 - The full suite on Windows. On Windows, 21 rows of the 119 whole-repository files are red for backslash paths, line ends and two timeouts. All 119 pass on Linux.
-- Nobody has seen these words in the app. Every switch they sit behind is off on main.
+- Nobody has seen these words in the app. Both switches they sit behind are off on main: `PLAN_PICTURE_MODE` (`api/_utils/planPicture/mode.js:9`) for the plan's page, and `SHARED_RESEARCH_FORM_MODE` (`src/config/sharedResearchFlags.js:172`) for the Monitoring panel.
 
 ## 10. If the founder changes a word
 
