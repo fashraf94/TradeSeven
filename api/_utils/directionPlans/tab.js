@@ -37,6 +37,8 @@ import { isRunOrigin, isRunFormOf, runStandingOf, ranEmpty, runViewOf, runOffers
 import { runStartAskOf } from './money.js';
 import { ROW_KEEP_DAYS, isPlanRow, chooseRowOf, followedRowOf, rowLeavesMsOf, planLeavesMsOf } from './row.js';
 import { RUN_DAY_USED, RUN_MONTH_START, TAB_PAUSED, TAB_PAUSED_TODAY } from './lines.js';
+import { plainLinesFlagOn } from '../plainLines/gate.js';
+import { plainViewOf } from '../plainLines/view.js';
 
 /**
  * The Eastern days a row or a run can still be on the tab: today and the eight before it. A row is kept seven times 24
@@ -66,6 +68,13 @@ export const RUN_FIELDS = Object.freeze(['sessionId', 'userId', 'status', 'shape
  * panel): the night and the result of the plan's last check, which the row's "last check" state is read from.
  */
 export const PLAN_FIELDS = Object.freeze(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'lastCheck', 'createdAt', 'updatedAt']);
+/**
+ * Plain plan ideas, Part B (dark): what the tab asks for MORE, only while the plain lines' switch is on. Of a session:
+ * its plain lines and the stored test they were written from. Of a plan: its own copy of the two lines and its copy of
+ * the stored test. With the switch off neither list is asked for, and the read is exactly as before.
+ */
+export const ROW_FIELDS_PLAIN = Object.freeze(['plainLines', 'form.fields.wrongIf']);
+export const PLAN_FIELDS_PLAIN = Object.freeze(['plainLines', 'research.fields.wrongIf']);
 /** The store's code for "this query needs an index". */
 const FAILED_PRECONDITION = 9;
 
@@ -179,6 +188,13 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null }) {
   const nowIso = new Date(nowMs).toISOString();
   const todayEt = etDateOf(nowIso);
   const days = daysBack(todayEt, TAB_DAYS);
+  // plain plan ideas, Part B (dark): the switch is read once for the whole read. Off: the lists below are the ones the
+  // tab has always asked for, and no row is handed a plain test.
+  const plainOn = plainLinesFlagOn();
+  const rowFields = plainOn ? [...ROW_FIELDS, ...ROW_FIELDS_PLAIN] : ROW_FIELDS;
+  const planFields = plainOn ? [...PLAN_FIELDS, ...PLAN_FIELDS_PLAIN] : PLAN_FIELDS;
+  /** A row's plain test: the clause and its case, only while it was written from the stored test as it is now. */
+  const plainTestOf = (plainLines, wrongIf) => (plainOn ? plainViewOf({ plainLines, wrongIf, question: null })?.test ?? null : null);
 
   const [playerSnap, appSnap, room, rowSessions, planSnap, runSessions] = await Promise.all([
     quotaRefOf(db, uid).get(),
@@ -189,8 +205,8 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null }) {
       console.warn('[direction-plans] the month could not be read for the tab, so it reads as paused:', err?.message || err);
       return { ok: false, code: 'read_failed' };
     }),
-    sessionsWhere(db, { uid, field: 'planRow.day', op: 'in', value: days, fields: ROW_FIELDS }),
-    db.collection(IDEA_PLANS_COLLECTION).where('userId', '==', uid).select(...PLAN_FIELDS).get(),
+    sessionsWhere(db, { uid, field: 'planRow.day', op: 'in', value: days, fields: rowFields }),
+    db.collection(IDEA_PLANS_COLLECTION).where('userId', '==', uid).select(...planFields).get(),
     // the run in flight, as a start finds it (by its open mark), and then the runs that ended in the days an ended run
     // can still be sent in
     runSessionsOf(db, { uid, days: days.slice(0, RUN_DAYS) }),
@@ -209,8 +225,13 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null }) {
   const choose = rowSessions
     .filter((s) => isOwnedSession(s, uid) && isPlanRow(s.planRow) && !followedIds.has(s.sessionId) && nowMs < rowLeavesMsOf(s.planRow))
     .sort((a, b) => byNewest((s) => s.planRow.at)(a, b) || (a.sessionId < b.sessionId ? -1 : 1))
-    .map((s) => chooseRowOf({ sessionId: s.sessionId, row: s.planRow, nowMs, todayEt }));
-  const followed = shown.map((plan) => followedRowOf({ plan, row: stored.get(plan.planId) ?? null, nowMs, todayEt, checkOf }));
+    .map((s) => chooseRowOf({ sessionId: s.sessionId, row: s.planRow, nowMs, todayEt, plainTest: plainTestOf(s.plainLines, s.form?.fields?.wrongIf) }));
+  // the handed rule is given the plan as the light read has always given it: never the two fields asked for the plain test
+  const lightOf = (plan) => { const { plainLines: _plainLines, research: _research, ...light } = plan; return light; };
+  const followed = shown.map((plan) => followedRowOf({
+    plan: plainOn ? lightOf(plan) : plan, row: stored.get(plan.planId) ?? null, nowMs, todayEt, checkOf,
+    plainTest: plainTestOf(plan.plainLines, plan.research?.fields?.wrongIf),
+  }));
 
   // ── the run, and today's give-back ──
   // the runs of the days asked for and the open one, each once; newest first (two runs of one player never start at

@@ -198,6 +198,33 @@ describe('the delete: A\'s documents, in batches, store by store; B\'s untouched
     // the other player's session, with its own three, is as it was
     expect(db.raw(theirs).data).toMatchObject(more('another-area'));
   });
+  // Plain plan ideas, Part B (its build prompt, rule 12: "A new stored field of a player's plan joins the player's copy and the
+  // removal, with their tests."). Newly stored: `plainLines`, beside the form on the research session, and, once the plan is
+  // followed, on the plan. The removal deletes both documents whole, so the lines go with them; its plan reads the owner fields
+  // only, so no line reaches the plan or the command's table. Every word below is made up.
+  it('what the plain-lines build newly stores goes with its session and its plan: the plain lines, as written and as shown', async () => {
+    const session = 'sharedResearchSessions/s_a_1';
+    const theirs = 'sharedResearchSessions/s_b_1';
+    const plain = (tag) => ({ plainLines: { schema: 'plain-lines/1', test: { written: `a made-up clause ${tag}`, shown: `a made-up clause ${tag}` }, question: { written: `A made-up question ${tag}?`, shown: null } } });
+    const seed = seedAB();
+    const planPath = Object.keys(seed).find((p) => p.startsWith('ideaPlans/') && seed[p].userId === A);
+    expect(typeof planPath).toBe('string');
+    const db = makeRemovalDb({
+      ...seed, [session]: { ...seed[session], ...plain('of-player-a') }, [planPath]: { ...seed[planPath], ...plain('on-plan-a') }, [theirs]: { ...seed[theirs], ...plain('of-player-b') },
+    });
+    const left = () => JSON.stringify(snapshotOf(db, db.paths()));
+    expect(left()).toContain('of-player-a');
+    expect(left()).toContain('on-plan-a');
+    const plan = await planFirestore(db, A);
+    expect(plan.anomalies).toEqual([]);
+    expect(JSON.stringify(plan)).not.toMatch(/of-player-a|on-plan-a|made-up clause|made-up question/);
+    await deleteFound(db, plan);
+    expect(db.raw(session)).toBeNull();
+    expect(db.raw(planPath)).toBeNull();
+    expect(left()).not.toMatch(/of-player-a|on-plan-a/);
+    // the other player's session, with its own lines, is as it was
+    expect(db.raw(theirs).data).toMatchObject(plain('of-player-b'));
+  });
   it('the stores in model.js\'s order: the ops before the ledger, the plans before their index, the sessions last', async () => {
     const db = makeRemovalDb(seedAB());
     await deleteFound(db, await planFirestore(db, A));

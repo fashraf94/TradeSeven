@@ -1,0 +1,351 @@
+// api/_utils/plainLines/lines.test.js
+//
+// Plain plan ideas, Part B: THE PLAIN LINES OF ONE PLAN (lines.js): what the call is given, the hashes, the price test's
+// line by code, the stored record, the followed copy and what a screen is sent. Made-up forms only (__fixtures__/forms.js);
+// the lines the "model" returns here are filler about kettles and lanterns, never a plan's test in plain words.
+
+import { describe, it, expect } from 'vitest';
+import {
+  PLAIN_LINES_SCHEMA, ROW_CASES, routeWordOf, plainInputOf, testHashOf, questionHashOf, closeDayWordsOf, priceClauseOf,
+  plainLinesOf, isPlainLines, writtenFor, rowCaseOf, plainViewOf, followedCopyOf,
+} from './lines.js';
+import { companyOf } from './checks.js';
+import { ZENTROBE, STORED_TESTS, STORED_QUESTION, TYPED_WORDS, formOf } from './__fixtures__/forms.js';
+
+const LINE = 'the kettle boils more slowly than before';
+const ASKED = 'Does the lantern still burn through the night?';
+const shown = (line) => ({ written: line, trimmed: null, refused: null, shown: line });
+const refused = (line, reason, category) => ({ written: line, trimmed: null, refused: { reason, category }, shown: null });
+const CALL = { made: true, why: null, failed: null, timedOut: false, model: 'claude-sonnet-5-5', inputTokens: 900, outputTokens: 40, costUsd: 0.0022, elapsedMs: 1800, budgetMs: 6000 };
+const recordOf = (form, { test = shown(LINE), testBy = 'model', question = shown(ASKED), call = CALL } = {}) => plainLinesOf({
+  form, input: plainInputOf(form), test, testBy, question, call, wordsVersion: 1, startedAt: '2026-12-27T20:00:01.000Z', at: '2026-12-27T20:00:03.000Z',
+});
+
+describe('where the plan came from, as the one word the call is told', () => {
+  it.each([
+    ['typed words the read step routed as an idea', formOf({ route: 'idea' }), null, 'idea'],
+    ['typed words the read step routed as an area', formOf({ route: 'direction' }), null, 'area'],
+    ['an offered direction: an area, the player stated nothing', formOf({ route: 'direction' }), 'offer-7', 'area'],
+    ['an offered direction, whatever the route reads', formOf({ route: 'idea' }), 'offer-7', 'area'],
+    ['typed words the read step routed to one company', formOf({ route: 'one_company' }), null, 'company'],
+    ['a ticker', formOf({ read: 'ticker', route: 'one_company' }), null, 'company'],
+    ['a company the research did not put forward', formOf({ route: 'idea', putForward: false }), null, 'company'],
+    ['a company the research did not put forward, on an offered direction', formOf({ route: 'direction', putForward: false }), 'offer-7', 'company'],
+  ])('%s', (_name, form, offerId, word) => {
+    expect(routeWordOf(form, offerId)).toBe(word);
+    expect(plainInputOf(form, { offerId }).route).toBe(word);
+  });
+});
+
+describe('WHAT THE CALL IS GIVEN, and nothing else', () => {
+  it.each([
+    ['figure', { check: 'figure', text: STORED_TESTS.figure.text, value: { figure: '1,121 sheds' }, figure: '1,121 sheds', day: null }],
+    ['date', { check: 'date', text: STORED_TESTS.date.text, value: { date: '2027-06-30' }, figure: null, day: '2027-06-30' }],
+    ['news', { check: 'news', text: STORED_TESTS.news.text, value: null, figure: null, day: null }],
+    ['price', { check: 'price', text: STORED_TESTS.price.text, value: { ...STORED_TESTS.price.value }, figure: null, day: null }],
+  ])('a stored test of kind %s', (kind, test) => {
+    const input = plainInputOf(formOf({ kind }));
+    expect(input).toEqual({ company: companyOf(ZENTROBE), route: 'idea', test, question: { text: STORED_QUESTION.text } });
+  });
+  it('holds none of the player\'s typed words, the model\'s line on the route, a finding, a source, a peer or the next check', () => {
+    for (const kind of ['figure', 'date', 'news', 'price']) {
+      for (const route of ['idea', 'direction', 'one_company']) {
+        const written = JSON.stringify(plainInputOf(formOf({ kind, route })), (_k, v) => (v instanceof Set ? [...v] : v));
+        expect(written, `${kind}/${route}`).not.toContain('XYZZY');
+        expect(written).not.toContain(TYPED_WORDS);
+        expect(written).not.toContain('Quillfeather');
+      }
+    }
+  });
+  it.each([
+    ['a form still running', formOf({ over: { state: 'running' } })],
+    ['a form that ended without a plan', formOf({ over: { state: 'incomplete' } })],
+    ['no chosen company', formOf({ over: { choice: null } })],
+    ['a test that is not filled', formOf({ over: { fields: { ...formOf().fields, wrongIf: { state: 'not_verified', text: null, check: null, value: null } } } })],
+    ['a test of no known kind', formOf({ over: { fields: { ...formOf().fields, wrongIf: { ...STORED_TESTS.news, check: 'hunch' } } } })],
+    ['a question that is not filled', formOf({ over: { fields: { ...formOf().fields, question: { state: 'not_verified', text: null } } } })],
+    ['no form', null],
+  ])('no plain lines for %s', (_name, form) => {
+    expect(plainInputOf(form)).toBeNull();
+  });
+});
+
+describe('the hashes of the stored lines', () => {
+  it('a stored test hashes by its kind, its text and its value, whatever order its keys were written in', () => {
+    const a = { state: 'filled', check: 'price', text: 'shares fall', value: { percent: 20, direction: 'falls', close: 41.5, closeDate: '2026-12-21', level: 33.2 } };
+    const b = { value: { level: 33.2, closeDate: '2026-12-21', close: 41.5, direction: 'falls', percent: 20 }, text: 'shares fall', check: 'price', reason: null, state: 'filled' };
+    expect(testHashOf(a)).toMatch(/^[0-9a-f]{64}$/);
+    expect(testHashOf(b)).toBe(testHashOf(a));
+  });
+  // each part of a stored test, changed alone
+  it.each([
+    ['its text', { text: 'shares fall further' }],
+    ['its kind', { check: 'news' }],
+    ['its percent', { value: { percent: 25, direction: 'falls', closeDate: '2026-12-21' } }],
+    ['its direction', { value: { percent: 20, direction: 'rises', closeDate: '2026-12-21' } }],
+    ['its close day', { value: { percent: 20, direction: 'falls', closeDate: '2026-12-22' } }],
+    ['its value gone', { value: null }],
+  ])('a stored test hashes differently when only %s changes', (_name, change) => {
+    const stored = { check: 'price', text: 'shares fall', value: { percent: 20, direction: 'falls', closeDate: '2026-12-21' } };
+    expect(testHashOf({ ...stored, ...change })).not.toBe(testHashOf(stored));
+  });
+  it('a figure and a day each move the hash', () => {
+    expect(testHashOf({ check: 'figure', text: 't', value: { figure: '1,121' } })).not.toBe(testHashOf({ check: 'figure', text: 't', value: { figure: '1,122' } }));
+    expect(testHashOf({ check: 'date', text: 't', value: { date: '2027-06-30' } })).not.toBe(testHashOf({ check: 'date', text: 't', value: { date: '2027-07-30' } }));
+  });
+  it('a stored question hashes by its text alone', () => {
+    expect(questionHashOf({ state: 'filled', text: 'q' })).toBe(questionHashOf({ text: 'q', reason: null }));
+    expect(questionHashOf({ text: 'q' })).not.toBe(questionHashOf({ text: 'q?' }));
+    expect(questionHashOf({ text: 'q' })).not.toBe(testHashOf({ check: null, text: 'q', value: null }));
+  });
+  it('a missing line still hashes, and never as a stored one', () => {
+    expect(testHashOf(undefined)).toMatch(/^[0-9a-f]{64}$/);
+    expect(testHashOf(undefined)).not.toBe(testHashOf(STORED_TESTS.news));
+    expect(questionHashOf(null)).not.toBe(questionHashOf(STORED_QUESTION));
+  });
+});
+
+describe('THE PRICE TEST\'S LINE, by code: the approved words, as a clause', () => {
+  const input = (value, company = ZENTROBE) => ({ company: companyOf(company), test: { check: 'price', text: 'unused', value } });
+  it('the day is the month and the day, with no weekday and no year', () => {
+    expect(closeDayWordsOf('2026-12-21')).toBe('Dec 21');
+    expect(closeDayWordsOf('2027-01-04')).toBe('Jan 4');
+    expect(closeDayWordsOf('2027-09-30')).toBe('Sep 30');
+    expect(closeDayWordsOf('2027-05-07')).toBe('May 7');
+  });
+  it('every month by its short name', () => {
+    const months = Array.from({ length: 12 }, (_v, i) => closeDayWordsOf(`2027-${String(i + 1).padStart(2, '0')}-15`));
+    expect(months).toEqual(['Jan 15', 'Feb 15', 'Mar 15', 'Apr 15', 'May 15', 'Jun 15', 'Jul 15', 'Aug 15', 'Sep 15', 'Oct 15', 'Nov 15', 'Dec 15']);
+  });
+  it.each([
+    ['falls', 20, '2026-12-21', 'Zentrobe Sheds\'s stock falls 20% from its Dec 21 close'],
+    ['rises', 20, '2026-12-21', 'Zentrobe Sheds\'s stock rises 20% from its Dec 21 close'],
+    ['falls', 10, '2027-01-04', 'Zentrobe Sheds\'s stock falls 10% from its Jan 4 close'],
+    ['rises', 15, '2027-03-09', 'Zentrobe Sheds\'s stock rises 15% from its Mar 9 close'],
+    ['falls', 25, '2027-09-30', 'Zentrobe Sheds\'s stock falls 25% from its Sep 30 close'],
+  ])('%s %s%% from %s', (direction, percent, closeDate, clause) => {
+    expect(priceClauseOf(input({ percent, direction, close: 41.5, closeDate, level: 33.2 }))).toEqual({ clause });
+  });
+  it('is a clause: no full stop, no capital of its own, and it holds neither the close nor the level', () => {
+    const { clause } = priceClauseOf(plainInputOf(formOf({ kind: 'price' })));
+    expect(clause).toBe('Zentrobe Sheds\'s stock falls 20% from its Dec 21 close');
+    expect(clause).not.toMatch(/[.!?]$/);
+    expect(clause).not.toContain('41.5');
+    expect(clause).not.toContain('33.2');
+  });
+  it('the company is called by its short name', () => {
+    expect(priceClauseOf(input({ percent: 20, direction: 'falls', closeDate: '2026-12-21' }, { symbol: 'KTLC', name: 'Kettle.com, Inc.' })).clause).toBe('Kettle.com\'s stock falls 20% from its Dec 21 close');
+  });
+  it.each([
+    ['a percent off the list', { percent: 12, direction: 'falls', closeDate: '2026-12-21' }, 'no_percent'],
+    ['no percent', { direction: 'falls', closeDate: '2026-12-21' }, 'no_percent'],
+    ['a direction off the list', { percent: 20, direction: 'drops', closeDate: '2026-12-21' }, 'no_direction'],
+    ['no close day', { percent: 20, direction: 'falls', closeDate: null }, 'no_close_day'],
+    ['a close day that is no day', { percent: 20, direction: 'falls', closeDate: 'Dec 21' }, 'no_close_day'],
+    ['no value', null, 'no_percent'],
+  ])('no line, with why: %s', (_name, value, why) => {
+    expect(priceClauseOf(input(value))).toEqual({ why });
+  });
+  it('a name that already ends in an apostrophe and s has no approved form: no line', () => {
+    for (const name of ['Kettle\'s', 'Lantern Maker\'s Inc.', `Kettle${String.fromCodePoint(0x2019)}s`]) {
+      expect(priceClauseOf(input({ percent: 20, direction: 'falls', closeDate: '2026-12-21' }, { symbol: 'KTLS', name })), name).toEqual({ why: 'name_ends_in_s_mark' });
+    }
+  });
+  it('a test of another kind is not code\'s to write', () => {
+    expect(priceClauseOf({ company: companyOf(ZENTROBE), test: { check: 'figure', text: 't', value: { figure: '1' } } })).toEqual({ why: 'not_a_price_test' });
+  });
+});
+
+describe('THE STORED RECORD: beside the form, never inside it', () => {
+  it('its field names, for the test and for the question', () => {
+    const form = formOf({ kind: 'figure', route: 'direction' });
+    expect(recordOf(form, { test: { written: `${LINE}"}`, trimmed: 'closers', refused: null, shown: LINE }, question: refused('Does the lantern burn', 'shape', 'no_question_mark') })).toEqual({
+      schema: 'plain-lines/1',
+      wordsVersion: 1,
+      state: 'done',
+      startedAt: '2026-12-27T20:00:01.000Z',
+      at: '2026-12-27T20:00:03.000Z',
+      route: 'area',
+      call: { made: true, why: null, failed: null, timedOut: false, model: 'claude-sonnet-5-5', inputTokens: 900, outputTokens: 40, costUsd: 0.0022, elapsedMs: 1800, budgetMs: 6000 },
+      test: { by: 'model', written: `${LINE}"}`, trimmed: 'closers', refused: null, shown: LINE, hash: testHashOf(form.fields.wrongIf) },
+      question: { by: 'model', written: 'Does the lantern burn', trimmed: null, refused: { reason: 'shape', category: 'no_question_mark' }, shown: null, hash: questionHashOf(form.fields.question) },
+    });
+    expect(PLAIN_LINES_SCHEMA).toBe('plain-lines/1');
+  });
+  it('a price test: the line is code\'s, and nothing was written by a model', () => {
+    const form = formOf({ kind: 'price' });
+    const { clause } = priceClauseOf(plainInputOf(form));
+    const record = recordOf(form, { test: { written: null, trimmed: null, refused: null, shown: clause }, testBy: 'code' });
+    expect(record.test).toEqual({ by: 'code', written: null, trimmed: null, refused: null, shown: clause, hash: testHashOf(form.fields.wrongIf) });
+    expect(record.question.by).toBe('model');
+  });
+  it('a call that was not made says why, and holds no cost', () => {
+    const missing = { written: null, trimmed: null, refused: { reason: 'missing', category: 'no_time' }, shown: null };
+    const record = recordOf(formOf(), { test: missing, question: missing, call: { made: false, why: 'no_time', budgetMs: 0 } });
+    expect(record.call).toEqual({ made: false, why: 'no_time', failed: null, timedOut: false, model: null, inputTokens: null, outputTokens: null, costUsd: null, elapsedMs: null, budgetMs: 0 });
+    expect(record.test.refused).toEqual({ reason: 'missing', category: 'no_time' });
+    expect(record.test.shown).toBeNull();
+  });
+  it('holds no word of the form but the two hashes: not the stored test, not the question, not the typed words', () => {
+    const form = formOf({ kind: 'figure' });
+    const written = JSON.stringify(recordOf(form));
+    expect(written).not.toContain(form.fields.wrongIf.text);
+    expect(written).not.toContain(form.fields.question.text);
+    expect(written).not.toContain('XYZZY');
+    expect(written).not.toContain(ZENTROBE.name);
+  });
+  it('leaves the form exactly as it was', () => {
+    const form = formOf({ kind: 'date' });
+    const before = structuredClone(form);
+    recordOf(form);
+    plainInputOf(form);
+    expect(form).toEqual(before);
+  });
+  it('refuses a route word that is not one of the three', () => {
+    const form = formOf();
+    expect(() => plainLinesOf({ form, input: { ...plainInputOf(form), route: 'thought' }, test: shown(LINE), testBy: 'model', question: shown(ASKED), call: CALL, wordsVersion: 1, startedAt: 'a', at: 'b' })).toThrow(/route word/);
+  });
+  it('a cost is kept to a millionth of a dollar; a count that is no count is not kept', () => {
+    const record = recordOf(formOf(), { call: { ...CALL, costUsd: 0.00224449999, inputTokens: -3, elapsedMs: 12.5 } });
+    expect(record.call.costUsd).toBe(0.002244);
+    expect(record.call.inputTokens).toBeNull();
+    expect(record.call.elapsedMs).toBeNull();
+  });
+  it('knows a record by its shape, and whether it was written from the stored lines as they are now', () => {
+    const form = formOf();
+    const record = recordOf(form);
+    expect(isPlainLines(record)).toBe(true);
+    expect(isPlainLines(null)).toBe(false);
+    expect(isPlainLines({ ...record, schema: 'plain-lines/0' })).toBe(false);
+    expect(isPlainLines({ schema: PLAIN_LINES_SCHEMA })).toBe(false);
+    expect(writtenFor(record, form)).toBe(true);
+    expect(writtenFor(record, formOf({ kind: 'news' }))).toBe(false);
+    expect(writtenFor(record, { ...form, fields: { ...form.fields, question: { state: 'filled', text: 'Another question?' } } })).toBe(false);
+    expect(writtenFor(undefined, form)).toBe(false);
+  });
+});
+
+describe('THE THREE CASES of the row and the guide\'s sheet', () => {
+  it('are named', () => {
+    expect(ROW_CASES).toEqual({ KEEPS_ALL: 'keeps_all', LEAVES_ONE_OUT: 'leaves_one_out', NO_PLAIN_LINE: 'no_plain_line' });
+  });
+  it.each([
+    ['a stored test with no number: any clause keeps all', STORED_TESTS.news, LINE, 'keeps_all'],
+    ['a figure test, and the clause holds none of its numbers', STORED_TESTS.figure, LINE, 'leaves_one_out'],
+    ['a figure test, and the clause keeps each number, the month and the word', STORED_TESTS.figure, 'fewer than 1,121 kettles in the half year to June 2026', 'keeps_all'],
+    ['by value, not spelling', STORED_TESTS.figure, 'fewer than 1121 kettles in the half year to Jun 2026', 'keeps_all'],
+    ['one of the numbers is left out', STORED_TESTS.figure, 'fewer than 1,121 kettles in the half year to June', 'leaves_one_out'],
+    ['a date test, and the clause holds no day', STORED_TESTS.date, LINE, 'leaves_one_out'],
+    ['a date test, and the clause writes the day as a month and a day', STORED_TESTS.date, 'the lantern is not lit by June 30', 'keeps_all'],
+    ['a date test, and the clause writes another day', STORED_TESTS.date, 'the lantern is not lit by June 29', 'leaves_one_out'],
+    ['no clause', STORED_TESTS.news, null, 'no_plain_line'],
+    ['an empty clause', STORED_TESTS.news, '  ', 'no_plain_line'],
+  ])('%s', (_name, wrongIf, clause, expected) => {
+    expect(rowCaseOf(clause, wrongIf)).toBe(expected);
+  });
+  it('a figure the stored test holds only in its figure field counts', () => {
+    const wrongIf = { state: 'filled', check: 'figure', text: 'Zentrobe Sheds reports fewer sheds sold than a year before.', value: { figure: '1,121 sheds' } };
+    expect(rowCaseOf(LINE, wrongIf)).toBe('leaves_one_out');
+    expect(rowCaseOf('fewer than 1,121 kettles', wrongIf)).toBe('keeps_all');
+  });
+  it('the price test\'s own line keeps its percent and its close day: it is shown on the row', () => {
+    const form = formOf({ kind: 'price' });
+    const { clause } = priceClauseOf(plainInputOf(form));
+    expect(rowCaseOf(clause, form.fields.wrongIf)).toBe('keeps_all');
+  });
+  it('a price test\'s line without its close day leaves one out', () => {
+    expect(rowCaseOf('the kettle falls 20%', STORED_TESTS.price)).toBe('leaves_one_out');
+  });
+});
+
+describe('WHAT A SCREEN IS SENT: a line only while the hash it was written from is the stored line\'s', () => {
+  const form = formOf({ kind: 'news' });
+  const record = recordOf(form);
+  const view = (plainLines, f = form) => plainViewOf({ plainLines, wrongIf: f.fields.wrongIf, question: f.fields.question });
+  it('both lines shown', () => {
+    expect(view(record)).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED } });
+  });
+  it('the clause\'s case goes with it', () => {
+    const f = formOf({ kind: 'figure' });
+    expect(view(recordOf(f), f).test).toEqual({ clause: LINE, case: 'leaves_one_out' });
+  });
+  it('a refused test: the question alone; a refused question: the test alone; both refused: nothing', () => {
+    const noTest = recordOf(form, { test: refused('x.', 'shape', 'end_mark') });
+    const noQuestion = recordOf(form, { question: refused('x', 'shape', 'no_question_mark') });
+    expect(view(noTest)).toEqual({ test: null, question: { line: ASKED } });
+    expect(view(noQuestion)).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: null });
+    expect(view(recordOf(form, { test: refused('x.', 'shape', 'end_mark'), question: refused('x', 'shape', 'no_question_mark') }))).toBeNull();
+  });
+  it('a stored test that changed since: its plain line is not sent; the question\'s still is', () => {
+    const changed = { ...form, fields: { ...form.fields, wrongIf: { ...form.fields.wrongIf, text: 'Zentrobe Sheds stops selling sheds to anyone.' } } };
+    expect(view(record, changed)).toEqual({ test: null, question: { line: ASKED } });
+  });
+  it('a stored question that changed since: its plain line is not sent; the test\'s still is', () => {
+    const changed = { ...form, fields: { ...form.fields, question: { state: 'filled', text: 'Another question?' } } };
+    expect(view(record, changed)).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: null });
+  });
+  it.each([
+    ['no record: an older plan', undefined],
+    ['null', null],
+    ['a record with no lines', { schema: PLAIN_LINES_SCHEMA }],
+    ['a list', []],
+    ['a text', 'plain'],
+  ])('nothing for %s', (_name, plainLines) => {
+    expect(view(plainLines)).toBeNull();
+  });
+  it('nothing for a stored line that is not filled, whatever the record says', () => {
+    const empty = { ...form, fields: { ...form.fields, wrongIf: { state: 'not_verified', text: null, check: null, value: null }, question: { state: 'not_verified', text: null } } };
+    expect(view(recordOf(empty.fields.wrongIf.text === null ? form : empty), empty)).toBeNull();
+  });
+  it('A LINE MARKED REFUSED IS NEVER SENT, even one that still holds shown words and the right hash (a record the checks never write)', () => {
+    const marked = (line) => ({ ...line, refused: { reason: 'number', category: 'digit' } });
+    expect(view({ ...record, test: marked(record.test) })).toEqual({ test: null, question: { line: ASKED } });
+    expect(view({ ...record, question: marked(record.question) })).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: null });
+    expect(view({ ...record, test: marked(record.test), question: marked(record.question) })).toBeNull();
+    // and a followed plan is handed neither
+    expect(followedCopyOf({ ...record, test: marked(record.test), question: marked(record.question) }, form)).toBeNull();
+    expect(followedCopyOf({ ...record, test: marked(record.test) }, form)).toMatchObject({ test: { shown: null, hash: null }, question: { shown: ASKED } });
+    // any mark at all counts, not only a whole one
+    for (const refused of [{}, 'number', true, 0, '']) expect(view({ ...record, test: { ...record.test, refused } }).test, JSON.stringify(refused)).toBeNull();
+  });
+  it('a shown line with no hash, or a hash with no shown line, is not sent', () => {
+    expect(view({ ...record, test: { ...record.test, hash: null }, question: { ...record.question, shown: null } })).toBeNull();
+    expect(view({ ...record, test: { ...record.test, shown: '   ' }, question: { ...record.question, hash: undefined } })).toBeNull();
+  });
+});
+
+describe('WHAT A FOLLOWED PLAN KEEPS: the two shown lines with their hashes', () => {
+  const form = formOf({ kind: 'news' });
+  it('both shown', () => {
+    const record = recordOf(form);
+    expect(followedCopyOf(record, form)).toEqual({
+      schema: 'plain-lines/1', wordsVersion: 1,
+      test: { shown: LINE, hash: testHashOf(form.fields.wrongIf) },
+      question: { shown: ASKED, hash: questionHashOf(form.fields.question) },
+    });
+  });
+  it('keeps no line as written, no reason, no cost and no route word', () => {
+    const copy = followedCopyOf(recordOf(form, { test: { written: `${LINE}"}`, trimmed: 'closers', refused: null, shown: LINE } }), form);
+    expect(Object.keys(copy).sort()).toEqual(['question', 'schema', 'test', 'wordsVersion']);
+    expect(Object.keys(copy.test).sort()).toEqual(['hash', 'shown']);
+    expect(JSON.stringify(copy)).not.toMatch(/closers|written|refused|costUsd|route/);
+  });
+  it('a refused line is kept as none; both refused: no copy at all', () => {
+    const one = followedCopyOf(recordOf(form, { test: refused('x.', 'shape', 'end_mark') }), form);
+    expect(one.test).toEqual({ shown: null, hash: null });
+    expect(one.question.shown).toBe(ASKED);
+    expect(followedCopyOf(recordOf(form, { test: refused('x.', 'shape', 'end_mark'), question: refused('x', 'shape', 'no_question_mark') }), form)).toBeNull();
+  });
+  it('a line whose stored line changed since is not copied', () => {
+    const changed = { ...form, fields: { ...form.fields, wrongIf: { ...form.fields.wrongIf, text: 'Zentrobe Sheds stops selling sheds to anyone.' } } };
+    expect(followedCopyOf(recordOf(form), changed).test).toEqual({ shown: null, hash: null });
+  });
+  it('no record, no copy', () => {
+    expect(followedCopyOf(undefined, form)).toBeNull();
+    expect(followedCopyOf({ schema: 'other' }, form)).toBeNull();
+  });
+  it('the copy is read by a screen as the record is', () => {
+    const copy = followedCopyOf(recordOf(form), form);
+    expect(plainViewOf({ plainLines: copy, wrongIf: form.fields.wrongIf, question: form.fields.question })).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED } });
+  });
+});

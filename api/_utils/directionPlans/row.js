@@ -310,13 +310,19 @@ export function rowViewOf(row, { todayEt, check = row.nextCheck }) {
 /** When a finished form's row leaves the board. */
 export const rowLeavesMsOf = (row) => Date.parse(row.at) + ROW_KEEP_MS;
 
-/** A finished form nobody followed yet: a row to choose from, until seven days after it finished. */
-export function chooseRowOf({ sessionId, row, nowMs, todayEt }) {
+/**
+ * A finished form nobody followed yet: a row to choose from, until seven days after it finished.
+ * `plainTest` (plain plan ideas, Part B, dark): the plan's plain test as the tab's read worked it out
+ * (plainLines/view.js plainViewOf: `{ clause, case }`), or null. Null (the switch off, no plain line, an older plan):
+ * the row holds no such field and is exactly as before.
+ */
+export function chooseRowOf({ sessionId, row, nowMs, todayEt, plainTest = null }) {
   return {
     kind: 'choose', sessionId, ...rowViewOf(row, { todayEt }),
     leaves: ROW.dayOf(etDateOf(new Date(rowLeavesMsOf(row)).toISOString()), todayEt),
     isNew: nowMs - Date.parse(row.at) < ROW_NEW_MS,
     ended: null,
+    ...(plainTest ? { plainTest } : {}),
   };
 }
 
@@ -338,8 +344,9 @@ const endedDayOf = (plan) => (plan.status !== 'ended' ? null : isDay(plan.ended?
  * date and the company's own report still stand.
  * `checkOf` (beta task 3.3, the update panel): the panel's own rule for the row's "last check" state, handed by the
  * route through the tab's read; the row then holds `check`, and without it holds no such field.
+ * `plainTest` (plain plan ideas, Part B, dark): as chooseRowOf's, from the plan's own copy of its plain lines.
  */
-export function followedRowOf({ plan, row, nowMs, todayEt, checkOf = null }) {
+export function followedRowOf({ plan, row, nowMs, todayEt, checkOf = null, plainTest = null }) {
   const last = Array.isArray(plan.story) && plan.story.length > 0 ? plan.story.at(-1) : null;
   const state = hasText(plan.health?.state) && Object.hasOwn(ROW.health, plan.health.state) ? plan.health.state : null;
   const leavesMs = planLeavesMsOf(plan);
@@ -358,5 +365,6 @@ export function followedRowOf({ plan, row, nowMs, todayEt, checkOf = null }) {
     lastLine: hasText(last?.text) ? { day: ROW.dayOf(last.day, todayEt), text: last.text } : null,
     ended: endedDay === null ? null : plan.ended.by === 'player' ? ROW.stoppedLineOf({ day: endedDay }) : ROW.endedLineOf({ day: endedDay }),
     ...(typeof checkOf === 'function' ? { check: checkOf(plan, { todayEt }) } : {}),
+    ...(plainTest ? { plainTest } : {}),
   };
 }

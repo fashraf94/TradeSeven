@@ -799,6 +799,51 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
 }
 
 /**
+ * Plain plan ideas, Part B (dark behind src/config/plainLinesFlags.js; called only from plainLines/stage.js): SET ASIDE
+ * the plain lines' one small call on the player's monthly ledger, before the call is made. ONE transaction: the owner's
+ * session is read; `admit(session)` (pure, the stage's) says whether this session's finished form still wants its
+ * plain lines; then THE ONE LEDGER CALL, the reservation. No write of the session: a refusal, by `admit` or by the
+ * ledger, leaves everything as it was. The form itself was stored complete by recordStep before this is ever called.
+ * @returns {Promise<{ ok: true } | { ok: false, why: 'session_not_found'|'not_admitted'|'spend_refused', code?: string }>}
+ */
+export async function reservePlainLines(db, { uid, sessionId, opId, nowIso, reservation, admit }) {
+  const ref = sessionRefOf(db, sessionId);
+  return db.runTransaction(async (tx) => {
+    const s = dataOf(await tx.get(ref));
+    if (!isOwnedSession(s, uid)) return { ok: false, why: 'session_not_found' };
+    if (admit(s) !== true) return { ok: false, why: 'not_admitted' };
+    const out = await reservePlayerSpend(tx, db, { uid, opId, line: FORM_SPEND_LINE, sessionId, nowIso, ...reservation });
+    return out.ok ? { ok: true } : { ok: false, why: 'spend_refused', code: out.code };
+  });
+}
+
+/**
+ * Plain plan ideas, Part B (dark; called only from plainLines/stage.js): KEEP the plain lines beside the form, and close
+ * the call's reservation. ONE transaction, every read before every write: the owner's session is read; `build(session)`
+ * (pure, the stage's) answers the record to keep, or null when the lines are no longer this session's to keep (its
+ * stored test or question changed, or lines are already there); THE ONE LEDGER CALL closes the reservation (`close`:
+ * a release when no call was made, else a settlement; null when nothing was set aside); then at most ONE write: the
+ * session's `plainLines`, a field of its own beside `form`. Nothing else of the session is written: not the form, not
+ * its row, not a step, not `updatedAt`. A settlement the ledger refuses is the ledger's to log and never fails this.
+ * @returns {Promise<{ stored: boolean, why?: 'session_not_found'|'not_kept' }>}
+ */
+export async function recordPlainLines(db, { uid, sessionId, opId, nowIso, close = null, build }) {
+  const ref = sessionRefOf(db, sessionId);
+  return db.runTransaction(async (tx) => {
+    const s = dataOf(await tx.get(ref));
+    const owned = isOwnedSession(s, uid);
+    const plainLines = owned ? build(s) : null;
+    // the money is the signed-in player's own, whatever became of the session: it is closed either way
+    if (close?.close === 'release') await releasePlayerSpend(tx, db, { uid, opId, nowIso, modelCalls: 0, searches: 0 });
+    else if (close?.close === 'settle') await settlePlayerSpend(tx, db, { uid, opId, nowIso, attempts: close.attempts, searches: close.searches });
+    if (!owned) return { stored: false, why: 'session_not_found' };
+    if (plainLines === null || typeof plainLines !== 'object') return { stored: false, why: 'not_kept' };
+    tx.update(ref, { plainLines });
+    return { stored: true };
+  });
+}
+
+/**
  * Beta task 1.5: persist a research form's READ step — a sentence form's first request, before pass 1 (one model call,
  * no search). One transaction: fresh reads, the owner, the session and record open, the step still ours and running;
  * the read's model turn folded into the record's telemetry, as any call's (a completion, or a failure when the read

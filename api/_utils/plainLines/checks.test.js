@@ -1,0 +1,519 @@
+// api/_utils/plainLines/checks.test.js
+//
+// Plain plan ideas, Part B: WHAT CODE REFUSES (checks.js; the build prompt's B5; the go of 27 Dec 2026, section 3). One
+// table for each reason, the order a line meets them in, and what a stored line lets through.
+//
+// NO EXAMPLE OF A PLAIN LINE STANDS HERE (the go's first paragraph). The company is made up, the stored test and the
+// stored question are made up, and every line checked is filler about kettles and lanterns: it is there to meet a rule
+// or to pass them all, never to say a plan's test in plain words.
+
+import { describe, it, expect } from 'vitest';
+import { INVESTIGATION_QUESTION_MAX } from '../../../src/constants/sharedResearch.js';
+import { REFUSALS, PLAIN_TEST_MAX, PLAIN_QUESTION_MAX, ROUTE_WORDS, WRITTEN_KEEP_MAX, companyOf, checkPlainLine, missingLineOf } from './checks.js';
+
+const ZEN = companyOf({ symbol: 'ZNTB', name: 'Zentrobe Sheds, Inc.' });
+// three made-up stored tests, one of each kind the model rewrites, and a made-up stored question
+const FIGURE_TEST = { text: 'Zentrobe Sheds reports fewer than the 1,121 sheds it sold in the half year to June 2026.', figure: '1,121 sheds', day: null };
+const DATE_TEST = { text: 'Zentrobe Sheds has not opened its second yard by 2027-06-30.', figure: null, day: '2027-06-30' };
+const NEWS_TEST = { text: 'Zentrobe Sheds stops selling sheds to builders.', figure: null, day: null };
+const QUESTION = { text: 'Does Zentrobe Sheds still sell more sheds in Harrowgate than it did in 2024?' };
+
+const LINE = 'the kettle boils more slowly than before';
+const ASKED = 'Does the lantern still burn through the night?';
+const clause = (line, over = {}) => checkPlainLine('test', line, { company: ZEN, route: 'idea', stored: FIGURE_TEST, ...over });
+const asked = (line, over = {}) => checkPlainLine('question', line, { company: ZEN, route: 'idea', stored: QUESTION, ...over });
+const outcomeOf = (r) => (r.refused ? `${r.refused.reason}/${r.refused.category}` : 'shown');
+const ch = (codePoint) => String.fromCodePoint(codePoint);
+
+describe('the rules\' own numbers', () => {
+  it('the reasons, in the order a line meets them', () => {
+    expect(REFUSALS).toEqual(['missing', 'shape', 'too_long', 'speaks_of_player', 'abbreviation', 'other_company', 'number', 'trade_word']);
+  });
+  it('90 characters for the clause; today\'s length of the stored question, 140, for the question', () => {
+    expect(PLAIN_TEST_MAX).toBe(90);
+    expect(PLAIN_QUESTION_MAX).toBe(INVESTIGATION_QUESTION_MAX);
+    expect(PLAIN_QUESTION_MAX).toBe(140);
+  });
+  it('the three words a plan\'s route may be', () => {
+    expect(ROUTE_WORDS).toEqual(['idea', 'area', 'company']);
+  });
+});
+
+describe('a line that passes every rule is shown as it was written', () => {
+  it('the clause', () => {
+    expect(clause(LINE)).toEqual({ written: LINE, trimmed: null, refused: null, shown: LINE });
+  });
+  it('the question', () => {
+    expect(asked(ASKED)).toEqual({ written: ASKED, trimmed: null, refused: null, shown: ASKED });
+  });
+  it('plain spaces at either end are no part of the line', () => {
+    expect(clause(`  ${LINE}   `)).toEqual({ written: `  ${LINE}   `, trimmed: null, refused: null, shown: LINE });
+  });
+  it.each([
+    ['a quote mark and a brace', '"}', 'closers'],
+    ['backticks', '```', 'backticks'],
+    ['a line break and a brace', '\n}', 'line_break_then_closers'],
+    ['a tab', '\t', 'closers'],
+  ])('the end of the model\'s own answer is dropped first, and counted: %s', (_name, tail, category) => {
+    expect(clause(`${LINE}${tail}`)).toEqual({ written: `${LINE}${tail}`, trimmed: category, refused: null, shown: LINE });
+    expect(asked(`${ASKED}${tail}`)).toEqual({ written: `${ASKED}${tail}`, trimmed: category, refused: null, shown: ASKED });
+  });
+  it('a refused line keeps what the trim dropped, and is never shown', () => {
+    expect(clause(`${LINE}."}`)).toEqual({ written: `${LINE}."}`, trimmed: 'closers', refused: { reason: 'shape', category: 'end_mark' }, shown: null });
+  });
+  it(`the line as written is kept to ${WRITTEN_KEEP_MAX} characters, and a longer one is refused whole`, () => {
+    const long = `${LINE} ${'x'.repeat(1500)}`;
+    const out = clause(long);
+    expect(out.written).toBe(long.slice(0, WRITTEN_KEEP_MAX));
+    expect(outcomeOf(out)).toBe('too_long/over_90');
+    expect(out.shown).toBeNull();
+  });
+});
+
+describe('missing: no line came', () => {
+  it.each([
+    ['an empty field', ''], ['spaces only', '    '], ['white space only', ' \n\t '], ['null', null], ['left out', undefined], ['a number', 42], ['an object', { text: LINE }], ['a list', [LINE]],
+  ])('%s', (_name, field) => {
+    expect(clause(field)).toEqual({ written: null, trimmed: null, refused: { reason: 'missing', category: 'left_out' }, shown: null });
+    expect(asked(field)).toEqual({ written: null, trimmed: null, refused: { reason: 'missing', category: 'left_out' }, shown: null });
+  });
+  it('the caller names why a line never came', () => {
+    expect(missingLineOf('timeout')).toEqual({ written: null, trimmed: null, refused: { reason: 'missing', category: 'timeout' }, shown: null });
+  });
+});
+
+describe('shape: the clause', () => {
+  it.each([
+    ['a line break inside', 'the kettle boils\nmore slowly', 'line_break'],
+    ['a carriage return inside', 'the kettle boils\rmore slowly', 'line_break'],
+    ['a line separator', `the kettle boils${ch(0x2028)}more slowly`, 'line_break'],
+    ['a tab inside', 'the kettle\tboils more slowly', 'invisible'],
+    ['a zero-width space', `the ket${ch(0x200b)}tle boils more slowly`, 'invisible'],
+    ['a byte order mark in front', `${ch(0xfeff)}${LINE}`, 'invisible'],
+    ['a soft hyphen', `the ket${ch(0xad)}tle boils more slowly`, 'invisible'],
+    ['double quote marks', 'the kettle "boils" more slowly', 'quote_mark'],
+    ['curly double quote marks', `the kettle ${ch(0x201c)}boils${ch(0x201d)} more slowly`, 'quote_mark'],
+    ['single quote marks around a word', 'the kettle \'boils\' more slowly', 'quote_mark'],
+    ['a curly opening single quote mark', `the kettle ${ch(0x2018)}boils more slowly`, 'quote_mark'],
+    ['angle quote marks', `the kettle ${ch(0xab)}boils${ch(0xbb)} more slowly`, 'quote_mark'],
+    ['an apostrophe that follows no word', 'the kettle \' boils more slowly', 'quote_mark'],
+    ['round brackets', 'the kettle (the old one) boils more slowly', 'bracket'],
+    ['square brackets', 'the kettle [old] boils more slowly', 'bracket'],
+    ['angle brackets', 'the kettle <old> boils more slowly', 'bracket'],
+    ['a full stop at the end', `${LINE}.`, 'end_mark'],
+    ['a full stop inside: two sentences', 'the kettle boils. the lantern dims', 'end_mark'],
+    ['a question mark', 'the kettle boils more slowly?', 'end_mark'],
+    ['an exclamation mark', 'the kettle boils more slowly!', 'end_mark'],
+    ['three dots as one mark', `the kettle boils more slowly${ch(0x2026)}`, 'end_mark'],
+    ['a point after a figure, with no figure behind it', 'the kettle holds 1,121. cups', 'end_mark'],
+    ['a point before a figure, with no figure in front', 'the kettle holds .5 cups', 'end_mark'],
+    ['a colon', 'the kettle boils: more slowly', 'colon'],
+    ['a semicolon', 'the kettle boils; the lantern dims', 'semicolon'],
+    ['a star', 'the kettle boils * more slowly', 'mark'],
+    ['an equals sign', 'the kettle = the lantern', 'mark'],
+    ['a hash', 'the kettle #boils more slowly', 'mark'],
+    ['an underscore', 'the kettle_boils more slowly', 'mark'],
+    ['a backslash', 'the kettle\\lantern boils more slowly', 'mark'],
+    ['a no-break space', `the kettle${ch(0xa0)}boils more slowly`, 'mark'],
+    ['one word', 'kettle', 'no_words'],
+    ['no word at all', '%%', 'no_words'],
+    ['begins with if', 'if the kettle boils more slowly', 'begins_with'],
+    ['begins with If', 'If the kettle boils more slowly', 'begins_with'],
+    ['begins with wrong', 'wrong when the kettle boils', 'begins_with'],
+    ['begins with Wrong', 'Wrong if the kettle boils', 'begins_with'],
+    ['begins with it', 'it boils more slowly than before', 'begins_with'],
+    ['begins with IT', 'IT boils more slowly than before', 'begins_with'],
+    ['begins with it\'s', 'it\'s boiling more slowly than before', 'begins_with'],
+    ['begins with that', 'that kettle boils more slowly', 'begins_with'],
+    ['begins with That', 'That kettle boils more slowly', 'begins_with'],
+  ])('refused: %s', (_name, line, category) => {
+    expect(outcomeOf(clause(line))).toBe(`shape/${category}`);
+    expect(clause(line).shown).toBeNull();
+  });
+  it.each([
+    ['an apostrophe inside a word', 'the kettle\'s lid doesn\'t rattle as before'],
+    ['an apostrophe after a word', 'the kettles\' lids rattle less than before'],
+    ['a curly apostrophe inside a word', `the kettle${ch(0x2019)}s lid rattles less than before`],
+    ['a comma', 'the kettle boils more slowly, as before'],
+    ['a hyphen and a dash', `the well-worn kettle ${ch(0x2013)} the old one ${ch(0x2014)} boils more slowly`],
+    ['a slash and an ampersand', 'the kettle and/or the lantern & lamp go out'],
+    ['an accented letter', 'the caf\u00e9 kettle boils more slowly than before'],
+    ['a word that only begins like one of the four', 'item after item goes missing from the kettle shelf'],
+    ['two plain spaces in a row', 'the kettle  boils more slowly'],
+  ])('passes: %s', (_name, line) => {
+    expect(outcomeOf(clause(line))).toBe('shown');
+    expect(clause(line).shown).toBe(line);
+  });
+  it('a point inside a figure is no end mark, and the same figure with a money sign passes', () => {
+    const stored = { text: 'Zentrobe Sheds reports less than the 1.90 it reported a year before.', figure: '1.90', day: null };
+    expect(outcomeOf(clause('the kettle costs less than 1.90', { stored }))).toBe('shown');
+    expect(outcomeOf(clause('the kettle costs less than $1.90', { stored }))).toBe('shown');
+    expect(outcomeOf(clause('the kettle fills to less than 1.90%', { stored }))).toBe('shown');
+  });
+});
+
+describe('shape: the question', () => {
+  it.each([
+    ['no question mark', 'Does the lantern still burn through the night', 'no_question_mark'],
+    ['a full stop at the end', 'Does the lantern still burn through the night.', 'no_question_mark'],
+    ['a question mark, then an exclamation mark', 'Does the lantern still burn?!', 'no_question_mark'],
+    ['two questions', 'Does the lantern burn? Does the kettle boil?', 'more_than_one_sentence'],
+    ['a sentence, then a question', 'The lantern burns. Does the kettle boil?', 'more_than_one_sentence'],
+    ['an exclamation, then the question mark', 'Does the lantern still burn!?', 'more_than_one_sentence'],
+    ['two question marks', 'Does the lantern still burn??', 'more_than_one_sentence'],
+    ['a line break inside', 'Does the lantern\nstill burn?', 'line_break'],
+    ['a zero-width space', `Does the lan${ch(0x200b)}tern still burn?`, 'invisible'],
+    ['double quote marks', 'Does the "lantern" still burn?', 'quote_mark'],
+    ['brackets', 'Does the lantern (the old one) still burn?', 'bracket'],
+    ['a star', 'Does the lantern * still burn?', 'mark'],
+    ['one word', 'Why?', 'no_words'],
+  ])('refused: %s', (_name, line, category) => {
+    expect(outcomeOf(asked(line))).toBe(`shape/${category}`);
+    expect(asked(line).shown).toBeNull();
+  });
+  it.each([
+    ['a colon', 'One thing first: does the lantern still burn?'],
+    ['a semicolon', 'The kettle is old; does the lantern still burn?'],
+    ['an apostrophe', 'Doesn\'t the lantern\'s wick still burn?'],
+    ['begins with one of the clause\'s four words', 'If the kettle is old, does the lantern still burn?'],
+    ['begins with It', 'It burns, but does the lantern last the night?'],
+  ])('passes: %s', (_name, line) => {
+    expect(outcomeOf(asked(line))).toBe('shown');
+    expect(asked(line).shown).toBe(line);
+  });
+});
+
+describe('too_long: over 90 for the clause, over 140 for the question, counted in characters', () => {
+  const padded = (start, length) => `${start}${'x'.repeat(length - start.length)}`;
+  it('the clause: 90 passes, 91 does not', () => {
+    const at90 = padded('the kettle boils more slowly than ', 90);
+    expect([...at90]).toHaveLength(90);
+    expect(outcomeOf(clause(at90))).toBe('shown');
+    expect(outcomeOf(clause(`${at90}x`))).toBe('too_long/over_90');
+  });
+  it('the question: 140 passes, 141 does not', () => {
+    const at140 = `${padded('Does the lantern still burn through the ', 139)}?`;
+    expect([...at140]).toHaveLength(140);
+    expect(outcomeOf(asked(at140))).toBe('shown');
+    expect(outcomeOf(asked(`x${at140}`))).toBe('too_long/over_140');
+  });
+  it('a letter outside the basic plane counts once', () => {
+    const letter = ch(0x1d41a);
+    const at90 = `the kettle ${letter.repeat(79)}`;
+    expect(at90.length).toBeGreaterThan(90);
+    expect([...at90]).toHaveLength(90);
+    expect(outcomeOf(clause(at90))).toBe('shown');
+    expect(outcomeOf(clause(`${at90}${letter}`))).toBe('too_long/over_90');
+  });
+  it('the company\'s own name counts toward the length', () => {
+    const at90 = padded('Zentrobe Sheds keeps its kettle ', 90);
+    expect(outcomeOf(clause(at90))).toBe('shown');
+    expect(outcomeOf(clause(`${at90}x`))).toBe('too_long/over_90');
+  });
+  it('"Wrong if" is not counted: the clause never holds it', () => {
+    expect(outcomeOf(clause(padded('the kettle boils ', 90 - 'Wrong if '.length + 9)))).toBe('shown');
+  });
+});
+
+describe('speaks_of_player', () => {
+  it.each([
+    ['you', 'the kettle you own boils more slowly', 'player'],
+    ['You', 'the kettle You own boils more slowly', 'player'],
+    ['your', 'the kettle in your shed boils more slowly', 'player'],
+    ['YOUR', 'the kettle in YOUR shed boils more slowly', 'player'],
+    ['yours', 'the kettle that is yours boils more slowly', 'player'],
+    ['we', 'the kettle we own boils more slowly', 'first_person'],
+    ['We', 'the kettle We own boils more slowly', 'first_person'],
+    ['our', 'the kettle in our shed boils more slowly', 'first_person'],
+    ['Our', 'the kettle in Our shed boils more slowly', 'first_person'],
+    ['us', 'the kettle near us boils more slowly', 'first_person'],
+    ['I', 'the kettle I own boils more slowly', 'first_person'],
+    ['my', 'the kettle in my shed boils more slowly', 'first_person'],
+    ['My', 'the kettle in My shed boils more slowly', 'first_person'],
+    ['me', 'the kettle near me boils more slowly', 'first_person'],
+    ['ME', 'the kettle near ME boils more slowly', 'first_person'],
+    ['we, after an apostrophe', 'the kettle we\'ve kept boils more slowly', 'first_person'],
+  ])('refused in the clause and in the question: %s', (_name, line, category) => {
+    expect(outcomeOf(clause(line))).toBe(`speaks_of_player/${category}`);
+    expect(outcomeOf(asked(`Does ${line}?`))).toBe(`speaks_of_player/${category}`);
+  });
+  it.each([
+    ['a word that holds one', 'the women at home welcome the hourly bus by the yew tree'],
+    ['i in small letters is no "I"', 'the kettle i boils more slowly'],
+    ['ours and mine are not on the list', 'the kettle like ours is dug from a mine'],
+  ])('passes: %s', (_name, line) => {
+    expect(outcomeOf(clause(line))).toBe('shown');
+  });
+  it('"us" is refused in small letters only; in capitals it meets the next rules', () => {
+    expect(outcomeOf(clause('the kettle near us boils'))).toBe('speaks_of_player/first_person');
+    expect(outcomeOf(clause('the kettle near US boils'))).toBe('abbreviation/capitals');
+    expect(outcomeOf(clause('the kettle near Us boils'))).toBe('other_company/capital_word');
+  });
+  describe.each(['area', 'company'])('a plan from only an area or a company (route %s): the player stated no idea', (route) => {
+    it.each([
+      ['idea'], ['ideas'], ['Idea'], ['view'], ['views'], ['VIEW'], ['observation'], ['observations'], ['Observation'],
+    ])('%s is refused in the clause and in the question', (word) => {
+      expect(outcomeOf(clause(`the kettle and the ${word} boil more slowly`, { route }))).toBe('speaks_of_player/player');
+      expect(outcomeOf(asked(`Does the ${word} of the lantern still hold?`, { route }))).toBe('speaks_of_player/player');
+    });
+    it('a word that only holds one passes', () => {
+      expect(outcomeOf(clause('the ideal kettle gets a good review from each viewer', { route }))).toBe('shown');
+    });
+  });
+  it('a plan from an idea may speak of an idea, a view or an observation', () => {
+    for (const word of ['idea', 'view', 'observation']) {
+      expect(outcomeOf(clause(`the kettle and the ${word} boil more slowly`, { route: 'idea' })), word).toBe('shown');
+      expect(outcomeOf(asked(`Does the ${word} of the lantern still hold?`, { route: 'idea' })), word).toBe('shown');
+    }
+  });
+});
+
+describe('abbreviation', () => {
+  it.each([
+    ['two capitals', 'the kettle of the CEO boils more slowly', 'capitals'],
+    ['a country in capitals', 'the kettle sold in the UK boils more slowly', 'capitals'],
+    ['two letters', 'the AI kettle boils more slowly', 'capitals'],
+    ['capitals inside a word', 'the McKettle boils more slowly', 'capitals'],
+    ['capitals joined by an ampersand', 'the kettle of the R&D shed boils more slowly', 'capitals'],
+    ['capitals joined by a slash', 'the kettle with a low P/E boils more slowly', 'capitals'],
+    ['capitals around a figure', 'the B2B kettle boils more slowly', 'capitals'],
+    ['a capital and a figure', 'the Q3 kettle boils more slowly', 'capital_and_figure'],
+    ['a figure and a capital', 'the 5G kettle boils more slowly', 'capital_and_figure'],
+  ])('refused: %s', (_name, line, category) => {
+    expect(outcomeOf(clause(line))).toBe(`abbreviation/${category}`);
+    expect(outcomeOf(asked(`Does ${line}?`))).toBe(`abbreviation/${category}`);
+  });
+  it('in small letters it is no abbreviation for this rule: a figure in it meets the number rule', () => {
+    expect(outcomeOf(clause('the q3 kettle boils more slowly'))).toBe('number/digit');
+  });
+  it('a word of the company\'s own name passes, whole or in part', () => {
+    const company = companyOf({ symbol: 'ZQV', name: 'ZQ&V Lanterns Corp' });
+    const stored = { text: 'ZQ&V Lanterns stops selling lanterns to builders.', figure: null, day: null };
+    for (const line of ['ZQ&V Lanterns sells fewer kettles than before', 'the ZQ&V kettle boils more slowly', 'the ZQ kettle boils more slowly']) {
+      expect(outcomeOf(clause(line, { company, stored })), line).toBe('shown');
+    }
+    expect(outcomeOf(clause('the ZQX kettle boils more slowly', { company, stored }))).toBe('abbreviation/capitals');
+  });
+  it('a company known only by its symbol: the symbol is its name', () => {
+    const company = companyOf({ symbol: 'KTLZ', name: null });
+    const stored = { text: 'KTLZ stops selling kettles to builders.', figure: null, day: null };
+    expect(outcomeOf(clause('KTLZ sells fewer kettles than before', { company, stored }))).toBe('shown');
+  });
+});
+
+describe('other_company', () => {
+  it.each([
+    ['a listed company by name', 'the kettle is no longer sold at Costco'],
+    ['a listed company in small letters', 'the kettle is no longer sold at costco'],
+    ['a listed company as the clause\'s first word', 'Costco no longer sells the kettle'],
+  ])('refused, as listed: %s', (_name, line) => {
+    expect(outcomeOf(clause(line))).toBe('other_company/listed');
+    expect(outcomeOf(asked(`Does it hold that ${line}?`))).toBe('other_company/listed');
+  });
+  it('a listed company is refused as the question\'s first word too', () => {
+    expect(outcomeOf(asked('Costco still sells the lantern?'))).toBe('other_company/listed');
+  });
+  it('a company the stored test names may stand in the plain test', () => {
+    const stored = { text: 'Zentrobe Sheds loses its contract to sell sheds through Costco.', figure: null, day: null };
+    expect(outcomeOf(clause('the kettle is no longer sold at Costco', { stored }))).toBe('shown');
+    // and no other
+    expect(outcomeOf(clause('the kettle is no longer sold at Kroger', { stored }))).toBe('other_company/listed');
+  });
+  it('a company the stored question names may stand in the plain question: from the stored question, not from the stored test', () => {
+    const stored = { text: 'Does Zentrobe Sheds still sell its sheds through Costco?' };
+    expect(outcomeOf(asked('Does the lantern still sell at Costco?', { stored }))).toBe('shown');
+    expect(outcomeOf(asked('Does the lantern still sell at Kroger?', { stored }))).toBe('other_company/listed');
+    // the question's own stored line names none: a company the stored TEST names is refused in the question
+    expect(outcomeOf(asked('Does the lantern still sell at Costco?'))).toBe('other_company/listed');
+  });
+  it('the company\'s own other share class is the same company', () => {
+    const company = companyOf({ symbol: 'GOOGL', name: 'Alphabet Inc Class A' });
+    const stored = { text: 'Alphabet stops selling kettles to builders.', figure: null, day: null };
+    // written as the name is: taken out before the rules read the line
+    expect(outcomeOf(clause('Alphabet sells fewer kettles than before', { company, stored }))).toBe('shown');
+    // in small letters it is still there, and reads as both share classes: neither is another company
+    expect(outcomeOf(clause('the alphabet kettle boils more slowly', { company, stored }))).toBe('shown');
+    // the same line under another company names another company
+    expect(outcomeOf(clause('the alphabet kettle boils more slowly'))).toBe('other_company/listed');
+  });
+  it.each([
+    ['a place the stored test does not hold', 'the kettle is no longer sold in Harrowgate'],
+    ['a person', 'the kettle of Mr Tiverton boils more slowly'],
+    ['a product', 'the Brewmaster kettle boils more slowly'],
+    ['a capital on the clause\'s first word', 'The kettle boils more slowly than before'],
+  ])('refused, as a word with a capital that neither the name nor the stored line holds: %s', (_name, line) => {
+    expect(outcomeOf(clause(line))).toBe('other_company/capital_word');
+  });
+  it('the question\'s first word has a capital of its own', () => {
+    expect(outcomeOf(asked('Does the lantern still burn?'))).toBe('shown');
+    expect(outcomeOf(asked('Does the lantern still burn in Tiverton?'))).toBe('other_company/capital_word');
+  });
+  it('a word with a capital that the stored line holds passes: in the question from the stored question', () => {
+    expect(outcomeOf(asked('Does the lantern still burn in Harrowgate?'))).toBe('shown');
+    // the stored test does not hold it
+    expect(outcomeOf(clause('the kettle is no longer sold in Harrowgate'))).toBe('other_company/capital_word');
+    // as the stored line writes it: another case is another word
+    expect(outcomeOf(asked('Does the lantern still burn in HARROWGATE?'))).toBe('abbreviation/capitals');
+  });
+  it('a word of the company\'s own name passes, and a month is no name', () => {
+    expect(outcomeOf(clause('the Zentrobe kettle boils more slowly'))).toBe('shown');
+    expect(outcomeOf(clause('the kettle boils more slowly by June'))).toBe('shown');
+  });
+  it('the form\'s own names by symbol are read too', () => {
+    expect(outcomeOf(clause('the kettle is no longer sold at quillfeather', { names: { COST: 'Quillfeather' } }))).toBe('shown');
+  });
+});
+
+describe('number: a number or a day only when the stored line holds it', () => {
+  // the stored test's kind, by the line the model returned
+  const LINES = [
+    ['no number', LINE],
+    ['the stored figure', 'the kettle holds fewer than 1,121 cups'],
+    ['the stored figure, spelled another way', 'the kettle holds fewer than 1121 cups'],
+    ['a month and a day', 'the lantern is not lit by June 30'],
+    ['a day as year, month, day', 'the lantern is not lit by 2027-06-30'],
+    ['a month alone', 'the lantern is not lit by June'],
+    ['a number in words', 'the kettle is half full'],
+    ['another figure', 'the kettle holds 40 cups'],
+  ];
+  const EXPECTED = {
+    figure: ['shown', 'shown', 'shown', 'number/digit', 'number/digit', 'shown', 'shown', 'number/digit'],
+    date: ['shown', 'number/digit', 'number/digit', 'shown', 'shown', 'shown', 'number/written_out', 'number/digit'],
+    news: ['shown', 'number/digit', 'number/digit', 'number/digit', 'number/digit', 'number/month', 'number/written_out', 'number/digit'],
+  };
+  const STORED = { figure: FIGURE_TEST, date: DATE_TEST, news: NEWS_TEST };
+  describe.each(Object.keys(STORED))('a stored test of kind %s', (kind) => {
+    it.each(LINES.map(([name, line], i) => [name, line, EXPECTED[kind][i]]))('%s', (_name, line, expected) => {
+      expect(outcomeOf(clause(line, { stored: STORED[kind] }))).toBe(expected);
+    });
+  });
+  it('the question: only a number the stored QUESTION holds', () => {
+    expect(outcomeOf(asked('Does the lantern burn as it did in 2024?'))).toBe('shown');
+    // the stored test holds 2026 and June; the stored question does not
+    expect(outcomeOf(asked('Does the lantern burn as it did in 2026?'))).toBe('number/digit');
+    expect(outcomeOf(asked('Does the lantern burn as it did in June?'))).toBe('number/month');
+    expect(outcomeOf(asked('Does the lantern burn twice as long?'))).toBe('number/written_out');
+  });
+  it('the stored figure counts even when the test\'s text does not state it', () => {
+    const stored = { text: 'Zentrobe Sheds reports fewer sheds sold than a year before.', figure: '1,121 sheds', day: null };
+    expect(outcomeOf(clause('the kettle holds fewer than 1,121 cups', { stored }))).toBe('shown');
+    expect(outcomeOf(clause('the kettle holds fewer than 1,121 cups', { stored: { ...stored, figure: null } }))).toBe('number/digit');
+  });
+  it('the verb may and the word march in small letters pass', () => {
+    expect(outcomeOf(clause('the lanterns may march past the kettle', { stored: NEWS_TEST }))).toBe('shown');
+  });
+});
+
+describe('trade_word', () => {
+  it.each([
+    ['a word of the go\'s seed', 'the kettle loses momentum'],
+    ['a word from the shaping side', 'the kettle brings in less revenue'],
+    ['a general accounting word', 'the kettle has less goodwill'],
+    ['a phrase', 'the kettle boils more slowly year over year'],
+    ['a form of a listed word', 'the kettle gets downgrades'],
+  ])('refused, from the closed list: %s', (_name, line) => {
+    expect(outcomeOf(clause(line))).toBe('trade_word/list');
+    expect(outcomeOf(asked(`Does it hold that ${line}?`))).toBe('trade_word/list');
+  });
+  it('a listed word with a capital meets an earlier rule, but not as the question\'s first word', () => {
+    expect(outcomeOf(clause('the kettle loses Momentum'))).toBe('other_company/capital_word');
+    expect(outcomeOf(clause('the kettle loses MOMENTUM'))).toBe('abbreviation/capitals');
+    expect(outcomeOf(asked('Momentum of the lantern still holds?'))).toBe('trade_word/list');
+  });
+  it.each([
+    ['advice', 'players should buy the kettle'],
+    ['a promise', 'the kettle is guaranteed to boil'],
+    ['odds', 'the kettle is a sure thing'],
+  ])('refused, by the form\'s own honesty rules: %s', (_name, line) => {
+    expect(outcomeOf(clause(line))).toBe('trade_word/honesty');
+    expect(outcomeOf(asked(`Does it hold that ${line}?`))).toBe('trade_word/honesty');
+  });
+});
+
+describe('THE COMPANY\'S OWN NAME PASSES EVERY RULE, whatever marks it holds', () => {
+  it.each([
+    ['an end mark and brackets', { symbol: 'ZAPL', name: 'Zap! Lanterns (Holdings) Ltd.' }, 'Zap! Lanterns (Holdings)'],
+    ['an apostrophe and an ampersand', { symbol: 'OKSN', name: 'O\'Kettle & Sons' }, 'O\'Kettle & Sons'],
+    ['a point inside', { symbol: 'KTLC', name: 'Kettle.com, Inc.' }, 'Kettle.com'],
+    ['a number in words and a listed word', { symbol: 'TWLV', name: 'Twelve Momentum Kettles Co.' }, 'Twelve Momentum Kettles'],
+    ['a figure', { symbol: 'KTLN', name: '9 Kettles Corp' }, '9 Kettles'],
+    ['capitals', { symbol: 'KTLU', name: 'KTL Lanterns Inc.' }, 'KTL Lanterns'],
+    ['a word the player rule reads', { symbol: 'KTLW', name: 'We Kettle Co.' }, 'We Kettle'],
+    ['a colon', { symbol: 'KTLX', name: 'Kettle: Lantern Works' }, 'Kettle: Lantern Works'],
+  ])('%s', (_name, choice, short) => {
+    const company = companyOf(choice);
+    expect(company.short).toBe(short);
+    const stored = { text: `${short} stops selling kettles to builders.`, figure: null, day: null };
+    const storedQuestion = { text: `Does ${short} still sell kettles to builders?` };
+    const line = `${short} sells fewer kettles than before`;
+    const question = `Does ${short} still sell kettles as before?`;
+    expect(clause(line, { company, stored })).toEqual({ written: line, trimmed: null, refused: null, shown: line });
+    expect(asked(question, { company, stored: storedQuestion })).toEqual({ written: question, trimmed: null, refused: null, shown: question });
+    // the whole name, with its legal form, passes too
+    expect(outcomeOf(clause(`${company.whole} sells fewer kettles`, { company, stored }))).toBe('shown');
+  });
+  it('the same marks outside the name are still refused', () => {
+    const company = companyOf({ symbol: 'ZAPL', name: 'Zap! Lanterns (Holdings) Ltd.' });
+    const stored = { text: 'Zap! Lanterns (Holdings) stops selling kettles to builders.', figure: null, day: null };
+    expect(outcomeOf(clause('Zap! Lanterns (Holdings) sells (fewer) kettles', { company, stored }))).toBe('shape/bracket');
+    expect(outcomeOf(clause('Zap! Lanterns (Holdings) sells fewer kettles!', { company, stored }))).toBe('shape/end_mark');
+  });
+  it('the name\'s own words pass the rules that read one word, in any case; another word in capitals does not', () => {
+    expect(outcomeOf(clause('ZENTROBE SHEDS sells fewer kettles'))).toBe('shown');
+    expect(outcomeOf(clause('ZENTROBE KETTLES sells fewer kettles'))).toBe('abbreviation/capitals');
+  });
+  it('a part of the name is not the name: a listed word or a number in it is refused when it stands alone', () => {
+    const company = companyOf({ symbol: 'TWLV', name: 'Twelve Momentum Kettles Co.' });
+    const stored = { text: 'The company stops selling kettles to builders.', figure: null, day: null };
+    expect(outcomeOf(clause('the kettle maker loses momentum', { company, stored }))).toBe('trade_word/list');
+    expect(outcomeOf(clause('the kettle maker sells twelve kettles', { company, stored }))).toBe('number/written_out');
+  });
+  it('the name at the end of the line, closing its own bracket, is not taken for the answer\'s end', () => {
+    const company = companyOf({ symbol: 'ZAPL', name: 'Zap! Lanterns (Holdings) Ltd.' });
+    const stored = { text: 'Zap! Lanterns (Holdings) stops selling kettles to builders.', figure: null, day: null };
+    const line = 'fewer kettles are sold by Zap! Lanterns (Holdings)';
+    expect(clause(line, { company, stored })).toEqual({ written: line, trimmed: null, refused: null, shown: line });
+  });
+});
+
+describe('THE ORDER: a line that breaks several rules takes the first', () => {
+  const pad = ' xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const BASE = 'the kettle boils';
+  // one fragment that breaks one rule each, in the order of the rules
+  const BREAKS = [
+    ['shape/semicolon', ';'],
+    ['too_long/over_90', pad],
+    ['speaks_of_player/first_person', ' for us'],
+    ['abbreviation/capitals', ' and the CEO'],
+    ['other_company/capital_word', ' in Harrowgate'],
+    ['number/digit', ' with 40 cups'],
+    ['trade_word/list', ' and less revenue'],
+  ];
+  it.each(BREAKS)('alone: %s', (expected, fragment) => {
+    expect(outcomeOf(clause(`${BASE}${fragment}`))).toBe(expected);
+  });
+  it('the fragments together, without the padding, are a line short enough to be read by every rule', () => {
+    const all = `${BASE}${BREAKS.filter(([, fragment]) => fragment !== pad).map(([, fragment]) => fragment).join('')}`;
+    expect([...all].length).toBeLessThanOrEqual(90);
+  });
+  it.each(BREAKS.map(([expected], i) => [expected, i]))('with every later rule broken too: %s', (expected, i) => {
+    const line = `${BASE}${BREAKS.slice(i).map(([, fragment]) => fragment).reverse().join('')}`;
+    expect(outcomeOf(clause(line))).toBe(expected);
+  });
+  const ASKED_BREAKS = [
+    ['shape/no_question_mark', (s) => s.slice(0, -1)],
+    ['too_long/over_140', (s) => `${s.slice(0, -1)}${pad}?`],
+    ['speaks_of_player/player', (s) => `${s.slice(0, -1)} for you?`],
+    ['abbreviation/capital_and_figure', (s) => `${s.slice(0, -1)} in Q3?`],
+    ['other_company/listed', (s) => `${s.slice(0, -1)} at costco?`],
+    ['number/written_out', (s) => `${s.slice(0, -1)} twice?`],
+    ['trade_word/honesty', (s) => `${s.slice(0, -1)} as a sure thing?`],
+  ];
+  it.each(ASKED_BREAKS)('the question, alone: %s', (expected, broken) => {
+    expect(outcomeOf(asked(broken(ASKED)))).toBe(expected);
+  });
+  it.each(ASKED_BREAKS.map(([expected], i) => [expected, i]))('the question, with every later rule broken too: %s', (expected, i) => {
+    const line = ASKED_BREAKS.slice(i).reverse().reduce((s, [, broken]) => broken(s), ASKED);
+    expect(outcomeOf(asked(line))).toBe(expected);
+  });
+});
