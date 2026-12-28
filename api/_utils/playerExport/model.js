@@ -54,7 +54,15 @@
 //                       that module's own reader, cut to PLAYER_ANSWER.run.startedFrom, the list the run and the
 //                       plan's page are sent by. Out: the player's id, the request and item keys, the exchange ids,
 //                       the research record's id, the model's own line on the route, costs and call counts, and the
-//                       plan's row for the board (its facts are the form's; its `startedFrom` is this same one).
+//                       plan's row for the board (its facts are the form's; its `startedFrom` is this same one), but
+//                       for the two facts that row keeps for the sentence a plan opens with (plain plan ideas, Part A:
+//                       "the player's copy and removal cover what is newly stored"). Those two go IN, beside the form:
+//                       `cameFrom.kind`, where the plan came from as its code (directionPlans/row.js CAME_FROM_KINDS),
+//                       and `sells`, the company's own line, each cut to the list the tab's rows are sent by
+//                       (PLAYER_ANSWER.rows). OUT: the id of the offered direction the plan came from, on that row and
+//                       at the top of the session (directionPlans/store.js runStartOf): the plan thread's ruling of
+//                       27 Dec 2026, "The offered id stays out of a player's copy of their data." The direction's own
+//                       words are the form's typed text, and go in. The sentence itself is stored nowhere.
 // The three ids the app's lists name stay in, as the lists have them: a form's `sessionId`, a plan's `planId` (the same
 // id: a plan is made from one form) and a step's `stepId`. They let a reader match a plan to its form.
 //
@@ -116,12 +124,28 @@ const RECORD = Object.freeze(Object.fromEntries(Object.entries(PLAYER_ANSWER.rec
 
 const text = (v) => (typeof v === 'string' ? v : '');
 
-/** A form's session as it goes in the file. One whose direction began without a thought has no `startedFrom`, and no line says so. */
+/** Where a plan came from, as the board's row keeps it (directionPlans/row.js CAME_FROM_KINDS; model.test.js holds the two lists equal). */
+export const CAME_FROM_KINDS = Object.freeze(['offered', 'thought', 'area', 'company']);
+/** The tab's row as an invited player is sent it: the list that names `cameFrom` and `sells`. */
+const [TAB_ROW] = PLAYER_ANSWER.rows;
+
+/**
+ * A form's session as it goes in the file. One whose direction began without a thought has no `startedFrom`, and no line says so.
+ * A finished form's row for the board keeps two facts for the sentence a plan opens with: where the plan came from, as a code, and
+ * the company's own "sells" line. Both go in, each only when the row holds it: `cameFrom` as its kind alone, never the offered
+ * direction's id.
+ */
 function formOf(d) {
   const from = isRecord(d) ? startedFromOf(d.startedFrom) : null;
+  const row = isRecord(d) && isRecord(d.planRow) ? d.planRow : null;
+  const kind = isRecord(row?.cameFrom) && CAME_FROM_KINDS.includes(row.cameFrom.kind) ? row.cameFrom.kind : null;
+  const sells = hasText(row?.sells) ? row.sells : null;
   return cut(
-    { session: sessionViewOf(d), form: formViewOf(isRecord(d) ? d.form ?? null : null), ...(from ? { startedFrom: from } : {}) },
-    { session: PLAYER_ANSWER.session, form: PLAYER_ANSWER.form, startedFrom: PLAYER_ANSWER.run.startedFrom },
+    {
+      session: sessionViewOf(d), form: formViewOf(isRecord(d) ? d.form ?? null : null),
+      ...(from ? { startedFrom: from } : {}), ...(kind ? { cameFrom: { kind } } : {}), ...(sells ? { sells } : {}),
+    },
+    { session: PLAYER_ANSWER.session, form: PLAYER_ANSWER.form, startedFrom: PLAYER_ANSWER.run.startedFrom, cameFrom: { kind: TAB_ROW.cameFrom.kind }, sells: TAB_ROW.sells },
   );
 }
 

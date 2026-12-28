@@ -29,7 +29,8 @@ import PlanPage from './PlanPage';
 function wordsOf(point, { stock, agent, archetype, several }) {
   const { points } = GUIDE;
   switch (point.at) {
-    case POINTS.IDEA: return [points.idea, points.ideaIs(stock, agent, point.sources)];
+    // A plan that opens with its idea in plain words has the line for that; today's line is for one from a company or a ticker alone.
+    case POINTS.IDEA: return [points.idea, point.opens ? points.opensIs(stock, point.opens === 'sells') : points.ideaIs(stock, agent, point.sources)];
     case POINTS.WRONG: return [points.wrong, points.wrongIs(agent)];
     case POINTS.PATTERN:
       if (point.is === 'none') return [points.none, points.noneIs(archetype.name)];

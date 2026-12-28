@@ -19,6 +19,7 @@ import { etDateOf } from '../sharedResearch/session.js';
 import { sessionAfter } from '../sharedResearch/formSchedule.js';
 import { FORM_EARNINGS_LOOKAHEAD_SESSIONS } from '../../../src/constants/sharedResearch.js';
 import { startedFromOf } from './startedFrom.js';
+import { runOffersOf } from './run.js';
 import { ROW } from './lines.js';
 
 export const PLAN_ROW_SCHEMA = 'plan-row/v1';
@@ -104,11 +105,46 @@ export function reportInSpanOf(form, span, day) {
   return readTo !== null && span.end <= readTo ? { inSpan: false, why: null } : { inSpan: null, why: 'past_what_was_read' };
 }
 
+/** What the chosen company sells and who buys it: the chosen candidate's own `sells` line, or null when the form holds none. */
+export function sellsOf(form) {
+  const chosen = (Array.isArray(form?.candidates) ? form.candidates : []).find((c) => c?.symbol === form?.choice?.symbol);
+  return hasText(chosen?.sells) ? chosen.sells : null;
+}
+
 /** One sentence on what the company sells and who buys it: the chosen candidate's `sells` line, else the form's question. */
 export function ideaOf(form) {
-  const chosen = (Array.isArray(form?.candidates) ? form.candidates : []).find((c) => c?.symbol === form?.choice?.symbol);
-  if (hasText(chosen?.sells)) return chosen.sells;
+  const sells = sellsOf(form);
+  if (sells !== null) return sells;
   return hasText(form?.fields?.question?.text) ? form.fields.question.text : null;
+}
+
+/**
+ * WHERE A PLAN CAME FROM, as a code (plain plan ideas, Part A; the plan thread's go of 27 Dec 2026). The screen picks the
+ * sentence a plan opens with by it; no sentence is made or kept here, and none reaches a prompt, a search or a log.
+ *   offered   an offered direction started the run: `offerId` is the id the route kept (only one its list of offers holds)
+ *   thought   the player typed words and the read step routed them as an idea
+ *   area      the player typed words and the read step routed them as an area (a sentence form with no route reads so too)
+ *   company   only a company or a ticker: typed as a ticker, or words the read step routed to one company. And a plan whose
+ *             company the research did not put forward, whatever its run began with (review PS-4): the sentence says the
+ *             company gains, and only a candidate is a company the research found to gain (form.js: "only a company that
+ *             gains if the idea is right is a candidate"). A run follows its candidates, so this is a pick the player made
+ *             themselves, through the form's own step.
+ */
+export const CAME_FROM_KINDS = Object.freeze(['offered', 'thought', 'area', 'company']);
+const NOT_OFFERED = (kind) => ({ kind, offerId: null });
+/** An offer's id as a row keeps it: a short plain string. Anything else is no id. */
+const offerIdOf = (v) => (hasText(v) && v.length <= 80 ? v : null);
+/** Is the plan's company one of the form's candidates? */
+const putForward = (form) => hasText(form?.choice?.symbol) && (Array.isArray(form.candidates) ? form.candidates : []).some((c) => c?.symbol === form.choice.symbol);
+
+export function cameFromOf(form, offerId = null) {
+  if (!putForward(form)) return NOT_OFFERED('company');
+  const id = offerIdOf(offerId);
+  if (id !== null) return { kind: 'offered', offerId: id };
+  if (form?.input?.read !== 'sentence' || !hasText(form.input.text)) return NOT_OFFERED('company');
+  const route = form.route?.kind;
+  if (route === 'idea') return NOT_OFFERED('thought');
+  return NOT_OFFERED(route === 'one_company' ? 'company' : 'area');
 }
 
 /**
@@ -135,8 +171,11 @@ const liquidityTierOf = (facts) => (facts?.liquidityTier?.ok === true && hasText
  * research record's findings, this step's included; `urls`: the searches the form ran (form.js searchedUrlsOf); `night`:
  * what source.js read of the last stored night (`{ night, facts }`, or `{ night: null, reason }`); `nowIso`: when it finished.
  * `startedFrom`: where the run's direction started, as its session keeps it (startedFrom.js); a row without one has no such field.
+ * `offerId`: the offered direction's id, as the run's session keeps it (store.js runStartOf), or none for typed words.
+ * The row keeps two facts for the sentence a plan opens with: `cameFrom` (cameFromOf) and `sells`, the chosen company's
+ * own "sells" line or null. `idea` stays what it was: that line, else the form's question.
  */
-export function planRowOf({ form, findings, urls, night = null, nowIso, startedFrom = null }) {
+export function planRowOf({ form, findings, urls, night = null, nowIso, startedFrom = null, offerId = null }) {
   if (form?.state !== 'complete' || !hasText(form.choice?.symbol)) return null;
   const day = typeof nowIso === 'string' ? etDateOf(nowIso) : null;
   if (!isDay(day)) return null;
@@ -154,6 +193,8 @@ export function planRowOf({ form, findings, urls, night = null, nowIso, startedF
     // the player's own words, only when they typed a sentence (a ticker has no direction to show)
     direction: form.input?.read === 'sentence' && hasText(form.input.text) ? form.input.text : null,
     ...(started ? { startedFrom: started } : {}),
+    cameFrom: cameFromOf(form, offerId),
+    sells: sellsOf(form),
     evidence: evidenceOf({ form, findings, urls, finishedDay: day }),
     span,
     test: { line: hasText(w.text) ? w.text : null, check: hasText(w.check) ? w.check : null, percent: w.check === 'price' && Number.isFinite(w.value?.percent) ? w.value.percent : null },
@@ -220,9 +261,31 @@ function answerByViewOf(answerBy, todayEt, check) {
 }
 
 /**
+ * Where the plan came from, as the screen reads it: the row's own `cameFrom` when it keeps one. AN OLDER ROW keeps none
+ * (it was stored before plain plan ideas, Part A), and is read by the plan thread's ruling of 27 Dec 2026: words that are
+ * exactly an offered direction's text are that offer; any other typed words read as an area; no typed words, a company.
+ * The offers are the run's own list (run.js, the one place for the catalogue), so until the catalogue is mounted there
+ * no older row matches one.
+ */
+function cameFromViewOf(row) {
+  const kept = row.cameFrom;
+  const typed = hasText(row.direction);
+  if (CAME_FROM_KINDS.includes(kept?.kind)) {
+    if (kept.kind !== 'offered') return NOT_OFFERED(kept.kind);
+    const id = offerIdOf(kept.offerId);
+    return id !== null ? { kind: 'offered', offerId: id } : NOT_OFFERED(typed ? 'area' : 'company');
+  }
+  if (!typed) return NOT_OFFERED('company');
+  const offer = runOffersOf().find((o) => o.text === row.direction);
+  return offer ? { kind: 'offered', offerId: offer.id } : NOT_OFFERED('area');
+}
+
+/**
  * The fields a row of either kind takes from its stored row, in the screen's words. `todayEt`: the Eastern day of the
  * read. `check`: the next check's day when the row's own is not the one to say (a followed plan's). `checkDay` is that
  * day itself (YYYY-MM-DD), or null once it has passed: the screen says it in words of its own and compares no dates.
+ * `cameFrom` and `sells` are the two facts the screen makes a plan's opening sentence from (plain plan ideas, Part A):
+ * codes and the company's own line, never the sentence. An older row has no `sells`: its `idea` may be the form's question.
  */
 export function rowViewOf(row, { todayEt, check = row.nextCheck }) {
   return {
@@ -232,6 +295,8 @@ export function rowViewOf(row, { todayEt, check = row.nextCheck }) {
     idea: hasText(row.idea) ? row.idea : null,
     direction: hasText(row.direction) ? row.direction : null,
     startedFrom: startedFromOf(row.startedFrom),
+    cameFrom: cameFromViewOf(row),
+    sells: hasText(row.sells) ? row.sells : null,
     evidence: evidenceViewOf(row.evidence),
     span: spanViewOf(row, todayEt, check),
     risk: riskViewOf(row.risk),
@@ -266,8 +331,8 @@ const endedDayOf = (plan) => (plan.status !== 'ended' ? null : isDay(plan.ended?
 
 /**
  * A followed plan's row: the plan's own id, revision, health and newest story line, and from its form's stored row the
- * same evidence, span, risk, idea and direction it had before it was followed, and where that direction started. `row`
- * null (a plan followed before rows were stored): those fields are null, and its risk reads "Not known yet". The next
+ * same evidence, span, risk, idea and direction it had before it was followed, where that direction started and where the
+ * plan came from. `row` null (a plan followed before rows were stored): those fields are null, and its risk reads "Not known yet". The next
  * check it names is the plan's own (`plan.nextCheck.date`), which moves as the plan is checked; the stored row's is the
  * day the form set. An ended plan is checked no more, so its row names no next check and has no check day; its test's own
  * date and the company's own report still stand.
@@ -282,7 +347,7 @@ export function followedRowOf({ plan, row, nowMs, todayEt, checkOf = null }) {
   const check = plan.status === 'ended' ? null : isDay(plan.nextCheck?.date) ? plan.nextCheck.date : row?.nextCheck ?? null;
   const stored = row ? rowViewOf(row, { todayEt, check }) : {
     lead: ROW_LEAD, symbol: plan.choice?.symbol ?? null, name: hasText(plan.choice?.name) ? plan.choice.name : null,
-    idea: null, direction: null, startedFrom: null, evidence: null, span: null, risk: riskViewOf(null), test: null, answerBy: null,
+    idea: null, direction: null, startedFrom: null, cameFrom: null, sells: null, evidence: null, span: null, risk: riskViewOf(null), test: null, answerBy: null,
     checkDay: ahead(check, todayEt), archetype: null,
   };
   return {
