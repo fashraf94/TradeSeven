@@ -17,7 +17,7 @@ vi.mock('../AgentForm/AgentForm', () => ({ default: () => null }));
 
 import * as service from '../../services/directionPlansService';
 import { readWorlds } from './__fixtures__/monitoringWorlds';
-import { button, go, here, openRow, press, said, slide } from './__fixtures__/monitoringKit';
+import { button, go, here, openRow, press, said, sizedButtons, slide } from './__fixtures__/monitoringKit';
 import { all, holesIn, q, textOf } from './__fixtures__/plansHubKit';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from './hub/monitorCopy';
@@ -72,7 +72,9 @@ beforeEach(() => {
   errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
+  const sized = sizedButtons();
   row.close();
+  expect(sized).toEqual([]);
   expect(errors.mock.calls.map(([line]) => String(line).slice(0, 200))).toEqual([]);
   vi.restoreAllMocks();
 });

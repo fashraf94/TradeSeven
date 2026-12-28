@@ -50,7 +50,9 @@ export default function MonitorPicture({ slide, form, chosen, onChoose, reducedM
   const at = (v, of) => `${(v / of) * 100}%`;
   // A length of the drawing in the room it has: the picture is as wide and as high as that room lets its shape be.
   const [across, down] = [(v) => `min(100cqw, calc(100cqh * ${width / height})) * ${v / width}`, (v) => `min(100cqh, calc(100cqw * ${height / width})) * ${v / height}`];
-  const nameStyle = { position: 'absolute', left: '50%', top: at(floor, height), transform: 'translateX(-50%)', marginTop: 5, width: 'max-content', maxWidth: '86%', fontSize: form.isPhone ? 13 : 14, fontWeight: 600, lineHeight: 1.25, textAlign: 'center', color: C.ink };
+  const nameStyle = { position: 'absolute', left: '50%', top: at(floor, height), transform: 'translateX(-50%)', marginTop: 5, width: 'max-content', maxWidth: '86%', fontWeight: 600, lineHeight: 1.25, textAlign: 'center', color: C.ink };
+  // The app gives every button 16 px (src/index.css), whatever its own style says: the name's size stands on the words.
+  const name = <span style={{ display: 'block', fontSize: form.isPhone ? 13 : 14 }}>{slide.stock}</span>;
   return (
     <div style={{ position: 'absolute', inset: 0, containerType: 'size' }}>
       {/* Its own shape in whatever room there is, so nothing in it is ever stretched. */}
@@ -76,9 +78,9 @@ export default function MonitorPicture({ slide, form, chosen, onChoose, reducedM
             style={{ ...nameStyle, appearance: 'none', fontFamily: 'inherit', cursor: 'pointer', padding: '2px 10px', borderRadius: 99, background: 'none', border: `1px solid ${HAIR_2}`, boxShadow: rimOf(chosen === 'company') }}
           >
             <span data-hub-monitor-building="" style={{ position: 'absolute', left: '50%', bottom: '100%', transform: 'translateX(-50%)', width: `calc(${across(132 * scale)})`, height: `calc(${down(134 * scale)} + 6px)` }} />
-            {slide.stock}
+            {name}
           </button>
-        ) : <span data-hub-monitor-company="" style={nameStyle}>{slide.stock}</span>}
+        ) : <span data-hub-monitor-company="" style={nameStyle}>{name}</span>}
         {/* A badge has its own width: near the picture's edge it would be squeezed into what is left of the room. */}
         {places.badges.map(({ part, x, y }) => {
           const tone = part.open ? 'amber' : 'teal';

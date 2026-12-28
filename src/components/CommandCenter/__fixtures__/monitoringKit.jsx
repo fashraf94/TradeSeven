@@ -55,4 +55,6 @@ export const acts = (id = 'check') => [...slide(id).querySelectorAll('[data-hub-
 export const button = (name, id = 'check') => slide(id).querySelector(`[data-hub-monitor-act="${name}"]`);
 export const press = (target) => { const el = typeof target === 'string' ? q(target) : target; if (!el) throw new Error(`nothing to press: ${target}`); click(el); };
 export const go = (id) => press(`[data-hub-monitor-name="${id}"]`);
+/** The buttons with a size of their own: the app gives every button 16 px (src/index.css), so it would be lost. It stands on the words inside. */
+export const sizedButtons = () => all('button').filter((el) => /\d/.test(el.style.fontSize)).map((el) => el.outerHTML.slice(0, 160));
 export const settle = () => act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
