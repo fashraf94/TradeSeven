@@ -2581,8 +2581,9 @@ export default function PortfolioDuel() {
   // and the effect below resets it the instant Forge re-opens — so the normal
   // Forge entry points (nav menu, etc.) always land on the default tab.
   const [forgeInitialView, setForgeInitialView] = useState('discover');
-  // watchlistEditorReturnScreen: where the editor's close routes — 'home'
-  // (the default, used by the Discover → Signal Drop path) or 'watchlists'.
+  // watchlistEditorReturnScreen: what the editor's close shows — 'watchlists': the Forge again, on its Lists area
+  // (every door inside the Forge); 'home': the screen the list was opened over. 'home' is the old name of the main
+  // screen, and the login page's today, so it is never the screen itself: watchlistFromRef holds that one.
   const [watchlistEditorReturnScreen, setWatchlistEditorReturnScreen] = useState('home');
   useEffect(() => {
     if (showForge) setForgeInitialView('overview');
@@ -5171,6 +5172,13 @@ export default function PortfolioDuel() {
   useEffect(() => {
     if (screen !== 'filmRoom') filmRoomFromRef.current = { screen, battle: currentBattle };
   }, [screen, currentBattle]);
+  // Pilot audit, item I: the screen a watchlist was opened over, so that closing it goes back there. It went to
+  // 'home', which is the login page. The Forge shows over a screen and is not one itself, so for a list opened from
+  // the Forge this is the screen underneath, where closing the Forge then lands.
+  const watchlistFromRef = useRef(null);
+  useEffect(() => {
+    if (screen !== 'watchlistEditor') watchlistFromRef.current = screen;
+  }, [screen]);
   // B2.1 B2: a day and moment the open event named belongs to that one opening of the Film Room
   useEffect(() => {
     if (screen !== 'filmRoom') setFilmRoomOpenAt(null);
@@ -8863,9 +8871,10 @@ export default function PortfolioDuel() {
         <ForgeWorkshop
           onClose={() => setShowForge(false)}
           initialArea={forgeInitialView}
-          onViewWatchlist={(watchlistId, returnTo = 'home') => {
+          // Every door to a list inside the Forge is on its Lists area, the signal chat's included (WatchlistsArea.jsx)
+          onViewWatchlist={(watchlistId) => {
             setSelectedWatchlistId(watchlistId);
-            setWatchlistEditorReturnScreen(returnTo === 'watchlists' ? 'watchlists' : 'home');
+            setWatchlistEditorReturnScreen('watchlists');
             setShowForge(false);
             setScreen('watchlistEditor');
           }}
@@ -10144,8 +10153,9 @@ export default function PortfolioDuel() {
         <WatchlistEditor
           watchlistId={selectedWatchlistId}
           onClose={() => {
+            const from = watchlistFromRef.current;
             setSelectedWatchlistId(null);
-            setScreen('home');
+            setScreen(from && from !== 'home' ? from : 'dashboard');
             if (watchlistEditorReturnScreen === 'watchlists') {
               setForgeInitialView('watchlists');
               setWatchlistEditorReturnScreen('home');
@@ -10364,10 +10374,10 @@ export default function PortfolioDuel() {
   // chip, so it is the natural place — hitting a temporal-dead-zone
   // ReferenceError instead of a value. Above the call costs nothing.
   //
-  // `user` is null until auth resolves (contexts/UserContext.jsx:60), and it
-  // can also go null mid-session while `screen` is still 'dashboard' (a failed
-  // getUserData read is delivered as a sign-out: firebase/authService.js:265,
-  // contexts/UserContext.jsx:75). This scope runs on every render, so the
+  // `user` is null until auth resolves (contexts/UserContext.jsx), and it
+  // can also go null mid-session while `screen` is still 'dashboard' (another
+  // tab signs out, or signs in to an account whose profile cannot be read:
+  // onAuthChange, firebase/authService.js). This scope runs on every render, so the
   // reads are guarded where getScreenContent's dashboard branch dereferenced
   // `user` unguarded.
   //
@@ -10834,8 +10844,8 @@ export default function PortfolioDuel() {
       {/* ========== XP PROGRESS MODAL (extracted from dashboard) ========== */}
       {/* Gated on `user` as well as the flag: the modal reads user.rank,
           user.level and user.xp unguarded below, and `user` can go null while
-          the modal is OPEN (a failed getUserData read is delivered as a
-          sign-out — firebase/authService.js:265, contexts/UserContext.jsx:75),
+          the modal is OPEN (another tab signs out, or signs in to an account
+          whose profile cannot be read — onAuthChange, firebase/authService.js),
           which threw a TypeError and unmounted the tree. Nothing else changes:
           the only control that opens this modal is the Rank chip, which itself
           renders only when `user` is set, so every render that painted before

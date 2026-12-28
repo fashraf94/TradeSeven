@@ -11,10 +11,89 @@ import {
   GoogleAuthProvider,
   signInWithPopup
 } from 'firebase/auth';
-import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './config';
 // Practice Field build B7 (ruling B7-2): the idea book's view kept on the device is removed at sign-out itself.
 import { clearStoredIdeaBook } from '../components/PracticeField/ideaBookStore';
+
+/**
+ * A new profile, users/{uid}, as a sign-up writes it. One place, so that a profile made later for an account that has
+ * none (makeMissingProfile below) carries the same fields.
+ */
+function newProfile(user, username) {
+  return {
+    _v: 1,
+
+    auth: {
+      uid: user.uid,
+      email: user.email,
+      createdAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString()
+    },
+
+    profile: {
+      username: username,
+      displayName: username,
+      avatarUrl: null,
+      bio: null
+    },
+
+    stats: {
+      xp: 0,
+      level: 1,
+      rank: 'Beginner',
+      wins: 0,
+      losses: 0,
+      totalBattles: 0,
+      winStreak: 0,
+      longestWinStreak: 0,
+      totalXPEarned: 0
+    },
+
+    settings: {
+      notifications: {
+        battleStart: true,
+        battleEnd: true,
+        challengeAvailable: true
+      },
+      privacy: {
+        showStats: true,
+        allowChallenges: true
+      }
+    },
+
+    achievements: [],
+
+    metadata: {
+      referralCode: null,
+      premiumTier: null,
+      flags: {}
+    },
+
+    archived: false,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Pilot audit, item G: the profile of an account that has none. A sign-up makes the account first and the profile
+ * last; when it broke in between, the player could neither sign in (an update of a missing document fails) nor sign up
+ * again (the e-mail is taken).
+ *
+ * One transaction: it reads the profile from the server, and one that turns out to be there is returned and never
+ * written over. The name chosen at sign-up is kept on the account; an account that has none is "Player", never the
+ * first half of the e-mail.
+ */
+async function makeMissingProfile(user) {
+  const userRef = doc(db, 'users', user.uid);
+  return runTransaction(db, async (tx) => {
+    const found = await tx.get(userRef);
+    if (found.exists()) return found.data();
+    const userData = newProfile(user, user.displayName?.trim() || 'Player');
+    tx.set(userRef, userData);
+    return userData;
+  });
+}
 
 /**
  * Sign up a new user
@@ -51,58 +130,7 @@ export async function signUp(email, password, username) {
     await updateProfile(user, { displayName: username });
 
     // Create Firestore user document
-    const userData = {
-      _v: 1,
-
-      auth: {
-        uid: user.uid,
-        email: user.email,
-        createdAt: new Date().toISOString(),
-        lastLoginAt: new Date().toISOString()
-      },
-
-      profile: {
-        username: username,
-        displayName: username,
-        avatarUrl: null,
-        bio: null
-      },
-
-      stats: {
-        xp: 0,
-        level: 1,
-        rank: 'Beginner',
-        wins: 0,
-        losses: 0,
-        totalBattles: 0,
-        winStreak: 0,
-        longestWinStreak: 0,
-        totalXPEarned: 0
-      },
-
-      settings: {
-        notifications: {
-          battleStart: true,
-          battleEnd: true,
-          challengeAvailable: true
-        },
-        privacy: {
-          showStats: true,
-          allowChallenges: true
-        }
-      },
-
-      achievements: [],
-
-      metadata: {
-        referralCode: null,
-        premiumTier: null,
-        flags: {}
-      },
-
-      archived: false,
-      updatedAt: new Date().toISOString()
-    };
+    const userData = newProfile(user, username);
 
     // Save to Firestore
     await setDoc(doc(db, 'users', user.uid), userData);
@@ -137,21 +165,26 @@ export async function signIn(email, password) {
     const userCredential = await signInWithEmailAndPassword(auth, email, password);
     const user = userCredential.user;
 
-    // Update last login time
+    // Read the profile first: only a database that answers "there is none" has one made (item G). A read that fails
+    // makes nothing.
     const userRef = doc(db, 'users', user.uid);
-    await updateDoc(userRef, {
-      'auth.lastLoginAt': new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    });
-
-    // Fetch user data from Firestore
     const userDoc = await getDoc(userRef);
 
     if (!userDoc.exists()) {
-      throw new Error('User data not found. Please contact support.');
+      const userData = await makeMissingProfile(user);
+      console.log('✅ User signed in, missing profile made:', userData.profile.username);
+      return { user, userData };
     }
 
-    const userData = userDoc.data();
+    // Update last login time
+    const now = new Date().toISOString();
+    await updateDoc(userRef, {
+      'auth.lastLoginAt': now,
+      updatedAt: now
+    });
+
+    const stored = userDoc.data();
+    const userData = { ...stored, auth: { ...stored.auth, lastLoginAt: now }, updatedAt: now };
 
     console.log('✅ User signed in successfully:', userData.profile.username);
 
@@ -204,6 +237,9 @@ export async function resetPassword(email) {
   }
 }
 
+// getUserData's own code for "the database answered: there is no such profile"
+const PROFILE_MISSING = 'profile/missing';
+
 /**
  * Get current user data from Firestore
  *
@@ -215,7 +251,7 @@ export async function getUserData(userId) {
     const userDoc = await getDoc(doc(db, 'users', userId));
 
     if (!userDoc.exists()) {
-      throw new Error('User not found');
+      throw Object.assign(new Error('User not found'), { code: PROFILE_MISSING });
     }
 
     return userDoc.data();
@@ -254,27 +290,68 @@ export async function updateUserStats(userId, stats) {
   }
 }
 
+// Pilot audit, item H: how a failed profile read is tried again. The pauses grow, and the last one repeats.
+const PROFILE_RETRY_MS = [500, 1000, 2000, 4000, 8000, 15000];
+// These failures pass on their own (the database was not reached, or could not answer just then): tried until it answers.
+const PASSING_FAILURES = new Set(['unavailable', 'deadline-exceeded', 'resource-exhausted', 'aborted', 'cancelled', 'internal', 'unknown']);
+// Any other failure, a read the database REFUSES above all, is tried again this many times and then given up. Without
+// an end, a mistake in the published rules would hold every player on the loading screen with no way out.
+const REFUSED_RETRIES = 3;
+
 /**
- * Listen to auth state changes
+ * Listen to who is signed in. The callback gets one of:
  *
- * @param {Function} callback - Callback function (user, userData) => void
+ *   null                                    nobody is signed in
+ *   { user, userData, retried }             signed in, with the profile; `retried` when it took more than one try
+ *   { user, userData: null, waiting: true } signed in, the profile could not be read yet; more tries follow
+ *   { user, userData: null }                signed in, and there is no profile to show: the account has none, or the
+ *                                           database refuses the read
+ *
+ * Every error used to be reported as "nobody is signed in", so one failed read put a signed-in player on the login
+ * page (pilot audit, item H). An answer that arrives after a sign-out or a change of account is dropped.
+ *
+ * @param {Function} callback
  * @returns {Function} - Unsubscribe function
  */
 export function onAuthChange(callback) {
-  return onAuthStateChanged(auth, async (user) => {
-    if (user) {
-      try {
-        // Fetch user data from Firestore
-        const userData = await getUserData(user.uid);
-        callback({ user, userData });
-      } catch (error) {
-        console.error('❌ Error in onAuthChange:', error);
-        callback(null);
-      }
-    } else {
-      callback(null);
+  // Goes up with every answer from Firebase, and when the listener stops: what was asked before then is out of date.
+  let turn = 0;
+  let nextTry = null;
+
+  const readProfile = async (user, asked, tries) => {
+    let userData = null;
+    let failure = null;
+    try {
+      userData = await getUserData(user.uid);
+    } catch (error) {
+      failure = error;
     }
+    if (asked !== turn) return;
+
+    if (!failure) {
+      callback({ user, userData, retried: tries > 0 });
+      return;
+    }
+    const refused = !PASSING_FAILURES.has(failure.code) && tries >= REFUSED_RETRIES;
+    if (failure.code === PROFILE_MISSING || refused) {
+      callback({ user, userData: null });
+      return;
+    }
+    if (tries === 0) callback({ user, userData: null, waiting: true });
+    nextTry = setTimeout(() => readProfile(user, asked, tries + 1), PROFILE_RETRY_MS[Math.min(tries, PROFILE_RETRY_MS.length - 1)]);
+  };
+
+  const stop = onAuthStateChanged(auth, (user) => {
+    turn += 1;
+    clearTimeout(nextTry);
+    if (user) readProfile(user, turn, 0);
+    else callback(null);
   });
+  return () => {
+    turn += 1;
+    clearTimeout(nextTry);
+    stop();
+  };
 }
 
 /**

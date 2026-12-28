@@ -29,8 +29,8 @@ export default function ReviewStation({ battles = [], agent, accent, onReview })
   // a later run rather than immediately. Saying so is better than showing a
   // Film Room entry that opens onto nothing.
   //
-  // The copy promises no TIME on purpose. agent-batch-review fires at 20:25 and
-  // 21:25 weekdays; a battle completing after the last run waits for the next
+  // The copy promises no TIME on purpose. agent-batch-review fires at 20:25, 21:25 and
+  // 22:25 weekdays; a battle completing after the last run waits for the next
   // one, so "shortly" would be a claim the cron cannot honor. P-6's queue is
   // what guarantees it arrives at all.
   //

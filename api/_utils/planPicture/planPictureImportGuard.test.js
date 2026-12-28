@@ -24,6 +24,8 @@ const READER = `${LIB}reader.js`;
 /** What the route calls (the plan page, session 2): the plan or the form by its id, then the reader. */
 const ANSWER = `${LIB}answer.js`;
 const ROUTE = 'api/forge/shared-research.js';
+/** The two files of the archetype's own sentence (beta task 6.1, session 1) that name this folder: its own import guard, and its one door. */
+const SENTENCE = ['archetypeSentenceImportGuard.test.js', 'source.js'].map((n) => `api/_utils/archetypeSentence/${n}`);
 const slash = (p) => p.replaceAll('\\', '/');
 
 /** Every top folder that can hold code the app or a job runs: all but the installed packages, the documents and what a build writes. */
@@ -192,7 +194,7 @@ describe('rules 3 and 5: no rule is copied, and no price is restated here', () =
 describe('dark: one route imports the folder, and the folder is off', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planpicture') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
-  it('outside the folder, only the shared-research route, the update panel\'s door (the switch, and how many steps hold), that panel\'s reader test, the monitoring screens\' examples and the folder\'s own practice run import it, and the route its one function', () => {
+  it('outside the folder, only the shared-research route, the update panel\'s door (the switch, and how many steps hold), that panel\'s reader test, the monitoring screens\' examples, the archetype\'s sentence (three format functions; nothing calls it) and the folder\'s own practice run import it, and the route its one function', () => {
     // Beta task 3.3 (the update panel): its one door imports mode.js, the switch's reader, so the panel offers the way
     // into "Play the pattern" only while the picture is on (the plan thread's ruling of 24 Dec 2026, answer 10); and
     // held.js, which counts the steps that hold from the row the panel already reads (its rulings 7 and 10 of 25 Dec
@@ -200,8 +202,13 @@ describe('dark: one route imports the folder, and the folder is off', () => {
     // folder's stored worlds as its fixture and turns the switch in a mock: a test, which nothing the app runs loads.
     // Monitoring in tabs, the screens (the written go of 27 Dec 2026, ruling 8): the test that makes their examples with the
     // server's own functions does the same, asks for a replay as the route asks, and holds the screen's rounding to this folder's.
-    expect(importersIn(FILES)).toEqual(['api/_utils/planUpdates/monitoringAnswers.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js', ROUTE, `${PRACTICE}practice.mjs`]);
+    // Beta task 6.1, session 1 (the archetype's own sentence): its one door takes format.js's three functions (a percent, a
+    // size against the close, a ratio), so a number it hands a model is written as this page writes it; its own guard reads
+    // steps.js, to hold that its readings are this page's. Pure and dark: no reader, no picture, and nothing the app runs imports it.
+    expect(importersIn(FILES)).toEqual([...SENTENCE, 'api/_utils/planUpdates/monitoringAnswers.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js', ROUTE, `${PRACTICE}practice.mjs`]);
     expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/monitoringAnswers.test.js')).filter(isTheFolder).sort()).toEqual([`${LIB}__fixtures__/worlds.js`, `${LIB}answer.js`, `${LIB}format.js`]);
+    expect(importsOf(FILES.find((f) => f.path === SENTENCE[1])).filter(isTheFolder)).toEqual([`${LIB}format.js`]);
+    expect(importsOf(FILES.find((f) => f.path === SENTENCE[0])).filter(isTheFolder)).toEqual([`${LIB}steps.js`]);
     expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/reader.test.js')).filter(isTheFolder)).toEqual([`${LIB}__fixtures__/worlds.js`]);
     expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/source.js')).filter(isTheFolder)).toEqual([`${LIB}mode.js`, `${LIB}held.js`]);
     expect(reachedFrom([`${LIB}held.js`]).filter(isTheFolder).sort()).toEqual(['format.js', 'held.js', 'model.js', 'source.js', 'steps.js'].map((n) => `${LIB}${n}`));
@@ -226,6 +233,8 @@ describe('dark: one route imports the folder, and the folder is off', () => {
     expect(FILES.filter((f) => /^(?:api|src|public)\//.test(f.path) && !f.path.startsWith(LIB) && names(f.text)).map((f) => f.path).sort()).toEqual([
       // the archetype read's two files say who fills its steps; the four guards list this folder's files as users of theirs
       'api/_utils/archetypeRead/archetypeReadImportGuard.test.js', 'api/_utils/archetypeRead/families.js', 'api/_utils/archetypeRead/lines.js',
+      // beta task 6.1, session 1 (the archetype's own sentence): its own guard, and its one door, which takes three format functions
+      ...SENTENCE,
       'api/_utils/companyReports/companyReportsImportGuard.test.js',
       'api/_utils/dailyBars/dailyBarsImportGuard.test.js',
       // beta task 3.3 (the update panel): its one door, which reads this folder's switch, its own guard, which says so,

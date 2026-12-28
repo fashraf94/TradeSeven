@@ -10,6 +10,10 @@
 // Firebase holds NOW. Another tab signing in during that read made the ask "for X" carry Y's token and keep Y's answer
 // under X. The ask now goes out only when the token is the asked uid's, and a kept yes holds only while that uid is the
 // signed-in Firebase user.
+//
+// Since the pilot audit (item H, Dec 2026) onAuthChange itself drops an answer that arrives after the account changed,
+// so X's late document no longer puts X on screen under Y's session. What still can: X is on screen, another tab signs
+// in as Y, and Y's document is still being read (the fifth row).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
@@ -73,8 +77,8 @@ describe('the viewer\'s verdict across a change of account (the real UserContext
   it('Y signs in (another tab) while X\'s user document is still being read: nothing is asked with Y\'s token for X; Y\'s own ask follows', async () => {
     H.docs.set('X', { auth: { uid: 'X' } }); H.docs.set('Y', { auth: { uid: 'Y' } }); H.allow = ['Y'];
     await fire('X'); await fire('Y'); // Firebase holds Y; both reads are out
-    await land('X'); // the context says X, the token is Y's
-    expect(seen).toBe('X');
+    await land('X'); // too late: the account is Y's now, so X's document is dropped
+    expect(seen).toBe(null);
     expect(H.asked).toEqual([]);
     expect(sheetViewerVerdict()).toBe(false);
     await land('Y');
@@ -82,14 +86,28 @@ describe('the viewer\'s verdict across a change of account (the real UserContext
     expect(H.asked).toEqual(['Y']);
     expect(sheetViewerVerdict()).toBe(true);
   });
-  it('Y\'s document lands first (UserContext then stays on X — pre-existing): the kept answer is Y\'s own, and it is not read as X\'s', async () => {
+  it('Y\'s document lands first, X\'s after it: X\'s is dropped, and the kept answer is Y\'s own', async () => {
     H.docs.set('X', { auth: { uid: 'X' } }); H.docs.set('Y', { auth: { uid: 'Y' } }); H.allow = ['Y'];
     await fire('X'); await fire('Y');
     await land('Y'); await land('X');
-    expect(seen).toBe('X'); // UserContext's own ordering (main's): not this build's
+    expect(seen).toBe('Y');
     expect(auth.currentUser.uid).toBe('Y');
     expect(H.asked).toEqual(['Y']);
+    expect(sheetViewerVerdict()).toBe(true);
+  });
+  it('X is on screen with a yes, and Y signs in (another tab): while Y\'s document is still being read the yes is not read as X\'s, and nothing is asked for X with Y\'s token', async () => {
+    H.docs.set('X', { auth: { uid: 'X' } }); H.docs.set('Y', { auth: { uid: 'Y' } }); H.allow = ['X'];
+    await fire('X'); await land('X');
+    expect(sheetViewerVerdict()).toBe(true);
+    await fire('Y'); await settle(); // the context still says X, the token is Y's
+    expect(seen).toBe('X');
+    expect(auth.currentUser.uid).toBe('Y');
     expect(sheetViewerVerdict()).toBe(false);
+    expect(H.asked).toEqual(['X']);
+    await land('Y');
+    expect(seen).toBe('Y');
+    expect(sheetViewerVerdict()).toBe(false); // Y asked, and the answer was no
+    expect(H.asked).toEqual(['X', 'Y']);
   });
   it('sign-out, then another player (X → nobody → Y): the yes is dropped at the sign-out, Y asks with Y\'s token', async () => {
     H.docs.set('X', { auth: { uid: 'X' } }); H.docs.set('Y', { auth: { uid: 'Y' } }); H.allow = ['X'];

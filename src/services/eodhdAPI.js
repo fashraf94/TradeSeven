@@ -48,6 +48,7 @@ import {
 
 // Import the multi-tier cache service
 import cacheService from './cacheService.js';
+import { isMarketOpen } from '../utils/marketSchedule.js';
 
 // Import API monitor for tracking
 import { apiMonitor } from './apiMonitor.js';
@@ -130,6 +131,13 @@ const cryptoFallbackOrigin = () => ({ version: 1, price: 'configured-fallback', 
 // ============================================
 
 /**
+ * What a stock shows when the market is closed and asking for its closing price failed (pilot audit, item B): the last
+ * real price the app had, or the price of nothing it went on showing before. null in the session, and when nothing was
+ * ever stored: then the caller does what it always did.
+ */
+const lastStoredPrice = (symbol) => (isMarketOpen() ? null : cacheService.getLastStored('prices', symbol));
+
+/**
  * Get multiple stock prices via proxy
  * @param {string[]} symbols - Array of stock symbols
  * @returns {Promise<Object>} - { AAPL: {price, change}, MSFT: {price, change}, ... }
@@ -185,12 +193,25 @@ export async function getMultipleStockPrices(symbols) {
           timestamp: priceData.timestamp || null,
         }, priceData);
 
+        // After the close, a price of nothing (the provider's "NA") is no answer where the app had a real one
+        const last = normalized.price > 0 ? null : lastStoredPrice(symbol);
+        if (last?.price > 0) {
+          result[symbol] = last;
+          return;
+        }
+
         // Cache with LIGHT tier (2-minute TTL)
         cacheService.set('prices', symbol, normalized);
         result[symbol] = normalized;
       });
 
       console.log(`[EODHD] Got ${data.count} stock prices via proxy`);
+
+      // After the close, a symbol the answer left out keeps its last real price
+      for (const symbol of symbolsToFetch) {
+        const last = result[symbol] ? null : lastStoredPrice(symbol);
+        if (last) result[symbol] = last;
+      }
 
       // Fill in any missing symbols with fallbacks
       for (const symbol of symbolsToFetch) {
@@ -215,8 +236,13 @@ export async function getMultipleStockPrices(symbols) {
   } catch (error) {
     console.warn('[EODHD] Stock proxy fetch failed:', error.message);
 
-    // Return fallbacks for symbols we couldn't fetch
+    // Return fallbacks for symbols we couldn't fetch; after the close, the last real price comes first
     for (const symbol of symbolsToFetch) {
+      const last = lastStoredPrice(symbol);
+      if (last) {
+        result[symbol] = last;
+        continue;
+      }
       const fallbackPrice = FALLBACK_STOCK_PRICES[symbol] || 100;
       result[symbol] = {
         price: fallbackPrice,
@@ -815,6 +841,11 @@ export async function fetchHistoricalOHLCV(symbol, timeframe = '1d', { days, fro
 
   console.log(`[EODHD] Fetching ${timeframe} OHLCV for ${upperSymbol}...`);
 
+  // After the close a day's chart is asked for again (item B). When that fails, or brings no bars of the size asked for
+  // (without any, the server sends day-by-day ones): the one the app had. In the session there is none to give: what is
+  // past showing is gone then.
+  const lastChart = () => cacheService.getLastStored(cacheDataType, cacheKey);
+
   try {
     const isCryptoSymbol = type === 'crypto' || POPULAR_CRYPTO_SYMBOLS.includes(upperSymbol) || CRYPTO_SYMBOLS.has(upperSymbol);
     let url = `${API_BASE}/stocks/historical?symbol=${upperSymbol}&timeframe=${timeframe}`;
@@ -839,6 +870,9 @@ export async function fetchHistoricalOHLCV(symbol, timeframe = '1d', { days, fro
         console.warn(`[EODHD] ${result.fallbackMessage} for ${upperSymbol}`);
       }
 
+      const last = result.data.length === 0 || result.timeframe !== timeframe ? lastChart() : null;
+      if (last?.length > 0) return last;
+
       // Cache: intraday (5 min TTL) vs daily/weekly (24h TTL)
       const actualCacheKey = `ohlcv_${upperSymbol}_${result.timeframe}${days ? `_${days}d` : ''}`;
       cacheService.set(cacheDataType, actualCacheKey, result.data);
@@ -861,7 +895,7 @@ export async function fetchHistoricalOHLCV(symbol, timeframe = '1d', { days, fro
 
   } catch (error) {
     console.warn(`[EODHD] Historical OHLCV fetch failed for ${upperSymbol}:`, error.message);
-    return null;
+    return lastChart();
   }
 }
 

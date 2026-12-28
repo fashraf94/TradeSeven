@@ -2,7 +2,7 @@
 // Global user state management using React Context
 // Backed by Firebase Auth — uses onAuthChange to restore sessions
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   onAuthChange,
   signIn,
@@ -61,18 +61,33 @@ export const UserProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(true);
 
+  // Whose session is on screen, for the listener below
+  const shownUid = useRef(null);
+  useEffect(() => { shownUid.current = user?.uid ?? null; }, [user]);
+
   // Subscribe to Firebase Auth state changes on mount
   useEffect(() => {
     const unsubscribe = onAuthChange((authResult) => {
-      if (authResult && authResult.userData) {
-        const mapped = mapFirebaseUserToAppUser(authResult.userData);
-        setUser(mapped);
-      } else if (!authResult) {
-        // Only clear user on true sign-out (authResult is null).
-        // If authResult exists but userData is missing (race condition
-        // where getUserData fires before Firestore doc is replicated),
-        // don't wipe the user that register()/login() already set.
+      if (!authResult) {
+        // Nobody is signed in
         setUser(null);
+      } else if (authResult.userData) {
+        const mapped = mapFirebaseUserToAppUser(authResult.userData);
+        // An answer that took several tries does not replace the player that login() or register() set meanwhile
+        setUser((prev) => (authResult.retried && prev?.uid === mapped.uid ? prev : mapped));
+      } else if (authResult.waiting) {
+        // Signed in, but the profile could not be read yet; more tries follow (firebase/authService.js). Whatever is up
+        // stays up: the loading screen of a fresh start, or the login page with the message of its own failed sign-in.
+        // Only another account's session must not stay on screen meanwhile.
+        if (shownUid.current && shownUid.current !== authResult.user.uid) {
+          setUser(null);
+          setAuthLoading(true);
+        }
+        return;
+      } else {
+        // Signed in with no profile to show: the login page, where signing in makes a missing one. The player that
+        // register() or login() just set stays: at sign-up this answer can come before the profile is written.
+        setUser((prev) => (prev?.uid === authResult.user.uid ? prev : null));
       }
       setLoading(false);
       setAuthLoading(false);

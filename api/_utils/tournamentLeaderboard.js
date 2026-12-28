@@ -93,8 +93,8 @@ export function cpuDisplayName(odUserId) {
 }
 
 /**
- * Resolve display names for human players from users/{uid} (authenticated-
- * read profile docs) through the League's ONE name chain
+ * Resolve display names for human players from users/{uid} (the profile docs:
+ * a browser may read its own player's only) through the League's ONE name chain
  * (leagueTournament.js profileDisplayName): the NESTED `profile.displayName`,
  * then `profile.username` — the shape src/firebase/authService.js writes —
  * with the top-level fields a legacy fallback only. A missing, nameless or

@@ -1,11 +1,15 @@
 // api/cron/agent-batch-review.js
 // End-of-day batch review cron for AI trading agents.
 // Generates daily film-room reviews via Haiku around the 4:00 PM ET close.
-// Fires at 20:25 and 21:25 UTC (collapsed pair covering EDT/EST). Both
-// firings run; processBattleReview skips battles that already have a review
-// for today's ET date, so the second firing is a per-battle no-op.
+// Fires at 20:25, 21:25 and 22:25 UTC. Every firing runs; processBattleReview
+// skips a battle that already has a review for today's ET date, so a later
+// firing is a per-battle no-op.
 //
-// Schedule: 25 20,21 * * 1-5
+// In winter 20:25 UTC is 3:25 PM ET, 35 minutes BEFORE the close, so an active
+// battle waits for the close (isBeforeTodaysClose below). The 22:25 firing gives
+// winter the second run after the close that summer always had.
+//
+// Schedule: 25 20,21,22 * * 1-5
 
 import Anthropic from '@anthropic-ai/sdk';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -16,11 +20,12 @@ import { findActiveAgentBattles } from '../_utils/agentBattleService.js';
 // initiated writer; under 'on' for the battle's owner it stamps the marker like
 // the others (review mode, harmless, consistent — Sep 7 rulings §3).
 import { getVoiceGroundingMode } from '../../src/config/featureFlags.js';
+import { getSessionForDate } from '../../src/utils/marketCalendar.js';
 import { GROUNDING_VERSION } from '../_utils/voiceLayerGrounding.js';
 
 // P-6 (Command Center Sync Pass 1): completed battles still owed a debrief.
 //
-// WHY THIS EXISTS. This cron fires at 20:25 and 21:25 UTC and, until now,
+// WHY THIS EXISTS. This cron fired at 20:25 and 21:25 UTC and, until P-6,
 // only ever looked at ACTIVE battles. completeBattle can land around 20:00
 // UTC, so a fullday battle that expired just before the first run was already
 // 'completed' when the query ran and was never reviewed at all — the
@@ -81,6 +86,24 @@ const promptText = (value) => {
 };
 /** At most this many owner-written debate and grade lines reach the review prompt. */
 export const REVIEW_PLAYER_LINE_MAX = 50;
+
+/**
+ * Is today a trading day that has not closed yet? (Pilot audit, item D.)
+ *
+ * The 20:25 UTC firing lands before the close all winter. It reviewed battles
+ * that were still being played, and because a day has ONE review, the run after
+ * the close then found "already reviewed": the day's story was told from a score
+ * the last half hour could still change.
+ *
+ * The close comes from the calendar of record, so an early close counts from
+ * 1:00 PM ET. A weekend, a holiday, or a year the calendar does not hold answers
+ * false: nothing waits, as before.
+ */
+export function isBeforeTodaysClose(nowMs = Date.now()) {
+  const todayEt = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const session = getSessionForDate(todayEt);
+  return session?.isTradingDay === true && nowMs < session.closeMs;
+}
 
 export const config = { maxDuration: 60 };
 
@@ -536,10 +559,24 @@ export default async function handler(req, res) {
     // another 15s), so whatever is last in this list may not run at all. A
     // queue entry is a battle that has ALREADY missed its debrief once; an
     // active battle gets another chance on the next tick.
+    //
+    // Before the close (item D) only the queue runs: its battles are over, so
+    // their numbers are final. An active battle is still being played; a later
+    // firing reviews it once the day has closed.
     const seen = new Set();
     const work = [];
+    const stillPlaying = isBeforeTodaysClose();
+    let waiting = 0;
     for (const b of pending) { seen.add(b.id); work.push({ battle: b, clearReviewPending: true }); }
-    for (const b of battles) { if (!seen.has(b.id)) work.push({ battle: b, clearReviewPending: false }); }
+    for (const b of battles) {
+      if (seen.has(b.id)) continue;
+      if (stillPlaying) waiting += 1;
+      else work.push({ battle: b, clearReviewPending: false });
+    }
+    if (waiting > 0) {
+      console.log(`${LOG_PREFIX} The market has not closed yet; ${waiting} active battle(s) wait for a later run`);
+      summary.waitingForClose = waiting;
+    }
 
     // Stop STARTING new reviews once the handler is close to its budget, rather
     // than being killed mid-write. An unstarted battle keeps its flag (or stays
