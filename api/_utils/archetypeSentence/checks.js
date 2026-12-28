@@ -283,3 +283,47 @@ export function checkAnswer({ packet, came }) {
   const note = dropped === null ? null : Object.freeze({ code: TAIL_DROPPED, category: DROPPED.includes(dropped) ? dropped : DROPPED[0] });
   return result([...refused, ...sentenceFaultsOf(text, packet)], text.trim(), note);
 }
+
+// ── for the exam's counts ───────────────────────────────────────────────────
+// NO CHECK, AND NO CHECK'S CODE: nothing above calls this, and it refuses nothing (the go for the exam's runner, the plan
+// thread, 27 Dec 2026, ruling 6). The exam's counts page counts the shown sentences that carry a packet number or a packet
+// date that code's own line does not hold. Finding a sentence's numbers and dates is this file's, with its forgiving
+// formats, so the count is made here and handed out as two numbers.
+
+/**
+ * How many of a sentence's numbers and dates are the packet's and are NOT in code's line.
+ *   numbers  each figure, and each number written as a word, that the packet holds (numberTextsOf) and code's line, its
+ *            dates aside, does not. A date's own figures and the figures of one of code's names are no numbers here, as in
+ *            check 9
+ *   dates    each date in an accepted form that is one of the packet's and that code's line does not write
+ * Each is counted every time it is written. A number or a date that is not the packet's at all is not counted here: check
+ * 9 or check 10 refuses that sentence, and it is never shown.
+ * @param {object} a
+ * @param {object} a.packet    the packet the model was shown
+ * @param {string} a.sentence  a sentence, as it would be shown
+ * @returns {{ numbers: number, dates: number }}
+ */
+export function beyondTheLineOf({ packet, sentence }) {
+  if (!isObject(packet) || typeof sentence !== 'string') throw new TypeError('archetypeSentence: the count takes the packet and a sentence');
+  const plain = folded(sentence);
+  const line = packet.read.line;
+  const lineDates = datesIn(line);
+  const allowed = numberTextsOf(packet);
+  const figuresOf = (t) => figuresIn(t).map((f) => f.figure);
+  const wordsOf = (t) => wordsIn(t, NUMBER_WORDS).map((w) => w.word);
+  const [packetFigures, lineFigures] = [new Set(allowed.figures.flatMap(figuresOf)), new Set(figuresOf(without(line, lineDates)))];
+  const [packetWords, lineWords] = [new Set(allowed.words.flatMap(wordsOf)), new Set(wordsOf(line))];
+  // the sentence's numbers, read as check 9 reads them: its dates, a date no rule can place and code's names set aside
+  const written = datesIn(plain);
+  const rest = without(plain, written);
+  const numbersText = without(rest, [...unplacedIn(rest).filter((u) => /^\d/.test(rest.slice(u.index))), ...codeNamesIn(plain)]);
+  const numbers = figuresOf(numbersText).filter((f) => packetFigures.has(f) && !lineFigures.has(f)).length
+    + wordsOf(numbersText).filter((w) => packetWords.has(w) && !lineWords.has(w)).length;
+  // the packet's dates a written date names, placed as check 10 places one; its weekday is not asked again
+  const packetDates = datesOf(packet);
+  const namedBy = (d) => packetDates.filter(({ date }) => Number(date.slice(5, 7)) === d.month && Number(date.slice(8, 10)) === d.day
+    && (d.year === null || (d.year.length === 4 ? date.slice(0, 4) === d.year : date.slice(2, 4) === d.year))).map(({ date }) => date);
+  const inLine = new Set(lineDates.flatMap(namedBy));
+  const dates = written.map(namedBy).filter((named) => named.length > 0 && !named.some((date) => inLine.has(date))).length;
+  return Object.freeze({ numbers, dates });
+}

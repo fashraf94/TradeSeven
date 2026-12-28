@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { checkAnswer, expectedOf } from './checks.js';
 import { CHECK_IDS, CODES, CODE_NAMES, DV1_FAMILY, EXAMINED_FAMILIES, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY } from './model.js';
 import { packetOf } from './packet.js';
-import { PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS_DRAFTS, promptVersionOf, schemaOf, systemOf, userOf } from './prompt.js';
+import { PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS_DRAFTS, promptVersionOf, schemaOf, systemOf, userOf, whatItWeighsOf } from './prompt.js';
 import { READ_LINES } from './source.js';
 import { BANNED_WORDS, RELATIVE_DAY_WORDS, bannedIn, relativeDaysIn } from './words.js';
 import { NAMES, PLAN_NO_CHECK, familyOf, inputFor } from './__fixtures__/rows.js';
@@ -337,5 +337,27 @@ describe('what the model is shown, and a family with no text', () => {
   });
   it('nor does a family handed over as a list of one, which a look-up by key would take for the family itself', () => {
     for (const family of [['tf1'], ['dv1'], { toString: () => 'tf1' }]) expect([systemOf(family), schemaOf(family), promptVersionOf(family)]).toEqual([null, null, null]);
+  });
+});
+
+// The go for the exam's runner (the plan thread, 27 Dec 2026), ruling 7: the runner asks for the two texts, and whether
+// they are approved, through this one function. The rename at approval then touches no runner file.
+describe('whatItWeighsOf: the one door to the two texts', () => {
+  it('hands each examined family its own text, line by line, the very lines the prompt ends with', () => {
+    for (const family of FAMILIES) {
+      const got = whatItWeighsOf(family);
+      expect(Object.keys(got)).toEqual(['approved', 'lines']);
+      expect(got.lines).toBe(WHAT_IT_WEIGHS_DRAFTS.texts[family]);
+      expect(systemOf(family).endsWith(got.lines.join('\n'))).toBe(true);
+      expect(Object.isFrozen(got)).toBe(true);
+    }
+    expect(whatItWeighsOf(TF1_FAMILY).lines).not.toEqual(whatItWeighsOf(DV1_FAMILY).lines);
+  });
+  it('says what the block says of approval, and today that is no: the founder has not approved the texts', () => {
+    for (const family of FAMILIES) expect(whatItWeighsOf(family).approved).toBe(WHAT_IT_WEIGHS_DRAFTS.approved === true);
+    for (const family of FAMILIES) expect(whatItWeighsOf(family).approved).toBe(false);
+  });
+  it('has no text for a family with no exam, nor for a family handed over in another shape', () => {
+    for (const family of ['ct1', 'TF1', '', 'toString', '__proto__', null, undefined, 1, ['tf1'], { toString: () => 'tf1' }]) expect(whatItWeighsOf(family)).toBe(null);
   });
 });

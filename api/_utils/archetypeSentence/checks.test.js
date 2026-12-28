@@ -20,7 +20,7 @@
 //   followed Wed Dec 2 · next check Tue Jan 5, 9 sessions after the night
 
 import { describe, it, expect } from 'vitest';
-import { NO_ANSWER, checkAnswer, expectedOf } from './checks.js';
+import { NO_ANSWER, beyondTheLineOf, checkAnswer, expectedOf } from './checks.js';
 import {
   ANSWER_KEYS, CHECKS_VERSION, CHECK_IDS, CODES, CODE_NAMES, DROPPED, END_FIELD, END_VALUE, PACKET_KEYS, PACKET_VERSION, READINGS, REFUSED, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS,
   TAIL_DROPPED, refusedOf,
@@ -792,5 +792,53 @@ describe('what the checks take, and what they give back', () => {
       expect(texts.length).toBeGreaterThanOrEqual(10);
       for (const text of texts) expect(codesOf(checkAnswer({ packet, came: { output: answerFor(packet, `What I weigh is ${text} here.`) } })), `${on}: ${text}`).toEqual([]);
     }
+  });
+});
+
+// ── for the exam's counts (the go for the exam's runner, the plan thread, 27 Dec 2026, ruling 6) ──────────────────────
+// No check: it refuses nothing. The exam's counts page counts the shown sentences that carry a packet number or a packet
+// date code's own line does not hold. The pullback's line writes Mon Dec 21, $97.55, $100.40, $96.75, $108.40, "20-day"
+// and "three". It does not write 2.8%, 8.0%, $97.51, Wed Dec 2 or Tue Jan 5.
+describe('beyondTheLineOf: the packet numbers and dates of a shown sentence that code\'s line does not hold', () => {
+  const packet = packetOf(inputFor('T1')).packet;
+  const ROWS = [
+    ['no number and no date', 'The close is above both averages.', 0, 0],
+    ['a number code\'s line holds', 'The close is $100.40.', 0, 0],
+    ['the line\'s own numbers, one of them twice', 'The stop is $96.75 and the target is $108.40, and the close is $100.40, above the 20-day average, at $100.40.', 0, 0],
+    ['one packet number the line does not hold, beside two it holds', 'The close is $100.40, 2.8% above the 20-day average of $97.55.', 1, 0],
+    ['two of them', 'The close is 2.8% above the 20-day average and 8.0% under the 20-session high.', 2, 0],
+    ['one of them written twice is counted twice', 'The close is 2.8% above the 20-day average, and 2.8% is the gap.', 2, 0],
+    ['a number in words that the line holds too, beside a price it does not', 'The lowest low of the last three sessions is $97.51.', 1, 0],
+    ['the night, which the line writes', 'The night is Mon Dec 21.', 0, 0],
+    ['the next check, which the line does not write', 'The next check is Tue Jan 5.', 0, 1],
+    ['both of the plan\'s dates', 'The plan was followed on Wed Dec 2 and its next check is Tue Jan 5.', 0, 2],
+    ['a number and a date', 'The close is 2.8% above the 20-day average, and the next check is Tue Jan 5.', 1, 1],
+  ];
+  it.each(ROWS)('%s', (_what, sentence, numbers, dates) => {
+    expect(beyondTheLineOf({ packet, sentence })).toEqual({ numbers, dates });
+  });
+  it('every sentence of the table is one the checks pass: the count is of sentences that are shown', () => {
+    for (const [what, sentence] of ROWS) expect(codesOf(checkAnswer({ packet, came: { output: answerFor(packet, sentence) } })), what).toEqual([]);
+  });
+  it('counts on the Diversifier\'s packet too: the stop\'s size is the packet\'s and is not in its line', () => {
+    const dv = packetOf(inputFor('D1')).packet;
+    expect(beyondTheLineOf({ packet: dv, sentence: 'The close is $97.30 and the stop is $91.65.' })).toEqual({ numbers: 0, dates: 0 });
+    expect(beyondTheLineOf({ packet: dv, sentence: 'The stop sits 5.8% under the close of $97.30.' })).toEqual({ numbers: 1, dates: 0 });
+  });
+  it('a number that is not the packet\'s is not counted here: check 9 refuses that sentence, and it is never shown', () => {
+    const sentence = 'The close is $55.55.';
+    expect(beyondTheLineOf({ packet, sentence })).toEqual({ numbers: 0, dates: 0 });
+    expect(codesOf(checkAnswer({ packet, came: { output: answerFor(packet, sentence) } }))).toEqual(['number_not_in_packet/other']);
+  });
+  it('hands back two counts that cannot be changed, and takes a packet and a sentence only', () => {
+    const got = beyondTheLineOf({ packet, sentence: 'The next check is Tue Jan 5.' });
+    expect(Object.keys(got)).toEqual(['numbers', 'dates']);
+    expect(Object.isFrozen(got)).toBe(true);
+    for (const wrong of [{ packet: null, sentence: 'x' }, { packet, sentence: null }, { packet, sentence: 7 }, { packet: 'p', sentence: 'x' }]) expect(() => beyondTheLineOf(wrong)).toThrow(TypeError);
+  });
+  it('is no check: no sentence is refused for what it counts, and the checks\' own version did not move for it', () => {
+    const sentence = 'The close is 2.8% above the 20-day average, and the next check is Tue Jan 5.';
+    expect(checkAnswer({ packet, came: { output: answerFor(packet, sentence) } }).ok).toBe(true);
+    expect(CHECKS_VERSION).toBe('archetype-sentence-checks/3');
   });
 });

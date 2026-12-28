@@ -104,6 +104,17 @@ export const WHAT_IT_WEIGHS_DRAFTS = Object.freeze({
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
 const isExamined = (family) => EXAMINED_FAMILIES.includes(family) && Object.hasOwn(WHAT_IT_WEIGHS_DRAFTS.texts, family);
 
+/**
+ * THE ONE DOOR TO THE TWO TEXTS for whoever runs the exam or the live half (the go for the exam's runner, the plan thread,
+ * 27 Dec 2026, ruling 7): a family's "what it weighs" text, line by line, and whether the founder has approved the texts.
+ * The block above is renamed when the texts are approved. This function's name and the shape of its answer stay, so the
+ * rename touches no caller. Null for a family with no text.
+ * @returns {{ approved: boolean, lines: readonly string[] } | null}
+ */
+export function whatItWeighsOf(family) {
+  return isExamined(family) ? Object.freeze({ approved: WHAT_IT_WEIGHS_DRAFTS.approved === true, lines: WHAT_IT_WEIGHS_DRAFTS.texts[family] }) : null;
+}
+
 /** The whole system words for a family: the fixed lines, then its "what it weighs" text. Null for a family with no text. */
 export function systemOf(family) {
   return isExamined(family) ? [...SYSTEM_LINES, ...WHAT_IT_WEIGHS_DRAFTS.texts[family]].join('\n') : null;

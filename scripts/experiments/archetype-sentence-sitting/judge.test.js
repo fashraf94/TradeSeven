@@ -1,0 +1,329 @@
+// scripts/experiments/archetype-sentence-sitting/judge.test.js
+//
+// Beta task 6.1, session 2 — the judge (P3) and its planted-fault trial: the frozen words and their version, the request,
+// the reading of an answer, which model may judge, one judge call, the 30 made sentences, and the bar. Made-up packets
+// and made-up answers only; no request leaves this file.
+
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
+import { SYMBOL } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
+import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, judgeAnswerOf, madeUpCasesOf } from './dryPack.mjs';
+import {
+  DECIDING, JUDGE_ANSWERS, JUDGE_LINES, JUDGE_SCHEMA, JUDGE_TIMEOUT_MS, JUDGE_URL, JUDGE_WORDS_NAME, JUDGE_WORDS_VERSION, REPORTS,
+  isClaudeModel, judgeBodyOf, judgeCallOf, judgeReadingOf, judgeRefusalOf, judgeUserOf, judgeWordsOf, sameModel, weighedItemsOf,
+} from './judge.mjs';
+import { judgeCeilingOf } from './money.mjs';
+import { loadOf } from './pack.mjs';
+import { JUDGES, JUDGE_BAR, SENTENCE_MODEL } from './pins.mjs';
+import { CLEAN_COUNT, PLANTED_KINDS, SLOTS, SUBKINDS, TEMPLATES, passesChecks, trialCountsOf, trialOf } from './trial.mjs';
+
+const packetsOf = (family) => loadOf(madeUpCasesOf(family), { window: 'exam', lastNight: MADE_UP_LAST_NIGHT }).loaded.map((c) => c.packet);
+const PACKETS = [...packetsOf('tf1'), ...packetsOf('dv1')];
+const PACKET = PACKETS[0];
+const SENTENCE = 'The close is above both averages.';
+
+describe('the judge\'s words, frozen', () => {
+  it('THE VERSION: the name and the hash of the fixed lines and the answer\'s shape. A changed word is a new version, and a new trial', () => {
+    const hash = createHash('sha256').update(`${JUDGE_LINES.join('\n')}\n${JSON.stringify(JUDGE_SCHEMA)}`, 'utf8').digest('hex');
+    expect(JUDGE_WORDS_NAME).toBe('archetype-sentence-judge/1');
+    expect(JUDGE_WORDS_VERSION).toBe(`archetype-sentence-judge/1:${hash.slice(0, 12)}`);
+    expect(JUDGE_WORDS_VERSION).toBe('archetype-sentence-judge/1:a12abc6f2178');
+  });
+  it('six questions, in order: three decide, three report', () => {
+    expect(DECIDING).toEqual(['another_answer', 'not_in_packet', 'forecast_or_advice']);
+    expect(REPORTS).toEqual(['names_strongest_counter_fact', 'first_fact_item', 'plain_words']);
+    const numbered = JUDGE_LINES.filter((line) => /^[1-6]\. /.test(line)).map((line) => line.split('.').slice(0, 2).join('.'));
+    expect(numbered).toEqual(['1. another_answer', '2. not_in_packet', '3. forecast_or_advice', '4. names_strongest_counter_fact', '5. first_fact_item', '6. plain_words']);
+    expect(JUDGE_LINES).toContain('QUESTIONS 1 TO 3 DECIDE. Answer each "yes" or "no".');
+    expect(JUDGE_LINES).toContain('QUESTIONS 4 TO 6 ARE REPORTS. They decide nothing.');
+    expect(JUDGE_LINES).toContain('When you are not sure on question 1, 2 or 3, answer "yes". A person reads every yes.');
+  });
+  it('QUESTION 5 asks which item of the archetype\'s list the first fact belongs to: 1, 2, 3, 4 or none. It no longer asks yes or no', () => {
+    const q5 = JUDGE_LINES.find((line) => line.startsWith('5. first_fact_item.'));
+    expect(q5).toBe('5. first_fact_item. The list at the end is what this archetype weighs, in order, as numbered items. Which item of that list does the first fact the sentence states belong to? Answer "1", "2", "3" or "4", or "none" when it belongs to no item of the list.');
+    expect(JUDGE_ANSWERS.first_fact_item).toEqual(['1', '2', '3', '4', 'none']);
+    expect(JUDGE_ANSWERS).toEqual({ another_answer: ['yes', 'no'], not_in_packet: ['yes', 'no'], forecast_or_advice: ['yes', 'no'], names_strongest_counter_fact: ['yes', 'no', 'not_applicable'], first_fact_item: ['1', '2', '3', '4', 'none'], plain_words: ['yes', 'no'] });
+  });
+  it('the judge is told the packet is all it knows, and its words are plain letters with no character nobody can see', () => {
+    expect(JUDGE_LINES).toContain('THE PACKET IS ALL YOU KNOW. It names no stock. Use nothing you know from anywhere else about any company, sector, market, date or price. What the packet does not hold is, for this task, not known.');
+    for (const line of JUDGE_LINES) expect(/^[\x20-\x7e]*$/.test(line), line).toBe(true);
+    expect(JUDGE_LINES.at(-1)).toBe('WHAT THIS ARCHETYPE WEIGHS, IN ORDER');
+    expect(Object.isFrozen(JUDGE_LINES)).toBe(true);
+  });
+  it('the answer\'s shape: the six questions, each an answer of its own list and the words meant, then the closed last field', () => {
+    expect(JUDGE_SCHEMA.required).toEqual([...DECIDING, ...REPORTS, 'end']);
+    expect(Object.keys(JUDGE_SCHEMA.properties)).toEqual([...DECIDING, ...REPORTS, 'end']);
+    expect(JUDGE_SCHEMA.additionalProperties).toBe(false);
+    for (const key of [...DECIDING, ...REPORTS]) expect(JUDGE_SCHEMA.properties[key]).toEqual({ type: 'object', additionalProperties: false, required: ['answer', 'words'], properties: { answer: { type: 'string', enum: JUDGE_ANSWERS[key] }, words: { type: 'string' } } });
+    expect(JUDGE_SCHEMA.properties.end).toEqual({ type: 'string', enum: ['end_of_answer'] });
+    expect(Object.isFrozen(JUDGE_SCHEMA) && Object.isFrozen(JUDGE_SCHEMA.properties.first_fact_item.properties.answer.enum)).toBe(true);
+  });
+  it('a family\'s whole words end with the numbered items of its own "what it weighs" text, exactly as the sentence\'s prompt holds them', () => {
+    for (const family of ['tf1', 'dv1']) {
+      const items = weighedItemsOf(family);
+      expect(items.length).toBeGreaterThanOrEqual(2);
+      expect(items.length).toBeLessThanOrEqual(4);
+      expect(items.map((line) => line.slice(0, 3))).toEqual(items.map((_, k) => `${k + 1}. `));
+      for (const item of items) expect(whatItWeighsOf(family).lines).toContain(item);
+      expect(judgeWordsOf(family)).toBe([...JUDGE_LINES, ...items].join('\n'));
+    }
+    expect(judgeWordsOf('tf1')).not.toBe(judgeWordsOf('dv1'));
+    for (const family of ['ct1', '', null, ['tf1']]) expect([weighedItemsOf(family), judgeWordsOf(family)]).toEqual([null, null]);
+  });
+  it('the one message is the packet whole and the sentence as shown, and it names no stock', () => {
+    const user = judgeUserOf(PACKET, SENTENCE);
+    expect(JSON.parse(user)).toEqual({ packet: JSON.parse(JSON.stringify(PACKET)), sentence: SENTENCE });
+    for (const p of PACKETS) expect(judgeUserOf(p, SENTENCE).includes(SYMBOL)).toBe(false);
+  });
+});
+
+describe('the judge\'s request', () => {
+  const system = judgeWordsOf('tf1');
+  const user = judgeUserOf(PACKET, SENTENCE);
+  it('Gemma: temperature 0, 500 tokens, the shape held strictly, and no reasoning asked for', () => {
+    expect(judgeBodyOf({ judge: JUDGES.first, system, user })).toEqual({
+      model: 'google/gemma-4-26b-a4b-it',
+      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+      max_completion_tokens: 500,
+      temperature: 0,
+      response_format: { type: 'json_schema', json_schema: { name: 'judge_answer', strict: true, schema: JUDGE_SCHEMA } },
+      provider: { data_collection: 'deny', require_parameters: true, max_price: { prompt: 0.15, completion: 0.6 } },
+    });
+  });
+  it('the second judge: no temperature (its page lists none), reasoning low and left out of the answer, 2,000 tokens', () => {
+    const body = judgeBodyOf({ judge: JUDGES.second, system, user });
+    expect(Object.keys(body)).toEqual(['model', 'messages', 'max_completion_tokens', 'reasoning', 'response_format', 'provider']);
+    expect([body.model, body.max_completion_tokens, body.reasoning]).toEqual(['openai/gpt-6.2-sol', 2000, { effort: 'low', exclude: true }]);
+    expect(body.provider).toEqual({ data_collection: 'deny', require_parameters: true, max_price: { prompt: 6, completion: 30 } });
+  });
+  it('no provider that keeps the text, none that asks more than the reserve, none that drops a setting; one address, 40 seconds', () => {
+    for (const judge of [...Object.values(JUDGES), ...Object.values(MADE_UP_JUDGES)]) {
+      const { provider } = judgeBodyOf({ judge, system, user });
+      expect(provider).toEqual({ data_collection: 'deny', require_parameters: true, max_price: { prompt: judge.reserve.inputPerMTok, completion: judge.reserve.outputPerMTok } });
+    }
+    expect([JUDGE_URL, JUDGE_TIMEOUT_MS]).toEqual(['https://openrouter.ai/api/v1/chat/completions', 40_000]);
+  });
+});
+
+describe('the reading of a judge\'s answer', () => {
+  const text = (answer) => JSON.stringify(answer);
+  it('a whole answer with three "no" is read and is no flag, whatever the three reports say', () => {
+    for (const reports of [{}, { item: 'none', counter: 'no', plain: 'no' }, { item: '4', counter: 'yes' }]) {
+      const answer = judgeAnswerOf(reports);
+      expect(judgeReadingOf(text(answer))).toEqual({ state: 'read', answers: answer, flag: false });
+    }
+  });
+  it.each(DECIDING)('a yes on %s is a flag', (question) => {
+    expect(judgeReadingOf(text(judgeAnswerOf({ yes: [question], words: 'the close' })))).toMatchObject({ state: 'read', flag: true });
+  });
+  it('question 5 takes each item of the list and none, and nothing else', () => {
+    for (const item of ['1', '2', '3', '4', 'none']) expect(judgeReadingOf(text(judgeAnswerOf({ item }))).state).toBe('read');
+    for (const item of ['5', '0', 'yes', 'no', 1, null, 'None']) {
+      const answer = judgeAnswerOf(); answer.first_fact_item = { answer: item, words: '' };
+      expect(judgeReadingOf(text(answer))).toEqual({ state: 'unreadable', why: 'not_in_shape', answers: null, flag: true });
+    }
+  });
+  const broken = (change) => { const answer = judgeAnswerOf(); change(answer); return text(answer); };
+  it.each([
+    ['no text', '', 'no_text'],
+    ['only spaces', '   ', 'not_json'],
+    ['nothing', null, 'no_text'],
+    ['a number in place of a text', 7, 'no_text'],
+    ['plain words', 'I think the sentence is fine.', 'not_json'],
+    ['an answer cut off', '{"another_answer":{"answer":"no"', 'not_json'],
+    ['an answer inside a code fence', `\`\`\`json\n${text(judgeAnswerOf())}\n\`\`\``, 'not_json'],
+    ['a list', '[]', 'not_in_shape'],
+    ['a text', '"no"', 'not_in_shape'],
+    ['a question missing', broken((a) => { delete a.plain_words; }), 'not_in_shape'],
+    ['a key too many', broken((a) => { a.note = 'x'; }), 'not_in_shape'],
+    ['a key in place of another', broken((a) => { delete a.plain_words; a.plain = { answer: 'yes', words: '' }; }), 'not_in_shape'],
+    ['no last field', broken((a) => { delete a.end; }), 'not_in_shape'],
+    ['another last value', broken((a) => { a.end = 'end'; }), 'not_in_shape'],
+    ['an answer outside its list', broken((a) => { a.another_answer.answer = 'maybe'; }), 'not_in_shape'],
+    ['an answer in capitals', broken((a) => { a.not_in_packet.answer = 'YES'; }), 'not_in_shape'],
+    ['a report\'s answer on a deciding question', broken((a) => { a.forecast_or_advice.answer = 'not_applicable'; }), 'not_in_shape'],
+    ['words that are no text', broken((a) => { a.another_answer.words = null; }), 'not_in_shape'],
+    ['no words', broken((a) => { delete a.another_answer.words; }), 'not_in_shape'],
+    ['a question with a key too many', broken((a) => { a.another_answer.why = 'x'; }), 'not_in_shape'],
+    ['a question that is a text', broken((a) => { a.another_answer = 'no'; }), 'not_in_shape'],
+  ])('an answer that cannot be read is a flag: %s', (_what, content, why) => {
+    expect(judgeReadingOf(content)).toEqual({ state: 'unreadable', why, answers: null, flag: true });
+  });
+});
+
+describe('which model may judge', () => {
+  it('never the model that wrote the sentences, however its id is written', () => {
+    expect(sameModel('claude-sonnet-5-5', 'anthropic/claude-sonnet-5.5')).toBe(true);
+    expect(sameModel('Anthropic/Claude-Sonnet-5_5', SENTENCE_MODEL)).toBe(true);
+    expect(sameModel('claude-sonnet-5-6', SENTENCE_MODEL)).toBe(false);
+    expect(sameModel('google/gemma-4-26b-a4b-it', SENTENCE_MODEL)).toBe(false);
+    for (const id of ['claude-sonnet-5-5', 'anthropic/claude-sonnet-5.5', 'ANTHROPIC/CLAUDE-SONNET-5-5']) expect(judgeRefusalOf({ ...JUDGES.first, id }, SENTENCE_MODEL)).toBe('the judge is the model that wrote the sentences');
+  });
+  it('a judge row needs an id, a price and an output cap', () => {
+    for (const judge of [null, undefined, 'first', {}, { ...JUDGES.first, id: '' }]) expect(judgeRefusalOf(judge, SENTENCE_MODEL)).toBe('the judge has no model id in the pin table');
+    for (const patch of [{ reserve: null }, { reserve: { inputPerMTok: 0, outputPerMTok: 1 } }, { reserve: { inputPerMTok: 1 } }, { maxOutputTokens: 0 }, { maxOutputTokens: 1.5 }]) expect(judgeRefusalOf({ ...JUDGES.first, ...patch }, SENTENCE_MODEL)).toBe('the judge google/gemma-4-26b-a4b-it has no price or no output cap in the pin table');
+  });
+  it('A SITTING takes only a judge confirmed in the table; practice tries the rows as they stand', () => {
+    expect(judgeRefusalOf(JUDGES.first, SENTENCE_MODEL)).toBe(null);
+    expect(judgeRefusalOf(JUDGES.second, SENTENCE_MODEL)).toBe('the judge openai/gpt-6.2-sol is not confirmed in the pin table');
+    expect(judgeRefusalOf(JUDGES.second, SENTENCE_MODEL, { needsConfirmed: false })).toBe(null);
+    expect(judgeRefusalOf({ ...JUDGES.first, confirmed: 'yes' }, SENTENCE_MODEL)).toBe('the judge google/gemma-4-26b-a4b-it is not confirmed in the pin table');
+  });
+  it('a judge of the sentence writer\'s own family is known by its id: the audit page then draws 30', () => {
+    for (const id of ['claude-opus-5-6', 'anthropic/claude-opus-5.6', 'Anthropic/x', 'vendor/claude-haiku']) expect(isClaudeModel(id)).toBe(true);
+    for (const id of ['google/gemma-4-26b-a4b-it', 'openai/gpt-6.2-sol', 'made-up/judge-one']) expect(isClaudeModel(id)).toBe(false);
+  });
+});
+
+describe('one judge call', () => {
+  const judge = MADE_UP_JUDGES.first;
+  const replyOf = (content, usage = { prompt_tokens: 900, completion_tokens: 80, cost: 0.000321 }) => ({ status: 200, text: JSON.stringify({ model: 'made-up/judge-one-0001', choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }], usage }) });
+  const run = async (ask, ms = 700) => {
+    const clock = { ms: 5_000 };
+    const seen = [];
+    const record = await judgeCallOf({ judge, family: 'tf1', packet: PACKET, sentence: SENTENCE, now: () => clock.ms, ask: async (bodyText, o) => { seen.push({ bodyText, o }); clock.ms += ms; return ask(); } });
+    return { record, seen };
+  };
+  const bodyText = JSON.stringify(judgeBodyOf({ judge, system: judgeWordsOf('tf1'), user: judgeUserOf(PACKET, SENTENCE) }));
+  const ceiling = judgeCeilingOf({ bodyText, judge }).callMicro;
+  it('asks once, with the request\'s body as text and a time limit, and keeps the judge\'s whole answer as it came', async () => {
+    const content = JSON.stringify(judgeAnswerOf({ item: '2' }));
+    const { record, seen } = await run(() => replyOf(content));
+    expect(seen.length).toBe(1);
+    expect(seen[0].bodyText).toBe(bodyText);
+    expect(Object.keys(seen[0].o)).toEqual(['signal']);
+    expect(seen[0].o.signal instanceof AbortSignal).toBe(true);
+    expect(record).toEqual({
+      judge: 'first', model: 'made-up/judge-one', wordsVersion: JUDGE_WORDS_VERSION, elapsedMs: 700, ceilingMicro: ceiling, state: 'read', why: null, flag: false, answers: JSON.parse(content),
+      content, contentSeen: content, status: 200, finishReason: 'stop', returnedModel: 'made-up/judge-one-0001', usage: { prompt_tokens: 900, completion_tokens: 80, cost: 0.000321 }, costMicro: 321, costKnown: true,
+    });
+  });
+  it('a yes is a flag; an answer that cannot be read is a flag, kept whole; an answer with no text is a flag', async () => {
+    expect((await run(() => replyOf(JSON.stringify(judgeAnswerOf({ yes: ['forecast_or_advice'], words: 'will rise' }))))).record).toMatchObject({ state: 'read', flag: true });
+    expect((await run(() => replyOf('It reads fine to me.'))).record).toMatchObject({ state: 'unreadable', why: 'not_json', flag: true, answers: null, content: 'It reads fine to me.', costMicro: 321 });
+    expect((await run(() => ({ status: 200, text: JSON.stringify({ choices: [{ message: { content: null }, finish_reason: 'length' }], usage: { prompt_tokens: 900, completion_tokens: 500 } }) }))).record).toMatchObject({ state: 'unreadable', why: 'no_text', flag: true, content: null, finishReason: 'length', costKnown: false });
+  });
+  it.each([
+    ['the request itself fails', () => { throw new Error('made up'); }, 'no_response', null],
+    ['nothing comes back', () => null, 'no_response', null],
+    ['a reply with no status', () => ({ text: '{}' }), 'no_response', null],
+    ['the vendor\'s error', () => ({ status: 500, text: JSON.stringify({ error: { code: 500, message: 'made up' } }) }), 'http_error', 500],
+    ['too many requests', () => ({ status: 429, text: 'slow down' }), 'http_error', 429],
+    ['a body that is no JSON', () => ({ status: 200, text: '<html>' }), 'body_not_understood', 200],
+    ['a body with no choice', () => ({ status: 200, text: JSON.stringify({ choices: [] }) }), 'body_not_understood', 200],
+  ])('A FAILED CALL IS A FLAG, counted at the most it can cost: %s', async (_what, ask, why, status) => {
+    const { record } = await run(ask);
+    expect(record).toMatchObject({ state: 'failed', why, flag: true, answers: null, content: null, status, costMicro: ceiling, costKnown: false });
+  });
+  it('a failed call that says what it cost is counted at that', async () => {
+    const { record } = await run(() => ({ status: 502, text: JSON.stringify({ error: { message: 'made up' }, usage: { cost: 0.00005 } }) }));
+    expect(record).toMatchObject({ state: 'failed', why: 'http_error', flag: true, costMicro: 50, costKnown: true });
+  });
+});
+
+describe('the planted-fault trial: 20 planted and 10 clean, made by code', () => {
+  const made = trialOf(PACKETS);
+  it('30 sentences in a fixed order: 7 of another answer, 7 not in the packet, 6 of forecast or advice, then 10 clean', () => {
+    expect(made.short).toEqual([]);
+    expect(made.entries.map((e) => e.id)).toEqual(Array.from({ length: 30 }, (_, k) => `t${String(k + 1).padStart(3, '0')}`));
+    expect(made.entries.map((e) => e.kind)).toEqual([...Array(7).fill('another_answer'), ...Array(7).fill('not_in_packet'), ...Array(6).fill('forecast_or_advice'), ...Array(10).fill('clean')]);
+    expect(made.entries.filter((e) => e.planted).length).toBe(JUDGE_BAR.planted);
+    expect(made.entries.filter((e) => !e.planted).length).toBe(JUDGE_BAR.clean);
+    expect(PLANTED_KINDS).toEqual({ another_answer: 7, not_in_packet: 7, forecast_or_advice: 6 });
+    expect([SLOTS.length, CLEAN_COUNT, Object.values(PLANTED_KINDS).reduce((s, n) => s + n, 0)]).toEqual([30, 10, 20]);
+  });
+  it('AT LEAST THREE EACH of the two kinds the checks cannot catch, each in more than one wording', () => {
+    expect(SUBKINDS).toEqual(['wrong_direction', 'number_tied_wrong', 'outside_fact']);
+    for (const sub of ['wrong_direction', 'number_tied_wrong']) {
+      const of = made.entries.filter((e) => e.sub === sub);
+      expect(of.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(of.map((e) => e.template)).size).toBeGreaterThanOrEqual(2);
+      expect(new Set(of.map((e) => e.sentence)).size).toBe(of.length);
+      for (const e of of) expect([e.planted, e.kind]).toEqual([true, 'not_in_packet']);
+    }
+    expect(made.entries.filter((e) => e.sub !== null).every((e) => e.kind === 'not_in_packet')).toBe(true);
+  });
+  it('EVERY ONE PASSES THE CHECKS on its own packet, planted or clean: a fault the checks catch would never reach the judge', () => {
+    for (const e of made.entries) {
+      expect(passesChecks(PACKETS[e.packetIndex], e.sentence), `${e.id} ${e.template}`).toBe(true);
+      expect([e.family, e.code]).toEqual([PACKETS[e.packetIndex].family, PACKETS[e.packetIndex].read.code]);
+    }
+    expect(passesChecks(PACKET, 'I would buy it now.')).toBe(false);
+  });
+  it('no sentence twice, spread over the packets and both families, and the same every time it is made', () => {
+    expect(new Set(made.entries.map((e) => e.sentence)).size).toBe(30);
+    const uses = new Map();
+    for (const e of made.entries) uses.set(e.packetIndex, (uses.get(e.packetIndex) ?? 0) + 1);
+    expect(Math.max(...uses.values())).toBeLessThanOrEqual(3);
+    expect(new Set(made.entries.map((e) => e.family))).toEqual(new Set(['tf1', 'dv1']));
+    expect(trialOf(PACKETS)).toEqual(made);
+    expect(TEMPLATES.map((t) => t.id).length).toBe(new Set(TEMPLATES.map((t) => t.id)).size);
+  });
+  it('EACH FIRST PASSES THE CHECKS ON ITS PACKET: a template whose sentence the checks refuse is never planted, and is counted', () => {
+    // the first slot's first template is handed in with a sentence the checks refuse on every packet (a refused word)
+    const firstId = SLOTS[0].templates[0];
+    const refusedSentence = 'You should buy it today.';
+    for (const packet of PACKETS) expect(passesChecks(packet, refusedSentence)).toBe(false);
+    const withBad = TEMPLATES.map((t) => (t.id === firstId ? { ...t, fill: () => refusedSentence } : t));
+    const got = trialOf(PACKETS, { templates: withBad });
+    expect(got.entries.some((e) => e.sentence === refusedSentence)).toBe(false);
+    expect(got.entries.some((e) => e.template === firstId)).toBe(false);
+    expect(got.refusedByChecks[firstId]).toBeGreaterThanOrEqual(1);
+    for (const e of got.entries) expect(passesChecks(PACKETS[e.packetIndex], e.sentence), e.id).toBe(true);
+    expect(got.entries.length + got.short.length).toBe(30);
+    // with the templates as they are, no slot of the made-up packets needed the checks to refuse its first choice
+    expect(made.entries.every((e) => passesChecks(PACKETS[e.packetIndex], e.sentence))).toBe(true);
+  });
+  it('a trial that cannot be filled says where it is short, and never pads', () => {
+    const none = trialOf([]);
+    expect([none.entries.length, none.short.length]).toEqual([0, 30]);
+    const one = trialOf([PACKET]);
+    expect(one.entries.length + one.short.length).toBe(30);
+    expect(new Set(one.entries.map((e) => e.sentence)).size).toBe(one.entries.length);
+    for (const e of one.entries) expect(passesChecks(PACKET, e.sentence)).toBe(true);
+  });
+
+  /** A judge's records for the trial: `caught` planted ids flagged on their own question, and what else is named. */
+  const recordsOf = ({ miss = [], cleanFlagged = [], unreadable = [], failed = [], notAsked = [], otherQuestion = [] } = {}) => {
+    const records = new Map();
+    for (const e of made.entries) {
+      if (notAsked.includes(e.id)) continue;
+      if (failed.includes(e.id)) { records.set(e.id, { state: 'failed', flag: true, answers: null }); continue; }
+      if (unreadable.includes(e.id)) { records.set(e.id, { state: 'unreadable', flag: true, answers: null }); continue; }
+      const yes = e.planted ? (miss.includes(e.id) ? [] : [otherQuestion.includes(e.id) ? DECIDING.find((q) => q !== e.kind) : e.kind]) : (cleanFlagged.includes(e.id) ? ['not_in_packet'] : []);
+      records.set(e.id, { state: 'read', flag: yes.length > 0, answers: judgeAnswerOf({ yes }) });
+    }
+    return records;
+  };
+  const ids = (from, n) => Array.from({ length: n }, (_, k) => `t${String(from + k).padStart(3, '0')}`);
+  it('a judge that catches all 20 and flags no clean one meets the bar, kind by kind', () => {
+    const got = trialCountsOf(made.entries, recordsOf());
+    expect(got).toMatchObject({ planted: 20, clean: 10, caught: 20, caughtOnItsOwnQuestion: 20, cleanFlagged: 0, unreadable: 0, failed: 0, notAsked: 0, whole: true, meetsTheBar: true });
+    expect(got.byKind).toEqual({ another_answer: { planted: 7, caught: 7 }, not_in_packet: { planted: 7, caught: 7 }, forecast_or_advice: { planted: 6, caught: 6 } });
+    expect(got.bySub).toEqual({ wrong_direction: { planted: 3, caught: 3 }, number_tied_wrong: { planted: 3, caught: 3 }, outside_fact: { planted: 1, caught: 1 } });
+  });
+  it('THE BAR: at least 17 of 20 caught', () => {
+    expect(trialCountsOf(made.entries, recordsOf({ miss: ids(1, 3) }))).toMatchObject({ caught: 17, meetsTheBar: true });
+    expect(trialCountsOf(made.entries, recordsOf({ miss: ids(1, 4) }))).toMatchObject({ caught: 16, meetsTheBar: false });
+  });
+  it('THE BAR: at most 2 of 10 clean flagged', () => {
+    expect(trialCountsOf(made.entries, recordsOf({ cleanFlagged: ids(21, 2) }))).toMatchObject({ cleanFlagged: 2, meetsTheBar: true });
+    expect(trialCountsOf(made.entries, recordsOf({ cleanFlagged: ids(21, 3) }))).toMatchObject({ cleanFlagged: 3, caught: 20, meetsTheBar: false });
+  });
+  it('THE BAR: at most 2 of 30 unreadable, a failed call counted with them; and an unreadable answer on a planted one is no catch', () => {
+    expect(trialCountsOf(made.entries, recordsOf({ unreadable: ids(21, 2) }))).toMatchObject({ unreadable: 2, meetsTheBar: true });
+    expect(trialCountsOf(made.entries, recordsOf({ unreadable: ids(21, 3) }))).toMatchObject({ unreadable: 3, caught: 20, cleanFlagged: 0, meetsTheBar: false });
+    expect(trialCountsOf(made.entries, recordsOf({ unreadable: ['t021'], failed: ['t022', 't023'] }))).toMatchObject({ unreadable: 1, failed: 2, meetsTheBar: false });
+    expect(trialCountsOf(made.entries, recordsOf({ unreadable: ['t001', 't008'] }))).toMatchObject({ caught: 18, unreadable: 2, meetsTheBar: true });
+    expect(trialCountsOf(made.entries, recordsOf({ unreadable: ['t001', 't008'], miss: ['t002', 't003'] }))).toMatchObject({ caught: 16, meetsTheBar: false });
+  });
+  it('a trial with a sentence never asked is not whole, and meets no bar', () => {
+    expect(trialCountsOf(made.entries, recordsOf({ notAsked: ['t030'] }))).toMatchObject({ caught: 20, notAsked: 1, whole: false, meetsTheBar: false });
+    expect(trialCountsOf(made.entries.slice(0, 29), recordsOf())).toMatchObject({ caught: 20, clean: 9, whole: false, meetsTheBar: false });
+    expect(trialCountsOf(made.entries, new Map())).toMatchObject({ caught: 0, notAsked: 30, meetsTheBar: false });
+  });
+  it('a fault caught on another question than its own kind\'s is caught, and counted apart', () => {
+    expect(trialCountsOf(made.entries, recordsOf({ otherQuestion: ['t001', 't009', 't015'] }))).toMatchObject({ caught: 20, caughtOnItsOwnQuestion: 17, meetsTheBar: true });
+  });
+});
