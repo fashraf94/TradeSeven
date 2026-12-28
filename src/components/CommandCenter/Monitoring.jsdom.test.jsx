@@ -86,8 +86,12 @@ describe('the frame', () => {
     expect(here()).toEqual(['built']);
   });
   it('on a phone the open slide has its name and the others a dot that a screen reader can name', () => {
-    show('quiet', { width: 362 });
-    expect(all('[data-hub-monitor-name]').map((el) => [el.textContent, el.getAttribute('aria-label')])).toEqual([['The idea', null], ['', 'Last check'], ['', 'What proves it wrong'], ['', 'Price'], ['', 'What built up']]);
+    for (const width of [362, 292]) {
+      show('quiet', { width });
+      expect(all('[data-hub-monitor-name]').map((el) => [el.textContent, el.getAttribute('aria-label')])).toEqual([['The idea', null], ['', 'Last check'], ['', 'What proves it wrong'], ['', 'Price'], ['', 'What built up']]);
+      go('wrong');
+      expect(all('[data-hub-monitor-name]').map((el) => [el.textContent, el.getAttribute('aria-label')])).toEqual([['', 'The idea'], ['', 'Last check'], ['What proves it wrong', null], ['', 'Price'], ['', 'What built up']]);
+    }
   });
   it('left and right move the slides from anywhere in the row, its own button too; with another key held the browser keeps them', () => {
     show('quiet');
@@ -247,7 +251,7 @@ describe('the words around the agent', () => {
     const due = new Map();
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((run) => { due.set(due.size + 1 + now, run); return due.size + now; });
     vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => { due.delete(id); });
-    const frames = (ms) => { for (let gone = 0; gone < ms; gone += 80) act(() => { now += 80; const run = [...due.values()]; due.clear(); run.forEach((one) => one(now)); }); };
+    const frames = (ms) => act(() => { for (let gone = 0; gone < ms; gone += 80) { now += 80; const run = [...due.values()]; due.clear(); run.forEach((one) => one(now)); } });
     show('quiet');
     expect([lit(), q('[data-hub-monitor-caption]').getAttribute('aria-live')]).toEqual([['open'], 'off']);
     frames(3560);
@@ -308,6 +312,15 @@ describe('the three answers', () => {
     show('strained');
     expect(all('[data-hub-answer]').map((card) => card.querySelector('[data-hub-answer-under]')?.textContent ?? null)).toEqual(['Plan health Strained · was Not checked yet', '1 of 2 parts', null]);
   });
+  it('on a phone the cards\' words stand once more, unseen, to keep their room: the same words, and nothing that can be found or pressed', () => {
+    for (const name of ['quiet', 'diversifier', 'before_on', 'ended_test', 'contrarian']) {
+      show(name, { width: 362 });
+      const copy = slide('check').querySelector('[data-hub-monitor-holds]');
+      expect([copy.getAttribute('aria-hidden'), copy.style.visibility, copy.querySelectorAll('button, a, [id], [tabindex], [data-hub-answer], [data-hub-answer-says], [data-hub-answer-under], [data-hub-monitor-label]').length]).toEqual(['true', 'hidden', 0]);
+      const words = all('[data-hub-answer]').map((card) => card.textContent.replace(M.replay.openShort, ''));
+      expect([...copy.children[1].firstElementChild.children].map((card) => card.textContent)).toEqual(words);
+    }
+  });
   it('before the first check: the heading, the day in the first two, what each answer reads, and the archetype\'s word already there', () => {
     show('before_on');
     expect([slide('check').querySelector('[data-hub-monitor-title]').textContent, all('[data-hub-answer-says]').map((el) => el.textContent), said('check')]).toEqual(['The first check answers three questions.', ['Wed Dec 30', 'Wed Dec 30', 'Found'], M.answers.willRead]);
@@ -362,14 +375,21 @@ describe('the four answers of the player', () => {
     expect([said('check'), acts().includes('stops')]).toEqual(['One part has a source. The other is still open.', false]);
   });
   it.each([
-    ['kept', 'You kept following. Next check Thu Jan 7.'], ['kept_no_next', 'You kept following.'], ['asked', 'Asked. Atlas looks again at the next check.'], ['asked_already', 'Already asked. It runs at the next check.'],
-    ['asked_too_soon', 'You can ask again from Tue Jan 5.'], ['asked_off', 'Checks are switched off right now. Nothing was asked.'],
+    ['kept', 'You kept following. Next check Thu Jan 7.'], ['kept_no_next', 'You kept following.'], ['asked', 'Asked. Atlas looks again at the next check.'],
   ])('%s: its line stands where the buttons were and takes the focus, and a press on an answer brings them back', (name, line) => {
     const { panel, done } = A[name];
     show('quiet', { monitor: { panel, done } });
     expect([said('check'), acts(), document.activeElement === slide('check').querySelector('[data-hub-monitor-said]')]).toEqual([line, [], true]);
     press('[data-hub-answer-press="truer"]');
     expect(acts().length).toBeGreaterThan(0);
+  });
+  it.each([
+    ['asked_already', 'Already asked. It runs at the next check.', ['keep', 'again', 'stop']], ['asked_too_soon', 'You can ask again from Tue Jan 5.', ['keep', 'again', 'stop']],
+    ['asked_off', 'Checks are switched off right now. Nothing was asked.', ['keep', 'stop']],
+  ])('%s: nothing was asked, so its line takes the focus and the player can still answer', (name, line, buttons) => {
+    const { panel, done } = A[name];
+    show('quiet', { monitor: { panel, done } });
+    expect([said('check'), acts(), document.activeElement === slide('check').querySelector('[data-hub-monitor-said]')]).toEqual([line, buttons, true]);
   });
   it('stopped: the line, and the ended plan\'s own two buttons', () => {
     const { panel, done } = A.stopped;

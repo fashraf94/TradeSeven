@@ -13,7 +13,7 @@ import * as service from '../../../services/directionPlansService';
 import { readWorlds } from '../__fixtures__/monitoringWorlds';
 import { agentOf, MONITOR_DRAFTS } from './monitorCopy';
 import {
-  besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, headOf, ideaSlideOf, isBefore, marketDaysOn, mindOf, nextCheckOf, partLineOf, partsOf, planSlidesOf, priceSlideOf, rowStateOf, shortDay, tabsOf, tenthsText, wrongSlideOf,
+  besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, headOf, ideaSlideOf, isBefore, isKept, marketDaysOn, mindOf, nextCheckOf, partLineOf, partsOf, planSlidesOf, priceSlideOf, rowStateOf, shortDay, tabsOf, tenthsText, wrongSlideOf,
 } from './monitorModel';
 
 const { worlds: W, answers: A } = await readWorlds(service, net);
@@ -204,6 +204,11 @@ describe('what the player can do', () => {
     ['kept', 'You kept following. Next check Thu Jan 7.'], ['kept_no_next', 'You kept following.'], ['asked', 'Asked. Shadow looks again at the next check.'], ['asked_already', 'Already asked. It runs at the next check.'],
     ['asked_too_soon', 'You can ask again from Tue Jan 5.'], ['asked_off', 'Checks are switched off right now. Nothing was asked.'], ['marked', null], ['stopped', `You stopped following ${STOCK}.`],
   ])('after "%s": "%s"', (name, line) => expect(doneLineOf(A[name].done, { panel: A[name].panel, stock: STOCK, agent: agentOf('Shadow') })).toBe(line));
+  it('an answer that was kept takes the buttons\' place; a check that was not asked for does not', () => {
+    const kept = (name) => isKept(A[name].done);
+    expect(['kept', 'kept_no_next', 'asked', 'marked', 'stopped'].map(kept)).toEqual([true, true, true, true, true]);
+    expect([['asked_already', 'asked_too_soon', 'asked_off'].map(kept), isKept(null)]).toEqual([[false, false, false], false]);
+  });
   it('beside them: that a check is due when it has no day, and that a strained plan is looked at every market day', () => {
     expect(['quiet', 'overdue', 'strained', 'before_off', 'ended_test'].map((name) => besideOf(W[name].panel, agentOf('Shadow')))).toEqual([[], ['Next check is due.'], ['While strained, Shadow looks again every market day.'], [], []]);
   });

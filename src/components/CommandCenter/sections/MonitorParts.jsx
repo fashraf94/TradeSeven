@@ -76,8 +76,8 @@ export function Said({ lines }) {
 }
 
 /** What the server sends beside the archetype's word, each as it came: that nothing is done on it, and what else has to be known. A line is never drawn without them. */
-export function Labels({ labels, isSmall = false }) {
-  return labels.map((label) => <span key={label} data-hub-monitor-label="" style={{ display: 'inline-block', padding: isSmall ? '0 5px' : '1px 7px', borderRadius: 6, border: `1px solid ${HAIR_2}`, fontSize: isSmall ? 11 : 11.5, fontWeight: 600, lineHeight: 1.4, color: C.ink2 }}>{label}</span>);
+export function Labels({ labels, isSmall = false, mark = '' }) {
+  return labels.map((label) => <span key={label} data-hub-monitor-label={mark} style={{ display: 'inline-block', padding: isSmall ? '0 5px' : '1px 7px', borderRadius: 6, border: `1px solid ${HAIR_2}`, fontSize: isSmall ? 11 : 11.5, fontWeight: 600, lineHeight: 1.4, color: C.ink2 }}>{label}</span>);
 }
 
 const saidStyle = (form) => ({ margin: 0, minWidth: 0, fontSize: form.isPhone ? 13.5 : 14, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty', overflowWrap: 'anywhere', outline: 'none' });
@@ -85,16 +85,16 @@ const saidStyle = (form) => ({ margin: 0, minWidth: 0, fontSize: form.isPhone ? 
 const sizeOf = (form) => (form.isPhone ? 16 : 18);
 const headingStyle = (size) => ({ margin: 0, minWidth: 0, fontSize: size, fontWeight: 600, lineHeight: 1.35, letterSpacing: '-0.01em', color: C.ink, textWrap: 'balance', overflowWrap: 'anywhere' });
 /**
- * One slide: its heading, its picture in the room that is left (never under `least` pixels), and what stands under it. `labels` stand by the heading.
- * `holds` keeps its height, so the row never moves: `{ title, head, least, lines, under }`, the heading and the least height of the row it stands in,
- * the least picture, the longest text it can say and the room of what stands under that text. The picture gives way to a longer text and comes
- * back after it; and what opens in this slide's place holds the same.
+ * One slide: its heading, its picture in the room that is left (never under `least` pixels, or, with null, under what the words in it need), and
+ * what stands under it. `labels` stand by the heading. `holds` keeps its height, so the row never moves: `{ title, head, room, lines, under }`, the
+ * heading and the least height of the row it stands in, the words that keep the picture's least room, the longest text it can say and the room of
+ * what stands under that text. The picture gives way to a longer text and comes back after it; and what opens in this slide's place holds the same.
  */
 export function Slide({ form, title, labels = null, size = sizeOf(form), beside = null, least, picture, holds = null, children }) {
   const box = { gridArea: '1 / 1', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: form.isPhone ? 9 : 10, padding: form.isPhone ? '13px 14px 10px' : '16px 24px 12px' };
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', height: '100%' }}>
-      <div style={{ ...box, gridTemplateRows: `auto minmax(${least}px, 1fr) auto` }}>
+      <div style={{ ...box, gridTemplateRows: `auto minmax(${least === null ? 'min-content' : `${least}px`}, 1fr) auto` }}>
         <div style={{ display: 'flex', flexWrap: form.isPhone ? 'wrap' : 'nowrap', alignItems: labels ? 'center' : 'flex-start', justifyContent: 'space-between', gap: form.isPhone ? '6px 8px' : 14, minWidth: 0 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 8px', minWidth: 0, flex: labels ? '1 1 0' : undefined }}>
             <h4 data-hub-monitor-title="" style={headingStyle(size)}>{title}</h4>
@@ -106,9 +106,9 @@ export function Slide({ form, title, labels = null, size = sizeOf(form), beside 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>{children}</div>
       </div>
       {holds ? (
-        <div aria-hidden="true" data-hub-monitor-holds="" style={{ ...box, gridTemplateRows: `auto ${holds.least}px auto`, alignContent: 'start', visibility: 'hidden', pointerEvents: 'none' }}>
+        <div aria-hidden="true" data-hub-monitor-holds="" style={{ ...box, alignContent: 'start', visibility: 'hidden', pointerEvents: 'none' }}>
           <span style={{ ...headingStyle(sizeOf(form)), minHeight: holds.head }}>{holds.title}</span>
-          <span />
+          <div>{holds.room}</div>
           <span style={{ ...saidStyle(form), padding: form.isPhone ? `9px 12px ${9 + holds.under}px` : `10px 14px ${10 + holds.under}px` }}><Said lines={holds.lines} /></span>
         </div>
       ) : null}

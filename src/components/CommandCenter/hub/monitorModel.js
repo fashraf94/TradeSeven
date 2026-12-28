@@ -259,7 +259,10 @@ export function buttonsOf({ actions }) {
   return ['keep', 'again', 'stop'].filter((id) => actions[id]).map((id) => ({ id, word: words[id], primary: id === actions.first }));
 }
 
-/** The line that stands in the buttons' place once an answer was kept, or null. The mark says its own where it was asked. */
+/** Whether an answer was kept: its line then stands in the buttons' place. A check that was not asked for takes no button away. */
+export const isKept = (done) => done !== null && (done.op !== 'again' || done.request === 'sent');
+
+/** What an answer did, in a line, or null. The mark says its own where it was asked. */
 export function doneLineOf(done, { panel, stock, agent }) {
   const next = panel.check?.next?.day ? formatHubMarketDate(panel.check.next.day) : null;
   if (done?.op === 'keep') return next ? `${M.act.kept} ${M.act.next(next)}` : M.act.kept;

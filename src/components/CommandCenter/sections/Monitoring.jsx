@@ -173,6 +173,8 @@ function Tabs({ tabs, open, form, panelId }) {
 }
 
 function Names({ slides, at, form, onGo }) {
+  // On the smallest phones a long name leaves the dots no room beside it: all five then stand under it, the open one lit.
+  const isUnder = form.isNarrow;
   const arrow = (to, mark, word) => {
     const isOff = to < 0 || to >= slides.length;
     return <button type="button" aria-label={word} aria-disabled={isOff ? true : undefined} onClick={() => onGo(to)} data-hub-monitor-arrow={mark} style={{ appearance: 'none', width: form.isPhone ? PHONE_TARGET : 40, height: form.isPhone ? PHONE_TARGET : 40, flexShrink: 0, padding: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', border: `1px solid ${HAIR_2}`, background: 'transparent', color: C.ink, cursor: isOff ? 'default' : 'pointer', opacity: isOff ? 0.28 : 1 }}><Mark name={mark} size={20} /></button>;
@@ -180,13 +182,15 @@ function Names({ slides, at, form, onGo }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: form.isPhone ? 4 : 10, padding: form.isPhone ? '6px 12px 10px' : '8px 18px 12px', borderTop: `1px solid ${HAIR}` }}>
       {arrow(at - 1, 'back', M.spoken.previous)}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: form.isPhone ? 0 : 4, minWidth: 0, flex: '1 1 auto' }}>
+      <div style={{ ...(isUnder ? { display: 'grid', gridTemplateColumns: `repeat(${slides.length}, minmax(0, 1fr))`, gridTemplateRows: '18px 26px', placeItems: 'center' } : { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: form.isPhone ? 0 : 4 }), minWidth: 0, flex: '1 1 auto' }}>
+        {isUnder ? <span aria-hidden="true" style={{ gridArea: `2 / ${at + 1}`, width: 8, height: 8, borderRadius: '50%', background: C.ink }} /> : null}
         {slides.map((slide, i) => {
           const isDot = form.isPhone && i !== at;
+          const place = !isDot ? { gridArea: '1 / 1 / 2 / -1', minHeight: 18 } : { gridArea: `2 / ${i + 1}`, width: '100%', minHeight: 26 };
           return (
             <button
               key={slide.id} type="button" aria-current={i === at ? 'true' : undefined} aria-label={isDot ? slide.name : undefined} onClick={() => onGo(i)} data-hub-monitor-name={slide.id}
-              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', border: 'none', borderRadius: 99, display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink3, background: i === at && !form.isPhone ? tint('scrim', 0.1) : 'transparent', minHeight: form.isPhone ? PHONE_TARGET : 36, padding: isDot ? 0 : form.isPhone ? '0 6px' : '0 12px', ...(isDot ? { flex: '1 1 0', minWidth: 16, maxWidth: PHONE_TARGET } : null) }}
+              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', border: 'none', borderRadius: 99, display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink3, background: i === at && !form.isPhone ? tint('scrim', 0.1) : 'transparent', minHeight: form.isPhone ? PHONE_TARGET : 36, padding: isDot ? 0 : form.isPhone ? '0 6px' : '0 12px', ...(isDot ? { flex: '1 1 0', minWidth: 16, maxWidth: PHONE_TARGET } : null), ...(isUnder ? place : null) }}
             >
               {isDot ? <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: tint('scrim', 0.22) }} /> : <Label size={13} weight={600}>{slide.name}</Label>}
             </button>
@@ -311,12 +315,12 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
     <>
       {form.isPhone ? <>{head}{mind}</> : <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', minHeight: 170, padding: '4px 0 0 24px' }}>{head}{mind}</div>}
       <Tabs tabs={tabs} open={open} form={form} panelId={panelId} />
-      <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${open.id}`} style={{ minWidth: 0 }}>
+      <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${open.id}`} style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <Unseen><span aria-live="polite">{place(at)}</span></Unseen>
         <div
           ref={arrives} tabIndex={-1} data-hub-monitor-track=""
           onScroll={onScroll} onWheel={() => { goal.current = null; }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={onClickCapture}
-          style={{ display: 'flex', minHeight: slideHeightOf(form), overflowX: 'auto', overflowY: 'hidden', scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain', scrollbarWidth: 'none', outline: 'none' }}
+          style={{ display: 'flex', flex: '1 0 auto', minHeight: slideHeightOf(form), overflowX: 'auto', overflowY: 'hidden', scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain', scrollbarWidth: 'none', outline: 'none' }}
         >
           {slides.map((slide, i) => (
             <div key={slide.id} role="group" aria-label={place(i)} inert={i !== at} data-hub-monitor-slide={slide.id} style={{ flex: '0 0 100%', minWidth: 0, scrollSnapAlign: 'start', scrollSnapStop: 'always' }}>

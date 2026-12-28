@@ -15,7 +15,7 @@ import { HUB_COPY, PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from '../hub/monitorCopy';
 import { builtPlacesOf, GAUGE, pricePlacesOf, wrongPlacesOf } from '../hub/monitorDrawings';
-import { besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, ideaSlideOf, priceSlideOf, shortDay, wrongSlideOf } from '../hub/monitorModel';
+import { besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, ideaSlideOf, isKept, priceSlideOf, shortDay, wrongSlideOf } from '../hub/monitorModel';
 import { Label } from '../HubParts';
 import { Act, arriveHere, companyColor, CONTAINER, DayAlone, Dot, Drawing, Labels, Line, longestOf, Mark, Over, Reading, Sign, Slide, standsUnder } from './MonitorParts';
 import MonitorPicture from './MonitorPicture';
@@ -58,10 +58,8 @@ function IdeaSlide({ row, panel, form, reducedMotion, onOpenPlan }) {
 
 // ── the last check, in three answers ────────────────────────────────────────
 
-/** Under these heights the three small pictures give way, and the replay's door goes under its answer. */
-const GIVE_WAY = '[data-hub-answer-picture] { display: none !important; } [data-hub-replay-door] { grid-row: 5 !important; } [data-hub-answers] > div { grid-template-rows: repeat(5, auto) !important; }';
-const ANSWERS_CSS = `${CONTAINER} (max-height: 165px) { ${GIVE_WAY} }`;
-const ANSWERS_PHONE_CSS = `${CONTAINER} (max-height: 195px) { ${GIVE_WAY} }`;
+/** A small picture with less room than this gives way: it has what the words leave it, and they are never cut. */
+const GIVES_WAY = `${CONTAINER} (max-height: 27px) { [data-hub-answer-picture] > svg { display: none !important; } }`;
 
 const box = { display: 'block', width: '100%', height: '100%' };
 
@@ -109,38 +107,62 @@ function WatchPicture({ isFound }) {
   );
 }
 
+/** The three cards share their rows, so their words stand on one line however long a question is. What belongs to the picture, and the door, stand under it; on a phone last. */
+const cardsOf = (form, cards) => <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))`, gridTemplateRows: 'minmax(0, 1fr) repeat(3, auto)', columnGap: form.isPhone ? 7 : 12, height: '100%', minHeight: form.isPhone ? 0 : 132 }}>{cards}</div>;
+const cardOf = (form, isChosen = false) => ({ position: 'relative', display: 'grid', gridRow: '1 / -1', gridTemplateRows: 'subgrid', gridTemplateColumns: 'minmax(0, 1fr)', justifyItems: 'center', alignItems: 'center', rowGap: 4, minWidth: 0, minHeight: 0, padding: form.isNarrow ? '8px 2px 6px' : form.isPhone ? '8px 5px 6px' : '12px 12px 10px', borderRadius: 16, textAlign: 'center', background: tint('scrim', isChosen ? 0.065 : 0.03), border: `1px solid ${isChosen ? tint('scrim', 0.26) : HAIR}` });
+const underRow = (form) => (form.isPhone ? 4 : 2);
+const doorOf = (form) => (form.isPhone ? 36 : 38);
+
+/** What a card says: what its picture stands for, its question and its word. With no `ids` they are the unseen copy that keeps their room. */
+function AnswerWords({ form, answer, says, ids = null }) {
+  const mark = ids ? '' : null;
+  const isLong = (answer.say?.length ?? 0) > 10;
+  const size = form.isNarrow ? 13.5 : form.isPhone ? (isLong ? 14 : 15.5) : isLong ? 16 : 19;
+  return (
+    <>
+      {says ? <span id={ids?.under} aria-hidden="true" data-hub-answer-under={mark} style={{ gridRow: underRow(form), alignSelf: form.isPhone ? 'start' : 'center', fontSize: 12, fontWeight: 600, lineHeight: '16px', color: C.ink2 }}>{says}</span> : null}
+      <span id={ids?.ask} aria-hidden="true" style={{ gridRow: 3, alignSelf: 'start', fontSize: form.isNarrow ? 12 : form.isPhone ? 12.5 : 13, lineHeight: 1.35, color: C.ink2 }}>{answer.ask}</span>
+      {answer.say ? (
+        <span id={ids?.say} aria-hidden="true" style={{ gridRow: form.isPhone ? 2 : 4, alignSelf: 'start', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: form.isPhone ? '2px 4px' : '2px 9px' }}>
+          <strong data-hub-answer-says={mark} style={{ fontSize: size, fontWeight: 700, lineHeight: 1.3, color: C.ink, overflowWrap: 'anywhere' }}>{answer.say}</strong>
+          <Labels labels={answer.labels ?? []} isSmall={form.isPhone} mark={mark} />
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 /**
- * One answer: its small picture, its question and its word. The whole card is one button that lies over them, so a door inside the card stays a
- * button of its own; a screen reader gets the question, the word and what the picture says from the button. The cards share their rows, so the
- * three words stand on one line however long a question is.
+ * One answer. The whole card is one button that lies over its words, so a door inside the card stays a button of its own; a screen reader gets the
+ * question, the word and what the picture says from the button.
  */
 function Answer({ form, answer, isChosen, onChoose, picture, says = null, children = null }) {
   const id = useId();
   const [ask, say, under] = ['ask', 'say', 'under'].map((name) => `${id}${name}`);
-  const isLong = (answer.say?.length ?? 0) > 10;
-  const size = form.isNarrow ? 13.5 : form.isPhone ? (isLong ? 14 : 15.5) : isLong ? 16 : 19;
   return (
-    <div data-hub-answer={answer.id} style={{ position: 'relative', display: 'grid', gridRow: '1 / -1', gridTemplateRows: 'subgrid', gridTemplateColumns: 'minmax(0, 1fr)', justifyItems: 'center', alignItems: 'center', rowGap: 4, minWidth: 0, minHeight: 0, padding: form.isNarrow ? '8px 2px 6px' : form.isPhone ? '8px 5px 6px' : '12px 12px 10px', borderRadius: 16, textAlign: 'center', background: tint('scrim', isChosen ? 0.065 : 0.03), border: `1px solid ${isChosen ? tint('scrim', 0.26) : HAIR}` }}>
-      <span data-hub-answer-picture="" aria-hidden="true" style={{ gridRow: 1, minHeight: 0, width: '100%', height: '100%', maxHeight: form.isPhone ? 72 : 134 }}>{picture}</span>
-      {says ? <span id={under} aria-hidden="true" data-hub-answer-under="" style={{ gridRow: 2, fontSize: 12, fontWeight: 600, lineHeight: '16px', color: C.ink2 }}>{says}</span> : null}
-      <span id={ask} aria-hidden="true" style={{ gridRow: form.isPhone ? 4 : 3, alignSelf: 'start', fontSize: form.isNarrow ? 12 : form.isPhone ? 12.5 : 13, lineHeight: 1.35, color: C.ink2 }}>{answer.ask}</span>
-      {answer.say ? (
-        <span id={say} aria-hidden="true" style={{ gridRow: form.isPhone ? 3 : 4, alignSelf: 'start', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: form.isPhone ? '2px 4px' : '2px 9px' }}>
-          <strong data-hub-answer-says="" style={{ fontSize: size, fontWeight: 700, lineHeight: 1.3, color: C.ink, overflowWrap: 'anywhere' }}>{answer.say}</strong>
-          <Labels labels={answer.labels ?? []} isSmall={form.isPhone} />
-        </span>
-      ) : null}
+    <div data-hub-answer={answer.id} style={cardOf(form, isChosen)}>
+      <span data-hub-answer-picture="" aria-hidden="true" style={{ gridRow: 1, containerType: 'size', width: '100%', height: '100%', maxHeight: form.isPhone ? 72 : 134 }}>{picture}</span>
+      <AnswerWords form={form} answer={answer} says={says} ids={{ ask, say, under }} />
       <button type="button" aria-pressed={isChosen} aria-labelledby={answer.say ? `${ask} ${say}` : ask} aria-describedby={says ? under : undefined} onClick={onChoose} data-hub-answer-press={answer.id} style={{ appearance: 'none', cursor: 'pointer', position: 'absolute', inset: 0, border: 'none', borderRadius: 16, background: 'transparent' }} />
       {children}
     </div>
   );
 }
 
+/** The cards' words once more, for the slide to keep their room by: the least they need, at every width and in every font. The picture's place is there, empty: the card's own edge counts in its row. */
+const roomOf = (form, answers) => cardsOf(form, answers.map(({ one, says }) => (
+  <div key={one.id} style={cardOf(form)}>
+    <span style={{ gridRow: 1 }} />
+    <AnswerWords form={form} answer={one} says={says} />
+    {one.replay ? <span style={{ gridRow: underRow(form), height: doorOf(form) }} /> : null}
+  </div>
+)));
+
 /** The door to the replay, in the third answer's card and over the button that is the whole card. It takes the focus when the player comes back. */
 function Door({ form, isBack, onPress }) {
   const { isPhone, isNarrow } = form;
   return (
-    <button ref={isBack ? arriveHere : undefined} type="button" aria-label={isPhone ? M.replay.open : undefined} onClick={onPress} data-hub-replay-door="" style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'relative', zIndex: 1, gridRow: 2, display: 'flex', alignItems: 'center', gap: isNarrow ? 3 : isPhone ? 5 : 7, minHeight: isPhone ? 36 : 38, padding: isNarrow ? '6px 9px 6px 6px' : isPhone ? '6px 13px 6px 9px' : '7px 16px 7px 12px', border: 'none', borderRadius: 99, background: C.gold, color: C.bg, whiteSpace: 'nowrap' }}>
+    <button ref={isBack ? arriveHere : undefined} type="button" aria-label={isPhone ? M.replay.open : undefined} onClick={onPress} data-hub-replay-door="" style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'relative', zIndex: 1, gridRow: underRow(form), display: 'flex', alignItems: 'center', gap: isNarrow ? 3 : isPhone ? 5 : 7, minHeight: doorOf(form), padding: isNarrow ? '6px 9px 6px 6px' : isPhone ? '6px 13px 6px 9px' : '7px 16px 7px 12px', border: 'none', borderRadius: 99, background: C.gold, color: C.bg, whiteSpace: 'nowrap' }}>
       <Sign name="play" size={isNarrow ? 14 : 17} />
       <Label size={isNarrow ? 12.5 : isPhone ? 13 : 13.5} weight={700}>{isPhone ? M.replay.openShort : M.replay.open}</Label>
     </button>
@@ -192,33 +214,31 @@ function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, a
   const press = { keep: act('keep'), again: act('again'), stop: () => setStop('asks'), why: onOpenPlan, newIdea: onNewIdea };
   const choose = (id) => () => { setStop(null); setRead(done ?? error); onAnswer(id); };
   const isAsking = stop === 'asks' && panel.actions.stop;
-  // A line stands where the buttons were; a plan that ended with it has two others, which stay.
-  const buttons = doneLine !== null && panel.ended === null ? [] : buttonsOf(panel);
+  // The line of an answer that was kept stands where the buttons were; a plan that ended with it has two others, which stay.
+  const buttons = doneLine !== null && isKept(done) && panel.ended === null ? [] : buttonsOf(panel);
   const saysOf = (one) => [...one.lines, ...(one.id === 'wrong' ? besideOf(panel, agent) : []).map((text) => ({ lead: null, text }))];
   const all = slide.answers.map(saysOf);
   const lines = isAsking ? [{ lead: null, text: PLANS.page.stopAsks }] : doneLine !== null || refused !== null ? [{ lead: null, text: doneLine ?? refused }] : saysOf(chosen);
   // The box as it stood with its buttons: under two lines of text, or beside one.
   const keeps = buttons.length > 0 || isAsking ? 0 : form.isPhone ? 109 : standsUnder(form, all) ? 88 : 60;
-  const least = form.isNarrow ? 184 : form.isPhone ? 166 : 132;
-  const holds = standsUnder(form, all) ? { title: slide.title, head: slide.mark && !form.isPhone ? 34 : 0, least, lines: longestOf(all), under: form.isPhone ? 52 + (slide.mark ? 50 : 0) : 48 } : null;
-  if (replay.isOpen) return <MonitorReplay ref={replay.pauses} row={row} panel={panel} monitor={monitor} monitoring={monitoring} form={form} holds={holds} reducedMotion={reducedMotion} onClose={replay.close} />;
-  const opens = () => { choose('worth')(); replay.open(); };
-  const useful = slide.mark ? <Useful form={form} mark={slide.mark} isSaved={done?.op === 'mark'} isWaiting={isWaiting} onMark={(mark) => act('mark', { mark })()} /> : null;
   const pictures = {
     wrong: (one) => ({ picture: <HealthPicture health={one.health} isWaiting={one.mood === 'waits'} />, says: one.health.words || one.health.was ? <HealthWords health={one.health} /> : null }),
     truer: (one) => ({ picture: <PartsPicture parts={one.parts} />, says: one.count }),
-    worth: (one) => ({ picture: <WatchPicture isFound={one.isFound} /> }),
+    worth: (one) => ({ picture: <WatchPicture isFound={one.isFound} />, says: null }),
   };
+  const cards = slide.answers.map((one) => ({ one, ...pictures[one.id](one) }));
+  const holds = standsUnder(form, all) ? { title: slide.title, head: slide.mark && !form.isPhone ? 34 : 0, room: roomOf(form, cards), lines: longestOf(all), under: form.isPhone ? 52 + (slide.mark ? 50 : 0) : 48 } : null;
+  if (replay.isOpen) return <MonitorReplay ref={replay.pauses} row={row} panel={panel} monitor={monitor} monitoring={monitoring} form={form} holds={holds} reducedMotion={reducedMotion} onClose={replay.close} />;
+  const opens = () => { choose('worth')(); replay.open(); };
+  const useful = slide.mark ? <Useful form={form} mark={slide.mark} isSaved={done?.op === 'mark'} isWaiting={isWaiting} onMark={(mark) => act('mark', { mark })()} /> : null;
   return (
     <Slide
-      form={form} title={slide.title} least={least} beside={form.isPhone ? null : useful}
+      form={form} title={slide.title} least={null} beside={form.isPhone ? null : useful}
       holds={holds}
       picture={(
-        <div data-hub-answers={form.isPhone ? 'phone' : 'wide'} style={{ position: 'absolute', inset: 0, containerType: 'size' }}>
-          <style>{form.isPhone ? ANSWERS_PHONE_CSS : ANSWERS_CSS}</style>
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${slide.answers.length}, minmax(0, 1fr))`, gridTemplateRows: 'minmax(0, 1fr) repeat(4, auto)', columnGap: form.isPhone ? 7 : 12, height: '100%' }}>
-            {slide.answers.map((one) => <Answer key={one.id} form={form} answer={one} isChosen={one === chosen} onChoose={choose(one.id)} {...pictures[one.id](one)}>{one.replay ? <Door form={form} isBack={replay.isBack} onPress={opens} /> : null}</Answer>)}
-          </div>
+        <div data-hub-answers={form.isPhone ? 'phone' : 'wide'} style={{ height: '100%' }}>
+          <style>{GIVES_WAY}</style>
+          {cardsOf(form, cards.map(({ one, picture, says }) => <Answer key={one.id} form={form} answer={one} isChosen={one === chosen} onChoose={choose(one.id)} picture={picture} says={says}>{one.replay ? <Door form={form} isBack={replay.isBack} onPress={opens} /> : null}</Answer>))}
         </div>
       )}
     >
