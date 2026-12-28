@@ -129,6 +129,16 @@ function evidenceOf(v) {
 const spanOf = (v) => (isObject(v) && oneOf(SPAN_GROUPS, v.group) && text(v.words) ? { group: v.group, words: v.words } : null);
 const riskOf = (v) => (isObject(v) && text(v.word) ? { word: v.word, usualMove: text(v.usualMove) } : null);
 const testOf = (v) => (isObject(v) && text(v.line) ? { line: v.line, percent: number(v.percent) } : null);
+// Plain plan ideas, Part B. The server sends a plain line only with its own switch on, and only one it checked and may show; this file reads no
+// switch. A row's plain test says which of the two cases it is: the clause keeps every number and day of the stored test, or leaves one out.
+const PLAIN_TEST_CASES = ['keeps_all', 'leaves_one_out'];
+const plainTestOf = (v) => (isObject(v) && text(v.clause) && oneOf(PLAIN_TEST_CASES, v.case) ? { clause: v.clause, case: v.case } : null);
+/** A plan's two plain lines, each only when it is there; null when neither is. */
+function plainOf(v) {
+  const test = isObject(v) ? plainTestOf(v.test) : null;
+  const question = isObject(v) && isObject(v.question) && text(v.question.line) ? { line: v.question.line } : null;
+  return test || question ? { test, question } : null;
+}
 const archetypeOf = (v) => (isObject(v) && text(v.name) ? { name: v.name, words: text(v.words) } : null);
 const healthOf = (v) => (isObject(v) && text(v.words) ? { state: text(v.state), words: v.words } : null);
 const lastLineOf = (v) => (isObject(v) && text(v.text) ? { day: text(v.day), text: v.text } : null);
@@ -145,6 +155,7 @@ function rowOf(v) {
   const choose = v.kind === 'choose' && text(v.sessionId) !== null;
   const followed = v.kind === 'followed' && text(v.planId) !== null && whole(v.rev) !== null;
   if (!choose && !followed) return null;
+  const plainTest = plainTestOf(v.plainTest);
   return {
     kind: v.kind,
     ...(choose ? { sessionId: v.sessionId } : { planId: v.planId, rev: v.rev }),
@@ -155,6 +166,8 @@ function rowOf(v) {
     span: spanOf(v.span),
     risk: riskOf(v.risk),
     test: testOf(v.test),
+    // The plan's test in plain words, only on a row that was sent one: a row without it is today's row, key for key.
+    ...(plainTest ? { plainTest } : {}),
     answerBy: text(v.answerBy),
     // The next check's day itself. The server leaves out one that has passed, so nothing here compares it with today.
     checkDay: dayOf(v.checkDay),
@@ -234,7 +247,8 @@ function choosePageOf(body, sessionId) {
   const form = isObject(body.form) ? body.form : null;
   const choice = isObject(form?.choice) ? form.choice : null;
   if (!text(choice?.symbol)) return null;
-  return { kind: 'choose', id: sessionId, rev: null, following: false, ...namedOf(choice), saved: savedOf(form), sources: listOf(body.record?.findings, foundOf), story: [] };
+  const plain = plainOf(body.plain);
+  return { kind: 'choose', id: sessionId, rev: null, following: false, ...namedOf(choice), saved: savedOf(form), ...(plain ? { plain } : {}), sources: listOf(body.record?.findings, foundOf), story: [] };
 }
 
 /** A plan the player follows, or followed (the `plan` of a read, a save or a stop), or null. Its next check is the plan's own. */
@@ -242,9 +256,11 @@ function planPageOf(plan) {
   if (!isObject(plan) || !text(plan.planId) || whole(plan.rev) === null || !isObject(plan.choice) || !text(plan.choice.symbol)) return null;
   const saved = savedOf(plan.research);
   const next = isObject(plan.nextCheck) ? { day: dayOf(plan.nextCheck.date), what: text(plan.nextCheck.what) } : null;
+  const plain = plainOf(plan.plain);
   return {
     kind: 'followed', id: plan.planId, rev: plan.rev, following: plan.status === 'following', ...namedOf(plan.choice),
     saved: { ...saved, nextCheck: next && (next.day || next.what) ? next : saved.nextCheck },
+    ...(plain ? { plain } : {}),
     sources: listOf(plan.known, knownOf),
     story: listOf(plan.story, (l) => (isObject(l) && text(l.text) ? { day: dayOf(l.day), text: l.text } : null)),
   };
