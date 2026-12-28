@@ -103,6 +103,10 @@ const [ELLIPSIS, EM_DASH, EN_DASH, CURLY_OPEN, CURLY_CLOSE, IDEOGRAPHIC_STOP, WI
 // that sets which way the writing runs, the two halves of a flag, a skin tone, the commas and the colon of other scripts, a true minus sign.
 const [ROCKET, DOUBLE_BANG, AS_PICTURE, RUNS_LEFT, FLAG_U, FLAG_S, THUMB, SKIN_TONE, WIDE_COMMA, WIDE_COLON, ARABIC_COMMA, ARABIC_SEMICOLON, IDEOGRAPHIC_COMMA, MINUS] =
   [0x1f680, 0x203c, 0xfe0f, 0x200f, 0x1f1fa, 0x1f1f8, 0x1f44d, 0x1f3fd, 0xff0c, 0xff1a, 0x060c, 0x061b, 0x3001, 0x2212].map((n) => String.fromCodePoint(n));
+// The third review round's characters (PZ-1, PZ-3, PZ-9, PZ-11): the brackets of other scripts, the angle quote marks, the two hyphens no
+// keyboard has a key for (the plain one and the one that never breaks), and three characters that draw nothing.
+const [WIDE_OPEN, WIDE_CLOSE, LENTICULAR_OPEN, LENTICULAR_CLOSE, ANGLE_OPEN, ANGLE_CLOSE, CORNER_OPEN, CORNER_CLOSE, GUILLEMET_OPEN, GUILLEMET_CLOSE, HYPHEN, FIXED_HYPHEN, NO_WIDTH_SPACE, RUNS_RIGHT, WORD_JOINER] =
+  [0xff08, 0xff09, 0x3010, 0x3011, 0x300a, 0x300b, 0x300c, 0x300d, 0xab, 0xbb, 0x2010, 0x2011, 0x200b, 0x200e, 0x2060].map((n) => String.fromCodePoint(n));
 const said = (line) => line.replace('{company}', COMPANY);
 const offeredRow = (offerId, over = {}) => ({ symbol: 'NRTL', name: COMPANY, direction: 'A made-up area', cameFrom: { kind: 'offered', offerId }, ...over });
 
@@ -461,6 +465,23 @@ describe('the sentence, for every kind of plan', () => {
     ['nothing but dashes and a space', '- -', '- -.'],
     ['nothing but a wide comma', WIDE_COMMA, `${WIDE_COMMA}.`],
     ['nothing but full stops, which are end marks', '...', '...'],
+    // review PZ-1: a bracket of any script that closes the words after their end mark stays, and no full stop follows it
+    ['a wide bracket closing after a full stop of its script', `${WIDE_OPEN}full${IDEOGRAPHIC_STOP}${WIDE_CLOSE}`, `${WIDE_OPEN}full${IDEOGRAPHIC_STOP}${WIDE_CLOSE}`],
+    ['a lenticular bracket closing after the full stop', `${LENTICULAR_OPEN}full.${LENTICULAR_CLOSE}`, `${LENTICULAR_OPEN}full.${LENTICULAR_CLOSE}`],
+    ['an angle bracket closing after a question mark', `${ANGLE_OPEN}full?${ANGLE_CLOSE}`, `${ANGLE_OPEN}full?${ANGLE_CLOSE}`],
+    ['a corner bracket, which is a quote mark too', `${CORNER_OPEN}full${IDEOGRAPHIC_STOP}${CORNER_CLOSE}`, `${CORNER_OPEN}full${IDEOGRAPHIC_STOP}${CORNER_CLOSE}`],
+    ['a wide bracket closing words that have no end mark', `The grid ${WIDE_OPEN}all of it${WIDE_CLOSE}`, `The grid ${WIDE_OPEN}all of it${WIDE_CLOSE}.`],
+    // review PZ-2 (asked of the plan thread): a face typed with marks is no picture. It counts as words, and a full stop follows it
+    ['a face typed with marks after an exclamation mark', 'To the moon! :)', 'To the moon! :).'],
+    // review PZ-8: a comma before a picture is not at the end, and stays; the full stop the words lack follows the picture
+    ['a comma, then a picture', `The grid is full, ${ROCKET}`, `The grid is full, ${ROCKET}.`],
+    // review PZ-11: rules that had no row
+    ['a hyphen right after the mark of words that trail off', `The grid is full${ELLIPSIS}-`, `The grid is full${ELLIPSIS}`],
+    ['a hyphen no keyboard has, standing apart', `The grid is full ${HYPHEN}`, 'The grid is full.'],
+    ['the same hyphen as the last word\'s own', `Nothing rated below A${HYPHEN}`, `Nothing rated below A${HYPHEN}.`],
+    ['a hyphen that never breaks, standing apart', `The grid is full ${FIXED_HYPHEN}`, 'The grid is full.'],
+    ['the same hyphen as the last word\'s own, too', `Nothing rated below A${FIXED_HYPHEN}`, `Nothing rated below A${FIXED_HYPHEN}.`],
+    ['two of them, typed for a dash', `The grid is full${FIXED_HYPHEN}${FIXED_HYPHEN}`, 'The grid is full.'],
   ])('%s: %j is quoted as %j, for a thought and for an area', (_name, typed, quoted) => {
     expect(openingOf(row('thought', typed)).said).toBe(`You said "${quoted}"`);
     expect(openingOf(row('area', typed)).said).toBe(`You asked about "${quoted}"`);
@@ -470,11 +491,13 @@ describe('the sentence, for every kind of plan', () => {
       .toEqual(['2026', '2014', '2013', '201c', '201d', '3002', 'ff1f', '61f', '964']);
     expect([ROCKET, DOUBLE_BANG, AS_PICTURE, RUNS_LEFT, FLAG_U, FLAG_S, THUMB, SKIN_TONE, WIDE_COMMA, WIDE_COLON, ARABIC_COMMA, ARABIC_SEMICOLON, IDEOGRAPHIC_COMMA, MINUS].map((c) => c.codePointAt(0).toString(16)))
       .toEqual(['1f680', '203c', 'fe0f', '200f', '1f1fa', '1f1f8', '1f44d', '1f3fd', 'ff0c', 'ff1a', '60c', '61b', '3001', '2212']);
+    expect([WIDE_OPEN, WIDE_CLOSE, LENTICULAR_OPEN, LENTICULAR_CLOSE, ANGLE_OPEN, ANGLE_CLOSE, CORNER_OPEN, CORNER_CLOSE, GUILLEMET_OPEN, GUILLEMET_CLOSE, HYPHEN, FIXED_HYPHEN, NO_WIDTH_SPACE, RUNS_RIGHT, WORD_JOINER].map((c) => c.codePointAt(0).toString(16)))
+      .toEqual(['ff08', 'ff09', '3010', '3011', '300a', '300b', '300c', '300d', 'ab', 'bb', '2010', '2011', '200b', '200e', '2060']);
   });
   it('no words end in two end marks, and nothing of the player\'s but a hanging mark is dropped: every ending after every kind of words', () => {
     const END_MARK = new RegExp(`[.?!${ELLIPSIS}${IDEOGRAPHIC_STOP}${WIDE_QUESTION}${ARABIC_QUESTION}${DANDA}${DOUBLE_BANG}]`, 'u');
     const TAILS = ['', '.', '?', '!', ELLIPSIS, IDEOGRAPHIC_STOP, ',', ';', ':', ' -', '-', '--', ` ${EM_DASH}`, EN_DASH, WIDE_COMMA, ARABIC_COMMA, '."', '.)', '?]', `! ${ROCKET}`, ` ${ROCKET}`,
-      `${DOUBLE_BANG}${AS_PICTURE}`, `${ARABIC_QUESTION}${RUNS_LEFT}`, '. -', '.,', '.-', '?,', `.${WIDE_COMMA}`, `. ${EM_DASH}`];
+      `${DOUBLE_BANG}${AS_PICTURE}`, `${ARABIC_QUESTION}${RUNS_LEFT}`, '. -', '.,', '.-', '?,', `.${WIDE_COMMA}`, `. ${EM_DASH}`, `.${WIDE_CLOSE}`, `?${LENTICULAR_CLOSE}`, `${IDEOGRAPHIC_STOP}${ANGLE_CLOSE}`];
     for (const start of ['The grid is full', 'Nothing rated below A', 'He said "stop', '(all of it', 'x']) for (const tail of TAILS) {
       const typed = `${start}${tail}`;
       const { said } = openingOf(row('thought', typed));
@@ -490,6 +513,14 @@ describe('the sentence, for every kind of plan', () => {
   });
   it('words of spaces alone are no words: nothing opens the plan, and nothing is thrown for a thing that is no text', () => {
     for (const typed of ['   ', '\n', ' \t ', 7, true, {}, ['The grid is full']]) for (const kind of ['thought', 'area']) expect(openingOf(row(kind, typed)), `${kind} ${JSON.stringify(typed)}`).toBeNull();
+  });
+  // review PZ-9: the server keeps typed words made of characters that draw nothing (it trims spaces only); on the screen they are no words
+  it('words of characters that draw nothing are no words either: nothing opens the plan; one letter among them is words', () => {
+    for (const typed of [NO_WIDTH_SPACE, `${NO_WIDTH_SPACE}${NO_WIDTH_SPACE}`, RUNS_RIGHT, WORD_JOINER, AS_PICTURE, `${NO_WIDTH_SPACE} ${RUNS_LEFT}`]) {
+      for (const kind of ['thought', 'area']) expect(openingOf(row(kind, typed)), `${kind} ${[...typed].map((c) => c.codePointAt(0).toString(16)).join(' ')}`).toBeNull();
+    }
+    expect(openingOf(row('thought', `${NO_WIDTH_SPACE}x${NO_WIDTH_SPACE}`)).said).toBe(`You said "${NO_WIDTH_SPACE}x${NO_WIDTH_SPACE}."`);
+    expect(openingOf(row('area', `${RUNS_RIGHT}.`)).said).toBe(`You asked about "${RUNS_RIGHT}."`);
   });
 
   describe('the cut on the board\'s row', () => {
@@ -547,6 +578,13 @@ describe('the sentence, for every kind of plan', () => {
       ['a quote mark closing words that have no end mark, which stays', '"no"', '"no"'],
       ['a hyphen that is the word\'s own, which stays', 'abc-', 'abc-'],
       ['a picture after an exclamation mark, which stays', `ab! ${ROCKET}`, `ab! ${ROCKET}`],
+      // review PZ-1: a bracket of any script closes like a plain one
+      ['a wide bracket closing after a full stop of its script', `${WIDE_OPEN}no${IDEOGRAPHIC_STOP}${WIDE_CLOSE}`, `${WIDE_OPEN}no`],
+      // review PZ-3: a space or a picture after the end mark stands between it and the cut, and then all of it stays as typed
+      ['an angle quote mark closing after a full stop and a space, which all stay', `${GUILLEMET_OPEN} no. ${GUILLEMET_CLOSE}`, `${GUILLEMET_OPEN} no. ${GUILLEMET_CLOSE}`],
+      ['a picture after a full stop, which stays with its full stop', `ab. ${ROCKET}`, `ab. ${ROCKET}`],
+      // review PZ-11: a character that draws nothing after the end mark goes with it
+      ['the mark that sets the way the writing runs, after a full stop', `abcd.${RUNS_LEFT}`, 'abcd'],
     ])('at the cut, %s: %j is left as %j, and "\u2026" is the one mark that ends the words', (_name, last, left) => {
       const typed = `${'abcde '.repeat(22)}${last} abcdefghijklmnop more`;
       // the row's own shape: `last` stands whole before the cut, and the cut falls in the long word after it
@@ -566,6 +604,8 @@ describe('the sentence, for every kind of plan', () => {
       ['a closing bracket', ') more'],
       ['a wide comma', `${WIDE_COMMA} more`],
       ['the end mark of words that trail off', `${ELLIPSIS} more`],
+      ['a square closing bracket', '] more'], // review PZ-11
+      ['a wide closing bracket', `${WIDE_CLOSE} more`], // review PZ-1
     ])('a word that ends exactly at the cut is whole when %s and a space follow it', (_name, after) => {
       const typed = `${'abcde '.repeat(23)}ab${after} words here`;
       expect([...`${'abcde '.repeat(23)}ab`]).toHaveLength(OPENING_WORDS_MOST);
@@ -575,7 +615,11 @@ describe('the sentence, for every kind of plan', () => {
       ['a letter', 'c more'],
       ['a hyphen and the rest of the word', '-known more'],
       ['a hyphen that is the word\'s own, then a space', '- more'],
-      ['a true minus sign and a figure', `${MINUS}x more`],
+      // review PZ-10: the sign alone, then a space (with a letter after it the row passed whatever the rule said of the sign)
+      ['a true minus sign that is the word\'s own, then a space', `${MINUS} more`],
+      ['a true minus sign and the rest of the word', `${MINUS}x more`],
+      ['a hyphen no keyboard has, then a space', `${HYPHEN} more`], // review PZ-11
+      ['a hyphen that never breaks, then a space', `${FIXED_HYPHEN} more`],
       ['a picture', `${ROCKET} more`],
       ['a comma inside a figure (a thousand is never cut to a one)', ',000 more'],
       ['a full stop inside a figure', '.5 more'],

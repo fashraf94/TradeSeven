@@ -107,11 +107,12 @@ function offeredOpeningOf(offerId) {
 
 /**
  * A mark that ends a player's own words: theirs is kept. A full stop, a question mark or an exclamation mark in any script (Unicode's
- * sentence terminals), or "…"; and after it, what may still stand without ending anything: a quote mark or a bracket that closes the words
- * ('He said "stop."'), a picture such as a rocket and the space before it, and a character that draws nothing (the one that turns a sign
- * into a picture, or sets which way the writing runs).
+ * sentence terminals), or "…"; and after it, what may still stand without ending anything: a quote mark or a bracket of any script that
+ * closes the words ('He said "stop."'), a picture such as a rocket and the space before it, and a character that draws nothing (the one
+ * that turns a sign into a picture, or sets which way the writing runs). A face typed with marks, as in "To the moon! :)", is no picture:
+ * it counts as words, and a full stop follows it.
  */
-const ENDS = /[\p{Sentence_Terminal}…][\p{Quotation_Mark})\]\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\p{Default_Ignorable_Code_Point}\s]*$/u;
+const ENDS = /[\p{Sentence_Terminal}…][\p{Quotation_Mark}\p{Close_Punctuation}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\p{Default_Ignorable_Code_Point}\s]*$/u;
 /**
  * A mark left at the end that ends nothing, in any script: a comma, a colon, a semicolon (Unicode's marks that end a clause, less the ones
  * that end a sentence), a long dash, and the space before it. It goes, and the full stop takes its place.
@@ -125,10 +126,15 @@ const HANGS = /(?:\s|[^\P{Terminal_Punctuation}\p{Sentence_Terminal}]|[^\P{Dash}
  */
 const HYPHENS = /[-\u2010\u2011\u2212]+$/;
 const APART = /[\s\p{Terminal_Punctuation}…\p{Dash}]$/u;
-/** At a cut an end mark goes too, with what closes after it: the mark of a cut takes its place. */
-const CUT_ENDS = /[\p{Sentence_Terminal}…]+[\p{Quotation_Mark})\]\p{Default_Ignorable_Code_Point}]*$/u;
+/**
+ * At a cut an end mark goes too, with a quote mark or a bracket that closes right after it: the mark of a cut takes its place. A space or
+ * a picture after the end mark stands between them, and then all of it stays as typed (a full stop, a space and a rocket are left so).
+ */
+const CUT_ENDS = /[\p{Sentence_Terminal}…]+[\p{Quotation_Mark}\p{Close_Punctuation}\p{Default_Ignorable_Code_Point}]*$/u;
 /** Nothing but marks that end a word ("gear," past a cut that falls after "gear"): the word before them is whole. */
-const ONLY_END_MARKS = /^(?:[\p{Terminal_Punctuation}…\p{Quotation_Mark})\]]|[^\P{Dash}\u2010\u2011\u2212-])*$/u;
+const ONLY_END_MARKS = /^(?:[\p{Terminal_Punctuation}…\p{Quotation_Mark}\p{Close_Punctuation}]|[^\P{Dash}\u2010\u2011\u2212-])*$/u;
+/** Words that draw nothing: spaces, and characters with no shape of their own (a pasted zero-width space). They are no words. */
+const UNSEEN = /^[\s\p{Default_Ignorable_Code_Point}]*$/u;
 
 /** The player's words on one line: a row of spaces or a line break between two words is one space, and none stands at either end. */
 const oneLineOf = (typed) => (typeof typed === 'string' ? typed.trim().replace(/\s+/g, ' ') : '');
@@ -157,8 +163,9 @@ function cutEndOf(words) {
 
 /**
  * The player's words (on one line) as the sentence quotes them. Whole: with the mark that ends them, or a full stop when they have none; a
- * comma or a dash left hanging after them goes first, so the words never end in two marks ("The grid is full. -" is quoted as "The grid is
- * full."). Past `most` characters: cut at the last whole word, and "…" is the mark that ends them, with no full stop before or after it.
+ * comma or a dash at their very end goes first ("The grid is full. -" is quoted as "The grid is full."). One that stands before a picture
+ * or a closing mark is not at the end, and stays as typed. Past `most` characters: cut at the last whole word, and "…" is the mark that
+ * ends them: no full stop follows it, and an end mark that would stand right before it goes.
  * Words that are nothing but hanging marks keep them all, and get the full stop like any words with no end mark (a comma alone is quoted
  * as ",.").
  */
@@ -199,7 +206,7 @@ export function openingOf(row, { most = null } = {}) {
   }
   const kind = from.kind === 'thought' ? 'thought' : from.kind === 'area' || from.kind === 'offered' ? 'area' : null;
   const words = oneLineOf(row.direction);
-  if (kind === null || words === '') return null;
+  if (kind === null || UNSEEN.test(words)) return null;
   const said = PLANS.opening[kind].said(quotedWordsOf(words, most));
   const then = PLANS.opening[kind].then(company);
   return { kind, whole: [said, then].join(' '), said, then };
