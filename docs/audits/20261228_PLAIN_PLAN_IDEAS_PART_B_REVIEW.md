@@ -1,26 +1,26 @@
 # Plain plan ideas, Part B: review record
 
-Branch `claude/plain-plan-lines`, code at `5e903f4b9`. Reviewed Dec 28, 2026 (US Central). The build has [its own page](20261228_PLAIN_PLAN_IDEAS_PART_B_BUILD.md).
+Branch `claude/plain-plan-lines`, code at `cf7fa041c`. Reviewed Dec 28, 2026 (US Central). The build has [its own page](20261228_PLAIN_PLAN_IDEAS_PART_B_BUILD.md).
 
 ## 1. Verdict
 
 | Question | Answer |
 |---|---|
-| How much review? | Eleven rounds. 31 fresh readers, each on its own `git archive` copy, read-only; every finding went to a fresh checker asked to refute it. |
-| How many findings? | 199, by the readers' own grades: 19 HIGH, 59 MEDIUM, 121 LOW. |
-| How many held? | 195 CONFIRMED, 4 REFUTED (LA-3, LF-14, LP-5, LT-3). Counted by one script from the saved reports and verdicts; no finding is without a verdict. |
+| How much review? | Twelve rounds. 32 fresh readers, each on its own `git archive` copy, read-only; every finding went to a fresh checker asked to refute it. |
+| How many findings? | 205, by the readers' own grades: 21 HIGH, 60 MEDIUM, 124 LOW. |
+| How many held? | 201 CONFIRMED, 4 REFUTED (LA-3, LF-14, LP-5, LT-3). Counted by one script from the saved reports and verdicts; no finding is without a verdict. |
 | Did any finding touch the money, the go, the fill step or what is stored today? | The first round found the stage's writes had no time limit and a reservation's answer could be lost; both were fixed in that round. From the fourth round on, nothing in the money, the go or what is stored. No finding in any round touched the fill step. |
 | What were most findings about? | The number rule: how a figure's unit, sign and money are read. Each fix was the next round's regression risk, so the rounds went on until a round asked only for what the last fixes broke found no line wrongly passed. |
-| How did it end? | Round 10: one reader, four findings, one HIGH (a line wrongly passed), fixed. Round 11: one reader, three findings, **no line wrongly passed**; all three are good lines wrongly refused, kept as stated limits and pinned by rows. No code changed after round 10's commit but comments and test rows. |
-| What stays open? | The findings kept on purpose (section 4), each named, and one question for the exam's owner to settle before the held-out pass. |
+| How did it end? | Round 10: one reader, four findings, one HIGH (a line wrongly passed), fixed. Round 11: one reader, three findings, **no line wrongly passed**; all three are good lines wrongly refused, kept as stated limits and pinned by rows. No code changed after round 10's commit but comments and test rows. Then the first stop. **Round 12** read the last commits, made from the page of Dec 28 (the three rule changes and the exam harness's commit): one reader, six findings (two HIGH, one MEDIUM, three LOW), all six confirmed by a fresh checker. **The two HIGH ones can let a wrong amount of money be read. Both are what the letters say, so no code was changed: they are questions for the exam's owner now.** Three are stated limits with rows of their own; the last was a comment's count and is corrected. |
+| What stays open? | **Three questions for the exam's owner, to settle before the held-out pass** (the build record's section 13.4): MF-1, MF-3, and one of the builder's own about the other places the rule leaves unread. In each a wrong amount of money can be read. On MF-1 and MF-3 what is built is what the letters say. The other findings kept on purpose are in section 4, each named, with the answer of Dec 28 where one was given. |
 
 ## 2. How it was done
 
-- **Isolation.** Every reader and every checker got its own extraction of `git archive <commit> -- . ':(exclude)scripts/experiments'`, a list of the files to read, and the go's letter word for word. They were read-only on git, were told to walk no folder, and were forbidden the built-in advisor by name.
+- **Isolation.** Every reader and every checker got its own extraction of `git archive <commit> -- . ':(exclude)scripts/experiments'`, a list of the files to read, and the go's letter word for word. In round 12 the copies held one folder more, the exam harness's own, by the names of its committed files (section 6). They were read-only on git, were told to walk no folder, and were forbidden the built-in advisor by name.
 - **Readers:** Sonnet 5.6, fresh in every round. **Checkers:** fresh too, one per reader, given the reader's report and the code, and asked to refute each finding. A checker started as soon as its reader finished.
 - **Counts** are by the readers' own grades and the checkers' own verdicts, taken from the saved reports by a script. Where a checker graded a finding differently from its reader, the reader's grade is the one counted.
 - **Fixes** were made after each round, with rows that fail on the code before the fix, and the next round read the fixes.
-- **Mutation check.** The planted bugs of every round that still fit the code were run again on the last commit that changes behaviour (the build record's section 11).
+- **Mutation check.** The planted bugs of every round that still fit the code were run again on the last commit before the first stop that changes behaviour; the last commits have their own, and the 260 earlier ones of the five rule files that still fit were run again on the final code: 258 caught; the other two are the two already shown to change nothing (the build record's section 11).
 - **Build.** An explicit production build ran on the final head in Linux (the build record's section 12).
 
 ## 3. The rounds
@@ -38,7 +38,8 @@ Branch `claude/plain-plan-lines`, code at `5e903f4b9`. Reviewed Dec 28, 2026 (US
 | 9 | `716662ff5` | MA, MB, MC | The eighth round's fixes: the number rule (two readers), its tests | 14 | 0 | 7 | 7 | 14 | 0 | `cdd1fda2a` |
 | 10 | `cdd1fda2a` | MD | Only what the ninth round's fixes broke | 4 | 1 | 1 | 2 | 4 | 0 | `27623c60f` |
 | 11 | `27623c60f` | ME | Only what the tenth round's fixes broke | 3 | 0 | 1 | 2 | 3 | 0 | `06fe2b4c0` |
-| All | | 31 readers | | 199 | 19 | 59 | 121 | 195 | 4 | |
+| 12 | `40e9993e2` | MF | The last commits: the three rule changes and the exam harness's commit | 6 | 2 | 1 | 3 | 6 | 0 | `cf7fa041c` |
+| All | | 32 readers | | 205 | 21 | 60 | 124 | 201 | 4 | |
 
 What each round's answer changed, in short:
 
@@ -53,6 +54,7 @@ What each round's answer changed, in short:
 9. **Round 9.** Four things the eighth round's own fixes broke were put back; five further rare spellings; five gaps in the tests.
 10. **Round 10.** One HIGH: a currency code after a dollar amount was thrown away, so a stored amount in one dollar let a plain amount in another pass. Fixed: after the dollar, three capitals are read as written.
 11. **Round 11.** No code change. The limit that round 10's fix brings is stated in full in the rule's head and pinned by 29 rows.
+12. **Round 12.** One reader on four commits: rule changes 1, 3 and 5 and the exam harness's commit. Its brief held the page of Dec 28 word for word as the standard. 6 findings, all confirmed; none in rule change 3 and none in the harness's commit. No line of code was changed. Two are questions for the exam's owner (MF-1, MF-3), three are stated limits with rows of their own (MF-2, MF-4, MF-5), one was a comment's count (MF-6). Commit `cf7fa041c`, rows and comments only.
 
 ## 4. Confirmed and kept on purpose, each named
 
@@ -60,26 +62,32 @@ Every confirmed finding not listed here was answered in its round's commit.
 
 | Finding | What stays | Where it goes |
 |---|---|---|
-| LC-5 | Common written numbers (one, thirteen to nineteen, third) are not on the go's closed list. The code follows the go's letter | The exam's owner |
-| LC-6 | Weekday names are now refused. Relative day words ("next week") still pass: they are no number, month or weekday | The exam's owner |
-| LM-5, LO-5 | For the row's rule a number in words is read with its unit, sign and money. For the refusal it passes by the same word alone, as the go's letter has it | The exam's owner |
-| LG-6 | The verb forms "sells off", "pulls back", "breaks out" pass on purpose; the list's head says so, with a row for each | The exam's owner |
-| LR-6 | Whose money it is, written before a money sign ("Hong Kong $50"), is read as the sign's money alone | The exam's owner |
+| LC-5 | Common written numbers were not on the go's closed list. **Ruled on Dec 28:** thirteen to nineteen are added (`bb9df3b08`); "one", "third" and the fraction words stay off it | Answered |
+| LC-6 | Weekday names are refused. Relative day words ("next week") still pass: they are no number, month or weekday | Answered: as built |
+| LM-5, LO-5 | For the row's rule a number in words is read with its unit, sign and money. For the refusal it passes by the same word alone, as the go's letter has it | Answered: as built |
+| LG-6 | The verb forms "sells off", "pulls back", "breaks out" pass on purpose; the list's head says so, with a row for each | Answered: agreed, as built |
+| LR-6 | Whose money it is, written before a money sign ("Hong Kong $50"), was read as the sign's money alone. **Ruled on Dec 28:** before a dollar sign a closed list is part of the figure now (`40e9993e2`). Before another sign ("Swiss €50") nothing says whose, as before | Answered |
 | LX-6 | After a joined unit that is not all letters and then a point, nothing is read | A stated limit; it costs today's words |
 | MA-3 | Money written before the first of two sizes may be the second's, so the second is held as unsure, a count too | A stated choice; it costs today's words |
 | MB-6, MD-2 | A number the figure field writes in digits where the text writes it in words, with another sign, or with more against it than the text does, is two numbers for the row | A stated limit; it costs today's words on the row and the sheet |
 | MD-3 | A year and an amount written as a range are held like two amounts, the first unsure | A stated limit; it costs today's words |
-| ME-1, ME-2, ME-3 | After a dollar amount, three capitals the code does not know are read as written, also behind "in" or "of", behind words with a capital, and past a point after the size | A stated limit, and the question to settle before the held-out pass: a closed list of money codes would tell which dollar from what is measured |
-| LB-2 | A plan followed while the call is still running never gets its plain lines | The plan thread; today's words show |
+| ME-1, ME-2, ME-3 | After a dollar amount, three capitals the code did not know were read as written, also behind "in" or "of", behind words with a capital, and past a point after the size. **Ruled on Dec 28:** a closed list of money codes tells which dollar from what is measured (`d0a5028e4`), as far as the reading of money goes | Answered |
+| LB-2 | A plan followed while the call is still running never gets its plain lines | Answered: accepted as built; today's words show |
 | LB-3 | The route word `company` is also sent for any plan whose company the research did not put forward, a typed idea among them. The effect is only the stricter rule for the lines | The plan thread |
 | LD-3 | A company written with a small first letter is capitalised on the card | The plan thread |
 | LH-2 | Past second 27.75 nothing is stored, not even the `missing` record | A stated choice: the step's answer never waits |
-| LE-1 | The second call is not in the shadow log | The plan thread: a change outside this build's files |
-| LE-4 | "Second 26.5" is counted from a start read after the gate and the sign-in check, a moment after the request's own start | The plan thread; the stage's own deadline at second 28 bounds it |
-| LE-5 | A run's room check does not count the plain call's set-aside | The plan thread. The call itself still goes through the spend record and the cap |
-| LE-6 | A refused plain call is not in the month's refusal count | The plan thread |
-| LE-7 | A second guard table, the copy pin, was extended for the approved small line | The founder: a list question |
-| LF-3 | The route's tests use a real listed company as the plan's company, with made-up stored lines and the code-written price line about it. No stored form's text is used | The plan thread |
+| LE-1 | The second call is not in the shadow log | Answered: to settle in the switch's own pull request |
+| LE-4 | "Second 26.5" is counted from a start read after the gate and the sign-in check, a moment after the request's own start | Answered: accepted as built; the stage's own deadline at second 28 bounds it |
+| LE-5 | A run's room check does not count the plain call's set-aside | Answered: to settle in the switch's own pull request. The call itself still goes through the spend record and the cap |
+| LE-6 | A refused plain call is not in the month's refusal count | Answered: to settle in the switch's own pull request |
+| LE-7 | A second guard table, the copy pin, was extended for the approved small line | Answered: accepted |
+| LF-3 | The route's tests use a real listed company as the plan's company, with made-up stored lines and the code-written price line about it. No stored form's text is used | Answered: it may stay; that line is code's, not the model's |
+| MF-1 | "CDN" after a dollar amount with a size is on no list, so "$5 billion CDN" is $5 billion and a plain "$5 billion" passes. The reader graded it HIGH; the checker would say MEDIUM | **A question for the exam's owner** (the build record's section 13.4, item 1): the ruling names what is on the list and gives no leave to add |
+| MF-2 | A country's word before three capitals that are no money code goes with them: "$5 billion Canadian ARR" is $5 billion, as "$5 billion Canadian revenue" always was. The reader graded it MEDIUM; the checker would say LOW | A stated limit: the ruling keeps "the same reach as today", and code cannot tell where a thing is earned from whose dollar it is |
+| MF-3 | A figure field that says the amount bare lets the bare dollar past the refusal, whatever money the test's text says. The row and the sheet keep today's line; the card shows the clause, with the exact stored test under it. The reader graded it HIGH; the checker would say MEDIUM | **A question for the exam's owner** (section 13.4, item 2): the go allows what the "text, figure or day" holds. It was so before these commits |
+| MF-4 | Against a stored "CAD $50 million" no line that keeps the amount passes, however it writes it | A stated limit, the cost of the build's own addition to rule change 5; it costs today's words |
+| MF-5 | A company's ticker that is a money code too, right before a dollar sign, is read as whose dollar it is | The same |
+
 ## 5. Every finding, by round
 
 The titles are the readers' own words.
@@ -338,12 +346,25 @@ The titles are the readers' own words.
 | ME-2 | LOW | CONFIRMED | A month between the dollar amount and the capitals is now swallowed, and the door refuses that month |
 | ME-3 | LOW | CONFIRMED | After a dollar amount that ends a sentence, the next sentence's three capitals are now read as its money |
 
+### Round 12
+
+| Finding | The reader's grade | The checker's verdict | The reader's own title |
+|---|---|---|---|
+| MF-1 | HIGH | CONFIRMED | A stored "$5 billion CDN" may now be written as US dollars |
+| MF-2 | MEDIUM | CONFIRMED | A country word after the size is thrown away with an off-list abbreviation |
+| MF-3 | HIGH | CONFIRMED | A bare figure field still lets the bare dollar through the refusal |
+| MF-4 | LOW | CONFIRMED | For a stored "CAD $50" no plain line that keeps the figure can pass the door |
+| MF-5 | LOW | CONFIRMED | A ticker that is also a money code now changes the dollar |
+| MF-6 | LOW | CONFIRMED | A comment in the new test counts wrongly |
+
 ## 6. Notes on discipline, and what the checkers corrected
 
 - **Round 5:** one reader (LP) used `grep` and `wc` on its copy, against the brief. Its findings were checked like any other.
 - **Round 9:** one checker made one wide search; the harness saved its result outside the review folder and it was not opened.
 - **Round 10:** the reader was cut off when the app closed and was resumed under the same brief. It read 8 files and searched 4 times; its checker read 9 and searched 11 times. No flag on either.
 - **Round 11:** the reader read 7 files and searched 3 times; its checker read 7 and searched 7 times. No flag on either.
+- **Round 12:** the reader made 35 reads and 21 searches; its checker made 26 and 25. No flag on either. Their copy of the tree held the one folder of the exam harness, its 23 committed files by name, and no other folder of `scripts/experiments`.
+- **A correction of the builder's own, in round 12.** A note of the builder's, and the comment above one test row, said that a line whose row keeps today's words is shown nowhere. MF-3 showed that the card does show it. The comments and the build record's section 7 are corrected; no code depended on the note.
 - **The go's saved copy.** The copy of the go given to the readers of rounds 1 to 6 began with three lines of a system notice about pull request 1254 that arrived with the message. They are no part of the go. From round 7 on the copies leave them out, with a marked note.
 - **Checkers' corrections in round 9.** Five sub-claims inside confirmed findings were wrong and were not acted on: a row-level example in MA-2, and a variant of it that cannot pass the door; MB-5's example has no article; part of MB-6 is weak on the go's letter; one sentence of MC-3 about what the code reads; one example in MC-5 that does not show the gap. The findings themselves held.
 - **Could not be checked by a reader.** How Node's line reader behaves at the founder's own Windows terminal, and the Up-arrow history at the go question (round 4, the tool's reader). The tool's tests stand a terminal in.

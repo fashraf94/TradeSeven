@@ -1,6 +1,6 @@
 # Plain plan ideas, Part B: the plain warning sign and the plain question. Build record
 
-Branch `claude/plain-plan-lines`, code at `5e903f4b9`. Built Dec 27 and 28, 2026 (US Central), on the plan thread's written go of Dec 27, 2026, 3:46 PM CT (corrected 3:48 PM CT; section 5a added 10:11 PM CT). The review has [its own page](20261228_PLAIN_PLAN_IDEAS_PART_B_REVIEW.md).
+Branch `claude/plain-plan-lines`, code at `cf7fa041c`. Built Dec 27 and 28, 2026 (US Central), on the plan thread's written go of Dec 27, 2026, 3:46 PM CT (corrected 3:48 PM CT; section 5a added 10:11 PM CT), and on its page of Dec 28, 2026, 3:22 PM CT, which answered the first stop report and carries the exam owner's rulings ("the page of Dec 28" below; section 13 has every answer). The review has [its own page](20261228_PLAIN_PLAN_IDEAS_PART_B_REVIEW.md).
 
 Marks: **V** = verified by the test, run or script named beside it. **A** = assumed, not checked.
 
@@ -9,14 +9,28 @@ Marks: **V** = verified by the test, run or script named beside it. **A** = assu
 | Question | Answer |
 |---|---|
 | Is it built? | Yes: the switch, the second call with its prompt and its pin, the checks, the two writers and the money, the plan's copy, the player's copy, the three screens and the Why tab, and the held-out tool. |
-| Is anything live? | No. The switch is off (`src/config/plainLinesFlags.js:27`), pinned by the flag pin guard (`src/config/flagPinGuard.test.js:572`). With it off no call is made, nothing is stored and every screen shows today's words (V: `api/_utils/plainLines/plainLines.dark.test.js:38`, `api/forge/shared-research.plainLines.route.test.js:187`). No model call was made in this build. |
-| Is the fill step changed? | No, not by one byte: its prompt, schema, parsing and words version (V: `api/_utils/sharedResearch/formPrompt.pin.test.js:241`, `api/forge/shared-research.plainLines.route.test.js:313`, `api/_utils/plainLines/plainLines.guards.test.js:142`). |
+| Is anything live? | No. The switch is off (`src/config/plainLinesFlags.js:27`), pinned by the flag pin guard (`src/config/flagPinGuard.test.js:572`). With it off no call is made, nothing is stored and every screen shows today's words (V: `api/_utils/plainLines/plainLines.dark.test.js:38`, `api/forge/shared-research.plainLines.route.test.js:191`). No model call was made in this build. |
+| Is the fill step changed? | No, not by one byte: its prompt, schema, parsing and words version (V: `api/_utils/sharedResearch/formPrompt.pin.test.js:241`, `api/forge/shared-research.plainLines.route.test.js:317`, `api/_utils/plainLines/plainLines.guards.test.js:144`). |
+| What did the page of Dec 28 change? | Two list entries, the exam harness's commit, one comment, and three small changes to the number rule, each a commit of its own (section 1.1). The prompt's text did not change, so the words version is still 1. |
 | Is anything stored today changed? | No. The plain lines are a new field beside the form, never inside it; the plan check reads what it reads today (V: `api/_utils/plainLines/copies.test.js:280`). |
-| Tests | Full suite on Linux, once, on `5e903f4b9`: exit code 1. Test Files 2 failed, 2148 passed, 16 skipped (2166). Tests 3 failed, 64108 passed, 231 skipped (64342). **Two files are red, three tests in all, both understood and neither a fault of the new code:** the protected-write scan, which wants the founder's yes for the new writer, and the directions-3 exam harness's dry run, which sees Part B's switch file and does not know its name yet (section 12.1). |
+| Tests | Full suite on Linux, once, on `cf7fa041c`: exit code 0. Test Files 2151 passed, 16 skipped (2167). Tests 64279 passed, 231 skipped (64510). **No file is red.** The two files that were red at the first stop are green (section 12.1). |
 | Lint gate, production build, rules suite | Exit code 0 each, on the final head (section 12) |
-| Review | Eleven rounds, 31 fresh readers, 199 findings, 195 confirmed and 4 refuted by fresh checkers. The last round found no line wrongly passed. |
-| Planted bugs | 469 run on the last commit that changes behaviour: 459 caught outright; of the other 10, five were test gaps (now closed and caught), four change nothing a test could see, one is caught by its row never finishing (section 11). |
-| What waits | Two things before a merge can be green: the founder's yes on the protected-write list, and a word from the plan thread on the exam harness's file (section 13.1). Then the exam owner's questions (13.2), with one to settle **before** the held-out pass, and the held-out pass itself, which is the founder's typed go. And whichever of this and the monitoring screens' draft (pull request 1257) merges second has two small things to carry (section 12.2). |
+| Review | Twelve rounds, 32 fresh readers, 205 findings, 201 confirmed and 4 refuted by fresh checkers. The twelfth read the last commits: 6 findings, 6 confirmed, 0 refuted. Two were graded HIGH, because a wrong amount of money can be read. Both are what the letters say, so both are left as built and put to the exam's owner. |
+| Planted bugs | For the first stop, 469: 459 caught outright; of the other 10, five were test gaps (closed and caught), four change nothing a test could see, one is caught by its row never finishing. For the last commits, 88 new ones, all caught, and the 260 earlier ones of the five rule files that still fit were run again on the final code: 258 caught; the other two are the two already shown to change nothing (section 11). |
+| What waits | The founder's merge. After it: the held-out pass, once, on a run page of its own and the founder's typed go; and the monitoring screens' draft (pull request 1257), which merges second and carries both meeting points (section 12.2). **Three questions for the exam's owner are new and open (section 13.4). They do not hold up the merge, because the switch is off. They must be settled before the held-out pass, because the rules freeze there.** |
+
+### 1.1 The commits made from the page of Dec 28
+
+| Commit | What it does | On whose word |
+|---|---|---|
+| `c2680d1aa` | The protected-write list names the new writer: one entry, `api/_utils/sharedResearch/store.js::recordPlainLines::update::unresolved`, at its count of 1, with a note | The founder, Dec 28, 2026, 3:21 PM CT |
+| `b0caee9b1` | The invited players' list names the two answer fields `plain` and `plainTest` (`api/_utils/invitedPlayers/playerView.js:108`, `api/_utils/invitedPlayers/playerView.js:166`) | The plan thread |
+| `bfd9679fd` | A comment in `api/_utils/plainLines/prompt.js` names the pin's file by its right name | The plan thread |
+| `e183a1fd4` | The directions-3 exam harness reads this build's real names (section 3.1) | The exam's owner and the plan thread |
+| `d0a5028e4` | Rule change 1: after a dollar amount whose size is read, three capitals are money only when they are on a closed list of money codes (`api/_utils/plainLines/moneyCodes.js:26`) | The exam's owner, section B, point 1 |
+| `bb9df3b08` | Rule change 3: thirteen to nineteen are numbers in words (`api/_utils/plainLines/numbers.js:254`) | The exam's owner, section B, point 3 |
+| `40e9993e2` | Rule change 5: whose dollar it is, in words right before a dollar sign, is part of the figure (`api/_utils/plainLines/numbers.js:445`) | The exam's owner, section B, point 5 |
+| `cf7fa041c` | The answer to the last review: rows and comments in four test files, no line of code | The plan thread's page, section 1.4: "Fix what is confirmed, and list what you leave with the reason" |
 
 ## 2. What a player reads
 
@@ -36,7 +50,7 @@ By kind:
 | Kind of test | Who writes the plain test | What the row and the sheet show |
 |---|---|---|
 | `price` | Code: "{company}'s stock {falls or rises} {percent}% from its {Mon D} close", held with no full stop (`api/_utils/plainLines/lines.js:101`, `api/_utils/plainLines/lines.js:90`) | The plain clause (it keeps the percent and names the close's day, so it is case 1). The row keeps its percent at the line's end, as today. |
-| `figure` | The model | Case 1 or case 2, decided by code from the numbers (`api/_utils/plainLines/view.js:91`, `api/_utils/plainLines/numbers.js:1260`) |
+| `figure` | The model | Case 1 or case 2, decided by code from the numbers (`api/_utils/plainLines/view.js:91`, `api/_utils/plainLines/numbers.js:1310`) |
 | `date` | The model | The same; the stored day counts as a day of the test |
 | `news` | The model | Case 1 when the stored test holds no number or day |
 
@@ -82,9 +96,9 @@ The player's copy of their data holds `plainLines.test.shown` and `plainLines.qu
 
 ### 3.1 For the exam's harness: the real names beside the ones it expected
 
-The directions-3 harness keeps everything it knows of the plain wording in one committed file, `scripts/experiments/directions-exam-run/wording.mjs`, written before this build from the go's description. That file says what it needs once this build has merged. The real names:
+The directions-3 harness keeps everything it knows of the plain wording in one committed file, `scripts/experiments/directions-exam-run/wording.mjs`, written before this build from the go's description. The real names, and what the harness expected until its commit `e183a1fd4` put them in:
 
-| The harness's file | What it expects today | What this build has |
+| The harness's file | What it expected | What this build has |
 |---|---|---|
 | `NAMES` (the switch) | Not known: null | The file `src/config/plainLinesFlags.js` exports `PLAIN_LINES_ENABLED`; on is `true` (`src/config/plainLinesFlags.js:27`). The server reads it in one place (`api/_utils/plainLines/gate.js:11`) |
 | A line's `refused` | A code word | null, or `{ reason, category }` |
@@ -94,7 +108,22 @@ The directions-3 harness keeps everything it knows of the plain wording in one c
 | The row's three cases | Worked out by the harness's own `cardCaseOf` | Stored: `test.keeps` (true, false, or null with no line); the app's own rule is `api/_utils/plainLines/view.js:91`, with the case words `keeps_all`, `leaves_one_out`, `no_plain_line` (`api/_utils/plainLines/view.js:33`) |
 | The call's answer (`isWordingCall`) | Two fields named `test` and `question`; at most 200 tokens | `plainTest`, `plainQuestion` and the closed field `end` with the value `done`; for a `price` test `plainQuestion` and `end`; at most 200 tokens (`api/_utils/plainLines/prompt.js:100`) |
 
-Nothing under `scripts/experiments` was edited by this build.
+**The harness's commit, `e183a1fd4`,** was made inside this pull request on the exam owner's word (the page of Dec 28, Part 2, section A). Six files of the one folder, no other:
+
+| File | Lines before | Lines after | Added | Removed |
+|---|---|---|---|---|
+| `wording.mjs` | 95 | 91 | 45 | 49 |
+| `print.mjs` | 258 | 266 | 15 | 7 |
+| `dryRun.test.js` | 384 | 445 | 85 | 24 |
+| `harness.test.js` | 200 | 264 | 92 | 28 |
+| `seams.test.js` | 361 | 383 | 24 | 2 |
+| `realRun.test.js` | 290 | 299 | 16 | 7 |
+
+- **The folder's rows:** 178 of 180 before the commit, 187 of 187 after it.
+- **Nothing of the "must not touch" list was edited:** `run.mjs`, `drive.mjs`, `pack.mjs`, `seams.mjs`, `market.mjs`, `app.mjs`, `mocks.mjs`, `facts.mjs`, the cap, the pack's pin and the founder's typed go are as they were. A real run still refuses to start when the switch's file is missing, when its name is not recognised and when it is not held on.
+- **One row moved that does not name the wording:** "each form's calls are its own" in `realRun.test.js`. Each complete form now makes one more model call, so its list has one more line; the old four are kept exactly.
+- **A wording call's charge already counts under the run's cap** (a fact, not a change): `sendThroughSeam` in `seams.mjs` sets the largest charge of every model call aside before it is sent and settles the real one after. A row in `seams.test.js` holds it for the wording call.
+- **The made-up pack never makes the app's one repeat call**, so the row that shows the other calls are not taken for the wording call covers the five kinds the pack does send.
 
 ## 4. The go's rulings and what holds each
 
@@ -102,14 +131,14 @@ Nothing under `scripts/experiments` was edited by this build.
 |---|---|---|
 | Section 1: one form, a clause after "Wrong if" | The prompt asks for a clause; the shape rule refuses a sentence | `api/_utils/plainLines/prompt.js:87`, `api/_utils/plainLines/checks.js:215` |
 | Section 1: the card's capital and full stop, the approved line, the small "watches for" line | As written | `src/components/CommandCenter/hub/planBoardModel.js:296`, `src/components/CommandCenter/sections/PlanSideCards.jsx:39` |
-| Section 1: the row and the sheet show the clause only when it drops no number or day; values, not spelling | The number rule, one file, read by both doors | `api/_utils/plainLines/view.js:91`, `api/_utils/plainLines/numbers.js:1260` |
+| Section 1: the row and the sheet show the clause only when it drops no number or day; values, not spelling | The number rule, one file, read by both doors | `api/_utils/plainLines/view.js:91`, `api/_utils/plainLines/numbers.js:1310` |
 | Section 1: the three cases named in code | `keeps_all`, `leaves_one_out`, `no_plain_line` | `api/_utils/plainLines/view.js:33`, `src/components/CommandCenter/hub/planBoardModel.js:250` |
 | Section 1: the draft, one named constant away, on the local page only | As written | `src/components/CommandCenter/hub/planBoardModel.js:266`, section 12 |
 | Section 1 and D6: the `price` line is code's, a clause, `{date}` as month and day | As written | `api/_utils/plainLines/lines.js:101`, `api/_utils/plainLines/lines.js:90` |
 | D7: the Why tab shows the plain question alone | As written | `src/components/CommandCenter/sections/PlanPage.jsx:102` |
 | D9, B1: the smaller of 6 seconds and the time to second 26.5; under 2.5 seconds no call; one attempt | As written | `api/_utils/plainLines/call.js:31`, `api/_utils/plainLines/call.js:33`, `api/_utils/plainLines/call.js:35`, `api/_utils/plainLines/call.js:37`, `api/_utils/plainLines/call.js:50`; V `api/_utils/plainLines/call.test.js:30` |
 | D10, B6: beside the form, never inside; shown lines copied when followed; hashes, trim category, route word | Section 3 | `api/_utils/plainLines/lines.js:139`, `api/_utils/plainLines/view.js:123` |
-| D12: the flag pin guard's entry only | One entry. Another list is red: not touched, asked (section 13.1) | `src/config/flagPinGuard.test.js:572`, `src/config/flagPinGuard.test.js:81` |
+| D12: the flag pin guard's entry only; another list turning red: stop and ask | One entry. Two more lists were asked about and answered yes on Dec 28: the protected-write list (the founder) and the invited players' list (the plan thread) | `src/config/flagPinGuard.test.js:572`, `src/config/flagPinGuard.test.js:81`, `api/_utils/invitedPlayers/playerView.js:108` |
 | B2: a third word, `company`, treated as `area` | As written | `api/_utils/plainLines/lines.js:54`, `api/_utils/plainLines/checks.js:58` |
 | B4: code writes `price`; the call writes the rest, and the question for every kind | As written | `api/_utils/plainLines/prompt.js:115`, `api/_utils/plainLines/prompt.js:123` |
 | Section 3: a closed one-value field stands last | `end`, value `done`, last in both shapes | `api/_utils/plainLines/prompt.js:100`, `api/_utils/plainLines/prompt.js:97`; V `api/_utils/plainLines/prompt.test.js:137` |
@@ -117,10 +146,13 @@ Nothing under `scripts/experiments` was edited by this build.
 | Section 3: the clause's shape, 90 characters, the question's shape, 140 | As written | `api/_utils/plainLines/checks.js:54`, `api/_utils/plainLines/checks.js:56` |
 | Section 3 (a): we, our, us, I, my, me | Refused as `speaks_of_player`, category `first_person` | `api/_utils/plainLines/checks.js:215` |
 | Section 3 (b): another company only when the stored line names it | As written | `api/_utils/plainLines/checks.js:215` |
-| Section 3 (c): no number by default; only what the stored line holds | The number rule | `api/_utils/plainLines/numbers.js:1201`, `api/_utils/plainLines/numbers.js:237` |
+| Section 3 (c): no number by default; only what the stored line holds | The number rule | `api/_utils/plainLines/numbers.js:1251`, `api/_utils/plainLines/numbers.js:254` |
 | Section 3 (d): the closed list, one file, with a test | `api/_utils/plainLines/tradeWords.js` | `api/_utils/plainLines/tradeWords.js:101`, `api/_utils/plainLines/tradeWords.js:27`; V `api/_utils/plainLines/tradeWords.test.js:22` |
 | Section 4, B9: the tool, 6 seconds, one attempt, $2 cap, never run by the build | Section 8 | `scripts/plain-lines/heldOutPass.js:54`, `scripts/plain-lines/heldOutPass.js:56` |
 | Section 5a, answers 5 and 7 | The first commit of the branch, `0c3a97265` | 36 rows that fail on main's code |
+| The page of Dec 28, Part 2, B1: a closed list of money codes after a dollar amount with a size | One file, 181 codes, its size and its hash held by a test | `api/_utils/plainLines/moneyCodes.js:26`, `api/_utils/plainLines/numbers.js:874`; V `api/_utils/plainLines/moneyCodes.test.js:15` |
+| B3: thirteen to nineteen | Added to the closed list; "one", "third" and the fraction words stay off it | `api/_utils/plainLines/numbers.js:254` |
+| B5: a closed list of words that say whose dollar it is, right before a dollar sign | The ruling's seven, and what the build added (section 7) | `api/_utils/plainLines/numbers.js:445` |
 
 ## 5. The prompt's fifteen rules and what holds each
 
@@ -128,14 +160,14 @@ Nothing under `scripts/experiments` was edited by this build.
 |---|---|
 | 1. Part 0 read-only, a hard stop, nothing before the go | The first look stopped; Part B began on the go of Dec 27 |
 | 2. No fixed sentence of the build's own | The card's small line is the words page's (`src/components/CommandCenter/hub/hubCopy.js:973`); the price line is the approved fixed words (`api/_utils/plainLines/lines.js:101`). Places with no approved words, where today's words stay: the price line of a company whose name itself ends in an apostrophe and an s (section 13.2, item 7) and the three places of section 13.3, item 1 |
-| 3. The fill step byte for byte, pinned | V `api/_utils/sharedResearch/formPrompt.pin.test.js:241`, `api/forge/shared-research.plainLines.route.test.js:313` |
+| 3. The fill step byte for byte, pinned | V `api/_utils/sharedResearch/formPrompt.pin.test.js:241`, `api/forge/shared-research.plainLines.route.test.js:317` |
 | 4. Stored fields untouched; the plan check reads what it reads today | V `api/_utils/plainLines/copies.test.js:280`, `api/_utils/plainLines/writers.test.js:173` |
-| 5. An opening never reaches a prompt, a search, a log line or the event record; and here, neither does a plain line | V `api/_utils/plainLines/plainLines.guards.test.js:226`, `api/_utils/plainLines/plainLines.guards.test.js:122`, `api/forge/shared-research.plainLines.route.test.js:388` |
-| 6. Part B dark: its own switch, off, in its own flag module, pinned | `src/config/plainLinesFlags.js:27`, `api/_utils/plainLines/gate.js:11`, `src/config/flagPinGuard.test.js:572`; V `api/_utils/plainLines/plainLines.guards.test.js:92`, `api/_utils/plainLines/plainLines.dark.test.js:38` |
-| 7. Every call through the player's spend record, under the monthly cap, with a deadline; its failure never fails a form or a run | `api/_utils/plainLines/call.js:56`, `api/_utils/sharedResearch/store.js:809`, `api/_utils/sharedResearch/store.js:830`, `api/_utils/plainLines/call.js:106`; V `api/_utils/plainLines/writers.test.js:271`, `api/forge/shared-research.plainLines.route.test.js:334`, `api/forge/shared-research.plainLines.run.route.test.js:163` |
+| 5. An opening never reaches a prompt, a search, a log line or the event record; and here, neither does a plain line | V `api/_utils/plainLines/plainLines.guards.test.js:228`, `api/_utils/plainLines/plainLines.guards.test.js:124`, `api/forge/shared-research.plainLines.route.test.js:392` |
+| 6. Part B dark: its own switch, off, in its own flag module, pinned | `src/config/plainLinesFlags.js:27`, `api/_utils/plainLines/gate.js:11`, `src/config/flagPinGuard.test.js:572`; V `api/_utils/plainLines/plainLines.guards.test.js:94`, `api/_utils/plainLines/plainLines.dark.test.js:38` |
+| 7. Every call through the player's spend record, under the monthly cap, with a deadline; its failure never fails a form or a run | `api/_utils/plainLines/call.js:56`, `api/_utils/sharedResearch/store.js:809`, `api/_utils/sharedResearch/store.js:830`, `api/_utils/plainLines/call.js:106`; V `api/_utils/plainLines/writers.test.js:271`, `api/forge/shared-research.plainLines.route.test.js:338`, `api/forge/shared-research.plainLines.run.route.test.js:163` |
 | 8. The exam stays blind | No example of a plain line in the prompt, a test, a commit or a record; tests use filler |
 | 9. Stored forms: only the two shaping folders, by a script that prints numbers | Section 9. No sentence, company name or model line of a stored form is in any committed file |
-| 10. Exam files by name only; `scripts/experiments` out of every search | Kept; reviewers' copies leave that folder out |
+| 10. Exam files by name only; `scripts/experiments` out of every search | Kept. The harness's commit touched six files of one folder, by name, on the exam owner's word. The reviewers' copies leave `scripts/experiments` out; the twelfth round's copy holds that one folder's 23 committed files, each by name |
 | 11. No fenced file, no live site, no live database, no deploy, no vendor call | None touched, none made |
 | 12. A new stored field joins the player's copy and the removal | Section 3 |
 | 13. Scripts by path, the full suite once in WSL after the last code edit | Section 12; the slips are in section 14 |
@@ -144,9 +176,9 @@ Nothing under `scripts/experiments` was edited by this build.
 
 ## 6. The call: its words, its shape, its clock and its money (for the exam's owner)
 
-**Words version 1** (`api/_utils/plainLines/prompt.js:31`). The words were written from the shaping side alone. They hold no example of a plain line. A pin holds a hash of everything the model reads: the system words, the message's labels, the list and the answer's shape (`api/_utils/plainLines/prompt.test.js:43`). A changed word moves the hash and the version together.
+**Words version 1** (`api/_utils/plainLines/prompt.js:31`). The words were written from the shaping side alone. They hold no example of a plain line. A pin holds a hash of everything the model reads: the system words, the message's labels, the list and the answer's shape (`api/_utils/plainLines/prompt.test.js:43`). A changed word moves the hash and the version together. The three rule changes of Dec 28 changed no word of it: the prompt prints the trade-word list and no other list, so neither the hash nor the version moved.
 
-**What the model is given, field by field, and nothing else** (`api/_utils/plainLines/prompt.js:123`; V `api/_utils/plainLines/prompt.test.js:63`, `api/_utils/plainLines/plainLines.guards.test.js:226`):
+**What the model is given, field by field, and nothing else** (`api/_utils/plainLines/prompt.js:123`; V `api/_utils/plainLines/prompt.test.js:63`, `api/_utils/plainLines/plainLines.guards.test.js:228`):
 
 - `Company:` the company's short name.
 - `Where the plan came from:` one word, `idea`, `area` or `company`. `company` is sent for a plan from only a company, and the prompt treats it as `area` (`api/_utils/plainLines/lines.js:54`).
@@ -193,18 +225,36 @@ The company's own name passes every rule whatever marks it holds: it is taken ou
 
 **The closed list behind `trade_word`** is one file, `api/_utils/plainLines/tradeWords.js` (`api/_utils/plainLines/tradeWords.js:101`): the exam owner's 31 seed words as written (`api/_utils/plainLines/tradeWords.js:27`), words the shaping side's stored lines lean on (`api/_utils/plainLines/tradeWords.js:34`), general accounting and market words (`api/_utils/plainLines/tradeWords.js:41`), and each word's other forms written out one by one (`api/_utils/plainLines/tradeWords.js:54`). A test holds its size, its seed and its hash (`api/_utils/plainLines/tradeWords.test.js:22`). The prompt prints the same list. Left out on purpose: the verbs to sell off, to pull back and to break out in the forms people say of a shop or a fire.
 
-**The number rule** is one file, `api/_utils/plainLines/numbers.js`, read by both doors: the refusal (`api/_utils/plainLines/numbers.js:1201`) and the row's rule (`api/_utils/plainLines/numbers.js:1260`). Its head (lines 1 to 233) is the whole table in words. In short:
+**The number rule** is one file, `api/_utils/plainLines/numbers.js`, read by both doors: the refusal (`api/_utils/plainLines/numbers.js:1251`) and the row's rule (`api/_utils/plainLines/numbers.js:1310`). Its head (lines 1 to 246) is the whole table in words. In short:
 
 - Both compare values, never spelling: a stored 1.90 and a written $1.90 are the same; 1,121 is 1121; a stored day and the same day written as month and day are the same.
 - A figure is one number with everything that makes it that number: its value, its sign, its unit, what is joined to its front, and its money when that is not the dollar.
-- What the code knows it names one way however it is spelled. What it does not know it keeps as written, and such a figure is the same only as one written the same way. **So an unknown spelling can make a good line fall back to today's words; it cannot make two different numbers the same.**
-- Numbers in words are the go's closed list (`api/_utils/plainLines/numbers.js:237`). A month counts only when written with a capital. A day of the week counts too (the build's addition, for "a number or a day").
+- What the code knows it names one way however it is spelled. What it does not know it keeps as written, and such a figure is the same only as one written the same way. So an unknown spelling in such a place can make a good line fall back to today's words, and lets no wrong one through. **What the rule leaves unread on purpose is the other way round: there two different amounts can count as the same. The first list of stated limits below names those places, as the file's head does under WHAT IS NOT READ.**
+- **Which dollar is part of the figure (Dec 28, rule changes 1 and 5).** After a dollar figure whose size or unit is already read, three capitals are money when they are on the closed list (`api/_utils/plainLines/moneyCodes.js:26`: ISO 4217's list one as published on Sept 17, 2026, 178 codes, and RMB, CNH and NTD) and are what is measured when they are not: "$5 billion HKD" stays apart from "$5 billion", and "$1.2 billion ARR" is $1.2 billion. Right before a dollar sign, the words of a second closed list (`api/_utils/plainLines/numbers.js:445`) are read as written: Hong Kong, Canadian, Australian, New Zealand, Singapore, Taiwan, New Taiwan; **added by the build:** the letters HK, NZ, NT and CDN, and three capitals of the money-code list but the US dollar's own ("CAD $50 million"). They are held as "50 Hong Kong dollars" is. What that addition costs is in the second list below: a code before the sign, and a ticker that is a money code too.
+- Numbers in words are the go's closed list with thirteen to nineteen, added on Dec 28 (`api/_utils/plainLines/numbers.js:254`). A month counts only when written with a capital. A day of the week counts too (the build's addition, for "a number or a day").
 - The refusal reads a number in words by the word alone, to the go's letter. The row's rule reads it with what is written against it.
-- The stored test's figure field often says a number of the text again in another reading. That is one number: the refusal allows either reading, the row asks for it once, as the text writes it (`api/_utils/plainLines/numbers.js:1147`).
+- The stored test's figure field often says a number of the text again in another reading. That is one number: the refusal allows either reading, the row asks for it once, as the text writes it (`api/_utils/plainLines/numbers.js:1197`).
 
-**Stated limits, each pinned by rows. Every one costs today's words on the row and the sheet (or a refused line); none lets a wrong line through:**
+**Stated limits that can let a wrong amount of money be read.** Each needs a stored test in another money than the US dollar, and a plain clause that keeps its figure and leaves the money out. Each was run through the app's own check and row on the final code, and on the code of the first stop for the last column. The shaping side holds none of them (section 9). **The first stop's record listed five limits, and rightly said that none of those five lets a wrong line through. It did not say that the places below can, and it should have.** The first row is question 2 of section 13.4, the second is question 1, and the rest are question 3.
 
-- After a dollar amount, three capitals the code does not know are read as written, because they may say which dollar ("$5 billion HKD"). The code cannot tell that from what is measured ("$1.2 billion ARR"), and the reading reaches as far as the reading of money does: behind "in" or "of", behind words with a capital, and past a point after the size (`api/_utils/plainLines/numbers.js:116`). After money that is no dollar none of these is read.
+| The stored test says | A plain clause with | Row and sheet | The card "What could go wrong" | Since |
+|---|---|---|---|---|
+| "Hong Kong $7 billion", or an amount in euros, and its own figure field says the amount bare | "$7 billion" | Today's line | The clause, with the exact stored test in small text under it | Before these commits: the go allows what the text, the figure or the day holds. For "Hong Kong" the row showed it too, until rule change 5 |
+| "$5 billion CDN" | "$5 billion" | The clause | The same | Rule change 1: "CDN" is not on the ruling's list |
+| "$5 billion Canadian ARR" | "$5 billion" | The clause | The same | Rule change 1. "$5 billion Canadian revenue" always read so: code cannot tell where a thing is earned from whose dollar it is |
+| "$5 billion ARR in HKD" | "$5 billion" | The clause | The same | Rule change 1. "$5 billion revenue in HKD" always read so: what stands past the measure is not read |
+| "Mexican $50 million" | "$50 million" | The clause | The same | Before: a country on no list, before the sign, says nothing |
+| "between Hong Kong $5 billion and $7 billion" | "$7 billion" alone | Today's line | The same | Before: a bare sign before a range's second figure is the US dollar |
+| "1.2 billion pounds", with neither "sterling" after it nor whose they are before it | "$1.2 billion" | The clause | The same | Before: "pounds" is as often a weight |
+| "$5 billion (HKD)", "50 dollars Canadian", "50 cents CAD", "Hong Kong's $50 million", "Hong Kong ($50 million)", "5 billion more euros", or a money on no list ("5 billion tenge") | The bare amount, with the dollar sign or without | The clause | The same | Before |
+
+**Stated limits that cost only today's words** (a refused line, or today's line on the row and the sheet), each pinned by rows:
+
+- With no money read at all ("1.2 billion ARR"), and right after a dollar figure with no size ("$2.50 EPS"), three capitals are read as written, as before (`api/_utils/plainLines/numbers.js:122`).
+- **A money code before the sign ("CAD $50 million"): no line that keeps the amount passes, however it writes it.** The bare dollar is refused as another number, the code as an abbreviation, and "Canadian dollars" as a word with a capital. This is a cost of the build's own addition; without it the bare dollar would pass.
+- **A company's ticker that is a money code too, right before a dollar sign ("ZAR $100"), is read as whose dollar it is,** because only the company's name is taken out of the stored line and not its ticker. The same addition's cost.
+- Before a listed code a month's name is taken with it ("$5 billion in December CAD").
+- "HK$50" and "Hong Kong $50" are two spellings and are the same only as themselves. A range that says the words twice is read as two figures, the first without its size.
 - A number in words of the text that the field writes in digits, a number the field gives another sign, and a number the field writes with more against it than the text does ("$5 a share" and "$5/share") are two numbers for the row.
 - A year and an amount written as a range ("from 2025 to 5 billion euros") are held like two amounts, the first unsure.
 - After a point that may end a sentence, one thing is read and kept with its point.
@@ -223,7 +273,7 @@ The company's own name passes every rule whatever marks it holds: it is taken ou
 - It writes two files to a folder outside the repository that the founder types: the exam owner's file (`scripts/plain-lines/heldOutPass.js:57`), opened before the first call and written form by form, and a counts page (`scripts/plain-lines/heldOutPass.js:58`). A dry run's files carry a prefix (`scripts/plain-lines/heldOutPass.js:59`).
 - The exam owner's file holds, per form: the sitting, the case id and the run; the company; the kind; the route word; the stored test with its figure or day; the stored question; each line as written, trimmed, refused with its reason, shown; by code or by model; the elapsed time; a timeout. Tests of kind `price` are in it at no cost. It takes a typed list of symbols whose forms it marks and counts apart.
 - The counts (`scripts/plain-lines/heldOutPass.js:322`): refusals in total and by reason; how many plain lines hold a number or a day, by kind; how many rows would show the plain clause against today's line. The build's own report from it carries counts only.
-- It pins the rule files it ran with (`scripts/plain-lines/heldOutPass.js:71`), so a print says which rules wrote it.
+- It pins the rule files it ran with (`scripts/plain-lines/heldOutPass.js:71`), nine of them now that the money codes have a file, so a print says which rules wrote it.
 - V for what it never does without the founder: `scripts/plain-lines/heldOutPass.test.js:361`; for the cap: `scripts/plain-lines/heldOutPass.test.js:528`.
 
 **One pass only, after the words version is pinned. A change to the prompt or the rules after that pass spends the held-out side.**
@@ -248,7 +298,22 @@ The two folders the founder typed were there, each with the full stored form. A 
 
 The stop condition of the go's section 6 (a folder missing, less than the full form, or fewer than half of the finishing steps with 2.5 seconds to spare) was not met, so the build went on.
 
-After the last change of the number rule the stored tests, figure fields and questions of the shaping side were read again by the rule before and after: 55 of 55 stored tests, 47 of 47 figure fields and 55 of 55 stored questions read the same (one stored question keeps a money as a three-letter code, before and after). The stored tests that keep each number of their own text and field: 51, before and after.
+After the last change of the number rule before the first stop, the stored tests, figure fields and questions of the shaping side were read again by the rule before and after: 55 of 55 stored tests, 47 of 47 figure fields and 55 of 55 stored questions read the same (one stored question keeps a money as a three-letter code, before and after). The stored tests that keep each number of their own text and field: 51, before and after.
+
+**Read again after each of the three rule changes of Dec 28**, by the rule before it and the rule after it, numbers only:
+
+| Count | Stored tests (55) | Figure fields (47) | Stored questions (55) |
+|---|---|---|---|
+| Hold a dollar sign | 24 | 24 | 7 |
+| Hold a dollar amount followed by three capitals | 0 | 0 | 0 |
+| Of those, on the list of money codes | 0 | 0 | 0 |
+| Read differently after rule change 1 | 0 | 0 | 0 |
+| Read differently after rule change 3 | 0 | 0 | 0 |
+| Read differently after rule change 5 | 0 | 0 | 0 |
+
+The stored tests that keep each number of their own text and field are 51 before and after each. The same script, run on made-up forms that do hold such lines, finds them. So on this side the three changes cost nothing and gain nothing: they are for lines this side does not hold.
+
+**For the limits of section 7,** numbers only: no stored test, figure field or question holds "CDN", a currency's sign other than the dollar's, letters joined to a dollar sign (but "US$"), or a country's word in a line with a dollar sign. No stored test and no figure field has a number that the rule reads with another money. One stored test and one stored question hold three capitals that are a money code: both times they are the company's own ticker, 10 and 18 words before the amount, so they are not read with it. An amount in "pounds" stands in two stored tests, in their figure fields and in one stored question: each names something sold by weight, and none says that the money is meant. So this side holds none of those limits. It does show that a company whose ticker is a money code is a real case, and so is an amount in pounds.
 
 ## 10. Choices the go does not name
 
@@ -264,7 +329,7 @@ After the last change of the number rule the stored tests, figure fields and que
 
 ## 11. Tests and planted bugs
 
-Tests of the build: the new and changed test files of the branch all pass in the full suite; the two red files are not among them (section 12.1)
+Tests of the build: the new and changed test files of the branch all pass in the full suite (section 12)
 
 Planted bugs. Every plant of the eight lists that still fits the code, 469 in all, was run against `27623c60f`, the last commit that changes behaviour, in two private Linux copies under the suite lock. What followed that commit is comments, added test rows, and main's merge, which touched no file of the branch.
 
@@ -289,73 +354,108 @@ The ten that were not red, one by one:
 | What a part of a whole is a part of is read past what closes the part | Changes nothing: the pattern that reads on needs white space first, and what closes a part is never white space (reached 2,583 times; none read differently) |
 | The tool: a line the clearing keys left in place is not thrown away | Caught by its own row, which never finishes with the bug in place: the same row and the same timeout in the Linux run and alone on a quiet machine. Without the bug the file passes |
 
-The five gaps were run again on the final code with the six new rows: each red. One more plant, for the order in which the money before a figure and the money read after it count (`api/_utils/plainLines/numbers.js:823`), was run on the final code: red.
+The five gaps were run again on the final code with the six new rows: each red. One more plant, for the order in which the money before a figure and the money read after it count (`api/_utils/plainLines/numbers.js:873`), was run on the final code: red.
 
 Each of the prompt's rules and each refusal of B5 has at least one plant among the 469.
+
+**For the last commits (the page of Dec 28)**, each with a control that must stay green and did. These were held in memory by the test run, so no file of the tree was written; the harness's that need the file on disk were undone by editing back:
+
+| Commit | Planted bugs | Turned a test red |
+|---|---|---|
+| `b0caee9b1`, the invited players' list | 7 | 7 |
+| `e183a1fd4`, the exam harness | 22 | 22 |
+| `d0a5028e4`, rule change 1 | 19 | 19 |
+| `bb9df3b08`, rule change 3 | 8 | 8 |
+| `40e9993e2`, rule change 5 | 26 | 26, one of them after two rows were added |
+| `cf7fa041c`, the twelfth review's rows | 6 | 6. Two of them are the changes that questions 1 and 2 of section 13.4 would ask for |
+
+**The earlier plants, run again on the final code.** Of the 262 earlier ones in `numbers.js`, `checks.js`, `lines.js`, `view.js` and `tail.js`, 260 still fit. Two do not: both were about three capitals after a unit, which rule change 1 replaced, and its own 19 stand in their place. Of the 260, 258 turned a test red. The other two are "a next word with a figure in it" and "what a part of a whole is a part of is read past what closes the part": both are in the table above, shown to change nothing. No red was a timeout.
 
 ## 12. Checks run
 
 | Check | Result |
 |---|---|
-| Full suite, Linux (WSL), Node 20, TZ=UTC, 8 workers, once, on `5e903f4b9` | exit code 1. Test Files 2 failed, 2148 passed, 16 skipped (2166). Tests 3 failed, 64108 passed, 231 skipped (64342). |
-| Lint gate, Linux, Node 20, on `5e903f4b9` | Exit code 0 |
-| Production build, Linux, Node 20, on `5e903f4b9` | Exit code 0. 63 built files. None holds the approved small line, the card's mark, a case word, the stored record's name or its field names, the call's words, the switch's name, the tool's file name, or the trade-word list as the prompt prints it or as a list: the Plans tab's code is left out of the build while the form's own switch is off. Single words of the list that the build does hold ("basis points" in one file, "selloff" in two) are in main's own source |
-| Rules suite (the emulator), Linux, on `5e903f4b9` | Exit code 0. Test Files 68 passed (68). Tests 1115 passed (1115) |
+| Full suite, Linux (WSL), Node 20, TZ=UTC, 8 workers, once, on `cf7fa041c` | exit code 0. Test Files 2151 passed, 16 skipped (2167). Tests 64279 passed, 231 skipped (64510). |
+| Lint gate, Linux, Node 20, on `cf7fa041c` | Exit code 0 |
+| Production build, Linux, Node 20, on `cf7fa041c` | Exit code 0. 63 built files. None holds the approved small line, the card's mark, a case word, the stored record's name or its field names, the call's words, the switch's name, the tool's file name, or the trade-word list as the prompt prints it or as a list: the Plans tab's code is left out of the build while the form's own switch is off. Single words of the list that the build does hold ("basis points" in one file, "selloff" in two) are in main's own source |
+| Rules suite (the emulator), Linux, on `cf7fa041c` | Exit code 0. Test Files 68 passed (68). Tests 1115 passed (1115) |
 | `origin/main` | Taken in at `35955c146` (pull requests 1253, 1255, 1256 and 1258). No conflict; the merge touched no file of the branch |
-| Trial merges with the open drafts | No conflict with any of the four open drafts (1257, 1094, 1070, 980). No file in common with three of them. Five files in common with 1257: there both sides' tests were run on the merged tree, and two meeting points wait for whichever merges second (section 12.2) |
-| Hidden characters and bad bytes | The 59 files this branch adds or changes against main, the two records among them: none |
+| `origin/main` at the end | Fetched again at 5:20 PM CT, Dec 28, 2026: still `35955c146`, which this branch holds. Nothing to take in |
+| Trial merges with the other open pull requests | No conflict with any of the four open drafts (1257, 1094, 1070, 980). No file in common with three of them. Five files in common with 1257: there both sides' tests were run on the merged tree at the first stop, and 1257, which merges second, carries the two meeting points (section 12.2). The six older open ones that are not drafts (762, 761, 760, 451, 427, 422) were tried too: this branch adds no conflict to any. Three of them (760, 427, 422) conflict with main on their own already |
+| The last commits on Linux, as they were made | The tests of the folders touched and every test that reads the repository's files. On `e183a1fd4`: 263 of 263 test files, 14,064 tests. On `d0a5028e4`: 264 of 264, 14,115 tests. On `40e9993e2`: 263 of 264, 14,204 of 14,205 tests; the one red was a row of `src/config/backingBetaFlags.test.js` that ran past its 5 seconds while lint ran beside it. That file walks the repository and this branch does not touch it; alone it passes, 13 of 13. Lint gate exit code 0 each time. |
+| GitHub's own checks | On `e183a1fd4`, the harness's commit: 11 of 11 pass (Dec 28, 2026, 4:25 PM CT). At the first stop three were red. On the head with these records they start with its push |
+| Hidden characters and bad bytes | The 70 files this branch adds or changes against main, the two records among them: none |
 | The local page | A single file outside the repository, drawn by the build's own screen code on made-up plans with filler lines: the three cases of the row and the sheet as built, the draft for case 2 as a second view, the card and the Why tab. Opened in a real browser at desktop and phone width: no request but the file itself, no script, nothing past the page's edge; the pictures were looked at |
 
-### 12.1 The two red files of the full suite
+### 12.1 The two files that were red at the first stop
 
-Red files: `api/_utils/compositionProtectedStores.scan.test.js`, `scripts/experiments/directions-exam-run/dryRun.test.js`.
+| File | At the first stop (`5e903f4b9`) | Now | What closed it |
+|---|---|---|---|
+| `api/_utils/compositionProtectedStores.scan.test.js` | 29 of 30 pass | 30 of 30 pass | The one entry the founder said yes to (`c2680d1aa`). The scan names no other write site |
+| `scripts/experiments/directions-exam-run/dryRun.test.js` | 51 of 53 pass | 57 of 57 pass | The harness's commit (`e183a1fd4`) |
 
-1. **`api/_utils/compositionProtectedStores.scan.test.js`, one test.** The scan lists every write to a protected store and wants each on its allowlist. The new writer that keeps the plain lines beside the form (`recordPlainLines`) is not on it. Adding it needs the founder's yes (the go's D12), so it was not added.
-2. **`scripts/experiments/directions-exam-run/dryRun.test.js`, two tests.** The directions-3 exam harness, merged to main after this branch was cut, prints "not on this build" of the plain wording when the switch's file is not in the checkout. On this branch the file is there, and the harness's one file for the plain wording does not know the switch's name yet, so its dry run prints "not recognised" and the two rows that expect "not on this build" are red. The harness's file says this step is its own, "when that build has merged". This build edited nothing under `scripts/experiments`. Section 3.1 gives the names the harness needs.
-
-Every other file passed. The 16 skipped files and 231 skipped tests are the same counts as in Part A's full suite.
+Red files of the full suite now: none. The skipped files and tests are the ones main skips too.
 
 ### 12.2 Where this branch and the monitoring screens' draft (pull request 1257) meet
 
-Git merges the two with no conflict; five files are changed by both. Both sides' tests were then run on the merged tree, in Linux: 236 test files of the screens, the plans and the plain lines; 232 passed, 2 skipped, 2 failed (3 tests of 14,274). The three red tests come from two meeting points that git cannot see. Neither shows a player anything untrue. Both are for whoever merges second.
+Git merges the two with no conflict; five files are changed by both. Both sides' tests were then run on the merged tree, in Linux: 236 test files of the screens, the plans and the plain lines; 232 passed, 2 skipped, 2 failed (3 tests of 14,274). The three red tests come from two meeting points that git cannot see. Neither shows a player anything untrue. **Answered on Dec 28: this pull request merges first, 1257 merges second, and its own chat carries both points.** The run was made at the first stop; the commits since then touch no file that 1257 changes.
 
 1. **The followed rows.** Pull request 1257 draws a followed plan's row with a new part of its own (`src/components/CommandCenter/sections/FollowedRows.jsx`, its `RowTest`). It shows the stored test after its own "Wrong if" and does not read the row's plain test. Merged, a followed plan's row shows today's line in every case, so the go's ruling for the row is not met for followed plans until `RowTest` takes its line from `testLineOf(row)`. This branch's row "a followed plan's row is drawn by the same row" (phone and desktop) is red there, because the new part needs 1257's own context to mount. 1257's own comment says `RowTest` is a part of its own "because Plain plan ideas, Part B, changes what it says".
 2. **Words typed in their own quote marks.** The plan thread's answer 5, the first commit of this branch, takes one typed pair of quote marks off before the sentence quotes the words. Pull request 1257 quotes the same words a second time on its slide, by its own path, which keeps the pair. Its row "the two quotes are one" is red on the merged tree for that one input, and its slide would show the two quotes differently until its second quote takes the same rule.
 
 The lint gate on the merged tree: exit code 0.
 
-## 13. Questions
+## 13. The questions, and their answers of Dec 28
+
+Every question of the first stop is answered, by the page of Dec 28, 2026, 3:22 PM CT. Three new ones are open and stand in section 13.4: two from the twelfth review, one from writing this record.
 
 ### 13.1 Lists (the go's D12: "Another list turning red: stop and ask")
 
-No entry was added to any list but the flag pin guard's. Six things wait; the first two keep the suite red:
-
-1. **The protected-write scan is red** for the new writer: `api/_utils/compositionProtectedStores.scan.test.js` names `api/_utils/sharedResearch/store.js::recordPlainLines::update::unresolved`. It needs the founder's yes on `compositionProtectedStoresAllowlist.json`.
-2. **The exam harness's dry run is red** (section 12.1). For the plan thread: is the harness's small commit in `scripts/experiments/directions-exam-run/wording.mjs` made by the harness's own chat right after this merges (main is red for that file in between), or does this pull request carry it, on the plan thread's word? This build may not edit the exam's files on its own.
-3. **The invited players' list** (`api/_utils/invitedPlayers/playerView.js`) does not name the two new answer fields, `plain` and `plainTest`. With the switch off nothing is sent, so nothing fails today. An edit is ready and waits for a yes.
-4. **Optional:** the hub's list of files outside the hub, for `src/constants/companyShortName.js`.
-5. **The copy pin** `hubCopy.guard.test.js` was extended for the approved small line "watches for". It is the words page's line; said here because it is a list.
-6. Whether any census lists the new test files by name: none was red in the full suite.
+| Question | Answer | Done |
+|---|---|---|
+| 1. The protected-write list: the new writer | **Yes, the founder's own** (Dec 28, 2026, 3:21 PM CT). For the one entry the scan named | `c2680d1aa` |
+| 2. The exam harness's commit: who makes it, and when | This pull request, on the exam owner's word and the plan thread's | `e183a1fd4`, section 3.1 |
+| 3. The invited players' list names `plain` and `plainTest` | Yes, the plan thread's ruling: these are fields a player reads | `b0caee9b1` |
+| 4. The hub's list of files outside the hub, for `src/constants/companyShortName.js` | Leave it unless a test is red | No test is red. Left |
+| 5. The copy pin, extended for the approved small line | Accepted | |
+| 6. Whether a census lists the new test files by name | Nothing to do | |
 
 ### 13.2 For the exam's owner
 
-1. **To settle before the held-out pass:** after a dollar amount, should three capitals be told apart by a closed list of money codes (HKD, CAD and so on), so that "$1.2 billion ARR" keeps its plain line? Today the code reads all of them, which errs to today's words. A list would be a looser reading than the one built, so it is a question, and a change after the pass spends the held-out side.
-2. Should a number in words be refused when its unit differs (a stored "two sheds" and a plain "two percent")? The go's letter asks for the word alone, and the build follows it at the refusal; the row's rule does read the unit.
-3. "third" and other fraction words, "one", and thirteen to nineteen are not on the go's closed list of written-out numbers.
-4. Relative day words ("next week", "by summer") are not refused: they are no number, month or weekday.
-5. Whose money it is, written before a money sign ("Hong Kong $50"), is read as the dollar.
-6. The verb forms "sells off", "pulls back", "breaks out" pass on purpose.
-7. The price line for a company whose name itself ends in an apostrophe and an s has no approved form: it is `missing`, and today's words show.
+| Question | Ruling | Done |
+|---|---|---|
+| 1. Three capitals after a dollar amount: a closed list of money codes? | Yes, narrow, before the held-out pass | `d0a5028e4` |
+| 2. A number in words whose unit differs | As built: the refusal reads the word alone | |
+| 3. "one", "third", thirteen to nineteen | Add thirteen to nineteen; leave the rest off | `bb9df3b08` |
+| 4. Relative day words ("next week") | As built | |
+| 5. Whose dollar it is, written before the sign | Yes, a small closed list; the build may add to it and says what it added | `40e9993e2`, section 7 |
+| 6. "sells off", "pulls back", "breaks out" pass | Agreed, as built | |
+| 7. The price line for a company whose name itself ends in an apostrophe and an s | Not the exam's. `missing` is safe and stays for now; the words' owner and the founder decide its form | |
 
 ### 13.3 For the plan thread
 
-1. Three places still show the stored test or question (section 2, its last paragraph): the Dates tab's row for a test with a day, a row's idea line when it falls back to the stored question, and the update panel's line of the plan's test. The go names no words for them. Should any of them show a plain line?
-2. The plain call is not in the shadow log, a refused plain call is not in the month's refusal count, and a run's room check does not count the plain call's set-aside. Each is small; each would be a change outside this build's files.
-3. The route's test uses a real listed company as the plan's company, as Part A's own test does, with a made-up form, and holds code's approved price line about it. The go says no example of a plain line goes into a test. Does the approved fixed line, written by code, count as one? If it does, the test's company is swapped for a made-up one.
-4. The clock's start is read after the gate and the sign-in check, so "second 26.5" is counted from a moment after the request's own start. The stage's deadline at second 28 bounds it.
-5. A plan followed while the call is still running never gets its plain lines, and a form finished past second 27.75 has none and is not tried again (the go rules "no later pass by the job in this build"). Both show today's words.
-6. **This branch and the monitoring screens' draft (pull request 1257) meet in two places git cannot see** (section 12.2). Which of the two merges second? That one carries both: a followed plan's row takes its line from `testLineOf(row)`, and 1257's second quote of the player's words takes answer 5's rule for a typed pair of quote marks. Nothing of 1257 was edited here, and its chat has not been told by this build.
-7. The saved copy of the go began with three lines of a system notice about pull request 1254. They were not part of the go. From the seventh round on the reviewers' copies leave them out, with a marked note.
+| Question | Answer |
+|---|---|
+| 1. The Dates tab, the idea line's fallback and the update panel still show the stored words | No plain line there for the pilot. Listed for after the pilot starts (section 16) |
+| 2. The shadow log, the month's refusal count, a run's room check | Not in this pull request. To settle in the switch's own (section 16) |
+| 3. The route's test holds code's approved price line about a real listed company | It may stay: the line is code's, not the model's. The exam's owner does not object |
+| 4. "Second 26.5" is counted from a moment after the request's own start | Accepted as built |
+| 5. A plan followed while the call runs, and a form finished past second 27.75, have no plain lines | Accepted as built |
+| 6. Which merges second, this or the monitoring screens' draft (pull request 1257)? | This one merges first. 1257 merges second, and its own chat carries both meeting points (section 12.2). Nothing of 1257 was edited here |
+| 7. The system notice at the head of the saved go | Accepted |
+| The draft for case 2 | It stays a draft and is shown to no player. The doubled "What could go wrong" on the guide's sheet goes to the words' owner. Nothing was changed there |
+
+### 13.4 Three new questions for the exam's owner, to settle before the held-out pass
+
+The first two came from the twelfth review (MF-1 and MF-3) and were confirmed. The third is the builder's own, from writing this record. All three are about a stored amount in another money than the US dollar. On the first two, what is built is what the letters say; the third is a choice of the build's, stated in the file's head since the earlier rounds. So the build changed nothing and asks. No stored line of the shaping side is touched by any of them (section 9).
+
+| Question | What happens today | If the answer is a change |
+|---|---|---|
+| **1. Should "CDN" be on the closed list of money codes?** | "CDN" is Canada's everyday way to write its dollar; the standard's code is CAD, which is on the list. The ruling says what is on the list and gives no leave to add. So a stored "$5 billion CDN" is $5 billion: a plain "$5 billion" passes, and the row shows it. Before rule change 1 that line was refused. The other side: "CDN" is also a content delivery network, so with it on the list "$5 billion CDN revenue" of such a company would keep today's words | One word in `api/_utils/plainLines/moneyCodes.js`, its size and its hash. Tried as a planted change: 6 rows turn over |
+| **2. May the test's own figure field let the bare dollar through when the test's text says another money?** | The go's 3 (c) allows a number the stored test holds in its "text, figure or day". So with "Hong Kong $7 billion" or an amount in euros in the text and "$7 billion" or "7 billion" in the field, a plain "$7 billion" passes. The row and the sheet keep today's line. The card shows the clause, with the exact stored test in small text under it | A few lines in `api/_utils/plainLines/numbers.js`: what the field says bare no longer counts as held when the text says a money for the same number. Tried as a planted change: 8 rows turn over |
+| **3. Are the other places the rule leaves unread accepted as they are?** | They are the rows of section 7's first table after its first two. There a stored amount in another money reads as the bare amount, so a plain line with the bare dollar passes, and in all of them but the range the row shows it too. The likeliest is "1.2 billion pounds" | None is asked for. Reading on in those places would refuse good lines: "pounds" is as often a weight, as it is in the two stored tests of the shaping side that hold it. If one is to be closed, the nearest to hand are "pounds" and a listed code in brackets |
+
+A change from any answer is made and tested before the held-out pass. After it, it spends the held-out side.
 
 ## 14. Not run, and known limits
 
@@ -363,12 +463,28 @@ No entry was added to any list but the flag pin guard's. Six things wait; the fi
 - **Any model call.** None was made. The prompt has never been answered by a model.
 - **The live site, the live database, a deploy.** None.
 - **The real app with the switch on in a browser.** The screens were drawn by their own tests and on the local page.
-- **A comment's slip:** the head of `api/_utils/plainLines/prompt.js` names the pin's file as `prompt.pin.test.js`; the pin is in `prompt.test.js`. Left as it is: an edit to a rule file after the one full suite would call for the suite again.
-- **Process slips in this build**, none of which touched the result: two uses of `node -e`; edit scripts and one empty script written by heredoc; several small `sed -i` edits through the shell; read-only `sed -n`, `grep`, `cat`, `head` and `tail` through the shell to print parts of files; one file overwritten with a placeholder and rebuilt by script; two stub lines appended to the tool's file for one old-code proof run and taken out again (checked by hash); older copies of one file put in place for proof runs and put back (checked by hash each time); the rules suite's first run stopped at once because Java was not on its path, and was run again; a few stray or failed shell calls that changed nothing.
+- **Process slips in this build**, none of which touched the result: two uses of `node -e`; edit scripts and one empty script written by heredoc; several small `sed -i` edits through the shell; read-only `sed -n`, `grep`, `cat`, `head` and `tail` through the shell to print parts of files; one file overwritten with a placeholder and rebuilt by script; two stub lines appended to the tool's file for one old-code proof run and taken out again (checked by hash); older copies of one file put in place for proof runs and put back (checked by hash each time); the rules suite's first run stopped at once because Java was not on its path, and was run again; a few stray or failed shell calls that changed nothing. In the last commits' work: a few one-line `node -p` counts and one `node -e` line typed into the shell, a few small edit lists and counting scripts written by heredoc, and read-only `sed -n`, `awk` and `grep` to print parts of files.
 - **A late find of the builder's own:** the go's section 1 asks for the draft "as a second view on the build's local page". The task list had missed it; the page was built during the closing checks, before the pull request was opened.
 
 ## 15. Files
 
-New: `api/_utils/plainLines/` (`gate.js`, `tail.js`, `tradeWords.js`, `numbers.js`, `checks.js`, `prompt.js`, `call.js`, `lines.js`, `view.js`, `stage.js`, their tests, the guard, dark, copies and writers tests, and made-up forms), `api/forge/shared-research.plainLines.route.test.js`, `api/forge/shared-research.plainLines.run.route.test.js`, `scripts/plain-lines/` (the tool, its entry and its tests), `src/config/plainLinesFlags.js` and its test, `src/constants/companyShortName.js` and its test, the screens' three render tests, `src/components/CommandCenter/hub/planBoardModel.plain.test.js`, `src/services/directionPlansService.plain.test.js`.
+New: `api/_utils/plainLines/` (`gate.js`, `tail.js`, `tradeWords.js`, `moneyCodes.js`, `numbers.js`, `checks.js`, `prompt.js`, `call.js`, `lines.js`, `view.js`, `stage.js`, their tests, the guard, dark, copies and writers tests, and made-up forms), `api/forge/shared-research.plainLines.route.test.js`, `api/forge/shared-research.plainLines.run.route.test.js`, `scripts/plain-lines/` (the tool, its entry and its tests), `src/config/plainLinesFlags.js` and its test, `src/constants/companyShortName.js` and its test, the screens' three render tests, `src/components/CommandCenter/hub/planBoardModel.plain.test.js`, `src/services/directionPlansService.plain.test.js`.
 
-Changed: `api/forge/shared-research.js`, `api/_utils/sharedResearch/store.js`, `api/_utils/ideaPlans/model.js`, `api/_utils/directionPlans/row.js`, `tab.js` and `pageCheckDay.js`, `api/_utils/playerExport/model.js` and its test, `api/_utils/playerRemoval/firestore.test.js`, `src/services/directionPlansService.js`, `src/components/CommandCenter/hub/hubCopy.js` and `planBoardModel.js`, `sections/PlanBoard.jsx`, `GuidePlanSheet.jsx`, `PlanPage.jsx` and `PlanSideCards.jsx`, `hubCopy.guard.test.js`, `src/config/flagPinGuard.test.js`, and Part A's two test files for answers 5 and 7.
+Changed: `api/forge/shared-research.js`, `api/_utils/sharedResearch/store.js`, `api/_utils/ideaPlans/model.js`, `api/_utils/directionPlans/row.js`, `tab.js` and `pageCheckDay.js`, `api/_utils/playerExport/model.js` and its test, `api/_utils/playerRemoval/firestore.test.js`, `src/services/directionPlansService.js`, `src/components/CommandCenter/hub/hubCopy.js` and `planBoardModel.js`, `sections/PlanBoard.jsx`, `GuidePlanSheet.jsx`, `PlanPage.jsx` and `PlanSideCards.jsx`, `hubCopy.guard.test.js`, `src/config/flagPinGuard.test.js`, and Part A's two test files for answers 5 and 7. On the page of Dec 28: `api/_utils/compositionProtectedStoresAllowlist.json` (one entry and its note), `api/_utils/invitedPlayers/playerView.js` and its test, and six files of `scripts/experiments/directions-exam-run/` (section 3.1).
+
+## 16. Go-live steps: what is left before the switch goes on
+
+This pull request turns nothing on. In this order; the first may be done before the merge or after it:
+
+1. **The exam owner's three answers (section 13.4),** and the change each asks for, if it asks for one. Then the words version (1) and the nine rule files are final.
+2. **The held-out pass,** once, with the $2 cap, on a run page of its own and the founder's typed go. A change to the prompt or the rules after it spends the held-out side.
+3. **The monitoring screens' draft (pull request 1257)** merges second and carries the two meeting points of section 12.2. Until it does, a followed plan's row on its screen shows the stored test, never the plain one.
+4. **The exam,** with the harness as it is now. Left for the harness's own follow-up (the exam owner's words): one refused line driven through the dry run, and the exam owner's five earlier rulings.
+5. **The switch's own pull request.** To settle in it (the plan thread, Dec 28):
+   - the plain call in the shadow log: today it is not there;
+   - a refused plain call in the month's refusal count: today it is not counted;
+   - a run's room check: today it does not count the plain call's set-aside. The call itself still goes through the spend record and the monthly cap.
+
+   The flag pin guard's entry moves with the switch (`src/config/flagPinGuard.test.js:572`).
+
+**Listed for after the pilot starts:** a plain line in the Dates tab, in the idea line's fallback and in the update panel. **With the words' owner:** the doubled "What could go wrong" of the draft on the guide's sheet, and the form of the price line for a company whose name ends in an apostrophe and an s.
