@@ -19,8 +19,8 @@
 // in the read's lines.
 // VERSION 4 (approved by the founder as written, 27 Dec 2026; section 16): the Contrarian's lines and steps, in the same dated
 // form, and two titles and one label in new words. All of them are in VERSION_4 below and nowhere else here.
-// VERSION 5 (27 Dec 2026; section 17): B1 says how far the close is above the floor, and R1, R2 and R9 say the trend the stock is
-// in. THESE WORDS ARE DRAFTS: the founder has not approved them. All of them are in VERSION_5_DRAFTS below and nowhere else here.
+// VERSION 5 (approved by the founder as written, 27 Dec 2026; section 17): B1 says how far the close is above the floor, and R1, R2
+// and R9 say the trend the stock is in. All of them are in VERSION_5 below and nowhere else here.
 
 /** The lines' version. A wording change raises it; no rule version moves with it. */
 export const LINES_VERSION = 'archetype-read-lines/5';
@@ -85,17 +85,18 @@ export const VERSION_4 = Object.freeze({
   noTarget: 'Stop {stop}: just under that day\'s low. No target: it already closed at or above its 20-day average ({average_20}).',
 });
 
-// ── Version 5: DRAFTS, not approved ─────────────────────────────────────────
+// ── Version 5's words ───────────────────────────────────────────────────────
 
 /**
- * WORDS THE FOUNDER HAS NOT APPROVED YET, together in this one place (the plan thread's round of 27 Dec 2026, section 2). The rest
- * of this file takes each from here and writes none again; section 17 of the copy of record holds the same words. A changed word
- * is one edit in each, and the tests' pins VERSION_4 names above move with it. The words are the archetype thread's.
+ * VERSION 5'S WORDS, together in this one place (the plan thread's round of 27 Dec 2026, section 2). The founder approved them as
+ * written the same day, on the build's local page. The rest of this file takes each from here and writes none again; section 17 of
+ * the copy of record holds the same words. A changed word is one edit in each, and the tests' pins VERSION_4 names above move with
+ * it. The words are the archetype thread's.
  *
  * They say what a stored row already holds: how near the floor a night with no dip closed, and the trend a setup was found in. A
  * line states the trend and concludes nothing from it. VERSION_4's B1 is the approved line this B1 stands in place of.
  */
-export const VERSION_5_DRAFTS = Object.freeze({
+export const VERSION_5 = Object.freeze({
   B1: 'Nothing yet. It closed at {close} on {day}, {gap}% above its {floor} floor, and never dipped under it. I am looking for a dip under that floor that closes back above it on active volume.',
   /** Two nights B1 says in other words, in place of a part of it: a close exactly at the floor, and one above it by less than a tenth of a percent. */
   gap: Object.freeze({
@@ -157,7 +158,7 @@ export const READ_LINES = Object.freeze({
   D8: 'Setup on {day}. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The numbers of {day} give no stop and target.',
 
   ...VERSION_4.lines,
-  B1: VERSION_5_DRAFTS.B1,
+  B1: VERSION_5.B1,
 
   N1: 'Not judged. It has too little price history for this read.',
   N2: 'Not judged. A stock split falls inside the price window, so the numbers of {day} cannot be trusted.',
@@ -168,9 +169,9 @@ export const READ_LINES = Object.freeze({
 export const SAME_DAY_BREAKOUT = Object.freeze({ after: 'Setup on {day}', add: ' and a breakout on the same day' });
 
 /** What stands in B1 in place of its gap, on the two nights the gap would print as nothing (section 17). */
-export const FLOOR_GAP = VERSION_5_DRAFTS.gap;
+export const FLOOR_GAP = VERSION_5.gap;
 /** How R1, R2 and R9 open when the row knows the trend, by the evaluator's own word for it (section 17). */
-export const TREND_OPENING = VERSION_5_DRAFTS.trend;
+export const TREND_OPENING = VERSION_5.trend;
 
 /**
  * What N3's {why} says, by a fixed name: "a short plain reason from a fixed list" (section 5, which holds the list since

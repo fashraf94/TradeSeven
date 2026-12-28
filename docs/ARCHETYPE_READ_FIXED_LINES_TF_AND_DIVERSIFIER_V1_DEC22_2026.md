@@ -237,9 +237,9 @@ The last step for R9 is section 15's line for T9 and D8. R1, R2 and R9 play all 
 
 **Placeholders.** Prices with a dollar sign and two decimals, as in section 5: {low}, {floor}, {average_20}. Readings: {close} = `ct1/close`, {low} = `ct1/low`, {floor} = `ct1/low20_prior`, {average_20} = `ct1/sma20`. {volume_multiple} is `ct1/volume` over `ct1/volume_avg20_prior`, cut and never rounded up. {volume_floor} is the rule's own multiple (1.2 here), not `ct1/volume_floor`, which is in shares.
 
-## 17. Version 5: DRAFTS, not approved (27 Dec 2026)
+## 17. Version 5 (approved by Flash as written, 27 Dec 2026)
 
-Flash has not approved these words yet. They are together here, and in one block named `VERSION_5_DRAFTS` in `api/_utils/archetypeRead/lines.js`, so a changed word is one edit in each. The lines' version is `archetype-read-lines/5`. No rule version moves with it: every line says only what a stored row already holds.
+Flash approved these words after seeing them on the build's local page. They are together here, and in one block named `VERSION_5` in `api/_utils/archetypeRead/lines.js`, so a changed word is one edit in each. The lines' version is `archetype-read-lines/5`. No rule version moves with it: every line says only what a stored row already holds.
 
 The words are the archetype thread's, on the plan thread's page of 27 Dec 2026, "The Contrarian's sentences: how near the floor, and the trend".
 

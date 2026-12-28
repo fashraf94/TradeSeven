@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
 import * as LINES from './lines.js';
 
-const { ANSWER_WORDS, VERSION_4, VERSION_5_DRAFTS, FLOOR_GAP, FORMATS, LABELS, LINES_VERSION, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES, TREND_OPENING } = LINES;
+const { ANSWER_WORDS, VERSION_4, VERSION_5, FLOOR_GAP, FORMATS, LABELS, LINES_VERSION, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES, TREND_OPENING } = LINES;
 
 /** Every text of a value, with where it is. */
 function textsOf(value, at) {
@@ -16,7 +16,7 @@ function textsOf(value, at) {
   return Object.entries(value).flatMap(([k, v]) => textsOf(v, `${at}.${k}`));
 }
 /** Every text a player could be shown, of every export of the file but its version, its notes on formats and the blocks of versions 4 and 5, whose texts stand in the others (two rows below; version 4's B1 stands in none since version 5). */
-const SHOWN = Object.entries(LINES).filter(([name]) => !['LINES_VERSION', 'FORMATS', 'PLACEHOLDER_FORMATS', 'NOT_APPROVED_YET', 'VERSION_4', 'VERSION_5_DRAFTS'].includes(name)).flatMap(([name, v]) => textsOf(v, name));
+const SHOWN = Object.entries(LINES).filter(([name]) => !['LINES_VERSION', 'FORMATS', 'PLACEHOLDER_FORMATS', 'NOT_APPROVED_YET', 'VERSION_4', 'VERSION_5'].includes(name)).flatMap(([name, v]) => textsOf(v, name));
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 
 // rule 6, each word in the forms a sentence could carry it
@@ -141,12 +141,12 @@ describe('the lines file', () => {
     expect(Object.values(patterns).filter((p) => /card|\d/i.test(p.title))).toEqual([]);
   });
 
-  // VERSION 5'S WORDS ARE ONE BLOCK OF DRAFTS (the plan thread's round of 27 Dec 2026, section 2). When the founder changes one it is
-  // changed in VERSION_5_DRAFTS and in the copy of record's section 17; in the tests that type it: here, as whole sentences in
+  // VERSION 5'S WORDS ARE ONE BLOCK (the plan thread's round of 27 Dec 2026, section 2). When the founder changes one it is
+  // changed in VERSION_5 and in the copy of record's section 17; in the tests that type it: here, as whole sentences in
   // read.test.js, and in the planted changes of linesFile.test.js; the hashes above and the copy's own move; and the plan page's example
   // answers (planPageAnswers.json) are written again.
-  it('version 5: every draft of 27 Dec 2026 is in VERSION_5_DRAFTS, by value, and each stands where a player reads it', () => {
-    expect(VERSION_5_DRAFTS).toEqual({
+  it('version 5: every word the founder approved on 27 Dec 2026 is in VERSION_5, by value, and each stands where a player reads it', () => {
+    expect(VERSION_5).toEqual({
       B1: 'Nothing yet. It closed at {close} on {day}, {gap}% above its {floor} floor, and never dipped under it. I am looking for a dip under that floor that closes back above it on active volume.',
       gap: { inPlaceOf: '{gap}% above its {floor} floor', atTheFloor: 'at its {floor} floor', underATenth: 'less than 0.1% above its {floor} floor' },
       trend: {
@@ -155,8 +155,8 @@ describe('the lines file', () => {
       },
     });
     // the block itself, not a copy of its words
-    expect(READ_LINES.B1).toBe(VERSION_5_DRAFTS.B1);
-    expect([FLOOR_GAP, TREND_OPENING].map((v, i) => v === [VERSION_5_DRAFTS.gap, VERSION_5_DRAFTS.trend][i])).toEqual([true, true]);
+    expect(READ_LINES.B1).toBe(VERSION_5.B1);
+    expect([FLOOR_GAP, TREND_OPENING].map((v, i) => v === [VERSION_5.gap, VERSION_5.trend][i])).toEqual([true, true]);
     // each part other words stand in for is in its lines once. B3 says "It dipped under" too: no trend is ever handed to it (read.test.js)
     const holding = (part) => Object.entries(READ_LINES).filter(([, text]) => text.includes(part)).map(([code, text]) => [code, text.split(part).length - 1]);
     expect(holding(FLOOR_GAP.inPlaceOf)).toEqual([['B1', 1]]);

@@ -31,7 +31,7 @@ const read = (row, cover = null) => readOf({ family: familyOf(row), symbol: row.
 
 /**
  * THE CONTRARIAN'S LINES OF VERSION 5, WHOLE, as a player reads them: typed here and never put together the way the code does it, so a
- * part put in the wrong place shows. The words are drafts until the founder approves them (lines.js VERSION_5_DRAFTS).
+ * part put in the wrong place shows. The words are the founder's approved ones (lines.js VERSION_5).
  */
 const FOUND_OPENS = {
   uptrend: 'Setup on {day}. It is in an uptrend, dipped under its 20-session floor ({floor})',

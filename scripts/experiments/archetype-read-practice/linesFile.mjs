@@ -25,7 +25,7 @@
 // VERSION 4'S WORDS (section 16) are one block of the code, VERSION_4. Each of its texts is held to section 16 alone: a text of
 // the block that section does not have, or one of that section the block does not hold, is a difference.
 //
-// VERSION 5'S WORDS (section 17, drafts) are one block too, VERSION_5_DRAFTS, held to section 17 the same way. Its B1 is the line a
+// VERSION 5'S WORDS (section 17) are one block too, VERSION_5, held to section 17 the same way. Its B1 is the line a
 // player reads, so READ_LINES.B1 is held to section 17 and section 16's B1 to VERSION_4 alone, as the approved line it stands in place of.
 //
 // FROM THE CODE TO THE FILE: every text of lines.js is in the file as a table cell, a quoted or a bold phrase or a
@@ -40,7 +40,7 @@ export const CONSTANTS = LINES;
 
 /** The section of version 4's words. */
 const VERSION_4_SECTION = 16;
-/** The section of version 5's drafts. */
+/** The section of version 5's words. */
 const VERSION_5_SECTION = 17;
 /** The pattern each section with a table of steps is about: the Contrarian's (section 10's pattern) is in section 16. */
 const SECTIONS = Object.freeze({ 7: 'pullback_resume', 8: 'breakout', 9: 'first_close_above_average', [VERSION_4_SECTION]: 'failed_breakdown_reclaim' });
@@ -174,7 +174,7 @@ function placesOf(text) {
  * @param {object} [lines]  the constants to hold to it: api/_utils/archetypeRead/lines.js, unless a test hands in a copy
  */
 export function compareWith(text, lines = LINES) {
-  const { ANSWER_WORDS, VERSION_4, VERSION_5_DRAFTS, FLOOR_GAP, LABELS, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES, TREND_OPENING } = lines;
+  const { ANSWER_WORDS, VERSION_4, VERSION_5, FLOOR_GAP, LABELS, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES, TREND_OPENING } = lines;
   const file = placesOf(text);
   const wrong = [];
   let places = 0;
@@ -214,7 +214,7 @@ export function compareWith(text, lines = LINES) {
   // version 4's words, all of them and nothing else, are section 16's own
   for (const k of new Set([...Object.keys(file.version4), ...Object.keys(VERSION_4)])) place(`section 16's ${k}`, VERSION_4[k], file.version4[k]);
   // and version 5's are section 17's: the block, and the two exports a line is made with
-  for (const k of new Set([...Object.keys(file.version5), ...Object.keys(VERSION_5_DRAFTS)])) place(`section 17's ${k}`, VERSION_5_DRAFTS[k], file.version5[k]);
+  for (const k of new Set([...Object.keys(file.version5), ...Object.keys(VERSION_5)])) place(`section 17's ${k}`, VERSION_5[k], file.version5[k]);
   place('the words in place of B1\'s gap (section 17)', FLOOR_GAP, file.version5.gap);
   place('the words R1, R2 and R9 open with (section 17)', TREND_OPENING, file.version5.trend);
   place('the words with no trend (section 17)', TREND_OPENING.inPlaceOf, file.trendNotKnown);
