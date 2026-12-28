@@ -106,6 +106,7 @@ import {
   LOBBY_MAX_HUMANS,
   LOBBY_DISPLAY_NAME_MAX,
   createLobbyMember,
+  cutName,
   createLobbyDoc,
   lobbyHumanIds,
   lobbyOpenSeatCount,
@@ -1111,6 +1112,28 @@ describe('lobby constants', () => {
     expect(LOBBY_DISPLAY_NAME_MAX).toBe(80);
     expect(LOBBY_STATUS).toEqual({ OPEN: 'open', FORMING: 'forming', FORMED: 'formed', CANCELLED: 'cancelled' });
     expect(LOBBY_MODE).toEqual({ MATCHMAKING: 'matchmaking', PRIVATE: 'private' });
+  });
+});
+
+describe('cutName — a sent name as it will be stored', () => {
+  const MAX = LOBBY_DISPLAY_NAME_MAX;
+  const letters = (n) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + (i % 26))).join('');
+  const EMOJI = String.fromCodePoint(0x1F600);
+
+  it('a name of up to the cap is only trimmed; a longer one keeps its first characters', () => {
+    for (let n = 0; n <= MAX; n += 1) expect(cutName(`  ${letters(n)} `), String(n)).toBe(letters(n));
+    for (const n of [MAX + 1, MAX + 2, 5000]) expect(cutName(`  ${letters(n)} `), String(n)).toBe(letters(MAX));
+    expect(cutName(`${letters(MAX - 1)} ${letters(5)}`)).toBe(letters(MAX - 1)); // no space left at the end
+    for (const odd of [undefined, null, 7, {}, ['Ada'], '', '   ']) expect(cutName(odd)).toBe('');
+  });
+
+  it('an emoji is kept whole or left out whole, wherever it stands', () => {
+    for (let at = MAX - 4; at <= MAX + 2; at += 1) {
+      const name = `${letters(at)}${EMOJI}zzzzz`;
+      // Only at the last place would the cut halve it: then it goes.
+      expect(cutName(name), String(at)).toBe(at === MAX - 1 ? letters(at) : name.slice(0, MAX));
+    }
+    expect(cutName(EMOJI.repeat(100))).toBe(EMOJI.repeat(MAX / 2));
   });
 });
 

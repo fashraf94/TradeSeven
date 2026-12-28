@@ -27,7 +27,7 @@
 import { getFirebaseAdmin } from './firebaseAdmin.js';
 import { requireAuth } from './authMiddleware.js';
 import { LEAGUE_LOBBY_ENABLED } from '../../src/config/featureFlags.js';
-import { nameOthersMaySee } from '../../src/constants/leagueTournament.js';
+import { cutName, nameOthersMaySee } from '../../src/constants/leagueTournament.js';
 import { refuseWhenLeagueHidden } from './leagueHidden.js';
 
 const LOG_PREFIX = '[TournamentLobby:api]';
@@ -70,8 +70,8 @@ export function parseBody(req) {
 
 /**
  * The display name stored for a lobby member or a live-draft seat: the
- * client-supplied displayName (capped by the lobby's schema factory
- * downstream), else the verified token's name. In a player's first hour the
+ * client-supplied displayName, else the verified token's name, either one cut
+ * to LOBBY_DISPLAY_NAME_MAX first (`cutName`). In a player's first hour the
  * token holds no name yet, so the name the app sends is the one that counts.
  *
  * Every signed-in account can read what is stored here, and a reader has no
@@ -80,8 +80,7 @@ export function parseBody(req) {
  * as "Player", and so is a missing name.
  */
 export function resolveDisplayName(body, user) {
-  const sent = typeof body?.displayName === 'string' ? body.displayName.trim() : '';
-  return nameOthersMaySee(sent || user?.name, [user?.email], user?.uid);
+  return nameOthersMaySee(cutName(body?.displayName) || cutName(user?.name), [user?.email], user?.uid);
 }
 
 /**

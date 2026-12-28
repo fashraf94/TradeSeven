@@ -462,6 +462,14 @@ describe('NAMES — no lobby door stores half the player\'s e-mail nor an addres
     stored.push(await storedBy(DOORS[door], {}, { name: 'ada.half' }), await storedBy(DOORS[door], {}, { name: 'Ada L' }));
     expect(stored).toEqual(['Player', 'Player', 'Ada L', 'Player', 'Player', 'Ada L']);
   });
+
+  it.each(Object.keys(DOORS))('%s: a long name is cut before the e-mail rule reads it, and never through an emoji', async (door) => {
+    const stored = [];
+    for (const displayName of [`ada.half${' '.repeat(72)}z`, 'x'.repeat(79) + String.fromCodePoint(0x1F600), 'x'.repeat(5000)]) {
+      stored.push(await storedBy(DOORS[door], { displayName }, {}));
+    }
+    expect(stored).toEqual(['Player', 'x'.repeat(79), 'x'.repeat(80)]);
+  });
 });
 
 // ==================== JOIN (by id, by code, and the fill-4th-seat form) ====================
