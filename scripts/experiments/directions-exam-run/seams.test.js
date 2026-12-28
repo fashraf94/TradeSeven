@@ -9,6 +9,7 @@
 // The same through the route's own handler, the SDK's client and the search client: realRun.test.js.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PLAIN_OUTPUT_TOKENS, PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION } from '../../../api/_utils/plainLines/prompt.js';
 import { OUTPUT_FORMAT_ALLOWANCE_TOKENS } from '../../../api/_utils/sharedResearch/formSpend.js';
 import { MODEL_PRICES } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import * as offered from '../offered-directions-run/seams.mjs';
@@ -263,8 +264,29 @@ describe('whose call it is', () => {
   });
   it('a request\'s kind is read from what its answer must hold', () => {
     const of = (...keys) => kindOfBody({ output_config: { format: { schema: { properties: Object.fromEntries(keys.map((k) => [k, {}])) } } } });
-    expect([of('reading'), of('sellers', 'candidates'), of('flow', 'candidates'), of('links'), of('question', 'wrongIf', 'findings'), of('question', 'wrongIf'), of('test', 'question'), of()]).toEqual(['read', 'area', 'find', 'link', 'fill', 'retry', 'other', 'other']);
-    expect(kindOfBody({ max_tokens: 200, output_config: { format: { schema: { properties: { test: {}, question: {} } } } } })).toBe('wording');
+    expect([of('reading'), of('sellers', 'candidates'), of('flow', 'candidates'), of('links'), of('question', 'wrongIf', 'findings'), of('question', 'wrongIf'), of('plainTest', 'plainQuestion', 'end'), of()]).toEqual(['read', 'area', 'find', 'link', 'fill', 'retry', 'other', 'other']);
+    // the plain wording's, in the app's own two shapes and its own room (with no room said, above, it is a call this harness does not know)
+    for (const schema of [PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION]) expect(kindOfBody({ max_tokens: PLAIN_OUTPUT_TOKENS, output_config: { format: { schema } } })).toBe('wording');
+  });
+  it('the plain wording\'s call counts under the cap like every other: its largest charge is set aside before it is sent, what it cost is counted on its own form, and with no room for it it is not sent', async () => {
+    const wording = body({ max_tokens: PLAIN_OUTPUT_TOKENS, output_config: { format: { type: 'json_schema', schema: PLAIN_SCHEMA_BOTH } } });
+    const largest = largestModelUsdOf(wording);
+    const send = () => inCase(kaseOf(), () => inForm({ sessionId: 'a', stepId: 'x' }, () => sendThroughSeam(wording, {}, null)));
+    const held = gate();
+    seam.transport = held.send;
+    const sent = send();
+    await settled();
+    expect([held.open.length, seam.ledger.state.reservedMicros, seam.ledger.state.spentMicros]).toEqual([1, Math.ceil(largest * 1e6 - 1e-6), 0]);
+    held.open[0].go();
+    await sent;
+    const [line] = seam.ledger.state.lines;
+    expect([seam.ledger.state.reservedMicros, seam.ledger.state.spentMicros, line.kind, line.sessionId]).toEqual([0, line.micros, 'wording', 'a']);
+    expect(line.micros).toBeGreaterThan(0);
+    // a cap with less room than its largest charge
+    resetRun();
+    seam.ledger = makeLedger(largest * 0.9);
+    await expect(send()).rejects.toThrow('model call not sent (cap_usd)');
+    expect([held.open.length, seam.halt, seam.ledger.state.notSent.map((l) => l.kind)]).toEqual([1, 'cap_usd', ['wording']]);
   });
 });
 

@@ -12,12 +12,16 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
+import { noCallOf, plainLinesFrom } from '../../../api/_utils/plainLines/call.js';
+import { REFUSALS } from '../../../api/_utils/plainLines/checks.js';
+import { ROW_CASES, plainInputOf, plainLinesOf as storedLinesOf, priceClauseOf } from '../../../api/_utils/plainLines/lines.js';
+import { PLAIN_OUTPUT_TOKENS, PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION } from '../../../api/_utils/plainLines/prompt.js';
 import { DEFAULT_OUT_PARENT } from '../offered-directions-run/runtime.mjs';
 import { DRY_RUNS_PARENT, RUNS_PARENT, SITTING_DIR } from './market.mjs';
 import { HELD_SWITCHES, plainLinesFlags, switchesNotHeld, wordingFlagsGiven } from './mocks.mjs';
 import { KNOWN, wordOf } from './print.mjs';
 import { askedOf, capLineOf, capOf, divertConsole, examFolderOf } from './run.mjs';
-import { NAMES, WORDING_FLAGS_FILE, cardCaseOf, holdWordingOn, isWordingCall, madeUpWordingOf, plainLinesOf, wordingStateOf } from './wording.mjs';
+import { NAMES, WORDING_FLAGS_FILE, holdWordingOn, isWordingCall, madeUpWordingOf, plainLinesOf, wordingStateOf } from './wording.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FOLDER = 'scripts/experiments/directions-exam-run/';
@@ -149,6 +153,22 @@ describe('the counts page\'s words', () => {
     expect([...KNOWN].filter((w) => !/^[a-zA-Z0-9_]+$/.test(w))).toEqual([]);
     expect([wordOf('direction'), wordOf('a sentence'), wordOf('DE'), wordOf(null), wordOf(undefined), wordOf(3), wordOf({}), wordOf('toString')]).toEqual(['direction', 'other', 'other', '-', '-', 'other', 'other', 'other']);
   });
+  it('hold every word the app can store of a plain line that was refused or never came: read from the app\'s own source, so a new one reddens this row and never prints as "other"', () => {
+    const source = (name) => stripComments(readFileSync(join(HERE, '../../../api/_utils/plainLines', name), 'utf8'), name);
+    const said = (name, ...patterns) => patterns.flatMap((re) => [...source(name).matchAll(re)].flatMap((m) => m.slice(1)));
+    const words = [
+      ...REFUSALS, ...Object.values(ROW_CASES),
+      // checks.js: a shape's or a rule's category as its function answers it, or as the refusal is made
+      ...said('checks.js', /\breturn '([a-z0-9_]+)'/g, /\? null : '([a-z0-9_]+)'/g, /\brefuse\('[a-z_]+', '([a-z0-9_]+)'\)/g, /\? '([a-z0-9_]+)' : '([a-z0-9_]+)'\)/g, /\bmissingLineOf\('([a-z0-9_]+)'\)/g),
+      ...said('numbers.js', /\bcategory: '([a-z0-9_]+)'/g), ...said('lines.js', /\bwhy: '([a-z0-9_]+)'/g), ...said('stage.js', /\bnoCallOf\('([a-z0-9_]+)'/g),
+      // call.js: why no call was made, and what a call that failed is called
+      ...said('call.js', /\bnoCallOf\('([a-z0-9_]+)'/g, /\?\? '([a-z0-9_]+)'/g, /=== 'aborted' \? '([a-z0-9_]+)'/g, /\? '([a-z0-9_]+)' : '([a-z0-9_]+)'\)/g),
+    ];
+    expect([...new Set(words)].filter((w) => !KNOWN.has(w))).toEqual([]);
+    // the reading found them: one of each kind, and as many as there are
+    for (const w of ['line_break', 'no_capital', 'over_90', 'over_140', 'player', 'first_person', 'capital_and_figure', 'capital_word', 'honesty', 'left_out', 'weekday', 'name_ends_in_s_mark', 'spend_refused', 'request_too_large', 'timeout', 'model_error', 'bad_answer', 'no_call']) expect(words, w).toContain(w);
+    expect(new Set(words).size).toBe(54);
+  });
 });
 
 describe('the plain wording, in one file', () => {
@@ -166,35 +186,79 @@ describe('the plain wording, in one file', () => {
     const given = plainLinesFlags({ PLAIN_MODE: 'off' });
     expect(wordingFlagsGiven()).toBe(given);
   });
-  it('its names are not known until its build is on main: today\'s answer is the first or the third state, by the file alone', () => {
-    expect([NAMES, WORDING_FLAGS_FILE]).toEqual([null, 'src/config/plainLinesFlags.js']);
+  it('its switch is the app\'s own: the file holds the one name known here and no other, and held it is on whatever is committed', async () => {
+    expect([NAMES, WORDING_FLAGS_FILE]).toEqual([{ mode: 'PLAIN_LINES_ENABLED', on: true }, 'src/config/plainLinesFlags.js']);
+    const real = await import('../../../src/config/plainLinesFlags.js');
+    expect(Object.keys(real)).toEqual([NAMES.mode]);
+    for (const committed of [{ ...real }, { [NAMES.mode]: true }, { [NAMES.mode]: false }]) expect(wordingStateOf({ fileExists: true, flags: holdWordingOn(committed) })).toMatchObject({ state: 'held_on', mayRunForReal: true });
+    expect(wordingStateOf({ fileExists: true, flags: { [NAMES.mode]: false } })).toMatchObject({ state: 'not_held', mayRunForReal: false });
   });
-  it('a stored block is read in the shape expected, and one of another shape is "not recognised", never "nothing written"', () => {
-    const held = { state: 'held_on' };
-    const block = { wordsVersion: 2, route: 'direction', call: { made: false, why: 'price_test' }, test: { by: 'code', written: 'the shares fall 15%', trimmed: null, refused: null, shown: 'the shares fall 15%' }, question: { by: 'model', written: 'Buy?', trimmed: 'market_tail', refused: 'forbidden', shown: null } };
-    const session = (plainLines) => ({ plainLines, form: { fields: { wrongIf: { text: 'Shares fall more than 15%' } } } });
-    expect(plainLinesOf(session(block), held)).toEqual({
-      known: true, stored: true, call: { made: false, why: 'price_test' }, wordsVersion: 2, route: 'direction', test: block.test, question: { ...block.question }, card: { is: 'keeps_every_number_and_day', workedOut: true },
+
+  // THE STORED BLOCK, AS THE APP ITSELF WRITES IT: each block below is made by the app's own builder and checks from a made-up form, so a
+  // change of its shape reddens these rows. What the made-up model answered is given to it as the call's outcome.
+  const held = { state: 'held_on' };
+  const formOf = (wrongIf) => ({ state: 'complete', choice: { symbol: 'DE', name: 'Deere' }, input: { read: 'ticker' }, fields: { wrongIf: { state: 'filled', ...wrongIf }, question: { state: 'filled', text: 'Will the made-up sales keep growing?' } } });
+  const FIGURE = { check: 'figure', text: 'The made-up sales stay under 40 million dollars.', value: { figure: '40 million' } };
+  const PRICE = { check: 'price', text: 'The shares fall more than 15% from the last close.', value: { percent: 15, direction: 'falls', close: 100, closeDate: '2027-01-04', level: 85 } };
+  const answered = (output) => ({ call: { made: true, why: null, failed: null }, usage: null, output });
+  const storedFrom = (wrongIf, outcome) => {
+    const form = formOf(wrongIf);
+    const input = plainInputOf(form);
+    return { form, plainLines: storedLinesOf({ form, input, ...plainLinesFrom({ input, outcome }), call: outcome.call, wordsVersion: 3, startedAt: 'a', at: 'b' }) };
+  };
+  const LINES = { plainTest: 'the made-up sales come in lower than before', plainQuestion: 'Do the made-up sales keep growing?' };
+
+  it('a stored block is read as the app stores it: both words of a refusal, the trim\'s category, code\'s own line, a line that never came', () => {
+    const line = (over) => ({ by: 'model', written: null, trimmed: null, refused: null, shown: null, ...over });
+    const question = line({ written: LINES.plainQuestion, shown: LINES.plainQuestion });
+    const read = (...a) => plainLinesOf(storedFrom(...a), held);
+    expect(read(FIGURE, answered(LINES))).toEqual({
+      known: true, stored: true, call: { made: true, why: null }, wordsVersion: 3, route: 'company', test: line({ written: LINES.plainTest, shown: LINES.plainTest }), question, card: { is: 'leaves_one_out' },
     });
-    expect(plainLinesOf(session(undefined), held)).toMatchObject({ known: true, stored: false, call: { made: false, why: 'no_block' }, card: null });
-    for (const odd of ['text', {}, { call: { made: 'yes' }, test: {}, question: {} }, { ...block, test: undefined }]) expect(plainLinesOf(session(odd), held)).toEqual({ known: false, why: 'not_recognised' });
-    expect(plainLinesOf(session(undefined), { state: 'not_on_this_build' })).toEqual({ known: false, why: 'not_on_this_build' });
+    // a line refused, and one whose tail was trimmed
+    expect(read(FIGURE, answered({ plainTest: 'the made-up sales are under 55 million', plainQuestion: `${LINES.plainQuestion}"}` }))).toMatchObject({
+      test: { written: 'the made-up sales are under 55 million', refused: { reason: 'number', category: 'digit' }, shown: null }, question: { written: `${LINES.plainQuestion}"}`, trimmed: 'closers', refused: null, shown: LINES.plainQuestion }, card: { is: 'no_plain_line' },
+    });
+    // a price test: code's line, with no words of the model's
+    const { clause } = priceClauseOf(plainInputOf(formOf(PRICE)));
+    expect(clause).toContain('15%');
+    expect(read(PRICE, answered(LINES))).toMatchObject({ test: { by: 'code', written: null, trimmed: null, refused: null, shown: clause }, question, card: { is: 'keeps_all' } });
+    // no call was made, or the call failed: both lines say why
+    expect(read(FIGURE, noCallOf('no_time'))).toMatchObject({ call: { made: false, why: 'no_time' }, test: line({ refused: { reason: 'missing', category: 'no_time' } }), question: line({ refused: { reason: 'missing', category: 'no_time' } }), card: { is: 'no_plain_line' } });
+    expect(read(FIGURE, { call: { made: true, why: null, failed: 'timeout' }, usage: null, output: null })).toMatchObject({ call: { made: true, why: null }, test: { refused: { reason: 'missing', category: 'timeout' } }, card: { is: 'no_plain_line' } });
+  });
+  it('one of another shape is "not recognised", never "nothing written" and never "not refused"; no block at all is said as that', () => {
+    const { form, plainLines: block } = storedFrom(FIGURE, answered(LINES));
+    const read = (plainLines, state = 'held_on') => plainLinesOf({ form, plainLines }, { state });
+    expect(read(undefined)).toMatchObject({ known: true, stored: false, call: { made: false, why: 'no_block' }, card: null });
+    const test = (over) => ({ ...block, test: { ...block.test, ...over } });
+    const { refused: _refused, ...withoutRefusal } = block.test;
+    for (const [what, odd] of Object.entries({
+      'words alone': 'text', 'an empty block': {}, 'another schema': { ...block, schema: 'plain-lines/9' }, 'no test': { ...block, test: undefined }, 'no call': { ...block, call: undefined }, 'a call that says "yes"': { ...block, call: { made: 'yes' } },
+      'a refusal that is one word': test({ refused: 'number', shown: null }), 'a refusal in words': test({ refused: { reason: 'a line in words', category: null } }), 'a category in words': test({ refused: { reason: 'number', category: 'a line in words' } }),
+      'a line that does not say whether it was refused': { ...block, test: withoutRefusal }, 'a trim in words': test({ trimmed: 'a line in words' }), 'a line by nobody': test({ by: null }), 'a line shown that does not say its case': test({ keeps: null }),
+    })) expect(read(odd), what).toEqual({ known: false, why: 'not_recognised' });
+    expect(read(undefined, 'not_on_this_build')).toEqual({ known: false, why: 'not_on_this_build' });
     // a block on a build this file says has none is not passed over in silence
-    expect(plainLinesOf(session(block), { state: 'not_on_this_build' })).toEqual({ known: false, why: 'not_recognised' });
-    expect(plainLinesOf(session(undefined), { state: 'not_recognised' })).toEqual({ known: false, why: 'not_recognised' });
+    expect(read(block, 'not_on_this_build')).toEqual({ known: false, why: 'not_recognised' });
+    for (const state of ['not_recognised', 'not_held']) expect(read(undefined, state)).toEqual({ known: false, why: 'not_recognised' });
   });
-  it('the row\'s three cases', () => {
-    expect(cardCaseOf('Sales stay under 1,200 million by 4 March 2027', 'sales are under 1200 million on 4 March 2027')).toBe('keeps_every_number_and_day');
-    expect(cardCaseOf('Sales stay under 1,200 million by 4 March 2027', 'sales are under 1200 million on 4 March')).toBe('leaves_one_out');
-    expect(cardCaseOf('Orders fall by March', 'orders fall')).toBe('leaves_one_out');
-    expect(cardCaseOf('Orders fall', 'orders fall')).toBe('keeps_every_number_and_day');
-    expect(cardCaseOf('Orders may fall', 'orders fall')).toBe('keeps_every_number_and_day'); // a verb is no month
-    expect([cardCaseOf('Orders fall', null), cardCaseOf('Orders fall', ' ')]).toEqual(['no_plain_line', 'no_plain_line']);
+  it('the row\'s three cases are the app\'s, by what it stored: nothing is worked out here from the words', () => {
+    const { form, plainLines: block } = storedFrom(FIGURE, answered(LINES));
+    const caseOf = (over) => plainLinesOf({ form, plainLines: { ...block, test: { ...block.test, ...over } } }, held).card.is;
+    // the words are the same each time; only what the app stored of them changes
+    expect([caseOf({ keeps: true }), caseOf({ keeps: false }), caseOf({ shown: null, keeps: null })]).toEqual([ROW_CASES.KEEPS_ALL, ROW_CASES.LEAVES_ONE_OUT, ROW_CASES.NO_PLAIN_LINE]);
+    expect(Object.values(ROW_CASES)).toEqual(['keeps_all', 'leaves_one_out', 'no_plain_line']);
   });
-  it('its call is known by what it must answer, and the made-up model answers it', () => {
-    const body = (props, max_tokens = 200) => ({ max_tokens, output_config: { format: { schema: { properties: props } } } });
-    expect([isWordingCall(body({ test: {}, question: {} })), isWordingCall(body({ question: {} }))]).toEqual([true, true]);
-    expect([isWordingCall(body({ test: {}, question: {} }, 2500)), isWordingCall(body({ question: {}, wrongIf: {} })), isWordingCall(body({})), isWordingCall({})]).toEqual([false, false, false, false]);
-    expect(Object.keys(madeUpWordingOf(body({ question: {} })))).toEqual(['question']);
+  it('its call is known by what it must answer, in the app\'s own two shapes, and by its room; the made-up model answers in the same shape, `end` last, with lines the app\'s checks pass', () => {
+    const body = (schema, max_tokens = PLAIN_OUTPUT_TOKENS) => ({ max_tokens, output_config: { format: { schema } } });
+    const asks = (...keys) => ({ properties: Object.fromEntries(keys.map((k) => [k, {}])) });
+    expect([PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION].map((s) => isWordingCall(body(s)))).toEqual([true, true]);
+    for (const [what, not] of Object.entries({
+      'more room': body(PLAIN_SCHEMA_BOTH, 201), 'no room said': body(PLAIN_SCHEMA_BOTH, null), 'no `end`': body(asks('plainTest', 'plainQuestion')), 'a field of another call': body(asks('plainQuestion', 'wrongIf', 'end')), 'the names once expected': body(asks('test', 'question')), 'nothing asked': body(asks()), 'an empty request': {},
+    })) expect(isWordingCall(not), what).toBe(false);
+    expect([PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION].map((s) => Object.keys(madeUpWordingOf(body(s))))).toEqual([PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION].map((s) => Object.keys(s.properties)));
+    const { plainLines } = storedFrom(FIGURE, answered(madeUpWordingOf(body(PLAIN_SCHEMA_BOTH))));
+    expect([plainLines.test, plainLines.question].map((l) => [l.refused, l.shown === l.written])).toEqual([[null, true], [null, true]]);
   });
 });
