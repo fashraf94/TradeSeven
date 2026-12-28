@@ -35,7 +35,7 @@ import PlanBoard from './sections/PlanBoard';
 import PlanPage from './sections/PlanPage';
 import { plansViewOf, readFollowedPlan, readPlanToChoose } from '../../services/directionPlansService';
 import { plainViewOf } from '../../../api/_utils/plainLines/view.js';
-import { plainInputOf, plainLinesOf } from '../../../api/_utils/plainLines/lines.js';
+import { plainInputOf, plainLinesOf, priceClauseOf } from '../../../api/_utils/plainLines/lines.js';
 import { formOf } from '../../../api/_utils/plainLines/__fixtures__/forms.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -63,6 +63,24 @@ function sentFor(kind, { test = shown(LINE), question = shown(ASKED) } = {}) {
 /** A test that holds no number is kept whole by any clause (case 1); one that holds a number the filler leaves out is case 2. */
 const KEEPS_ALL = sentFor('news');
 const LEAVES_ONE_OUT = sentFor('figure');
+/**
+ * A `price` test: its line is CODE'S (lines.js priceClauseOf), stored with no full stop, and it keeps the stored percent and names the close's
+ * day, so it is case 1. The model writes only its question; `PRICE_ALONE` is the answer when that call failed.
+ */
+function sentForPrice({ question = shown(ASKED) } = {}) {
+  const form = formOf({ kind: 'price' });
+  const input = plainInputOf(form);
+  const { clause } = priceClauseOf({ company: input.company, test: input.test });
+  const plainLines = plainLinesOf({
+    form, input, test: { written: null, trimmed: null, refused: null, shown: clause }, testBy: 'code', question,
+    call: { made: true, why: null, failed: null, timedOut: false, model: 'a-made-up-model', inputTokens: 1, outputTokens: 1, costUsd: 0.000012, elapsedMs: 1, budgetMs: 6000 },
+    wordsVersion: 1, startedAt: AT, at: AT,
+  });
+  return plainViewOf({ plainLines, wrongIf: form.fields.wrongIf, question: form.fields.question });
+}
+const PRICE = sentForPrice();
+const PRICE_ALONE = sentForPrice({ question: missing() });
+const PRICE_CLAUSE = "Zentrobe Sheds's stock falls 20% from its Dec 21 close";
 
 const [NORTHLINE, COPPERVALE] = PLANS_ANSWERS.boardChoose.rows;
 const STORED = NORTHLINE.test.line;
@@ -214,6 +232,15 @@ describe.each(LAYOUTS)('the guide\'s sheet, %s', (layout) => {
     showSheet(layout, rowsOf({ ...NORTHLINE, test: null, plainTest: KEEPS_ALL.test })[0]);
     expect(wrong()).toBeNull();
   });
+
+  it('a price test, whose line code writes: the clause after the sheet\'s own "Wrong if", with the sheet\'s own full stop; and so on the Plans tab\'s row', () => {
+    const [row] = rowsOf({ ...NORTHLINE, plainTest: PRICE.test });
+    showSheet(layout, row);
+    expect(wrong()).toEqual([GUIDE.sheet.wrongFirst, `Wrong if ${PRICE_CLAUSE}.`]);
+    showBoard(layout, row);
+    expect(one('[data-hub-plan-row] [data-hub-plan-test]').textContent.startsWith(`Wrong if ${PRICE_CLAUSE}`)).toBe(true);
+    expect(one('[data-hub-plan-row]').textContent).not.toContain(STORED);
+  });
 });
 
 describe.each(LAYOUTS)('the card "What could go wrong" and the Why tab, %s', (layout) => {
@@ -241,6 +268,25 @@ describe.each(LAYOUTS)('the card "What could go wrong" and the Why tab, %s', (la
       expect(page.facts.plain.test.case).toBe('leaves_one_out');
       showPage(layout, page);
       expect(cardOf(BESIDE)).toEqual([PLANS.chart.risk, SENTENCE, 'If that happens, the idea is wrong.', `What Astra watches for: ${savedOf(page).wrongIf}`]);
+      // and so does the Risks tab's own copy of the card
+      openTab('risks');
+      expect(cardOf(IN_TAB)).toEqual([PLANS.chart.risk, SENTENCE, 'If that happens, the idea is wrong.', `What Astra watches for: ${savedOf(page).wrongIf}`]);
+    });
+
+    it('A PRICE TEST, WHOSE LINE CODE WRITES, as the server\'s own view sends it: the card beside the plan and in the Risks tab, and the plain question on the Why tab', async () => {
+      expect(PRICE).toEqual({ test: { clause: PRICE_CLAUSE, case: 'keeps_all' }, question: { line: ASKED } });
+      const page = await pageOf(kind, PRICE);
+      showPage(layout, page);
+      const card = [PLANS.chart.risk, `${PRICE_CLAUSE}.`, 'If that happens, the idea is wrong.', `What Astra watches for: ${savedOf(page).wrongIf}`];
+      expect(cardOf(BESIDE)).toEqual(card);
+      expect(textOf('[data-hub-plan-part="question"] div')).toBe(ASKED);
+      openTab('risks');
+      expect(cardOf(IN_TAB)).toEqual(card);
+      // the price line alone (the call for the question failed): the card is plain, the question as it was saved
+      const alone = await pageOf(kind, PRICE_ALONE);
+      showPage(layout, alone);
+      expect(cardOf(BESIDE)).toEqual(card);
+      expect(textOf('[data-hub-plan-part="question"] div')).toBe(savedOf(alone).question);
     });
 
     it('THE TEST REFUSED OR MISSING, the question shown: today\'s card with no "watches for" line; the plain question still stands', async () => {

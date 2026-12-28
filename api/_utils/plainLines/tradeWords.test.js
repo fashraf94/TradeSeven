@@ -17,7 +17,7 @@ const THE_GOS_SEED = [
 ];
 
 /** The whole list, hashed: its three parts and its forms, in the order the file writes them. */
-const LIST_HASH = '069f826925ebd85967a98fc8831141b03c0c307b4e7d0c081ede796b9bee6941';
+const LIST_HASH = 'a6729f871dd9f0287e8862044aaf3e08e8272bec62b6e504744d6a39f99e1ac3';
 
 describe('the closed list', () => {
   it('its seed is the go\'s 31, word for word and in its order', () => {

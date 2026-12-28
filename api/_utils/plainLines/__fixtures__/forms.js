@@ -37,7 +37,16 @@ export function formOf({ kind = 'figure', route = 'idea', read = 'sentence', put
     pass: 3,
     next: 'done',
     input: { read, symbol: read === 'ticker' ? ZENTROBE.symbol : null, text: read === 'sentence' ? TYPED_WORDS : null },
-    route: { kind: route, stepId: '00000000-0000-4000-8000-000000000001', line: 'the model\'s own line on the route XYZZY-ROUTE' },
+    // every field a stored route block holds (sharedResearch/formRoute.js), each one marked: the route block is built
+    // from the typed words, and none of it may reach the second call but which of the three routes it was
+    route: {
+      state: 'read', kind: route, said: route, failed: null, overrode: null, noneKind: null, stepId: '00000000-0000-4000-8000-000000000001',
+      named: [{ symbol: 'QQZA', name: 'Quillfeather Lanterns XYZZY-NAMED', by: 'whole' }],
+      eventWord: 'XYZZY-EVENT', figure: 'XYZZY-FIGURE',
+      area: route === 'direction' ? 'garden sheds XYZZY-AREA' : null,
+      company: route === 'one_company' ? `${ZENTROBE.symbol} XYZZY-ROUTED` : null,
+      line: 'the model\'s own line on the route XYZZY-ROUTE', shown: 'the line shown for the route XYZZY-SHOWN', wordsVersion: 1,
+    },
     choice: { symbol: ZENTROBE.symbol, name: ZENTROBE.name, by: 'player', fromContext: false },
     candidates: putForward
       ? [{ symbol: ZENTROBE.symbol, name: ZENTROBE.name, reason: 'a made-up reason XYZZY-REASON' }, { symbol: 'QQZA', name: 'Quillfeather Lanterns', reason: 'another made-up reason' }]

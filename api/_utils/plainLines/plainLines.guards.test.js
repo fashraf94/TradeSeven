@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plainInputOf } from './lines.js';
 import { plainRequestOf } from './prompt.js';
+import { runPlainCall } from './call.js';
 import { TYPED_WORDS, formOf } from './__fixtures__/forms.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -24,7 +25,9 @@ const ROOT = path.resolve(HERE, '..', '..', '..');
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 const isTest = (name) => /\.test\.(c|m)?jsx?$/.test(name);
 /** Every specifier a source loads: static imports, re-exports and dynamic imports. */
-const loadsOf = (src) => [...src.matchAll(/(?:^|\n)\s*(?:import|export)\s[^;]*?\sfrom\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|(?:^|\n)\s*import\s+['"]([^'"]+)['"]/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+const loadsOf = (src) => [...src.matchAll(/(?:^|\n)\s*(?:import|export)\s[^;]*?\sfrom\s+['"]([^'"]+)['"]|import\(\s*['"`]([^'"`]+)['"`]\s*\)|(?:^|\n)\s*import\s+['"]([^'"]+)['"]/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+/** A dynamic import whose name is no plain text (worked out at run time) cannot be read by name: the folder may hold none. */
+const unreadableLoadsOf = (src) => [...src.matchAll(/\bimport\(\s*(?!['"`][^'"`$]+['"`]\s*\))[^)]*\)/g)].map((m) => m[0]);
 /** The code of a source: its lines that are not comment lines. */
 const codeOf = (src) => src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
 function sourcesUnder(dir, out = []) {
@@ -63,6 +66,12 @@ describe('the folder: its files, and what each one loads', () => {
   });
   it('the reader of imports reads every form of one', () => {
     expect(loadsOf("import a from './a.js';\nexport { b } from './b.js';\nconst c = await import('./c.js');\nimport './d.js';\nimport {\n  e,\n} from './e.js';")).toEqual(['./a.js', './b.js', './c.js', './d.js', './e.js']);
+    // a dynamic import written with backticks, or with double quote marks, is read too
+    expect(loadsOf('const f = await import(`./f.js`);\nconst g = await import("./g.js");')).toEqual(['./f.js', './g.js']);
+  });
+  it('no file of the folder loads a module by a name worked out at run time: every import can be read by name', () => {
+    expect(unreadableLoadsOf('await import(name); await import(`./${name}.js`); await import(\'./a\' + \'.js\'); await import(\'./ok.js\'); await import(`./ok.js`);')).toEqual(['import(name)', 'import(`./${name}.js`)', 'import(\'./a\' + \'.js\')']);
+    for (const name of Object.keys(LOADS)) expect(unreadableLoadsOf(codeOf(read(`api/_utils/plainLines/${name}`))), name).toEqual([]);
   });
   it('no file of the plain lines loads the ledger, a store, a database, the event record, a logger, the search or the research record', () => {
     const never = /playerSpend\/|\/store\.js|firebase|ideaEvents|shadowLogger|retrieval|researchRecords|ideaPlans\/|planChecks\/|node:fs|node:child_process|node:https?/;
@@ -108,11 +117,16 @@ describe('ONE READER OF THE SWITCH', () => {
   });
 });
 
-describe('THE LOG: two lines, a name and a code', () => {
-  it('only the stage prints, twice, each with its own fixed word, the session\'s id and a failure\'s name and code', () => {
-    const prints = Object.keys(LOADS).flatMap((name) => [...codeOf(read(`api/_utils/plainLines/${name}`)).matchAll(/console\.(\w+)\(([^\n]*)\);/g)].map((m) => [name, m[1], m[2]]));
+describe('THE LOG: four lines, each a fixed word, the session\'s id, and a failure\'s name and code or a fixed reason', () => {
+  it('only the stage prints, each line whole on one line of code, and nothing it prints is a line, a stored test or a question', () => {
+    const codes = Object.keys(LOADS).map((name) => [name, codeOf(read(`api/_utils/plainLines/${name}`))]);
+    const prints = codes.flatMap(([name, code]) => [...code.matchAll(/console\.(\w+)\(([^\n]*)\);/g)].map((m) => [name, m[1], m[2]]));
+    // every use of the console in the folder is one of the prints read here: a print split over two lines would not be
+    expect(codes.map(([name, code]) => [name, (code.match(/\bconsole\b/g) ?? []).length]).filter(([, n]) => n > 0)).toEqual([['stage.js', 4]]);
     expect(prints).toEqual([
+      ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_WRITE_LATE ${sessionId}: ${kept === NO_ANSWER ? \'no answer by the deadline\' : \'no time left to start\'}${reserved ? \'; money set aside is closed by that write if it lands, else by the ledger\\\'s sweep at its maximum\' : \'\'}`'],
       ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_STAGE_FAILED ${sessionId}: ${nameAndCodeOf(err)}`'],
+      ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${closed === NO_ANSWER ? \'no answer by the deadline\' : \'no time left to start\'}; the ledger\'s sweep closes it at its maximum`'],
       ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${nameAndCodeOf(closeErr)}; the ledger\'s sweep closes it at its maximum`'],
     ]);
     // the name and the code are the failure's own: never its message, which a store or a model can fill with anything
@@ -177,6 +191,32 @@ describe('THE ROUTE: two gated lines', () => {
     expect(code).toContain('...(plain ? { plain } : {})');
     expect((code.match(/reservePlainLines|recordPlainLines/g) ?? []).length).toBe(4); // the import's two names, and the two handed to the stage
   });
+  it('EVERY LINE OF THE ROUTE THAT NAMES THE PLAIN LINES, word for word: a stored plain line read anywhere else in the route shows here first', () => {
+    // the route also makes the fill step's prompt, the question's proposal and the log record: none of them may be handed a plain line
+    const naming = code.split('\n').filter((line) => /plainLines|PlainLines|plainView|\bplain\b/.test(line)).map((line) => line.trim());
+    expect(naming).toEqual([
+      'import { plainLinesFlagOn } from \'../_utils/plainLines/gate.js\';',
+      'import { runPlainStage } from \'../_utils/plainLines/stage.js\';',
+      'import { plainViewOf } from \'../_utils/plainLines/view.js\';',
+      'import { reservePlainLines, recordPlainLines } from \'../_utils/sharedResearch/store.js\';',
+      'const plain = plainLinesFlagOn() ? plainViewOf({ plainLines: session.plainLines, wrongIf: session.form?.fields?.wrongIf, question: session.form?.fields?.question }) : null;',
+      '...(plain ? { plain } : {}),',
+      'if (plainLinesFlagOn() && saved.session?.form?.state === \'complete\') {',
+      'await runPlainStage({ db, uid, sessionId, stepId, attempt, t0, session: saved.session, inTurn, store: { reservePlainLines, recordPlainLines } });',
+    ]);
+  });
+  it('every server file outside the folder that names the stored field, by name: a new reader of a stored plain line shows here first', () => {
+    const all = sourcesUnder(path.join(ROOT, 'api'));
+    const naming = all.filter((f) => !isTest(path.basename(f)) && !rel(f).startsWith('api/_utils/plainLines/') && /plainLines/.test(codeOf(readFileSync(f, 'utf8')))).map(rel).sort();
+    expect(naming).toEqual([
+      'api/_utils/directionPlans/pageCheckDay.js',
+      'api/_utils/directionPlans/tab.js',
+      'api/_utils/ideaPlans/model.js',
+      'api/_utils/playerExport/model.js',
+      'api/_utils/sharedResearch/store.js',
+      'api/forge/shared-research.js',
+    ]);
+  });
 });
 
 describe('WHAT THE CALL IS GIVEN: the stored test, the stored question, the company\'s name and one word', () => {
@@ -190,6 +230,33 @@ describe('WHAT THE CALL IS GIVEN: the stored test, the stored question, the comp
       expect(request.user).toContain('Zentrobe Sheds');
       expect(request.user).toContain(form.fields.question.text);
       expect(request.user).toMatch(/^Company: Zentrobe Sheds\nWhere the plan came from: (idea|area|company)\n/);
+    }
+  });
+  it('the made-up form holds every field of a real route block, each one marked, and a marked field everywhere else a typed word is kept', () => {
+    // the names are the ones sharedResearch/formRoute.js stores: a field added there is added to the fixture here
+    const stored = codeOf(read('api/_utils/sharedResearch/formRoute.js'));
+    for (const name of ['state', 'said', 'failed', 'named', 'eventWord', 'figure', 'area', 'company', 'noneKind', 'line', 'shown', 'wordsVersion', 'kind', 'overrode']) {
+      expect(stored, name).toMatch(new RegExp(`\\b${name}\\b`));
+      expect(Object.hasOwn(formOf().route, name), name).toBe(true);
+    }
+    const direction = JSON.stringify(formOf({ route: 'direction' }));
+    for (const marked of ['XYZZY-TYPED', 'XYZZY-ROUTE', 'XYZZY-NAMED', 'XYZZY-EVENT', 'XYZZY-FIGURE', 'XYZZY-AREA', 'XYZZY-SHOWN', 'XYZZY-REASON', 'XYZZY-PAYERS', 'XYZZY-FACT', 'XYZZY-SOURCE', 'XYZZY-PEER', 'XYZZY-NEXT']) expect(direction, marked).toContain(marked);
+    expect(JSON.stringify(formOf({ route: 'one_company' }))).toContain('XYZZY-ROUTED');
+  });
+  it.each([['figure'], ['date'], ['news'], ['price']])('THE CALL AS IT IS REALLY MADE, a %s test: everything the model adapter is handed holds no marked word of the form', async (kind) => {
+    for (const route of ['idea', 'direction', 'one_company']) {
+      for (const offerId of [null, 'a-made-up-offer XYZZY-OFFER']) {
+        const form = formOf({ kind, route });
+        const handed = [];
+        const turn = async (args) => { handed.push(args); return { ok: false, reason: 'aborted', usage: null }; };
+        await runPlainCall({ input: plainInputOf(form, { offerId }), budgetMs: 6_000, turn });
+        expect(handed).toHaveLength(1);
+        const { signal: _signal, ...rest } = handed[0];
+        expect(Object.keys(rest).sort()).toEqual(['deadlineAt', 'kind', 'maxOutputTokens', 'schema', 'system', 'user']);
+        const sent = JSON.stringify(rest);
+        for (const never of [TYPED_WORDS, 'XYZZY', 'ZNTB', 'QQZA', 'Quillfeather', 'garden sheds', 'example.test', '33.2', '41.5', '0.0421']) expect(sent, `${kind} ${route} ${never}`).not.toContain(never);
+        expect(rest.user).toMatch(/^Company: Zentrobe Sheds\nWhere the plan came from: (idea|area|company)\n/);
+      }
     }
   });
   it('the sentence a plan opens with is stored nowhere, so it cannot be given: the input is built from the form alone', () => {

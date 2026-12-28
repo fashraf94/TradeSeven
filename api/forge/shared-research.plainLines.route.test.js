@@ -397,7 +397,7 @@ describe('WHERE A PLAIN LINE GOES, AND WHERE IT NEVER GOES', () => {
     expect(saved.statusCode, JSON.stringify(saved.body)).toBe(200);
     expect(state.env.doc(`ideaPlans/${id}`).plainLines).toEqual({
       schema: PLAIN_LINES_SCHEMA, wordsVersion: PLAIN_WORDS_VERSION,
-      test: { shown: LINE, hash: testHashOf(sessionOf(id).form.fields.wrongIf) }, question: { shown: ASKED, hash: questionHashOf(sessionOf(id).form.fields.question) },
+      test: { shown: LINE, hash: testHashOf(sessionOf(id).form.fields.wrongIf), keeps: true }, question: { shown: ASKED, hash: questionHashOf(sessionOf(id).form.fields.question) },
     });
     expect(saved.body.plan.plain).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED } });
     expect(Object.hasOwn(saved.body.plan, 'plainLines')).toBe(false);

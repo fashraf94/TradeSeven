@@ -6,11 +6,14 @@
 //     model, the two files written outside the repository. The script file itself is never executed by the build.
 //   - what the exam owner's file holds for each form, and that the counts page and the screen hold numbers only;
 //   - the cap of $2, the same 6 seconds and one attempt as the app, and timeouts counted;
-//   - who can start a real pass: a person at a terminal, with the key set, typing the folders and the go.
+//   - who can start a real pass: a person at a terminal, with the key set, typing the folders and the go;
+//   - the exam owner's file is opened before the first call and written form by form, so a folder that cannot be
+//     written costs nothing and a pass that is stopped keeps what it paid for;
+//   - "outside the repository" by the real paths, a link above a folder that is not made yet included.
 // The model's own adapter is stood in for by one that fails the test if it is ever reached. Every form, company and
 // line here is made up.
 
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import nodeFs, { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
@@ -24,8 +27,8 @@ vi.mock('../../api/_utils/sharedResearch/modelTurn.js', async (importOriginal) =
 }));
 
 import {
-  CAP_REACHED, CAP_USD_MOST, COUNTS_NAME, DRY_PREFIX, GO_WORD, KEY_NAME, PRINT_NAME, REPO_ROOT, countsOf, dryTurnOf, isInside, main, mostOneCallUsd, passOver,
-  pinsOf, readRecords, refusalsOf, sittingOf,
+  CAP_REACHED, CAP_USD_MOST, COUNTS_NAME, DRY_PREFIX, END_LINE, GO_WORD, KEY_NAME, PRINT_NAME, REPO_ROOT, RULE_FILES, TOOL_ERROR, canBeAFolder, countsOf, dryTurnOf,
+  inACheckout, isInside, main, mostOneCallUsd, passOver, pinsOf, readRecords, realOf, refusalsOf, rulesHashOf, sittingOf, symbolsOf, unseenOf,
 } from './heldOutPass.js';
 import { PLAIN_CALL_ATTEMPTS, PLAIN_CALL_MS, plainReservationOf } from '../../api/_utils/plainLines/call.js';
 import { REFUSALS } from '../../api/_utils/plainLines/checks.js';
@@ -40,7 +43,10 @@ const tempDir = (name) => { const dir = mkdtempSync(path.join(os.tmpdir(), `plai
 afterAll(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
 /** A made-up record as the sittings keep one: a case id, a run, and the stored session with its form. */
-const recordOf = (caseId, run, form) => ({ schema: 'a-made-up-record/1', caseId, run, sentence: TYPED_WORDS, stored: { session: { sessionId: `s-${caseId}-${run}`, form }, record: { findings: [] } } });
+const recordOf = (caseId, run, form, { offerId = null } = {}) => ({
+  schema: 'a-made-up-record/1', caseId, run, sentence: TYPED_WORDS,
+  stored: { session: { sessionId: `s-${caseId}-${run}`, form, ...(offerId ? { offerId } : {}) }, record: { findings: [] } },
+});
 /** A made-up sitting: a records folder of eight files, and things beside them the tool must pass over. */
 function sittingAt(root, name, { extra = [] } = {}) {
   const folder = path.join(root, name, 'run-20270101', 'records');
@@ -80,6 +86,30 @@ function terminal(answers = [], { isTTY = true } = {}) {
   });
   return { io: { input, output, isTTY }, screen: () => chunks.join(''), asked, left };
 }
+/**
+ * A terminal that types an answer only to the questions it is told of: [a question's opening words, what is typed],
+ * each used once. What is typed may hold several lines, as a paste does. Any other question is left unanswered.
+ */
+function terminalBy(pairs, { isTTY = true } = {}) {
+  const input = new PassThrough();
+  const left = pairs.map(([opens, typed]) => ({ opens, typed }));
+  const chunks = [];
+  const asked = [];
+  const output = new Writable({
+    write(chunk, _encoding, done) {
+      const said = String(chunk);
+      chunks.push(said);
+      if (/: $/.test(said)) {
+        asked.push(said);
+        const at = left.findIndex((p) => said.startsWith(p.opens));
+        // what is typed may be a deed in place of words: closing the terminal, say
+        if (at !== -1) { const [{ typed }] = left.splice(at, 1); setImmediate(() => (typeof typed === 'function' ? typed(input) : input.write(typed))); }
+      }
+      done();
+    },
+  });
+  return { io: { input, output, isTTY }, screen: () => chunks.join(''), asked, left, input };
+}
 const KEY = { [KEY_NAME]: 'a-made-up-key-that-is-never-sent' };
 /** A stand-in for the model that a test hands to a real-shaped run: it answers every call the same way, and keeps what it was asked. */
 function standIn(answerOf) {
@@ -95,6 +125,8 @@ const good = ({ schema }) => ({
     : { plainQuestion: 'Does the lantern still burn through the night?', end: PLAIN_END },
 });
 const cutOff = () => ({ ok: false, reason: 'aborted', usage: null, model: 'a-made-up-model', elapsedMs: PLAIN_CALL_MS, costUsd: null });
+/** What the call's request is built from, of a form's input (as call.js builds it). */
+const requestPartsOf = (input) => ({ company: input.company.short, route: input.route, test: input.test, question: input.question.text });
 /** Words of the made-up forms and of the stand-ins' lines: none may be on the counts page or on the screen. */
 const NEVER_IN_COUNTS = [
   'Zentrobe', 'ZNTB', 'Quillfeather', 'QQZA', 'Harrowgate', 'sheds', 'second yard', 'dry run line', 'kettle', 'lantern', 'XYZZY', TYPED_WORDS,
@@ -185,12 +217,12 @@ describe('THE DRY RUN ON MADE-UP FORMS, end to end', () => {
     expect(news).toContain('- the route word sent: company');
     expect(news).toContain('- its figure or day: none (a news test holds neither)');
     // each line as written, trimmed, refused with its reason, shown, and by code or by model
-    expect(figure).toContain('- the plain test, written by the model:\n  - as written: dry run line a for the test\n  - a tail dropped before the checks: no\n  - refused: no\n  - shown: dry run line a for the test\n  - the shown line holds a number or a day: no');
-    expect(figure).toContain('- the plain question, written by the model:\n  - as written: Is this dry run line a for the question?\n  - a tail dropped before the checks: no\n  - refused: no\n  - shown: Is this dry run line a for the question?');
-    expect(date).toContain('  - as written: dry run line b holds 12 of something\n  - a tail dropped before the checks: no\n  - refused: YES, number (digit)\n  - shown: (nothing: today\'s words stay)');
-    expect(news).toContain('  - as written: This dry run line c asks nothing\n  - a tail dropped before the checks: no\n  - refused: YES, shape (no_question_mark)');
+    expect(figure).toContain('- the plain test, written by the model:\n  - as written: "dry run line a for the test"\n  - a tail dropped before the checks: no\n  - refused: no\n  - shown: dry run line a for the test\n  - the shown line holds a number or a day (the company\'s own name aside): no');
+    expect(figure).toContain('- the plain question, written by the model:\n  - as written: "Is this dry run line a for the question?"\n  - a tail dropped before the checks: no\n  - refused: no\n  - shown: Is this dry run line a for the question?');
+    expect(date).toContain('  - as written: "dry run line b holds 12 of something"\n  - a tail dropped before the checks: no\n  - refused: YES, number (digit)\n  - shown: (nothing: today\'s words stay)');
+    expect(news).toContain('  - as written: "This dry run line c asks nothing"\n  - a tail dropped before the checks: no\n  - refused: YES, shape (no_question_mark)');
     // a price test: its line is code's, at no cost, and the form's one call writes the question
-    expect(price).toContain('- the plain test, written by CODE (no model, no cost):\n  - as written: (none)\n  - a tail dropped before the checks: no\n  - refused: no\n  - shown: Zentrobe Sheds\'s stock falls 20% from its Dec 21 close\n  - the shown line holds a number or a day: yes');
+    expect(price).toContain('- the plain test, written by CODE (no model, no cost):\n  - as written: (none)\n  - a tail dropped before the checks: no\n  - refused: no\n  - shown: Zentrobe Sheds\'s stock falls 20% from its Dec 21 close\n  - the shown line holds a number or a day (the company\'s own name aside): yes');
     expect(price).toContain('- its figure or day: price: falls 20% from the close of 2026-12-21');
     // the call: elapsed time, timeout, cost, and the words version
     expect(figure).toMatch(/- the call: made; failed: no; timeout: no; elapsed: 5 ms of 6000 ms; cost: \$0\.002200; tokens in 900, out 40\n- words version: 1\n/);
@@ -214,8 +246,9 @@ describe('THE DRY RUN ON MADE-UP FORMS, end to end', () => {
     expect(wrongEnd).toContain('- the call: made; failed: bad_answer; timeout: no');
     expect(wrongEnd.match(/refused: YES, missing \(bad_answer\)/g)).toHaveLength(2);
     const tail = blocks[6];
-    expect(tail).toContain('  - as written: dry run line f with the word guidance\n  - a tail dropped before the checks: no\n  - refused: YES, trade_word (list)');
-    expect(tail).toContain('  - as written: Is this dry run line f for the question?")\n  - a tail dropped before the checks: closers\n  - refused: no\n  - shown: Is this dry run line f for the question?');
+    expect(tail).toContain('  - as written: "dry run line f with the word guidance"\n  - a tail dropped before the checks: no\n  - refused: YES, trade_word (list)');
+    // the dropped tail shows exactly as it came: the model's own quote mark is written \" between the page's quote marks
+    expect(tail).toContain('  - as written: "Is this dry run line f for the question?\\")"\n  - a tail dropped before the checks: closers\n  - refused: no\n  - shown: Is this dry run line f for the question?');
   });
 
   it('THE COUNTS PAGE AND THE SCREEN HOLD NUMBERS ONLY: no sentence, no company\'s name, no line of a model', async () => {
@@ -353,8 +386,10 @@ describe('what the tool never does without the founder', () => {
     const empty = path.join(root, 'empty-sitting', 'run-1', 'records');
     mkdirSync(empty, { recursive: true });
     writeFileSync(path.join(empty, 'zc06-r1.json'), JSON.stringify(recordOf('zc-06', 1, { ...formOf(), state: 'open' })));
-    const done = await refusedWith(['--out', out], { answers: [empty, '', ''] });
+    // a fourth answer waits: were this refusal skipped, the go would be asked for and refused, and this row is red and does not hang
+    const done = await refusedWith(['--out', out], { answers: [empty, '', '', 'no'] });
     expect(done.refused).toBe('none of the records holds a form that gets plain lines');
+    expect(done.asked.some((q) => q.includes(GO_WORD))).toBe(false);
   });
 });
 
@@ -418,7 +453,7 @@ describe('A REAL-SHAPED PASS, with the model stood in for: what the founder\'s r
     const page = readFileSync(path.join(out, PRINT_NAME), 'utf8');
     expect(page).toContain('case zc-04 · run 1 · MARKED');
     expect(page.match(/ · MARKED$/gm)).toHaveLength(1);
-    expect(page).toContain('  - as written: the kettle boils more slowly than before\n  - a tail dropped before the checks: no\n  - refused: no\n  - shown: the kettle boils more slowly than before');
+    expect(page).toContain('  - as written: "the kettle boils more slowly than before"\n  - a tail dropped before the checks: no\n  - refused: no\n  - shown: the kettle boils more slowly than before');
     expect(page).toContain('- the call: made; failed: no; timeout: no; elapsed: 1234 ms of 6000 ms; cost: $0.002500; tokens in 1000, out 50');
   });
 
@@ -518,23 +553,423 @@ describe('the tool\'s own files', () => {
   it('what it loads: the app\'s own call, checks, lines and views, the price list, and nothing of a store, a ledger or a database', () => {
     const loads = [...core.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
     expect(loads).toEqual([
-      'node:crypto', 'node:fs', 'node:os', 'node:path', 'node:readline/promises', 'node:url',
+      'node:crypto', 'node:fs', 'node:os', 'node:path', 'node:readline', 'node:url',
       '../../api/_utils/sharedResearch/modelTurn.js', '../../api/_utils/plainLines/call.js', '../../api/_utils/plainLines/checks.js', '../../api/_utils/plainLines/lines.js',
       '../../api/_utils/plainLines/numbers.js', '../../api/_utils/plainLines/prompt.js', '../../api/_utils/plainLines/tradeWords.js', '../../api/_utils/plainLines/view.js',
     ]);
     expect(core).not.toMatch(/import\(/);
   });
 
-  it('it writes two files and no other, each only where none is, and makes no folder but the one it was given', () => {
+  it('it writes two files and no other, each made only where none is, adds only to the one it made, and makes no folder but the one it was given', () => {
     const code = codeOf(core);
     expect(code.match(/fs\.writeFileSync\(/g)).toHaveLength(2);
     expect(code.match(/flag: 'wx'/g)).toHaveLength(2);
     expect(code.match(/fs\.mkdirSync\(/g)).toHaveLength(1);
-    expect(code).not.toMatch(/rmSync|unlinkSync|renameSync|appendFileSync|copyFileSync|child_process|fetch\(/);
+    // it adds to the exam owner's file alone: a form as it finishes, and the closing part
+    expect([...code.matchAll(/fs\.appendFileSync\(([^,]+),/g)].map((m) => m[1])).toEqual(['printPath', 'printPath']);
+    expect(code).not.toMatch(/rmSync|rmdirSync|unlinkSync|renameSync|copyFileSync|truncateSync|createWriteStream|child_process|fetch\(/);
+    // the file is opened BEFORE the pass and the money: in the code's own order
+    expect(code.indexOf('fs.writeFileSync(printPath, printOpeningOf(head)')).toBeGreaterThan(code.indexOf('if (typed === null || typed.trim() !== GO_WORD)'));
+    expect(code.indexOf('pass = await passOver({')).toBeGreaterThan(code.indexOf('fs.writeFileSync(printPath, printOpeningOf(head)'));
   });
 
   it('the folder holds the tool, the file that starts it and this test', () => {
     expect(readdirSync(HERE).sort()).toEqual(['held-out-pass.mjs', 'heldOutPass.js', 'heldOutPass.test.js']);
     expect(existsSync(path.join(HERE, '__fixtures__'))).toBe(false);
+  });
+});
+
+describe('OUTSIDE THE REPOSITORY, by the real paths (the review of 28 Dec 2026)', () => {
+  const refusedAt = async (outFolder, more = {}) => {
+    const t = terminal(['', '', '']);
+    const done = await main({ argv: ['--out', outFolder], env: KEY, io: t.io, now: () => NOW, turn: standIn(good).turn, ...more });
+    return [done.code, done.refused, t.asked];
+  };
+
+  it('a folder whose NAME begins with two dots, inside the repository, is inside it', async () => {
+    expect(isInside(path.join(REPO_ROOT, '..pass'), REPO_ROOT)).toBe(true);
+    expect(isInside(path.join(REPO_ROOT, '..pass', 'deeper'), REPO_ROOT)).toBe(true);
+    // the folder above the repository, and a folder beside it, are outside it
+    expect(isInside(path.join(REPO_ROOT, '..'), REPO_ROOT)).toBe(false);
+    expect(isInside(path.join(REPO_ROOT, '..', 'beside-the-repository'), REPO_ROOT)).toBe(false);
+    expect(await refusedAt(path.join(REPO_ROOT, '..pass'))).toEqual([2, '--out is inside the repository: the exam owner\'s file is never written there', []]);
+    expect(existsSync(path.join(REPO_ROOT, '..pass'))).toBe(false);
+  });
+
+  it('A FOLDER THAT IS NOT MADE YET, UNDER A LINK INTO THE REPOSITORY, is inside it: the link is followed as making the folder would follow it', async () => {
+    // a made-up repository in the temp folder stands in for the real one: nothing here links into the real repository
+    const repo = tempDir('a-repo');
+    mkdirSync(path.join(repo, 'docs'));
+    const elsewhere = tempDir('elsewhere');
+    const link = path.join(elsewhere, 'a-link');
+    symlinkSync(path.join(repo, 'docs'), link, 'junction');
+    try {
+      expect(isInside(path.join(link, 'pass-1'), repo)).toBe(true);
+      expect(isInside(path.join(link, 'pass-1', 'deeper', 'still'), repo)).toBe(true);
+      expect(realOf(path.join(link, 'pass-1'))).toBe(path.join(realOf(repo), 'docs', 'pass-1'));
+      // a folder beside the link is outside
+      expect(isInside(path.join(elsewhere, 'pass-1'), repo)).toBe(false);
+      expect(await refusedAt(path.join(link, 'pass-1'), { repoRoot: repo })).toEqual([2, '--out is inside the repository: the exam owner\'s file is never written there', []]);
+      expect(readdirSync(path.join(repo, 'docs'))).toEqual([]);
+    } finally {
+      // the link is taken away by itself, before any folder is removed with what it holds
+      if (process.platform === 'win32') rmdirSync(link); else unlinkSync(link);
+    }
+    expect(existsSync(path.join(repo, 'docs'))).toBe(true);
+  });
+
+  it('A FOLDER IN A CHECKOUT OF ANY REPOSITORY: a folder above it holds .git, as a folder (a main checkout) or as a file (a worktree)', async () => {
+    for (const make of [(dir) => mkdirSync(path.join(dir, '.git')), (dir) => writeFileSync(path.join(dir, '.git'), 'gitdir: a-made-up-place')]) {
+      const checkout = tempDir('a-checkout');
+      make(checkout);
+      expect([inACheckout(checkout), inACheckout(path.join(checkout, 'docs', 'not-made-yet'))]).toEqual([true, true]);
+      // this tool's own repository is another folder: the first check passes, and this one refuses
+      expect(await refusedAt(path.join(checkout, 'docs', 'pass-1'))).toEqual([2, '--out is inside a checkout of a repository (a folder above it holds .git): the exam owner\'s file is never written there', []]);
+      expect(existsSync(path.join(checkout, 'docs'))).toBe(false);
+    }
+    expect(inACheckout(out)).toBe(false);
+  });
+
+  it('--out whose path runs through a file cannot be made: refused before anything is asked', async () => {
+    const dir = tempDir('a-file-in-the-way');
+    writeFileSync(path.join(dir, 'notes.txt'), 'a file');
+    expect([canBeAFolder(path.join(dir, 'notes.txt')), canBeAFolder(path.join(dir, 'notes.txt', 'pass-1')), canBeAFolder(path.join(dir, 'not-made', 'yet')), canBeAFolder(dir)]).toEqual([false, false, true, true]);
+    expect(await refusedAt(path.join(dir, 'notes.txt', 'pass-1'))).toEqual([2, '--out cannot be made as a folder: a part of its path is a file, or its drive is not there', []]);
+  });
+});
+
+describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FORM BY FORM (the review of 28 Dec 2026)', () => {
+  const folderOf = () => sittingAt(root, 'made-up-sitting');
+  const printAt = (dir) => readFileSync(path.join(dir, PRINT_NAME), 'utf8');
+  const formsIn = (page) => (page.match(/^## \d+\. /gm) ?? []).length;
+  const failingWith = (code) => () => { throw Object.assign(new Error('a made-up failure with words in it'), { code }); };
+
+  it('at each call the file is already there, with its opening and every form before this one; after the last form it ends with the closing line', async () => {
+    const seen = [];
+    const model = standIn((asked) => { seen.push(printAt(out)); return good(asked); });
+    const t = terminal([folderOf(), '', '', GO_WORD]);
+    const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
+    expect(done.code).toBe(0);
+    expect(seen).toHaveLength(6);
+    // at the first call: the opening alone. It says what the cap is, and not yet what was spent
+    expect(seen[0]).toContain('**The held-out pass. One pass only');
+    expect(seen[0]).toContain(`Its last line is "${END_LINE}". If it is not, the pass stopped early: the forms after the last one here were not run.`);
+    expect(seen[0]).toContain('- the cap: $2.000000; the most one call can cost: $0.026760\n');
+    seen.forEach((page, i) => {
+      expect(formsIn(page), `at call ${i + 1}`).toBe(i);
+      expect(page.endsWith(`${END_LINE}\n`)).toBe(false);
+      expect(page).not.toContain('## The money');
+    });
+    const whole = printAt(out);
+    expect(formsIn(whole)).toBe(8);
+    expect(whole.endsWith(`\n${END_LINE}\n`)).toBe(true);
+    expect(whole).toContain('## The money\n\n- counted against the cap: $0.015000; stopped at the cap: no\n');
+    expect(whole.indexOf('## The money')).toBeGreaterThan(whole.indexOf('## 8. '));
+  });
+
+  it.each([['the folder cannot be made', 'mkdirSync'], ['the file cannot be made in it', 'writeFileSync']])('A FOLDER THAT CANNOT BE WRITTEN IN COSTS NOTHING (%s): refused after the go and before the first call', async (_what, failing) => {
+    const model = standIn(good);
+    const t = terminal([folderOf(), '', '', GO_WORD]);
+    const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn, fs: { ...nodeFs, [failing]: failingWith('EACCES') } });
+    expect([done.code, done.refused]).toEqual([2, 'the exam owner\'s file could not be opened in --out (Error EACCES): no call was made']);
+    expect(model.calls).toHaveLength(0);
+    expect(readdirSync(out)).toEqual([]);
+    // the failure is said by its name and code: never by its own words
+    expect(t.screen()).not.toContain('words in it');
+  });
+
+  it('THE PASS IS STOPPED WHILE IT RUNS (the file can no longer be added to): the forms before are kept, no further call is made, and the file does not say the pass ended', async () => {
+    const model = standIn(good);
+    let adds = 0;
+    const fs = { ...nodeFs, appendFileSync: (...args) => { adds += 1; if (adds === 3) failingWith('ENOSPC')(); return nodeFs.appendFileSync(...args); } };
+    const t = terminal([folderOf(), '', '', GO_WORD]);
+    const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn, fs });
+    expect(done).toMatchObject({ code: 3, stoppedEarly: true, rows: 2 });
+    // the third form's call was made before its block could be added; the fourth was never made
+    expect(model.calls).toHaveLength(3);
+    const page = printAt(out);
+    expect(formsIn(page)).toBe(2);
+    expect(page.endsWith(`${END_LINE}\n`)).toBe(false);
+    expect(page).not.toContain('## The money');
+    expect(readdirSync(out)).toEqual([PRINT_NAME]);
+    expect(t.screen()).toContain(`THE PASS STOPPED EARLY after form 2 (Error ENOSPC): no further call was made. The exam owner's file holds the forms before that and does not end with "${END_LINE}".`);
+    expect(t.screen()).not.toContain('words in it');
+    // and a second pass into the same folder is refused: the file of the first is there
+    const again = terminal([folderOf(), '', '', GO_WORD]);
+    const second = await main({ argv: ['--out', out], env: KEY, io: again.io, now: () => NOW, turn: model.turn });
+    expect(second.refused).toBe(`${PRINT_NAME} is already in that folder: one pass only, and no file is written over`);
+    expect(model.calls).toHaveLength(3);
+  });
+
+  it('the counts page cannot be written at the end: every form is in the exam owner\'s file, the counts are on the screen, and the run says so by its code', async () => {
+    const model = standIn(good);
+    const fs = { ...nodeFs, writeFileSync: (file, ...rest) => { if (String(file).endsWith(COUNTS_NAME)) failingWith('EACCES')(); return nodeFs.writeFileSync(file, ...rest); } };
+    const t = terminal([folderOf(), '', '', GO_WORD]);
+    const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn, fs });
+    expect(done).toMatchObject({ code: 3, rows: 8 });
+    expect(printAt(out).endsWith(`\n${END_LINE}\n`)).toBe(true);
+    expect(t.screen()).toContain('A FILE COULD NOT BE WRITTEN AT THE END (Error EACCES). Every form is in the exam owner\'s file; the counts are on this screen, below.');
+    expect(t.screen()).toContain('- calls made: 6; timeouts: 0;');
+    expect(t.screen()).not.toContain('The counts page: ');
+  });
+
+  it('THE TOOL FAILS ON ONE FORM: that form says so and the pass goes on. A call that was started for it is counted at the most a call can cost', async () => {
+    const forms = readRecords(folderOf()).forms;
+    // the clock is read three times for a form that is run: when it starts, when its call starts, when it is done
+    const failingAt = (nth) => { let reads = 0; return () => { reads += 1; if (reads === nth) throw new TypeError('a made-up failure with words in it'); return NOW; }; };
+    // the second form fails before its call is started: nothing is counted for it
+    const before = standIn(good);
+    const first = await passOver({ forms, capUsd: 2, turn: before.turn, now: failingAt(4) });
+    expect(first.rows.map((r) => r.notRun)).toEqual([null, TOOL_ERROR, null, null, null, null, 'not_complete', 'no_plain_input']);
+    expect([first.rows[1].error, first.rows[1].record, before.calls.length, first.spentUsd]).toEqual(['TypeError', null, 5, 0.0125]);
+    // it fails once its call is started: counted at the most a call can cost
+    const after = standIn(good);
+    const second = await passOver({ forms, capUsd: 2, turn: after.turn, now: failingAt(5) });
+    expect(second.rows[1].notRun).toBe(TOOL_ERROR);
+    expect(second.spentUsd).toBe(Math.round((5 * 0.0025 + 0.02676) * 1e6) / 1e6);
+    expect(countsOf(second.rows).notRun).toEqual({ no_plain_input: 1, not_complete: 1, [TOOL_ERROR]: 1 });
+    // in the file: main reads the clock once before the first form
+    const t = terminal([folderOf(), '', '', GO_WORD]);
+    const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: failingAt(5), turn: standIn(good).turn });
+    expect(done).toMatchObject({ code: 0, rows: 8 });
+    const block = printAt(out).split(/^## \d+\. /m)[2];
+    expect(block).toContain('- no plain lines for this form: the tool failed on it (TypeError); a call that was started for it is counted at the most a call can cost');
+    expect(printAt(out)).not.toContain('words in it');
+  });
+
+  it('"AS WRITTEN" IS EXACTLY WHAT CAME: a line break and a tab are written out, and characters that do not show are named', async () => {
+    const noWidth = String.fromCharCode(0x200b);
+    const written = `the kettle boils\nmore slowly\tthan before${noWidth}`;
+    const model = standIn((asked) => ({ ...good(asked), output: { ...good(asked).output, ...(Object.hasOwn(asked.schema.properties, 'plainTest') ? { plainTest: written } : {}) } }));
+    const t = terminal([folderOf(), '', '', GO_WORD]);
+    await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
+    const page = printAt(out);
+    expect(JSON.stringify(written)).toBe(`"the kettle boils\\nmore slowly\\tthan before${noWidth}"`);
+    expect(page).toContain(`  - as written: ${JSON.stringify(written)}\n  - as written, it holds characters that do not show on a page: U+000A, U+0009, U+200B\n`);
+    // a line that holds none gets no such line
+    expect(page).toContain('  - as written: "Does the lantern still burn through the night?"\n  - a tail dropped before the checks: no');
+    expect(page).toContain('Each line "as written" stands between double quote marks exactly as it came: a line break shows as \\n, a tab as \\t, a double quote mark as \\".');
+    expect([unseenOf('plain words, with a comma'), unseenOf(null), unseenOf(`a${String.fromCharCode(0xa0)}b`), unseenOf('a\r\nb')]).toEqual([null, null, 'U+00A0', 'U+000D, U+000A']);
+  });
+});
+
+describe('THE FOLDERS, THE SYMBOLS AND THE GO, as they are typed (the review of 28 Dec 2026)', () => {
+  const twoSittings = () => [sittingAt(root, 'made-up-sitting-a'), sittingAt(root, 'made-up-sitting-b')];
+  const run = async (t, more = {}) => {
+    const model = standIn(good);
+    const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn, ...more });
+    return { done, model, screen: t.screen() };
+  };
+
+  it('before the go the screen says each folder\'s own numbers, by its place in the list, and what is pinned', async () => {
+    const [a, b] = twoSittings();
+    writeFileSync(path.join(b, 'one-more-broken.json'), '{ not json either');
+    const { done, screen } = await run(terminal([a, b, '', '', 'no']));
+    expect(done.refused).toBe('the go was not typed: no call was made and no file was written');
+    expect(screen).toContain('records folder 1: files that end in .json 10; read as a record 8; not read as a record 2; forms that get plain lines 6.');
+    expect(screen).toContain('records folder 2: files that end in .json 11; read as a record 8; not read as a record 3; forms that get plain lines 6.');
+    const p = pinsOf();
+    expect(screen).toContain(`Pinned, by short hashes: the call's words ${p.systemBoth} and ${p.systemQuestion}; its answer's shape ${p.schemaBoth} and ${p.schemaQuestion}; the closed word list ${p.tradeWords}; the rule files ${p.rules}.`);
+    expect(screen.indexOf('Pinned, by short hashes')).toBeLessThan(screen.indexOf('This is the one pass'));
+    for (const words of NEVER_IN_COUNTS) expect(screen, words).not.toContain(words);
+  });
+
+  it('the same folder typed twice, also in another spelling: refused before the go, so no form is called twice', async () => {
+    const [a] = twoSittings();
+    for (const twin of [a, path.join(a, '..', 'records'), `${a}${path.sep}`]) {
+      const { done, model } = await run(terminal([a, twin, '', '', GO_WORD]));
+      expect([done.code, done.refused]).toEqual([2, 'records folder 2 is the same folder as records folder 1: a form is read and called once']);
+      expect(model.calls).toHaveLength(0);
+    }
+  });
+
+  it('a folder that holds no record (the folder above "records", say): refused before the go, by its place in the list', async () => {
+    const [a] = twoSittings();
+    const { done, model, screen } = await run(terminal([a, path.dirname(a), '', '', GO_WORD]));
+    expect([done.code, done.refused]).toEqual([2, 'records folder 2 holds no file that can be read as a record (files that end in .json directly in it: 0)']);
+    expect(model.calls).toHaveLength(0);
+    expect(screen).not.toContain('This is the one pass');
+  });
+
+  it('a folder typed by a path that is not full: refused, though a folder of that name is there', async () => {
+    // "docs" is a folder of the place the test runs from: only the rule on full paths refuses it here
+    expect(existsSync('docs')).toBe(true);
+    const { done } = await run(terminal(['docs', '', '', GO_WORD]));
+    expect([done.code, done.refused]).toEqual([2, 'records folder 1 is not a folder that is there (its full path is needed)']);
+  });
+
+  it('a dry run with no --records: refused', async () => {
+    const t = terminal([], { isTTY: false });
+    const done = await main({ argv: ['--dry-run', '--out', out], env: {}, io: t.io, now: () => NOW });
+    expect([done.code, done.refused]).toEqual([2, 'a dry run needs --records, a folder of made-up records']);
+  });
+
+  it('SEVERAL FOLDERS PASTED AT ONCE are read as several: no line of a paste is lost', async () => {
+    const [a, b] = twoSittings();
+    // one paste answers the first question with two folders and the empty line that ends the list
+    const t = terminalBy([['records folder 1: ', `${a}\n${b}\n\n`], ['Symbols to mark', '\n'], ['This is the one pass', `${GO_WORD}\n`]]);
+    const { done, model, screen } = await run(t);
+    expect(done).toMatchObject({ code: 0, rows: 16 });
+    expect(t.asked.slice(0, 3)).toEqual(['records folder 1: ', 'records folder 2: ', 'records folder 3: ']);
+    expect(model.calls).toHaveLength(12);
+    expect(screen).toContain('Folders 2; records 16; forms that get plain lines 12; files not read as a record 4.');
+    expect(screen).not.toContain('Lines typed before this question was shown');
+  });
+
+  it('A GO TYPED AHEAD OF ITS QUESTION IS NOT THE GO: it is thrown away, the screen says so, and the question is asked', async () => {
+    const [a] = twoSittings();
+    // the answer to the symbols question is pasted with the go on the line after it
+    const t = terminalBy([['records folder 1: ', `${a}\n\n`], ['Symbols to mark', `\n${GO_WORD}\n`], ['This is the one pass', 'no\n']]);
+    const { done, model, screen } = await run(t);
+    expect([done.code, done.refused]).toEqual([2, 'the go was not typed: no call was made and no file was written']);
+    expect(model.calls).toHaveLength(0);
+    expect(screen).toContain('Lines typed before this question was shown, and not read: 1.');
+    expect(readdirSync(out)).toEqual([]);
+  });
+
+  it('lines pasted past the list of folders are not taken as the symbols: thrown away, and the question is asked', async () => {
+    const [a] = twoSittings();
+    const t = terminalBy([['records folder 1: ', `${a}\n\nQQZA\n${GO_WORD}\n`], ['Symbols to mark', '\n'], ['This is the one pass', 'no\n']]);
+    const { done, model, screen } = await run(t);
+    expect(done.refused).toBe('the go was not typed: no call was made and no file was written');
+    expect(model.calls).toHaveLength(0);
+    expect(screen).toContain('Lines typed before this question was shown, and not read: 2.');
+    expect(screen).toContain('Symbols to mark: 0; typed but not read as a symbol: 0; forms of a marked symbol: 0.');
+  });
+
+  it.each([
+    ['at the first folder', []],
+    ['at the symbols', [['records folder 1: ', 'FOLDER\n\n']]],
+    ['at the go', [['records folder 1: ', 'FOLDER\n\n'], ['Symbols to mark', '\n']]],
+  ])('THE TERMINAL IS CLOSED while the tool waits %s: refused, and no call is made', async (_where, pairs) => {
+    const [a] = twoSittings();
+    const closes = (input) => input.end();
+    const next = ['records folder 1: ', 'Symbols to mark', 'This is the one pass'][pairs.length];
+    const t = terminalBy([...pairs.map(([opens, typed]) => [opens, typed.replace('FOLDER', a)]), [next, closes]]);
+    const { done, model } = await run(t);
+    expect(done.code).toBe(2);
+    expect(done.refused).toBe(pairs.length === 2 ? 'the go was not typed: no call was made and no file was written' : 'the terminal was closed before the go: no call was made and no file was written');
+    expect(model.calls).toHaveLength(0);
+    expect(readdirSync(out)).toEqual([]);
+  });
+
+  it('symbols typed in quote marks are taken; what is no symbol is counted, and the screen says both before the go', async () => {
+    expect([...symbolsOf('"QQZA","ZNTB"').marked]).toEqual(['QQZA', 'ZNTB']);
+    const mixed = symbolsOf('"QQZA", \'zntb\'; `brk.b` 12AB toolongsymbol1 Q!');
+    expect([[...mixed.marked], mixed.notRead]).toEqual([['QQZA', 'ZNTB', 'BRK.B'], 3]);
+    expect([symbolsOf(null).marked.size, symbolsOf('').notRead, symbolsOf(' , ; ').notRead]).toEqual([0, 0, 0]);
+    const [a] = twoSittings();
+    const { screen } = await run(terminal([a, '', '"QQZA", 12AB', 'no']));
+    expect(screen).toContain('Symbols to mark: 1; typed but not read as a symbol: 1; forms of a marked symbol: 1.');
+  });
+});
+
+describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)', () => {
+  const formsOf = () => readRecords(sittingAt(root, 'made-up-sitting')).forms;
+
+  it('--cap REACHES THE CALLS: under a smaller typed cap the pass stops where that cap says, not where $2 would', async () => {
+    const model = standIn(cutOff);
+    const t = terminal([sittingAt(root, 'made-up-sitting'), '', '', GO_WORD]);
+    const done = await main({ argv: ['--out', out, '--cap', '0.06'], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
+    expect(done).toMatchObject({ code: 0, stoppedAtCap: true, spentUsd: 0.05352 });
+    expect(model.calls).toHaveLength(2);
+    const counts = readFileSync(path.join(out, COUNTS_NAME), 'utf8');
+    expect(counts).toContain('- the cap: $0.060000; the most one call can cost: $0.026760; counted against the cap: $0.053520; stopped at the cap: YES, the forms left were not run');
+    // FORMS THE CAP NEVER RAN ARE NO REFUSALS: the two forms that ran lost both lines to the cut-off (four refusals), and the four that did not run add none
+    expect(counts).toContain('- forms the cap never ran, by kind (they are in none of the counts of calls, lines, numbers and rows below): figure 1; news 2; price 1');
+    expect(counts).toContain('Refusals in total, by reason, the test and the question together: abbreviation 0; missing 4; number 0;');
+    expect(counts).toContain('- what the Plans tab\'s row and the guide\'s sheet would show: today\'s line (no plain line) 2\n');
+    expect(readFileSync(path.join(out, PRINT_NAME), 'utf8')).toContain('## Refusals in total, by reason\n\n- missing: 4\n');
+  });
+
+  it('forms the cap never ran are counted apart, in the kinds and in nothing else', async () => {
+    const { rows } = await passOver({ forms: formsOf(), capUsd: 0.03, turn: standIn(good).turn, now: () => NOW });
+    const c = countsOf(rows);
+    expect(c.notRun).toEqual({ no_plain_input: 1, not_complete: 1, [CAP_REACHED]: 4 });
+    expect(c.capStoppedByKind).toEqual({ news: 2, price: 1, figure: 1 });
+    expect(c.byKind).toEqual({ figure: 2, date: 1, news: 2, price: 1 });
+    expect([c.calls, c.noCall, c.test, c.question, c.testBy]).toEqual([2, {}, { shown: 2 }, { shown: 2 }, { model: 2 }]);
+    expect(c.rowShows).toEqual({ 'today\'s line (the plain clause leaves a number or a day out)': 2 });
+    expect(Object.values(refusalsOf(rows)).every((n) => n === 0)).toBe(true);
+  });
+
+  it('AN OFFERED DIRECTION\'S ID, kept on the stored session, reaches the call: the route word is the one the app would send', async () => {
+    const folder = path.join(root, 'offered-sitting', 'run-1', 'records');
+    mkdirSync(folder, { recursive: true });
+    const form = formOf({ kind: 'news', route: 'idea' });
+    writeFileSync(path.join(folder, 'zo01-r1.json'), JSON.stringify(recordOf('zo-01', 1, form, { offerId: 'a-made-up-offer XYZZY-OFFER' })));
+    writeFileSync(path.join(folder, 'zo02-r1.json'), JSON.stringify(recordOf('zo-02', 1, form)));
+    const read = readRecords(folder);
+    expect(read.forms.map((f) => f.offerId)).toEqual(['a-made-up-offer XYZZY-OFFER', null]);
+    const model = standIn(good);
+    const { rows } = await passOver({ forms: read.forms, capUsd: 2, turn: model.turn, now: () => NOW });
+    // the same typed sentence: with the offer's id the plan came from an area, without it from the player's own idea
+    expect(model.calls.map((c) => /^Where the plan came from: (\w+)$/m.exec(c.user)[1])).toEqual(['area', 'idea']);
+    expect(rows.map((r) => r.record.route)).toEqual(['area', 'idea']);
+    expect(model.calls[0].user).toBe(plainRequestOf({ ...requestPartsOf(plainInputOf(form, { offerId: 'a-made-up-offer XYZZY-OFFER' })) }).user);
+    // the id itself is never sent
+    expect(`${model.calls[0].system}\n${model.calls[0].user}`).not.toContain('XYZZY');
+  });
+
+  it('A MARKED SYMBOL\'S FORM IS MARKED AND COUNTED APART even when it gets no plain lines', async () => {
+    const open = { ...formOf({ kind: 'news', over: { choice: { symbol: 'QQZA', name: 'Quillfeather Lanterns', by: 'player', fromContext: false } } }), state: 'open' };
+    const folder = sittingAt(root, 'made-up-sitting-with-an-open-marked-form', { extra: [['zc09-r1.json', recordOf('zc-09', 1, open)]] });
+    const { rows } = await passOver({ forms: readRecords(folder).forms, capUsd: 2, marked: new Set(['QQZA']), turn: standIn(good).turn, now: () => NOW });
+    expect(rows.filter((r) => r.marked).map((r) => [r.caseId, r.notRun])).toEqual([['zc-04', null], ['zc-09', 'not_complete']]);
+    // a form with no company at all is no marked symbol's
+    expect((await passOver({ forms: [{ sitting: 's', caseId: 'c', run: 1, state: 'none', form: null, offerId: null }], capUsd: 2, marked: new Set(['QQZA', '']), now: () => NOW })).rows[0].marked).toBe(false);
+    const t = terminal([], { isTTY: false });
+    await main({ argv: ['--dry-run', '--records', folder, '--out', out, '--marked', 'QQZA'], env: {}, io: t.io, now: () => NOW });
+    expect(readFileSync(path.join(out, `${DRY_PREFIX}${PRINT_NAME}`), 'utf8')).toContain('case zc-09 · run 1 · MARKED\n\n- no plain lines for this form: its stored form is not complete (state: open)');
+    const [, unmarked, marked] = readFileSync(path.join(out, `${DRY_PREFIX}${COUNTS_NAME}`), 'utf8').split(/^### /m).slice(1);
+    expect(marked).toContain('- records read: 2; by the form\'s state: complete 1; open 1');
+    expect(unmarked).toContain('- records read: 7; by the form\'s state: complete 6; open 1');
+  });
+
+  it('A NUMBER IN THE COMPANY\'S OWN NAME IS NO NUMBER OF THE LINE: the count of shown lines that hold one reads each line with the name out', async () => {
+    const choice = { symbol: 'ZSXS', name: 'Zentrobe 66 Sheds, Inc.', by: 'player', fromContext: false };
+    const base = formOf({ kind: 'news' });
+    const form = {
+      ...base, choice, candidates: [{ symbol: 'ZSXS', name: choice.name, reason: 'a made-up reason' }],
+      fields: {
+        ...base.fields,
+        wrongIf: { state: 'filled', check: 'news', text: 'Zentrobe 66 Sheds stops selling sheds to builders.', value: null },
+        question: { state: 'filled', text: 'Does Zentrobe 66 Sheds still sell sheds to builders?' },
+      },
+    };
+    const model = standIn((asked) => ({ ...good(asked), output: { plainTest: 'Zentrobe 66 Sheds sells fewer kettles', plainQuestion: 'Does Zentrobe 66 Sheds still light its lanterns?', end: PLAIN_END } }));
+    const { rows } = await passOver({ forms: [{ sitting: 'made-up/run-1', caseId: 'zn-01', run: 1, state: 'complete', form, offerId: null }], capUsd: 2, turn: model.turn, now: () => NOW });
+    expect([rows[0].record.test.shown, rows[0].record.question.shown]).toEqual(['Zentrobe 66 Sheds sells fewer kettles', 'Does Zentrobe 66 Sheds still light its lanterns?']);
+    const c = countsOf(rows);
+    expect([c.testHoldsNumber, c.questionHoldsNumber]).toEqual([{ 'news: holds none': 1 }, { 'news: holds none': 1 }]);
+    // a number beside the name is still one
+    const withOne = standIn((asked) => ({ ...good(asked), output: { plainTest: 'Zentrobe 66 Sheds sells fewer kettles', plainQuestion: 'Does Zentrobe 66 Sheds still light its lanterns?', end: PLAIN_END } }));
+    const own = { ...form, fields: { ...form.fields, wrongIf: { state: 'filled', check: 'figure', text: 'Zentrobe 66 Sheds sells fewer than 66 sheds.', value: { figure: '66 sheds' } } } };
+    const kept = standIn((asked) => ({ ...good(asked), output: { plainTest: 'Zentrobe 66 Sheds sells fewer than 66 kettles', plainQuestion: 'Does Zentrobe 66 Sheds still light its lanterns?', end: PLAIN_END } }));
+    const second = await passOver({ forms: [{ sitting: 'made-up/run-1', caseId: 'zn-02', run: 1, state: 'complete', form: own, offerId: null }], capUsd: 2, turn: kept.turn, now: () => NOW });
+    expect(countsOf(second.rows).testHoldsNumber).toEqual({ 'figure: holds a number or a day': 1 });
+    expect(withOne.calls).toHaveLength(0);
+  });
+
+  it('THE PINS COVER THE RULE FILES: one short hash over their text, the same on every machine, moved by a change to any one of them', () => {
+    expect(RULE_FILES).toEqual(['call.js', 'checks.js', 'lines.js', 'numbers.js', 'prompt.js', 'tail.js', 'tradeWords.js', 'view.js']);
+    for (const name of RULE_FILES) expect(existsSync(path.join(REPO_ROOT, 'api', '_utils', 'plainLines', name)), name).toBe(true);
+    expect(pinsOf().rules).toMatch(/^[0-9a-f]{12}$/);
+    expect(pinsOf().rules).toBe(rulesHashOf());
+    const texts = Object.fromEntries(RULE_FILES.map((name) => [name, `// ${name}\nexport const a = 1;\n`]));
+    const fsOf = (over = {}) => ({ readFileSync: (file) => ({ ...texts, ...over })[path.basename(file)] });
+    const base = rulesHashOf(fsOf());
+    for (const name of RULE_FILES) expect(rulesHashOf(fsOf({ [name]: `${texts[name]} ` })), name).not.toBe(base);
+    // line ends are made the same: a checkout with other line ends gives the same hash
+    expect(rulesHashOf(fsOf(Object.fromEntries(RULE_FILES.map((name) => [name, texts[name].replace(/\n/g, '\r\n')]))))).toBe(base);
+    // one file's text under another file's name is another hash
+    expect(rulesHashOf(fsOf({ 'call.js': texts['checks.js'], 'checks.js': texts['call.js'] }))).not.toBe(base);
+  });
+
+  it('both files say the rule files\' hash in their head', async () => {
+    const t = terminal([], { isTTY: false });
+    await main({ argv: ['--dry-run', '--records', sittingAt(root, 'made-up-sitting'), '--out', out], env: {}, io: t.io, now: () => NOW });
+    const line = `- the 8 rule files (call.js, checks.js, lines.js, numbers.js, prompt.js, tail.js, tradeWords.js, view.js), by one short hash over their text: ${pinsOf().rules}\n`;
+    for (const name of [PRINT_NAME, COUNTS_NAME]) expect(readFileSync(path.join(out, `${DRY_PREFIX}${name}`), 'utf8')).toContain(line);
   });
 });

@@ -350,4 +350,42 @@ describe('THE STAGE on the real writers and the real ledger, end to end', () => 
     expect(Number(monthOf(db).settledUsd)).toBeCloseTo(MOST, 6);
     expect(docOf(db, LEDGER).open).toEqual({});
   });
+  it('THE RESERVATION LANDS AND ITS ANSWER IS LOST (the write commits, then throws): no call is made, the money is released at no charge and nothing stays open', async () => {
+    const db = dbOf();
+    const before = docOf(db, SESSION);
+    const { turn, sent } = turnOf(okOf({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }));
+    let t = Date.parse(NOW);
+    const lost = async (...args) => { await reservePlainLines(...args); throw Object.assign(new Error('the answer was lost'), { name: 'FirestoreError', code: 4 }); };
+    const { out, lines } = await quiet(() => runPlainStage({
+      db, uid: UID, sessionId: S, stepId: STEP, attempt: NOW, t0: T0, session: before, store: { reservePlainLines: lost, recordPlainLines }, turn, now: () => { t += 1; return t; },
+    }));
+    expect(out).toEqual({ state: 'failed' });
+    expect(sent).toEqual([]);
+    // two transactions: the reservation that landed, and the closing write that releases it
+    expect(db.txs).toHaveLength(2);
+    expect(docOf(db, OP_PATH)).toMatchObject({ state: 'released' });
+    expect(docOf(db, LEDGER).open).toEqual({});
+    expect(Number(monthOf(db)?.settledUsd ?? 0)).toBe(0);
+    // the session is as it was: no plain line is kept by a closing write
+    expect(docOf(db, SESSION)).toEqual(before);
+    expect(lines).toEqual([['error', `[plain-lines] PLAIN_LINES_STAGE_FAILED ${S}: FirestoreError 4`]]);
+  });
+  it('the reservation throws and never landed: the closing write releases nothing, charges nothing, and the stage still answers', async () => {
+    const db = dbOf();
+    const before = snapshotOf(db);
+    const { turn, sent } = turnOf(okOf({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }));
+    let t = Date.parse(NOW);
+    const never = async () => { throw Object.assign(new Error('never sent'), { name: 'FirestoreError', code: 14 }); };
+    const { out, lines } = await quiet(() => runPlainStage({
+      db, uid: UID, sessionId: S, stepId: STEP, attempt: NOW, t0: T0, session: docOf(db, SESSION), store: { reservePlainLines: never, recordPlainLines }, turn, now: () => { t += 1; return t; },
+    }));
+    expect(out).toEqual({ state: 'failed' });
+    expect(sent).toEqual([]);
+    expect(docOf(db, OP_PATH)).toBeNull();
+    expect(docOf(db, SESSION)).toEqual(JSON.parse(before).find(([p]) => p === SESSION)[1]);
+    expect(Number(monthOf(db)?.settledUsd ?? 0)).toBe(0);
+    expect(Object.keys(docOf(db, LEDGER)?.open ?? {})).toEqual([]);
+    // the stage says one line; the ledger says its own, that there was no such reservation
+    expect(lines.filter(([, text]) => text.startsWith('[plain-lines]'))).toEqual([['error', `[plain-lines] PLAIN_LINES_STAGE_FAILED ${S}: FirestoreError 14`]]);
+  });
 });

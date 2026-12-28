@@ -116,7 +116,18 @@ describe('shape: the clause', () => {
     ['a backslash', 'the kettle\\lantern boils more slowly', 'mark'],
     ['a no-break space', `the kettle${ch(0xa0)}boils more slowly`, 'mark'],
     ['one word', 'kettle', 'no_words'],
-    ['no word at all', '%%', 'no_words'],
+    ['one figure and no word', '5%', 'no_words'],
+    // a mark at either end would be shown as it stands: the screens add a full stop after the clause
+    ['no word at all', '%%', 'begins_with_mark'],
+    ['a comma at the end', `${LINE},`, 'ends_with_mark'],
+    ['a dash at the end', `${LINE} -`, 'ends_with_mark'],
+    ['a long dash at the end', `${LINE} ${ch(0x2014)}`, 'ends_with_mark'],
+    ['a slash at the end', `${LINE}/`, 'ends_with_mark'],
+    ['an apostrophe after the last word', `${LINE}'`, 'ends_with_mark'],
+    ['a curly apostrophe after the last word', `${LINE}${ch(0x2019)}`, 'ends_with_mark'],
+    ['a comma at the beginning', `, ${LINE}`, 'begins_with_mark'],
+    ['a dash at the beginning', `- ${LINE}`, 'begins_with_mark'],
+    ['a percent sign at the beginning', `% ${LINE}`, 'begins_with_mark'],
     ['begins with if', 'if the kettle boils more slowly', 'begins_with'],
     ['begins with If', 'If the kettle boils more slowly', 'begins_with'],
     ['begins with wrong', 'wrong when the kettle boils', 'begins_with'],
@@ -148,7 +159,14 @@ describe('shape: the clause', () => {
     const stored = { text: 'Zentrobe Sheds reports less than the 1.90 it reported a year before.', figure: '1.90', day: null };
     expect(outcomeOf(clause('the kettle costs less than 1.90', { stored }))).toBe('shown');
     expect(outcomeOf(clause('the kettle costs less than $1.90', { stored }))).toBe('shown');
-    expect(outcomeOf(clause('the kettle fills to less than 1.90%', { stored }))).toBe('shown');
+    expect(outcomeOf(clause('$1.90 is more than the kettle costs', { stored }))).toBe('shown');
+    // a percent sign the stored figure has not makes it another number
+    expect(outcomeOf(clause('the kettle fills to less than 1.90%', { stored }))).toBe('number/digit');
+  });
+  it('a clause may end in a percent sign, when the stored figure has one', () => {
+    const stored = { text: 'Zentrobe Sheds reports growth under 19%.', figure: '19%', day: null };
+    expect(outcomeOf(clause('the kettle fills to less than 19%', { stored }))).toBe('shown');
+    expect(outcomeOf(clause('the kettle fills to less than 19 percent', { stored }))).toBe('shown');
   });
 });
 
@@ -167,9 +185,30 @@ describe('shape: the question', () => {
     ['brackets', 'Does the lantern (the old one) still burn?', 'bracket'],
     ['a star', 'Does the lantern * still burn?', 'mark'],
     ['one word', 'Why?', 'no_words'],
+    // the question is shown as it is written
+    ['a small first letter', 'does the lantern still burn through the night?', 'no_capital'],
+    ['a small first letter after a trimmed space', '  does the lantern still burn?', 'no_capital'],
+    ['a dash at the beginning', '- Does the lantern still burn?', 'begins_with_mark'],
+    ['a comma at the beginning', ', does the lantern still burn?', 'begins_with_mark'],
+    ['a dash before the question mark', 'Does the lantern still burn -?', 'ends_with_mark'],
+    ['a comma before the question mark', 'Does the lantern still burn,?', 'ends_with_mark'],
+    ['a space before the question mark', 'Does the lantern still burn ?', 'ends_with_mark'],
+    ['an apostrophe before the question mark', 'Does the lantern still burn like the kettles\'?', 'ends_with_mark'],
+    ['only a question mark', '?', 'begins_with_mark'],
   ])('refused: %s', (_name, line, category) => {
     expect(outcomeOf(asked(line))).toBe(`shape/${category}`);
     expect(asked(line).shown).toBeNull();
+  });
+  it('a question begins with the company\'s own name as that name is written, whatever its first letter', () => {
+    const company = companyOf({ symbol: 'EZNT', name: 'eZentro Sheds, Inc.' });
+    const stored = { text: 'Does eZentro Sheds still sell sheds to builders?' };
+    expect(company.short).toBe('eZentro Sheds');
+    expect(outcomeOf(asked('eZentro Sheds still sells sheds to builders?', { company, stored }))).toBe('shown');
+    // another word with a small first letter is still refused
+    expect(outcomeOf(asked('ezentro still sells sheds to builders?', { company, stored }))).toBe('shape/no_capital');
+  });
+  it('a question may begin with a figure the stored question holds', () => {
+    expect(outcomeOf(asked('2024 was the better year for the lantern?'))).toBe('shown');
   });
   it.each([
     ['a colon', 'One thing first: does the lantern still burn?'],
@@ -195,7 +234,7 @@ describe('too_long: over 90 for the clause, over 140 for the question, counted i
     const at140 = `${padded('Does the lantern still burn through the ', 139)}?`;
     expect([...at140]).toHaveLength(140);
     expect(outcomeOf(asked(at140))).toBe('shown');
-    expect(outcomeOf(asked(`x${at140}`))).toBe('too_long/over_140');
+    expect(outcomeOf(asked(`X${at140}`))).toBe('too_long/over_140');
   });
   it('a letter outside the basic plane counts once', () => {
     const letter = ch(0x1d41a);
@@ -222,6 +261,11 @@ describe('speaks_of_player', () => {
     ['your', 'the kettle in your shed boils more slowly', 'player'],
     ['YOUR', 'the kettle in YOUR shed boils more slowly', 'player'],
     ['yours', 'the kettle that is yours boils more slowly', 'player'],
+    ['yourself', 'the kettle bought for yourself boils more slowly', 'player'],
+    ['yourselves', 'the kettle bought for yourselves boils more slowly', 'player'],
+    ['ours', 'the kettle like ours boils more slowly', 'first_person'],
+    ['ourselves', 'the kettle bought for ourselves boils more slowly', 'first_person'],
+    ['myself', 'the kettle bought for myself boils more slowly', 'first_person'],
     ['we', 'the kettle we own boils more slowly', 'first_person'],
     ['We', 'the kettle We own boils more slowly', 'first_person'],
     ['our', 'the kettle in our shed boils more slowly', 'first_person'],
@@ -240,7 +284,7 @@ describe('speaks_of_player', () => {
   it.each([
     ['a word that holds one', 'the women at home welcome the hourly bus by the yew tree'],
     ['i in small letters is no "I"', 'the kettle i boils more slowly'],
-    ['ours and mine are not on the list', 'the kettle like ours is dug from a mine'],
+    ['mine is not on the list: it is also a pit', 'the kettle is dug from a mine'],
   ])('passes: %s', (_name, line) => {
     expect(outcomeOf(clause(line))).toBe('shown');
   });
@@ -377,9 +421,9 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['another figure', 'the kettle holds 40 cups'],
   ];
   const EXPECTED = {
-    figure: ['shown', 'shown', 'shown', 'number/digit', 'number/digit', 'shown', 'shown', 'number/digit'],
+    figure: ['shown', 'shown', 'shown', 'number/day', 'number/day', 'shown', 'shown', 'number/digit'],
     date: ['shown', 'number/digit', 'number/digit', 'shown', 'shown', 'shown', 'number/written_out', 'number/digit'],
-    news: ['shown', 'number/digit', 'number/digit', 'number/digit', 'number/digit', 'number/month', 'number/written_out', 'number/digit'],
+    news: ['shown', 'number/digit', 'number/digit', 'number/day', 'number/day', 'number/month', 'number/written_out', 'number/digit'],
   };
   const STORED = { figure: FIGURE_TEST, date: DATE_TEST, news: NEWS_TEST };
   describe.each(Object.keys(STORED))('a stored test of kind %s', (kind) => {
@@ -398,6 +442,56 @@ describe('number: a number or a day only when the stored line holds it', () => {
     const stored = { text: 'Zentrobe Sheds reports fewer sheds sold than a year before.', figure: '1,121 sheds', day: null };
     expect(outcomeOf(clause('the kettle holds fewer than 1,121 cups', { stored }))).toBe('shown');
     expect(outcomeOf(clause('the kettle holds fewer than 1,121 cups', { stored: { ...stored, figure: null } }))).toBe('number/digit');
+  });
+  it('the stored day counts even when the test\'s text does not state it', () => {
+    const stored = { text: 'Zentrobe Sheds has not opened its second yard by the day it named.', figure: null, day: '2027-06-30' };
+    expect(outcomeOf(clause('the kettle has not boiled by June 30', { stored }))).toBe('shown');
+    expect(outcomeOf(clause('the kettle has not boiled by June 30', { stored: { ...stored, day: null } }))).toBe('number/day');
+    // another day of the same month is not the stored day
+    expect(outcomeOf(clause('the kettle has not boiled by June 29', { stored }))).toBe('number/day');
+  });
+  it.each([
+    ['its day of the month, as a percent', 'the kettle boils 30% more slowly than before'],
+    ['its day of the month, as an amount of money', 'the kettle costs $30 more than before'],
+    ['its day of the month, as a count, beside its month', 'the lantern sells 30 cups by June'],
+    ['its month\'s number, as a count', 'the kettle sells 6 lanterns fewer'],
+    ['its year, as a percent', 'the kettle is 2027% as loud as before'],
+  ])('A DAY\'S NUMBERS ANSWER FOR NO FIGURE: the stored day lends a plain line no number but itself: %s', (_name, line) => {
+    expect(outcomeOf(clause(line, { stored: DATE_TEST }))).toBe('number/digit');
+  });
+  it('the stored day itself, its month, and its year written as a year pass', () => {
+    expect(outcomeOf(clause('the lantern is not lit by June 30', { stored: DATE_TEST }))).toBe('shown');
+    expect(outcomeOf(clause('the lantern is not lit by 30 June', { stored: DATE_TEST }))).toBe('shown');
+    expect(outcomeOf(clause('the lantern is not lit by June', { stored: DATE_TEST }))).toBe('shown');
+    expect(outcomeOf(clause('the lantern is not lit in 2027', { stored: DATE_TEST }))).toBe('shown');
+    expect(outcomeOf(clause('the lantern is not lit by June 30, 2027', { stored: DATE_TEST }))).toBe('shown');
+    expect(outcomeOf(clause('the lantern is not lit by June 30, 2028', { stored: DATE_TEST }))).toBe('number/day');
+  });
+  it.each([
+    ['a fraction sign', `the kettle is ${ch(0xbd)} as loud as before`],
+    ['a digit of another script', `the kettle holds ${ch(0xff13)} cups`],
+    ['a raised figure', `the kettle covers more m${ch(0xb2)} than before`],
+    ['a Roman numeral\'s own sign', `the lantern ${ch(0x216b)} goes out`],
+  ])('a numeral that is no plain digit is a number: %s', (_name, line) => {
+    expect(outcomeOf(clause(line, { stored: NEWS_TEST }))).toBe('number/digit');
+  });
+  it('a day of the week is a day: refused unless the stored line holds it', () => {
+    expect(outcomeOf(clause('the kettle stops boiling by friday', { stored: NEWS_TEST }))).toBe('number/weekday');
+    // with its capital it meets the rule on a word written with a capital first
+    expect(outcomeOf(clause('the kettle stops boiling by Friday', { stored: NEWS_TEST }))).toBe('other_company/capital_word');
+    const stored = { text: 'Zentrobe Sheds has not opened its second yard by Friday.', figure: null, day: null };
+    expect(outcomeOf(clause('the kettle stops boiling by Friday', { stored }))).toBe('shown');
+    expect(outcomeOf(clause('the kettle stops boiling by Tuesday', { stored }))).toBe('other_company/capital_word');
+    expect(outcomeOf(clause('the kettle stops boiling by tuesday', { stored }))).toBe('number/weekday');
+  });
+  it('A FIGURE IN THE COMPANY\'S OWN NAME IS NO NUMBER OF THE STORED LINE: it lends a plain line no number', () => {
+    const company = companyOf({ symbol: 'ZSXS', name: 'Zentrobe 66 Sheds, Inc.' });
+    const stored = { text: 'Zentrobe 66 Sheds stops selling sheds to builders.', figure: null, day: null };
+    expect(outcomeOf(clause('the kettle sells 66 lanterns fewer', { company, stored }))).toBe('number/digit');
+    expect(outcomeOf(clause('Zentrobe 66 Sheds sells fewer kettles', { company, stored }))).toBe('shown');
+    // the same figure as the stored test's own number still counts
+    const own = { text: 'Zentrobe 66 Sheds sells fewer than 66 sheds.', figure: '66 sheds', day: null };
+    expect(outcomeOf(clause('Zentrobe 66 Sheds sells fewer than 66 kettles', { company, stored: own }))).toBe('shown');
   });
   it('the verb may and the word march in small letters pass', () => {
     expect(outcomeOf(clause('the lanterns may march past the kettle', { stored: NEWS_TEST }))).toBe('shown');
@@ -440,6 +534,9 @@ describe('THE COMPANY\'S OWN NAME PASSES EVERY RULE, whatever marks it holds', (
     ['capitals', { symbol: 'KTLU', name: 'KTL Lanterns Inc.' }, 'KTL Lanterns'],
     ['a word the player rule reads', { symbol: 'KTLW', name: 'We Kettle Co.' }, 'We Kettle'],
     ['a colon', { symbol: 'KTLX', name: 'Kettle: Lantern Works' }, 'Kettle: Lantern Works'],
+    ['a word the honesty rules read', { symbol: 'KTLG', name: 'Kettle Guarantee Works, Inc.' }, 'Kettle Guarantee Works'],
+    ['a day of the week', { symbol: 'KTLF', name: 'Friday Kettle Co.' }, 'Friday Kettle'],
+    ['a numeral that is no plain digit', { symbol: 'KTLH', name: 'Kettle \u00BD Works' }, 'Kettle \u00BD Works'],
   ])('%s', (_name, choice, short) => {
     const company = companyOf(choice);
     expect(company.short).toBe(short);

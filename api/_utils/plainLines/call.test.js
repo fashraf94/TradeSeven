@@ -175,6 +175,9 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
       await Promise.resolve();
       expect(settled).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
+      // at its budget the call has ended. Looked at, not waited for: a call with no deadline would leave this row waiting, not red
+      for (let i = 0; i < 50 && !settled; i += 1) await Promise.resolve();
+      expect(settled).toBe(true);
       const out = await running;
       expect(out.call).toMatchObject({ made: true, failed: 'timeout', timedOut: true, budgetMs: 2500, costUsd: null, inputTokens: null });
       expect(out.output).toBeNull();

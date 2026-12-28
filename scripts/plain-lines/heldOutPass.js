@@ -20,9 +20,12 @@
 // call costs the most a call can (the app's own set-aside); if not it stops, and the forms left are printed as not
 // run. A call whose cost is not known (it was cut off) is counted at that most.
 //
-// WHAT IT WRITES, in a folder OUTSIDE the repository, and never over a file that is there:
+// WHAT IT WRITES, in a folder OUTSIDE the repository and outside every checkout of one, and never over a file that is
+// there:
 //   - the exam owner's file: every form, with its stored test and question and each line as written, trimmed,
-//     refused, shown. The chat does not read it back;
+//     refused, shown. It is OPENED BEFORE THE FIRST CALL, so a folder that cannot be written costs nothing, and each
+//     form is added to it as that form finishes, so a pass that is stopped keeps what it paid for. Its last line says
+//     the pass ended; without that line the pass stopped early. The chat does not read it back;
 //   - the counts page: numbers only. No sentence, no company's name and no model line is on it or on the screen.
 //
 // A change to the prompt or the rules after the pass spends the held-out side: ask before it.
@@ -31,13 +34,13 @@ import { createHash } from 'node:crypto';
 import nodeFs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline/promises';
+import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { MODELS, MODEL_PRICES } from '../../api/_utils/sharedResearch/modelTurn.js';
 import { PLAIN_CALL_ATTEMPTS, PLAIN_CALL_MS, noCallOf, plainLinesFrom, plainReservationOf, runPlainCall } from '../../api/_utils/plainLines/call.js';
 import { REFUSALS } from '../../api/_utils/plainLines/checks.js';
 import { plainInputOf, plainLinesOf } from '../../api/_utils/plainLines/lines.js';
-import { holdsANumber } from '../../api/_utils/plainLines/numbers.js';
+import { holdsANumber, withoutNames } from '../../api/_utils/plainLines/numbers.js';
 import { PLAIN_END, PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION, PLAIN_SYSTEM_BOTH, PLAIN_SYSTEM_QUESTION, PLAIN_WORDS_VERSION } from '../../api/_utils/plainLines/prompt.js';
 import { TRADE_WORDS } from '../../api/_utils/plainLines/tradeWords.js';
 import { ROW_CASES, plainViewOf } from '../../api/_utils/plainLines/view.js';
@@ -55,6 +58,12 @@ export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url
 export const KINDS = Object.freeze(['price', 'date', 'figure', 'news']);
 /** Why a form was not run: the cap would not hold one more call. The tool's own word, never stored by the app. */
 export const CAP_REACHED = 'cap_reached';
+/** Why a form has no lines in the print: the tool itself failed on it. The pass goes on with the next form. */
+export const TOOL_ERROR = 'tool_error';
+/** The last line of the exam owner's file. A file that does not end with it is of a pass that stopped early. */
+export const END_LINE = 'END OF THE PASS';
+/** The files that hold the call's rules: its words, its checks, its numbers, its tail, its word list, its lines, its views. */
+export const RULE_FILES = Object.freeze(['call.js', 'checks.js', 'lines.js', 'numbers.js', 'prompt.js', 'tail.js', 'tradeWords.js', 'view.js']);
 
 /**
  * The most one call can cost, in dollars: the app's own set-aside for it (call.js plainReservationOf), priced as the
@@ -67,7 +76,19 @@ export function mostOneCallUsd() {
 }
 
 const sha12 = (text) => createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 12);
-/** What was pinned when the pass ran: the words version and a short hash of each part of the call and of the word list. */
+/**
+ * One short hash over the text of the rule files, by name and in RULE_FILES' order, with line ends made the same on
+ * every machine. A change to a check, a number rule, the tail rule or a view after the pass shows as another hash.
+ */
+export function rulesHashOf(fs = nodeFs, dir = path.join(REPO_ROOT, 'api', '_utils', 'plainLines')) {
+  const hash = createHash('sha256');
+  for (const name of RULE_FILES) hash.update(`${name}\n${String(fs.readFileSync(path.join(dir, name), 'utf8')).replace(/\r\n/g, '\n')}\n`, 'utf8');
+  return hash.digest('hex').slice(0, 12);
+}
+/**
+ * What was pinned when the pass ran: the words version, a short hash of each part of the call and of the word list,
+ * and one over the rule files.
+ */
 export function pinsOf() {
   return {
     wordsVersion: PLAIN_WORDS_VERSION,
@@ -77,6 +98,7 @@ export function pinsOf() {
     schemaBoth: sha12(JSON.stringify(PLAIN_SCHEMA_BOTH)),
     schemaQuestion: sha12(JSON.stringify(PLAIN_SCHEMA_QUESTION)),
     tradeWords: sha12(JSON.stringify(TRADE_WORDS)),
+    rules: rulesHashOf(),
     callMs: PLAIN_CALL_MS,
     attempts: PLAIN_CALL_ATTEMPTS,
   };
@@ -85,12 +107,55 @@ export function pinsOf() {
 const text = (v) => (typeof v === 'string' && v.trim() !== '' ? v : null);
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const usd = (n) => `$${(Math.round(n * 1e6) / 1e6).toFixed(6)}`;
+/** A failure by its name and code: never its message, which could hold a path or a word of a form. */
+const nameOf = (err) => `${typeof err?.name === 'string' && err.name ? err.name : 'Error'}${typeof err?.code === 'string' && err.code ? ` ${err.code}` : ''}`;
+
+/**
+ * The real path of `p`: of the deepest part of it that is there, with what is not there yet after it. So a link
+ * above a folder that is still to be made is followed, as making the folder would follow it.
+ */
+export function realOf(p, fs = nodeFs) {
+  let at = path.resolve(p);
+  const rest = [];
+  for (;;) {
+    try { return path.join(fs.realpathSync(at), ...rest); } catch { /* not there: the folder above is tried */ }
+    const above = path.dirname(at);
+    if (above === at) return path.join(at, ...rest);
+    rest.unshift(path.basename(at));
+    at = above;
+  }
+}
 
 /** Is `child` the folder `parent` or inside it? By the real paths, so a link into the repository is inside it too. */
 export function isInside(child, parent, fs = nodeFs) {
-  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-  const rel = path.relative(real(parent), real(child));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  const rel = path.relative(realOf(parent, fs), realOf(child, fs));
+  // outside: the folder above (".."), a path that climbs ("../x"), or another drive. A NAME that begins with two dots is inside
+  return rel === '' || !(rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel));
+}
+
+/**
+ * Does `p`, or a folder above it, hold `.git`? Then it lies in a checkout of some repository: this one's main folder
+ * and every other worktree of it are found this way, whichever checkout the tool is started from.
+ */
+export function inACheckout(p, fs = nodeFs) {
+  let at = realOf(p, fs);
+  for (;;) {
+    if (fs.existsSync(path.join(at, '.git'))) return true;
+    const above = path.dirname(at);
+    if (above === at) return false;
+    at = above;
+  }
+}
+
+/** Can `p` be made as a folder? Its deepest part that is there must be a folder: a path through a file, or on a drive that is not there, cannot. */
+export function canBeAFolder(p, fs = nodeFs) {
+  let at = path.resolve(p);
+  for (;;) {
+    if (fs.existsSync(at)) { try { return fs.statSync(at).isDirectory(); } catch { return false; } }
+    const above = path.dirname(at);
+    if (above === at) return false;
+    at = above;
+  }
 }
 
 /** The sitting a records folder belongs to, as its two folders above say it ("form-x/run-20261212"); else the folder's own name. */
@@ -121,8 +186,13 @@ export function readRecords(folder, fs = nodeFs) {
   return { sitting, files: names.length, unreadable, forms };
 }
 
+const symbolOf = (form) => String(form?.choice?.symbol ?? '').trim().toUpperCase();
+/** Does a form get plain lines? The same question the app asks (lines.js plainInputOf). */
+const getsLines = (f) => f.state === 'complete' && plainInputOf(f.form, { offerId: f.offerId }) !== null;
+
 /**
- * Run the call over the forms, one at a time, under the cap.
+ * Run the call over the forms, one at a time, under the cap. `onRow(row, n, of)` is called as each form finishes; if it
+ * throws, the pass stops there.
  * @param {object} a
  * @param {Array} a.forms  readRecords(...).forms, of every folder
  * @param {number} a.capUsd
@@ -130,32 +200,47 @@ export function readRecords(folder, fs = nodeFs) {
  * @param {Function} [a.turn]  the model adapter; left out, the app's own (a real call)
  * @returns {Promise<{ rows: Array, spentUsd: number, stoppedAtCap: boolean }>}
  */
-export async function passOver({ forms, capUsd, marked = new Set(), turn = undefined, now = Date.now, onForm = () => {} }) {
+export async function passOver({ forms, capUsd, marked = new Set(), turn = undefined, now = Date.now, onRow = () => {} }) {
   const most = mostOneCallUsd();
   const rows = [];
   let spentUsd = 0;
   let stoppedAtCap = false;
   for (const item of forms) {
-    const input = item.state === 'complete' ? plainInputOf(item.form, { offerId: item.offerId }) : null;
-    if (input === null) {
-      rows.push({ ...item, input: null, record: null, view: null, marked: false, notRun: item.state === 'complete' ? 'no_plain_input' : 'not_complete' });
-      continue;
+    // a marked symbol's form is marked whether or not it gets plain lines
+    const symbol = symbolOf(item.form);
+    const isMarked = symbol !== '' && marked.has(symbol);
+    let row;
+    let outcome = null;
+    let calling = false;
+    try {
+      const input = item.state === 'complete' ? plainInputOf(item.form, { offerId: item.offerId }) : null;
+      if (input === null) {
+        row = { ...item, input: null, record: null, view: null, marked: isMarked, notRun: item.state === 'complete' ? 'no_plain_input' : 'not_complete' };
+      } else {
+        const startedAt = new Date(now()).toISOString();
+        if (stoppedAtCap || spentUsd + most > capUsd) {
+          stoppedAtCap = true;
+          outcome = noCallOf(CAP_REACHED);
+        } else {
+          // the app's own call: its prompt, its 6 seconds, one attempt
+          calling = true;
+          outcome = await runPlainCall({ input, budgetMs: PLAIN_CALL_MS, ...(turn ? { turn } : {}), now });
+          if (outcome.call.made) spentUsd += Number.isFinite(outcome.call.costUsd) ? outcome.call.costUsd : most;
+        }
+        const lines = plainLinesFrom({ input, outcome });
+        const record = plainLinesOf({ form: item.form, input, test: lines.test, testBy: lines.testBy, question: lines.question, call: outcome.call, wordsVersion: PLAIN_WORDS_VERSION, startedAt, at: new Date(now()).toISOString() });
+        const view = plainViewOf({ plainLines: record, wrongIf: item.form.fields.wrongIf, question: item.form.fields.question });
+        row = { ...item, input, record, view, marked: isMarked, notRun: outcome.call.why === CAP_REACHED ? CAP_REACHED : null };
+      }
+    } catch (err) {
+      // the tool failed on this one form: it is printed as that and the pass goes on. A call that was started and whose
+      // cost was never counted is counted at the most a call can cost.
+      if (calling && outcome === null) spentUsd += most;
+      row = { ...item, input: null, record: null, view: null, marked: isMarked, notRun: TOOL_ERROR, error: nameOf(err) };
     }
-    const startedAt = new Date(now()).toISOString();
-    let outcome;
-    if (stoppedAtCap || spentUsd + most > capUsd) {
-      stoppedAtCap = true;
-      outcome = noCallOf(CAP_REACHED);
-    } else {
-      // the app's own call: its prompt, its 6 seconds, one attempt
-      outcome = await runPlainCall({ input, budgetMs: PLAIN_CALL_MS, ...(turn ? { turn } : {}), now });
-      if (outcome.call.made) spentUsd += Number.isFinite(outcome.call.costUsd) ? outcome.call.costUsd : most;
-    }
-    const lines = plainLinesFrom({ input, outcome });
-    const record = plainLinesOf({ form: item.form, input, test: lines.test, testBy: lines.testBy, question: lines.question, call: outcome.call, wordsVersion: PLAIN_WORDS_VERSION, startedAt, at: new Date(now()).toISOString() });
-    const view = plainViewOf({ plainLines: record, wrongIf: item.form.fields.wrongIf, question: item.form.fields.question });
-    rows.push({ ...item, input, record, view, marked: marked.has(String(item.form.choice.symbol).toUpperCase()), notRun: outcome.call.why === CAP_REACHED ? CAP_REACHED : null });
-    onForm(rows.length, forms.length, outcome.call);
+    rows.push(row);
+    // outside the catch on purpose: when the print cannot be added to, the pass stops and no further call is made
+    onRow(row, rows.length, forms.length);
   }
   return { rows, spentUsd: Math.round(spentUsd * 1e6) / 1e6, stoppedAtCap };
 }
@@ -171,7 +256,7 @@ const rowShowsOf = (view) => (view?.test?.case === ROW_CASES.KEEPS_ALL ? 'the pl
 /** Every count the pass reports, for one set of rows. Holds numbers and the tool's own fixed labels, nothing else. */
 export function countsOf(rows) {
   const c = {
-    records: rows.length, byState: {}, getPlainLines: 0, notRun: {}, byKind: {}, bySitting: {},
+    records: rows.length, byState: {}, getPlainLines: 0, notRun: {}, capStoppedByKind: {}, byKind: {}, bySitting: {},
     calls: 0, callFailed: {}, timeouts: 0, noCall: {}, costKnown: 0, costKnownUsd: 0, costUnknown: 0, elapsedMs: [],
     testBy: {}, test: {}, testByKind: {}, testRefusedCategory: {}, testTrimmed: {}, question: {}, questionByKind: {}, questionRefusedCategory: {}, questionTrimmed: {},
     testHoldsNumber: {}, questionHoldsNumber: {}, rowShows: {}, rowShowsByKind: {},
@@ -183,8 +268,11 @@ export function countsOf(rows) {
     c.getPlainLines += 1;
     add(c.byKind, kind);
     add(c.bySitting, `${row.sitting}: ${kind}`);
-    if (row.notRun) add(c.notRun, row.notRun);
+    // a form the cap never ran was neither refused nor shown: it is counted here and in no line below
+    if (row.notRun === CAP_REACHED) { add(c.notRun, CAP_REACHED); add(c.capStoppedByKind, kind); continue; }
     const { call, test, question } = row.record;
+    // the company's own name holds no number of the line (the checks read a line the same way)
+    const own = row.input.company.written;
     if (call.made) {
       c.calls += 1;
       if (call.failed) add(c.callFailed, call.failed);
@@ -203,8 +291,8 @@ export function countsOf(rows) {
     add(c.questionByKind, `${kind}: ${outcomeOf(question)}`);
     if (question.refused && question.refused.reason !== 'missing' && question.refused.category) add(c.questionRefusedCategory, `${question.refused.reason}: ${question.refused.category}`);
     if (question.trimmed) add(c.questionTrimmed, question.trimmed);
-    if (test.shown !== null) add(c.testHoldsNumber, `${kind}: ${holdsANumber(test.shown) ? 'holds a number or a day' : 'holds none'}`);
-    if (question.shown !== null) add(c.questionHoldsNumber, `${kind}: ${holdsANumber(question.shown) ? 'holds a number or a day' : 'holds none'}`);
+    if (test.shown !== null) add(c.testHoldsNumber, `${kind}: ${holdsANumber(withoutNames(test.shown, own)) ? 'holds a number or a day' : 'holds none'}`);
+    if (question.shown !== null) add(c.questionHoldsNumber, `${kind}: ${holdsANumber(withoutNames(question.shown, own)) ? 'holds a number or a day' : 'holds none'}`);
     add(c.rowShows, rowShowsOf(row.view));
     add(c.rowShowsByKind, `${kind}: ${rowShowsOf(row.view)}`);
   }
@@ -225,6 +313,7 @@ function countLines(c, label) {
     `- records read: ${c.records}; by the form's state: ${shownBag(c.byState)}`,
     `- forms that get plain lines (complete, with a company, a filled test of a known kind and a filled question): ${c.getPlainLines}`,
     `- not run, and why: ${shownBag(c.notRun)}`,
+    `- forms the cap never ran, by kind (they are in none of the counts of calls, lines, numbers and rows below): ${shownBag(c.capStoppedByKind)}`,
     `- stored tests by kind: ${shownBag(c.byKind)}`,
     `- stored tests by kind, for each sitting: ${shownBag(c.bySitting)}`,
     `- calls made: ${c.calls}; timeouts: ${c.timeouts}; failed, by reason: ${shownBag(c.callFailed)}; no call, by reason: ${shownBag(c.noCall)}`,
@@ -248,7 +337,9 @@ function countLines(c, label) {
 }
 
 /** The head both files open with: what ran, what was pinned, and the money. Numbers and fixed words only. */
-function headOf({ dry, at, folders, capUsd, spentUsd, stoppedAtCap, markedCount }) {
+const moneyOf = ({ spentUsd, stoppedAtCap }) => `counted against the cap: ${usd(spentUsd)}; stopped at the cap: ${stoppedAtCap ? 'YES, the forms left were not run' : 'no'}`;
+/** `spentUsd` left out: the head of a file opened before the first call, which says what the cap is and not yet what was spent. */
+function headOf({ dry, at, folders, capUsd, spentUsd = undefined, stoppedAtCap = false, markedCount }) {
   const p = pinsOf();
   return [
     dry ? '**DRY RUN ON MADE-UP FORMS. No model was called and nothing here is a result.**' : '**The held-out pass. One pass only: a change to the prompt or the rules after it spends the held-out side.**',
@@ -256,8 +347,9 @@ function headOf({ dry, at, folders, capUsd, spentUsd, stoppedAtCap, markedCount 
     `- when: ${at}`,
     `- words version: ${p.wordsVersion}; model: ${p.model}; the call's time: ${p.callMs} milliseconds, ${p.attempts} attempt`,
     `- the call's words, by a short hash: both lines ${p.systemBoth}, the question alone ${p.systemQuestion}; its answer's shape: both lines ${p.schemaBoth}, the question alone ${p.schemaQuestion}; the closed word list: ${p.tradeWords}`,
+    `- the ${RULE_FILES.length} rule files (${RULE_FILES.join(', ')}), by one short hash over their text: ${p.rules}`,
     `- records folders read: ${folders.length}; files that end in .json: ${folders.reduce((n, f) => n + f.files, 0)}; files that could not be read as a record: ${folders.reduce((n, f) => n + f.unreadable, 0)}`,
-    `- the cap: ${usd(capUsd)}; the most one call can cost: ${usd(mostOneCallUsd())}; counted against the cap: ${usd(spentUsd)}; stopped at the cap: ${stoppedAtCap ? 'YES, the forms left were not run' : 'no'}`,
+    `- the cap: ${usd(capUsd)}; the most one call can cost: ${usd(mostOneCallUsd())}${spentUsd === undefined ? '' : `; ${moneyOf({ spentUsd, stoppedAtCap })}`}`,
     `- symbols typed to be marked and counted apart: ${markedCount}`,
     '',
   ];
@@ -280,10 +372,10 @@ export function countsPageOf({ rows, ...head }) {
   ].join('\n');
 }
 
-/** Refusals in total, by reason's code, over both lines. */
+/** Refusals in total, by reason's code, over both lines. A form the cap never ran was not refused: it is not in them. */
 export function refusalsOf(rows) {
   const bag = Object.fromEntries(REFUSALS.map((r) => [r, 0]));
-  for (const row of rows) for (const line of row.record ? [row.record.test, row.record.question] : []) if (line.refused) add(bag, line.refused.reason);
+  for (const row of rows) for (const line of row.record && row.notRun !== CAP_REACHED ? [row.record.test, row.record.question] : []) if (line.refused) add(bag, line.refused.reason);
   return bag;
 }
 
@@ -298,23 +390,38 @@ function figureOrDayOf(test) {
   if (test.check === 'price') return `price: ${oneLine(v.direction)} ${oneLine(v.percent)}% from the close of ${oneLine(v.closeDate)}`;
   return 'none (a news test holds neither)';
 }
-function lineBlock(name, line) {
+/** A line exactly as it came, between double quote marks: a line break shows as \n, a tab as \t, a double quote mark as \". */
+const verbatim = (v) => (v === null || v === undefined ? '(none)' : JSON.stringify(String(v)));
+/** The characters of a line that do not show on a page (a tab, a line break, a no-break space, a mark of no width), by code point. */
+export function unseenOf(v) {
+  const found = [...String(v ?? '')].filter((ch) => /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|[^\S ]/u.test(ch)).map((ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+  return found.length > 0 ? [...new Set(found)].join(', ') : null;
+}
+function lineBlock(name, line, own) {
+  const unseen = unseenOf(line.written);
   return [
     `- ${name}, written by ${line.by === 'code' ? 'CODE (no model, no cost)' : 'the model'}:`,
-    `  - as written: ${oneLine(line.written)}`,
+    `  - as written: ${verbatim(line.written)}`,
+    ...(unseen ? [`  - as written, it holds characters that do not show on a page: ${unseen}`] : []),
     `  - a tail dropped before the checks: ${line.trimmed ?? 'no'}`,
     `  - refused: ${refusedWords(line)}`,
     `  - shown: ${line.shown === null ? '(nothing: today\'s words stay)' : oneLine(line.shown)}`,
-    `  - the shown line holds a number or a day: ${line.shown === null ? '(no line)' : holdsANumber(line.shown) ? 'yes' : 'no'}`,
+    `  - the shown line holds a number or a day (the company's own name aside): ${line.shown === null ? '(no line)' : holdsANumber(withoutNames(line.shown, own)) ? 'yes' : 'no'}`,
   ];
 }
 
 /** One form's block in the exam owner's file. */
 export function formBlockOf(row, n) {
   const head = `## ${n}. ${row.sitting} · case ${row.caseId} · run ${row.run ?? '(none)'}${row.marked ? ' · MARKED' : ''}`;
-  if (row.record === null) return [head, '', `- no plain lines for this form: ${row.notRun === 'not_complete' ? `its stored form is not complete (state: ${row.state})` : 'it holds no chosen company, no filled test of a known kind or no filled question'}`, ''];
+  if (row.record === null) {
+    const why = row.notRun === TOOL_ERROR
+      ? `the tool failed on it (${row.error}); a call that was started for it is counted at the most a call can cost`
+      : row.notRun === 'not_complete' ? `its stored form is not complete (state: ${row.state})` : 'it holds no chosen company, no filled test of a known kind or no filled question';
+    return [head, '', `- no plain lines for this form: ${why}`, ''];
+  }
   const { input, record } = row;
   const { call } = record;
+  const own = input.company.written;
   return [
     head,
     '',
@@ -324,9 +431,9 @@ export function formBlockOf(row, n) {
     `- the stored test: ${oneLine(input.test.text)}`,
     `- its figure or day: ${figureOrDayOf(input.test)}`,
     `- the stored question: ${oneLine(input.question.text)}`,
-    ...lineBlock('the plain test', record.test),
+    ...lineBlock('the plain test', record.test, own),
     `- the Plans tab's row and the guide's sheet would show: ${rowShowsOf(row.view)}`,
-    ...lineBlock('the plain question', record.question),
+    ...lineBlock('the plain question', record.question, own),
     row.notRun === CAP_REACHED
       ? '- the call: NOT RUN, the cap was reached'
       : `- the call: ${call.made ? 'made' : `not made (${call.why})`}; failed: ${call.failed ?? 'no'}; timeout: ${call.timedOut ? 'YES' : 'no'}; elapsed: ${call.elapsedMs ?? '(not known)'} ms of ${call.budgetMs ?? PLAIN_CALL_MS} ms; cost: ${call.costUsd === null ? '(not known)' : usd(call.costUsd)}; tokens in ${call.inputTokens ?? '(not known)'}, out ${call.outputTokens ?? '(not known)'}`,
@@ -335,19 +442,35 @@ export function formBlockOf(row, n) {
   ];
 }
 
-/** The exam owner's file: every form, then the refusals in total. */
-export function printOf({ rows, ...head }) {
+/**
+ * The exam owner's file is written in three parts: what it OPENS with, before the first call; each form as it
+ * finishes (formBlockOf); and what it CLOSES with, whose last line is END_LINE.
+ */
+export function printOpeningOf(head) {
   return [
     `# Plain lines, the held-out pass: every form, for the exam's owner${head.dry ? ' (DRY RUN ON MADE-UP FORMS)' : ''}`,
     '',
     ...headOf({ ...head, markedCount: head.markedSymbols }),
-    ...rows.flatMap((row, i) => formBlockOf(row, i + 1)),
+    `This file is written while the pass runs, one form at a time. Its last line is "${END_LINE}". If it is not, the pass stopped early: the forms after the last one here were not run.`,
+    'Each line "as written" stands between double quote marks exactly as it came: a line break shows as \\n, a tab as \\t, a double quote mark as \\".',
+    '',
+    '',
+  ].join('\n');
+}
+export function printClosingOf({ rows, spentUsd, stoppedAtCap }) {
+  return [
+    '## The money',
+    '',
+    `- ${moneyOf({ spentUsd, stoppedAtCap })}`,
+    '',
     '## Refusals in total, by reason',
     '',
     ...Object.entries(refusalsOf(rows)).map(([reason, n]) => `- ${reason}: ${n}`),
     '',
     ...countLines(countsOf(rows), 'Counts, every form'),
     ...countLines(countsOf(rows.filter((r) => r.marked)), 'Counts, the marked symbols alone'),
+    END_LINE,
+    '',
   ].join('\n');
 }
 
@@ -394,7 +517,41 @@ function argsOf(argv) {
   }
   return out;
 }
-const symbolsOf = (typed) => new Set(String(typed ?? '').split(/[\s,;]+/).map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z][A-Z0-9.-]{0,9}$/.test(s)));
+/**
+ * The symbols typed: quote marks around one are dropped ("QQZA" typed in quote marks is QQZA). `notRead` counts what was
+ * typed and is no symbol, so the screen can say so before the go.
+ */
+export function symbolsOf(typed) {
+  const tokens = String(typed ?? '').split(/[\s,;]+/).map((s) => s.replace(/^['"`]+|['"`]+$/g, '').toUpperCase()).filter(Boolean);
+  const taken = tokens.filter((s) => /^[A-Z][A-Z0-9.-]{0,9}$/.test(s));
+  return { marked: new Set(taken), notRead: tokens.length - taken.length };
+}
+
+/**
+ * The lines the founder types, one at a time. A line typed BEFORE it was asked for (several lines pasted at once) is
+ * kept, not lost: `ask` takes it. `drop` throws such lines away, so a question whose answer starts the calls is only
+ * ever answered after it was shown. `ask` answers null when the terminal was closed.
+ */
+function lineReaderOf(io) {
+  const rl = readline.createInterface({ input: io.input, output: io.output });
+  const typed = [];
+  const waiting = [];
+  let closed = false;
+  rl.on('line', (line) => { const next = waiting.shift(); if (next) next(line); else typed.push(line); });
+  rl.on('close', () => { closed = true; for (const next of waiting.splice(0)) next(null); });
+  return {
+    drop: () => typed.splice(0).length,
+    ask: (prompt) => {
+      if (closed) return Promise.resolve(null);
+      rl.setPrompt(prompt);
+      rl.prompt();
+      if (typed.length > 0) return Promise.resolve(typed.shift());
+      return new Promise((resolve) => { waiting.push(resolve); });
+    },
+    close: () => { if (!closed) rl.close(); },
+  };
+}
+const CLOSED = 'the terminal was closed before the go: no call was made and no file was written';
 
 export const USAGE = [
   'The held-out pass of the plain lines. Run by the founder, once, at a terminal:',
@@ -405,7 +562,8 @@ export const USAGE = [
 ].join('\n');
 
 /**
- * The whole run. Never throws for a refusal: it says why and answers a code (0 done; 2 refused before any call).
+ * The whole run. Never throws for a refusal: it says why and answers a code (0 done; 2 refused before any call; 3 the
+ * pass stopped early, or a file could not be written at its end).
  * @param {object} a
  * @param {string[]} a.argv  the arguments after the script's name
  * @param {object} a.env  the environment, read for the key's presence by name only
@@ -419,67 +577,120 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
   if (a.unknown.length > 0) return refuse(`an argument this tool does not know (${a.unknown.length})`);
   if (!text(a.out) || !path.isAbsolute(a.out)) return refuse('--out must be the full path of a folder outside the repository');
   if (isInside(a.out, repoRoot, fs)) return refuse('--out is inside the repository: the exam owner\'s file is never written there');
+  if (inACheckout(a.out, fs)) return refuse('--out is inside a checkout of a repository (a folder above it holds .git): the exam owner\'s file is never written there');
+  if (!canBeAFolder(a.out, fs)) return refuse('--out cannot be made as a folder: a part of its path is a file, or its drive is not there');
   if (!Number.isFinite(a.cap) || a.cap <= 0 || a.cap > CAP_USD_MOST) return refuse(`the cap must be more than 0 and at most $${CAP_USD_MOST}`);
   const names = { print: `${a.dry ? DRY_PREFIX : ''}${PRINT_NAME}`, counts: `${a.dry ? DRY_PREFIX : ''}${COUNTS_NAME}` };
   for (const name of Object.values(names)) if (fs.existsSync(path.join(a.out, name))) return refuse(`${name} is already in that folder: one pass only, and no file is written over`);
 
   let folders;
-  let marked;
-  let ask = null;
+  let symbols;
+  let reader = null;
+  const close = () => { reader?.close(); };
+  /** Lines typed before a question was shown are thrown away, and the screen says how many. */
+  const dropTypedAhead = () => { const n = reader.drop(); if (n > 0) say(`Lines typed before this question was shown, and not read: ${n}.`); };
   if (a.dry) {
     if (a.records.length === 0) return refuse('a dry run needs --records, a folder of made-up records');
     for (const folder of a.records) if (!text(folder) || !path.isAbsolute(folder) || !isInside(folder, tmpdir, fs)) return refuse('a dry run reads made-up records from under the temp folder, and from nowhere else');
     folders = a.records;
-    marked = symbolsOf(a.marked);
+    symbols = symbolsOf(a.marked);
   } else {
     // a real pass: a person at a terminal, the key in the environment, and every folder typed here
     if (a.records.length > 0) return refuse('the records folders are typed when the tool stops to ask, never passed as arguments');
     if (io.isTTY !== true) return refuse('a real pass is started by the founder at a terminal: nothing can type the go for them');
     if (!text(env[KEY_NAME])) return refuse(`${KEY_NAME} is not set in the environment`);
-    ask = readline.createInterface({ input: io.input, output: io.output });
+    reader = lineReaderOf(io);
     folders = [];
-    say('Type the full path of a held-out records folder, then Enter. One folder a line. An empty line ends the list.');
+    say('Type the full path of a held-out records folder, then Enter. One folder a line; several lines pasted at once are read as several folders. An empty line ends the list.');
     for (;;) {
-      const typed = (await ask.question(`records folder ${folders.length + 1}: `)).trim().replace(/^"(.*)"$/, '$1');
-      if (typed === '') break;
-      folders.push(typed);
+      const typed = await reader.ask(`records folder ${folders.length + 1}: `);
+      if (typed === null) { close(); return refuse(CLOSED); }
+      const folder = typed.trim().replace(/^"(.*)"$/, '$1');
+      if (folder === '') break;
+      folders.push(folder);
     }
-    marked = a.marked !== null ? symbolsOf(a.marked) : symbolsOf(await ask.question('Symbols to mark and count apart, with commas between them (Enter for none): '));
+    if (a.marked !== null) {
+      symbols = symbolsOf(a.marked);
+    } else {
+      dropTypedAhead();
+      const typed = await reader.ask('Symbols to mark and count apart, with commas between them (Enter for none): ');
+      if (typed === null) { close(); return refuse(CLOSED); }
+      symbols = symbolsOf(typed);
+    }
   }
-  const close = () => { ask?.close(); };
 
   if (folders.length === 0) { close(); return refuse('no records folder was given'); }
   const read = [];
   for (const folder of folders) {
-    if (!path.isAbsolute(folder) || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) { close(); return refuse(`records folder ${read.length + 1} is not a folder that is there (its full path is needed)`); }
-    if (!a.dry && isInside(folder, repoRoot, fs)) { close(); return refuse(`records folder ${read.length + 1} is inside the repository: the held-out records are not kept there`); }
-    read.push(readRecords(folder, fs));
+    const n = read.length + 1;
+    if (!path.isAbsolute(folder) || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) { close(); return refuse(`records folder ${n} is not a folder that is there (its full path is needed)`); }
+    if (!a.dry && isInside(folder, repoRoot, fs)) { close(); return refuse(`records folder ${n} is inside the repository: the held-out records are not kept there`); }
+    const twin = folders.slice(0, n - 1).findIndex((earlier) => path.relative(realOf(earlier, fs), realOf(folder, fs)) === '');
+    if (twin !== -1) { close(); return refuse(`records folder ${n} is the same folder as records folder ${twin + 1}: a form is read and called once`); }
+    const one = readRecords(folder, fs);
+    if (one.forms.length === 0) { close(); return refuse(`records folder ${n} holds no file that can be read as a record (files that end in .json directly in it: ${one.files})`); }
+    read.push(one);
   }
   const forms = read.flatMap((r) => r.forms);
-  const toCall = forms.filter((f) => f.state === 'complete' && plainInputOf(f.form, { offerId: f.offerId }) !== null).length;
+  const toCall = forms.filter(getsLines).length;
   const most = mostOneCallUsd();
+  const pins = pinsOf();
+  // before the go, the screen says what the go buys, in numbers: each folder by its place in the list, never by a name
+  read.forEach((r, i) => say(`records folder ${i + 1}: files that end in .json ${r.files}; read as a record ${r.forms.length}; not read as a record ${r.unreadable}; forms that get plain lines ${r.forms.filter(getsLines).length}.`));
   say(`Folders ${read.length}; records ${forms.length}; forms that get plain lines ${toCall}; files not read as a record ${read.reduce((n, r) => n + r.unreadable, 0)}.`);
   say(`Words version ${PLAIN_WORDS_VERSION}. Each call: ${PLAIN_CALL_MS} milliseconds, ${PLAIN_CALL_ATTEMPTS} attempt. Up to ${toCall} calls, at most ${usd(most)} each; the cap is ${usd(a.cap)}${toCall * most > a.cap ? `, which the most a call can cost reaches after ${Math.floor(a.cap / most)} calls: the tool stops there if calls cost that much` : ''}.`);
+  say(`Pinned, by short hashes: the call's words ${pins.systemBoth} and ${pins.systemQuestion}; its answer's shape ${pins.schemaBoth} and ${pins.schemaQuestion}; the closed word list ${pins.tradeWords}; the rule files ${pins.rules}.`);
+  say(`Symbols to mark: ${symbols.marked.size}; typed but not read as a symbol: ${symbols.notRead}; forms of a marked symbol: ${forms.filter((f) => symbols.marked.has(symbolOf(f.form))).length}.`);
   if (toCall === 0) { close(); return refuse('none of the records holds a form that gets plain lines'); }
   if (!a.dry) {
-    const typed = (await ask.question(`This is the one pass over the held-out side. Type ${GO_WORD} to make the calls, anything else to stop: `)).trim();
-    if (typed !== GO_WORD) { close(); return refuse('the go was not typed: no call was made and no file was written'); }
+    // the go is typed after the screen has said what it buys: a line typed ahead of the question is not the go
+    dropTypedAhead();
+    const typed = await reader.ask(`This is the one pass over the held-out side. Type ${GO_WORD} to make the calls, anything else to stop: `);
+    if (typed === null || typed.trim() !== GO_WORD) { close(); return refuse('the go was not typed: no call was made and no file was written'); }
   }
   close();
 
-  const { rows, spentUsd, stoppedAtCap } = await passOver({
-    forms, capUsd: a.cap, marked, now,
-    turn: a.dry ? dryTurnOf() : turn,
-    onForm: (n, of, call) => { if (n % 10 === 0 || n === of) say(`form ${n} of ${of}${call.made ? '' : ' (no call)'}`); },
-  });
-  const head = { dry: a.dry, at: new Date(now()).toISOString(), folders: read, capUsd: a.cap, spentUsd, stoppedAtCap, markedSymbols: marked.size };
-  fs.mkdirSync(a.out, { recursive: true });
-  fs.writeFileSync(path.join(a.out, names.print), printOf({ rows, ...head }), { encoding: 'utf8', flag: 'wx' });
-  const countsPage = countsPageOf({ rows, ...head });
-  fs.writeFileSync(path.join(a.out, names.counts), countsPage, { encoding: 'utf8', flag: 'wx' });
+  // THE EXAM OWNER'S FILE IS OPENED BEFORE THE FIRST CALL: a folder that cannot be made or written in costs nothing
+  const head = { dry: a.dry, at: new Date(now()).toISOString(), folders: read, capUsd: a.cap, markedSymbols: symbols.marked.size };
+  const printPath = path.join(a.out, names.print);
+  try {
+    fs.mkdirSync(a.out, { recursive: true });
+    fs.writeFileSync(printPath, printOpeningOf(head), { encoding: 'utf8', flag: 'wx' });
+  } catch (err) {
+    return refuse(`the exam owner's file could not be opened in --out (${nameOf(err)}): no call was made`);
+  }
+
+  // each form is added to the file as it finishes, so a pass that is stopped keeps what it paid for
+  let done = 0;
+  let pass;
+  try {
+    pass = await passOver({
+      forms, capUsd: a.cap, marked: symbols.marked, now,
+      turn: a.dry ? dryTurnOf() : turn,
+      onRow: (row, n, of) => {
+        fs.appendFileSync(printPath, `${formBlockOf(row, n).join('\n')}\n`, 'utf8');
+        done = n;
+        if (n % 10 === 0 || n === of) say(`form ${n} of ${of}${row.record && row.record.call.made ? '' : ' (no call)'}`);
+      },
+    });
+  } catch (err) {
+    say(`THE PASS STOPPED EARLY after form ${done} (${nameOf(err)}): no further call was made. The exam owner's file holds the forms before that and does not end with "${END_LINE}".`);
+    say(`The exam owner's file: ${printPath}`);
+    return { code: 3, stoppedEarly: true, rows: done, files: names };
+  }
+  const { rows, spentUsd, stoppedAtCap } = pass;
+  const countsPage = countsPageOf({ rows, ...head, spentUsd, stoppedAtCap });
+  let written = true;
+  try {
+    fs.appendFileSync(printPath, printClosingOf({ rows, spentUsd, stoppedAtCap }), 'utf8');
+    fs.writeFileSync(path.join(a.out, names.counts), countsPage, { encoding: 'utf8', flag: 'wx' });
+  } catch (err) {
+    written = false;
+    say(`A FILE COULD NOT BE WRITTEN AT THE END (${nameOf(err)}). Every form is in the exam owner's file; the counts are on this screen, below.`);
+  }
   say('');
   say(countsPage);
-  say(`The exam owner's file: ${path.join(a.out, names.print)}`);
-  say(`The counts page: ${path.join(a.out, names.counts)}`);
-  return { code: 0, rows: rows.length, spentUsd, stoppedAtCap, files: names };
+  say(`The exam owner's file: ${printPath}`);
+  if (written) say(`The counts page: ${path.join(a.out, names.counts)}`);
+  return { code: written ? 0 : 3, rows: rows.length, spentUsd, stoppedAtCap, files: names };
 }

@@ -8,14 +8,16 @@
 //   - the ledger refusing: no call; the lines are kept as `missing`, and a `price` test's line by code is kept anyway;
 //   - which forms: only a complete form with a chosen company, a filled test and a filled question, and only once;
 //   - a failure never throws and never costs the form; money set aside is closed whatever happens after;
+//   - the step's answer never waits for the stage past the step's own deadline: a write that does not answer is no
+//     longer waited for, a write whose turn comes too late is never started, and the turnstile is given up;
 //   - the log holds a name and a code: never a line, a stored test, a question, a typed word or a player's id.
 // Made-up forms only; the lines the model double "writes" are filler about kettles and lanterns.
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { runPlainStage } from './stage.js';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { PLAIN_STAGE_BY_MS, PLAIN_WRITE_MIN_MS, runPlainStage } from './stage.js';
 import { PLAIN_WORDS_VERSION } from './prompt.js';
 import { PLAIN_LINES_SCHEMA, isPlainLines, testHashOf, questionHashOf, writtenFor } from './lines.js';
-import { plainOpIdOf, plainReservationOf } from './call.js';
+import { PLAIN_CALL_BY_MS, plainOpIdOf, plainReservationOf } from './call.js';
 import { MODELS } from '../sharedResearch/modelTurn.js';
 import { STORED_QUESTION, STORED_TESTS, TYPED_WORDS, formOf } from './__fixtures__/forms.js';
 
@@ -310,19 +312,35 @@ describe('THE CALL FAILING: the lines are missing, the form is untouched, the mo
     const shown = 'Zentrobe Sheds\'s stock falls 20% from its Dec 21 close';
     for (const answer of [okOf({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }), { ok: false, reason: 'aborted', usage: null }, okOf({ plainQuestion: ASKED, end: 'no' })]) {
       const out = await world({ kind: 'price', answer }).run();
-      expect(out.plainLines.test).toEqual({ by: 'code', written: null, trimmed: null, refused: null, shown, hash: testHashOf(STORED_TESTS.price) });
+      expect(out.plainLines.test).toEqual({ by: 'code', written: null, trimmed: null, refused: null, shown, hash: testHashOf(STORED_TESTS.price), keeps: true });
     }
   });
 });
 
 describe('IT NEVER THROWS, and money set aside is closed whatever happens after', () => {
   const boom = (name, code) => () => { throw Object.assign(new Error(`UNAVAILABLE: the write for ${UID} failed, near "${LINE}"`), { name, ...(code === undefined ? {} : { code }) }); };
-  it('the reservation throws: nothing was set aside, so nothing is closed; one log line, by name and code', async () => {
+  it('the reservation throws: its write may have landed all the same, so one more write releases it and keeps nothing; one log line, by name and code', async () => {
     const w = world({ reserve: boom('FirestoreError', 14) });
     const { out, lines } = await linesOf(() => w.run());
     expect(out).toEqual({ state: 'failed' });
-    expect(w.whats()).toEqual(['reserve']);
+    expect(w.whats()).toEqual(['reserve', 'record']);
+    const [closing] = w.of('record');
+    // a release, of the same ledger id the reservation was sent with: releasing what was never set aside changes nothing
+    expect(closing.a.close).toEqual({ close: 'release' });
+    expect(closing.a.opId).toBe(w.of('reserve')[0].a.opId);
+    expect(closing.a.build({ userId: UID, status: 'open', form: w.form })).toBeNull();
+    expect(closing.inside).toBe(1);
+    expect(w.state.stored.plainLines).toBeUndefined();
     expect(lines).toEqual([['error', `[plain-lines] PLAIN_LINES_STAGE_FAILED ${S}: FirestoreError 14`]]);
+  });
+  it('a reservation that answers "nothing set aside" is not closed: no ledger write follows a refusal', async () => {
+    const refusedBySession = world({ reserve: { ok: false, why: 'not_admitted' } });
+    expect(await refusedBySession.run()).toEqual({ state: 'not_kept' });
+    expect(refusedBySession.whats()).toEqual(['reserve']);
+    const refusedByLedger = world({ reserve: { ok: false, why: 'spend_refused', code: 'month_limit' } });
+    await refusedByLedger.run();
+    expect(refusedByLedger.whats()).toEqual(['reserve', 'record']);
+    expect(refusedByLedger.of('record')[0].a.close).toBeNull();
   });
   it('the keeping write throws after a call: one more write only closes the money, at the call\'s usage, and keeps nothing', async () => {
     let n = 0;
@@ -388,5 +406,124 @@ describe('IT NEVER THROWS, and money set aside is closed whatever happens after'
     for (const never of [LINE, ASKED, 'kettle', 'lantern', STORED_TESTS.figure.text, STORED_QUESTION.text, TYPED_WORDS, 'XYZZY', UID, 'Zentrobe']) expect(said).not.toContain(never);
     expect(lines.length).toBe(3);
     expect(lines.every(([level, text]) => level === 'error' && text.startsWith('[plain-lines] PLAIN_LINES_'))).toBe(true);
+  });
+});
+
+describe('THE STEP\'S ANSWER NEVER WAITS FOR THE STAGE PAST THE STEP\'S OWN DEADLINE, second 28 of the request', () => {
+  const never = () => new Promise(() => {});
+  const form = formOf();
+  const session = { userId: UID, status: 'open', form };
+  const failing = (name, code) => () => Promise.reject(Object.assign(new Error(`the write for ${UID} failed`), { name, code }));
+  let errors;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => { vi.useRealTimers(); });
+  /**
+   * The stage on the test's own clock, started `elapsed` into the request. `reserve`, `record`: what the two writers
+   * answer, or a promise that never does. The call's double answers `callMs` later.
+   */
+  function timed({ elapsed = 9_000, reserve = async () => ({ ok: true }), record = async () => ({ stored: true }), callMs = 1_500, inTurn } = {}) {
+    vi.setSystemTime(T0 + elapsed);
+    const calls = [];
+    const w = { calls, inside: 0, out: undefined, whats: () => calls.map(([what, at]) => `${what}@${at}`) };
+    const store = {
+      reservePlainLines: (_db, a) => { calls.push(['reserve', Date.now() - T0, a]); return reserve(a); },
+      recordPlainLines: (_db, a) => { calls.push(['record', Date.now() - T0, a]); return record(a); },
+    };
+    const turn = () => { calls.push(['turn', Date.now() - T0]); return new Promise((resolve) => { setTimeout(() => resolve(ANSWER), callMs); }); };
+    const turnstile = inTurn ?? (async (work) => { w.inside += 1; try { return await work(); } finally { w.inside -= 1; } });
+    runPlainStage({ db: {}, uid: UID, sessionId: S, stepId: STEP, attempt: ATTEMPT, t0: T0, session, store, turn, inTurn: turnstile }).then((out) => { w.out = out; });
+    return w;
+  }
+  const saidOf = () => errors.mock.calls.map((args) => args.join(' '));
+
+  it('the stage\'s own numbers: second 28, and a quarter of a second as a write\'s least time', () => {
+    expect(PLAIN_STAGE_BY_MS).toBe(28_000);
+    expect(PLAIN_WRITE_MIN_MS).toBe(250);
+    // the call's own clock ends before it, so a keeping write can always follow a call
+    expect(PLAIN_STAGE_BY_MS - PLAIN_CALL_BY_MS).toBeGreaterThan(PLAIN_WRITE_MIN_MS);
+  });
+  it('a keeping write that never answers: the stage answers AT second 28, not kept, and gives the turnstile up at that moment', async () => {
+    const w = timed({ record: never });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(w.whats()).toEqual(['reserve@9000', 'turn@9000', 'record@10500']);
+    await vi.advanceTimersByTimeAsync(28_000 - 10_500 - 1);
+    expect(w.out).toBeUndefined();
+    expect(w.inside).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.out).toEqual({ state: 'not_kept' });
+    expect(w.inside).toBe(0);
+    expect(saidOf()).toEqual([`[plain-lines] PLAIN_LINES_WRITE_LATE ${S}: no answer by the deadline; money set aside is closed by that write if it lands, else by the ledger's sweep at its maximum`]);
+  });
+  it('a keeping write that answers in time is waited for, and kept', async () => {
+    const w = timed({ record: () => new Promise((resolve) => { setTimeout(() => resolve({ stored: true }), 17_000); }) });
+    await vi.advanceTimersByTimeAsync(1_500 + 17_000);
+    expect(w.out).toMatchObject({ state: 'kept' });
+    expect(saidOf()).toEqual([]);
+  });
+  it('a write whose turn comes too late is NEVER STARTED, not even when its turn comes', async () => {
+    let free;
+    const held = new Promise((resolve) => { free = resolve; });
+    // no time for a call: the stage goes straight to its keeping write, which waits behind another form's save
+    const w = timed({ elapsed: 26_000, inTurn: async (work) => { await held; return work(); } });
+    await vi.advanceTimersByTimeAsync(2_000 - 1);
+    expect(w.out).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.out).toEqual({ state: 'not_kept' });
+    free();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(w.calls).toEqual([]);
+    expect(saidOf()).toEqual([`[plain-lines] PLAIN_LINES_WRITE_LATE ${S}: no time left to start`]);
+  });
+  it.each([
+    ['a quarter of a second left: the write is started', 27_750, ['record@27750'], 'kept'],
+    ['less than that: nothing is started', 27_751, [], 'not_kept'],
+    ['the deadline already passed: nothing is started', 28_400, [], 'not_kept'],
+  ])('%s', async (_name, elapsed, whats, state) => {
+    const w = timed({ elapsed });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.whats()).toEqual(whats);
+    expect(w.out).toMatchObject({ state });
+  });
+  it('a reservation that never answers is waited for only while a call could follow it, to second 24: no call, and the keeping write releases it', async () => {
+    const w = timed({ reserve: never });
+    await vi.advanceTimersByTimeAsync(24_000 - 9_000 - 1);
+    expect(w.whats()).toEqual(['reserve@9000']);
+    expect(w.inside).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.whats()).toEqual(['reserve@9000', 'record@24000']);
+    expect(w.calls[1][2].close).toEqual({ close: 'release' });
+    expect(w.calls[1][2].opId).toBe(w.calls[0][2].opId);
+    expect(w.out).toMatchObject({ state: 'kept', plainLines: { call: { made: false, why: 'no_time' }, test: { shown: null, refused: { reason: 'missing', category: 'no_time' } } } });
+    expect(w.inside).toBe(0);
+  });
+  it('a reservation and a keeping write that both never answer: the stage still answers at second 28', async () => {
+    const w = timed({ reserve: never, record: never });
+    await vi.advanceTimersByTimeAsync(28_000 - 9_000 - 1);
+    expect(w.out).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.out).toEqual({ state: 'not_kept' });
+    expect(w.whats()).toEqual(['reserve@9000', 'record@24000']);
+    expect(w.inside).toBe(0);
+  });
+  it('the keeping write fails and the closing write never answers: a second log line at second 28, and still an answer', async () => {
+    let n = 0;
+    const w = timed({ record: () => { n += 1; return n === 1 ? failing('FirestoreError', 10)() : never(); } });
+    await vi.advanceTimersByTimeAsync(28_000 - 9_000);
+    expect(w.out).toEqual({ state: 'failed' });
+    expect(w.whats()).toEqual(['reserve@9000', 'turn@9000', 'record@10500', 'record@10500']);
+    expect(w.calls[3][2].close).toEqual(SETTLED);
+    expect(saidOf()).toEqual([
+      `[plain-lines] PLAIN_LINES_STAGE_FAILED ${S}: FirestoreError 10`,
+      `[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${S}: no answer by the deadline; the ledger's sweep closes it at its maximum`,
+    ]);
+  });
+  it('a write that fails after the stage stopped waiting for it is nobody\'s to catch: no unhandled failure, no further line', async () => {
+    const w = timed({ record: () => new Promise((_resolve, reject) => { setTimeout(() => reject(new Error('late failure')), 40_000); }) });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(w.out).toEqual({ state: 'not_kept' });
+    expect(saidOf()).toHaveLength(1);
   });
 });

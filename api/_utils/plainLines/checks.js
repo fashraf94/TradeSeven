@@ -10,25 +10,29 @@
 //   missing            no line came (the caller's: no call, a failed call, a field left out). Here: an empty field.
 //   shape              the clause: a line break, a character nobody sees, a quote mark, a bracket, an end mark (a point
 //                      inside a figure is none), a colon, a semicolon, any other mark with no place in a plain line,
-//                      a first word of If, Wrong, It or That, or fewer than two words.
+//                      a mark at its beginning or at its end (a comma, a dash, an apostrophe: the screens add a full
+//                      stop after it), a first word of If, Wrong, It or That, or fewer than two words.
 //                      the question: the same, but a colon and a semicolon may stand; it must end in a question mark
-//                      and hold no other end mark (exactly one sentence).
+//                      and hold no other end mark (exactly one sentence), with no mark before the question mark; and
+//                      it begins with a capital letter (or with the company's own name, as that is written).
 //   too_long           the clause over 90 characters (not counting "Wrong if"); the question over 140.
-//   speaks_of_player   you, your, yours (category `player`); we, our, us, I, my, me (category `first_person`; whole
-//                      words; "us" in small letters only, "I" as a capital only); and for a plan from an area or from
-//                      only a company: idea, view, observation (category `player`).
+//   speaks_of_player   you, your, yours, yourself, yourselves (category `player`); we, our, ours, ourselves, us, I, my,
+//                      myself, me (category `first_person`; whole words; "us" in small letters only, "I" as a capital
+//                      only); and for a plan from an area or from only a company: idea, view, observation (category
+//                      `player`).
 //   abbreviation       a word with two or more capital letters, or a capital letter joined to a figure, that is no
 //                      word of the company's own name.
 //   other_company      a listed company the line names that is not the plan's own and that the stored line does not
 //                      name (category `listed`); or a word written with a capital that neither the company's name
 //                      nor the stored line holds (category `capital_word`): in the question, not its first word.
-//   number             a figure, a month or a number in words that the stored line does not hold (numbers.js).
+//   number             a figure, a day, a month, a number in words or a day of the week that the stored line does not
+//                      hold (numbers.js). A figure in the company's own name is no number of the stored line.
 //   trade_word         a word or a phrase of the closed list (tradeWords.js, category `list`), or a wording the form's
 //                      own honesty rules refuse in every line the model writes (form.js wordsFailOf: advice, a
 //                      forecast, a named price; category `honesty`).
 //
 // THE COMPANY'S OWN NAME PASSES EVERY RULE, whatever marks it holds: it is taken out of the line, as it is written,
-// before the checks read it, and each of its words passes the rules that read one word.
+// before ANY check reads it (the length alone counts it), and each of its words passes the rules that read one word.
 //
 // WHAT CODE DOES NOT JUDGE: whether the plain test says the same condition as the stored test, in the same direction.
 // The held-out pass and the exam are for that (the build prompt, section 5).
@@ -42,7 +46,7 @@ import { gameUniverse } from '../sharedResearch/companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js';
 import { withoutAnswersEnd } from './tail.js';
 import { tradeWordIn } from './tradeWords.js';
-import { MONTH_NAMES, storedHoldingsOf, strayNumberOf } from './numbers.js';
+import { MONTH_NAMES, OWN_NAME_WORD, storedHoldingsOf, strayNumberOf, withoutNames } from './numbers.js';
 
 /** The reasons, in the order a line meets them. */
 export const REFUSALS = Object.freeze(['missing', 'shape', 'too_long', 'speaks_of_player', 'abbreviation', 'other_company', 'number', 'trade_word']);
@@ -61,10 +65,7 @@ const WORD = /[\p{L}\p{N}]+/gu;
 /** A word as the capital rules read it: joined by "&" or "/" it is one ("S&P", "P/E", "AT&T"). */
 const JOINED_WORD = /[\p{L}\p{N}]+(?:[&/][\p{L}\p{N}]+)*/gu;
 const MONTHS = new Set(MONTH_NAMES.flat());
-/** What stands in the line where the company's own name stood: a plain word no rule refuses. */
-const OWN_NAME = 'thiscompany';
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasText = (v) => typeof v === 'string' && v.trim().length > 0;
 const lengthOf = (s) => [...s].length;
 const capitalsIn = (word) => [...word].filter((c) => /\p{Lu}/u.test(c)).length;
@@ -81,10 +82,8 @@ export function companyOf({ symbol = null, name = null } = {}) {
   return { symbol: hasText(symbol) ? symbol.trim() : null, whole, short, written, words };
 }
 
-/** The line with the company's own name, as it is written, taken out. */
-function withoutOwnName(text, company) {
-  return company.written.reduce((s, name) => s.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(name)}(?![\\p{L}\\p{N}])`, 'gu'), OWN_NAME), text);
-}
+/** A text with the company's own name, as it is written, taken out: a plain word no rule refuses stands where it stood. */
+const withoutOwnName = (text, company) => withoutNames(text, company.written);
 
 // ── shape ────────────────────────────────────────────────────────────────────
 
@@ -99,6 +98,9 @@ const END_MARK = /[!?\u2026\u3002]|\.(?!\d)|(?<!\d)\./u;
 const PLAIN_CLAUSE = /^[\p{L}\p{M}\p{N} ,'\u2019\u2010\u2011\u2013\u2014\-/&%+.\p{Sc}]*$/u;
 const PLAIN_QUESTION = /^[\p{L}\p{M}\p{N} ,'\u2019\u2010\u2011\u2013\u2014\-/&%+.\p{Sc}:;?]*$/u;
 const NOT_FIRST = new Set(['if', 'wrong', 'it', 'that']);
+/** How a line begins and ends: with a letter, a figure or a money sign; and at its end a percent sign too. No other mark. */
+const BEGINS_PLAIN = /^[\p{L}\p{N}\p{Sc}]/u;
+const ENDS_PLAIN = /[\p{L}\p{N}%\p{Sc}]$/u;
 const wordsOf = (s) => [...s.matchAll(WORD)].map((m) => m[0]);
 
 /** The clause's shape: the category of the first rule it breaks, or null. */
@@ -111,6 +113,10 @@ function clauseShapeOf(s) {
   if (s.includes(':')) return 'colon';
   if (s.includes(';')) return 'semicolon';
   if (!PLAIN_CLAUSE.test(s)) return 'mark';
+  // the screens write a full stop after the clause, and the card a capital before it: a comma, a dash or an
+  // apostrophe at either end would be shown as it stands
+  if (!BEGINS_PLAIN.test(s)) return 'begins_with_mark';
+  if (!ENDS_PLAIN.test(s)) return 'ends_with_mark';
   const words = wordsOf(s);
   if (words.length < 2) return 'no_words';
   if (NOT_FIRST.has(words[0].toLowerCase())) return 'begins_with';
@@ -126,6 +132,11 @@ function questionShapeOf(s) {
   if (!s.endsWith('?')) return 'no_question_mark';
   if (END_MARK.test(s.slice(0, -1))) return 'more_than_one_sentence';
   if (!PLAIN_QUESTION.test(s)) return 'mark';
+  if (!BEGINS_PLAIN.test(s)) return 'begins_with_mark';
+  // the question is shown as it is written: a small first letter would be shown small. The company's own name
+  // begins a question as that name is written (the word that stands for it here is in small letters)
+  if (/^\p{Ll}/u.test(s) && !s.startsWith(OWN_NAME_WORD)) return 'no_capital';
+  if (!ENDS_PLAIN.test(s.slice(0, -1))) return 'ends_with_mark';
   if (wordsOf(s).length < 2) return 'no_words';
   return null;
 }
@@ -133,8 +144,8 @@ function questionShapeOf(s) {
 // ── speaks of the player ─────────────────────────────────────────────────────
 
 const whole = (words, flags) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${words})(?![\\p{L}\\p{N}])`, flags);
-const PLAYER = whole('you|your|yours', 'iu');
-const FIRST_PERSON_ANY_CASE = whole('we|our|my|me', 'iu');
+const PLAYER = whole('you|your|yours|yourself|yourselves', 'iu');
+const FIRST_PERSON_ANY_CASE = whole('we|our|ours|ourselves|my|myself|me', 'iu');
 const FIRST_PERSON_AS_WRITTEN = whole('us|I', 'u');
 const PLAYERS_THOUGHT = whole('ideas?|views?|observations?', 'iu');
 
@@ -222,9 +233,11 @@ export function checkPlainLine(kind, field, { company, route, stored, names = {}
   const storedText = [stored.text, stored.figure].filter(hasText).join(' ');
   const other = otherCompanyOf(read, { company, storedText, question, names });
   if (other) return refuse('other_company', other);
-  const number = strayNumberOf(read, storedHoldingsOf({ texts: [stored.text, stored.figure], day: stored.day ?? null }));
+  // the stored line's numbers are read without the company's own name too: a figure in a name is no number of the test
+  const held = storedHoldingsOf({ texts: [stored.text, stored.figure].map((t) => withoutOwnName(t, company)), day: stored.day ?? null });
+  const number = strayNumberOf(read, held);
   if (number) return refuse('number', number.category);
   if (tradeWordIn(read) !== null) return refuse('trade_word', 'list');
-  if (wordsFailOf(line) !== null) return refuse('trade_word', 'honesty');
+  if (wordsFailOf(read) !== null) return refuse('trade_word', 'honesty');
   return { written, trimmed: cut.dropped, refused: null, shown: line };
 }

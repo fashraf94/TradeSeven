@@ -18,11 +18,15 @@
 //   no_plain_line    no plain line (refused, missing, the switch off, an older plan): today's line.
 // The card "What could go wrong" shows the plain clause in the first two cases, with the exact test in small text under it.
 // "Keeps each one" compares values, not spelling (numbers.js keepsEach).
+// THE CASE IS WORKED OUT ONCE, when the line is stored (lines.js plainLinesOf, by rowCaseOf here), because that is where
+// the company's own name is known: a figure in the name is no number of the test. It is kept beside the line as `keeps`
+// (true or false), on the record and on a plan's followed copy, and it holds for as long as the line's hash does: the
+// hash is of the stored test the case was worked out from. A line that does not say `keeps: true` is "leaves one out".
 //
 // The switch is the caller's to read (gate.js plainLinesFlagOn): nothing here reads it.
 
 import { createHash } from 'node:crypto';
-import { keepsEach, storedHoldingsOf } from './numbers.js';
+import { keepsEach, storedHoldingsOf, withoutNames } from './numbers.js';
 
 /** The stored record's shape, by name: a later change of shape names a new one. */
 export const PLAIN_LINES_SCHEMA = 'plain-lines/1';
@@ -67,44 +71,54 @@ export function writtenFor(plainLines, form) {
  */
 const shownOf = (line, hash) => (isObject(line) && (line.refused ?? null) === null && hasText(line.shown) && typeof line.hash === 'string' && line.hash === hash ? line.shown : null);
 
-/** The numbers and days of a stored test, for the row's rule. */
-function testHoldingsOf(wrongIf) {
+/** The numbers and days of a stored test, for the row's rule, read without the company's own name. */
+function testHoldingsOf(wrongIf, names) {
   const v = isObject(wrongIf?.value) ? wrongIf.value : {};
+  const read = (text) => withoutNames(text, names);
   if (wrongIf?.check === 'price') {
     // a price test's own facts are its percent and the day of the close it counts from; the close and the level are
     // worked out from them, and today's line holds neither unless its words do
-    return storedHoldingsOf({ texts: [wrongIf.text], day: v.closeDate ?? null, percent: v.percent ?? null });
+    return storedHoldingsOf({ texts: [read(wrongIf.text)], day: v.closeDate ?? null, percent: v.percent ?? null });
   }
-  return storedHoldingsOf({ texts: [wrongIf?.text, v.figure], day: wrongIf?.check === 'date' ? v.date ?? null : null });
-}
-
-/** Which of the three cases a plan's row is in. `clause`: the plain clause shown, or null. */
-export function rowCaseOf(clause, wrongIf) {
-  if (!hasText(clause)) return ROW_CASES.NO_PLAIN_LINE;
-  return keepsEach(clause, testHoldingsOf(wrongIf)) ? ROW_CASES.KEEPS_ALL : ROW_CASES.LEAVES_ONE_OUT;
+  return storedHoldingsOf({ texts: [read(wrongIf?.text), read(v.figure)], day: wrongIf?.check === 'date' ? v.date ?? null : null });
 }
 
 /**
+ * Which of the three cases a plan's row is in. `clause`: the plain clause shown, or null. `names`: the ways the
+ * company's own name is written (checks.js companyOf(...).written): it is taken out of the clause and of the stored
+ * test before their numbers are read.
+ */
+export function rowCaseOf(clause, wrongIf, names = []) {
+  if (!hasText(clause)) return ROW_CASES.NO_PLAIN_LINE;
+  return keepsEach(withoutNames(clause, names), testHoldingsOf(wrongIf, names)) ? ROW_CASES.KEEPS_ALL : ROW_CASES.LEAVES_ONE_OUT;
+}
+
+/** The case a stored test line says it is in: "keeps all" only when it says so itself. */
+const caseOf = (line) => (line.keeps === true ? ROW_CASES.KEEPS_ALL : ROW_CASES.LEAVES_ONE_OUT);
+
+/**
  * What a screen is sent of a plan's plain lines, or null when there is nothing to send. `plainLines`: the session's
- * record, or a plan's followed copy (the same two lines). `wrongIf` and `question`: the stored test and the stored
- * question AS THEY ARE NOW (the form's, or the plan's copy of its research).
+ * record, or a plan's followed copy (the same two lines), OF THE SHAPE THIS BUILD WRITES: a record of another shape
+ * sends nothing. `wrongIf` and `question`: the stored test and the stored question AS THEY ARE NOW (the form's, or the
+ * plan's copy of its research).
  * @returns {null | { test: null|{ clause: string, case: 'keeps_all'|'leaves_one_out' }, question: null|{ line: string } }}
  */
 export function plainViewOf({ plainLines, wrongIf, question }) {
-  if (!isObject(plainLines) || !isObject(plainLines.test) || !isObject(plainLines.question)) return null;
+  if (!isPlainLines(plainLines)) return null;
   const filled = (f) => isObject(f) && f.state === 'filled' && hasText(f.text);
   const clause = filled(wrongIf) ? shownOf(plainLines.test, testHashOf(wrongIf)) : null;
   const asked = filled(question) ? shownOf(plainLines.question, questionHashOf(question)) : null;
   if (clause === null && asked === null) return null;
   return {
-    test: clause === null ? null : { clause, case: rowCaseOf(clause, wrongIf) },
+    test: clause === null ? null : { clause, case: caseOf(plainLines.test) },
     question: asked === null ? null : { line: asked },
   };
 }
 
 /**
- * What a plan keeps of the plain lines when it is followed: the two shown lines with their hashes, and the words
- * version; null when neither line is shown. The lines as written, the reasons and the cost stay on the session.
+ * What a plan keeps of the plain lines when it is followed: the two shown lines with their hashes, whether the test's
+ * line keeps every number and day, and the words version; null when neither line is shown. The lines as written, the
+ * reasons and the cost stay on the session.
  */
 export function followedCopyOf(plainLines, form) {
   if (!isPlainLines(plainLines)) return null;
@@ -114,7 +128,7 @@ export function followedCopyOf(plainLines, form) {
   return {
     schema: PLAIN_LINES_SCHEMA,
     wordsVersion: plainLines.wordsVersion ?? null,
-    test: { shown: test, hash: test === null ? null : plainLines.test.hash },
+    test: { shown: test, hash: test === null ? null : plainLines.test.hash, keeps: test === null ? null : plainLines.test.keeps === true },
     question: { shown: question, hash: question === null ? null : plainLines.question.hash },
   };
 }

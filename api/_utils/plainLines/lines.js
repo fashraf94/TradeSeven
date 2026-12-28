@@ -26,18 +26,21 @@
 //   call           { made, why, failed, timedOut, model, inputTokens, outputTokens, costUsd, elapsedMs, budgetMs }
 //                    made: was a model call made. why (no call): 'no_time', 'spend_refused', 'request_too_large'.
 //                    failed (a call that gave no answer): 'timeout', 'model_error', 'bad_answer'. costUsd: the call's own.
-//   test           { by, written, trimmed, refused, shown, hash }
+//   test           { by, written, trimmed, refused, shown, hash, keeps }
 //   question       { by, written, trimmed, refused, shown, hash }
 //                    by: 'code' (a price test's line) or 'model'. written: the line as the model wrote it (null for
 //                    code's line or none). trimmed: the category of the answer's end that was dropped, or null
 //                    (tail.js). refused: null, or { reason, category } (checks.js REFUSALS). shown: the line a screen
 //                    may show, or null. hash: of the stored test or question the line was written from (view.js).
+//                    keeps (the test only): does the shown clause keep every number and day of the stored test (true
+//                    or false; null when no line is shown)? The Plans tab's row and the guide's sheet show the clause
+//                    only when it does (view.js rowCaseOf).
 
 import { FORM_WRONG_IF_CHECKS, FORM_PRICE_DIRECTIONS, FORM_PRICE_MOVE_PERCENTS } from '../../../src/constants/sharedResearch.js';
 import { cameFromOf } from '../directionPlans/row.js';
 import { ROUTE_WORDS, companyOf } from './checks.js';
 import { MONTH_NAMES, dayOf } from './numbers.js';
-import { PLAIN_LINES_SCHEMA, testHashOf, questionHashOf } from './view.js';
+import { PLAIN_LINES_SCHEMA, ROW_CASES, rowCaseOf, testHashOf, questionHashOf } from './view.js';
 
 // what is shown, and the record by its shape: view.js's, handed on so the plain lines have one door for the server's callers
 export { PLAIN_LINES_SCHEMA, ROW_CASES, testHashOf, questionHashOf, isPlainLines, writtenFor, rowCaseOf, plainViewOf, followedCopyOf } from './view.js';
@@ -135,6 +138,9 @@ const storedLineOf = (by, checked, hash) => ({
  */
 export function plainLinesOf({ form, input, test, testBy, question, call, wordsVersion, startedAt, at }) {
   if (!ROUTE_WORDS.includes(input.route)) throw new TypeError('plainLines: a route word that is not one of the three');
+  const testLine = storedLineOf(testBy, test, testHashOf(form.fields.wrongIf));
+  // the row's case, worked out here, where the company's own name is known (a figure in the name is no number of the test)
+  const keeps = testLine.shown === null ? null : rowCaseOf(testLine.shown, form.fields.wrongIf, input.company.written) === ROW_CASES.KEEPS_ALL;
   return {
     schema: PLAIN_LINES_SCHEMA,
     wordsVersion,
@@ -154,7 +160,7 @@ export function plainLinesOf({ form, input, test, testBy, question, call, wordsV
       elapsedMs: countOf(call.elapsedMs),
       budgetMs: countOf(call.budgetMs),
     },
-    test: storedLineOf(testBy, test, testHashOf(form.fields.wrongIf)),
+    test: { ...testLine, keeps },
     question: storedLineOf('model', question, questionHashOf(form.fields.question)),
   };
 }

@@ -12,7 +12,9 @@
 //               company report does not say (counted on the 110 stored lines of form-a4 and form-a4-fresh3; only the
 //               words are here, never a line);
 //   ACCOUNTING  general accounting and market words.
-// And FORMS: the plural or the verb forms of a listed word, written out one by one (no rule guesses a form).
+// And FORMS: the plural, the verb forms or another spelling of a listed word, written out one by one (no rule guesses a
+// form). Left out on purpose: the verbs "sold off", "pulled back" and "broke out", which people say of a shop, a shopper
+// and a fire.
 //
 // HOW A LINE IS READ. Whole words only, in any case. A phrase's words stand in their order with a space or a hyphen
 // between them, so "year over year" is also "year-over-year" and "same store" is also "same-store". The company's own
@@ -53,18 +55,23 @@ export const TRADE_WORD_FORMS = Object.freeze({
   valuation: ['valuations'],
   multiple: ['multiples'],
   yield: ['yields'],
+  upside: ['upsides'],
+  downside: ['downsides'],
   rally: ['rallies', 'rallied', 'rallying'],
   selloff: ['selloffs', 'sell off', 'sell offs'],
   pullback: ['pullbacks'],
   breakout: ['breakouts'],
-  outperform: ['outperforms', 'outperformed', 'outperforming', 'outperformance'],
-  underperform: ['underperforms', 'underperformed', 'underperforming', 'underperformance'],
+  outperform: ['outperforms', 'outperformed', 'outperforming', 'outperformance', 'outperformer', 'outperformers'],
+  underperform: ['underperforms', 'underperformed', 'underperforming', 'underperformance', 'underperformer', 'underperformers'],
   upgrade: ['upgrades', 'upgraded', 'upgrading'],
   downgrade: ['downgrades', 'downgraded', 'downgrading'],
   headwind: ['headwinds'],
   tailwind: ['tailwinds'],
   catalyst: ['catalysts'],
   comps: ['comp'],
+  'top line': ['topline'],
+  'bottom line': ['bottomline'],
+  'year over year': ['year on year'],
   sequential: ['sequentially'],
   volatility: ['volatile'],
   revenue: ['revenues'],

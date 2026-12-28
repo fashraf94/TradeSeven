@@ -197,7 +197,7 @@ describe('A FOLLOWED PLAN keeps the two shown lines, with the hashes of the stor
     const { plan } = build(sessionOf({ plainLines: lines() }));
     expect(plan.plainLines).toEqual({
       schema: PLAIN_LINES_SCHEMA, wordsVersion: 1,
-      test: { shown: LINE, hash: testHashOf(made.form.fields.wrongIf) }, question: { shown: ASKED, hash: questionHashOf(made.form.fields.question) },
+      test: { shown: LINE, hash: testHashOf(made.form.fields.wrongIf), keeps: false }, question: { shown: ASKED, hash: questionHashOf(made.form.fields.question) },
     });
     for (const never of ['written', 'refused', 'costUsd', 'a-made-up-model', 'route', 'trimmed']) expect(JSON.stringify(plan.plainLines)).not.toContain(never);
   });
@@ -223,7 +223,7 @@ describe('A FOLLOWED PLAN keeps the two shown lines, with the hashes of the stor
   it('SWITCH ON: one line shown and the other refused: the shown one is kept, the other is null with no hash', () => {
     flag.on = true;
     const { plan } = build(sessionOf({ plainLines: lines({ question: refused('Is it 40?') }) }));
-    expect(plan.plainLines.test).toEqual({ shown: LINE, hash: testHashOf(made.form.fields.wrongIf) });
+    expect(plan.plainLines.test).toEqual({ shown: LINE, hash: testHashOf(made.form.fields.wrongIf), keeps: false });
     expect(plan.plainLines.question).toEqual({ shown: null, hash: null });
   });
 
