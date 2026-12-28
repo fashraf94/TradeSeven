@@ -313,11 +313,11 @@ describe('ROW 1 — every backing endpoint\'s response carries NO raw id outside
     expect(offenders).toEqual([]);
   });
 
-  it('NAMES: no response carries half the player\'s e-mail; that seat is its agent alone (Kestrel)', () => {
+  it('NAMES: no response carries half the player\'s e-mail; that player reads "Player", beside their agent (Kestrel)', () => {
     for (const [name, res] of RESPONSES()) expect(JSON.stringify(res.body), name).not.toMatch(/hal\.way|@example/i);
-    expect(R.cards[HALF].body.team).toMatchObject({ displayName: 'Unnamed team', label: 'Kestrel', secondary: null });
+    expect(R.cards[HALF].body.team).toMatchObject({ displayName: 'Player', label: 'Kestrel', secondary: 'Player' });
     const seat = R.pods.body.pods.find((p) => p.groupId === P1).teams.find((t) => t.odUserId === HALF);
-    expect([seat.label, seat.secondary]).toEqual(['Kestrel', null]);
+    expect([seat.label, seat.secondary]).toEqual(['Kestrel', 'Player']);
   });
 });
 

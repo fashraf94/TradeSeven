@@ -919,18 +919,18 @@ describe('D-af — every seat is named by the SERVER, by its primary agent (Amen
     }
   });
 
-  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address is no name: the agent names the seat alone, and without an agent "Unnamed team"', async () => {
+  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address reads "Player": beside the agent\'s name, and alone without an agent', async () => {
     for (const name of ['ada', 'ada@example.com']) {
       const world = names();
       const doc = world[`users/${ADA}`];
       world[`users/${ADA}`] = { ...doc, profile: { ...doc.profile, username: name, displayName: name } };
       const seat = async () => { const t = (await get()).body.pods[0].teams[0]; return [t.odUserId, t.label, t.secondary]; };
       DB = seed([lobby('g1')], world);
-      expect(await seat(), name).toEqual([ADA, 'Shadow', null]);
+      expect(await seat(), name).toEqual([ADA, 'Shadow', 'Player']);
       delete world['agents/agt-ada'];
       delete world['agents/agt-ada-clone'];
       DB = seed([lobby('g1')], world);
-      expect(await seat(), name).toEqual([ADA, 'Unnamed team', null]);
+      expect(await seat(), name).toEqual([ADA, 'Player', null]);
     }
   });
 

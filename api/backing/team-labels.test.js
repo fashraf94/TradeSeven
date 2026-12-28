@@ -125,13 +125,13 @@ describe('the names — the server\'s, for the viewer\'s own backed pods (D-af)'
     });
   });
 
-  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address is no name: the agent names the team alone', async () => {
+  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address reads "Player", beside the agent\'s name', async () => {
     for (const name of ['ada', 'ada@example.com']) {
       const doc = DB.store.get(`users/${ADA}`);
       DB.store.set(`users/${ADA}`, { ...doc, profile: { ...doc.profile, username: name, displayName: name } });
       const res = await get({ groupIds: 'g-play,g-done' });
-      expect(res.body.pods['g-play'][ADA], name).toEqual({ label: 'Shadow', secondary: null, player: null, agent: 'Shadow' });
-      expect(res.body.pods['g-done'][ADA], name).toEqual({ label: 'Played The Week', secondary: null, player: null, agent: 'Played The Week' });
+      expect(res.body.pods['g-play'][ADA], name).toEqual({ label: 'Shadow', secondary: 'Player', player: 'Player', agent: 'Shadow' });
+      expect(res.body.pods['g-done'][ADA], name).toEqual({ label: 'Played The Week', secondary: 'Player', player: 'Player', agent: 'Played The Week' });
     }
   });
 

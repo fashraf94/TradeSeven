@@ -551,13 +551,13 @@ describe('the happy path — the §6 stake, the sealed meta, the counters', () =
     for (const res of [b, cpu]) expect(JSON.stringify(res.body.teamLabel)).not.toMatch(/od-b|cpu-1/);
   });
 
-  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address never reaches the confirmation: the agent names the team alone', async () => {
+  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address reads "Player" on the confirmation', async () => {
     for (const [i, name] of ['Ada', 'ada@example.com'].entries()) {
       const doc = DB.store.get('users/od-a');
       DB.store.set('users/od-a', { ...doc, profile: { ...doc.profile, username: name, displayName: name } });
       const res = await post({ ...VALID(), requestId: `req-half-${i}` });
       expect(res.statusCode).toBe(200);
-      expect(res.body.teamLabel, name).toEqual({ label: 'Shadow', secondary: null });
+      expect(res.body.teamLabel, name).toEqual({ label: 'Shadow', secondary: 'Player' });
     }
   });
 

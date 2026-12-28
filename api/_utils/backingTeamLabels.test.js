@@ -130,7 +130,7 @@ describe('the chain — agent name, player secondary, then the player, then "Unn
     expect(db.log.flatMap(([, p]) => (Array.isArray(p) ? p : [p])).some((p) => String(p).startsWith('users/'))).toBe(false);
   });
 
-  it('NAMES: half the player\'s e-mail, an address and a stored "Player" are each no name — the agent\'s name shows alone, and without an agent "Unnamed team"', async () => {
+  it('NAMES: half the player\'s e-mail and an address read "Player"; a STORED "Player" is no name — the agent\'s name shows alone, and without an agent "Unnamed team"', async () => {
     const email = `${ADA.slice(0, 6).toLowerCase()}@example.com`; // userDoc's
     const read = async (name, { agent = true, seatName } = {}) => {
       const world = { ...WORLD(), [`users/${ADA}`]: userDoc(ADA, { username: name }) };
@@ -138,17 +138,21 @@ describe('the chain — agent name, player secondary, then the player, then "Unn
       const { teamLabelFor, displayNameFor } = await resolveTeamLabels(fakeDb(world), [{ odUserId: ADA, seatName }]);
       return [teamLabelFor({ odUserId: ADA, seatName }), displayNameFor(ADA, seatName)];
     };
-    for (const name of [email.split('@')[0], email.split('@')[0].toUpperCase(), email, 'Player']) {
-      expect(await read(name), name).toEqual([{ label: 'Shadow', secondary: null }, null]);
-      expect(await read(name, { agent: false }), name).toEqual([{ label: UNNAMED_TEAM_LABEL, secondary: null }, null]);
+    for (const name of [email.split('@')[0], email.split('@')[0].toUpperCase(), email]) {
+      expect(await read(name), name).toEqual([{ label: 'Shadow', secondary: 'Player' }, 'Player']);
+      expect(await read(name, { agent: false }), name).toEqual([{ label: 'Player', secondary: null }, 'Player']);
+      // Their seat stores "Player" (lobbyEndpoint.js resolveDisplayName): the profile is asked, and reads the same.
+      expect(await read(name, { seatName: 'Player' }), name).toEqual([{ label: 'Shadow', secondary: 'Player' }, 'Player']);
     }
+    expect(await read('Player')).toEqual([{ label: 'Shadow', secondary: null }, null]);
+    expect(await read('Player', { agent: false })).toEqual([{ label: UNNAMED_TEAM_LABEL, secondary: null }, null]);
     expect(await read('Ada L')).toEqual([{ label: 'Shadow', secondary: 'Ada L' }, 'Ada L']);
     expect(await read('Ada L', { agent: false })).toEqual([{ label: 'Ada L', secondary: null }, 'Ada L']);
-    // A pod's own seat name: "Player" and an address (a seat claimed before the rule) are no name, and the profile is asked.
-    for (const seatName of ['Player', email]) {
-      expect(await read('Ada L', { seatName }), seatName).toEqual([{ label: 'Shadow', secondary: 'Ada L' }, 'Ada L']);
-      expect(await read('Player', { seatName }), seatName).toEqual([{ label: 'Shadow', secondary: null }, null]);
-    }
+    // A pod's own seat name: a stored "Player" is no name, and the profile is asked; an address (a seat claimed before
+    // the rule) reads "Player".
+    expect(await read('Ada L', { seatName: 'Player' })).toEqual([{ label: 'Shadow', secondary: 'Ada L' }, 'Ada L']);
+    expect(await read('Player', { seatName: 'Player' })).toEqual([{ label: 'Shadow', secondary: null }, null]);
+    expect(await read(email, { seatName: email })).toEqual([{ label: 'Shadow', secondary: 'Player' }, 'Player']);
     expect(await read('Player', { seatName: 'Ada (slot)' })).toEqual([{ label: 'Shadow', secondary: 'Ada (slot)' }, 'Ada (slot)']);
   });
 

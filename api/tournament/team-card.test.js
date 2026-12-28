@@ -440,13 +440,14 @@ describe('the FIRST-WEEK card — the primary case', () => {
     expect(res.body.team.agent.name).toBe('Tarn');
   });
 
-  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store), an address or a stored "Player" is no name on the card: the agent labels the team alone, as for a nameless player today', async () => {
+  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address reads "Player" on the card; a STORED "Player" is no name, as for a nameless player today', async () => {
     const doc = DB.store.get('users/od-b');
-    for (const [seatName, name] of [[undefined, 'draco'], [undefined, 'draco@example.com'], ['Player', 'draco'], ['Player', 'Player']]) {
+    const [HALF, NONE] = [{ displayName: 'Player', secondary: 'Player' }, { displayName: 'Unnamed team', secondary: null }];
+    for (const [seatName, name, reads] of [[undefined, 'draco', HALF], [undefined, 'draco@example.com', HALF], ['Player', 'draco', HALF], ['Player', 'Player', NONE], [undefined, 'Player', NONE]]) {
       DB.store.set('tournamentGroups/g-now', { ...DB.store.get('tournamentGroups/g-now'), seatNames: seatName ? { 'od-b': seatName } : {} });
       DB.store.set('users/od-b', { ...doc, profile: { ...doc.profile, username: name, displayName: name } });
       const res = await get({ groupId: 'g-now', odUserId: 'od-b' });
-      expect(res.body.team, `${seatName} / ${name}`).toMatchObject({ displayName: 'Unnamed team', label: 'Tarn', secondary: null });
+      expect(res.body.team, `${seatName} / ${name}`).toMatchObject({ ...reads, label: 'Tarn' });
       expect(res.body.team.agent.name).toBe('Tarn');
       expect(JSON.stringify(res.body)).not.toMatch(/draco/i);
     }

@@ -24,10 +24,11 @@
 //     then `.profile.username` — the NESTED shape the one writer of that
 //     document writes (see `readProfileNames`; the top-level fields are a
 //     legacy fallback — this build's review record, RAWID-1). "Player", the
-//     League's word for a seat without a name, is no name here, and neither is
-//     an e-mail address, nor a PROFILE's name that is half of that profile's
-//     own e-mail (`humanName`). A seat name is stored already checked for the
-//     half; one stored before that check was not, and shows as it was stored.
+//     League's word for a seat without a name, is no name here when it is what
+//     was STORED. A stored name that is an e-mail address, or half of the
+//     profile's own e-mail, READS "Player" (`seatNameOf`, `profileNameOf`). A
+//     seat name is stored already checked for the half; one stored before that
+//     check was not, and shows as it was stored.
 //   · neither → `UNNAMED_TEAM_LABEL` ("Unnamed team"), verbatim from §C1.
 // A recorded `agentId` whose document is gone (or nameless) falls to the
 // player's display name, never to the owner's CURRENT agent: a settled team
@@ -89,7 +90,8 @@
 // import of THIS module is the dependency-surface guard — never mock it.
 
 import {
-  NEUTRAL_PLAYER_NAME, cpuNFromUserId, isCloneAgentId, isCpuUserId, nameOthersMaySee, publicPlayerName,
+  NEUTRAL_PLAYER_NAME, cpuNFromUserId, isCloneAgentId, isCpuUserId, nameOthersMaySee, profileDisplayName, publicPlayerName,
+  usablePlayerName,
 } from '../../src/constants/leagueTournament.js';
 import { UNNAMED_TEAM_LABEL } from '../../src/constants/backing.js';
 import { cpuDisplayName } from './tournamentLeaderboard.js';
@@ -130,17 +132,22 @@ function usableName(text, ids) {
 }
 
 /**
- * A PLAYER'S name, from the League's one rule (leagueTournament.js), or null.
- * The rule answers "Player" for no name and for a name that gives an e-mail
- * away, and a seat may have stored that word: here it counts as no name, so the
- * chain moves on and the team keeps its agent's name alone.
+ * Was a name STORED? "Player" is what a seat or a profile stores for a player
+ * without one: here it counts as none, so the chain moves on and the team keeps
+ * its agent's name alone. A name that WAS stored goes through the League's one
+ * rule (leagueTournament.js), which reads "Player" for one that gives an e-mail
+ * away.
  */
-const humanName = (name) => (name === NEUTRAL_PLAYER_NAME ? null : name);
+const isNamed = (stored) => stored != null && stored !== NEUTRAL_PLAYER_NAME;
 /**
- * A pod's stored seat name through `humanName`. The seat's e-mail is not at hand, so a half cannot be seen here: the
- * writer checks for it (lobbyEndpoint.js resolveDisplayName).
+ * A pod's stored seat name as others may see it, or null. The seat's e-mail is not at hand, so a half cannot be seen
+ * here: the writer checks for it (lobbyEndpoint.js resolveDisplayName).
  */
-const seatNameOf = (seatName, odUserId) => humanName(nameOthersMaySee(seatName, [], odUserId));
+const seatNameOf = (seatName, odUserId) => (
+  isNamed(usablePlayerName(seatName, odUserId)) ? nameOthersMaySee(seatName, [], odUserId) : null);
+/** A profile's name as others may see it, or null. */
+const profileNameOf = (userDoc, odUserId) => (
+  isNamed(profileDisplayName(userDoc, odUserId)) ? publicPlayerName(userDoc, odUserId) : null);
 
 /** A document's data, whether the snapshot's `data` is the SDK's method or a plain object. */
 function dataOf(doc) {
@@ -258,7 +265,7 @@ async function readProfileNames(db, uids) {
     const snaps = await getDocs(db, uids.map((uid) => col.doc(uid)));
     snaps.forEach((snap, i) => {
       if (!snap?.exists) return;
-      const name = humanName(publicPlayerName(dataOf(snap), uids[i]));
+      const name = profileNameOf(dataOf(snap), uids[i]);
       if (name != null) out.set(uids[i], name);
     });
   } catch (err) {
