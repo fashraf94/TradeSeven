@@ -2,7 +2,7 @@
 
 Sun Dec 27, 2026. Branch `claude/contrarian-pattern`, cut from main at `a18336d37`. Ordered by the plan thread's build prompt of Dec 27 and its written go of the same day (3:38 PM CT, "first look accepted, go"). Builder: Claude, Opus 5.6. The founder approves the words and merges.
 
-A plan followed as a Contrarian now has its pattern: one sentence for the night, four steps that play on the chart, and the same reading in the Monitoring panel. The words are DRAFTS until the founder approves them, so the pull request stays on Hold. The review has [its own page](20261227_CONTRARIAN_PATTERN_REVIEW.md).
+A plan followed as a Contrarian now has its pattern: one sentence for the night, four steps that play on the chart, and the same reading in the Monitoring panel. **The founder approved the words as written on Dec 27, 2026,** after seeing them on the local page (section 5). The review has [its own page](20261227_CONTRARIAN_PATTERN_REVIEW.md).
 
 ## 1. What a player reads, by code
 
@@ -18,7 +18,7 @@ The stock and its numbers are made up. "Plays to" is how far "Play the pattern" 
 | B3 | It came back on quiet volume | Nothing yet. It dipped under $75.42 and closed back above, but on 1.1 times its usual volume. My rule needs at least 1.2. | Plays to 3, which does not hold. |
 | N1, N2, N3 | Not judged | The shared lines already on main, for example: Not judged on Mon Dec 21. A reading is missing: a price or a volume inside the window. | None. |
 
-Every one carries "Look only" and the draft label "No results shown yet".
+Every one carries "Look only" and the label "No results shown yet".
 
 **The night after a setup** is most often a B1 (ruling 3): the sentence says "Nothing yet", "Setup first found on Mon Dec 21." stands under it, and the stop and the target are gone although the setup is still followed. No linking line was written.
 
@@ -26,7 +26,7 @@ Every one carries "Look only" and the draft label "No results shown yet".
 
 | Part | Where | What it does |
 |---|---|---|
-| The words | `api/_utils/archetypeRead/lines.js`, one block named `DRAFTS`; section 16 of the copy of record, "Version 4: DRAFTS, not approved" | The six sentences, four steps, both titles and the label. The lines version goes from 3 to 4. The read's own version stays `archetype-read/1`. |
+| The words | `api/_utils/archetypeRead/lines.js`, one block named `VERSION_4` (`DRAFTS` until the approval); section 16 of the copy of record | The six sentences, four steps, both titles and the label. The lines version goes from 3 to 4. The read's own version stays `archetype-read/1`. |
 | The family's entry | `api/_utils/archetypeRead/families.js` | Turns a stored `ct1` row into a code, its numbers and how far the steps play. It reads what the row says and judges nothing again. A row it does not understand is answered with nothing. |
 | The steps and the picture | `api/_utils/planPicture/steps.js`, `picture.js` | The four steps with their numbers, and a check that the numbers in the words are the ones the chart draws. |
 | The panel's `pattern.now` | `api/_utils/planUpdates/`, through the same steps | How many steps hold tonight, and the first that does not, with its own line. |
@@ -53,7 +53,7 @@ This is the one product file under `src/` that changed. It is the plan page's ow
 | Ruling | Done |
 |---|---|
 | 1. No replay for a Contrarian, with one named code | `no_replay_for_this_family` |
-| 2. The draft words in one block, the same in the copy of record | Yes. A script held the two to each other and to the founder's lines page: no difference. |
+| 2. The draft words in one block, the same in the copy of record, until the founder approves them | Yes. A script held the two to each other and to the founder's lines page: no difference. Approved on Dec 27, 2026 (section 5). |
 | 3. The night after a setup as it is, and an eighth view for it | Yes, the eighth view of the local page, "The night after a setup" |
 | 4. Four files allowed by name | Only those: `linesFile.mjs` and its test, and the two import guards |
 | 5. The sentence in section 10 of the copy of record | Corrected as the go words it |
@@ -62,15 +62,16 @@ This is the one product file under `src/` that changed. It is the plan page's ow
 | The guide's two lines that say an archetype "has no pattern in this pilot" | Not touched. The plan thread carries them. |
 | "20-session low" on the chart beside "floor" in the lines | Neither changed. The local page says so in one line. |
 
-## 5. For the founder: what an answer changes
+## 5. The founder's answer, and what it changed
 
-**If every word is approved as it stands:** no word a player reads changes. The copy of record's section 16 loses "DRAFTS, not approved" and gets the approval's date. Its two older places that still say "No finished cases yet" (sections 1 and 6) are brought up to date. The comments in `lines.js` follow. The copy's pinned size and hash in `linesFile.test.js` move with it.
+On Dec 27, 2026 the founder approved the words as they stood on the local page: both titles ("Contrarian, Dip and Reclaim" and "Diversifier, Back Above Its Average"), the label "No results shown yet" for the Diversifier and the Contrarian, the six sentences, the four steps and the line with no target. Commit `407de87b3` holds what followed:
 
-**If a word changes:**
+- **No word a player reads changed.** The two pinned hashes of the words did not move, nor did the example answers in `planPageAnswers.json`. The local page's data, made again from the approved code, is the same byte for byte as the data the founder saw.
+- **The code:** the block `DRAFTS` is now `VERSION_4`, and the notes that called its words drafts say they are approved.
+- **The copy of record:** section 16 has the approval and its date. Section 1 and Part 2's rules still said "No finished cases yet". They now have the approved label (the review's CP-4).
+- **The check between the two:** `linesFile.mjs` now holds the label in each of its three places. A test puts the old label back in each, one at a time, and each is found.
 
-A changed word is one edit in the `DRAFTS` block and the same edit in section 16 of the copy of record, in one commit. Three things follow from it mechanically, and tests turn red until they are done: two pinned hashes in `lines.test.js`, the copy's size and hash in `linesFile.test.js`, and the committed example answers in `planPageAnswers.json`.
-
-If the founder says no to the label "No results shown yet", the Diversifier and the Contrarian both go back to "No finished cases yet".
+**If a word changes later:** it is one edit in the `VERSION_4` block and the same edit in section 16 of the copy of record, in one commit. The label also stands in section 1 and in Part 2's rules. Three things follow from it, and tests turn red until they are done: two pinned hashes in `lines.test.js`, the copy's size and hash in `linesFile.test.js`, and the example answers in `planPageAnswers.json`.
 
 ## 6. The planted bugs
 
@@ -90,7 +91,16 @@ Each was one small change in a scratch copy, never in the working tree. Its test
 
 One was missed the first time: a waiting row that was read as "Nothing yet". A test was added for it (`999067144`), and the bug was planted again and caught.
 
-## 7. The checks on the final code
+## 7. The checks
+
+**After the approval** (commit `407de87b3`, merged on trial with main at `1b527b3ff`, which had moved by one pull request; the merge is clean and the two share no file). Main moved once more while the suite ran, to `2b12e7d0f`, with another exam's harness: that merge is clean too, and shares no file.
+
+| Check | Result |
+|---|---|
+| Lint gate and production build, Linux, Node 20 | Both exit code 0 |
+| Full suite, Linux, Node 20, eight workers, once | **Exit code 0.** Test Files: 2092 passed, 16 skipped (2108). Tests: 59240 passed, 231 skipped (59471). No row failed. |
+
+**Before it, on the build's own code.** GitHub's own run of the whole suite, in four parts, passed on `98a0ea2dc`, so the one row below that ran out of time has a clean full run behind it.
 
 | Check | Result |
 |---|---|

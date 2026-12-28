@@ -9,8 +9,8 @@ Sun Dec 27, 2026. Branch `claude/contrarian-pattern`. Ordered by the plan thread
 | Did the review find anything major? | One (CP-1): the chart drew the wrong way to a Contrarian's target. I had found it on the drawn page and was fixing it when the report came. It is fixed in `6ff0dd5fd`. |
 | How many findings? | Seven: six from the first reader, one from the second. |
 | Confirmed or refuted | The six were each tried and none was refuted, so all six are CONFIRMED. The seventh (CR-1) was found by the second reader. I checked it against the job's schedule: it is right. |
-| Settled here | Four: CP-1 in code, with tests; CP-3, CP-6 and CR-1 in a document and comments. |
-| Left as they are | Three, each with its reason below: CP-2, CP-4, CP-5. |
+| Settled here | Five: CP-1 in code, with tests; CP-3, CP-6 and CR-1 in a document and comments; CP-4 in the copy of record, once the founder had approved the label. |
+| Left as they are | Two, each with its reason below: CP-2, CP-5. |
 | Did anything a player reads change? | No words. The chart no longer draws a line that was wrong. |
 | Anything else on the plan page that is false for a Contrarian? | The second reader looked for it and found nothing. |
 
@@ -28,7 +28,7 @@ Sun Dec 27, 2026. Branch `claude/contrarian-pattern`. Ordered by the plan thread
 | **CP-1.** The play's last step marks the 20-session high as the way to the target. A Contrarian's target is its 20-day average. | Major | CONFIRMED, major | **Fixed** (`6ff0dd5fd`). The line is drawn only when the target is that high. Two test rows hold it, and the old line was planted back and caught. The second reader checked that no right line is lost, and why it cannot be. |
 | **CP-2.** On a damaged row whose checks contradict its list of failed checks, a false step can stand beside a "Found" line. | Minor | CONFIRMED, but a note | **Left.** The scan cannot write such a row: it makes the list from the checks, and a stored row is never changed. The other two families read their rows the same way. |
 | **CP-3.** The screens' document said every plan followed as a Contrarian has `now`. It follows the archetype of today. | Minor | CONFIRMED, minor | **Fixed** (`ab14515a8`). |
-| **CP-4.** The copy of record still says "No finished cases yet" in sections 1 and 6. | Note | CONFIRMED, note | **Left until the founder decides on the label.** Section 16 has the draft. If the label is approved, both places change (build record, section 5). |
+| **CP-4.** The copy of record still says "No finished cases yet" in sections 1 and 6. | Note | CONFIRMED, note | **Left until the founder decided on the label, and then fixed** (`407de87b3`): the label was approved on Dec 27, 2026, and both places have it (section 1, and Part 2's rules, which stand after section 6). |
 | **CP-5.** On a row that lacks a number its steps need, the panel can say "Found" and offer the play, and the picture then refuses. | Note | CONFIRMED, note | **Left.** The scan calls a row a setup only when every such number is there, so it cannot write one. Nothing half is shown. |
 | **CP-6.** Three small wordings: when a report's check comes, which job's time was named, and a section missing from a comment. | Note | CONFIRMED, note | **Fixed** (`ab14515a8`). |
 | **CR-1,** the second reader's. The corrected sentence said the job's next run checks a report due today. Before that morning's run it is the run after. | Minor | Its own finding | **Fixed,** in the commit that adds this page. |
