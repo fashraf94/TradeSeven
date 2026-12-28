@@ -8,7 +8,7 @@
 //
 // WORDS VERSION 1. The words below were written from the shaping side alone (the stored forms of form-a4 and
 // form-a4-fresh3, read as the founder allowed); no sentence, company name or model line of a stored form is in this
-// file, and it holds NO EXAMPLE OF A PLAIN LINE, on purpose: the exam stays blind. prompt.pin.test.js holds the hash of
+// file, and it holds NO EXAMPLE OF A PLAIN LINE, on purpose: the exam stays blind. prompt.test.js holds the hash of
 // everything here that the model reads; a change to a word, to the list or to the answer's shape moves the hash and the
 // version together, and after the held-out pass such a change spends the held-out side (ask first).
 //
