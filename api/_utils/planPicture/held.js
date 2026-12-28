@@ -14,17 +14,25 @@
 // ONE RULE FOR THE REPLAY, ASKED TWICE: the panel asks it before it offers the way in, the replay (replay.js) before it
 // reads anything more. So the way in is there exactly when there is an answer.
 
-import { ANSWERS, ROW_NOT_UNDERSTOOD, STATES, sessionsBack } from './source.js';
+import { REFUSALS } from './model.js';
+import { ANSWERS, DV1_FAMILY, ROW_NOT_UNDERSTOOD, STATES, TF1_FAMILY, sessionsBack } from './source.js';
 import { playsOf, stepsOf, titleOf } from './steps.js';
 
 /**
+ * The families a replay is built for. The Contrarian's is left out (the plan thread's ruling 1 of 27 Dec 2026): its setup is
+ * one session's, and what its replay would show then and now has no approved words.
+ */
+const REPLAYED = Object.freeze([TF1_FAMILY, DV1_FAMILY]);
+
+/**
  * Why the replay has no answer for a read of the plan's stock, or null when it has one: no pattern for the archetype, no
- * row this build can use for the night, or a row it does not understand. A read that plays no steps tonight has one: the
- * night the plan came in and tonight's numbers are there all the same.
+ * replay for its family (whatever the night says), no row this build can use for the night, or a row it does not understand.
+ * A read that plays no steps tonight has one: the night the plan came in and tonight's numbers are there all the same.
  * @param {object} read  the archetype's read of the plan's own stock
  */
 export function replayCodeOf(read) {
   if (read.state !== STATES.read) return read.why;
+  if (!REPLAYED.includes(read.family)) return REFUSALS.noReplay;
   const [said] = read.stocks;
   if (said.answer === ANSWERS.notComputedYet) return said.answer;
   return said.reason === ROW_NOT_UNDERSTOOD ? said.reason : null;

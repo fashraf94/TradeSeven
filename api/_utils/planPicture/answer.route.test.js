@@ -288,14 +288,18 @@ describe('the pattern\'s replay: `&replay=1`', () => {
       if (body.patternReplay === null) seen.no.push(body.code); else seen.yes += 1;
     };
     for (const name of Object.keys(MADE_OF)) { world(name); await check(name); }
-    world('T1', { archetype: 'contrarian' }); await check('an archetype with no pattern of its own');
-    world('T1', { archetype: 'contrarian', plan: { archetype: 'momentum_chaser' } }); await check('a plan that keeps the archetype it was followed with');
-    world('T1', { archetype: 'momentum_chaser', plan: { archetype: 'contrarian' } }); await check('a plan followed with an archetype that has none');
+    world('T1', { archetype: 'degen' }); await check('an archetype with no pattern of its own');
+    world('T1', { archetype: 'degen', plan: { archetype: 'momentum_chaser' } }); await check('a plan that keeps the archetype it was followed with');
+    world('T1', { archetype: 'momentum_chaser', plan: { archetype: 'degen' } }); await check('a plan followed with an archetype that has none');
+    world('T1', { archetype: 'contrarian', plan: { archetype: 'momentum_chaser' } }); await check('a plan followed as a Trend Follower, by a Contrarian today');
+    world('T1', { archetype: 'momentum_chaser', plan: { archetype: 'contrarian' } }); await check('a plan followed as a Contrarian, by a Trend Follower today');
     const w = world('T1'); const { [`setupScanRows/${w.night}_AAPL_tf1`]: _row, ...rest } = w.docs;
     state.db = makeScanDb({ ...rest, [PLAN]: w.plan }); await check('no row tonight');
     world('T1', { plan: { status: 'ended', ended: { at: '2026-12-23T15:00:00.000Z', by: 'player', reason: 'player_stopped' } } }); await check('a plan that has ended');
     state.picture = false; world('T1'); await check('the picture off');
-    expect([seen.yes, seen.no.sort()]).toEqual([Object.keys(MADE_OF).length + 1, ['archetype_has_no_family', 'archetype_has_no_family', 'not_computed_yet', 'off', 'plan_not_followed']]);
+    // every world but the Contrarian's, which have no replay by a code of their own, and the two plans that keep a Trend Follower's
+    const ct = Object.keys(MADE_OF).filter((name) => MADE_OF[name].family === 'ct1');
+    expect([seen.yes, seen.no.sort()]).toEqual([Object.keys(MADE_OF).length - ct.length + 2, ['archetype_has_no_family', 'archetype_has_no_family', ...[...ct, 'and the plan'].map(() => 'no_replay_for_this_family'), 'not_computed_yet', 'off', 'plan_not_followed']]);
   });
   it('a plan alone: another player\'s, a missing one and a finished form nobody follows are all "not found", and no form is looked for', async () => {
     for (const docs of [{ [PLAN]: planOn('AAPL', { userId: 'player-2' }) }, {}, { [SESSION]: sessionOn('AAPL') }]) {
@@ -340,8 +344,11 @@ describe('the pattern\'s replay: `&replay=1`', () => {
       }
     });
     it('a refusal\'s code reaches them, and an id that was never minted is read as a missing one', async () => {
-      world('T1', { docs: NOTICE, archetype: 'contrarian' });
+      world('T1', { docs: NOTICE, archetype: 'degen' });
       expect((await replay()).body).toEqual(NO_REPLAY('archetype_has_no_family'));
+      world('R1', { docs: NOTICE });
+      expect((await replay()).body).toEqual(NO_REPLAY('no_replay_for_this_family'));
+      world('T1', { docs: NOTICE });
       for (const id of ['', '__x__', 'a/b', 'x'.repeat(4000)]) expect([id, (await replay(id)).body]).toEqual([id, NO_REPLAY('not_found')]);
     });
   });

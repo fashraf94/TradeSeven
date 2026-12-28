@@ -77,7 +77,7 @@ describe('the folder as the guard reads it', () => {
       'bands.js': ['model.js', 'source.js'],
       'format.js': ['source.js'],
       // how many of the steps hold, from the stored row alone, for the update panel: the steps are steps.js's
-      'held.js': ['source.js', 'steps.js'],
+      'held.js': ['model.js', 'source.js', 'steps.js'],
       'mode.js': [],
       'model.js': [],
       'picture.js': ['format.js', 'model.js', 'plan.js', 'source.js', 'steps.js', 'window.js'],
@@ -102,8 +102,8 @@ describe('the folder as the guard reads it', () => {
   });
   it('the one door passes on these names and no other, and holds nothing of its own', () => {
     expect(Object.keys(source).sort()).toEqual([
-      'ANSWERS', 'COVER_NOT_KNOWN_REASON', 'DV1_FAMILY', 'DV_CHECKS', 'LABELS', 'LEVELS_WHY', 'LINES_VERSION', 'NIGHT', 'NOT_TRUSTED_VERSION', 'NO_TARGET_WHY', 'PATTERNS', 'PLAY_THE_PATTERN', 'ROW_NOT_UNDERSTOOD', 'SECTOR',
-      'STATES', 'TF1_FAMILY', 'TF_SETUP_V1_THRESHOLDS', 'TILE_LINES', 'VOLUME_FLOOR', 'compareDecimal', 'computeTfFacts', 'coverOf', 'coverStocksOf', 'dayText', 'detectLevels', 'entryChecks', 'exactSplitsIn', 'filled', 'historyOf', 'level', 'notTrustedIn', 'planReadOf', 'playerViewOf',
+      'ANSWERS', 'COVER_NOT_KNOWN_REASON', 'CT1_FAMILY', 'CT_CHECKS', 'CT_VOLUME_FLOOR', 'DV1_FAMILY', 'DV_CHECKS', 'LABELS', 'LEVELS_WHY', 'LINES_VERSION', 'NIGHT', 'NOT_TRUSTED_VERSION', 'PATTERNS', 'PLAY_THE_PATTERN', 'ROW_NOT_UNDERSTOOD', 'SECTOR',
+      'STATES', 'TF1_FAMILY', 'TF_SETUP_V1_THRESHOLDS', 'TILE_LINES', 'VOLUME_FLOOR', 'compareDecimal', 'computeTfFacts', 'coverOf', 'coverStocksOf', 'ctVolumeMultiple', 'dayText', 'detectLevels', 'entryChecks', 'exactSplitsIn', 'filled', 'historyOf', 'level', 'notTrustedIn', 'planReadOf', 'playerViewOf',
       'priceText', 'reading', 'restateBars', 'scheduleOf', 'sessionsBack', 'strengthOf', 'tenthsText', 'toDecimal', 'unitsOf', 'valueOf', 'volumeMultiple', 'windowOf',
     ]);
     expect(code(own('source.js')).replace(/export\s*\{[^}]*\}\s*from\s*'[^']+';/g, '').trim()).toBe('');

@@ -15,7 +15,7 @@
 //   sectorFund           the row's sector fund, the one the join compares (null where no row was read)
 //   notKnown             what could not be said: { what, why }
 //   levels               { rule, stop, target } for a found setup with levels, the row's own: the two numbers the chart draws
-//   labels               "Look only", and "No finished cases yet" where the family carries it
+//   labels               "Look only", and the label about results (lines.js LABELS) where the family carries it
 //   pattern, lastStep    which pattern "Play the pattern" walks and the last step it shows (rule 12), from the same
 //                        mapping that picked the line; both null when nothing plays
 //   versions             { read, lines, scan }: this folder's two, and the row's own (the scan's, the family's rule set, the
@@ -152,7 +152,10 @@ function checksOf(row) {
 /** The reasons a split or a listed date gives: N2. */
 const SPLIT_OR_LISTED = Object.freeze(['split_in_window', 'basis_discontinuity', 'not_trusted']);
 /** What N3 names as missing, by the scan's reason. A fund's reason of any kind is the fund's prices; any other, the window. */
-const MISSING_READING = Object.freeze({ missing_bar: 'a_session_price', missing_fact: 'a_price_or_volume', split_unverified: 'a_split_ratio', splits_unknown: 'a_split_check' });
+const MISSING_READING = Object.freeze({
+  missing_bar: 'a_session_price', missing_fact: 'a_price_or_volume', split_unverified: 'a_split_ratio', splits_unknown: 'a_split_check',
+  unusable_volume: 'a_price_or_volume', // the Contrarian's: a volume of the window cannot be used
+});
 
 function notJudgedOf(row) {
   const why = row.why;
