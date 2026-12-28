@@ -2,6 +2,8 @@
 //
 // The plan page, session 1 — THE PLAY'S ONE CLOCK (the go of 23 Dec 2026, answer 6). It holds the moment; hub/planPlayModel.js says what the
 // moment shows. One frame is asked for at a time, by a press or by the frame before it, and none while the play is closed, paused or ended.
+//   - Monitoring in tabs (the go of 27 Dec 2026) plays two things of its own on it, the replay of a pattern and the words around the agent: it
+//     hands in what a moment of them shows (`frameAt`) and where a part of them starts (`momentOf`). A plan's play is what it was without them.
 //   - A frame moves the play on by at most MOST_MS, so a tab that was away goes on from where it was, never to the end.
 //   - One effect, and all it does is stop: when the page is left, or when the picture is another one.
 //   - With reduced motion no frame is ever asked for: the play opens on its last moment, a step's button goes to that step, and each press of
@@ -9,7 +11,7 @@
 //   - Tests hand in a clock and step it themselves (`clock`).
 
 import { useEffect, useRef, useState } from 'react';
-import { frameAt, momentOf } from './planPlayModel';
+import { frameAt as planFrameAt, momentOf as planMomentOf } from './planPlayModel';
 
 const MOST_MS = 80;
 const FRAMES = /* @__PURE__ */ Object.freeze({
@@ -19,7 +21,7 @@ const FRAMES = /* @__PURE__ */ Object.freeze({
 const CLOSED = /* @__PURE__ */ Object.freeze({ open: false, running: false, t: 0 });
 
 /** @param {object|null} play  playOf(picture); the same object as long as it is the same picture */
-export default function usePlanPlay(play, { reducedMotion = false, clock = FRAMES } = {}) {
+export default function usePlanPlay(play, { reducedMotion = false, clock = FRAMES, frameAt = planFrameAt, momentOf = planMomentOf } = {}) {
   const [kept, setKept] = useState(() => ({ play, ...CLOSED }));
   const frame = useRef(null);
   // Another picture: the play it was opened on is over. The state is set while it renders, the hub's own pattern.
@@ -59,6 +61,8 @@ export default function usePlanPlay(play, { reducedMotion = false, clock = FRAME
     },
     /** To the step in place `at`. A play that is running runs on from there. */
     seek: (at) => go(momentOf(play, at), now.running),
+    /** Back to its first moment, open and still: the next press plays it from there. */
+    rewind: () => go(0, false),
     close: () => { halt(); setKept({ play, ...CLOSED }); },
   };
 }

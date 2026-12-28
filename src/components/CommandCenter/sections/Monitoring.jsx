@@ -1,0 +1,359 @@
+// src/components/CommandCenter/sections/Monitoring.jsx
+//
+// Monitoring in tabs — THE OPEN ROW: the head, the research agent with what it has on its mind, the four tabs, one slide at a time and the
+// slides' names. It opens under the followed plan it belongs to (FollowedRows.jsx) and draws what the hook read for it (src/hooks/useHubPlans.js).
+//   - THE WORDS AROUND THE AGENT each have a stored fact behind them. They light one after another, once; a press lights one and goes to the
+//     slide it belongs to. A tab that is not built yet has its name and opens nothing, so its words only light.
+//   - THE SLIDES move by a swipe (the browser's own), by a mouse drag, by the arrows, by the arrow keys and by their names, and left always
+//     goes back. A slide out of view cannot be reached. A drag never presses what is under it.
+//   - THE HEIGHT does not change while the player moves around in it: every line the agent can say has its room from the start.
+//   - With reduced motion there is no tour, no light on a wire, and a slide changes at once.
+// No effect, timer, listener or observer: the tour is on the plan page's one clock (hub/usePlanPlay.js).
+
+import React, { use, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { cssVar } from '../../../theme/cssTokens';
+import { motionToken } from '../../../theme/motion';
+import AgentForm from '../../AgentForm/AgentForm';
+import { getAgentGrowth } from '../../AgentForm/agentGrowth';
+import { HubAgentFormContext } from '../HubAgentForm';
+import { bandAgentNameOf } from '../hub/bandModel';
+import { rovingIndex } from '../hub/composition';
+import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
+import { C, HAIR, HAIR_2, PHONE_TARGET, tint } from '../hub/hubStyle';
+import { agentOf, MONITOR_COPY as M, MONITOR_DRAFTS as D } from '../hub/monitorCopy';
+import { formOf, mindPlacesOf, tourFrameAt, tourMomentOf, tourOf } from '../hub/monitorDrawings';
+import { headOf, mindOf, tabsOf } from '../hub/monitorModel';
+import { stockOf } from '../hub/followedIdea';
+import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
+import { pilotArchetypeOf } from '../hub/pilotBand';
+import usePlanPlay from '../hub/usePlanPlay';
+import { Label, LoadingLine } from '../HubParts';
+import MonitorPlan from './MonitorPlan';
+import { Act, companyColor, Labels, Light, Mark, Said, StateDot } from './MonitorParts';
+import { Unseen } from './PlanParts';
+
+/** The height the open row has on each form before its panel is there: what it then has, or a little less (measured in a browser at six widths). */
+const heightOf = (form) => (form.isNarrow ? 862 : form.isPhone ? 824 : 672);
+/** The room a slide has at the least. */
+const slideHeightOf = (form) => (form.isNarrow ? 460 : form.isPhone ? 440 : 380);
+
+// ── the agent and its words ─────────────────────────────────────────────────
+
+/** The research agent, bare: it moves as the app's figures do. */
+function Figure({ size, reducedMotion }) {
+  const { coreStage, armorStage } = getAgentGrowth(null);
+  const rate = reducedMotion ? 'still' : 'half';
+  return <AgentForm archetype={undefined} mood="idle" coreStage={coreStage} armorStage={armorStage} allegiance="player" size={size} reducedMotion={reducedMotion} bloom="css" batched clip rate={rate} paused={false} />;
+}
+
+/** Only the ring's own two pixels are left of a filled circle. */
+const RING_MASK = () => `radial-gradient(farthest-side, transparent calc(100% - 2px), ${C.white} calc(100% - 1.5px))`;
+const toneOf = (tone) => ({ open: cssVar('amber'), company: companyColor(), check: C.teal, around: C.copper, pattern: C.gold }[tone]);
+
+/** One word. It hangs from its own side; the lit look comes and goes by the app's token, on a layer of its own. */
+function Word({ word, place, form, isLit, onPress, reducedMotion }) {
+  return (
+    <button
+      type="button" onClick={onPress} data-hub-monitor-word={word.id} data-hub-monitor-lit={isLit ? '' : undefined}
+      style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'absolute', [place.side]: place.edge, top: place.y, transform: 'translateY(-50%)', maxWidth: place.most, padding: form.isNarrow ? '5px 6px' : form.isPhone ? '5px 9px' : '6px 11px', borderRadius: 99, border: `1px solid ${HAIR_2}`, background: C.surface, color: isLit ? C.ink : C.ink2 }}
+    >
+      <motion.span aria-hidden="true" initial={false} animate={{ opacity: isLit ? 1 : 0 }} transition={motionToken('fade', { reducedMotion })} style={{ position: 'absolute', inset: -1, borderRadius: 99, border: `1px solid ${tint('teal', 1)}`, background: tint('teal', 0.12), boxShadow: `0 0 18px ${tint('teal', 0.25)}` }} />
+      <Label size={form.isNarrow ? 11.5 : form.isPhone ? 12 : 12.5} weight={600} style={{ position: 'relative', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.4 }}>
+        <span aria-hidden="true" style={{ display: 'inline-block', width: form.isNarrow ? 6 : 7, height: form.isNarrow ? 6 : 7, borderRadius: '50%', marginRight: form.isNarrow ? 4 : 6, verticalAlign: 1, background: toneOf(word.tone) }} />
+        {place.text}
+      </Label>
+    </button>
+  );
+}
+
+/**
+ * The words with their wires, and what the lit one says. The tour keeps its moment here, so the agent's own drawing (`children`) is not drawn
+ * again with it.
+ * @param {Array} p.words     mindOf(...)'s
+ * @param {function} p.onGo   go to where a word belongs, when that is built
+ */
+function Mind({ words, form, reducedMotion, onGo, children }) {
+  const places = useMemo(() => mindPlacesOf(words, form), [words, form]);
+  const [chosen, setChosen] = useState(0);
+  const tour = useMemo(() => tourOf(words.length), [words.length]);
+  const play = usePlanPlay(reducedMotion ? null : tour, { reducedMotion, frameAt: tourFrameAt, momentOf: tourMomentOf });
+  // It starts as the row opens, once: the first press of its one button, from the moment the words are there.
+  const starts = useCallback((el) => { if (el && tour && !reducedMotion) play.press(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const lit = Math.min(play.open ? play.frame.lit : chosen, Math.max(0, words.length - 1));
+  const press = (i) => () => { play.close(); setChosen(i); onGo(words[i].to); };
+  const { width, height, middle, ring } = places;
+  const size = form.agent;
+  return (
+    <div ref={starts} data-hub-monitor-mind="" style={{ minWidth: 0, width: form.isPhone ? 'auto' : width, paddingTop: form.isPhone ? 4 : 0 }}>
+      <div style={{ position: 'relative', height }}>
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'block', overflow: 'visible' }}>
+          {places.words.map(({ id, path, points }, i) => (
+            <g key={id}>
+              <path d={path} fill="none" strokeWidth={1.2} style={{ stroke: tint('teal', 0.17) }} />
+              {i === lit ? <path d={path} fill="none" strokeWidth={1.8} strokeDasharray="5 6" style={{ stroke: C.teal, filter: `drop-shadow(0 0 5px ${tint('teal', 0.8)})` }} /> : null}
+              {i === lit ? <Light key={`${id}${width}`} points={points} color={C.white} reducedMotion={reducedMotion} /> : null}
+            </g>
+          ))}
+        </svg>
+        <span aria-hidden="true" data-hub-monitor-agent="" style={{ position: 'absolute', left: middle[0] - size / 2, top: middle[1] - size / 2, width: size, height: size, pointerEvents: 'none' }}>
+          {children}
+          <span style={{ position: 'absolute', inset: size / 2 - ring, borderRadius: '50%', border: `1px solid ${tint('teal', 0.2)}` }} />
+          {/* The bright part of the ring turns to the word that is said. */}
+          <motion.span initial={false} animate={{ rotate: places.words[lit]?.angle ?? 0 }} transition={motionToken('smooth', { reducedMotion })} style={{ position: 'absolute', inset: size / 2 - ring, borderRadius: '50%', padding: 2, background: `conic-gradient(from 90deg, ${tint('teal', 0.8)}, transparent 22%, transparent 78%, ${tint('teal', 0.8)})`, WebkitMask: RING_MASK(), mask: RING_MASK() }} />
+        </span>
+        {places.words.map((place, i) => <Word key={place.id} word={words[i]} place={place} form={form} isLit={i === lit} onPress={press(i)} reducedMotion={reducedMotion} />)}
+      </div>
+      {/* Every word's line lies in the same place, so the row keeps its height whichever is said. It is read aloud after a press, not while they take turns. */}
+      <p aria-live={play.running ? 'off' : 'polite'} data-hub-monitor-caption="" style={{ margin: 0, display: 'grid', alignItems: 'start', padding: form.isPhone ? '4px 14px 8px' : '2px 20px 8px', minHeight: form.isPhone ? 36 : 27, fontSize: form.isPhone ? 12.5 : 13, lineHeight: 1.4, textAlign: 'center', color: C.ink2, textWrap: 'balance', overflowWrap: 'anywhere' }}>
+        {words.map((word, i) => (
+          <span key={word.id} aria-hidden={i === lit ? undefined : true} style={{ gridArea: '1 / 1', minWidth: 0, visibility: i === lit ? 'visible' : 'hidden' }}>
+            <Said lines={[word.line]} />
+            {word.labels.length > 0 ? <span style={{ display: 'inline-flex', flexWrap: 'wrap', justifyContent: 'center', gap: 5, marginLeft: 7, verticalAlign: 'middle' }}><Labels labels={word.labels} /></span> : null}
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
+// ── the head ────────────────────────────────────────────────────────────────
+
+function Head({ head, form, titleId }) {
+  const title = <h3 id={titleId} style={{ margin: 0, fontSize: form.isPhone ? 19 : 24, fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.015em', color: C.ink }}>{M.head.title}</h3>;
+  const now = head.now ? <p data-hub-monitor-now="" style={{ margin: 0, gridColumn: '1 / 3', fontSize: form.isPhone ? 13.5 : 15, fontWeight: 600, lineHeight: 1.4, color: C.ink, textWrap: form.isPhone ? 'pretty' : 'balance', minHeight: form.isPhone ? 38 : 0 }}><StateDot state={head.dot} style={{ marginRight: 7, verticalAlign: 1 }} />{head.now}</p> : null;
+  const small = { margin: 0, fontSize: form.isPhone ? 12 : 13, lineHeight: 1.4, color: C.ink3 };
+  if (form.isPhone) {
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', alignItems: 'baseline', gap: '1px 10px', padding: '8px 14px 0' }}>
+        {title}
+        <p data-hub-monitor-days="" style={{ ...small, textAlign: 'right' }}>{head.next}</p>
+        {now}
+      </div>
+    );
+  }
+  return (
+    <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 5, paddingRight: 12 }}>
+      {title}
+      {now}
+      {head.days ? <p data-hub-monitor-days="" style={small}>{head.days}</p> : null}
+    </div>
+  );
+}
+
+// ── the tabs and the slides' names ──────────────────────────────────────────
+
+/** The four tabs. Left and right go to the next one that opens something. */
+function Tabs({ tabs, open, form, panelId }) {
+  const built = tabs.filter((one) => one.slides.length > 0);
+  const onKeyDown = (event) => {
+    const to = rovingIndex(event.key, built.indexOf(open), built.length);
+    if (to === null || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    event.currentTarget.querySelector(`[data-hub-monitor-tab="${built[to].id}"]`)?.focus({ preventScroll: true });
+  };
+  return (
+    <div role="tablist" aria-label={M.head.title} onKeyDown={onKeyDown} style={{ display: 'flex', gap: form.isPhone ? 0 : 4, justifyContent: form.isPhone ? 'space-between' : 'flex-start', padding: form.isPhone ? '0 6px' : '0 20px', borderBottom: `1px solid ${HAIR}` }}>
+      {tabs.map((tab) => {
+        const [isOpen, isBuilt] = [tab === open, tab.slides.length > 0];
+        const inset = form.isPhone ? 6 : 12;
+        return (
+          <button
+            key={tab.id} type="button" role="tab" id={`${panelId}-${tab.id}`} aria-selected={isOpen} aria-controls={isOpen ? panelId : undefined} aria-disabled={isBuilt ? undefined : true} tabIndex={isOpen ? 0 : -1} data-hub-monitor-tab={tab.id}
+            style={{ appearance: 'none', font: 'inherit', position: 'relative', display: 'flex', alignItems: 'center', gap: 8, minHeight: form.isPhone ? PHONE_TARGET : 45, padding: form.isNarrow ? '0 5px' : form.isPhone ? '0 7px' : '0 16px', border: 'none', background: 'transparent', whiteSpace: 'nowrap', cursor: isBuilt ? 'pointer' : 'default', color: isOpen ? C.ink : C.ink3 }}
+          >
+            {form.isPhone ? null : <Mark name={tab.id} />}
+            <Label size={form.isNarrow ? 12.5 : form.isPhone ? 13 : 14.5} weight={600}>{tab.name}</Label>
+            {isOpen ? <span aria-hidden="true" style={{ position: 'absolute', left: inset, right: inset, bottom: -1, height: 2, borderRadius: 2, background: C.teal, boxShadow: `0 0 10px ${tint('teal', 1)}` }} /> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Names({ slides, at, form, onGo }) {
+  const arrow = (to, mark, word) => {
+    const isOff = to < 0 || to >= slides.length;
+    return <button type="button" aria-label={word} aria-disabled={isOff ? true : undefined} onClick={() => onGo(to)} data-hub-monitor-arrow={mark} style={{ appearance: 'none', width: form.isPhone ? PHONE_TARGET : 40, height: form.isPhone ? PHONE_TARGET : 40, flexShrink: 0, padding: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', border: `1px solid ${HAIR_2}`, background: 'transparent', color: C.ink, cursor: isOff ? 'default' : 'pointer', opacity: isOff ? 0.28 : 1 }}><Mark name={mark} size={20} /></button>;
+  };
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: form.isPhone ? 4 : 10, padding: form.isPhone ? '6px 12px 10px' : '8px 18px 12px', borderTop: `1px solid ${HAIR}` }}>
+      {arrow(at - 1, 'back', M.spoken.previous)}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: form.isPhone ? 0 : 4, minWidth: 0, flex: '1 1 auto' }}>
+        {slides.map((slide, i) => {
+          const isDot = form.isPhone && i !== at;
+          return (
+            <button
+              key={slide.id} type="button" aria-current={i === at ? 'true' : undefined} aria-label={isDot ? slide.name : undefined} onClick={() => onGo(i)} data-hub-monitor-name={slide.id}
+              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', border: 'none', borderRadius: 99, display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink3, background: i === at && !form.isPhone ? tint('scrim', 0.1) : 'transparent', minHeight: form.isPhone ? PHONE_TARGET : 36, padding: isDot ? 0 : form.isPhone ? '0 6px' : '0 12px', ...(isDot ? { flex: '1 1 0', minWidth: 16, maxWidth: PHONE_TARGET } : null) }}
+            >
+              {isDot ? <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: tint('scrim', 0.22) }} /> : <Label size={13} weight={600}>{slide.name}</Label>}
+            </button>
+          );
+        })}
+      </div>
+      {arrow(at + 1, 'on', M.spoken.next)}
+    </div>
+  );
+}
+
+// ── the open panel ──────────────────────────────────────────────────────────
+
+const START_PX = 8;
+/** How far a drag goes before it takes the player to the next slide. */
+const PART = 0.12;
+
+function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onNewIdea }) {
+  const reducedMotion = useReducedMotion() === true;
+  const { panel } = monitor;
+  const agent = agentOf(bandAgentNameOf(use(HubAgentFormContext)));
+  // The pattern's own name of the archetype, before its card's; else the one the player has now; else main's words for it.
+  const archetype = panel.pattern?.now?.title?.split(',')[0] ?? pilotArchetypeOf(use(PerGameLoadoutContext)?.agent)?.name ?? PLANS.board.fromArchetype;
+  const words = useMemo(() => mindOf({ row, panel, today }), [row, panel, today]);
+  const tabs = tabsOf(panel);
+  const open = tabs[0];
+  const { slides } = open;
+  const [here, setHere] = useState(slides[0].id);
+  const [answer, setAnswer] = useState('wrong');
+  // A slide that is no longer there (an ended plan has no price) leaves the player on the first.
+  const at = Math.max(0, slides.findIndex((slide) => slide.id === here));
+
+  const track = useRef(null);
+  const goal = useRef(null);
+  const drag = useRef(null);
+  const wasDragged = useRef(false);
+  const last = slides.length - 1;
+  // The track stands on its slide as it comes, and again when the row has another width.
+  const arrives = useCallback((el) => { track.current = el; if (el) { goal.current = null; el.scrollLeft = at * el.clientWidth; } }, [form.width, last]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const goTo = (to) => {
+    const el = track.current;
+    if (to < 0 || to > last || !el) return;
+    // What the player is on goes out of reach with its slide: the focus stays in the track.
+    if (to !== at && el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    goal.current = to;
+    setHere(slides[to].id);
+    const left = to * el.clientWidth;
+    if (el.scrollTo) el.scrollTo({ left, behavior: reducedMotion ? 'auto' : 'smooth' }); else el.scrollLeft = left;
+  };
+  const goWhere = (to) => {
+    if (to.tab !== open.id) return;
+    if (to.answer) setAnswer(to.answer);
+    goTo(slides.findIndex((slide) => slide.id === to.slide));
+  };
+  // The arrow keys move the slides from anywhere in the row, its own button too; the tabs keep them for themselves.
+  useImperativeHandle(ref, () => (event) => {
+    const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!way || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    goTo(at + way);
+  });
+
+  const snaps = (el, is) => { el.style.scrollSnapType = is ? 'x mandatory' : 'none'; };
+  const onScroll = ({ currentTarget: el }) => {
+    if (!el.clientWidth) return;
+    const place = el.scrollLeft / el.clientWidth;
+    if (goal.current !== null) {
+      if (Math.abs(place - goal.current) < 0.02) { goal.current = null; snaps(el, true); }
+      return;
+    }
+    const near = Math.max(0, Math.min(Math.round(place), last));
+    if (near !== at) setHere(slides[near].id);
+  };
+  const onPointerDown = ({ currentTarget: el, pointerType, button, clientX }) => {
+    [goal.current, wasDragged.current] = [null, false];
+    snaps(el, true);
+    drag.current = pointerType === 'mouse' && button === 0 ? { x: clientX, left: el.scrollLeft, isOn: false } : null;
+  };
+  const onPointerMove = ({ currentTarget: el, pointerId, clientX }) => {
+    const held = drag.current;
+    if (!held) return;
+    const by = clientX - held.x;
+    if (!held.isOn) {
+      if (Math.abs(by) <= START_PX) return;
+      held.isOn = true;
+      el.setPointerCapture?.(pointerId);
+      snaps(el, false);
+      el.style.userSelect = 'none';
+    }
+    el.scrollLeft = held.left - by;
+  };
+  const onPointerUp = ({ currentTarget: el, clientX }) => {
+    const held = drag.current;
+    drag.current = null;
+    if (!held?.isOn) return;
+    wasDragged.current = true;
+    el.style.userSelect = '';
+    const [width, by] = [el.clientWidth || 1, clientX - held.x];
+    const from = Math.round(held.left / width);
+    goTo(Math.max(0, Math.min(Math.abs(by) > width * PART ? from - Math.sign(by) : from, last)));
+  };
+  /** The press that ends a drag is not a press; one from the keyboard always is. */
+  const onClickCapture = (event) => {
+    if (!wasDragged.current || event.detail === 0) return;
+    wasDragged.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const [titleId, panelId] = [`${id}-title`, `${id}-slides`];
+  const place = (i) => M.spoken.place(slides[i].name, i + 1, slides.length);
+  const own = { row, panel, monitor, monitoring, form, agent, archetype, today, reducedMotion, answer, onAnswer: setAnswer, onOpenPlan, onNewIdea };
+  const mind = <Mind words={words} form={form} reducedMotion={reducedMotion} onGo={goWhere}><Figure size={form.agent} reducedMotion={reducedMotion} /></Mind>;
+  const head = <Head head={headOf(panel, row, stockOf(row))} form={form} titleId={titleId} />;
+  return (
+    <>
+      {form.isPhone ? <>{head}{mind}</> : <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', minHeight: 170, padding: '4px 0 0 24px' }}>{head}{mind}</div>}
+      <Tabs tabs={tabs} open={open} form={form} panelId={panelId} />
+      <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${open.id}`} style={{ minWidth: 0 }}>
+        <Unseen><span aria-live="polite">{place(at)}</span></Unseen>
+        <div
+          ref={arrives} tabIndex={-1} data-hub-monitor-track=""
+          onScroll={onScroll} onWheel={() => { goal.current = null; }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={onClickCapture}
+          style={{ display: 'flex', minHeight: slideHeightOf(form), overflowX: 'auto', overflowY: 'hidden', scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain', scrollbarWidth: 'none', outline: 'none' }}
+        >
+          {slides.map((slide, i) => (
+            <div key={slide.id} role="group" aria-label={place(i)} inert={i !== at} data-hub-monitor-slide={slide.id} style={{ flex: '0 0 100%', minWidth: 0, scrollSnapAlign: 'start', scrollSnapStop: 'always' }}>
+              <MonitorPlan id={slide.id} {...own} />
+            </div>
+          ))}
+        </div>
+        <Names slides={slides} at={at} form={form} onGo={goTo} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * The region under an open row.
+ * @param {object} p.keys          takes what the arrow keys do while the panel is there (FollowedRows.jsx hears them for the whole row)
+ * @param {string} p.id            the region's id, for the row's own button
+ * @param {object} p.row           the followed plan's row
+ * @param {object} p.monitor       the hook's open row, and `monitoring` what can be asked of it
+ * @param {number|null} p.width    the width the list has
+ * @param {string} p.today         the market date in New York
+ * @param {function} p.onOpenPlan  the plan's own page
+ * @param {function} p.onNewIdea   the box where an idea is written
+ */
+export default function Monitoring({ keys, id, row, monitor, monitoring, width, today, onOpenPlan, onNewIdea }) {
+  const reducedMotion = useReducedMotion() === true;
+  const form = useMemo(() => formOf(width), [width]);
+  const { status, error } = monitor;
+  return (
+    <motion.section
+      id={id} aria-labelledby={status === 'ready' ? `${id}-title` : undefined} aria-label={status === 'ready' ? undefined : M.head.title} data-hub-monitor={status} data-hub-monitor-form={form.isNarrow ? 'narrow' : form.isPhone ? 'phone' : 'wide'}
+      initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={motionToken('smooth', { reducedMotion })}
+      style={{ minHeight: heightOf(form), minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', border: `1px solid ${HAIR_2}`, borderTop: 'none', borderRadius: '0 0 18px 18px', background: `radial-gradient(900px 260px at 66% 0, ${tint('teal', 0.09)}, transparent 70%), linear-gradient(${C.raised}, ${C.surface} 190px)` }}
+    >
+      {status === 'loading' ? <LoadingLine style={{ padding: form.isPhone ? 14 : 24 }}>{PLANS.page.loading}</LoadingLine> : null}
+      {status === 'error' ? (
+        <div role="alert" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: form.isPhone ? 14 : 24, fontSize: 14, lineHeight: 1.5, color: C.ink }}>
+          <span style={{ flex: '1 1 220px', minWidth: 0 }}>{error?.message ?? D.notLoaded}</span>
+          <Act form={form} word={PLANS.retry} onPress={monitoring.retry} data-hub-monitor-act="retry" style={{ flex: 'none' }} />
+        </div>
+      ) : null}
+      {status === 'ready' ? <Panel ref={keys} id={id} row={row} monitor={monitor} monitoring={monitoring} form={form} today={today} onOpenPlan={onOpenPlan} onNewIdea={onNewIdea} /> : null}
+    </motion.section>
+  );
+}

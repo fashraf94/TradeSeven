@@ -124,7 +124,7 @@ describe('the idea\'s slide', () => {
 describe('the last check, in three answers', () => {
   const NOTHING = 'Nothing in the news touches what could go wrong.';
   it.each([
-    ['before_off', 'Not checked yet', 'waits', ['It reads the news against what could go wrong.'], 'Not checked yet', null],
+    ['before_off', 'Not checked yet', 'waits', ['It reads the news against what could go wrong.'], null, null],
     ['before_on', 'Wed Dec 30', 'waits', ['It reads the news against what could go wrong.'], 'Not checked yet', null],
     ['quiet', 'No', 'holds', [NOTHING, 'Nothing new on PWR since you followed it.'], 'Holding', 'was Not checked yet'],
     ['read_through', 'No', 'holds', ['A new item may relate to your reason: Data centers ask utilities for new lines, powerwatch.example, Tuesday, December 29.'], 'Holding', 'was Not checked yet'],
@@ -212,8 +212,24 @@ describe('the words around the agent', () => {
   it('each only when its fact was sent, in the drawing\'s order, and each leads to where it stands', () => {
     expect(mindOf(W.quiet).map((one) => [one.word, read(one.line), one.to])).toEqual([
       ['Still open', NO_SOURCE, { tab: 'dig' }], [`${STOCK}'s report`, 'Expected Fri Feb 19.', { tab: 'calendar', day: '2027-02-19' }], ['The plan\'s test', 'Quanta\'s backlog of signed work shrinks in its next report.', { tab: 'plan', slide: 'wrong' }],
-      ['Eaton', 'It reports Fri Jan 29.', { tab: 'calendar', day: '2027-01-29' }], ['6 headlines', 'All read for the last check.', { tab: 'plan', slide: 'check', answer: 'wrong' }], ['Waiting', W.quiet.panel.scan.line, { tab: 'plan', slide: 'check', answer: 'worth' }],
+      ['Eaton', 'It reports Fri Jan 29.', { tab: 'calendar', day: '2027-01-29' }], ['6 headlines', 'All read for the last check.', { tab: 'plan', slide: 'check', answer: 'wrong' }], ['Waiting', W.quiet.panel.pattern.now.step.line, { tab: 'plan', slide: 'check', answer: 'worth' }],
     ]);
+  });
+  it('the archetype\'s word: the line of the step it waits for, or the name of the pattern it found, or the scan\'s whole line; and every label beside it', () => {
+    const of = (one) => { const { line, labels } = mindOf(one).find(({ id }) => id === 'scan'); return [read(line), labels]; };
+    const { before_off: found, replay_reached: breakout, diversifier: second } = W;
+    expect(of(found)).toEqual(['Trend Follower, Pullback and Resume', found.panel.scan.labels]);
+    expect(of(breakout)).toEqual([breakout.panel.pattern.now.step.line, breakout.panel.scan.labels]);
+    expect(of(second)[1]).toEqual(['Look only', 'No finished cases yet']);
+    // nothing to name: the scan's own line stands whole, whatever its length
+    expect(of(changed('quiet', { pattern: { ...W.quiet.panel.pattern, now: null } }))[0]).toBe(W.quiet.panel.scan.line);
+    expect(of(changed('quiet', { pattern: null }))[0]).toBe(W.quiet.panel.scan.line);
+    // a pattern that is not whole is not named as if it were
+    expect(of(changed('quiet', { pattern: { ...W.quiet.panel.pattern, now: { ...W.quiet.panel.pattern.now, step: null } } }))[0]).toBe(W.quiet.panel.scan.line);
+  });
+  it('a word that holds a company\'s name can be said with its symbol, and no other word has a second form', () => {
+    expect(mindOf(W.quiet).map((one) => [one.id, one.short])).toEqual([['open', null], ['report', 'PWR\'s report'], ['test', null], ['around', 'ETN'], ['headlines', null], ['scan', null]]);
+    expect(mindOf(W.quiet).filter((one) => one.id !== 'scan').every((one) => one.labels.length === 0)).toBe(true);
   });
   it('an open second part is said by its name; with every part shown there is no "Still open"', () => {
     expect([read(mind('parts_second_open').open.line), mind('parts_shown').open, mind('parts_none').open]).toEqual([`How it reaches ${STOCK}. Not supported yet.`, undefined, undefined]);

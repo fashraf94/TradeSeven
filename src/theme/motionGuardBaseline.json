@@ -876,6 +876,30 @@
     "src/components/CommandCenter/hub/replayModel.js": {
       "count": 0,
       "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): what the replay says and when; a pure function of one moment, with no motion of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorDrawings.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): where each thing stands in a slide's picture; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorParts.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the light on a wire, by a token. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorPicture.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the lights on its wires, by MonitorParts. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorPlan.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): none of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/Monitoring.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the row as it opens, the lit word and the ring's turn, by tokens. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/__fixtures__/monitoringKit.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the open row as the tests draw it; it has no motion of its own. Zero raw transition literals from birth."
     }
   }
 }

@@ -1,0 +1,256 @@
+// src/components/CommandCenter/hub/monitorDrawings.js
+//
+// Monitoring in tabs — WHERE EACH THING STANDS IN A PICTURE. Given what a slide says (hub/monitorModel.js) and the width its row has, this file
+// gives places, in pixels of a box of that width and a set height. The parts stretch the box's lines to the height that is left and stand every
+// word and dot over them, so a letter is never stretched and a line of text can take room from the picture above it.
+//   - It counts days and pixels. It decides no fact and writes no word; the one number it works out that a player reads is the even step of the
+//     scale beside the price lines.
+//   - Three forms, by the width of the open row itself (the go of Dec 27, 2026, ruling 4): wide from 760 px, with a smaller agent under 924, and a
+//     phone's under 760.
+// Pure: no React, clock, storage or read.
+
+import { calendarDaysBetween, weekdaysBetween } from './activityDates';
+
+const clamp = (v, least, most) => Math.max(least, Math.min(v, most));
+const round = (v) => Math.round(v * 100) / 100;
+const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// ── the forms ───────────────────────────────────────────────────────────────
+
+const WIDE_FROM = 760;
+const LARGE_FROM = 924;
+/** The two narrowest phones, 320 and 360 px, give a row 292 and 332. */
+const NARROW_UNDER = 346;
+
+/** The form a row of `width` pixels is drawn in. Before it was measured: a phone's, which fits anywhere. */
+export function formOf(width) {
+  const across = width ?? NARROW_UNDER;
+  const isPhone = across < WIDE_FROM;
+  const isNarrow = across < NARROW_UNDER;
+  const [large, small, least] = [190, 134, 112];
+  return {
+    width: across, isPhone, isNarrow, agent: isNarrow ? least : across < LARGE_FROM ? small : large,
+    // What a slide gives its picture across: the row, less its two borders and the slide's own two sides.
+    picture: across - 2 - 2 * (isPhone ? 14 : 24),
+  };
+}
+
+/** About how wide a semi-bold text is, for choosing between two that both fit somewhere. By the letters it has, never measured. */
+export function widthOf(text, size) {
+  const letter = (one) => (/[iljtfrI.,:;'!|() -]/.test(one) ? 0.33 : /[mwMW@%]/.test(one) ? 0.9 : /[A-Z&]/.test(one) ? 0.68 : 0.58);
+  return [...text].reduce((sum, one) => sum + letter(one), 0) * size;
+}
+
+// ── the words around the agent ──────────────────────────────────────────────
+
+/** On a wide row: how far across the box each place is, and how far down; and the places that so many words take. */
+const SPOTS = [[0.15, 28], [0.84, 28], [0.21, 70], [0.8, 70], [0.14, 113], [0.85, 113]];
+const SPOTS_FOR = { 6: [0, 1, 2, 3, 4, 5], 5: [0, 1, 2, 3, 5], 4: [0, 1, 4, 5] };
+/** On a phone: the edge each word hangs from and its line, with an open part first and without one. */
+const SIDES_WITH_OPEN = { 6: ['l0', 'r0', 'l2', 'r1', 'l1', 'r2'], 5: ['l0', 'r0', 'l2', 'r1', 'r2'], 4: ['l0', 'r0', 'l2', 'r2'] };
+const SIDES = { 5: ['r0', 'l0', 'r1', 'l2', 'r2'], 4: ['r0', 'l0', 'l2', 'r2'] };
+const LINES = [17, 74, 131];
+
+/** A cubic from the word to the agent, as a path and as the points a light runs through. */
+function threadOf([ax, ay], [bx, by], [cx, cy], [dx, dy]) {
+  const at = (t) => [0, 1].map((k) => round((1 - t) ** 3 * [ax, ay][k] + 3 * (1 - t) ** 2 * t * [bx, by][k] + 3 * (1 - t) * t ** 2 * [cx, cy][k] + t ** 3 * [dx, dy][k]));
+  return { path: `M${round(ax)} ${ay}C${round(bx)} ${by} ${round(cx)} ${cy} ${round(dx)} ${dy}`, points: Array.from({ length: 9 }, (_, i) => at(i / 8)) };
+}
+
+/**
+ * Where the words stand. A word hangs from its own side and stops short of the agent's ring; one whose company's name has no room there takes the
+ * symbol instead.
+ * @param {Array} words  mindOf(...)'s
+ * @returns {{ width, height, middle: [x, y], ring, words: Array<{ id, text, side, edge, y, most, path, points, angle }> }}
+ */
+export function mindPlacesOf(words, form) {
+  const { isPhone, isNarrow, agent } = form;
+  // On a wide row the words have 62 parts of a hundred of what is left of the band's own margin.
+  const width = Math.round(isPhone ? form.width - 2 : (form.width - 26) * 0.62);
+  const middle = [width / 2, isPhone ? 74 : 76];
+  const ring = agent * 0.34;
+  const isOpen = words[0]?.id === 'open';
+  const count = Math.max(4, words.length);
+  const [size, around] = isPhone ? [isNarrow ? 11.5 : 12, isNarrow ? 28 : 33] : [12.5, 38];
+  const placed = words.map((word, i) => {
+    const spot = isPhone ? (isOpen ? SIDES_WITH_OPEN : SIDES)[count][i] : SPOTS[SPOTS_FOR[count][i]];
+    const side = isPhone ? (spot[0] === 'l' ? 'left' : 'right') : spot[0] < 0.5 ? 'left' : 'right';
+    const y = isPhone ? LINES[Number(spot[1])] : spot[1];
+    // How near its own edge it may come: on a wide row the left one is the head's, which has a margin of its own, and the right one the row's.
+    const hangs = isPhone ? (isNarrow ? 7 : 10) : side === 'left' ? 2 : 12;
+    // How far the ring reaches to the side at this height.
+    const off = Math.abs(y - middle[1]);
+    const chord = off < ring ? Math.sqrt(ring ** 2 - off ** 2) : 0;
+    const limit = width / 2 - Math.max(chord + 6, isPhone ? 16 : 6);
+    const most = limit - hangs;
+    const wide = (text) => widthOf(text, size) + around;
+    const text = word.short !== null && wide(word.word) > most ? word.short : word.word;
+    const own = Math.min(wide(text), most);
+    // On a wide row a word stands around its own place, and moves in when it would reach over the edge or into the ring.
+    const from = isPhone ? hangs : clamp((side === 'left' ? spot[0] : 1 - spot[0]) * width - own / 2, hangs, limit - own);
+    const starts = isPhone ? 0.14 * width : from + own / 2;
+    const [a, b, c] = [starts, starts + 0.16 * width, 0.38 * width].map((v) => (side === 'left' ? v : width - v));
+    // Which way the word lies from the agent, in degrees that never jump: every turn between two words goes over the top.
+    const turn = Math.round((Math.atan2(y - middle[1], a - middle[0]) * 180) / Math.PI);
+    const angle = turn > 90 ? turn - 360 : turn;
+    return { id: word.id, text, side, edge: round(from), y, most: round(most), angle, ...threadOf([a, y], [b, y], [c, middle[1]], middle) };
+  });
+  // On a wide row what a word says stands under the ring, never on it.
+  return { width, height: isPhone ? 148 : Math.max(132, Math.ceil(middle[1] + ring + 2)), middle, ring: round(ring), words: placed };
+}
+
+/** The tour of the words, once: each has the caption this long, and the first has it again at the end. */
+const WORD_MS = 3400;
+export const tourOf = (count) => (count > 1 ? { count, end: count * WORD_MS } : null);
+export const tourFrameAt = (tour, t) => ({ lit: t >= tour.end ? 0 : Math.floor(t / WORD_MS), ended: t >= tour.end });
+export const tourMomentOf = (_tour, at) => at * WORD_MS;
+
+// ── the last check's small pictures ─────────────────────────────────────────
+
+/** The health's gauge: its three stretches, and where the hand points for each state. A box of 120 by 78. */
+export const GAUGE = /* @__PURE__ */ Object.freeze({
+  arcs: /* @__PURE__ */ Object.freeze(['M14.06 63.7A46 46 0 0 1 35.04 27.36', 'M39.02 25.06A46 46 0 0 1 80.98 25.06', 'M84.96 27.36A46 46 0 0 1 105.94 63.7']),
+  hands: /* @__PURE__ */ Object.freeze({ holding: [33, 48], strained: [60, 32], broken: [87, 48] }),
+});
+
+// ── what proves it wrong ────────────────────────────────────────────────────
+
+/**
+ * The line from the follow to the day that answers it. Its end is the test's own day, the next report, or the day the plan ended; a day that has
+ * passed stands on the line with today at the end; and with no day to go to, today stands half way and the line goes on open.
+ * @returns {object|null}  null when no day is known at all
+ */
+export function wrongPlacesOf({ start, today, end, closed, count }, { picture: width, isPhone }) {
+  if (start === null && end === null) return null;
+  const height = isPhone ? 224 : 246;
+  const y = height / 2 + 2;
+  const [left, right] = isPhone ? [16, width - 20] : [32, width - 36];
+  const from = start ?? today;
+  const isOver = end?.kind === 'ended';
+  const to = end === null ? null : isOver || end.day > today ? end.day : today;
+  const reach = to === null ? (left + right) / 2 : right;
+  const span = calendarDaysBetween(from, to ?? today);
+  const x = (day) => round(span > 0 ? left + (clamp(calendarDaysBetween(from, day), 0, span) / span) * (reach - left) : left);
+  const days = weekdaysBetween(from, to ?? today).filter((day) => !closed.includes(day) && day !== end?.day);
+  const dots = (list) => list.map((day) => `M${x(day)} ${y}h.01`).join('');
+  const now = isOver ? null : x(today);
+  const [half, edge] = isPhone ? [78, 18] : [112, 20];
+  return {
+    width, height, y, open: to === null ? [now, width] : null,
+    past: dots(days.filter((day) => isOver || day <= today)), ahead: dots(days.filter((day) => !isOver && day > today)),
+    line: [left, isOver ? right : now],
+    start: start === null ? null : { x: left },
+    end: end === null ? null : { x: x(end.day), isLast: end.day === to },
+    // A follow or an answer that is today's own day carries its own name.
+    today: isOver || today === start || today === end?.day ? null : { x: now, label: clamp(now, edge, width - edge) },
+    count: count === null ? null : { x: round(clamp((now + x(end.day)) / 2, half, width - half)) },
+  };
+}
+
+// ── the price since the follow ──────────────────────────────────────────────
+
+/** The even steps a scale may have, in tenths of a percent. */
+const STEPS = [5, 10, 20, 50, 100, 200, 500, 1000];
+/** From a day's name at an end to one in the middle: a whole name, half of one, and air. */
+const DAY_ROOM = 66;
+
+/** The two lines, their scale, their names and the checks' marks; and which day stands under a place across. */
+export function pricePlacesOf({ series, stock, symbol, fund, fundName, checks }, { picture: width, isPhone }) {
+  const height = isPhone ? 224 : 246;
+  const [left, beside, size] = isPhone ? [44, 64, 12.5] : [52, 120, 14];
+  const [top, foot] = [16, height - 26];
+  const values = series.flatMap((day) => [day.stock, day.fund]).filter(isNumber);
+  const [high, low] = [Math.max(0, ...values) + 6, Math.min(0, ...values) - 6];
+  const step = STEPS.find((one) => (high - low) / one <= 6) ?? STEPS.at(-1);
+  const last = series.length - 1;
+  const right = width - beside;
+  const x = (i) => round(last > 0 ? left + (i / last) * (right - left) : left);
+  const y = (v) => round(top + ((high - v) / (high - low)) * (foot - top));
+  const scale = [];
+  for (let v = Math.ceil(low / step) * step; v <= high; v += step) scale.push({ y: y(v), isZero: v === 0, text: v === 0 ? '0' : `${v > 0 ? '+' : '-'}${Math.abs(v) / 10}%` });
+  // A day without a number leaves a gap in its line.
+  const pathOf = (key) => series.reduce(({ path, pen }, day, i) => (isNumber(day[key]) ? { path: `${path}${pen}${x(i)} ${y(day[key])}`, pen: 'L' } : { path, pen: 'M' }), { path: '', pen: 'M' }).path;
+  const ends = (key) => series.findLast((day) => isNumber(day[key]))?.[key] ?? null;
+  const [own, other] = [ends('stock'), fund === null ? null : ends('fund')].map((v) => (v === null ? null : y(v)));
+  // Two names that would touch stand one line apart around their middle.
+  const [line, isNear] = [18, own !== null && other !== null && Math.abs(own - other) < 18];
+  const over = isNear ? (own <= other ? -1 : 1) * (line / 2) : 0;
+  const nameAt = (at, by) => (isNear ? clamp((own + other) / 2, top + line / 2, foot - line / 2) + by : at);
+  // A day with no neighbour in its line draws no line, so it gets a dot: the first close alone, or one between two days without a number.
+  const lone = (key) => series.flatMap((day, i) => (isNumber(day[key]) && !isNumber(series[i - 1]?.[key]) && !isNumber(series[i + 1]?.[key]) ? [{ x: x(i), y: y(day[key]) }] : []));
+  // The first day, the last, and one between them where its name has room beside both.
+  const between = Math.floor(series.length / 2);
+  const hasRoom = last > 1 && Math.min(x(between) - x(0), x(last) - x(between)) >= DAY_ROOM;
+  const anchors = [[0, 'start'], ...(hasRoom ? [[between, 'middle']] : []), ...(last > 0 ? [[last, 'end']] : [])];
+  return {
+    width, height, top, foot, left, right, scale,
+    stock: pathOf('stock'), fund: fund === null ? null : pathOf('fund'), dots: { stock: lone('stock'), fund: fund === null ? [] : lone('fund') },
+    names: [
+      own === null ? null : { id: 'stock', text: widthOf(stock, size) <= beside - 11 ? stock : symbol, y: nameAt(own, over) },
+      other === null ? null : { id: 'fund', text: isPhone ? fund : fundName, y: nameAt(other, -over) },
+    ].filter(Boolean),
+    days: anchors.map(([at, anchor]) => ({ at, x: x(at), anchor })),
+    marks: checks.map((day) => series.findIndex((one) => one.day === day)).filter((at) => at >= 0 && isNumber(series[at].stock)).map((at) => ({ at, x: x(at), y: y(series[at].stock) })),
+    /** The chosen day's place: its line, and its dot when the stock has a number for it. */
+    placeOf: (at) => ({ x: x(at), y: isNumber(series[at].stock) ? y(series[at].stock) : null }),
+    /** The day nearest to a place, `part` of the way across the box. */
+    dayAt: (part) => clamp(Math.round(((part * width - left) / Math.max(1, right - left)) * last), 0, last),
+  };
+}
+
+// ── what has built up ───────────────────────────────────────────────────────
+
+/** A mark's own room across: a finger's. */
+const MARK_ROOM = 44;
+
+/**
+ * The three levels, the line at the plan's own, and a mark for the follow and each check. Where they do not all fit, the follow and the newest
+ * stand: a phone has room for about six.
+ */
+export function builtPlacesOf({ level, marks }, { picture: width, isPhone }) {
+  const height = isPhone ? 224 : 246;
+  const levels = [['thin', height - (isPhone ? 48 : 52)], ['supported', height / 2 + (isPhone ? 2 : -1)], ['well', isPhone ? 50 : 46]].map(([id, y]) => ({ id, y }));
+  const y = levels.find((one) => one.id === level)?.y ?? null;
+  if (y === null) return null;
+  const isFew = marks.length < 3;
+  const [first, last] = isPhone ? [isFew ? 40 : 30, width - 26] : [isFew ? 180 : 150, width - 60];
+  const most = Math.floor((last - first) / MARK_ROOM) + 1;
+  const shown = marks.length > most ? [marks[0], ...marks.slice(-(most - 1))] : marks;
+  const between = isFew ? (isPhone ? 110 : 200) : (last - first) / (shown.length - 1);
+  const x = (i) => round(first + i * between);
+  return {
+    width, height, y, levels, foot: levels[0].y + 8, isAbove: level === 'thin', names: isPhone ? null : 118, rules: isPhone ? 0 : 130,
+    marks: shown.map((mark, i) => ({ mark, at: marks.indexOf(mark), x: x(i) })),
+    line: [first, Math.min(width, x(shown.length - 1) + (isFew ? (isPhone ? 40 : 80) : isPhone ? 16 : 40))],
+  };
+}
+
+// ── the idea's plain picture ────────────────────────────────────────────────
+
+/**
+ * The company alone, with a wire and a badge on the side of each part the plan has: what has to be true on the left, how it reaches the stock on
+ * the right. The approved pictures are another build's; this is the plain one they fall back to.
+ */
+export function picturePlacesOf(parts, { picture: width, isPhone }) {
+  const height = isPhone ? 200 : 232;
+  const [floor, scale] = [height - (isPhone ? 40 : 36), isPhone ? 1 : 1.02];
+  const middle = width / 2;
+  // The building is 200 wide in its own drawing, with a wire's end at each shoulder.
+  const [shoulder, top] = [65 * scale, floor - 134 * scale];
+  const reach = Math.min(isPhone ? 118 : 215, middle - (isPhone ? 18 : 74));
+  const y = top + (isPhone ? 6 : 10);
+  const joins = floor - 103 * scale;
+  return {
+    width, height, floor, scale, x: middle - 100 * scale, middle,
+    badges: parts.map((part) => {
+      const way = part.id === 'premise' ? -1 : 1;
+      const [mark, wall] = [middle + way * reach, middle + way * shoulder];
+      // A light runs the way the idea does: from what has to be true to the company, and from the company on.
+      const [a, b] = way < 0 ? [[mark, y], [wall, joins]] : [[wall, joins], [mark, y]];
+      // On a phone the wire goes over the roof's height, on a wide row it hangs.
+      const bend = [(a[0] + b[0]) / 2, isPhone ? Math.min(y, joins) - 54 : (y + joins) / 2 + 34];
+      const at = (t) => [0, 1].map((k) => round((1 - t) ** 2 * a[k] + 2 * (1 - t) * t * bend[k] + t ** 2 * b[k]));
+      return { part, x: round(mark), y: round(y), path: `M${round(a[0])} ${round(a[1])}Q${round(bend[0])} ${round(bend[1])} ${round(b[0])} ${round(b[1])}`, points: Array.from({ length: 9 }, (_, i) => at(i / 8)) };
+    }),
+  };
+}

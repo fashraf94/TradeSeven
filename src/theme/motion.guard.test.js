@@ -352,11 +352,17 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/sections/GuidePoints.jsx',
   'src/components/CommandCenter/sections/GuideThought.jsx',
   // Monitoring in tabs, the screens (the go of Dec 27, 2026): their new files, each at zero.
+  'src/components/CommandCenter/__fixtures__/monitoringKit.jsx',
   'src/components/CommandCenter/__fixtures__/monitoringWorlds.js',
   'src/components/CommandCenter/hub/followedIdea.js',
   'src/components/CommandCenter/hub/monitorCopy.js',
+  'src/components/CommandCenter/hub/monitorDrawings.js',
   'src/components/CommandCenter/hub/monitorModel.js',
   'src/components/CommandCenter/hub/replayModel.js',
+  'src/components/CommandCenter/sections/MonitorParts.jsx',
+  'src/components/CommandCenter/sections/MonitorPicture.jsx',
+  'src/components/CommandCenter/sections/MonitorPlan.jsx',
+  'src/components/CommandCenter/sections/Monitoring.jsx',
 ];
 
 /**

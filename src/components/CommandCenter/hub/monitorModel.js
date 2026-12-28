@@ -181,7 +181,11 @@ function wrongAnswerOf(panel, stock, before) {
   // A plan whose first check could not read everything is still "Not checked yet" by its health; under a check's own answer that would read as untrue.
   const health = { state, words: !before && state === 'not_checked' ? null : words, was: update?.current && update.was ? M.answers.was(update.was.words) : null };
   const shared = { id: 'wrong', ask: M.answers.wrong, health };
-  if (before) return { ...shared, say: beforeWordOf(panel), mood: 'waits', lines: ended ? [] : [say(M.answers.willRead)] };
+  if (before) {
+    // With no day known the answer's own word is the health's, and it is not said twice.
+    const own = beforeWordOf(panel);
+    return { ...shared, health: { ...health, words: health.words === own ? null : health.words }, say: own, mood: 'waits', lines: ended ? [] : [say(M.answers.willRead)] };
+  }
   const result = resultOf(panel);
   const line = update?.current && update.line ? say(update.line.text) : null;
   const priceTest = update?.priceTest?.line ? say(update.priceTest.line) : null;
@@ -274,8 +278,15 @@ export function besideOf(panel, agent) {
 // ── the words around the agent ──────────────────────────────────────────────
 
 /**
- * The words around the agent, each only when its fact was sent: `{ id, word, line, tone, to }`. `to` is the slide it leads to, with the answer or
- * the day to stand on.
+ * What the archetype's word says beside the agent. The scan's whole line is up to 250 letters and stands in the third answer, where the word
+ * leads; here stands a shorter line the server sent with it: the step it waits for, or the name of the pattern it found. Without either, the whole line.
+ */
+const scanLineOf = ({ scan, pattern }) => (pattern?.now?.step?.line ?? (scan.answer === 'found' ? pattern?.now?.title : null) ?? scan.line);
+
+/**
+ * The words around the agent, each only when its fact was sent: `{ id, word, short, line, labels, tone, to }`. `short` is the same word with the
+ * symbol, for where a company's name has no room, and null for a word without a name. `labels` go with the archetype's word, as they were sent.
+ * `to` is the slide it leads to, with the answer or the day to stand on.
  */
 export function mindOf({ row, panel, today }) {
   const stock = stockOf(row);
@@ -286,13 +297,13 @@ export function mindOf({ row, panel, today }) {
   const { scan } = panel;
   return [
     open && { id: 'open', word: M.idea.open, line: partLineOf(open, words), tone: 'open', to: { tab: 'dig' } },
-    own && { id: 'report', word: M.mind.report(stock), line: say(M.mind.expected(formatHubMarketDate(own.day))), tone: 'company', to: { tab: 'calendar', day: own.day } },
+    own && { id: 'report', word: M.mind.report(stock), short: M.mind.report(row.symbol), line: say(M.mind.expected(formatHubMarketDate(own.day))), tone: 'company', to: { tab: 'calendar', day: own.day } },
     panel.test && { id: 'test', word: M.mind.test, line: say(panel.test.line), tone: 'check', to: { tab: 'plan', slide: 'wrong' } },
-    around && { id: 'around', word: stockOf(around), line: say(M.mind.reports(formatHubMarketDate(around.day))), tone: 'around', to: { tab: 'calendar', day: around.day } },
+    around && { id: 'around', word: stockOf(around), short: around.symbol, line: say(M.mind.reports(formatHubMarketDate(around.day))), tone: 'around', to: { tab: 'calendar', day: around.day } },
     // "All read" is not true of a list that was cut, and a count of none is no word to lead anywhere.
     read?.headlines > 0 && !read.headlinesCut && { id: 'headlines', word: M.mind.headlines(read.headlines), line: say(M.mind.allRead), tone: 'check', to: { tab: 'plan', slide: 'check', answer: 'wrong' } },
-    scan?.state === 'read' && scan.answerWord && { id: 'scan', word: scan.answerWord, line: say(scan.line), tone: 'pattern', to: { tab: 'plan', slide: 'check', answer: 'worth' } },
-  ].filter(Boolean);
+    scan?.state === 'read' && scan.answerWord && { id: 'scan', word: scan.answerWord, line: say(scanLineOf(panel)), labels: scan.labels, tone: 'pattern', to: { tab: 'plan', slide: 'check', answer: 'worth' } },
+  ].filter(Boolean).map((word) => ({ short: null, labels: [], ...word }));
 }
 
 // ── what proves it wrong ────────────────────────────────────────────────────
@@ -356,7 +367,7 @@ export function priceSlideOf({ row, panel }) {
   const checks = (planDays(panel) ?? []).filter((d) => d.code.startsWith('check_')).map((d) => d.day);
   const hasFirst = panel.earlier?.more === false;
   return {
-    title: M.price.title, isShown: true, stock, fund: price.fund?.symbol ?? null, fundName: M.price.fundName, series: price.series, checks,
+    title: M.price.title, isShown: true, stock, symbol: row.symbol, fund: price.fund?.symbol ?? null, fundName: M.price.fundName, series: price.series, checks,
     /** What the reading box says of the day in place `at`. */
     lineAt: (at) => said(
       say(priceLineOf({ price, stock }, at)),
