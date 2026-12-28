@@ -1826,7 +1826,7 @@ describe('the name others may see — never an e-mail address, nor half of the p
       seen[Number(was)] += 1;
     }
     expect(Math.min(...seen)).toBeGreaterThan(1000);
-    // A hand-made request can send a name of any length. The old pattern needs over an hour for this one.
+    // A hand-made request can send a name of any length. The old pattern takes many minutes on this one.
     const long = 'a@'.repeat(1_000_000);
     const from = performance.now();
     expect(nameGivesEmailAway(long)).toBe(false);

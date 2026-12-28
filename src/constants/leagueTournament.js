@@ -543,7 +543,8 @@ export function playerNameOrNeutral(name, odUserId = null) {
 //
 // A player's profile holds their e-mail, and only they may read it (pilot audit, item A). A name can still give it
 // away: a Google sign-in without a name used to store the part before the @, and a player could type it, or the whole
-// address. ONE RULE, applied wherever a name is stored for others or answered to them. It needs the account's e-mail,
+// address. ONE RULE for the League (seats, lobbies, claims, the month board, the rank records, the names route, the
+// backing labels), a season entry and a first Google sign-in. Practice battles do not use it. It needs the account's e-mail,
 // so it runs where the e-mail is at hand: the server that writes a seat, a claim or a board, or answers a profile. A
 // reader of a stored name cannot tell.
 

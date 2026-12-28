@@ -25,7 +25,9 @@
 //     document writes (see `readProfileNames`; the top-level fields are a
 //     legacy fallback — this build's review record, RAWID-1). "Player", the
 //     League's word for a seat without a name, is no name here, and neither is
-//     an e-mail address or half of the player's own (`humanName`).
+//     an e-mail address, nor a PROFILE's name that is half of that profile's
+//     own e-mail (`humanName`). A seat name is stored already checked for the
+//     half; one stored before that check was not, and shows as it was stored.
 //   · neither → `UNNAMED_TEAM_LABEL` ("Unnamed team"), verbatim from §C1.
 // A recorded `agentId` whose document is gone (or nameless) falls to the
 // player's display name, never to the owner's CURRENT agent: a settled team
@@ -134,7 +136,10 @@ function usableName(text, ids) {
  * chain moves on and the team keeps its agent's name alone.
  */
 const humanName = (name) => (name === NEUTRAL_PLAYER_NAME ? null : name);
-/** A pod's stored seat name through `humanName`. The seat's e-mail is not at hand: the writer checked it. */
+/**
+ * A pod's stored seat name through `humanName`. The seat's e-mail is not at hand, so a half cannot be seen here: the
+ * writer checks for it (lobbyEndpoint.js resolveDisplayName).
+ */
 const seatNameOf = (seatName, odUserId) => humanName(nameOthersMaySee(seatName, [], odUserId));
 
 /** A document's data, whether the snapshot's `data` is the SDK's method or a plain object. */

@@ -223,8 +223,8 @@ function groupDoc({ id, bracketGameId = null, seats }) {
 // MISSING each hold a symbol nobody else does from the top composite quartile,
 // so the month board's contrarian feed NAMES them (the feed reads the names).
 const MY_GROUP = groupDoc({ id: 'lg-g1', bracketGameId: 'lb-r1-g1', seats: [[VIEWER, 12, ['NVDA']], [ADA, 40, ['AMD']], ['cpu-1', 6], [NAMELESS, -3, ['NVDA']]] });
-const FIELD_1 = groupDoc({ id: 'lg-f1', seats: [[VIEWER, 8, ['NVDA']], [LEGACY, 30, ['COIN']], [MISSING, 25, ['PLTR']], [HALF, 1, ['NVDA']]] });
-const FIELD_2 = groupDoc({ id: 'lg-f2', seats: [[GRACE, 22, ['NVDA']], [FAILS, 5, ['NVDA']], [NAMELESS, 2, ['NVDA']], [ADDRESS, 0, ['NVDA']]] });
+const FIELD_1 = groupDoc({ id: 'lg-f1', seats: [[VIEWER, 8, ['NVDA']], [LEGACY, 30, ['COIN']], [MISSING, 25, ['PLTR']], ['cpu-3', 1]] });
+const FIELD_2 = groupDoc({ id: 'lg-f2', seats: [[GRACE, 22, ['NVDA']], [FAILS, 5, ['NVDA']], [HALF, 2, ['NVDA']], [ADDRESS, 0, ['NVDA']]] });
 const seatsOf = (group) => group.players.map(({ odUserId, isCpu }) => ({ odUserId, ...(isCpu ? { isCpu } : {}) }));
 const BRACKET = {
   id: 'lb', bracketId: 'lb', status: 'active', currentRound: 1, totalRounds: 3,
