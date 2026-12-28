@@ -408,7 +408,7 @@ function countLines(c, label) {
     `- calls made (one that may have been made and did not answer the tool counts as one; the call of a form the tool then failed on is among them): ${c.calls}; timeouts: ${c.timeouts}; failed, by reason: ${shownBag(c.callFailed)}; no call, by reason: ${shownBag(c.noCall)}`,
     `- calls whose cost is known: ${c.costKnown}, ${usd(c.costKnownUsd)} in all; calls whose cost is not known (counted at the most one call can cost): ${c.costUnknown}`,
     `- elapsed time of the calls, in milliseconds: ${spreadOf(c.elapsedMs)}`,
-    `- the plain test, written by: ${shownBag(c.testBy)}`,
+    `- the plain test, whose line it is to write (a line that was not kept or not built is counted here too: the next line says how each one ended): ${shownBag(c.testBy)}`,
     `- the plain test: ${shownBag(c.test)}`,
     `- the plain test, by kind: ${shownBag(c.testByKind)}`,
     `- the plain test's refusals, by reason and category: ${shownBag(c.testRefusedCategory)}`,
@@ -530,7 +530,8 @@ export function unseenOf(v) {
  * that is there to read, under it (the sixth review). Which of these it was is in the refusal's own words below it.
  * THE SAME FOR CODE (the seventh review): "written by CODE" stands only over a line of code's that is there to read. A
  * test of kind `price` whose line code could not build (no close day, a name that ends in "'s") is still code's to
- * write and is still counted as code's, and its header says that no line was built.
+ * write, and its header says that no line was built. The counts put it with code's too, under "whose line it is to
+ * write" (a form the cap never ran is in none of those counts, whoever its line belongs to).
  */
 const writerOf = (line, called) => {
   if (line.by === 'code') {
@@ -614,9 +615,11 @@ function callLineOf(row) {
  * been made and never came back; one that came back with a whole answer, with an answer that was not whole, or with
  * none), the stored items the go asks for, and, when a whole answer had come, what the model wrote, as it came and
  * UNCHECKED. For a test of kind `price` the model is not asked for the test, and the block says so IN EVERY ONE OF
- * THESE ENDINGS (the go, section 4: "by code or by model"), whether or not a call was made or came back.
+ * THESE ENDINGS (the go, section 4: "by code or by model"), whether or not a call was made or came back. THE SENTENCE
+ * SAYS WHOSE THE LINE IS, NOT THAT ONE WAS WRITTEN (the eighth review): it is printed by the test's kind alone, and for
+ * a price test with no close day code could have built no line.
  */
-const PRICE_TEST_NOT_ASKED = '- the plain test: not asked of the model (a test of kind price: code writes its line, at no cost); the tool failed on this form before that line was kept';
+const PRICE_TEST_NOT_ASKED = '- the plain test: not asked of the model (a test of kind price is CODE\'s to write, at no cost); the tool failed on this form, and no line was kept for it';
 /** The kind of a form's stored test: from what the call is given, or, when the form was never read into that, from the stored form. */
 const testKindOf = (row) => row.input?.test?.check ?? row.form?.fields?.wrongIf?.check ?? null;
 function toolErrorPartsOf(row) {

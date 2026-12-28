@@ -309,7 +309,7 @@ describe('THE DRY RUN ON MADE-UP FORMS, end to end', () => {
   });
 
   it('the counts: by kind and by sitting, the calls and the timeouts, each line\'s outcomes, numbers held, rows shown, and the marked symbols apart', async () => {
-    const { counts } = await dry(['--marked', 'QQZA']);
+    const { counts, print } = await dry(['--marked', 'QQZA']);
     const page = counts();
     const [all, unmarked, marked] = page.split(/^### /m).slice(1);
     expect(all).toContain('- records read: 8; by the form\'s state: complete 7; open 1');
@@ -321,7 +321,12 @@ describe('THE DRY RUN ON MADE-UP FORMS, end to end', () => {
     expect(all).toContain('- forms whose block the tool could not build for the exam owner\'s file: 0; of them, with a note in that file in their place: 0 (each is counted on this page as any other form is)');
     expect(all).toContain('- calls made (one that may have been made and did not answer the tool counts as one; the call of a form the tool then failed on is among them): 6; timeouts: 1; failed, by reason: bad_answer 1; timeout 1; no call, by reason: none');
     expect(all).toContain('- calls whose cost is known: 5, $0.011000 in all; calls whose cost is not known (counted at the most one call can cost): 1');
-    expect(all).toContain('- the plain test, written by: code 1; model 5');
+    // WHOSE LINE IT IS TO WRITE, not how many were written (the eighth review): of the model's five tests one ended
+    // with no line kept, and the line under this one says so
+    expect(all).toContain('- the plain test, whose line it is to write (a line that was not kept or not built is counted here too: the next line says how each one ended): code 1; model 5');
+    expect(all).not.toContain('the plain test, written by:');
+    expect(print().match(/^- the plain test, written by the model:$/gm)).toHaveLength(4);
+    expect(print().match(/^- the plain test, NO LINE KEPT /gm)).toHaveLength(1);
     expect(all).toContain('- the plain test: missing (bad_answer) 1; refused: number 1; refused: trade_word 1; shown 3');
     expect(all).toContain('- the plain question: missing (bad_answer) 1; missing (timeout) 1; refused: shape 1; shown 3');
     expect(all).toContain('- the plain question, a tail dropped before the checks, by category: closers 1');
@@ -630,9 +635,12 @@ describe('the tool\'s own files', () => {
   });
 
   it('what it loads: the app\'s own call, checks, lines and views, the price list, and nothing of a store, a ledger or a database', () => {
-    // EVERY LOAD THE TOOL'S TEXT HOLDS, HOWEVER IT IS WRITTEN (the seventh review): read by the parser, not by the look
-    // of a line, so an import with a comment after it, over several lines, between double quote marks, or with no
-    // name (`import 'x'`), and an `export ... from`, are all on the list
+    // EVERY LOAD THE TOOL'S TEXT DECLARES, HOWEVER THE DECLARATION IS WRITTEN (the seventh review): read by the parser,
+    // not by the look of a line, so an import with a comment after it, over several lines, between double quote
+    // marks, or with no name (`import 'x'`), and an `export ... from`, are all on the list. A load that is CALLED is
+    // refused below, and so are three ways to reach one without writing its name (the eighth review). THIS ROW READS
+    // TEXT: it does not hold against every text written to get round it. A change to the tool is read by a person
+    // too
     const loadsOf = (src) => parse(src, { sourceType: 'module' }).program.body
       .filter((node) => (node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') && node.source)
       .map((node) => node.source.value);
@@ -658,6 +666,17 @@ describe('the tool\'s own files', () => {
     // and the check sees one behind a comment that is joined to it on both sides (the sixth review)
     expect(codeAloneOf('const m = await/**/import(\'node:\' + \'f\' + \'s\');')).toMatch(/\bimport\s*\(/);
     expect(codeAloneOf('const m = await/* why */import/* */(name);')).toMatch(/\bimport\s*\(/);
+    // NOR IS A LOAD BUILT FROM TEXT AND RUN (the eighth review): the tool's code names none of the three ways to do it
+    const RUNS_TEXT = /\beval\b|\bFunction\b|\bglobalThis\b/;
+    expect(codeAloneOf(core)).not.toMatch(RUNS_TEXT);
+    // and the check sees each one, the reader's own two lines among them
+    const inMain = 'const countsPath = path.join(a.out, names.counts);';
+    expect(core.split(inMain)).toHaveLength(2);
+    const withLines = (lines) => codeAloneOf(core.replace(inMain, `${inMain}\n  ${lines}`));
+    expect(withLines('const disk = await eval(\'imp\' + \'ort(\\\'node:f\\\' + \\\'s\\\')\');\n  disk[\'wr\' + \'iteFileSync\'](path.join(a.out, \'..\', \'x.md\'), countsPage);')).toMatch(RUNS_TEXT);
+    expect(withLines('const disk = await new Function(\'return imp\' + \'ort("node:fs")\')();')).toMatch(RUNS_TEXT);
+    expect(withLines('const disk = globalThis[\'pro\' + \'cess\'].getBuiltinModule(\'node:fs\');')).toMatch(RUNS_TEXT);
+    expect(withLines('const same = 1;')).not.toMatch(RUNS_TEXT);
   });
 
   it('it writes two files and no other, each made only where none is, adds only to the one it made, and makes no folder but the one it was given', () => {
@@ -1352,7 +1371,7 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       expect(counts).not.toContain('with a note in that file in their place: 1');
     });
 
-    const PRICE_TEST_NOT_ASKED = '- the plain test: not asked of the model (a test of kind price: code writes its line, at no cost); the tool failed on this form before that line was kept';
+    const PRICE_TEST_NOT_ASKED = '- the plain test: not asked of the model (a test of kind price is CODE\'s to write, at no cost); the tool failed on this form, and no line was kept for it';
     // the price form is the fourth: its three reads of the clock are the 11th to the 13th, and its call is the fourth
     it.each([
       ['before its call is started', good, 11, 5, 'the tool failed on it (TypeError); no call was made for it\n'],
@@ -1383,6 +1402,12 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       expect(formBlockOf(figure, 1).join('\n')).not.toContain('not asked of the model');
       // a form that stores nothing readable says nothing of the kind either
       expect(formBlockOf({ ...unread, form: null }, 1).join('\n')).not.toContain('not asked of the model');
+      // A PRICE TEST CODE COULD HAVE BUILT NO LINE FOR (no close day), which the tool then failed on (the eighth
+      // review): the sentence is printed by the kind alone, so it says whose the line is and claims no line of code's
+      const noDay = { ...unread, form: { ...unread.form, fields: { wrongIf: { check: 'price', text: 'a made-up test', value: { closeDate: null } } } } };
+      const said = formBlockOf(noDay, 1).join('\n');
+      expect(said).toContain(PRICE_TEST_NOT_ASKED);
+      expect(said).not.toMatch(/code writes its line|before that line was kept|\bwritten by\b/);
     });
 
     it('A PRICE TEST WHOSE LINE CODE COULD NOT BUILD does not say "written by CODE": its header says no line was built, and it is still counted as code\'s (the seventh review)', async () => {
@@ -1768,7 +1793,7 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       const block = printAt(out).split(/^## \d+\. /m)[4];
       expect(block).toContain('- the test\'s kind: price\n');
       expect(block).toContain('- no checked plain lines for this form: the tool failed on it (TypeError) AFTER its call had answered. ');
-      expect(block).toContain('- the plain test: not asked of the model (a test of kind price: code writes its line, at no cost); the tool failed on this form before that line was kept\n');
+      expect(block).toContain('- the plain test: not asked of the model (a test of kind price is CODE\'s to write, at no cost); the tool failed on this form, and no line was kept for it\n');
       expect(block).toContain(`- the plain question, as the model wrote it, unchecked: ${JSON.stringify(QUESTION_LINE)}\n`);
       // nothing reads as if the model had been asked for a test and had written none
       expect(block).not.toContain('the plain test, as the model wrote it');

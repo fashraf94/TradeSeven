@@ -432,8 +432,31 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
     // WHAT IS NOT READ, on purpose: stated limits
     ['a stored "5 million kg", written "5 million" (a stated limit: a short word after a size is not read)', figureTest('Zentrobe Sheds ships below 5 million kg.', null), 'the kettle ships less than 5 million', 'keeps_all'],
     ['a stored "5% p.a.", written "5%" (a stated limit: nothing is read after a share)', figureTest('Zentrobe Sheds grows below 5% p.a.', null), 'the kettle grows less than 5%', 'keeps_all'],
-    // the field writes the text's number with another unit: both are asked for, so the row keeps today's line
-    ['a percent in the text and the bare figure in the field', figureTest('Zentrobe Sheds reports growth under 19%.', '19'), 'the kettle grows under 19%', 'leaves_one_out'],
+    // the field says the text's number again with no unit: ONE number, asked for as the text writes it (LG-3's second input, LY-5)
+    ['a percent in the text and the bare figure in the field, written with the percent', figureTest('Zentrobe Sheds reports growth under 19%.', '19'), 'the kettle grows under 19%', 'keeps_all'],
+    ['a percent in the text and the bare figure in the field, written bare: the row asks for the text\'s percent', figureTest('Zentrobe Sheds reports growth under 19%.', '19'), 'the kettle grows under 19', 'leaves_one_out'],
+    ['a number the field holds and the text does not is asked for too', figureTest('Zentrobe Sheds reports growth under 19%.', '21'), 'the kettle grows under 19%', 'leaves_one_out'],
+    ['a stored "between 2000 and 2050 euros" with "2000 euros" in the field, written the same way (LY-5)', figureTest('Zentrobe Sheds sells between 2000 and 2050 euros.', '2000 euros'), 'the kettle sells between 2000 and 2050 euros', 'keeps_all'],
+    ['the same with a bare "2000" in the field (LY-5)', figureTest('Zentrobe Sheds sells between 2000 and 2050 euros.', '2000'), 'the kettle sells between 2000 and 2050 euros', 'keeps_all'],
+    // the eighth review, at the row
+    ['a stored "between 800 million and 1.2 billion euros", the first as dollars and the second kept (LX-1)', figureTest('Zentrobe Sheds sells between 800 million and 1.2 billion euros.', null), `the kettle sells between $800 million and ${EURO_SIGN}1.2 billion`, 'leaves_one_out'],
+    ['a stored "between 800 million and 1.2 billion euros", written the same way (LX-1)', figureTest('Zentrobe Sheds sells between 800 million and 1.2 billion euros.', null), 'the kettle sells between 800 million and 1.2 billion euros', 'keeps_all'],
+    ['a stored "from 5 billion to about 6 billion euros", the first as dollars and the second kept (LX-1)', figureTest('Zentrobe Sheds grows from 5 billion to about 6 billion euros.', null), `the kettle grows from $5 billion to ${EURO_SIGN}6 billion`, 'leaves_one_out'],
+    ['a stored "1.2 Mio and 1.5 Mio Euro", the first as dollars and the second kept (LX-2)', figureTest('Zentrobe Sheds sells between 1.2 Mio and 1.5 Mio Euro.', null), 'the kettle sells between $1.2 Mio and 1.5 Mio Euro', 'leaves_one_out'],
+    ['a stored "5 Mio Euro", written in small letters (LX-2)', figureTest('Zentrobe Sheds sells below 5 Mio Euro.', null), 'the kettle brings in less than 5 mio euro', 'keeps_all'],
+    ['a stored "two thirds of a percent", written "two thirds" (LX-3)', figureTest('Zentrobe Sheds grows by less than two thirds of a percent.', null), 'the kettle grows by less than two thirds', 'leaves_one_out'],
+    ['a stored "0.5 of a percent", written "0.5" (LX-3)', figureTest('Zentrobe Sheds grows by less than 0.5 of a percent.', null), 'the kettle grows by less than 0.5', 'leaves_one_out'],
+    ['a stored "0.5 of a percent", written "0.5%" (LX-3)', figureTest('Zentrobe Sheds grows by less than 0.5 of a percent.', null), 'the kettle grows by less than 0.5%', 'keeps_all'],
+    ['a stored "between about 2000 and 2500 euros", the first as dollars and the second kept (LX-4)', figureTest('Zentrobe Sheds sells between about 2000 and 2500 euros.', null), `the kettle costs $2000 and, apart, ${EURO_SIGN}2500`, 'leaves_one_out'],
+    ['stored euros and "1.5 billion euros/year", both written, the first without the size (LX-5)', figureTest(`Zentrobe Sheds sells between ${EURO_SIGN}1.2 and 1.5 billion euros/year.`, null), `the kettle brings in ${EURO_SIGN}1.2 and, apart, 1.5 billion euros/year`, 'leaves_one_out'],
+    ['a stored "half the oil", written "half of its oil" (LX-7)', figureTest('Zentrobe Sheds pumps more than half the oil.', null), 'the kettle pumps more than half of its oil', 'keeps_all'],
+    ['a stored "by half", written "half of the gas" (LY-2)', figureTest('Zentrobe Sheds\' output falls by half.', null), 'the kettle makes under half of the gas it did', 'keeps_all'],
+    ['a stored "half a kg", written "half": a measure after "a" is read, as before (LU-1)', figureTest('Zentrobe Sheds ships less than half a kg.', null), 'the kettle ships less than half', 'leaves_one_out'],
+    ['a stored "$50", a contraction after it in the line (LY-1)', figureTest('Zentrobe Sheds\' price falls below $50.', null), 'the kettle at $50 doesn\'t sell', 'keeps_all'],
+    ['a stored "$1.2 and $1.5 billion", the size written twice (LY-3)', figureTest('Zentrobe Sheds sells between $1.2 and $1.5 billion.', null), 'the kettle brings in $1.2 billion to $1.5 billion', 'keeps_all'],
+    ['a stored "$1.2 and $1.5 billion", the first written without the size (LY-3)', figureTest('Zentrobe Sheds sells between $1.2 and $1.5 billion.', null), 'the kettle brings in $1.2 and, apart, $1.5 billion', 'leaves_one_out'],
+    ['a stored "between 2000 and 2500 euros", the money written on each (LY-4)', figureTest('Zentrobe Sheds sells between 2000 and 2500 euros.', null), `the kettle costs between ${EURO_SIGN}2000 and ${EURO_SIGN}2500`, 'keeps_all'],
+    ['a stored "50 cents EPS", written "50 cents a share" (LY-6)', figureTest('Zentrobe Sheds earns under 50 cents EPS.', null), 'the kettle earns less than 50 cents a share', 'keeps_all'],
     // one for one, for words too
     ['a word the test writes twice, written once', figureTest('Zentrobe Sheds sells fewer than two sheds in two months.', 'two sheds'), 'the kettle sells fewer than two lanterns', 'leaves_one_out'],
     ['a word the test writes twice, written twice', figureTest('Zentrobe Sheds sells fewer than two sheds in two months.', 'two sheds'), 'the kettle sells fewer than two lanterns in two months', 'keeps_all'],

@@ -765,6 +765,7 @@ describe('number: a number or a day only when the stored line holds it', () => {
   const EUR_THEN_MIO_IN_CAPITALS = { text: 'Zentrobe Sheds sells below 1.2 EUR MIO.', figure: '1.2 EUR MIO', day: null };
   const BN_POINT_FRANCS = { text: 'Zentrobe Sheds sells below 1.2 bn. CHF.', figure: '1.2 bn. CHF', day: null };
   const BN_POINT_FRANCS_IN_WORDS = { text: 'Zentrobe Sheds sells below 1.2 bn. Swiss francs.', figure: '1.2 bn. Swiss francs', day: null };
+  const BN_POINT_EUR = { text: 'Zentrobe Sheds sells below 1.2 bn. EUR.', figure: '1.2 bn. EUR', day: null };
   const MIO_POINT_EURO_SIGN = { text: `Zentrobe Sheds sells below 5 mio. ${EURO}.`, figure: `5 mio. ${EURO}`, day: null };
   const BN_POINT_DOLLARS = { text: 'Zentrobe Sheds sells below 1.2 bn. USD.', figure: '1.2 bn. USD', day: null };
   const TWO_SENTENCES = { text: 'Zentrobe Sheds sells below $1.2bn. The yen fell.', figure: null, day: null };
@@ -778,14 +779,19 @@ describe('number: a number or a day only when the stored line holds it', () => {
   const MILLION_KG = { text: 'Zentrobe Sheds ships below 5 million kg.', figure: '5 million kg', day: null };
   const PERCENT_PER_ANNUM = { text: 'Zentrobe Sheds grows below 5% p.a.', figure: '5% p.a.', day: null };
   it.each([
-    ['a stored "half a percent/year", written "half": the refusal asks for the word alone, the row\'s rule reads its unit (LU-1)', HALF_A_PERCENT_A_YEAR, 'the kettle grows by less than half', 'shown'],
+    // the refusal asks for a number in words by its word alone, to the go's letter. What the row's rule reads against
+    // it (LU-1) is no part of this door: lines.test.js and numbers.test.js hold that (LY-8)
+    ['a stored "half a percent/year", written "half": the refusal asks for the word alone', HALF_A_PERCENT_A_YEAR, 'the kettle grows by less than half', 'shown'],
     ['stored euro cents after a size, written as euros (LU-2)', EURO_CENTS_AFTER_A_SIZE, `the kettle brings in less than ${EURO}1.2bn`, 'number/digit'],
     ['stored euro cents after a size, written the same way', EURO_CENTS_AFTER_A_SIZE, 'the kettle brings in less than 1.2 billion euro cents', 'shown'],
     ['a stored "1.2 billion euros /year", written without the rate (LU-2)', EUROS_AND_A_RATE_APART, `the kettle brings in less than ${EURO}1.2bn`, 'number/digit'],
     ['a stored "1.2 billion euros p.a.", written without the rate (LV-6)', EUROS_PER_ANNUM, `the kettle brings in less than ${EURO}1.2bn`, 'number/digit'],
     ['a stored "1.2 EUR MIO", written as euros (LU-3)', EUR_THEN_MIO_IN_CAPITALS, `the kettle brings in less than ${EURO}1.2`, 'number/digit'],
     ['a stored "1.2 bn. CHF", written as dollars (LU-4)', BN_POINT_FRANCS, 'the kettle brings in less than $1.2bn', 'number/digit'],
-    ['a stored "1.2 bn. CHF", written as francs in words: the point makes it unsure, so it is not answered either', BN_POINT_FRANCS, 'the kettle brings in less than 1.2 bn francs', 'number/digit'],
+    // the money after such a point is kept WITH ITS POINT: a line that writes it plainly does not answer it. In euros,
+    // which a line can write and the code names one way, so this row turns red when the point is dropped (LY-7)
+    ['a stored "1.2 bn. EUR", written as euros: the point makes it unsure, so it is not answered either', BN_POINT_EUR, `the kettle brings in less than ${EURO}1.2bn`, 'number/digit'],
+    ['a stored "1.2 bn. EUR", written as dollars', BN_POINT_EUR, 'the kettle brings in less than $1.2bn', 'number/digit'],
     ['a stored "1.2 bn. Swiss francs", written as dollars (LU-4)', BN_POINT_FRANCS_IN_WORDS, 'the kettle brings in less than $1.2bn', 'number/digit'],
     ['a stored euro sign after "mio." and a point, written as dollars (LV-3)', MIO_POINT_EURO_SIGN, 'the kettle brings in less than $5 mio', 'number/digit'],
     ['a stored "1.2 bn. USD": the dollar adds nothing, a bare size answers it', BN_POINT_DOLLARS, 'the kettle brings in less than $1.2bn', 'shown'],
@@ -809,6 +815,40 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['a stored "5% p.a.", written "5%": shown (a stated limit: nothing is read after a share)', PERCENT_PER_ANNUM, 'the kettle grows less than 5%', 'shown'],
     ['a stored "2000 to 2500 mio" with no "from" before it, written "2000": shown (a stated limit: the first is read as a year)', YEAR_LIKE_NO_RANGE_WORD, 'the kettle sells fewer than 2000 lanterns', 'shown'],
   ])('what is read after a figure, place by place: %s', (_name, stored, line, expected) => {
+    expect(outcomeOf(clause(line, { stored }))).toBe(expected);
+  });
+  // THE EIGHTH REVIEW (LX-1 to LX-5, LY-1, LY-3 to LY-6), through the check's own door: lines wrongly passed are
+  // refused, and good lines wrongly refused are shown.
+  const TWO_SIZES_EUROS = { text: 'Zentrobe Sheds sells between 800 million and 1.2 billion euros.', figure: null, day: null };
+  const TWO_MIO_ONE_CAPITAL = { text: 'Zentrobe Sheds sells between 1.2 Mio and 1.5 Mio Euro.', figure: null, day: null };
+  const OF_A_PERCENT = { text: 'Zentrobe Sheds grows by less than 0.5 of a percent.', figure: null, day: null };
+  const ABOUT_AFTER_BETWEEN = { text: 'Zentrobe Sheds sells between about 2000 and 2500 euros.', figure: null, day: null };
+  const SIZE_BEFORE_KEPT_MONEY = { text: `Zentrobe Sheds sells between ${EURO}1.2 and 1.5 billion euros/year.`, figure: null, day: null };
+  const FIFTY_DOLLARS = { text: 'Zentrobe Sheds\' price falls below $50.', figure: null, day: null };
+  const TWO_DOLLAR_SIZES = { text: 'Zentrobe Sheds sells between $1.2 and $1.5 billion.', figure: null, day: null };
+  const YEAR_LIKE_EUROS_ALONE = { text: 'Zentrobe Sheds sells between 2000 and 2500 euros.', figure: null, day: null };
+  const UNSURE_AND_THE_FIELD = { text: 'Zentrobe Sheds sells between 2000 and 2050 euros.', figure: '2000 euros', day: null };
+  const CENTS_AND_THREE_CAPITALS = { text: 'Zentrobe Sheds earns under 50 cents EPS.', figure: null, day: null };
+  const PERCENT_AND_BARE_FIELD = { text: 'Zentrobe Sheds reports growth under 19%.', figure: '19', day: null };
+  it.each([
+    ['a stored "between 800 million and 1.2 billion euros", the first written as dollars (LX-1)', TWO_SIZES_EUROS, 'the kettle sells fewer than $800 million lanterns', 'number/digit'],
+    ['the same, the first written as euros', TWO_SIZES_EUROS, `the kettle sells fewer than ${EURO}800 million lanterns`, 'shown'],
+    ['a stored "1.2 Mio and 1.5 Mio Euro", the first written as dollars (LX-2)', TWO_MIO_ONE_CAPITAL, 'the kettle sells fewer than $1.2 mio lanterns', 'number/digit'],
+    ['the same, the first written as euros', TWO_MIO_ONE_CAPITAL, 'the kettle sells fewer than 1.2 mio euro', 'shown'],
+    ['a stored "0.5 of a percent", written "0.5" (LX-3)', OF_A_PERCENT, 'the kettle grows by less than 0.5', 'number/digit'],
+    ['the same, written "0.5%"', OF_A_PERCENT, 'the kettle grows by less than 0.5%', 'shown'],
+    ['a stored "between about 2000 and 2500 euros", written as dollars (LX-4)', ABOUT_AFTER_BETWEEN, 'the kettle costs below $2000', 'number/digit'],
+    ['the same, written as euros', ABOUT_AFTER_BETWEEN, `the kettle costs below ${EURO}2000`, 'shown'],
+    ['stored euros and "1.5 billion euros/year", the first written without the size (LX-5)', SIZE_BEFORE_KEPT_MONEY, `the kettle brings in more than ${EURO}1.2`, 'number/digit'],
+    ['a stored "$50", a contraction after it (LY-1)', FIFTY_DOLLARS, 'the kettle at $50 doesn\'t sell', 'shown'],
+    ['a stored "$1.2 and $1.5 billion", the size written twice (LY-3)', TWO_DOLLAR_SIZES, 'the kettle brings in $1.2 billion to $1.5 billion', 'shown'],
+    ['the same, the first written without the size', TWO_DOLLAR_SIZES, 'the kettle brings in more than $1.2', 'number/digit'],
+    ['a stored "between 2000 and 2500 euros", the money written on each (LY-4)', YEAR_LIKE_EUROS_ALONE, `the kettle costs between ${EURO}2000 and ${EURO}2500`, 'shown'],
+    ['a number the text is unsure of and the field says again: the field\'s reading is allowed (LY-5)', UNSURE_AND_THE_FIELD, 'the kettle costs under 2000 euros', 'shown'],
+    ['a stored "50 cents EPS", written "50 cents a share" (LY-6)', CENTS_AND_THREE_CAPITALS, 'the kettle earns less than 50 cents a share', 'shown'],
+    ['a percent in the text and the bare figure in the field, written bare: the field holds it (the go: text, figure or day)', PERCENT_AND_BARE_FIELD, 'the kettle grows under 19', 'shown'],
+    ['the same, written with a unit neither holds', PERCENT_AND_BARE_FIELD, 'the kettle grows under 19 pp', 'number/digit'],
+  ])('lines wrongly passed and good lines wrongly refused, both closed: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
   it('the question reads a point and a capital before money, and a year-like first figure, the same way (the seventh review)', () => {
