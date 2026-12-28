@@ -6,7 +6,7 @@
 //
 //   tf1   the Trend Follower's (the lines file, section 2)       archetype `momentum_chaser`
 //   dv1   the Diversifier's (sections 3 and 13)                  archetype `diversifier`
-//   ct1   the Contrarian's (sections 10 and 16)                  archetype `contrarian`
+//   ct1   the Contrarian's (sections 10, 16 and 17)              archetype `contrarian`
 //
 // A MAPPING READS WHAT THE ROW ALREADY SAYS and classifies nothing a second time: `answer`, `patternsSatisfied`, `failed`,
 // `failedChecks`, `levels` and, for the Trend Follower's "no trend" against "downtrend", the evaluator's own `regime`.
@@ -23,10 +23,11 @@
 //                            8 to 10); both null when nothing plays
 //   uses                     each placeholder of the line and where its value is read on the row
 //   sameDayBreakout          true when both trend patterns hold: the line gains "and a breakout on the same day"
+//   trend                    the trend a Contrarian's found line names, by the evaluator's own word, or null: the line names none
 //   showLevels               true when the row's stop and target go on the answer: a found setup with levels
 //   notKnown                 what the line had to leave out, each with the scan's own reason
 
-import { LABELS } from './lines.js';
+import { LABELS, TREND_OPENING } from './lines.js';
 import { ANSWERS, COVER_NOT_KNOWN, COVER_NOT_KNOWN_REASON } from './model.js';
 import { CT1_FAMILY, DV1_FAMILY, LEVELS_WHY, NO_AVERAGE_TARGET_WHY, NO_TARGET_WHY, ROW_ANSWERS, TF1_FAMILY, TF_SETUP_V1_THRESHOLDS, describeRuleSet } from './source.js';
 
@@ -53,7 +54,7 @@ export const VOLUME_FLOOR = Object.freeze({ kind: 'rule_multiple', value: TF_SET
 
 const NOTHING_PLAYS = Object.freeze({ pattern: null, lastStep: null });
 const said = (answer, code, reason, plays, uses, extra = {}) => Object.freeze({
-  answer, code, reason, ...plays, uses: Object.freeze(uses), sameDayBreakout: false, showLevels: false, notKnown: Object.freeze([]), ...extra,
+  answer, code, reason, ...plays, uses: Object.freeze(uses), sameDayBreakout: false, trend: null, showLevels: false, notKnown: Object.freeze([]), ...extra,
 });
 const NO_TARGET = Object.freeze([Object.freeze({ what: 'target', why: NO_TARGET_WHY })]);
 const noLevels = (why) => Object.freeze([Object.freeze({ what: 'levels', why })]);
@@ -175,7 +176,7 @@ function dv1Of(row, cover) {
   return said(ANSWERS.nothingYet, 'D7', kind, NOTHING_PLAYS, { day: NIGHT, sma50: DV.sma50 });
 }
 
-// ── the Contrarian's: ct1 (the lines file, section 16; what plays, section 10) ──
+// ── the Contrarian's: ct1 (the lines file, sections 16 and 17; what plays, section 10) ──
 // All of it happens in one session: it never waits, and there is no line for waiting.
 
 const CT = Object.freeze({ close: reading('ct1/close'), low: reading('ct1/low'), floor: reading('ct1/low20_prior'), average_20: reading('ct1/sma20') });
@@ -199,20 +200,33 @@ export const CT_CHECKS = Object.freeze({ under: 'undercut', back: 'reclaim', vol
 export const CT_NOTHING_YET = Object.freeze([
   Object.freeze([CT_CHECKS.under, 'no_undercut']), Object.freeze([CT_CHECKS.back, 'no_reclaim']), Object.freeze([CT_CHECKS.volume, 'quiet_volume']),
 ]);
+/** How far above its floor the night closed, as a percent of the floor, cut to one decimal. A close under the floor has none, so B1 is never said of one. */
+const CT_GAP = Object.freeze({ kind: 'percent_over', of: 'ct1/close', over: 'ct1/low20_prior' });
+/**
+ * The trend a found line names: the evaluator's own regime, which the scan keeps on the row as `ct1/trend` and a `tf1` row carries
+ * as `entry.regime`. One word, counted once, so "uptrend" is one thing for both archetypes (a test holds the two rows' words
+ * equal). Null for a row that has none, and for a word the lines do not know: the line then names no trend.
+ */
+function ctTrendOf(row) {
+  const kept = row.readings?.['ct1/trend'];
+  const word = kept !== null && typeof kept === 'object' && !Object.hasOwn(kept, 'why') ? kept.value : null;
+  return typeof word === 'string' && Object.hasOwn(TREND_OPENING.words, word) ? word : null;
+}
 const NO_AVERAGE_TARGET = Object.freeze([Object.freeze({ what: 'target', why: NO_AVERAGE_TARGET_WHY })]);
 
 /** The found line of a setup row, by its levels; null for levels the scan does not make. */
 function ct1FoundOf(row) {
   const whole = { pattern: PATTERNS.failedBreakdown, lastStep: CT_STEPS.all };
   const uses = { day: NIGHT, floor: CT.floor, close: CT.close, volume_multiple: ctVolumeMultiple(true) };
+  const trend = ctTrendOf(row);
   if (row.levels === null) {
-    return row.levelsWhy === LEVELS_WHY.none ? said(ANSWERS.found, 'R9', 'failed_breakdown_reclaim_no_levels', whole, uses, { notKnown: noLevels(LEVELS_WHY.none) }) : null;
+    return row.levelsWhy === LEVELS_WHY.none ? said(ANSWERS.found, 'R9', 'failed_breakdown_reclaim_no_levels', whole, uses, { trend, notKnown: noLevels(LEVELS_WHY.none) }) : null;
   }
   if (row.levels?.target === null) {
     // R2 says why there is no target, so the row's own reason must be that one
-    return row.levels.targetWhy === NO_AVERAGE_TARGET_WHY ? said(ANSWERS.found, 'R2', 'failed_breakdown_reclaim_no_target', whole, { ...uses, average_20: CT.average_20 }, { showLevels: true, notKnown: NO_AVERAGE_TARGET }) : null;
+    return row.levels.targetWhy === NO_AVERAGE_TARGET_WHY ? said(ANSWERS.found, 'R2', 'failed_breakdown_reclaim_no_target', whole, { ...uses, average_20: CT.average_20 }, { trend, showLevels: true, notKnown: NO_AVERAGE_TARGET }) : null;
   }
-  return said(ANSWERS.found, 'R1', 'failed_breakdown_reclaim', whole, { ...uses, low: CT.low, stop: level('stop'), target: level('target') }, { showLevels: true });
+  return said(ANSWERS.found, 'R1', 'failed_breakdown_reclaim', whole, { ...uses, low: CT.low, stop: level('stop'), target: level('target') }, { trend, showLevels: true });
 }
 
 function ct1Of(row) {
@@ -223,7 +237,7 @@ function ct1Of(row) {
   // the first check that failed tells the lines apart, and the row's own word for it must say the same
   const kind = CT_NOTHING_YET.find(([id]) => failed.includes(id))?.[1] ?? null;
   if (kind === null || kind !== row.failed) return null;
-  if (kind === 'no_undercut') return said(ANSWERS.nothingYet, 'B1', kind, NOTHING_PLAYS, { close: CT.close, day: NIGHT, floor: CT.floor });
+  if (kind === 'no_undercut') return said(ANSWERS.nothingYet, 'B1', kind, NOTHING_PLAYS, { close: CT.close, day: NIGHT, gap: CT_GAP, floor: CT.floor });
   if (kind === 'no_reclaim') return said(ANSWERS.nothingYet, 'B2', kind, { pattern: PATTERNS.failedBreakdown, lastStep: CT_STEPS.closedBackAbove }, { floor: CT.floor, close: CT.close });
   return said(ANSWERS.nothingYet, 'B3', kind, { pattern: PATTERNS.failedBreakdown, lastStep: CT_STEPS.volume }, { floor: CT.floor, volume_multiple: ctVolumeMultiple(false), volume_floor: CT_VOLUME_FLOOR });
 }

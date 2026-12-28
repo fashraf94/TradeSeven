@@ -87,7 +87,7 @@ const halfSignUp = async () => {
 
 describe('the account was made, the profile was not', () => {
   it('G1 the next sign-in makes the profile, with every field a sign-up writes and the chosen name, and lets the player in', async () => {
-    await authService.signUp('whole@example.com', 'secret1', 'Whole');
+    await authService.signUp('whole@example.com', 'secret1', 'Whole W');
     await halfSignUp();
     const { user, userData } = await authService.signIn(EMAIL, 'secret1');
     expect(user.uid).toBe(UID);
@@ -121,7 +121,7 @@ describe('the account was made, the profile was not', () => {
   });
 
   it('G5 a profile that appears after "there is none" is kept and handed back, not written over', async () => {
-    await authService.signUp('whole@example.com', 'secret1', 'Whole');
+    await authService.signUp('whole@example.com', 'secret1', 'Whole W');
     await halfSignUp();
     const made = { ...structuredClone(fb.users.get('uid-whole')), auth: { uid: UID, email: EMAIL }, stats: { xp: 900 } };
     fb.afterRead = (id) => { if (id === UID) fb.users.set(UID, structuredClone(made)); };     // before the one step begins
@@ -130,7 +130,7 @@ describe('the account was made, the profile was not', () => {
   });
 
   it('G6 the same when it appears in the middle of that step', async () => {
-    await authService.signUp('whole@example.com', 'secret1', 'Whole');
+    await authService.signUp('whole@example.com', 'secret1', 'Whole W');
     await halfSignUp();
     const made = { ...structuredClone(fb.users.get('uid-whole')), auth: { uid: UID, email: EMAIL }, stats: { xp: 900 } };
     fb.insideTx = (id) => { fb.insideTx = null; fb.users.set(id, structuredClone(made)); };
@@ -150,7 +150,7 @@ describe('the account was made, the profile was not', () => {
 describe('CONTROL: a player whose profile is there', () => {
   it('GC1 signs in with one small update, and gets the profile as stored, with this sign-in as the last one', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T15:00:00.000Z') });
-    await authService.signUp('whole@example.com', 'secret1', 'Whole');
+    await authService.signUp('whole@example.com', 'secret1', 'Whole W');
     fb.users.get('uid-whole').stats.xp = 2000;
     fb.users.get('uid-whole').equipped = { kept: true };
     const before = structuredClone(fb.users.get('uid-whole'));
@@ -166,11 +166,11 @@ describe('CONTROL: a player whose profile is there', () => {
   it('GC2 a sign-up writes the profile it always wrote', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T15:00:00.000Z') });
     const now = '2026-12-28T15:00:00.000Z';
-    const { userData } = await authService.signUp('whole@example.com', 'secret1', 'Whole');
+    const { userData } = await authService.signUp('whole@example.com', 'secret1', 'Whole W');
     expect(userData).toEqual({
       _v: 1,
       auth: { uid: 'uid-whole', email: 'whole@example.com', createdAt: now, lastLoginAt: now },
-      profile: { username: 'Whole', displayName: 'Whole', avatarUrl: null, bio: null },
+      profile: { username: 'Whole W', displayName: 'Whole W', avatarUrl: null, bio: null },
       stats: { xp: 0, level: 1, rank: 'Beginner', wins: 0, losses: 0, totalBattles: 0, winStreak: 0, longestWinStreak: 0, totalXPEarned: 0 },
       settings: {
         notifications: { battleStart: true, battleEnd: true, challengeAvailable: true },
@@ -185,7 +185,7 @@ describe('CONTROL: a player whose profile is there', () => {
   });
 
   it('GC3 signing up again with a taken e-mail still says so', async () => {
-    await authService.signUp('whole@example.com', 'secret1', 'Whole');
-    expect(await said(authService.signUp('whole@example.com', 'secret1', 'Whole'))).toMatch(/already registered/);
+    await authService.signUp('whole@example.com', 'secret1', 'Whole W');
+    expect(await said(authService.signUp('whole@example.com', 'secret1', 'Whole W'))).toMatch(/already registered/);
   });
 });

@@ -45,9 +45,15 @@
 //   R1at  the same on exactly 1.2 times the volume: the least the pattern takes
 //   R1c   a low of 49.796: under the floor, and both print as $49.80
 //   R2    IBM, the same dip in a rise: the close of 49.5 is above its 20-day average 49.025, so there is no target
+//   R1n   the dip in the rise with a close of 48.5: under its 20-day average 48.975, over its 50-day, so no clear trend
+//   R2n   R1's fall with a close of 54.5: over its 20-day average 54.025, so no target, and no clear trend
+//   (R1 is a downtrend and R2 an uptrend. No R1 can be in an uptrend, whose close is over the average that is R1's target; no
+//   R2 in a downtrend. A judged row always has its trend: a price that cannot be used anywhere in the window is not judged)
 //   R9    a cheap stock with wide days: 3 + 0.01·i, highs 10 over, a low of 2 and a close of 2.7 over the floor 2.51. The setup
 //         is found, and a stop under the low less a quarter of that range would be under zero: no levels at all
 //   B1    ORCL: a low of 49.9, over the floor             B1q   the same on 1.1 times the volume: two checks fail
+//   B1f   a low and a close of 49.8, exactly at the floor: it is not under it, and it did not close above it
+//   B1t   a close of 49.82, 0.04% above the floor         B1x   a close of 49.8498, 0.1% above it and not a hair more
 //   B2    MSFT: a close of 49.7, under the floor          B2at  a close of 49.8, exactly at it     B2q  B2 on 1.1 times
 //   B3    BAC: the dip and the close back on 1.1 times the volume     B3a   on 1.19 times: cut to 1.1, never rounded up to 1.2
 //
@@ -139,10 +145,15 @@ export const ROWS = Object.freeze({
   R1: ct1Row('CSCO', dipBars(S)),
   R1at: ct1Row('CSCO', dipBars(S, { today: { volume: 1_200_000 } })),
   R1c: ct1Row('CSCO', dipBars(S, { today: { low: 49.796 } })),
+  R1n: ct1Row('IBM', riseBars(S, { today: { close: 48.5 } })),
   R2: ct1Row('IBM', riseBars(S)),
+  R2n: ct1Row('CSCO', dipBars(S, { today: { close: 54.5, high: 55 } })),
   R9: ct1Row('CSCO', cheapDipBars()),
   B1: ct1Row('ORCL', dipBars(S, { today: { low: 49.9 } })),
   B1q: ct1Row('ORCL', dipBars(S, { today: { low: 49.9, volume: 1_100_000 } })),
+  B1f: ct1Row('ORCL', dipBars(S, { today: { low: 49.8, close: 49.8 } })),
+  B1t: ct1Row('ORCL', dipBars(S, { today: { low: 49.81, close: 49.82 } })),
+  B1x: ct1Row('ORCL', dipBars(S, { today: { low: 49.81, close: 49.8498 } })),
   B2: ct1Row('MSFT', dipBars(S, { today: { close: 49.7 } })),
   B2at: ct1Row('MSFT', dipBars(S, { today: { close: 49.8 } })),
   B2q: ct1Row('MSFT', dipBars(S, { today: { close: 49.7, volume: 1_100_000 } })),
