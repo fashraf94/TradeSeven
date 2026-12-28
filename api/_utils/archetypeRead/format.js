@@ -62,6 +62,21 @@ export function tenthsCutOf(numerator, denominator) {
   return (n.m * pow10(n.e - e) * 10n) / (d.m * pow10(d.e - e));
 }
 
+/**
+ * How far `value` is above `base`, in whole tenths of a percent of `base`, cut and never rounded: 76.40 over 75.42 is 1.2993…%,
+ * which is 12. Exact, worked out on the two stored decimals: tenthsCutOf cuts one stored number over another, and a difference of
+ * two is no stored number. `equal`: the two are the same number, which a cut of 0 alone does not say.
+ * @returns {{ tenths: bigint, equal: boolean }|null}  null unless both are finite numbers, `base` above zero and `value` at or over it
+ */
+export function percentOverCutOf(value, base) {
+  const v = toDecimal(value);
+  const b = toDecimal(base);
+  if (v === null || b === null || b.m <= 0n) return null;
+  const e = Math.min(v.e, b.e);
+  const over = v.m * pow10(v.e - e) - b.m * pow10(b.e - e);
+  return over < 0n ? null : { tenths: (over * 1000n) / (b.m * pow10(b.e - e)), equal: over === 0n };
+}
+
 const WEEKDAYS = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
 const MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
 /** Each month's part of the weekday's count, January's and February's taken with the year before. */

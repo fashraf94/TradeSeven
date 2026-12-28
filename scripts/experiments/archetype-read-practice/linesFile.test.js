@@ -2,8 +2,8 @@
 //
 // Beta task 6.5 — THE LINES, LETTER FOR LETTER (rule 5). The founder's lines file was attached to the build prompt on
 // 22 Dec 2026; docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md is the copy of record. Its version 3 was
-// approved on 23 Dec 2026, late evening (its sections 14 and 15 say what changed), and version 4 on 27 Dec 2026 (all of it in
-// its section 16). This holds api/_utils/archetypeRead/lines.js to it in both directions on every run, and shows
+// approved on 23 Dec 2026, late evening (its sections 14 and 15 say what changed), and versions 4 and 5 on 27 Dec 2026 (all of
+// them in its sections 16 and 17). This holds api/_utils/archetypeRead/lines.js to it in both directions on every run, and shows
 // the comparison finds a changed letter, a missing row and an added one. When a line changes, the file and the constants change
 // together, and this row is what says they did.
 //
@@ -55,14 +55,20 @@ const V3_SECTION_10 = [
 ].join('\n');
 
 describe('the lines in code against the founder\'s lines file', () => {
-  it('the file kept in docs is version 4, byte for byte: the lines the founder approved on 23 Dec 2026, the plan thread\'s dated sentence, how the tiles\' two numbers are written, version 4 as the founder approved it on 27 Dec 2026, and nothing else', () => {
+  it('the file kept in docs is version 5, byte for byte: version 4 as the founder approved it on 27 Dec 2026, not a letter of it moved, and section 17 after it, approved the same day', () => {
+    const [version4, version5, ...more] = TEXT.split('\n## 17. Version 5 (approved by Flash as written, 27 Dec 2026)\n');
+    expect(more).toEqual([]);
+    expect([Buffer.byteLength(version4, 'utf8'), createHash('sha256').update(version4, 'utf8').digest('hex')]).toEqual([24698, 'b05705b56aa2fd9f6032002480adf46f5e6dfc2812b3a0d47cc00d3dc182cea0']);
+    expect(version5).toContain('\nFlash approved these words after seeing them on the build\'s local page. ');
+  });
+  it('and the whole of it: the lines the founder approved on 23 Dec 2026, the plan thread\'s dated sentence, how the tiles\' two numbers are written, versions 4 and 5, and nothing else', () => {
     expect(TEXT.split(ADDED)).toHaveLength(2);
     expect(TEXT.split(ADDED)[0].split('\n').at(-1)).toMatch(/^1\. Card 5 keeps the step .*\*\*"Not known until you follow this plan\."\*\*$/);
-    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([24698, 'b05705b56aa2fd9f6032002480adf46f5e6dfc2812b3a0d47cc00d3dc182cea0']);
+    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([26716, 'a46555e9a436ed0d96e28677ebd5cdf0becc1b75a3599f8b1fda1aab90c110fb']);
   });
-  it('says the same, letter for letter, in both directions: 26 read lines and 21 steps of the file, 55 texts in their own places, 145 texts of the code', () => {
+  it('says the same, letter for letter, in both directions: 26 read lines and 21 steps of the file, 62 texts in their own places, 152 texts of the code', () => {
     const { wrong, compared } = compareWith(TEXT);
-    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 26, steps: 21, texts: 145, places: 55 } });
+    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 26, steps: 21, texts: 152, places: 62 } });
   });
   it('version 3\'s part is what it was, but for the places version 4 moved: section 10\'s table and its line with no target went to section 16, its last sentence is the plan thread\'s of 27 Dec 2026, section 15 points there, and the second label has its new words in section 1 and in Part 2\'s rules', () => {
     expect(TEXT).toContain('This pattern has no waiting state. A night that stops at step 2 or 3 plays that far. The plan page shows the steps; line B2 or B3 is read in the Monitoring panel.\n');
@@ -85,6 +91,13 @@ describe('the lines in code against the founder\'s lines file', () => {
     expect(texts.filter((text) => TEXT.split(text).length - 1 !== texts.filter((other) => other.includes(text)).length)).toEqual([]);
     expect([before.split(VERSION_4.label).length - 1, TEXT.split(VERSION_4.label).length - 1]).toEqual([2, 3]);
     expect([before.split('No finished cases yet').length - 1, TEXT.split('No finished cases yet').length - 1]).toEqual([0, 1]);
+  });
+  it('no text of version 5 stands outside section 17 but the opening it replaces, and each stands there once', () => {
+    const [before, version5] = TEXT.split('\n## 17. ');
+    const { B1, gap, trend } = CONSTANTS.VERSION_5;
+    const texts = [B1, gap.atTheFloor, gap.underATenth, ...Object.values(trend.words)];
+    expect(texts.filter((text) => before.includes(text))).toEqual([]);
+    expect(texts.map((text) => version5.split(text).length - 1)).toEqual([1, 1, 1, 1, 1, 1]);
   });
   it('reads each line\'s answer off the file: sections 2, 3 and 16 give it in a column, section 4 in its heading', () => {
     expect(compareWith(TEXT).answers).toEqual({
@@ -161,6 +174,40 @@ describe('the comparison finds what differs', () => {
     expect(compareWith(withLine('| B2 |', (l) => l.replace('still broken', 'broken'), 16)).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^B2: the code holds /), expect.stringMatching(/^section 16's lines: /)]));
     expect(compareWith(withLine('| 3 |', (l) => l.replace('Not on {day}.', 'Not today.'), 16)).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^failed_breakdown_reclaim step 3 not: the code holds /), expect.stringMatching(/^section 16's steps: /)]));
     expect(compareWith(TEXT.replace('as in section 5: {low}, {floor}, {average_20}.', 'as in section 5: {low}, {floor}.')).wrong).toEqual(['{average_20} is in a read\'s line and section 5 gives it no format']);
+  });
+});
+
+describe('version 5\'s words are held to section 17, in both directions', () => {
+  const { VERSION_5: V5 } = CONSTANTS;
+  const block = (change) => compareWith(TEXT, { ...CONSTANTS, VERSION_5: { ...V5, ...change } }).wrong;
+  it('one letter of the block, a text the file does not have, and one the block has lost', () => {
+    expect(block({})).toEqual([]);
+    expect(block({ B1: V5.B1.replace('never dipped', 'did not dip') })).toEqual([expect.stringMatching(/^section 17's B1: the code holds /)]);
+    expect(block({ gap: { ...V5.gap, atTheFloor: 'on its {floor} floor' } })).toEqual([expect.stringMatching(/^section 17's gap: /)]);
+    expect(block({ trend: { ...V5.trend, words: { ...V5.trend.words, no_trend: 'It is in no trend, dipped under' } } })).toEqual([expect.stringMatching(/^section 17's trend: /)]);
+    expect(block({ more: 'A text the file does not have.' })).toEqual([expect.stringMatching(/^section 17's more: the code holds "A text the file does not have\.", the file null$/)]);
+    expect(block({ gap: undefined })).toEqual([expect.stringMatching(/^section 17's gap: /)]);
+  });
+  it('the words a line is made with, when they are not the block\'s: two trends changing places, version 4\'s B1 back in the read', () => {
+    const { uptrend, downtrend } = V5.trend.words;
+    const swapped = compareWith(TEXT, { ...CONSTANTS, TREND_OPENING: { ...V5.trend, words: { ...V5.trend.words, uptrend: downtrend, downtrend: uptrend } } }).wrong;
+    expect(swapped).toEqual([expect.stringMatching(/^the words R1, R2 and R9 open with \(section 17\): /)]);
+    const gap = compareWith(TEXT, { ...CONSTANTS, FLOOR_GAP: { ...V5.gap, atTheFloor: V5.gap.underATenth, underATenth: V5.gap.atTheFloor } }).wrong;
+    expect(gap).toEqual([expect.stringMatching(/^the words in place of B1's gap \(section 17\): /)]);
+    const old = compareWith(TEXT, { ...CONSTANTS, READ_LINES: { ...CONSTANTS.READ_LINES, B1: CONSTANTS.VERSION_4.lines.B1 } }).wrong;
+    expect(old).toEqual([expect.stringMatching(/^B1: the code holds /)]);
+  });
+  it('one letter of the file: the line, each of its other words, each trend, the opening, the format', () => {
+    const changed = (was, now) => { expect(TEXT.split(was)).toHaveLength(2); return compareWith(TEXT.replace(was, now)).wrong; };
+    expect(changed('**"at its {floor} floor"**', '**"on its {floor} floor"**')).toEqual(expect.arrayContaining([expect.stringMatching(/^section 17's gap: /), expect.stringMatching(/^B1's gap, atTheFloor is not in the file: /)]));
+    expect(changed('**"less than 0.1% above', '**"under 0.1% above')).toEqual(expect.arrayContaining([expect.stringMatching(/^section 17's gap: /)]));
+    expect(changed('| `no_trend` | It is in no clear trend,', '| `no_trend` | It is in no trend,')).toEqual(expect.arrayContaining([expect.stringMatching(/^section 17's trend: /), expect.stringMatching(/^the words for no_trend is not in the file: /)]));
+    expect(changed('not known, or a word that is none of the three | It dipped under |', 'not known, or a word that is none of the three | It fell under |')).toEqual([expect.stringMatching(/^the words with no trend \(section 17\): /)]);
+    expect(changed('- B1\'s line: **"Nothing yet. It closed', '- B1\'s line: **"Nothing yet. It ended')).toEqual(expect.arrayContaining([expect.stringMatching(/^B1: the code holds /), expect.stringMatching(/^section 17's B1: /), expect.stringMatching(/^B1 is not in the file: /)]));
+    expect(changed('cut and never rounded up, the line supplies the percent sign: ', 'rounded, the line supplies the percent sign: ')).toEqual(['the file no longer says which placeholders are a cut_percent', '{gap} is in a read\'s line and section 5 gives it no format']);
+    // section 16's B1 is held to version 4's block and to nothing a player reads
+    expect(compareWith(withLine('| B1 |', (l) => l.replace('never dipped', 'did not dip'), 16)).wrong).toEqual([expect.stringMatching(/^section 16's lines: /)]);
+    expect(compareWith(TEXT.split('\n## 17. ')[0]).wrong.length).toBeGreaterThan(5);
   });
 });
 

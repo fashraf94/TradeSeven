@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { formatHubMarketDate } from '../../../src/components/CommandCenter/hub/activityDates.js';
-import { dayText, isWholeUnits, priceText, tenthsCutOf, tenthsText, unitsOf } from './format.js';
+import { dayText, isWholeUnits, percentOverCutOf, priceText, tenthsCutOf, tenthsText, unitsOf } from './format.js';
 
 describe('a price: a dollar sign and two decimals', () => {
   it.each([
@@ -55,6 +55,40 @@ describe('a day: as the plan\'s page writes one', () => {
   });
   it('what is no day of the calendar has no text', () => {
     for (const d of [null, undefined, '', '0000-01-01', '2026-13-01', '2026-00-10', '2026-12-00', '2026-12-32', '2026-02-29', '2100-02-29', '2026-02-31', '2026-04-31', '2026-12-8', 20261208, '2026-12-08T00:00:00Z', ' 2026-12-08']) expect(dayText(d), String(d)).toBeNull();
+  });
+});
+
+describe('how far one stored number is above another: a percent cut to one decimal, never rounded up', () => {
+  it.each([
+    // the plan thread's own example is 1.2993…%: cut, it is 1.2 and not 1.3
+    [76.4, 75.42, 12n], [50.1, 49.8, 6n], [51.99, 50, 39n], [52, 50, 40n], [100, 50, 1000n], [1e21, 1e20, 9000n], [2.7, 2.51, 75n],
+    // exactly on a tenth: floating point puts four of these one tenth lower
+    [100.1, 100, 1n], [49.8498, 49.8, 1n], [4.77, 4.5, 60n], [8.2, 8, 25n], [1.1, 1, 100n], [10.07, 10, 7n],
+    // under a tenth of a percent: a cut of 0, and no tie
+    [49.82, 49.8, 0n], [49.849799, 49.8, 0n], [100.0999999, 100, 0n], [50.000000001, 50, 0n],
+  ])('%s over %s is %s tenths of a percent, and no tie', (value, base, tenths) => {
+    expect(percentOverCutOf(value, base)).toEqual({ tenths, equal: false });
+  });
+  it('floating point alone would cut some of those one tenth short', () => {
+    const plain = (value, base) => Math.floor(((value - base) / base) * 1000);
+    expect([plain(100.1, 100), plain(4.77, 4.5), plain(8.2, 8), plain(10.07, 10)]).toEqual([0, 59, 24, 7]);
+  });
+  it('the same number twice is a tie, however it is written, and nothing else is', () => {
+    for (const v of [49.8, 0.1 + 0.2, 1e-7, 1e21, 100]) expect(percentOverCutOf(v, v)).toEqual({ tenths: 0n, equal: true });
+    expect(percentOverCutOf(0.1 + 0.2, 0.3)).toEqual({ tenths: 0n, equal: false });
+  });
+  it('a value under the base has none, by a hair or by much; nor has what is no finite number, or a base at or under zero', () => {
+    for (const [v, b] of [[49.7, 49.8], [49.7999999, 49.8], [0, 1], [-1, 1], [0.3, 0.1 + 0.2]]) expect(percentOverCutOf(v, b), `${v} over ${b}`).toBe(null);
+    for (const [v, b] of [[null, 1], [1, null], [undefined, 1], ['50.1', 49.8], [50.1, '49.8'], [NaN, 1], [Infinity, 1], [1, Infinity], [1, 0], [1, -2], [0, 0], [-1, -2]]) expect(percentOverCutOf(v, b), `${v} over ${b}`).toBe(null);
+  });
+  it('every cent from the floor to a tenth above it, by whole numbers: the cut never says more than there is, nor a tenth less', () => {
+    let compared = 0;
+    for (const floor of [251, 4980, 7542, 13337]) for (let close = floor; close < floor + 400; close += 1) {
+      const { tenths, equal } = percentOverCutOf(close / 100, floor / 100);
+      if (!(Number(tenths) * floor <= 1000 * (close - floor) && 1000 * (close - floor) < (Number(tenths) + 1) * floor) || equal !== (close === floor)) expect([close, floor, tenths, equal]).toBe('its own cut');
+      compared += 1;
+    }
+    expect(compared).toBe(1600);
   });
 });
 
