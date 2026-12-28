@@ -614,9 +614,22 @@ export const LOBBY_MODE = Object.freeze({
 // doc id stays the authoritative key).
 export const LOBBY_JOIN_CODE_LEN = 6;
 
-// Display-name cap on a stored lobby member (defense-in-depth; the endpoint
-// also validates). User-authored text is sanitized at the render surface.
+// The most characters of a sent name that is stored: a lobby member, a
+// live-draft seat, a claim. User-authored text is sanitized at the render
+// surface.
 export const LOBBY_DISPLAY_NAME_MAX = 80;
+
+/**
+ * A name from a request or a sign-in token, as it will be STORED: trimmed, cut to LOBBY_DISPLAY_NAME_MAX, trimmed
+ * again; '' when it is not text. The seat, lobby and claim routes cut first and run nameOthersMaySee on the result, so
+ * the rule reads what is stored. A two-part character (an emoji) the cut would halve is left out whole. Pure.
+ */
+export function cutName(text) {
+  if (typeof text !== 'string') return '';
+  const name = text.trim();
+  const halvesOne = name.codePointAt(LOBBY_DISPLAY_NAME_MAX - 1) > 0xFFFF;
+  return name.slice(0, halvesOne ? LOBBY_DISPLAY_NAME_MAX - 1 : LOBBY_DISPLAY_NAME_MAX).trim();
+}
 
 /** One lobby member entry — FIFO join order, the creator first. Pure. */
 export function createLobbyMember({ odUserId, displayName = null, joinedAt } = {}) {

@@ -345,6 +345,32 @@ describe('validation matrix — backfill locks (pre-B1 extraction)', () => {
     }
     expect(stored).toEqual(['Player', 'Player', 'Ada L', 'Player', 'Player', 'Player', 'Ada L']);
   });
+
+  it('LENGTH: a claim stores at most 80 characters of a name, and the e-mail rule reads the name as it is stored', async () => {
+    const email = 'ada.half@example.com';
+    const letters = (n) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + (i % 26))).join('');
+    const cases = [
+      ['5,000 characters', letters(5000), undefined, letters(80)],
+      ['81 characters', letters(81), undefined, letters(80)],
+      ['80 characters', letters(80), undefined, letters(80)],
+      ['once cut, half the player\'s e-mail', `ada.half${' '.repeat(72)}z`, undefined, 'Player'],
+      ['an address after the 80th character', `${letters(80)} ${email}`, undefined, letters(80)],
+      ['an emoji at the 80th place', letters(79) + String.fromCodePoint(0x1F600), undefined, letters(79)],
+      ['nothing sent, the token\'s name has 5,000', undefined, letters(5000), letters(80)],
+      ['nothing sent, the token\'s name once cut is the half', undefined, `ada.half${' '.repeat(72)}z`, 'Player'],
+    ];
+    const stored = [];
+    for (const [what, username, name] of cases) {
+      h.user = { uid: 'u1', email, name };
+      const { db, captured } = makeDb({ groupDoc: battleGroup() });
+      h.db = db;
+      const { req, res } = makeReqRes({ username });
+      await handler(req, res);
+      expect(res.statusCode, what).toBe(200);
+      stored.push([what, captured.added[0].username]);
+    }
+    expect(stored).toEqual(cases.map(([what, , , expected]) => [what, expected]));
+  });
 });
 
 describe('Phase A — training-scoped pre-day-1 gate (AWAITING_OPEN)', () => {
