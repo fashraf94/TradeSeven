@@ -92,7 +92,7 @@ describe('the states', () => {
     expect([p.state, p.night, p.reason, p.family]).toEqual([state, S, null, MADE_OF[name].family]);
   });
   it('the versions it rests on, each by name, and another rule\'s is said as it is', async () => {
-    const all = (over) => ({ picture: 'plan-picture/1', read: 'archetype-read/1', lines: 'archetype-read-lines/4', scan: 'setup-scan/v1', notTrusted: 'not-trusted/1', ...over });
+    const all = (over) => ({ picture: 'plan-picture/1', read: 'archetype-read/1', lines: 'archetype-read-lines/5', scan: 'setup-scan/v1', notTrusted: 'not-trusted/1', ...over });
     expect((await drawn('T1')).versions).toEqual(all({ setup: 'tf-setup-v1', levelsRule: 'pullback-resume-levels/v0.1' }));
     expect((await drawn('D1')).versions).toEqual(all({ setup: 'dv-setup-v1', levelsRule: 'first-close-above-levels/v0.1' }));
     expect((await drawn('R1')).versions).toEqual(all({ setup: 'ct-setup-v1', levelsRule: 'failed-breakdown-levels/v0.1' }));

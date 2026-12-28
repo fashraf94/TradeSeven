@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { altered, doorOf, NO_NIGHT, NO_ROW, put, ROWS, S, sectorFundOf } from './__fixtures__/rows.js';
+import { altered, cheapDipBars, ct1Row, dipBars, doorOf, NO_NIGHT, NO_ROW, put, riseBars, ROWS, S, sectorFundOf, tf1Row } from './__fixtures__/rows.js';
 import { FAMILIES } from './families.js';
 import { priceText } from './format.js';
 import { ANSWER_WORDS, LABELS, NOT_JUDGED_WHY, READ_LINES, VERSION_4 } from './lines.js';
@@ -28,6 +28,37 @@ const familyOf = (row) => row.id.slice(row.id.lastIndexOf('_') + 1);
 const coverFor = (family, cover) => (FAMILIES[family].needsCover ? cover ?? NOT_COVERED : null);
 /** The read of a row, by its own family. */
 const read = (row, cover = null) => readOf({ family: familyOf(row), symbol: row.symbol, door: doorOf(row), cover: coverFor(familyOf(row), cover) });
+
+/**
+ * THE CONTRARIAN'S LINES OF VERSION 5, WHOLE, as a player reads them: typed here and never put together the way the code does it, so a
+ * part put in the wrong place shows. The words are drafts until the founder approves them (lines.js VERSION_5_DRAFTS).
+ */
+const FOUND_OPENS = {
+  uptrend: 'Setup on {day}. It is in an uptrend, dipped under its 20-session floor ({floor})',
+  downtrend: 'Setup on {day}. It is in a downtrend, dipped under its 20-session floor ({floor})',
+  no_trend: 'Setup on {day}. It is in no clear trend, dipped under its 20-session floor ({floor})',
+  not_known: 'Setup on {day}. It dipped under its 20-session floor ({floor})',
+};
+const FOUND_ENDS = {
+  R1: ' to {low} and closed back above at {close}, on {volume_multiple} times its usual volume. The stop would sit at {stop} and the target at {target}.',
+  R2: ' and closed back above at {close}, on {volume_multiple} times its usual volume. It already closed at or above its 20-day average ({average_20}), so there is no target.',
+  R9: ' and closed back above at {close}, on {volume_multiple} times its usual volume. The numbers of {day} give no stop and target.',
+};
+const found = (code, trend) => `${FOUND_OPENS[trend]}${FOUND_ENDS[code]}`;
+const NEVER_DIPPED = {
+  above: 'Nothing yet. It closed at {close} on {day}, {gap}% above its {floor} floor, and never dipped under it. I am looking for a dip under that floor that closes back above it on active volume.',
+  under_a_tenth: 'Nothing yet. It closed at {close} on {day}, less than 0.1% above its {floor} floor, and never dipped under it. I am looking for a dip under that floor that closes back above it on active volume.',
+  at_the_floor: 'Nothing yet. It closed at {close} on {day}, at its {floor} floor, and never dipped under it. I am looking for a dip under that floor that closes back above it on active volume.',
+};
+/** A stored price in whole millionths, for this test's own arithmetic. */
+const millionths = (v) => BigInt(Math.round(v * 1e6));
+/** The line a row should be said in, its places open: by the row's own stored numbers and word, worked out here. */
+function lineFor(row, code) {
+  if (code in FOUND_ENDS) return found(code, row.readings['ct1/trend'].value);
+  if (code !== 'B1') return READ_LINES[code];
+  const [close, floor] = ['ct1/close', 'ct1/low20_prior'].map((name) => millionths(row.readings[name].value));
+  return NEVER_DIPPED[close === floor ? 'at_the_floor' : (close - floor) * 1000n < floor ? 'under_a_tenth' : 'above'];
+}
 
 // fixture, the join (dv1), answer, code, reason, the pattern that plays and its last step, the sentence
 const SAID = [
@@ -67,16 +98,22 @@ const SAID = [
   ['D1', TECHNOLOGY_AND_NOT_KNOWN, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup was there on Mon Dec 21, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
   ['D4', SECTOR_NOT_KNOWN, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, at or under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
 
-  // the Contrarian's: the words are spelled in lines.test.js alone, so a changed word changes nothing here. Typed are the numbers
-  ['R1', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R1, { day: 'Mon Dec 21', floor: '$49.80', low: '$48.30', close: '$50.10', volume_multiple: '1.3', stop: '$47.98', target: '$53.81' })],
-  ['R1at', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R1, { day: 'Mon Dec 21', floor: '$49.80', low: '$48.30', close: '$50.10', volume_multiple: '1.2', stop: '$47.98', target: '$53.81' })],
+  // the Contrarian's: the words of B2 and B3 are spelled in lines.test.js alone and those of version 5 above, once. Typed are the numbers
+  ['R1', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(found('R1', 'downtrend'), { day: 'Mon Dec 21', floor: '$49.80', low: '$48.30', close: '$50.10', volume_multiple: '1.3', stop: '$47.98', target: '$53.81' })],
+  ['R1at', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(found('R1', 'downtrend'), { day: 'Mon Dec 21', floor: '$49.80', low: '$48.30', close: '$50.10', volume_multiple: '1.2', stop: '$47.98', target: '$53.81' })],
   // the low is under the floor by less than a cent, and both are written to the cent: as the other two families' lines do
-  ['R1c', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R1, { day: 'Mon Dec 21', floor: '$49.80', low: '$49.80', close: '$50.10', volume_multiple: '1.3', stop: '$49.50', target: '$53.81' })],
-  ['R2', null, 'found', 'R2', 'failed_breakdown_reclaim_no_target', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R2, { day: 'Mon Dec 21', floor: '$47.40', close: '$49.50', volume_multiple: '1.3', average_20: '$49.03' })],
-  ['R9', null, 'found', 'R9', 'failed_breakdown_reclaim_no_levels', 'failed_breakdown_reclaim', 4, put(VERSION_4.lines.R9, { day: 'Mon Dec 21', floor: '$2.51', close: '$2.70', volume_multiple: '1.3' })],
-  ['B1', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(VERSION_4.lines.B1, { day: 'Mon Dec 21', close: '$50.10', floor: '$49.80' })],
+  ['R1c', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(found('R1', 'downtrend'), { day: 'Mon Dec 21', floor: '$49.80', low: '$49.80', close: '$50.10', volume_multiple: '1.3', stop: '$49.50', target: '$53.81' })],
+  ['R1n', null, 'found', 'R1', 'failed_breakdown_reclaim', 'failed_breakdown_reclaim', 4, put(found('R1', 'no_trend'), { day: 'Mon Dec 21', floor: '$47.40', low: '$47.30', close: '$48.50', volume_multiple: '1.3', stop: '$46.98', target: '$48.98' })],
+  ['R2', null, 'found', 'R2', 'failed_breakdown_reclaim_no_target', 'failed_breakdown_reclaim', 4, put(found('R2', 'uptrend'), { day: 'Mon Dec 21', floor: '$47.40', close: '$49.50', volume_multiple: '1.3', average_20: '$49.03' })],
+  ['R2n', null, 'found', 'R2', 'failed_breakdown_reclaim_no_target', 'failed_breakdown_reclaim', 4, put(found('R2', 'no_trend'), { day: 'Mon Dec 21', floor: '$49.80', close: '$54.50', volume_multiple: '1.3', average_20: '$54.03' })],
+  ['R9', null, 'found', 'R9', 'failed_breakdown_reclaim_no_levels', 'failed_breakdown_reclaim', 4, put(found('R9', 'downtrend'), { day: 'Mon Dec 21', floor: '$2.51', close: '$2.70', volume_multiple: '1.3' })],
+  ['B1', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(NEVER_DIPPED.above, { day: 'Mon Dec 21', close: '$50.10', gap: '0.6', floor: '$49.80' })],
   // a quiet day that made no new low fails two checks: the scan's word is the first one's, and so is the line
-  ['B1q', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(VERSION_4.lines.B1, { day: 'Mon Dec 21', close: '$50.10', floor: '$49.80' })],
+  ['B1q', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(NEVER_DIPPED.above, { day: 'Mon Dec 21', close: '$50.10', gap: '0.6', floor: '$49.80' })],
+  // exactly at the floor, a hair above it, and a tenth of a percent above it to the last digit
+  ['B1f', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(NEVER_DIPPED.at_the_floor, { day: 'Mon Dec 21', close: '$49.80', floor: '$49.80' })],
+  ['B1t', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(NEVER_DIPPED.under_a_tenth, { day: 'Mon Dec 21', close: '$49.82', floor: '$49.80' })],
+  ['B1x', null, 'nothing_yet', 'B1', 'no_undercut', null, null, put(NEVER_DIPPED.above, { day: 'Mon Dec 21', close: '$49.85', gap: '0.1', floor: '$49.80' })],
   ['B2', null, 'nothing_yet', 'B2', 'no_reclaim', 'failed_breakdown_reclaim', 2, put(VERSION_4.lines.B2, { floor: '$49.80', close: '$49.70' })],
   ['B2at', null, 'nothing_yet', 'B2', 'no_reclaim', 'failed_breakdown_reclaim', 2, put(VERSION_4.lines.B2, { floor: '$49.80', close: '$49.80' })],
   ['B2q', null, 'nothing_yet', 'B2', 'no_reclaim', 'failed_breakdown_reclaim', 2, put(VERSION_4.lines.B2, { floor: '$49.80', close: '$49.70' })],
@@ -164,7 +201,7 @@ const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** What a sentence says against its row: every text that stands where a placeholder stood, each compared. Returns what differs. */
 function numbersApart(row, code, sentence) {
   const family = familyOf(row);
-  const template = READ_LINES[code];
+  const template = lineFor(row, code);
   const names = [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
   const shape = new RegExp(`^${template.split(/\{\w+\}/).map(literal).join('(.+?)')}$`);
   const found = shape.exec(sentence.replace('Setup on Mon Dec 21 and a breakout on the same day.', 'Setup on Mon Dec 21.'));
@@ -175,6 +212,13 @@ function numbersApart(row, code, sentence) {
     if (name === 'day') { if (row.session !== '2026-12-21' || text !== 'Mon Dec 21') apart.push(`${name}: ${text}`); return; }
     if (name === 'sector') { if (text !== STOCK_UNIVERSE[row.sectorId].name) apart.push(`${name}: ${text}`); return; }
     if (name === 'why') { if (!Object.values(NOT_JUDGED_WHY).includes(text)) apart.push(`${name}: ${text}`); return; }
+    if (name === 'gap') {
+      // cut to one decimal: the text's tenths are the whole tenths of a percent the close is above the floor
+      const [close, floor] = [millionths(row.readings['ct1/close'].value), millionths(row.readings['ct1/low20_prior'].value)];
+      const tenths = /^\d+\.\d$/.test(text) ? BigInt(text.replace('.', '')) : -1n;
+      if (!(tenths > 0n && tenths * floor <= 1000n * (close - floor) && 1000n * (close - floor) < (tenths + 1n) * floor)) apart.push(`${name}: ${text}`);
+      return;
+    }
     if (name === 'volume_floor') {
       // the multiple the row was made with: its stored floor over its stored usual volume. Held to one part in a billion
       // and not to the last digit: on real rows the floating-point product can miss the stored floor by that digit (the
@@ -202,12 +246,21 @@ describe('every number in every sentence is a stored number of its row (rule 4)'
     let compared = 0;
     for (const [name, , , code, , , , line] of SAID) {
       expect(numbersApart(ROWS[name], code, line), `${name} ${code}`).toEqual([]);
-      compared += [...READ_LINES[code].matchAll(/\{(\w+)\}/g)].length;
+      compared += [...lineFor(ROWS[name], code).matchAll(/\{(\w+)\}/g)].length;
     }
     // the first two families' and the shared lines': 71, and the night's day in 28 of the sentences, twice in two of them (T9 and
-    // D8). The Contrarian's: 7 in each of three R1, 5 in R2 and in R9 (its day twice), 3 in each of two B1, 2 in each of three B2
-    // and 3 in each of two B3, which is 49; and 1, 2 and 2 in its N2 and two N3
-    expect(compared).toBe(101 + 49 + 5);
+    // D8). The Contrarian's: 7 in each of four R1, 5 in each of two R2 and in R9 (its day twice), 4 in each of three B1 and 3 in each
+    // of the two that say no number for the gap, 2 in each of three B2 and 3 in each of two B3, which is 73; and 1, 2 and 2 in its N2
+    // and two N3
+    expect(compared).toBe(101 + 73 + 5);
+  });
+  it('planted: a gap one tenth off, rounded up, or said as nothing is caught, and so is another trend', () => {
+    const b1 = SAID.find((s) => s[0] === 'B1')[7]; // 0.3 over 49.8 is 0.602…%
+    expect(numbersApart(ROWS.B1, 'B1', b1)).toEqual([]);
+    for (const planted of ['0.7', '0.5', '0.60', '1', '0.0', '-0.6']) expect(numbersApart(ROWS.B1, 'B1', b1.replace('0.6%', `${planted}%`)), planted).toEqual([`gap: ${planted}`]);
+    expect(numbersApart(ROWS.B1t, 'B1', b1.replace('$50.10', '$49.82').replace('0.6%', '0.0%'))).toEqual(['the sentence is not its line with the placeholders filled']);
+    const r1 = SAID.find((s) => s[0] === 'R1')[7];
+    for (const other of ['It is in an uptrend, dipped', 'It is in no clear trend, dipped', 'It dipped']) expect(numbersApart(ROWS.R1, 'R1', r1.replace('It is in a downtrend, dipped', other)), other).toEqual(['the sentence is not its line with the placeholders filled']);
   });
   it('planted: one cent, one tenth, another sector or another number in a sentence is caught', () => {
     const t1 = SAID[0][7];
@@ -234,12 +287,15 @@ describe('every number in every sentence is a stored number of its row (rule 4)'
         else if (placeholder === 'day') expect([fact.value, fact.text, fact.from], name).toEqual([row.session, 'Mon Dec 21', ['session']]);
         else if (placeholder === 'sector') expect([fact.value, fact.from]).toEqual([STOCK_UNIVERSE[row.sectorId].name, ['sectorId', 'code:api/_utils/rankingConfig.js']]);
         else if (placeholder === 'why') expect(fact.from, name).toEqual([cover === SECTOR_NOT_KNOWN ? 'cover.unknown' : 'why']);
+        else if (placeholder === 'gap') expect([fact, `${fact.value.toFixed(1)}`], name).toEqual([{ value: Number(fact.text), text: fact.text, from: ['readings.ct1/close', 'readings.ct1/low20_prior'], how: 'cut_to_one_decimal' }, fact.text]);
         else expect([placeholder, fact.from, typeof fact.how]).toEqual([placeholder, expect.arrayContaining([`readings.${familyOf(row)}/volume_avg20_prior`]), 'string']);
         expect(typeof fact.text).toBe('string');
       }
     }
     // one fewer than the texts above for each of the three sentences that say their day twice
-    expect(facts).toBe(101 + 49 + 5 - 3);
+    expect(facts).toBe(101 + 73 + 5 - 3);
+    // the facts of a line are the places it holds and no other: a night whose line says no number for its gap has no such fact
+    for (const [name, cover, , code] of SAID) expect(Object.keys(read(ROWS[name], cover).facts).sort(), name).toEqual([...new Set([...lineFor(ROWS[name], code).matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort());
   });
   it('the stop and the target of a found setup are the row\'s own levels: the line and the drawing read one stored number', () => {
     for (const [name, cover, answer, code] of SAID) {
@@ -313,6 +369,101 @@ describe('the Contrarian\'s volume, the same way: its own check is read and noth
 
 // ── rule 3: five answers, never merged ──────────────────────────────────────
 
+describe('the trend a found setup is said in (version 5 of the lines)', () => {
+  const trendOf = (row, reading) => altered(row, { readings: { ...row.readings, 'ct1/trend': reading } });
+  const FOUND = [['R1', '$49.80 $48.30 $50.10 1.3 $47.98 $53.81', ['floor', 'low', 'close', 'volume_multiple', 'stop', 'target']], ['R2', '$47.40 $49.50 1.3 $49.03', ['floor', 'close', 'volume_multiple', 'average_20']], ['R9', '$2.51 $2.70 1.3', ['floor', 'close', 'volume_multiple']]];
+  const filledFor = ([code, texts, names], trend) => put(found(code, trend), { day: 'Mon Dec 21', ...Object.fromEntries(texts.split(' ').map((text, i) => [names[i], text])) });
+
+  it('is the evaluator\'s own word: on the same bars, a Trend Follower\'s row carries it as its regime, in all three trends', () => {
+    const seen = new Set();
+    const closes = [47.5, 48.5, 49.5, 50.1, 52, 54.5, 58];
+    const bars = [cheapDipBars(), ...[dipBars, riseBars].flatMap((make) => closes.map((close) => make(S, { today: { close, high: close + 1 } })))];
+    for (const b of bars) {
+      const [tf, ct] = [tf1Row('CSCO', b), ct1Row('CSCO', b)];
+      expect(ct.readings['ct1/trend'].value).toBe(tf.entry.regime);
+      expect(ct.answer).not.toBe('not_judged');
+      seen.add(tf.entry.regime);
+    }
+    expect([...seen].sort()).toEqual(['downtrend', 'no_trend', 'uptrend']);
+    expect([ROWS.T1.entry.regime, ROWS.T7.entry.regime, ROWS.T8.entry.regime]).toEqual(['uptrend', 'no_trend', 'downtrend']);
+  });
+  it('each of the three words, on each of the three found lines, opens the line and changes nothing else of the answer', () => {
+    for (const line of FOUND) {
+      const row = ROWS[line[0]];
+      const none = read(trendOf(row, undefined));
+      for (const trend of ['uptrend', 'downtrend', 'no_trend']) {
+        const said = read(trendOf(row, { value: trend, from: '2026-10-02', to: S }));
+        expect(said.line, `${line[0]} ${trend}`).toBe(filledFor(line, trend));
+        // the code, the steps' pattern, the levels, the numbers, the labels: all as with no trend. The trend is a word of the line alone
+        expect({ ...said, line: null }).toEqual({ ...none, line: null });
+      }
+      expect(none.line).toBe(filledFor(line, 'not_known'));
+    }
+  });
+  it('a trend that is not known, or a word that is none of the three, says today\'s sentence: version 4\'s, letter for letter', () => {
+    const not = [
+      { value: null, from: null, to: null, why: 'missing_fact' }, undefined, null, 'uptrend', {}, { value: 'unknown' }, { value: 'sideways' }, { value: 'Uptrend' }, { value: 'uptrend ' }, { value: '' },
+      { value: 'toString' }, { value: 'constructor' }, { value: '__proto__' }, { value: 1 }, { value: true }, { value: ['uptrend'] }, { value: { uptrend: 1 } },
+      // a reading that names a reason is no reading, whatever stands beside it
+      { value: 'uptrend', from: null, to: S, why: 'not_trusted' },
+    ];
+    for (const [code, texts, names] of FOUND) {
+      const today = put(VERSION_4.lines[code], { day: 'Mon Dec 21', ...Object.fromEntries(texts.split(' ').map((text, i) => [names[i], text])) });
+      for (const reading of not) expect(read(trendOf(ROWS[code], reading)).line, `${code} ${JSON.stringify(reading)}`).toBe(today);
+    }
+  });
+  it('the scan makes no judged row without one: a price that cannot be used, on any session of the window, is not judged', () => {
+    for (let i = 0; i < 55; i += 1) {
+      for (const field of ['close', 'low']) {
+        const row = ct1Row('CSCO', dipBars(S, { patch: (b) => { b[i][field] = 0; } }));
+        expect([row.answer, row.readings['ct1/trend'].value], `${field} of session ${i}`).toEqual(['not_judged', null]);
+      }
+    }
+  });
+  it('reaches no other line: not the Contrarian\'s other lines, and no line of the Trend Follower or the Diversifier', () => {
+    let read3 = 0;
+    for (const [name, cover, , code] of SAID) {
+      if (code in FOUND_ENDS) continue;
+      const row = ROWS[name];
+      const plain = read(row, cover);
+      for (const trend of ['uptrend', 'downtrend', 'no_trend']) expect(read(trendOf(row, { value: trend, from: S, to: S }), cover), `${name} ${trend}`).toEqual(plain);
+      read3 += 1;
+    }
+    expect(read3).toBe(SAID.length - 7);
+  });
+});
+
+describe('how near its floor a night with no dip closed (version 5 of the lines)', () => {
+  const closing = (close, floor = 49.8) => altered(ROWS.B1, { readings: { ...ROWS.B1.readings, 'ct1/close': { ...ROWS.B1.readings['ct1/close'], value: close }, 'ct1/low20_prior': { ...ROWS.B1.readings['ct1/low20_prior'], value: floor } } });
+  it.each([
+    // the plan thread's own numbers. Its page says 1.3%; cut and never rounded up, 1.2993…% is 1.2
+    [76.4, 75.42, 'It closed at $76.40 on Mon Dec 21, 1.2% above its $75.42 floor, and never dipped under it.'],
+    [100.1, 100, 'It closed at $100.10 on Mon Dec 21, 0.1% above its $100.00 floor, and never dipped under it.'],
+    [51.99, 50, 'It closed at $51.99 on Mon Dec 21, 3.9% above its $50.00 floor, and never dipped under it.'],
+    [112.5, 100, 'It closed at $112.50 on Mon Dec 21, 12.5% above its $100.00 floor, and never dipped under it.'],
+    [49.8, 49.8, 'It closed at $49.80 on Mon Dec 21, at its $49.80 floor, and never dipped under it.'],
+    [49.84, 49.8, 'It closed at $49.84 on Mon Dec 21, less than 0.1% above its $49.80 floor, and never dipped under it.'],
+    // above the floor by less than a cent: both prices are written to the cent, and the words are still the row's own numbers'
+    [49.8001, 49.8, 'It closed at $49.80 on Mon Dec 21, less than 0.1% above its $49.80 floor, and never dipped under it.'],
+  ])('a close of %s over a floor of %s: %s', (close, floor, words) => {
+    expect(read(closing(close, floor)).line).toBe(`Nothing yet. ${words} I am looking for a dip under that floor that closes back above it on active volume.`);
+  });
+  it('is never "0.0%", and the line is said of no close under its floor: such a row is not understood', () => {
+    for (let k = 0; k <= 200; k += 1) expect(read(closing(Number((49.8 + k / 1000).toFixed(3)))).line, `${k}`).toMatch(k === 0 ? /, at its \$49\.80 floor,/ : k < 50 ? /, less than 0\.1% above its / : /, 0\.[1-4]% above its /);
+    // the row as the scan writes it from bars that cannot be, a close under the day's own low; and by a hair
+    const odd = ct1Row('ORCL', dipBars(S, { today: { low: 49.9, close: 49.7 } }));
+    expect([odd.answer, odd.failed]).toEqual(['nothing_yet', 'no_undercut']);
+    for (const row of [odd, closing(49.7), closing(49.7999999)]) {
+      const said = read(row);
+      expect([said.answer, said.code, said.line, said.reason, said.facts, said.notKnown]).toEqual(['not_judged', null, null, ROW_NOT_UNDERSTOOD, {}, [{ what: 'gap', why: ROW_NOT_UNDERSTOOD }]]);
+    }
+  });
+  it('is said of no other line: B2 and B3 are version 4\'s, whatever the close', () => {
+    for (const name of ['B2', 'B2at', 'B2q', 'B3', 'B3a']) expect([read(ROWS[name]).line.includes('%'), 'gap' in read(ROWS[name]).facts], name).toEqual([false, false]);
+    expect([READ_LINES.B2, READ_LINES.B3]).toEqual([VERSION_4.lines.B2, VERSION_4.lines.B3]);
+  });
+});
+
 describe('the five answers are never merged (rule 3)', () => {
   const all = SAID.map(([name, cover]) => [ROWS[name], read(ROWS[name], cover)]);
 
@@ -356,7 +507,7 @@ describe('the five answers are never merged (rule 3)', () => {
     const none = readOf({ family: 'tf1', symbol: 'AAPL', door: NO_NIGHT });
     expect(none).toEqual({
       family: 'tf1', symbol: 'AAPL', night: null, rowId: null, answer: 'not_computed_yet', word: null, code: null, reason: 'no_finished_night', line: null, facts: {}, checks: [], sectorFund: null,
-      notKnown: [{ what: 'row', why: 'no_finished_night' }], levels: null, labels: ['Look only'], pattern: null, lastStep: null, versions: { read: 'archetype-read/1', lines: 'archetype-read-lines/4', scan: null },
+      notKnown: [{ what: 'row', why: 'no_finished_night' }], levels: null, labels: ['Look only'], pattern: null, lastStep: null, versions: { read: 'archetype-read/1', lines: 'archetype-read-lines/5', scan: null },
     });
     const noRow = readOf({ family: 'dv1', symbol: 'CSCO', door: NO_ROW, cover: NOT_COVERED });
     expect([noRow.answer, noRow.reason, noRow.night, noRow.line, noRow.word, noRow.labels]).toEqual(['not_computed_yet', 'no_row_that_night', S, null, null, BOTH_LABELS]);
@@ -510,9 +661,13 @@ describe('a row this folder does not understand says nothing: not judged, with n
       [readingsOf(ROWS.T5, 'tf1/volume', { value: 5_000_000, from: S, to: S }), ['volume_multiple']],
       [readingsOf(ROWS.T5, 'tf1/volume', { value: 1_600_000, from: S, to: S }), ['volume_multiple']],
       // the Contrarian's, each number of each line
-      ...[['R1', 'ct1/low20_prior', 'floor'], ['R1', 'ct1/close', 'close'], ['R1', 'ct1/low', 'low'], ['R2', 'ct1/sma20', 'average_20'], ['R9', 'ct1/low20_prior', 'floor'], ['B1', 'ct1/close', 'close'], ['B1', 'ct1/low20_prior', 'floor'],
+      ...[['R1', 'ct1/low20_prior', 'floor'], ['R1', 'ct1/close', 'close'], ['R1', 'ct1/low', 'low'], ['R2', 'ct1/sma20', 'average_20'], ['R9', 'ct1/low20_prior', 'floor'],
         ['B2', 'ct1/low20_prior', 'floor'], ['B2', 'ct1/close', 'close'], ['B3', 'ct1/low20_prior', 'floor'], ['B3', 'ct1/volume', 'volume_multiple'], ['R1', 'ct1/volume', 'volume_multiple']].map(([name, at, what]) => [
         readingsOf(ROWS[name], at, { value: null, from: null, to: null, why: 'missing_fact' }), [what]]),
+      // B1's close and its floor are each a price of the line and a half of its gap
+      [readingsOf(ROWS.B1, 'ct1/close', { value: null, from: null, to: null, why: 'missing_fact' }), ['close', 'gap']],
+      [readingsOf(ROWS.B1, 'ct1/low20_prior', { value: null, from: null, to: null, why: 'missing_fact' }), ['gap', 'floor']],
+      [readingsOf(ROWS.B1, 'ct1/low20_prior', { value: 0, from: S, to: S }), ['gap', 'floor']],
       [altered(ROWS.R1, { levels: { ...ROWS.R1.levels, stop: null } }), ['stop']],
       [altered(ROWS.R1, { levels: { ...ROWS.R1.levels, target: 0 } }), ['target']],
       [readingsOf(ROWS.B3, 'ct1/volume_floor', { value: 1_500_000, from: S, to: S }), ['volume_floor']],
@@ -570,7 +725,7 @@ describe('the structured answer (rule 11)', () => {
     expect(Object.keys(read(altered(ROWS.T1, { answer: 'maybe' })))).toEqual(fields);
   });
   it('names the night, the family and the versions it was made by: this folder\'s two, and the row\'s own', () => {
-    expect(read(ROWS.T1).versions).toEqual({ read: 'archetype-read/1', lines: 'archetype-read-lines/4', scan: ROWS.T1.scan });
+    expect(read(ROWS.T1).versions).toEqual({ read: 'archetype-read/1', lines: 'archetype-read-lines/5', scan: ROWS.T1.scan });
     expect(read(ROWS.D1, NOT_COVERED).versions.scan).toEqual({ version: 'setup-scan/v1', ruleSet: { setupVersion: 'dv-setup-v1', windows: { average: 50, high: 20, range: 14, strength: 20 } }, levelsRule: 'first-close-above-levels/v0.1', listVersion: ROWS.D1.scan.listVersion, notTrustedVersion: 'not-trusted/1' });
     expect([read(ROWS.T1).family, read(ROWS.D1, NOT_COVERED).family, read(ROWS.T1).night]).toEqual(['tf1', 'dv1', S]);
   });
@@ -780,7 +935,7 @@ describe('the join: "covered" (rule 9)', () => {
 describe('the archetype\'s read for a plan', () => {
   it('a Trend Follower gets the Trend Follower\'s read of each stock, and each says what it is to the plan', () => {
     const read1 = planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: TF_DOORS() });
-    expect({ ...read1, stocks: null }).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/4', planId: 'plan-1', state: 'read', why: null, archetype: 'momentum_chaser', family: 'tf1', labels: ['Look only'], cover: null, stocks: null });
+    expect({ ...read1, stocks: null }).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/5', planId: 'plan-1', state: 'read', why: null, archetype: 'momentum_chaser', family: 'tf1', labels: ['Look only'], cover: null, stocks: null });
     expect(read1.stocks.map((s) => [s.as, s.symbol, s.family, s.answer, s.code])).toEqual([
       ['stock', 'AAPL', 'tf1', 'found', 'T1'], ['candidate', 'MSFT', 'tf1', 'waiting', 'T4'], ['candidate', 'NVDA', 'tf1', 'not_computed_yet', null], ['peer', 'ORCL', 'tf1', 'not_judged', 'N3'],
     ]);
@@ -799,7 +954,7 @@ describe('the archetype\'s read for a plan', () => {
   it('a Contrarian gets the Contrarian\'s read of each stock, and no join: what the player\'s other plans cover changes nothing', () => {
     const doors = CT_DOORS();
     const ct = planReadOf({ archetype: 'contrarian', plan: PLAN, doors });
-    expect({ ...ct, stocks: null }).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/4', planId: 'plan-1', state: 'read', why: null, archetype: 'contrarian', family: 'ct1', labels: BOTH_LABELS, cover: null, stocks: null });
+    expect({ ...ct, stocks: null }).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/5', planId: 'plan-1', state: 'read', why: null, archetype: 'contrarian', family: 'ct1', labels: BOTH_LABELS, cover: null, stocks: null });
     expect(ct.stocks.map((s) => [s.as, s.symbol, s.family, s.answer, s.code])).toEqual([
       ['stock', 'AAPL', 'ct1', 'found', 'R1'], ['candidate', 'MSFT', 'ct1', 'nothing_yet', 'B2'], ['candidate', 'NVDA', 'ct1', 'not_computed_yet', null], ['peer', 'ORCL', 'ct1', 'not_judged', 'N3'],
     ]);
@@ -823,7 +978,7 @@ describe('the archetype\'s read for a plan', () => {
     ['Diversifier', 'archetype_has_no_family'], ['Contrarian', 'archetype_has_no_family'], ['tf1', 'archetype_has_no_family'], ['ct1', 'archetype_has_no_family'], ['toString', 'archetype_has_no_family'], ['', 'no_archetype'], ['  ', 'no_archetype'], [null, 'no_archetype'], [undefined, 'no_archetype'], [42, 'no_archetype'],
   ])('an archetype with no family on main (%j) answers `no_family` with no line at all', (archetype, why) => {
     const none = planReadOf({ archetype, plan: PLAN, doors: TF_DOORS(), cover: TECHNOLOGY });
-    expect(none).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/4', planId: 'plan-1', state: 'no_family', why, archetype: typeof archetype === 'string' && archetype.trim() ? archetype : null, family: null, labels: [], cover: null, stocks: [] });
+    expect(none).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/5', planId: 'plan-1', state: 'no_family', why, archetype: typeof archetype === 'string' && archetype.trim() ? archetype : null, family: null, labels: [], cover: null, stocks: [] });
     // and it asks for no row: the doors are not needed
     expect(planReadOf({ archetype, plan: PLAN })).toEqual(none);
   });

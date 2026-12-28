@@ -25,6 +25,9 @@
 // VERSION 4'S WORDS (section 16) are one block of the code, VERSION_4. Each of its texts is held to section 16 alone: a text of
 // the block that section does not have, or one of that section the block does not hold, is a difference.
 //
+// VERSION 5'S WORDS (section 17, drafts) are one block too, VERSION_5_DRAFTS, held to section 17 the same way. Its B1 is the line a
+// player reads, so READ_LINES.B1 is held to section 17 and section 16's B1 to VERSION_4 alone, as the approved line it stands in place of.
+//
 // FROM THE CODE TO THE FILE: every text of lines.js is in the file as a table cell, a quoted or a bold phrase or a
 // heading, but the texts lines.js itself lists as not in the file (NOT_APPROVED_YET) and its own notes on formats.
 
@@ -37,6 +40,8 @@ export const CONSTANTS = LINES;
 
 /** The section of version 4's words. */
 const VERSION_4_SECTION = 16;
+/** The section of version 5's drafts. */
+const VERSION_5_SECTION = 17;
 /** The pattern each section with a table of steps is about: the Contrarian's (section 10's pattern) is in section 16. */
 const SECTIONS = Object.freeze({ 7: 'pullback_resume', 8: 'breakout', 9: 'first_close_above_average', [VERSION_4_SECTION]: 'failed_breakdown_reclaim' });
 /** The pattern each section's own heading is about. */
@@ -62,6 +67,9 @@ function placesOf(text) {
     titles: {}, noTarget: {}, lastNot: {}, shared: {}, tiles: {}, formats: {}, reasons: [],
     // section 16's own: its two titles by pattern, its label, and its tables' texts; and the label Part 2's rules name
     version4: { titles: {}, label: null, lines: {}, steps: [], noTarget: null }, labelPart2: null,
+    // section 17's own: B1, what stands in place of its gap on two nights, and how the found lines open by the row's trend.
+    // `trendNotKnown`: the words its last row gives, which are section 16's own opening
+    version5: { B1: null, gap: { inPlaceOf: null, atTheFloor: null, underATenth: null }, trend: { inPlaceOf: null, words: {} } }, trendNotKnown: null,
   };
   let section = null;
   let title = null;
@@ -83,6 +91,23 @@ function placesOf(text) {
       if (label) file.version4.label = label[1];
       const price = /^\*\*Placeholders\.\*\* Prices with a dollar sign and two decimals, as in section 5: ([^.]+)\. /.exec(line);
       if (price) file.formats.price = [...(file.formats.price ?? []), ...namesIn(price[1])];
+    }
+    if (section === VERSION_5_SECTION) {
+      const { gap, trend } = file.version5;
+      const b1 = /^- B1's line: \*\*"([^"]+)"\*\*$/.exec(line);
+      const at = /^- Two nights say other words in place of "([^"]+)"\. When the close is exactly the floor: \*\*"([^"]+)"\*\*$/.exec(line);
+      const under = /^- When the close is above the floor and the percent, once cut, would print 0\.0: \*\*"([^"]+)"\*\*$/.exec(line);
+      const opening = /^\*\*The trend a setup was found in \(R1, R2 and R9\)\.\*\* The words below stand in place of "([^"]+)"\. /.exec(line);
+      const word = /^\| `(\w+)` \| ([^|]+) \|$/.exec(line);
+      const none = /^\| not known, or a word that is none of the three \| ([^|]+) \|$/.exec(line);
+      const cutPercent = /^\{(\w+)\} is a bare number with one decimal, cut and never rounded up, the line supplies the percent sign: /.exec(line);
+      if (b1) file.version5.B1 = b1[1];
+      if (at) [gap.inPlaceOf, gap.atTheFloor] = [at[1], at[2]];
+      if (under) gap.underATenth = under[1];
+      if (opening) trend.inPlaceOf = opening[1];
+      if (word) trend.words[word[1]] = word[2];
+      if (none) file.trendNotKnown = none[1];
+      if (cutPercent) file.formats.cut_percent = [cutPercent[1]];
     }
     if (section === 1 && line.startsWith('- **')) file.answerWords.push(boldIn(line)[0]);
     if (section === 1 && line.startsWith('Every line is written by code.')) file.labels = boldIn(line);
@@ -149,7 +174,7 @@ function placesOf(text) {
  * @param {object} [lines]  the constants to hold to it: api/_utils/archetypeRead/lines.js, unless a test hands in a copy
  */
 export function compareWith(text, lines = LINES) {
-  const { ANSWER_WORDS, VERSION_4, LABELS, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES } = lines;
+  const { ANSWER_WORDS, VERSION_4, VERSION_5_DRAFTS, FLOOR_GAP, LABELS, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES, TREND_OPENING } = lines;
   const file = placesOf(text);
   const wrong = [];
   let places = 0;
@@ -161,7 +186,9 @@ export function compareWith(text, lines = LINES) {
 
   // ── from the file to the code: every row of its tables ──
   for (const row of file.rows) {
-    if (READ_LINES[row.code] !== row.line) wrong.push(`${row.code}: the code holds ${JSON.stringify(READ_LINES[row.code])}, the file ${JSON.stringify(row.line)}`);
+    // section 17's B1 is the one a player reads; section 16's is held to VERSION_4 below
+    const line = row.code === 'B1' ? file.version5.B1 : row.line;
+    if (READ_LINES[row.code] !== line) wrong.push(`${row.code}: the code holds ${JSON.stringify(READ_LINES[row.code])}, the file ${JSON.stringify(line)}`);
   }
   // "as step N above" is the file's own section 7, step N: the code's step is held to the file's words, never to itself
   const above = (cell, k) => { const m = /^as step (\d+) above$/.exec(cell); return m ? file.stepRows.find((r) => r.name === SECTIONS[7] && r.step === Number(m[1]))?.[k] : cell; };
@@ -186,6 +213,11 @@ export function compareWith(text, lines = LINES) {
   if (Object.keys(LABELS).length !== 2) wrong.push(`the labels differ: the code has ${Object.keys(LABELS).join(' ')}`);
   // version 4's words, all of them and nothing else, are section 16's own
   for (const k of new Set([...Object.keys(file.version4), ...Object.keys(VERSION_4)])) place(`section 16's ${k}`, VERSION_4[k], file.version4[k]);
+  // and version 5's are section 17's: the block, and the two exports a line is made with
+  for (const k of new Set([...Object.keys(file.version5), ...Object.keys(VERSION_5_DRAFTS)])) place(`section 17's ${k}`, VERSION_5_DRAFTS[k], file.version5[k]);
+  place('the words in place of B1\'s gap (section 17)', FLOOR_GAP, file.version5.gap);
+  place('the words R1, R2 and R9 open with (section 17)', TREND_OPENING, file.version5.trend);
+  place('the words with no trend (section 17)', TREND_OPENING.inPlaceOf, file.trendNotKnown);
   place('the same-day breakout words and the words they are added after (section 2)', [SAME_DAY_BREAKOUT.add, SAME_DAY_BREAKOUT.after], file.sameDay && [` ${file.sameDay[0]}`, ...file.sameDay.slice(1)]);
   place('the same-day breakout words, Part 2 (section 8)', [PLAY_THE_PATTERN.sameDayBreakout], file.sameDayPart2);
   for (const [name, p] of Object.entries(PLAY_THE_PATTERN.patterns)) {
@@ -201,8 +233,8 @@ export function compareWith(text, lines = LINES) {
   if (!same(Object.keys(TILE_LINES).sort(), [...tiles].sort())) wrong.push(`the tiles' lines differ: the code has ${Object.keys(TILE_LINES).join(' ')}`);
   const reasons = Object.entries(NOT_JUDGED_WHY).filter(([k]) => !NOT_APPROVED_YET.why.includes(k));
   place('the reasons N3 gives, in section 5\'s order', reasons.map(([, v]) => v), file.reasons);
-  // a placeholder's format: the one sections 5, 11, 15 and 16 give it, and every placeholder a read's line uses has one there
-  for (const format of ['price', 'times', 'name', 'reason', 'percent', 'day', 'size']) {
+  // a placeholder's format: the one sections 5, 11, 15, 16 and 17 give it, and every placeholder a read's line uses has one there
+  for (const format of ['price', 'times', 'name', 'reason', 'percent', 'day', 'size', 'cut_percent']) {
     if (!Array.isArray(file.formats[format]) || file.formats[format].length === 0) { wrong.push(`the file no longer says which placeholders are a ${format}`); continue; }
     for (const name of file.formats[format]) place(`{${name}}'s format`, PLACEHOLDER_FORMATS[name], format);
   }
@@ -219,6 +251,8 @@ export function compareWith(text, lines = LINES) {
     ['the same-day breakout words, Part 2', PLAY_THE_PATTERN.sameDayBreakout],
     ...Object.entries(PLAY_THE_PATTERN.shared).map(([k, v]) => [`the shared line ${k}`, v]),
     ...Object.entries(TILE_LINES).map(([k, v]) => [`the tiles' line ${k}`, v]),
+    ...Object.entries(FLOOR_GAP).map(([k, v]) => [`B1's gap, ${k}`, v]),
+    ['what a trend\'s words stand in place of', TREND_OPENING.inPlaceOf], ...Object.entries(TREND_OPENING.words).map(([k, v]) => [`the words for ${k}`, v]),
     ...Object.entries(PLAY_THE_PATTERN.patterns).flatMap(([name, p]) => [
       [`${name}'s title`, p.title], ...(p.noTarget === null ? [] : [[`${name}'s line with no target`, p.noTarget]]),
       ...p.steps.flatMap((s, i) => ['heading', 'holds', 'not', 'from'].map((k) => [`${name} step ${i + 1} ${k}`, s[k]])),

@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
 import * as LINES from './lines.js';
 
-const { ANSWER_WORDS, VERSION_4, FORMATS, LABELS, LINES_VERSION, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES } = LINES;
+const { ANSWER_WORDS, VERSION_4, VERSION_5_DRAFTS, FLOOR_GAP, FORMATS, LABELS, LINES_VERSION, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES, TREND_OPENING } = LINES;
 
 /** Every text of a value, with where it is. */
 function textsOf(value, at) {
@@ -15,8 +15,8 @@ function textsOf(value, at) {
   if (value === null || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([k, v]) => textsOf(v, `${at}.${k}`));
 }
-/** Every text a player could be shown, of every export of the file but its version, its notes on formats and version 4's block, whose texts stand in the others (a row below). */
-const SHOWN = Object.entries(LINES).filter(([name]) => !['LINES_VERSION', 'FORMATS', 'PLACEHOLDER_FORMATS', 'NOT_APPROVED_YET', 'VERSION_4'].includes(name)).flatMap(([name, v]) => textsOf(v, name));
+/** Every text a player could be shown, of every export of the file but its version, its notes on formats and the blocks of versions 4 and 5, whose texts stand in the others (two rows below; version 4's B1 stands in none since version 5). */
+const SHOWN = Object.entries(LINES).filter(([name]) => !['LINES_VERSION', 'FORMATS', 'PLACEHOLDER_FORMATS', 'NOT_APPROVED_YET', 'VERSION_4', 'VERSION_5_DRAFTS'].includes(name)).flatMap(([name, v]) => textsOf(v, name));
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 
 // rule 6, each word in the forms a sentence could carry it
@@ -59,7 +59,7 @@ describe('the lines file', () => {
     // Part 1's are the lines file's section 5, each in the format it gives
     const part1 = new Set(Object.values(READ_LINES).flatMap((text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1])));
     expect(Object.fromEntries([...part1].sort().map((p) => [p, PLACEHOLDER_FORMATS[p]]))).toEqual({
-      average_20: 'price', close: 'price', day: 'day', extension_limit: 'price', floor: 'price', high20: 'price', low: 'price', sector: 'name', sma20: 'price', sma50: 'price', stop: 'price', target: 'price', volume_floor: 'times', volume_multiple: 'times', why: 'reason',
+      average_20: 'price', close: 'price', day: 'day', extension_limit: 'price', floor: 'price', gap: 'cut_percent', high20: 'price', low: 'price', sector: 'name', sma20: 'price', sma50: 'price', stop: 'price', target: 'price', volume_floor: 'times', volume_multiple: 'times', why: 'reason',
     });
     // and every one by value, Part 2's too: section 11's, with the Contrarian's three of section 16 (the review's T-6)
     expect(PLACEHOLDER_FORMATS).toEqual({
@@ -69,10 +69,12 @@ describe('the lines file', () => {
       low: 'price', floor: 'price', average_20: 'price',
       // version 3: the session before the night, and the tiles' two
       prev_day: 'day', percent: 'size', number: 'times',
+      // version 5: how far a Contrarian's close is above its floor
+      gap: 'cut_percent',
     });
     expect(FORMATS).toEqual({
       price: 'a dollar sign and two decimals', times: 'a bare number with one decimal; the sentence supplies "times"', percent: 'a percent with a sign',
-      day: 'a session\'s date as the page writes it, "Mon Dec 21"', size: 'a bare number with one decimal, or two when one would read 0.0; the line supplies the percent sign', name: 'the sector\'s display name', reason: 'a short plain reason from a fixed list',
+      day: 'a session\'s date as the page writes it, "Mon Dec 21"', size: 'a bare number with one decimal, or two when one would read 0.0; the line supplies the percent sign', cut_percent: 'a bare number with one decimal, cut and never rounded up; the line supplies the percent sign', name: 'the sector\'s display name', reason: 'a short plain reason from a fixed list',
     });
   });
 
@@ -98,11 +100,11 @@ describe('the lines file', () => {
     expect(head(READ_LINES.D8, 'The numbers of {day} give no stop and target.')).toBe(head(READ_LINES.D1, 'The stop would sit at {stop} and the target at {target}.'));
   });
 
-  // The texts were compared letter for letter, in both directions, with the copy of record in docs/, at version 4 (its bytes are
+  // The texts were compared letter for letter, in both directions, with the copy of record in docs/, at version 5 (its bytes are
   // pinned in scripts/experiments/archetype-read-practice/linesFile.test.js). A wording change is made in both together, raises LINES_VERSION, and moves the hashes here with it.
   it('Part 1 and Part 2 are still the texts compared with the lines file, under the version they were compared at', () => {
-    expect(LINES_VERSION).toBe('archetype-read-lines/4');
-    expect(sha({ words: ANSWER_WORDS, labels: LABELS, lines: READ_LINES, sameDay: SAME_DAY_BREAKOUT, why: NOT_JUDGED_WHY })).toBe('c01fd9f08c78bfc54912327f2b246a653cbf8e989459e15b1a6b8b89f481adb7');
+    expect(LINES_VERSION).toBe('archetype-read-lines/5');
+    expect(sha({ words: ANSWER_WORDS, labels: LABELS, lines: READ_LINES, sameDay: SAME_DAY_BREAKOUT, why: NOT_JUDGED_WHY, gap: FLOOR_GAP, trend: TREND_OPENING })).toBe('ff388398929a371d64333089c7d155c5c6d70bd4345e0e4afae03502643f9f60');
     expect(sha(PLAY_THE_PATTERN)).toBe('6c2dadc20bf9d77f89ec55f28076ba6e6410cda1a5e4ee59ddd8198b504d37bb');
   });
 
@@ -128,8 +130,8 @@ describe('the lines file', () => {
       ],
       noTarget: 'Stop {stop}: just under that day\'s low. No target: it already closed at or above its 20-day average ({average_20}).',
     });
-    // taken from the block and written nowhere again
-    for (const [code, text] of Object.entries(VERSION_4.lines)) expect(READ_LINES[code], code).toBe(text);
+    // taken from the block and written nowhere again; B1 is version 5's (the row below)
+    for (const [code, text] of Object.entries(VERSION_4.lines)) if (code !== 'B1') expect(READ_LINES[code], code).toBe(text);
     const { patterns } = PLAY_THE_PATTERN;
     expect([patterns.failed_breakdown_reclaim.steps, patterns.failed_breakdown_reclaim.noTarget]).toEqual([VERSION_4.steps, VERSION_4.noTarget]);
     expect(Object.fromEntries(Object.keys(VERSION_4.titles).map((name) => [name, patterns[name].title]))).toEqual(VERSION_4.titles);
@@ -137,6 +139,45 @@ describe('the lines file', () => {
     expect([patterns.pullback_resume.title, patterns.breakout.title]).toEqual(['Trend Follower, Pullback and Resume', 'Trend Follower, Breakout']);
     // no card number is left in a title
     expect(Object.values(patterns).filter((p) => /card|\d/i.test(p.title))).toEqual([]);
+  });
+
+  // VERSION 5'S WORDS ARE ONE BLOCK OF DRAFTS (the plan thread's round of 27 Dec 2026, section 2). The words are typed here and, as
+  // whole sentences, in read.test.js, and nowhere else outside the copy of record. When the founder changes one it is changed in
+  // VERSION_5_DRAFTS, in those two and in the copy of record's section 17, and the hashes above move.
+  it('version 5: every draft of 27 Dec 2026 is in VERSION_5_DRAFTS, by value, and each stands where a player reads it', () => {
+    expect(VERSION_5_DRAFTS).toEqual({
+      B1: 'Nothing yet. It closed at {close} on {day}, {gap}% above its {floor} floor, and never dipped under it. I am looking for a dip under that floor that closes back above it on active volume.',
+      gap: { inPlaceOf: '{gap}% above its {floor} floor', atTheFloor: 'at its {floor} floor', underATenth: 'less than 0.1% above its {floor} floor' },
+      trend: {
+        inPlaceOf: 'It dipped under',
+        words: { uptrend: 'It is in an uptrend, dipped under', downtrend: 'It is in a downtrend, dipped under', no_trend: 'It is in no clear trend, dipped under' },
+      },
+    });
+    // the block itself, not a copy of its words
+    expect(READ_LINES.B1).toBe(VERSION_5_DRAFTS.B1);
+    expect([FLOOR_GAP, TREND_OPENING].map((v, i) => v === [VERSION_5_DRAFTS.gap, VERSION_5_DRAFTS.trend][i])).toEqual([true, true]);
+    // each part other words stand in for is in its lines once. B3 says "It dipped under" too: no trend is ever handed to it (read.test.js)
+    const holding = (part) => Object.entries(READ_LINES).filter(([, text]) => text.includes(part)).map(([code, text]) => [code, text.split(part).length - 1]);
+    expect(holding(FLOOR_GAP.inPlaceOf)).toEqual([['B1', 1]]);
+    expect(holding(TREND_OPENING.inPlaceOf)).toEqual([['R1', 1], ['R2', 1], ['R9', 1], ['B3', 1]]);
+    // B1's last sentence is version 4's, letter for letter
+    const last = 'I am looking for a dip under that floor that closes back above it on active volume.';
+    expect([VERSION_4.lines.B1.endsWith(` ${last}`), READ_LINES.B1.endsWith(` ${last}`)]).toEqual([true, true]);
+  });
+  it('the words for a trend state it and conclude nothing, and stand in no step, title or label', () => {
+    // each is one plain clause: "It is in …, dipped under"
+    for (const words of Object.values(TREND_OPENING.words)) expect(words).toMatch(/^It is in (?:an uptrend|a downtrend|no clear trend), dipped under$/);
+    const { patterns, shared } = PLAY_THE_PATTERN;
+    const beside = [...textsOf(patterns.failed_breakdown_reclaim, 'steps'), ...textsOf(shared, 'shared'), ...textsOf(LABELS, 'labels'), ...textsOf(ANSWER_WORDS, 'words'), ...textsOf(TILE_LINES, 'tiles')];
+    expect(beside.length).toBeGreaterThan(25);
+    expect(beside.filter(([, text]) => /trend|\bgap\b/i.test(text))).toEqual([]);
+  });
+  // the exam of task 6.1 is about the Trend Follower's and the Diversifier's lines: this round may not move a letter of them
+  it('every line of the Trend Follower and of the Diversifier is what it was in version 4, letter for letter', () => {
+    const theirs = Object.fromEntries(Object.entries(READ_LINES).filter(([code]) => /^[TD]\d$/.test(code)));
+    expect(Object.keys(theirs)).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8']);
+    // the hash of the same seventeen on main at b0b275397, before version 5; their finished sentences are typed in read.test.js
+    expect(sha(theirs)).toBe('4443f1ed04a61507f291efe5f73fe97e123b41189cb9c78b7dbccd4e9efa0f37');
   });
 
   it('version 2: "at or under" where the rule is at or under, and the two lines for the plan\'s page, by value', () => {
