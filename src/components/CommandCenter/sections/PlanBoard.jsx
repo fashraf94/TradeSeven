@@ -6,6 +6,8 @@
 //   - A level is never drawn without its counts, and nothing is ever written in the ring (sections/PlanParts.jsx PlanRing).
 //   - What confidence is not ("not the odds of a profit") is on the board in every arrangement, since a row always shows its level.
 //   - No price on any row: the server sends none, and the small chart is an index.
+//   - A row opens with its idea in plain words (hub/planBoardModel.js openingOf): one sentence, made here from the row's facts and the approved
+//     words. It stands alone in the idea's place, and the player's quoted words are not said a second time under it.
 //   - A row opens the plan's own page. Nothing on the board follows a plan.
 // A row carries the same `layoutId` as its box in the run (sections/PlanParts.jsx planLayoutId), so a finished plan travels to its place,
 // and a row travels when the arrangement changes. With reduced motion nothing travels.
@@ -16,7 +18,7 @@ import { motion } from 'framer-motion';
 import { motionToken } from '../../../theme/motion';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, PHONE_TARGET, tint } from '../hub/hubStyle';
-import { BOARD_HALVES, BOARD_SORTS, chartLineOf, lanesOf, measuresOf, rowIdOf } from '../hub/planBoardModel';
+import { BOARD_HALVES, BOARD_SORTS, OPENING_WORDS_MOST, chartLineOf, lanesOf, measuresOf, openingOf, rowIdOf } from '../hub/planBoardModel';
 import { Label, Tag, useHubComposition } from '../HubParts';
 import { EvidenceWords, PlanRing, joined, planLayoutId, planLayoutOf, quoted } from './PlanParts';
 
@@ -40,6 +42,10 @@ function PlanChart({ path }) {
 function PlanRow({ row, onOpen, arrive, reducedMotion }) {
   const id = rowIdOf(row);
   const facts = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy].filter(Boolean);
+  // The sentence the plan opens with, alone in the idea's place; the player's words in it are cut when they are long. A plan that has none
+  // (from a company or a ticker alone) keeps its line, and its quoted words under it.
+  const opening = openingOf(row, { most: OPENING_WORDS_MOST });
+  const idea = opening ? opening.whole : row.idea;
   return (
     <motion.li
       layout={planLayoutOf(reducedMotion)}
@@ -69,7 +75,7 @@ function PlanRow({ row, onOpen, arrive, reducedMotion }) {
           <PlanRing evidence={row.evidence} archetype={row.archetype} />
         </span>
         {row.ended ? <Line data-hub-plan-ended="" style={{ marginTop: 8, color: C.ink, fontWeight: 600 }}>{row.ended}</Line> : null}
-        {row.idea ? <Line data-hub-plan-idea="" style={{ marginTop: 8, fontSize: 14, color: C.ink }}>{row.idea}</Line> : null}
+        {idea ? <Line data-hub-plan-idea="" data-hub-plan-opening={opening ? opening.kind : undefined} style={{ marginTop: 8, fontSize: 14, color: C.ink }}>{idea}</Line> : null}
         {row.path ? <PlanChart path={row.path} /> : null}
         {facts.length > 0 ? <span data-hub-plan-facts="" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 14px', marginTop: 8 }}>{facts.map((fact) => <Line key={fact}>{fact}</Line>)}</span> : null}
         {row.health ? <Line data-hub-plan-health="" style={{ marginTop: 6, color: C.ink }}>{row.health.words}</Line> : null}
@@ -80,7 +86,8 @@ function PlanRow({ row, onOpen, arrive, reducedMotion }) {
           </span>
         ) : null}
         {row.lastLine ? <Line data-hub-plan-last="" style={{ marginTop: 7 }}>{joined(row.lastLine.day, row.lastLine.text)}</Line> : null}
-        {row.direction ? <Line data-hub-plan-direction="" style={{ marginTop: 7 }}>{quoted(row.direction)}</Line> : null}
+        {/* Left out under an opening: a typed one holds these words, and an offered direction's are not the player's own. */}
+        {row.direction && !opening ? <Line data-hub-plan-direction="" style={{ marginTop: 7 }}>{quoted(row.direction)}</Line> : null}
         {row.leaves ? <Line data-hub-plan-leaves="" style={{ marginTop: 7, color: C.ink }}>{PLANS.board.leaves(row.leaves)}</Line> : null}
       </button>
     </motion.li>

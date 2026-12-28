@@ -1008,4 +1008,71 @@ export const PLANS_HUB_COPY = Object.freeze({
     label: 'Updates',
     none: 'No updates yet.',
   }),
+  /**
+   * THE SENTENCE A PLAN OPENS WITH (approved by the founder on a card, Dec 27, 2026: "Yes, use them as written"). The company is said by its
+   * short name (hub/planBoardModel.js stockOf). The sentence is put together on the screen as it is drawn (planBoardModel.js openingOf); it is
+   * never stored, and no file under api/ reads these words (hub/planOpenings.test.js).
+   *   - `offered`: one for each offered direction, under the catalogue's own id written in camel case (`ai-data-center-chips` is
+   *     `aiDataCenterChips`). The test holds every id of the catalogue to a sentence here, word for word, and no sentence to another id.
+   *   - `thought` and `area`: what the player typed. `said` takes their words as the sentence quotes them, with the mark that ends them (their
+   *     own, a full stop, or the mark of a cut); `then` is the half from "If" on. Straight quotes, as every quoted line here has them.
+   */
+  opening: Object.freeze({
+    offered: Object.freeze({
+      aiDataCenterChips: (company) => `If companies keep spending on AI, they need more computer chips, and ${company} sells more.`,
+      chipMakingEquipment: (company) => `If more chip factories get built, they need more machines, and ${company} sells more.`,
+      businessSoftware: (company) => `If companies move more of their work onto software, ${company} sells more.`,
+      cybersecuritySoftware: (company) => `If companies spend more to keep hackers out, ${company} sells more.`,
+      surgeryDevices: (company) => `If more people have surgery, hospitals need more devices, and ${company} sells more.`,
+      prescriptionMedicines: (company) => `If more people take prescription medicine, ${company} sells more.`,
+      healthInsurance: (company) => `If more people sign up for health plans, ${company} does more business.`,
+      bankingAndLending: (company) => `If people and businesses borrow more, ${company} does more business.`,
+      cardPayments: (company) => `If people pay by card more often, ${company} does more business.`,
+      exchangesAndBrokerages: (company) => `If people trade stocks more, ${company} does more business.`,
+      oilAndGasProduction: (company) => `If the world uses more oil and gas, ${company} sells more.`,
+      oilAndGasPipelines: (company) => `If more oil and gas needs moving, ${company} does more business.`,
+      fuelRefining: (company) => `If people drive and fly more, they burn more fuel, and ${company} sells more.`,
+      fastFoodAndCoffee: (company) => `If people grab food and coffee on the go more often, ${company} sells more.`,
+      homeBuildingAndImprovement: (company) => `If more people build homes or fix up the ones they have, ${company} sells more.`,
+      onlineShopping: (company) => `If people do more of their shopping online, ${company} sells more.`,
+      carsAndElectricVehicles: (company) => `If more people get a new car, ${company} sells more.`,
+      supermarketsAndDiscountStores: (company) => `If families eat at home more and look for lower prices, ${company} sells more.`,
+      packagedFoodAndSnacks: (company) => `If people reach for snacks and easy meals more often, ${company} sells more.`,
+      householdGoods: (company) => `If families go through more soap, toothpaste and cleaning supplies, ${company} sells more.`,
+      defenseSystems: (company) => `If countries spend more on defense, ${company} sells more.`,
+      railroadsAndDelivery: (company) => `If more goods and packages need moving, ${company} does more business.`,
+      electricGridEquipment: (company) => `If more power lines get built and repaired, ${company} sells more.`,
+      factoryAutomation: (company) => `If factories hand more of the work to machines, ${company} sells more.`,
+      industrialGasesAndChemicals: (company) => `If factories make more goods, they use more gases and chemicals, and ${company} sells more.`,
+      fertilizerAndCropChemicals: (company) => `If farmers plant more crops, they need more fertilizer, and ${company} sells more.`,
+      copperGoldAndSteel: (company) => `If the world needs more metal, ${company} sells more.`,
+      electricUtilities: (company) => `If homes and businesses use more electricity, ${company} sells more.`,
+      dataCenterElectricity: (company) => `If AI data centers need more electricity, ${company} sells more.`,
+      nuclearPower: (company) => `If more of our electricity comes from nuclear plants, ${company} sells more.`,
+      dataCentersAndCellTowers: (company) => `If people use more data on their phones and computers, ${company} rents out more space.`,
+      warehousesAndSelfStorage: (company) => `If people and stores need more room for their things, ${company} rents out more space.`,
+      apartmentsAndSeniorHousing: (company) => `If more people rent apartments or move into senior homes, ${company} does more business.`,
+      streamingVideo: (company) => `If people spend more on shows and movies, ${company} does more business.`,
+      mobileAndHomeInternet: (company) => `If more people sign up for phone and internet plans, ${company} sells more.`,
+      onlineAdsAndSocialMedia: (company) => `If people spend more time online, businesses run more ads there, and ${company} sells more.`,
+    }),
+    thought: Object.freeze({
+      said: (words) => `You said "${words}"`,
+      then: (company) => `If you are right, ${company} does more business.`,
+    }),
+    area: Object.freeze({
+      said: (words) => `You asked about "${words}"`,
+      then: (company) => `If demand goes up, ${company} does more business.`,
+    }),
+  }),
+});
+
+/**
+ * TWO SPARE OPENINGS, approved with the others (Dec 27, 2026) and kept ready in case an offered direction is swapped: soft drinks and video
+ * games. Neither is in the catalogue today, so no plan can open with one. A list of its own: no screen file reads it, and the test holds that
+ * (hub/planOpenings.test.js). The one that is needed moves into `opening.offered` above, under its direction's id, with that direction.
+ */
+export const SPARE_PLAN_OPENINGS = Object.freeze({
+  softDrinks: (company) => `If people drink more soda, ${company} sells more.`,
+  videoGames: (company) => `If people spend more on video games, ${company} sells more.`,
 });

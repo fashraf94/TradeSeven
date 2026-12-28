@@ -1062,7 +1062,7 @@ describe('Amendment J PH-106: no hub string says "in use", and every read of a d
 // them word for word, and may reword any, so a reword is a change to these rows and to nothing else. The counts are filled in, so no new number is written.
 describe('the Plans tab: its lines, exactly', () => {
   it('every line of the table, and none beside them', () => {
-    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, chart: { average, high, low, highAndLow, from, restated, found, label, step, reports, none, ...chart }, page: { startedFrom, ...page }, ...rest } = PLANS_HUB_COPY;
+    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, chart: { average, high, low, highAndLow, from, restated, found, label, step, reports, none, ...chart }, page: { startedFrom, ...page }, opening: { offered, ...typed }, ...rest } = PLANS_HUB_COPY;
     expect({ ...rest, pilot, direction, run, board, chart, page }).toEqual({
       tab: 'Plans',
       nothingBought: 'Nothing has been bought',
@@ -1123,6 +1123,13 @@ describe('the Plans tab: its lines, exactly', () => {
       x: 'Started from X: The grid is full', news: 'Started from the news: The grid is full', youtube: 'Started from YouTube: The grid is full',
       reddit: 'Started from Reddit: The grid is full', tiktok: 'Started from TikTok: The grid is full', own_words: 'Started with your own words: The grid is full',
     });
+    // The sentence a plan opens with (plain plan ideas, Part A: approved on a card, Dec 27, 2026). The two typed lines, each in its two halves; the
+    // offered directions' sentences are held word for word, by the catalogue's own ids, in hub/planOpenings.test.js.
+    expect(Object.fromEntries(Object.entries(typed).map(([kind, line]) => [kind, [line.said('The grid is full.'), line.then('Northline Grid')]]))).toEqual({
+      thought: ['You said "The grid is full."', 'If you are right, Northline Grid does more business.'],
+      area: ['You asked about "The grid is full."', 'If demand goes up, Northline Grid does more business.'],
+    });
+    expect(Object.values(offered).every((line) => typeof line === 'function')).toBe(true);
     expect([low(20), highAndLow(20)]).toEqual(['20-session low', '20-session high and low']);
     expect([average(20), average(50), high(20), from('Mon Dec 21'), restated('Wed Aug 12'), found('Mon Dec 14'), reports('NRTL', 'Thu Feb 18')]).toEqual([
       '20-day average', '50-day average', '20-session high', 'From the close on Mon Dec 21.', 'Prices before Wed Aug 12 are restated for a stock split.', 'Setup first found on Mon Dec 14.', 'NRTL reports next on Thu Feb 18.']);

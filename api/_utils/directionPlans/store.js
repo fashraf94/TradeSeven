@@ -142,8 +142,11 @@ function closeRunsIn(tx, db, closing) {
  * `out.note` is the line for the start the give-back let in, set on the transaction's last attempt.
  * `startedFrom`: where the direction started, already cleaned (startedFrom.js), or null. It is written beside `run`, in
  * the same new session and by the same write, and only when there is one.
+ * `offerId`: the id of the offered direction the run was started by, or null for typed words. The route hands only an id
+ * its own list of offers holds (run.js runOfferOf). It is written the same way, beside `run`, and only when there is one;
+ * the opening of forms copies it to each of the run's plans (fanOut.js), and a finished form's row keeps it (row.js).
  */
-export function runStartOf(db, { uid, sessionId, nowIso, nowMs, startedFrom = null }) {
+export function runStartOf(db, { uid, sessionId, nowIso, nowMs, startedFrom = null, offerId = null }) {
   const out = { note: null };
   const start = async (tx, { day }) => {
     out.note = null;
@@ -162,7 +165,7 @@ export function runStartOf(db, { uid, sessionId, nowIso, nowMs, startedFrom = nu
     if (givenBack > 0 && day.investigationsOpened < perDay) out.note = RUN_DAY_GIVEN_BACK;
     return {
       perDay,
-      session: { run: newRunOf({ id: sessionId, nowIso }), ...(startedFrom ? { startedFrom } : {}) },
+      session: { run: newRunOf({ id: sessionId, nowIso }), ...(startedFrom ? { startedFrom } : {}), ...(typeof offerId === 'string' && offerId.length > 0 ? { offerId } : {}) },
       write: (writer) => closeRunsIn(writer, db, closing),
     };
   };
