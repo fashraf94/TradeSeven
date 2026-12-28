@@ -1576,6 +1576,14 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['the same, the dollar by its word', 'below 1.2 billion dollars of ARR', [figure(1.2, '|BN')]],
     ['which dollar, behind a word with a capital: read with that word', 'below $5 billion Canadian CAD', [money(5, '|canadian cad', '|BN')]],
     ['what is measured, behind a word with a capital: neither is read', 'below $5 billion Adjusted EBT', [figure(5, '|BN')]],
+    // the twelfth review. MF-2: that word may be a country, and the code cannot tell where it is earned from whose dollar it is
+    ['a stated limit: that word is a country\'s, and neither is read (MF-2)', 'below $5 billion Canadian ARR', [figure(5, '|BN')]],
+    ['the same, a name of two words (MF-2)', 'below $5 billion Hong Kong GMV', [figure(5, '|BN')]],
+    ['so it was, and is, with the measure in words (MF-2)', 'below $5 billion Canadian revenue', [figure(5, '|BN')]],
+    // MF-1: Canada's everyday code is in no standard and not on the ruling's list. A QUESTION FOR THE EXAM'S OWNER, to
+    // settle before the held-out pass: with "CDN" on the list this row and MF-1's below turn over
+    ['a stated limit: "CDN" after the size is on no list, and is not read (MF-1)', 'below $5 billion CDN', [figure(5, '|BN')]],
+    ['the same letters before the sign say whose dollar it is (the build\'s addition to point 5)', 'below CDN $5 billion', [money(5, 'cdn $', '|BN')]],
     ['which dollar, a month between: a stated limit, the month is taken with it (ME-2)', 'above $5 billion in December CAD', [money(5, '|december cad', '|BN')]],
     ['what is measured, a month between: neither is read', 'above $5 billion in December ARR', [figure(5, '|BN')]],
     ['which dollar, past a point after the size: read, with its point (ME-3)', 'below $5 billion. HKD falls', [money(5, '|.hkd', '|BN')]],
@@ -1666,6 +1674,7 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['MB-1: written the same way', ABU_DHABI, 'the kettle brings in more than 5 billion Abu Dhabi dirhams', null, true],
     ['the ruling, point 1: stored "$1.2 billion ARR", written without the letters', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2 billion', null, true],
     ['the ruling, point 1: another number is still refused', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.3 billion', 'digit', false],
+    ['a stated limit, and a question for the exam\'s owner: stored "$5 billion CDN", written "$5 billion": passes, and the row shows it (MF-1)', 'sells below $5 billion CDN.', 'the kettle brings in less than $5 billion', null, true],
     ['the ruling, point 1: and so is the number without its size', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2', 'digit', false],
     ['MB-3: stored a euro sign and "50 million FCF", written without the letters', `sells below ${EURO}50 million FCF.`, `the kettle brings in less than ${EURO}50 million`, null, true],
     ['MD-1: stored "$5 billion HKD", written "$5 billion"', 'sells below $5 billion HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
@@ -1864,10 +1873,15 @@ describe('WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN (the ruling, p
     ['a stored "HK$50 billion", written "$50 billion": refused, as before', ['sells below HK$50 billion.'], 'the kettle brings in less than $50 billion', 'digit', false],
     ['the field says the same words: the bare dollar is refused', [THEIRS, 'Hong Kong $50 billion'], 'the kettle brings in less than $50 billion', 'digit', false],
     ['the field says the same words: written the same way', [THEIRS, 'Hong Kong $50 billion'], 'the kettle brings in less than Hong Kong $50 billion', null, true],
-    // THE FIELD IS A STORED TEXT TOO: what it says bare may be written bare. The row asks for the text's own dollar, so
-    // such a line shows today's words. So it was, and is, for "HK$50 billion" with a bare field
+    // THE FIELD IS A STORED TEXT TOO (the go: "text, figure or day"): what it says bare may be written bare, whatever
+    // money the text says. The row asks for the text's own money, so the row and the guide's sheet keep today's line. THE
+    // CARD "What could go wrong" SHOWS THE CLAUSE, with the exact test under it (view.js): there a wrong money can be
+    // read. So it was, and is, for "HK$50 billion" and for a euro amount with a bare field. A QUESTION FOR THE EXAM'S
+    // OWNER, to settle before the held-out pass (the twelfth review, MF-3)
     ['a stated limit of the refusal: the field says it bare, so the bare dollar is not refused; the row keeps today\'s line', [THEIRS, '$50 billion'], 'the kettle brings in less than $50 billion', null, false],
     ['the same for "HK$", as before', ['sells below HK$50 billion.', '$50 billion'], 'the kettle brings in less than $50 billion', null, false],
+    ['the same for a euro amount, as before: the field bare, written as dollars (MF-3)', [`sells below ${EURO}50 billion.`, '50 billion'], 'the kettle brings in less than $50 billion', null, false],
+    ['the same for a code of the list after the size, as before (MF-3)', ['sells below $50 billion HKD.', '$50 billion'], 'the kettle brings in less than $50 billion', null, false],
     ['the field says it bare, written with the words: kept', [THEIRS, '$50 billion'], 'the kettle brings in less than Hong Kong $50 billion', null, true],
     ['a stored "CAD $50 million", written "$50 million"', ['sells below CAD $50 million.'], 'the kettle brings in less than $50 million', 'digit', false],
     ['a stored "CAD $50 million", written the same way', ['sells below CAD $50 million.'], 'the kettle brings in less than CAD $50 million', null, true],

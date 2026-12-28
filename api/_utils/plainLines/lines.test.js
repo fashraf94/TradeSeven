@@ -400,7 +400,8 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
     // LR-6, a stated limit until the exam owner's ruling of 28 Dec 2026 (point 5): whose dollar it is, before its sign
     ['a stored "Hong Kong $50", written "$50": today\'s line (LR-6)', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', null), 'the kettle costs under $50', 'leaves_one_out'],
     ['a stored "Hong Kong $50", written with its words', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', null), 'the kettle costs under Hong Kong $50', 'keeps_all'],
-    ['the same with a bare "$50" in the field, written "$50": today\'s line', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', '$50'), 'the kettle costs under $50', 'leaves_one_out'],
+    ['the same with a bare "$50" in the field, written "$50": today\'s line on the row; the card shows the clause (MF-3)', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', '$50'), 'the kettle costs under $50', 'leaves_one_out'],
+    ['a stored "$5 billion CDN", written "$5 billion": the row shows it, a stated limit and a question (MF-1)', figureTest('Zentrobe Sheds sells below $5 billion CDN.', null), 'the kettle brings in less than $5 billion', 'keeps_all'],
     // WHAT IS READ AFTER A FIGURE, PLACE BY PLACE (the seventh review, LU-1 to LU-4, LV-1 to LV-4, LV-6)
     ['a stored "half a percent/year", written "half" (LU-1)', figureTest('Zentrobe Sheds grows by less than half a percent/year.', null), 'the kettle grows by less than half', 'leaves_one_out'],
     ['a stored "half a percent/year", written the same way (LU-1)', figureTest('Zentrobe Sheds grows by less than half a percent/year.', null), 'the kettle grows by less than half a percent/year', 'keeps_all'],

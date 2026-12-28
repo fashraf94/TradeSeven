@@ -772,7 +772,8 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['a stored "$50", written as Hong Kong dollars: refused already as a name the stored line does not hold', BARE_DOLLARS, 'the kettle costs under Hong Kong $50', 'other_company/capital_word'],
     ['a stored "$50" in a line that names Hong Kong, written as Hong Kong dollars', BARE_DOLLARS_THERE, 'the kettle costs under Hong Kong $50', 'number/digit'],
     ['the same, written "$50"', BARE_DOLLARS_THERE, 'the kettle costs under $50', 'shown'],
-    ['a stated limit: the figure field says it bare, so the bare dollar is let through here, and the row keeps today\'s line', { ...HONG_KONG, figure: '$50' }, 'the kettle costs under $50', 'shown'],
+    ['a stated limit: the figure field says it bare, so the bare dollar is let through here; the row keeps today\'s line, the card shows the clause (MF-3)', { ...HONG_KONG, figure: '$50' }, 'the kettle costs under $50', 'shown'],
+    ['the same for any other money, as before: euros in the text, the field bare, written as dollars (MF-3)', { text: `Zentrobe Sheds' price falls below ${EURO}50.`, figure: '50', day: null }, 'the kettle costs under $50', 'shown'],
   ])('no word in the place of a unit or of money is dropped: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
@@ -915,6 +916,26 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['the same, written as the field has it', EUROS_IN_THE_FIELD, `the kettle brings in under ${EURO}1.2bn`, 'shown'],
   ])('the ninth review, at the door: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
+  });
+  // the twelfth review (MF-4, MF-5): what the build's own addition to point 5 costs, three capitals of the money-code list
+  // before a dollar sign. They are read as the money, and a plain line may write no three capitals: today's words show
+  const A_CODE_BEFORE_THE_SIGN = { text: 'Zentrobe Sheds sells below CAD $50 million.', figure: null, day: null };
+  it.each([
+    ['the bare dollar', 'the kettle brings in less than $50 million', 'number/digit'],
+    ['the code as it is written', 'the kettle brings in less than CAD $50 million', 'abbreviation/capitals'],
+    ['the dollar\'s name in words', 'the kettle brings in less than 50 million Canadian dollars', 'other_company/capital_word'],
+    ['the letter joined to the sign', 'the kettle brings in less than C$50 million', 'other_company/capital_word'],
+    ['no amount at all', 'the kettle brings in less than before', 'shown'],
+  ])('a stated limit: against a stored amount with a money code before its sign no line that keeps the amount passes, however it writes it (MF-4): %s', (_name, line, expected) => {
+    expect(outcomeOf(clause(line, { stored: A_CODE_BEFORE_THE_SIGN }))).toBe(expected);
+  });
+  it('a stated limit: the company\'s own ticker is no name of it, so one that is a money code too says whose dollar it is, right before the sign (MF-5)', () => {
+    const priced = (ticker) => ({ company: companyOf({ symbol: ticker, name: 'Zentrobe Sheds, Inc.' }), stored: { text: `Zentrobe Sheds falls below ${ticker} $100.`, figure: null, day: null } });
+    expect(outcomeOf(clause('the kettle costs under $100', priced('ZAR')))).toBe('number/digit');
+    expect(outcomeOf(clause('the kettle costs under $100', priced('ZQX')))).toBe('shown');
+    // a company whose name is its ticker is taken out by its name, as before
+    const named = { company: companyOf({ symbol: 'ZAR', name: 'ZAR Inc.' }), stored: { text: 'It falls below ZAR $100.', figure: null, day: null } };
+    expect(outcomeOf(clause('the kettle costs under $100', named))).toBe('shown');
   });
   it('the question reads a point and a capital before money, and a year-like first figure, the same way (the seventh review)', () => {
     const francs = { text: 'Will Zentrobe Sheds keep sales above 1.2 bn. CHF?' };

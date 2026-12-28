@@ -29,8 +29,8 @@ describe('the closed list of money codes', () => {
   it('is frozen, part by part', () => {
     for (const part of [ISO_4217_CODES, MORE_MONEY_CODES, MONEY_CODES]) expect(Object.isFrozen(part)).toBe(true);
   });
-  // the platform's own table names most of them: a code misspelled here would not be in it. The rest are List One's
-  // funds, metals and codes with a purpose of their own, and two the platform's table may be too old for
+  // the platform's own table names most of them: a code misspelled here would not be in it. The rest are named here one
+  // by one: List One's funds, metals and codes with a purpose of their own, and codes a platform's table may be too old for
   it('every code is one this platform knows as money, or one of these by name', () => {
     const known = new Set(Intl.supportedValuesOf('currency'));
     const others = new Set([
