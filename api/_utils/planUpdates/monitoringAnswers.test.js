@@ -205,7 +205,9 @@ const morningOf = (night) => `${new Date(Date.parse(`${night}T12:00:00.000Z`) + 
 function updateOf({ night = '2026-12-30', result = 'quiet', before = 'holding', after = 'holding', line = quiet(), wokenBy = ['check_date'], items = [], read = READ, priceTest = null, figures = null, planEnded = false, nextCheckDate = '2027-01-07', wokenMoves = null } = {}) {
   return {
     schema: 'fantasytrades.update/1', updateId: `upd-${night}`, checkId: `chk-${night}`, planId: ID, userId: PLAYER, symbol: 'PWR', night, at: morningOf(night), result,
-    health: { before, after }, wokenBy, line, items, moves: null, figures, priceTest, knownAdded: 0, planEnded, nextCheckDate, wordsVersion: 4, read,
+    health: { before, after }, wokenBy, line, items, moves: null, figures, priceTest, knownAdded: 0, planEnded, nextCheckDate, wordsVersion: 4,
+    // an update stored before the check wrote what it read has no such block
+    ...(read === null ? {} : { read }),
     ...(wokenMoves === null ? {} : { wokenMoves }),
   };
 }
@@ -336,7 +338,7 @@ const WORLDS = {
   unreadable: () => { const updates = [updateOf({ ...FIRST })]; return at30({ updates, plan: checkedBy(updates, { lastCheck: { night: 'soon', checkId: null, at: null, result: 'made up' } }) }); },
   due: () => { const updates = [updateOf({ ...FIRST })]; return worldOf({ prices: { after: [...AFTER_FIVE, 440.2, 442.7, 441.1, 443.6] }, now: '2027-01-07T15:00:00.000Z', updates, plan: checkedBy(updates) }); },
   overdue: () => { const updates = [updateOf({ ...FIRST })]; return worldOf({ prices: { after: [...AFTER_FIVE, 440.2, 442.7, 441.1, 443.6, 442.9] }, now: '2027-01-08T15:00:00.000Z', updates, plan: checkedBy(updates) }); },
-  no_reading: () => afterFirst({ read: undefined }),
+  no_reading: () => afterFirst({ read: null }),
   one_headline: () => afterFirst({ read: { headlines: 1, headlinesCut: false, priceNights: 1, reportCalendar: false } }),
   many_headlines: () => afterFirst({ read: { headlines: 50, headlinesCut: true, priceNights: 5, reportCalendar: true } }),
   line_240: () => afterFirst(strainedOn({ line: { text: LONG.line240, by: 'model', code: null } })),
@@ -357,6 +359,7 @@ const WORLDS = {
   test_date_passed: () => afterFirst({}, { research: { wrongIf: { ...dateWrongIf('2026-12-28'), text: 'No new contract for a power line is named by then.' } } }),
   test_long: () => afterFirst({}, { research: { wrongIf: { text: LONG.test200 } } }),
   no_report_known: () => afterFirst({}, { reports: false, docs: reportDates('PWR', [], '2026-12-30') }),
+  no_report_date: () => afterFirst({}, { docs: reportDates('PWR', [], '2026-12-30') }),
   // ── the price ──
   price_split_since: () => with30(AFTER_FIVE, { prices: { after: AFTER_FIVE, splitOn: '2026-12-28' } }),
   price_split_not_known: () => with30(AFTER_FIVE, { prices: { after: AFTER_FIVE, answers: { '2026-12-28': null } } }),

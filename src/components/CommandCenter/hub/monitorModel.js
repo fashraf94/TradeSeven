@@ -1,0 +1,424 @@
+// src/components/CommandCenter/hub/monitorModel.js
+//
+// Monitoring in tabs — WHAT EACH SCREEN SAYS, FROM THE FACTS THAT WERE SENT. The row's one line, the head, the words around the agent, and the
+// sentences of the Plan tab's slides. Every word is hub/monitorCopy.js's, the plan's own page's, or the server's as it came.
+//   - A null is a part that could not be read, and is said as that ("Not known this time") or not at all, never as "none". Two nulls mean
+//     something else, and the server says so: within `parts` a null is a part the plan does not have, and an ended plan has no price and no scan.
+//   - `update` is the newest update a check stored, which is not always the last check's (`update.current`). An older one is never said to be the
+//     last check's answer.
+//   - No archetype is named here: its word, its line and its labels are drawn as they came.
+// A paragraph is `{ lead, text }`: `lead` stands in front of it in bold, or is null. Pure: no React, clock, storage or read; `today` is handed in.
+
+import { calendarDaysBetween, formatHubMarketDate, weekdaysBetween } from './activityDates';
+import { companyOf, ideaOf, quotedEnd, stockOf } from './followedIdea';
+import { HUB_COPY, PLANS_HUB_COPY as PLANS } from './hubCopy';
+import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from './monitorCopy';
+
+const say = (text, lead = null) => ({ lead, text });
+/** Only what there is to say. */
+const said = (...lines) => lines.filter((line) => line !== null && line.text !== null);
+/** "Dec 22" for a market date, as a mark on a picture says it. */
+export const shortDay = (day) => formatHubMarketDate(day).slice(4);
+/** Tenths of a percent as the server writes a move (api/_utils/planUpdates/since.js tenthsText): "+1.8", "-0.4", "0.0". */
+export const tenthsText = (tenths) => `${tenths > 0 ? '+' : ''}${(tenths / 10).toFixed(1)}`;
+
+// ── where the plan stands ───────────────────────────────────────────────────
+
+/** Has a check run yet? A check that cannot be read did run. A plan that ended without one never will. */
+export const isBefore = (panel) => panel.check !== null && panel.check.day === null && ['not_checked', 'ended'].includes(panel.check.code);
+/** The plan's own days on its calendar: the day it was followed, each check's night, its end. */
+const planDays = (panel) => (panel.calendar === null ? null : panel.calendar.days.filter((d) => d.kind === 'plan'));
+/** The day the player followed the plan, or null when the calendar was not read. */
+export const followedDayOf = (panel) => planDays(panel)?.find((d) => d.code === 'followed')?.day ?? null;
+/** The stock's next report that is not behind today, or the first one around it. */
+const reportAhead = (panel, kind, today) => panel.calendar?.days.find((d) => d.kind === kind && d.code === 'report' && d.day >= today) ?? null;
+const isStrained = (panel) => panel.check?.code === 'strained';
+
+// ── the row ─────────────────────────────────────────────────────────────────
+
+/** The state the row's dot shows, by the last check's code. */
+const DOT = { quiet: 'holds', read_through: 'holds', strained: 'strained', gap: 'unsure', not_checked: 'waits' };
+
+/** What a check that has not run yet says in the row. Its day wins over "due": a check that is due today still says its day. */
+function firstCheckLineOf(next) {
+  if (next?.words) return M.rows.firstCheck(next.words);
+  return next?.due ? M.rows.firstCheckDue : M.rows.notChecked;
+}
+
+/**
+ * The row's last cell, from its own check, or from its open panel's: `{ line, dot }`, the line null when there is nothing to say.
+ * @param {object} row          a followed plan's row
+ * @param {object|null} panel   its panel, once that was read
+ */
+export function rowStateOf(row, panel = null) {
+  const ended = panel?.ended ?? null;
+  if (ended) return { line: ended.words ? M.rows.ended(ended.words) : row.ended ?? null, dot: ended.reason === 'wrong_if' ? 'broken' : 'over' };
+  // The row's own line for an ended plan is ready text, and stands as it was sent.
+  if (row.ended && !panel) return { line: row.ended, dot: 'over' };
+  const check = panel ? panel.check : row.check;
+  // A check that cannot be read draws nothing, never a guess (api/_utils/planUpdates/panel.js checkStateOf).
+  if (!check?.code) return { line: null, dot: 'unsure' };
+  const dot = DOT[check.code] ?? 'unsure';
+  if (check.code === 'not_checked') return { line: firstCheckLineOf(check.next), dot };
+  if (check.code === 'strained') return { line: M.rows.strained, dot };
+  const line = { quiet: M.rows.quiet, read_through: M.rows.readThrough, gap: M.rows.gap }[check.code];
+  return { line: line && check.words ? line(check.words) : null, dot };
+}
+
+/** The row's "Next check": the day, that it is due, or nothing for a plan that ended and while checks are off. */
+export function nextCheckOf(check) {
+  const next = check?.next ?? null;
+  if (next?.day) return formatHubMarketDate(next.day);
+  return next?.due ? M.act.due : null;
+}
+
+// ── the head ────────────────────────────────────────────────────────────────
+
+/** "One part of the idea still has no source.", or that neither has one; nothing when no part is open, or the parts were not read. */
+function openPartsLineOf(parts) {
+  if (!(parts?.open > 0)) return null;
+  return parts.open > 1 ? M.head.noSource : M.head.oneOpen;
+}
+
+/** How a plan ended: by its own test, or by the player; for any other reason, its day. */
+function endLineOf({ ended }, stock) {
+  if (ended.reason === 'wrong_if') return M.head.wrongIf;
+  if (ended.reason === 'player_stopped') return M.act.stopped(stock);
+  return ended.words ? M.rows.ended(ended.words) : null;
+}
+
+/** The head's one line: by the server's code for the panel, and, for a plan that is still strained, by that. */
+function nowLineOf(panel, stock) {
+  const { head, check, ended } = panel;
+  const day = check?.day ? formatHubMarketDate(check.day) : null;
+  if (ended) return endLineOf(panel, stock);
+  if (head === 'not_checked') return check?.next?.day ? M.head.notChecked(formatHubMarketDate(check.next.day)) : firstCheckLineOf(check?.next);
+  const code = head?.replace(/_open$/, '') ?? null;
+  // A strained plan stays the player's call: a check after it that found nothing new says so, and news that touches the idea does not calm it.
+  if (isStrained(panel) && (code === 'quiet' || code === 'silent')) return day && M.head.stillStrained(day);
+  if (isStrained(panel) && code === 'read_through') return M.head.strained;
+  // The last check found nothing new and stored nothing: that it ran is all there is to say.
+  if (code === 'silent') return day && M.head.checked(day);
+  if (code === 'quiet') return [M.head.quiet, openPartsLineOf(panel.parts)].filter(Boolean).join(' ');
+  return { read_through: M.head.readThrough, strained: M.head.strained, data_gap: M.head.gap }[code] ?? null;
+}
+
+/**
+ * The panel's head: `{ now, days, next, dot }`. `now` is the one line. `days` is the two days under it on a wide screen, and `next` the one a
+ * phone shows; a day that the line itself says already is not said again.
+ */
+export function headOf(panel, row, stock) {
+  const { dot } = rowStateOf(row, panel);
+  const now = nowLineOf(panel, stock);
+  const { check, ended } = panel;
+  if (ended) {
+    const over = ended.words ? M.rows.ended(ended.words) : null;
+    return { now, days: over === now ? null : over, next: null, dot };
+  }
+  // Before the first check the line itself names the only day there is.
+  if (isBefore(panel)) return { now, days: null, next: null, dot };
+  const checked = check?.day ? formatHubMarketDate(check.day) : null;
+  const next = check?.next?.day ? formatHubMarketDate(check.next.day) : null;
+  const isSaid = checked === null || now === M.head.stillStrained(checked) || now === M.head.checked(checked);
+  const both = isSaid ? next && M.head.next(next) : next ? M.head.days(checked, next) : M.head.checked(checked);
+  return { now, days: both, next: next && M.head.next(next), dot };
+}
+
+// ── the idea's two parts ────────────────────────────────────────────────────
+
+/** A part by its name in the approved words, and what its source says of it. */
+const partOf = (id, part, stock) => (part === null || part === undefined ? null : {
+  id, open: part.open, name: id === 'premise' ? PLANS.page.whatIsTrue : M.answers.reaches(stock), state: M.answers.states[part.state] ?? null,
+});
+/** The parts the plan has, first what has to be true, then how it reaches the stock. null when they could not be read; [] for a plan with none. */
+export const partsOf = (panel, stock) => (panel.parts === null ? null : [partOf('premise', panel.parts.premise, stock), partOf('link', panel.parts.link, stock)].filter(Boolean));
+
+/**
+ * What a part says when it is asked. An open first part is filled with the player's own words, in quotes; the plan's stored line for it is about
+ * the source, not about the part, and is never used. Without words, and for an open second part, its name and its state.
+ */
+export function partLineOf(part, words) {
+  if (part.id === 'premise' && part.open && words) return say(M.idea.noSourceYet(quotedEnd(words)));
+  return say(part.state && `${part.state}.`, `${part.name}.`);
+}
+
+/** The idea's slide: the heading, the evidence level, the parts with what each says, and which of them is said first. */
+export function ideaSlideOf({ row, panel }) {
+  const stock = stockOf(row);
+  const { heading, words } = ideaOf(row);
+  const parts = (partsOf(panel, stock) ?? []).map((part) => ({ ...part, badge: part.open ? M.idea.open : M.idea.hasSource, line: partLineOf(part, words) }));
+  return {
+    heading: heading ?? M.slides.idea, level: panel.level, levelWord: M.idea.levels[panel.level] ?? null,
+    parts, first: Math.max(0, parts.findIndex((part) => part.open)), company: companyOf(row), stock, symbol: row.symbol, door: M.idea.openPlan(stock),
+  };
+}
+
+// ── the last check, in three answers ────────────────────────────────────────
+
+/** Why a check ran before its day: the stock's own unusual move, the newest one that was sent. */
+function whyNowOf(panel, stock) {
+  const { update } = panel;
+  const moves = (update?.early && update.why ? update.why : []).filter((move) => move.symbol === panel.symbol && move.moveText && move.day);
+  const move = moves.reduce((newest, one) => (newest === null || one.day > newest.day ? one : newest), null);
+  if (move === null) return null;
+  const line = move.moveText.startsWith('-') ? M.answers.whyFell : M.answers.whyRose;
+  return line(stock, move.moveText.replace(/^[+-]/, ''), formatHubMarketDate(move.day));
+}
+
+/** What the last check answered: its own stored result, or, when it stored no update, what the plan's check says. */
+const CHECK_RESULT = { quiet: 'quiet', read_through: 'read_through', gap: 'data_gap' };
+function resultOf(panel) {
+  if (panel.update?.current) return panel.update.result;
+  if (panel.ended?.reason === 'wrong_if') return 'wrong_if';
+  // A strained plan's own check says "strained" whatever its last check found, so it is no result.
+  return CHECK_RESULT[panel.check?.code] ?? null;
+}
+
+/** "Is anything going wrong?" */
+function wrongAnswerOf(panel, stock, before) {
+  const { update, ended } = panel;
+  const { state = null, words = null } = panel.health ?? {};
+  // A plan whose first check could not read everything is still "Not checked yet" by its health; under a check's own answer that would read as untrue.
+  const health = { state, words: !before && state === 'not_checked' ? null : words, was: update?.current && update.was ? M.answers.was(update.was.words) : null };
+  const shared = { id: 'wrong', ask: M.answers.wrong, health };
+  if (before) return { ...shared, say: beforeWordOf(panel), mood: 'waits', lines: ended ? [] : [say(M.answers.willRead)] };
+  const result = resultOf(panel);
+  const line = update?.current && update.line ? say(update.line.text) : null;
+  const priceTest = update?.priceTest?.line ? say(update.priceTest.line) : null;
+  const why = update?.current ? say(whyNowOf(panel, stock)) : null;
+  if (result === 'wrong_if') return { ...shared, say: M.answers.ended, mood: 'broken', lines: said(line, priceTest) };
+  // Its stored line says that a check will come again, which is not so once the plan has ended.
+  if (result === 'data_gap') return { ...shared, say: M.answers.notKnown, mood: 'unknown', lines: said(ended ? null : line, priceTest) };
+  if (result === 'strained' || isStrained(panel)) return { ...shared, say: M.answers.closer, mood: 'strained', lines: said(why, line, say(M.answers.oneArticle), priceTest) };
+  if (result === 'quiet') return { ...shared, say: M.answers.no, mood: 'holds', lines: said(say(M.answers.nothingTouches), why, line, priceTest) };
+  if (result === 'read_through') return { ...shared, say: M.answers.no, mood: 'holds', lines: said(why, line, priceTest) };
+  return { ...shared, say: M.answers.notKnown, mood: 'unknown', lines: [] };
+}
+
+/** What stands in the first two answers' places before the first check: its day, or that nothing was checked yet. */
+const beforeWordOf = (panel) => (!panel.ended && panel.check.next?.day ? formatHubMarketDate(panel.check.next.day) : M.rows.notChecked);
+
+/** "Is the idea more true or less true?" The parts do not change after the research, so a check's answer is always "No change". */
+function truerAnswerOf(panel, stock, before) {
+  const parts = partsOf(panel, stock);
+  const two = parts?.length === 2;
+  const sourced = parts?.filter((part) => !part.open).length ?? 0;
+  const shared = { id: 'truer', ask: M.answers.truer, parts: parts ?? [], count: two ? M.answers.parts(sourced, parts.length) : null };
+  if (before) return { ...shared, say: beforeWordOf(panel), mood: 'waits', lines: panel.ended ? [] : [say(M.answers.willShow)] };
+  if (parts === null) return { ...shared, say: M.answers.notKnown, mood: 'unknown', lines: [] };
+  const lines = two
+    ? [say({ 0: M.head.noSource, 1: D.onePartOpen, 2: M.answers.everyPart }[sourced])]
+    : parts.map((part) => partLineOf(part, null));
+  return { ...shared, say: M.answers.noChange, mood: 'holds', lines: said(...lines) };
+}
+
+/** "Is there something worth a new plan?" The archetype's own word, its line and every label, as they were sent. An ended plan is sent none: no answer. */
+function worthAnswerOf(panel, archetype, before) {
+  const { scan } = panel;
+  if (panel.ended) return null;
+  const shared = { id: 'worth', ask: M.answers.worth, labels: scan?.labels ?? [], replay: panel.pattern?.replay === true };
+  if (scan?.state === 'no_pattern') {
+    const line = { no_archetype: PLANS.chart.none.no_archetype, no_family: PLANS.chart.none.archetype_has_no_family }[scan.why] ?? null;
+    return { ...shared, say: null, mood: 'unknown', isFound: false, lines: said(say(line)) };
+  }
+  const isRead = scan?.state === 'read' && Boolean(scan.answerWord);
+  return {
+    ...shared, say: isRead ? scan.answerWord : M.answers.notKnown, mood: isRead ? 'reads' : 'unknown', isFound: scan?.answer === 'found',
+    lines: said(before ? say(M.answers.willLook(archetype)) : null, isRead ? say(scan.line) : null),
+  };
+}
+
+/**
+ * The check's slide: its heading and its answers, each with its question, its word, what it says and what its small picture draws. There are
+ * three, and two for an ended plan, whose heading is then the slide's own name.
+ * @param {string} p.archetype   the archetype as a sentence names it: its name, or main's "Your archetype"
+ */
+export function checkSlideOf({ row, panel, archetype }) {
+  const [stock, before] = [stockOf(row), isBefore(panel)];
+  const answers = [wrongAnswerOf(panel, stock, before), truerAnswerOf(panel, stock, before), worthAnswerOf(panel, archetype, before)].filter(Boolean);
+  const isWhole = answers.length === 3;
+  const name = before ? M.slides.firstCheck : M.slides.lastCheck;
+  return {
+    before, title: !isWhole ? name : before ? D.threeQuestions : M.answers.title, answers,
+    // The mark is the shown update's, so it is asked for only under the last check's own.
+    mark: panel.actions.mark && panel.update?.current ? { given: panel.update.mark ?? null } : null,
+  };
+}
+
+// ── what the player can do ──────────────────────────────────────────────────
+
+/** The buttons, in their order: `{ id, word, primary }`. A plan that ended has two of its own. */
+export function buttonsOf({ actions }) {
+  if (actions.newIdea) return [{ id: 'why', word: M.act.seeWhy, primary: false }, { id: 'newIdea', word: M.act.newIdea, primary: false }];
+  const words = { keep: PLANS.page.keep, again: M.act.again, stop: PLANS.page.stop };
+  return ['keep', 'again', 'stop'].filter((id) => actions[id]).map((id) => ({ id, word: words[id], primary: id === actions.first }));
+}
+
+/** The line that stands in the buttons' place once an answer was kept, or null. The mark says its own where it was asked. */
+export function doneLineOf(done, { panel, stock, agent }) {
+  const next = panel.check?.next?.day ? formatHubMarketDate(panel.check.next.day) : null;
+  if (done?.op === 'keep') return next ? `${M.act.kept} ${M.act.next(next)}` : M.act.kept;
+  if (done?.op === 'stop') return M.act.stopped(stock);
+  if (done?.op !== 'again') return null;
+  if (done.request === 'too_soon') return done.allowedFrom ? M.act.askFrom(done.allowedFrom) : null;
+  return { sent: M.act.asked(agent), open: M.act.already, off: D.checksOff }[done.request] ?? null;
+}
+
+/** What stands beside the buttons and the head does not say: a check that is due and has no day, and a strained plan's nightly look. */
+export function besideOf(panel, agent) {
+  const { check, ended } = panel;
+  if (ended || !check?.on) return [];
+  return [check.next?.due && !check.next.day ? M.act.due : null, isStrained(panel) ? M.act.whileStrained(agent) : null].filter(Boolean);
+}
+
+// ── the words around the agent ──────────────────────────────────────────────
+
+/**
+ * The words around the agent, each only when its fact was sent: `{ id, word, line, tone, to }`. `to` is the slide it leads to, with the answer or
+ * the day to stand on.
+ */
+export function mindOf({ row, panel, today }) {
+  const stock = stockOf(row);
+  const { words } = ideaOf(row);
+  const open = (partsOf(panel, stock) ?? []).find((part) => part.open) ?? null;
+  const [own, around] = [reportAhead(panel, 'company', today), reportAhead(panel, 'around', today)];
+  const read = panel.update?.current ? panel.update.read ?? null : null;
+  const { scan } = panel;
+  return [
+    open && { id: 'open', word: M.idea.open, line: partLineOf(open, words), tone: 'open', to: { tab: 'dig' } },
+    own && { id: 'report', word: M.mind.report(stock), line: say(M.mind.expected(formatHubMarketDate(own.day))), tone: 'company', to: { tab: 'calendar', day: own.day } },
+    panel.test && { id: 'test', word: M.mind.test, line: say(panel.test.line), tone: 'check', to: { tab: 'plan', slide: 'wrong' } },
+    around && { id: 'around', word: stockOf(around), line: say(M.mind.reports(formatHubMarketDate(around.day))), tone: 'around', to: { tab: 'calendar', day: around.day } },
+    // "All read" is not true of a list that was cut, and a count of none is no word to lead anywhere.
+    read?.headlines > 0 && !read.headlinesCut && { id: 'headlines', word: M.mind.headlines(read.headlines), line: say(M.mind.allRead), tone: 'check', to: { tab: 'plan', slide: 'check', answer: 'wrong' } },
+    scan?.state === 'read' && scan.answerWord && { id: 'scan', word: scan.answerWord, line: say(scan.line), tone: 'pattern', to: { tab: 'plan', slide: 'check', answer: 'worth' } },
+  ].filter(Boolean);
+}
+
+// ── what proves it wrong ────────────────────────────────────────────────────
+
+/** Why no day of a report can be named, by who read the calendar and what it found; null when that was not read either. */
+function noReportLineOf(panel, stock) {
+  const own = panel.calendar?.noDate.find((one) => one.symbol === panel.symbol) ?? null;
+  if (own === null) return null;
+  if (own.why === 'not_covered') return D.notCovered(stock);
+  // The research looked only as far as its own few weeks, so "no date yet" would claim more than was read.
+  return own.why === 'none' && panel.calendar.reports?.by === 'nightly' ? M.wrong.noReport(stock) : D.notReadAhead;
+}
+
+/**
+ * The slide of the plan's own test: the days from the follow to the test's day, or to the next report when the test has none.
+ * `end` is `{ kind, day, label, under }`; `count` the days still to go, with what they lead to; `closed` the days without a market among them.
+ */
+export function wrongSlideOf({ row, panel, today }) {
+  const stock = stockOf(row);
+  const { test, ended, calendar } = panel;
+  const start = followedDayOf(panel);
+  const answerBy = test?.answerBy ?? null;
+  const report = answerBy === null && !ended ? reportAhead(panel, 'company', today) : null;
+  const end = ended?.day ? { kind: 'ended', day: ended.day, label: ended.words && M.rows.ended(ended.words), under: null }
+    : answerBy ? { kind: 'answer', day: answerBy.day, label: M.wrong.answerBy(formatHubMarketDate(answerBy.day)), under: null }
+      : report ? { kind: 'report', day: report.day, label: M.wrong.reports(stock), under: report.expected ? M.wrong.expected(shortDay(report.day)) : formatHubMarketDate(report.day) }
+        : null;
+  const left = end && end.kind !== 'ended' ? calendarDaysBetween(today, end.day) : null;
+  const noDay = [M.wrong.noSetDay, panel.check?.on ? M.wrong.looks : null].filter(Boolean).join(' ');
+  return {
+    title: M.wrong.title, start, today, end,
+    count: left > 0 ? { days: M.wrong.days(left), unit: end.kind === 'answer' ? M.wrong.untilAnswer : M.wrong.untilReport } : null,
+    closed: calendar?.days.filter((d) => d.kind === 'closed').map((d) => d.day) ?? [],
+    lines: said(
+      test ? say([test.line, !ended && answerBy === null ? noDay : null, answerBy?.passed ? M.wrong.wasDue(formatHubMarketDate(answerBy.day)) : null].filter(Boolean).join(' '), M.wrong.test) : null,
+      !ended && answerBy === null && report === null ? say(noReportLineOf(panel, stock)) : null,
+    ),
+  };
+}
+
+/** The market days between two of the slide's marks, both left out: weekdays, less the closed days that were sent. */
+export const marketDaysOn = ({ start, end, closed }) => (start && end ? weekdaysBetween(start, end.day).filter((day) => !closed.includes(day)) : []);
+
+// ── the price since the follow ──────────────────────────────────────────────
+
+const WHY_NO_PRICE = { no_price: (stock) => M.price.none(stock), starts_later: () => M.price.later, split_since: (stock) => D.splitSince(stock) };
+
+/** One day's two moves, as the approved line says them. The last day's are the server's own text. */
+function priceLineOf({ price, stock }, at) {
+  const day = price.series[at];
+  const isLast = at === price.series.length - 1;
+  const [own, fund] = [isLast ? price.stock.text : day.stock === null ? null : tenthsText(day.stock), price.fund && (isLast ? price.fund.text : day.fund === null ? null : tenthsText(day.fund))];
+  return [own && M.price.stockSince(stock, `${own}%`), fund && M.price.fundSince(price.fund.symbol, `${fund}%`), M.price.through(formatHubMarketDate(day.day))].filter(Boolean).join(HUB_COPY.sep);
+}
+
+/** The slide of the price: two lines in tenths of a percent since the first close, or the one line that says why there are none. */
+export function priceSlideOf({ row, panel }) {
+  const { price } = panel;
+  const stock = stockOf(row);
+  if (price?.state !== 'shown') return { title: M.price.title, isShown: false, line: (WHY_NO_PRICE[price?.why] ?? (() => M.answers.notKnown))(stock) };
+  const checks = (planDays(panel) ?? []).filter((d) => d.code.startsWith('check_')).map((d) => d.day);
+  const hasFirst = panel.earlier?.more === false;
+  return {
+    title: M.price.title, isShown: true, stock, fund: price.fund?.symbol ?? null, fundName: M.price.fundName, series: price.series, checks,
+    /** What the reading box says of the day in place `at`. */
+    lineAt: (at) => said(
+      say(priceLineOf({ price, stock }, at)),
+      checks.includes(price.series[at].day) ? say(hasFirst && price.series[at].day === checks[0] ? M.built.first : M.built.checked) : null,
+      say(M.price.never),
+    ),
+  };
+}
+
+// ── what has built up ───────────────────────────────────────────────────────
+
+/** What a check's own result says, in the head's approved words. */
+const resultLineOf = (code) => ({ check_quiet: M.built.untouched, check_read_through: M.head.readThrough, check_strained: M.head.strained, check_data_gap: M.head.gap, check_wrong_if: M.head.wrongIf }[code] ?? null);
+
+/** One mark's sentence: the follow, a check with what it found, or the plan's end. */
+function markLinesOf(panel, stock, mark, { isFirst, isNewest }) {
+  if (mark.code === 'followed') return [say(M.built.followed)];
+  if (mark.code === 'ended') return said(say(panel.ended && endLineOf(panel, stock)));
+  const early = isNewest && panel.update?.current && panel.update.early;
+  const kept = panel.earlier?.items.find((one) => one.night === mark.day)?.line?.text ?? null;
+  return said(
+    say(early ? M.built.early : isFirst ? M.built.first : M.built.checked),
+    // Only the newest check's result is the plan's state now, which is what the head's lines are about; a quiet one says the same on any day.
+    say(isNewest || mark.code === 'check_quiet' ? resultLineOf(mark.code) : null),
+    // The newest check's stored line stands in the first answer; an older one's has no other place.
+    isNewest ? null : say(kept),
+  );
+}
+
+/** The slide of what built up: the evidence level, and a mark for the follow, each check and the end, the oldest first. */
+export function builtSlideOf({ row, panel }) {
+  const days = planDays(panel);
+  const shared = { title: M.built.title, level: panel.level };
+  if (days === null || panel.level === null) return { ...shared, isShown: false, line: M.answers.notKnown, marks: [] };
+  // A check that ended the plan says so itself, on the same day.
+  const endedBy = days.find((d) => d.code === 'check_wrong_if')?.day ?? null;
+  const own = days.filter((d) => d.code === 'followed' || (d.code === 'ended' && d.day !== endedBy) || d.code.startsWith('check_'));
+  const checks = own.filter((d) => d.code.startsWith('check_'));
+  return {
+    ...shared, isShown: true,
+    marks: own.map((d) => ({
+      day: d.day, words: shortDay(d.day), kind: d.code.startsWith('check_') ? 'check' : d.code,
+      lines: markLinesOf(panel, stockOf(row), d, { isFirst: d === checks[0] && panel.earlier?.more === false, isNewest: d === checks.at(-1) }).map((line, i) => (i === 0 ? { ...line, lead: `${formatHubMarketDate(d.day)}:` } : line)),
+    })),
+  };
+}
+
+// ── the tabs and their slides ───────────────────────────────────────────────
+
+/** The Plan tab's slides. An ended plan has no price, so it has no slide for one. */
+export const planSlidesOf = (panel) => [
+  { id: 'idea', name: M.slides.idea },
+  { id: 'check', name: isBefore(panel) ? M.slides.firstCheck : M.slides.lastCheck },
+  { id: 'wrong', name: M.slides.wrong },
+  ...(panel.price === null ? [] : [{ id: 'price', name: M.slides.price }]),
+  { id: 'built', name: M.slides.built },
+];
+
+/** The four tabs. One without slides is not built yet: its name stands, and it opens nothing. */
+export const tabsOf = (panel) => [
+  { id: 'plan', name: M.tabs.plan, slides: planSlidesOf(panel) },
+  { id: 'calendar', name: M.tabs.calendar, slides: [] },
+  { id: 'dig', name: M.tabs.dig, slides: [] },
+  { id: 'notes', name: M.tabs.notes, slides: [] },
+];

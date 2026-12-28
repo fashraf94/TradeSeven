@@ -856,6 +856,26 @@
     "src/components/CommandCenter/sections/GuideThought.jsx": {
       "count": 0,
       "authority": "The onboarding guide (the go of Dec 24, 2026): the places, the thought and its direction; the three parts come in through GuideParts.jsx. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/__fixtures__/monitoringWorlds.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the examples as the screens hold them, for the tests; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/followedIdea.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): a plan's idea and its short name; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorCopy.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the words; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorModel.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): what the row, the head and the slides say; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/replayModel.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): what the replay says and when; a pure function of one moment, with no motion of its own. Zero raw transition literals from birth."
     }
   }
 }

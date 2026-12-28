@@ -1,0 +1,373 @@
+// src/components/CommandCenter/hub/monitorModel.test.js
+//
+// Monitoring in tabs — what the row, the head, the words around the agent and the Plan tab's slides say (monitorModel.js), on the server's own
+// answers as an invited player is sent them (__fixtures__/monitoringAnswers.json, read through the service). The sentences are typed out here
+// from the approved pages, never taken from the words file, so a line put in the wrong place is seen.
+
+import { describe, expect, it, vi } from 'vitest';
+
+const net = vi.hoisted(() => ({ next: null }));
+vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => net.next }));
+
+import * as service from '../../../services/directionPlansService';
+import { readWorlds } from '../__fixtures__/monitoringWorlds';
+import { agentOf, MONITOR_DRAFTS } from './monitorCopy';
+import {
+  besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, headOf, ideaSlideOf, isBefore, marketDaysOn, mindOf, nextCheckOf, partLineOf, partsOf, planSlidesOf, priceSlideOf, rowStateOf, shortDay, tabsOf, tenthsText, wrongSlideOf,
+} from './monitorModel';
+
+const { worlds: W, answers: A } = await readWorlds(service, net);
+const NAMES = Object.keys(W);
+const STOCK = 'Quanta Services';
+const OWN_WORDS = '"Data centers are running short of power."';
+const NO_SOURCE = `No source yet shows this part of the idea: ${OWN_WORDS}`;
+/** A paragraph as it reads. */
+const read = ({ lead, text }) => [lead, text].filter(Boolean).join(' ');
+const readAll = (lines) => lines.map(read);
+const check = (name, archetype = 'Trend Follower') => checkSlideOf({ ...W[name], archetype });
+const answer = (name, id) => check(name).answers.find((one) => one.id === id);
+const mind = (name) => Object.fromEntries(mindOf(W[name]).map((one) => [one.id, one]));
+/** The same example with a part of its panel changed: for a rule none of the examples meets. */
+const changed = (name, over) => ({ ...W[name], panel: { ...W[name].panel, ...over } });
+
+describe('the row', () => {
+  it.each([
+    ['before_off', 'Not checked yet', 'waits', null], ['before_on', 'Not checked yet · first check Dec 30', 'waits', 'Wed Dec 30'], ['before_due', 'Not checked yet · first check Dec 30', 'waits', 'Wed Dec 30'],
+    ['quiet', 'Checked Dec 30 · quiet', 'holds', 'Thu Jan 7'], ['read_through', 'Checked Dec 30 · something to read', 'holds', 'Thu Jan 7'], ['strained', 'Strained · your call', 'strained', 'Thu Dec 31'],
+    ['strained_calm', 'Strained · your call', 'strained', 'Mon Jan 4'], ['gap', 'Checked Dec 30 · could not read everything', 'unsure', 'Thu Dec 31'], ['silent', 'Checked Jan 4 · quiet', 'holds', 'Thu Jan 7'],
+    ['overdue', 'Checked Dec 30 · quiet', 'holds', 'Next check is due.'], ['unreadable', null, 'unsure', 'Thu Jan 7'], ['weeks', 'Checked Jan 25 · quiet', 'holds', 'Tue Feb 2'],
+  ])('%s: "%s"', (name, line, dot, next) => {
+    const { row, panel } = W[name];
+    expect([rowStateOf(row), rowStateOf(row, panel), nextCheckOf(row.check), nextCheckOf(panel.check)]).toEqual([{ line, dot }, { line, dot }, next, next]);
+  });
+  it('an ended plan: the row\'s own ready line, then the panel\'s day; how it ended is the dot', () => {
+    expect([rowStateOf(W.ended_test.row), rowStateOf(W.ended_test.row, W.ended_test.panel)]).toEqual([{ line: 'It ended on Dec 30', dot: 'over' }, { line: 'Ended Dec 30', dot: 'broken' }]);
+    expect(rowStateOf(W.ended_player.row, W.ended_player.panel)).toEqual({ line: 'Ended Dec 31', dot: 'over' });
+    expect([nextCheckOf(W.ended_test.panel.check), nextCheckOf(W.ended_player.panel.check)]).toEqual([null, null]);
+  });
+  it('a first check that is due and has no day says that it is due; a row that was sent no check says nothing, and guesses nothing', () => {
+    const { row } = W.before_on;
+    expect(rowStateOf({ ...row, check: { ...row.check, next: { day: null, words: null, due: true } } })).toEqual({ line: 'Not checked yet · first check due', dot: 'waits' });
+    expect([rowStateOf({ ...row, check: null }), nextCheckOf(null)]).toEqual([{ line: null, dot: 'unsure' }, null]);
+  });
+});
+
+describe('the head', () => {
+  it.each([
+    ['before_off', 'Not checked yet', null, null],
+    ['before_on', 'Not checked yet. The first check is due Wed Dec 30.', null, null],
+    ['quiet', 'Nothing is going wrong. One part of the idea still has no source.', 'Checked Wed Dec 30 · next check Thu Jan 7', 'Next check Thu Jan 7'],
+    ['parts_shown', 'Nothing is going wrong.', 'Checked Wed Dec 30 · next check Thu Jan 7', 'Next check Thu Jan 7'],
+    ['parts_both_open', 'Nothing is going wrong. Neither part of the idea has a source yet.', 'Checked Wed Dec 30 · next check Thu Jan 7', 'Next check Thu Jan 7'],
+    ['read_through', 'There is news that touches the idea. Nothing is going wrong.', 'Checked Wed Dec 30 · next check Thu Jan 7', 'Next check Thu Jan 7'],
+    ['strained', 'Something counts against the idea. It is your call.', 'Checked Wed Dec 30 · next check Thu Dec 31', 'Next check Thu Dec 31'],
+    ['strained_calm', 'Checked Thu Dec 31. Nothing new. Still strained.', 'Next check Mon Jan 4', 'Next check Mon Jan 4'],
+    ['gap', 'This check could not read everything. Nothing has changed.', 'Checked Wed Dec 30 · next check Thu Dec 31', 'Next check Thu Dec 31'],
+    ['silent', 'Checked Mon Jan 4', 'Next check Thu Jan 7', 'Next check Thu Jan 7'],
+    ['overdue', 'Nothing is going wrong. One part of the idea still has no source.', 'Checked Wed Dec 30', null],
+    ['unreadable', null, 'Next check Thu Jan 7', 'Next check Thu Jan 7'],
+    ['ended_test', 'The plan ended. What would prove the idea wrong has happened.', 'Ended Dec 30', null],
+    ['ended_player', `You stopped following ${STOCK}.`, 'Ended Dec 31', null],
+  ])('%s: "%s"', (name, now, days, next) => {
+    const { row, panel } = W[name];
+    expect(headOf(panel, row, STOCK)).toEqual({ now, days, next, dot: rowStateOf(row, panel).dot });
+  });
+  it('a strained plan stays the player\'s call, whatever a later check found', () => {
+    const { row } = W.strained_calm;
+    const now = (head) => headOf({ ...W.strained_calm.panel, head }, row, STOCK).now;
+    expect(['quiet', 'quiet_open', 'silent', 'read_through_open', 'data_gap'].map(now)).toEqual([
+      'Checked Thu Dec 31. Nothing new. Still strained.', 'Checked Thu Dec 31. Nothing new. Still strained.', 'Checked Thu Dec 31. Nothing new. Still strained.',
+      'Something counts against the idea. It is your call.', 'This check could not read everything. Nothing has changed.',
+    ]);
+  });
+  it('before the first check, when no check is coming or its day has passed: no day is named', () => {
+    const { row, panel } = W.before_on;
+    expect(headOf({ ...panel, check: { ...panel.check, next: { day: null, words: null, due: true } } }, row, STOCK)).toEqual({ now: 'Not checked yet · first check due', days: null, next: null, dot: 'waits' });
+  });
+  it('a plan that ended for a reason we do not know says its day, once', () => {
+    const { row, panel } = W.ended_test;
+    expect(headOf({ ...panel, ended: { ...panel.ended, reason: 'something_new' } }, row, STOCK)).toMatchObject({ now: 'Ended Dec 30', days: null });
+  });
+});
+
+describe('the idea\'s slide', () => {
+  const [SHOWN, REACHES] = ['What has to be true. Shown by a source.', `How it reaches ${STOCK}. Supported by a source.`];
+  it.each([
+    ['quiet', 'Thin', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 0],
+    ['parts_shown', 'Well supported', [['Has a source', SHOWN], ['Has a source', REACHES]], 0],
+    ['parts_stale', 'Thin', [['Has a source', 'What has to be true. Shown, but the source is old.'], ['Has a source', REACHES]], 0],
+    ['parts_unconfirmed', 'Supported', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 0],
+    ['parts_second_open', 'Thin', [['Has a source', SHOWN], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 1],
+    ['parts_both_open', 'Thin', [['Still open', NO_SOURCE], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 0],
+    ['parts_one', 'Well supported', [['Has a source', REACHES]], 0],
+    ['parts_none', 'Well supported', [], 0],
+  ])('%s', (name, levelWord, parts, first) => {
+    const slide = ideaSlideOf(W[name]);
+    expect([slide.levelWord, slide.parts.map((part) => [part.badge, read(part.line)]), slide.first]).toEqual([levelWord, parts, first]);
+    expect([slide.heading, slide.company, slide.stock, slide.symbol, slide.door]).toEqual([W[name].row.idea, 'Quanta Services Inc', STOCK, 'PWR', `Open the ${STOCK} plan`]);
+  });
+  it('an open first part without the player\'s own words is said by its name and its state, by both of its states', () => {
+    const [premise] = partsOf(W.quiet.panel, STOCK);
+    const [unconfirmed] = partsOf(W.parts_unconfirmed.panel, STOCK);
+    expect([premise, unconfirmed].map((part) => read(partLineOf(part, null)))).toEqual(['What has to be true. Not shown yet.', 'What has to be true. Not confirmed.']);
+  });
+  it('neither the plan\'s stored line for an open part nor its claim is ever said', () => {
+    const { row, panel } = changed('quiet', { parts: { ...W.quiet.panel.parts, premise: { ...W.quiet.panel.parts.premise, line: 'NO SOURCE SHOWS IT', claim: 'condition' } } });
+    const all = JSON.stringify([ideaSlideOf({ row, panel }), checkSlideOf({ row, panel, archetype: 'X' }), mindOf({ row, panel, today: W.quiet.today }), headOf(panel, row, STOCK)]);
+    expect(all).not.toMatch(/NO SOURCE SHOWS IT|condition/);
+  });
+  it('a plan without a sentence for its idea is headed by the slide\'s own name; a level that could not be read is not said', () => {
+    expect(ideaSlideOf({ row: { ...W.quiet.row, idea: null }, panel: W.not_read.panel })).toMatchObject({ heading: 'The idea', level: null, levelWord: null });
+  });
+});
+
+describe('the last check, in three answers', () => {
+  const NOTHING = 'Nothing in the news touches what could go wrong.';
+  it.each([
+    ['before_off', 'Not checked yet', 'waits', ['It reads the news against what could go wrong.'], 'Not checked yet', null],
+    ['before_on', 'Wed Dec 30', 'waits', ['It reads the news against what could go wrong.'], 'Not checked yet', null],
+    ['quiet', 'No', 'holds', [NOTHING, 'Nothing new on PWR since you followed it.'], 'Holding', 'was Not checked yet'],
+    ['read_through', 'No', 'holds', ['A new item may relate to your reason: Data centers ask utilities for new lines, powerwatch.example, Tuesday, December 29.'], 'Holding', 'was Not checked yet'],
+    ['strained', 'Closer to it', 'strained', ['A new item may go against your reason: A utility puts two power line projects on hold, powerwatch.example, Tuesday, December 29.', 'One article never ends a plan.'], 'Strained', 'was Not checked yet'],
+    ['strained_calm', 'Closer to it', 'strained', ['Nothing new on PWR since the last check on Wednesday, December 30, 2026.', 'One article never ends a plan.'], 'Strained', null],
+    ['gap', 'Not known this time', 'unknown', ['We could not read the news on PWR for this check. We will check again on the next market day.'], null, null],
+    ['early', 'No', 'holds', [NOTHING, `Why now: ${STOCK} fell 5.2% on Tue Dec 29, an unusual move for it.`, 'PWR moved -5.2% on Tuesday, December 29. Its sector fund moved -0.4% and the market +0.2%.'], 'Holding', 'was Not checked yet'],
+    ['silent', 'No', 'holds', [NOTHING], 'Holding', null],
+    ['unreadable', 'Not known this time', 'unknown', [], 'Holding', null],
+    ['price_test_stopped', 'No', 'holds', [NOTHING, 'Nothing new on PWR since you followed it.', 'We can no longer test your price wrong-if on PWR. A change to its shares means we cannot restate your level exactly.'], 'Holding', 'was Not checked yet'],
+    ['ended_test', 'Yes, the plan has ended', 'broken', ['PWR closed at $396.40 on Wednesday, December 30, under your wrong-if level of $399.28. This plan has ended.'], 'Broken', 'was Not checked yet'],
+    // a line that says a check will come again is not so once the plan has ended
+    ['ended_player', 'Not known this time', 'unknown', [], null, null],
+  ])('%s: "Is anything going wrong?" "%s"', (name, say, mood, lines, words, was) => {
+    const one = answer(name, 'wrong');
+    expect([one.ask, one.say, one.mood, readAll(one.lines), one.health.words, one.health.was]).toEqual(['Is anything going wrong?', say, mood, lines, words, was]);
+  });
+  it.each([
+    ['before_off', 'Not checked yet', ['It shows which parts of the idea have a source, and which do not.'], '1 of 2 parts'],
+    ['before_on', 'Wed Dec 30', ['It shows which parts of the idea have a source, and which do not.'], '1 of 2 parts'],
+    ['before_one', 'Not checked yet', ['It shows which parts of the idea have a source, and which do not.'], null],
+    ['quiet', 'No change', ['One part has a source. The other is still open.'], '1 of 2 parts'],
+    ['parts_shown', 'No change', ['Every part of the idea has a source.'], '2 of 2 parts'],
+    ['parts_both_open', 'No change', ['Neither part of the idea has a source yet.'], '0 of 2 parts'],
+    // one part: its state alone, no count, and never "every part"
+    ['parts_one', 'No change', [`How it reaches ${STOCK}. Supported by a source.`], null],
+    ['parts_none', 'No change', [], null],
+  ])('%s: "Is the idea more true or less true?" "%s"', (name, say, lines, count) => {
+    const one = answer(name, 'truer');
+    expect([one.ask, one.say, readAll(one.lines), one.count]).toEqual(['Is the idea more true or less true?', say, lines, count]);
+  });
+  it('the parts that could not be read are not known, which is not the same as a plan that has none', () => {
+    const slide = checkSlideOf({ ...changed('quiet', { parts: null }), archetype: 'X' });
+    expect(slide.answers[1]).toMatchObject({ say: 'Not known this time', mood: 'unknown', lines: [], count: null });
+  });
+  it.each([
+    ['quiet', 'Waiting', true, false], ['before_off', 'Found', false, true], ['weeks', 'Nothing yet', true, false], ['price_split_since', 'Not judged', true, false], ['diversifier', 'Nothing yet', true, false],
+  ])('%s: "Is there something worth a new plan?" the archetype\'s own word, line and every label, "%s"', (name, say, replay, isFound) => {
+    const { scan } = W[name].panel;
+    const one = answer(name, 'worth');
+    expect([one.ask, one.say, one.replay, one.isFound, one.labels, readAll(one.lines).at(-1)]).toEqual(['Is there something worth a new plan?', say, replay, isFound, scan.labels, scan.line]);
+  });
+  it('before the first check it also says what will be looked for, by the archetype\'s name; after it, not', () => {
+    expect([readAll(check('before_on', 'Diversifier').answers[2].lines)[0], answer('quiet', 'worth').lines.length]).toEqual(['Diversifier looks for its pattern on the chart.', 1]);
+  });
+  it('an archetype with no pattern, a player without one, and a night that could not be read are three different things', () => {
+    expect(['no_family', 'no_archetype', 'scan_not_read', 'not_read'].map((name) => { const one = answer(name, 'worth'); return [one.say, readAll(one.lines), one.replay]; })).toEqual([
+      [null, ['Your agent\'s archetype has no pattern to show here yet.'], false], [null, ['Your agent has no archetype yet, so there is no pattern to show.'], false], ['Not known this time', [], false], ['Not known this time', [], false],
+    ]);
+  });
+  it('its heading: the first check\'s, the last check\'s, and the slide\'s own name for an ended plan, which has no third answer', () => {
+    expect(['before_on', 'quiet', 'ended_test', 'ended_player'].map((name) => [check(name).title, check(name).answers.map((one) => one.id)])).toEqual([
+      ['The first check answers three questions.', ['wrong', 'truer', 'worth']], ['The last check, in three answers', ['wrong', 'truer', 'worth']], ['Last check', ['wrong', 'truer']], ['Last check', ['wrong', 'truer']],
+    ]);
+  });
+  it('"Was this useful?" is asked under the last check\'s own update alone, and keeps what was said', () => {
+    expect(['quiet', 'before_on', 'silent', 'ended_test'].map((name) => check(name).mark)).toEqual([{ given: null }, null, null, { given: null }]);
+    expect(checkSlideOf({ row: W.quiet.row, panel: A.marked.panel, archetype: 'X' }).mark).toEqual({ given: 'useful' });
+    expect(checkSlideOf({ row: W.quiet.row, panel: A.marked_not_useful.panel, archetype: 'X' }).mark).toEqual({ given: 'not_useful' });
+  });
+  it('an older update is never said to be the last check\'s answer', () => {
+    const old = W.quiet.panel.update.line.text;
+    const { row, panel } = changed('silent', { update: { ...W.quiet.panel.update, current: false, early: true, why: W.early.panel.update.why } });
+    expect(readAll(checkSlideOf({ row, panel, archetype: 'X' }).answers[0].lines)).toEqual([NOTHING]);
+    expect(JSON.stringify(checkSlideOf({ row, panel, archetype: 'X' }))).not.toContain(old);
+  });
+});
+
+describe('what the player can do', () => {
+  const words = (name) => buttonsOf(W[name].panel).map((b) => (b.primary ? `*${b.word}` : b.word));
+  it.each([
+    ['before_off', ['Stop following']], ['before_on', ['Check again', 'Stop following']], ['quiet', ['*Keep following', 'Check again', 'Stop following']],
+    ['strained', ['Keep following', 'Check again', 'Stop following']], ['silent', ['Check again', 'Stop following']], ['ended_test', ['See why', 'Start a new idea']], ['ended_player', ['See why', 'Start a new idea']],
+  ])('%s: %j', (name, buttons) => expect(words(name)).toEqual(buttons));
+  it.each([
+    ['kept', 'You kept following. Next check Thu Jan 7.'], ['kept_no_next', 'You kept following.'], ['asked', 'Asked. Shadow looks again at the next check.'], ['asked_already', 'Already asked. It runs at the next check.'],
+    ['asked_too_soon', 'You can ask again from Tue Jan 5.'], ['asked_off', 'Checks are switched off right now. Nothing was asked.'], ['marked', null], ['stopped', `You stopped following ${STOCK}.`],
+  ])('after "%s": "%s"', (name, line) => expect(doneLineOf(A[name].done, { panel: A[name].panel, stock: STOCK, agent: agentOf('Shadow') })).toBe(line));
+  it('beside them: that a check is due when it has no day, and that a strained plan is looked at every market day', () => {
+    expect(['quiet', 'overdue', 'strained', 'before_off', 'ended_test'].map((name) => besideOf(W[name].panel, agentOf('Shadow')))).toEqual([[], ['Next check is due.'], ['While strained, Shadow looks again every market day.'], [], []]);
+  });
+});
+
+describe('the words around the agent', () => {
+  it('each only when its fact was sent, in the drawing\'s order, and each leads to where it stands', () => {
+    expect(mindOf(W.quiet).map((one) => [one.word, read(one.line), one.to])).toEqual([
+      ['Still open', NO_SOURCE, { tab: 'dig' }], [`${STOCK}'s report`, 'Expected Fri Feb 19.', { tab: 'calendar', day: '2027-02-19' }], ['The plan\'s test', 'Quanta\'s backlog of signed work shrinks in its next report.', { tab: 'plan', slide: 'wrong' }],
+      ['Eaton', 'It reports Fri Jan 29.', { tab: 'calendar', day: '2027-01-29' }], ['6 headlines', 'All read for the last check.', { tab: 'plan', slide: 'check', answer: 'wrong' }], ['Waiting', W.quiet.panel.scan.line, { tab: 'plan', slide: 'check', answer: 'worth' }],
+    ]);
+  });
+  it('an open second part is said by its name; with every part shown there is no "Still open"', () => {
+    expect([read(mind('parts_second_open').open.line), mind('parts_shown').open, mind('parts_none').open]).toEqual([`How it reaches ${STOCK}. Not supported yet.`, undefined, undefined]);
+  });
+  it('the headlines: one of them, and none said for a list that was cut, for none, for no reading, and for an older update', () => {
+    expect(mind('one_headline').headlines.word).toBe('1 headline');
+    for (const name of ['many_headlines', 'gap', 'no_reading', 'silent', 'before_on']) expect(mind(name).headlines, name).toBeUndefined();
+  });
+  it('a report that has passed leads nowhere, and one of today still does', () => {
+    const at = (today, id) => mindOf({ ...W.quiet, today }).find((one) => one.id === id)?.to.day;
+    expect([at('2027-02-19', 'report'), at('2027-02-20', 'report')]).toEqual(['2027-02-19', undefined]);
+    // around it, the next one takes its place
+    expect([at('2027-01-29', 'around'), at('2027-01-30', 'around'), at('2027-02-10', 'around')]).toEqual(['2027-01-29', '2027-02-09', undefined]);
+  });
+  it('a night that was not read has no word of the archetype\'s', () => {
+    for (const name of ['scan_not_read', 'no_family', 'not_read', 'ended_test']) expect(mind(name).scan, name).toBeUndefined();
+  });
+});
+
+describe('what proves it wrong', () => {
+  const NOT_AHEAD = 'Report dates further ahead are not read yet.';
+  const TEST = 'The plan\'s own test: Quanta\'s backlog of signed work shrinks in its next report.';
+  it.each([
+    ['quiet', { kind: 'report', day: '2027-02-19', label: `${STOCK} reports`, under: 'expected Feb 19' }, { days: '50 days', unit: 'until its next report' }, [`${TEST} No set day. Each check looks for it.`]],
+    ['weeks', { kind: 'report', day: '2027-02-19', label: `${STOCK} reports`, under: 'Fri Feb 19' }, { days: '21 days', unit: 'until its next report' }, [`${TEST} No set day. Each check looks for it.`]],
+    ['test_date', { kind: 'answer', day: '2027-01-29', label: 'Answer by Fri Jan 29', under: null }, { days: '29 days', unit: 'until the answer' }, ['The plan\'s own test: No new contract for a power line is named by then.']],
+    ['test_date_passed', { kind: 'answer', day: '2026-12-28', label: 'Answer by Mon Dec 28', under: null }, null, ['The plan\'s own test: No new contract for a power line is named by then. Its answer was due Mon Dec 28.']],
+    // while checks are off nothing looks for it
+    ['before_off', null, null, [`${TEST} No set day.`, NOT_AHEAD]],
+    // read by the research alone, and by both: no more than that is known
+    ['no_report_known', null, null, [`${TEST} No set day. Each check looks for it.`, NOT_AHEAD]],
+    // read by the nightly job, which looks three months ahead
+    ['no_report_date', null, null, [`${TEST} No set day. Each check looks for it.`, `No report date yet for ${STOCK}.`]],
+    // the calendar was not read: nothing is said of a report
+    ['not_read', null, null, [`${TEST} No set day. Each check looks for it.`]],
+    ['ended_test', { kind: 'ended', day: '2026-12-30', label: 'Ended Dec 30', under: null }, null, ['The plan\'s own test: The price falls 8% from the last close.']],
+  ])('%s', (name, end, count, lines) => {
+    const slide = wrongSlideOf(W[name]);
+    expect([slide.title, slide.end, slide.count, readAll(slide.lines)]).toEqual(['What would prove it wrong', end, count, lines]);
+  });
+  it('by both readers, a missing date claims no more than the research read', () => {
+    expect(W.no_report_known.panel.calendar.reports.by).toBe('both');
+    expect(W.before_off.panel.calendar.reports.by).toBe('research');
+    expect(W.no_report_date.panel.calendar.reports.by).toBe('nightly');
+  });
+  it('a company the sources do not cover is said to be that', () => {
+    const { calendar } = W.no_report_date.panel;
+    const { row, panel, today } = changed('no_report_date', { calendar: { ...calendar, noDate: calendar.noDate.map((one) => ({ ...one, why: 'not_covered' })) } });
+    expect(readAll(wrongSlideOf({ row, panel, today }).lines)[1]).toBe(MONITOR_DRAFTS.notCovered(STOCK));
+  });
+  it('the day itself, and a day behind, have no count: no "0 days"', () => {
+    expect(['2027-02-18', '2027-02-19', '2027-02-20'].map((today) => wrongSlideOf({ ...W.quiet, today }).count)).toEqual([{ days: '1 day', unit: 'until its next report' }, null, null]);
+  });
+  it('the days between are the market\'s own: no weekend, and none of the closed days that were sent', () => {
+    const days = marketDaysOn(wrongSlideOf(W.quiet));
+    expect([days[0], days.at(-1), days.includes('2026-12-25'), days.includes('2027-01-01'), days.includes('2027-01-18'), days.includes('2027-02-15'), days.length]).toEqual(['2026-12-23', '2027-02-18', false, false, false, false, 38]);
+    expect(marketDaysOn(wrongSlideOf(W.before_off))).toEqual([]);
+  });
+});
+
+describe('the price', () => {
+  const NEVER = 'Price never changes how sure the research is.';
+  it('says the last day in the server\'s own words, and any day by the same line', () => {
+    const slide = priceSlideOf(W.quiet);
+    expect(slide.series.map((day, at) => readAll(slide.lineAt(at)))).toEqual([
+      [`${STOCK} 0.0% · sector fund XLI 0.0% · through Tue Dec 22`, NEVER], [`${STOCK} +0.7% · sector fund XLI +0.3% · through Wed Dec 23`, NEVER], [`${STOCK} +1.8% · sector fund XLI +0.3% · through Thu Dec 24`, NEVER],
+      [`${STOCK} +1.2% · sector fund XLI +0.7% · through Mon Dec 28`, NEVER], [`${STOCK} +2.3% · sector fund XLI +0.9% · through Tue Dec 29`, NEVER], [`${STOCK} +1.7% · sector fund XLI +1.1% · through Wed Dec 30`, 'First check.', NEVER],
+    ]);
+  });
+  it.each(NAMES.filter((name) => W[name].panel.price?.state === 'shown'))('%s: a move in tenths of a percent reads as the server writes it', (name) => {
+    const { price } = W[name].panel;
+    expect(tenthsText(price.series.at(-1).stock)).toBe(price.stock.text);
+    if (price.fund) expect(tenthsText(price.series.at(-1).fund)).toBe(price.fund.text);
+  });
+  it('a day without a price of one of the two leaves that one out, and is never a 0', () => {
+    const { series } = W.quiet.panel.price;
+    const { row, panel } = changed('quiet', { price: { ...W.quiet.panel.price, series: [{ ...series[0], fund: null }, { ...series[1], stock: null }, ...series.slice(2)] } });
+    const slide = priceSlideOf({ row, panel });
+    expect([read(slide.lineAt(0)[0]), read(slide.lineAt(1)[0])]).toEqual([`${STOCK} 0.0% · through Tue Dec 22`, 'sector fund XLI +0.3% · through Wed Dec 23']);
+  });
+  it.each([
+    ['before_off', 'Shown after the first market day closes.'], ['price_no_price', `No nightly prices for ${STOCK} yet.`], ['price_split_since', `Not shown. ${STOCK} or its sector fund split its shares since you followed.`],
+    ['price_split_not_known', 'Not known this time'], ['not_read', 'Not known this time'],
+  ])('%s: no picture, and why: "%s"', (name, line) => expect(priceSlideOf(W[name])).toEqual({ title: 'Price since you followed', isShown: false, line }));
+  it('the first check is called that only when no older one was left out', () => {
+    const last = (more) => readAll(priceSlideOf(changed('quiet', { earlier: { items: [], more } })).lineAt(5))[1];
+    expect([last(false), last(true), readAll(priceSlideOf(changed('quiet', { earlier: null })).lineAt(5))[1]]).toEqual(['First check.', 'Checked.', 'Checked.']);
+  });
+});
+
+describe('what built up', () => {
+  const marks = (name) => builtSlideOf(W[name]).marks.map((mark) => [mark.words, mark.kind, ...readAll(mark.lines)]);
+  it('the follow, then each check with what it found', () => {
+    expect(marks('before_on')).toEqual([['Dec 22', 'followed', 'Tue Dec 22: You followed the plan.']]);
+    expect(marks('quiet')).toEqual([['Dec 22', 'followed', 'Tue Dec 22: You followed the plan.'], ['Dec 30', 'check', 'Wed Dec 30: First check.', 'Nothing touched the idea.']]);
+    expect(marks('strained')[1]).toEqual(['Dec 30', 'check', 'Wed Dec 30: First check.', 'Something counts against the idea. It is your call.']);
+    expect(marks('early')[1]).toEqual(['Dec 29', 'check', 'Tue Dec 29: Checked early after a price move.', 'Nothing touched the idea.']);
+  });
+  it('an older check\'s stored line stands with its mark, whole; what the head says of a plan now is not said of an older day', () => {
+    expect(marks('weeks')).toEqual([
+      ['Dec 22', 'followed', 'Tue Dec 22: You followed the plan.'], ['Dec 30', 'check', 'Wed Dec 30: First check.', 'Nothing touched the idea.', 'Nothing new on PWR since you followed it.'],
+      ['Jan 7', 'check', 'Thu Jan 7: Checked.', 'A new item may relate to your reason: Data centers ask utilities for new lines, powerwatch.example, Tuesday, December 29, 2026.'],
+      ['Jan 8', 'check', 'Fri Jan 8: Checked.', 'A new item may go against your reason: A utility puts two power line projects on hold, powerwatch.example, Tuesday, December 29, 2026.'],
+      ['Jan 13', 'check', 'Wed Jan 13: Checked.', 'Nothing touched the idea.', 'Nothing new on PWR since the last check on Friday, January 8.'],
+      ['Jan 19', 'check', 'Tue Jan 19: Checked.', 'Nothing touched the idea.', 'Nothing new has gone against your reason on PWR for five checks in a row.'], ['Jan 25', 'check', 'Mon Jan 25: Checked.', 'Nothing touched the idea.'],
+    ]);
+  });
+  it('an ended plan: by its test the check says so, once; by the player, the day it was', () => {
+    expect(marks('ended_test').slice(1)).toEqual([['Dec 30', 'check', 'Wed Dec 30: First check.', 'The plan ended. What would prove the idea wrong has happened.']]);
+    expect(marks('ended_player').at(-1)).toEqual(['Dec 31', 'ended', `Thu Dec 31: You stopped following ${STOCK}.`]);
+  });
+  it('without the calendar or the level there is nothing to draw, and it says that it is not known', () => {
+    for (const over of [{ calendar: null }, { level: null }]) expect(builtSlideOf(changed('quiet', over)), JSON.stringify(over)).toMatchObject({ isShown: false, line: 'Not known this time', marks: [] });
+  });
+});
+
+describe('the tabs and their slides', () => {
+  it('four names; the Plan tab\'s five slides, the second by whether a check ran; no slide of a price for an ended plan', () => {
+    expect(tabsOf(W.quiet.panel).map((tab) => [tab.id, tab.name, tab.slides.length])).toEqual([['plan', 'Plan', 5], ['calendar', 'Calendar', 0], ['dig', 'Dig Deeper', 0], ['notes', 'Agent Notes', 0]]);
+    expect(['before_on', 'quiet', 'unreadable', 'ended_player'].map((name) => planSlidesOf(W[name].panel).map((slide) => slide.name))).toEqual([
+      ['The idea', 'First check', 'What proves it wrong', 'Price', 'What built up'], ['The idea', 'Last check', 'What proves it wrong', 'Price', 'What built up'], ['The idea', 'Last check', 'What proves it wrong', 'Price', 'What built up'],
+      ['The idea', 'Last check', 'What proves it wrong', 'What built up'],
+    ]);
+  });
+  it('a plan that ended before any check ran has no last check', () => {
+    const { row, panel } = changed('before_on', { ended: W.ended_player.panel.ended, check: { code: 'ended', day: null, words: null, next: null, on: true }, scan: null, price: null });
+    expect([isBefore(panel), planSlidesOf(panel)[1].name, checkSlideOf({ row, panel, archetype: 'X' }).answers.map((one) => [one.say, one.lines])]).toEqual([true, 'First check', [['Not checked yet', []], ['Not checked yet', []]]]);
+  });
+});
+
+describe('every example, every part', () => {
+  /** Every text of every screen, with where it came from. */
+  function textsOf(name) {
+    const { row, panel, today } = W[name];
+    const price = priceSlideOf({ row, panel });
+    const all = {
+      row: rowStateOf(row, panel), head: headOf(panel, row, STOCK), idea: ideaSlideOf({ row, panel }), check: checkSlideOf({ row, panel, archetype: 'Trend Follower' }), buttons: buttonsOf(panel), beside: besideOf(panel, agentOf('Shadow')),
+      mind: mindOf({ row, panel, today }), wrong: wrongSlideOf({ row, panel, today }), price: price.isShown ? price.series.map((_, at) => price.lineAt(at)) : price.line, built: builtSlideOf({ row, panel }), tabs: tabsOf(panel),
+    };
+    const found = [];
+    (function walk(v, path) { if (typeof v === 'string') found.push([path, v]); else if (v && typeof v === 'object') for (const [key, one] of Object.entries(v)) walk(one, `${path}.${key}`); }(all, name));
+    return found;
+  }
+  it.each(NAMES)('%s: no hole in any text, and no null said as a word', (name) => {
+    for (const [path, text] of textsOf(name)) expect(text, path).not.toMatch(/undefined|null|NaN|\[object|^\s|\s$|\s{2}|\.\.|^$/);
+  });
+  it.each(NAMES)('%s: a part that could not be read is never said as none', (name) => {
+    const { panel } = W[name];
+    const said = textsOf(name).map(([, text]) => text).join('\n');
+    if (panel.calendar === null) expect(said).not.toMatch(/No report date yet|not read yet|is not covered/);
+    if (panel.price?.state === 'withheld' && !['no_price'].includes(panel.price.why)) expect(said).not.toMatch(/No nightly prices/);
+    if (panel.update === null || !panel.update.current) expect(said).not.toMatch(/All read for the last check/);
+  });
+  it('the day a plan was followed is the plan\'s own, and "Dec 22" is how a picture says it', () => {
+    expect([followedDayOf(W.quiet.panel), followedDayOf(W.not_read.panel), followedDayOf(W.diversifier.panel), shortDay('2026-12-22'), shortDay(null)]).toEqual(['2026-12-22', null, '2026-12-21', 'Dec 22', '']);
+  });
+});

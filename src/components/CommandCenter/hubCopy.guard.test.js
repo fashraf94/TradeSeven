@@ -52,7 +52,8 @@ const DIR = 'src/components/CommandCenter';
 // (src/constants/loadoutCopy.js); every row below that reads COPY_TABLES reads it too.
 // The onboarding guide's table (the go of Dec 24, 2026): a file of its own, so none of it ships while the guide's switch is off. The rows that
 // read COPY_TABLES read it; its lines are pinned to the letter by hub/guideCopy.test.js.
-const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js', `${DIR}/hub/guideCopy.js`];
+// Monitoring in tabs (the go of Dec 27, 2026): a file of its own, its drafts in one named block; pinned to the letter by hub/monitorCopy.test.js.
+const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js', `${DIR}/hub/guideCopy.js`, `${DIR}/hub/monitorCopy.js`];
 
 /**
  * The guide's example (the go of Dec 24, 2026): the one block of sentences in the hub's folder that is no copy table. Between its two marks

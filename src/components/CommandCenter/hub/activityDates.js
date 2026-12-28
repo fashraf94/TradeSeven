@@ -88,11 +88,32 @@ const etDateParts = once(() => new Intl.DateTimeFormat('en-US', { timeZone: 'Ame
 const DAY_MS = 24 * 3600 * 1000;
 
 /** The ET market date of an instant, `YYYY-MM-DD`, from the formatter's parts (never from a locale's written order); '' for an invalid instant. */
-function etMarketDate(ms) {
+export function etMarketDate(ms) {
   const date = new Date(ms);
   if (Number.isNaN(date.getTime())) return '';
   const parts = Object.fromEntries(etDateParts().formatToParts(date).map((p) => [p.type, p.value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/**
+ * The calendar days from one market date to another (monitoring in tabs, the go of Dec 27, 2026, ruling 5): 0 on the same day, below 0 when `to`
+ * has passed, null when either is not a real calendar date. Weekends and holidays count: it is the days a person waits.
+ */
+export function calendarDaysBetween(from, to) {
+  const [start, end] = [marketDayNoon(from), marketDayNoon(to)];
+  return start && end ? Math.round((end.getTime() - start.getTime()) / DAY_MS) : null;
+}
+
+/** The market dates from `from` to `to` that are weekdays, both left out: the days between two marks. [] when either is not a real calendar date. */
+export function weekdaysBetween(from, to) {
+  const [start, end] = [marketDayNoon(from), marketDayNoon(to)];
+  const days = [];
+  if (!start || !end) return days;
+  for (let at = start.getTime() + DAY_MS; at < end.getTime(); at += DAY_MS) {
+    const day = new Date(at);
+    if (day.getUTCDay() !== 0 && day.getUTCDay() !== 6) days.push(day.toISOString().slice(0, 10));
+  }
+  return days;
 }
 
 /**
