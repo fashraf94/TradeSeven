@@ -48,6 +48,7 @@ import {
   EVENING_OF_S, PLAYER, S, SPLITS, dateWrongIf, docsOf, indicatedFor, keptBars, laterWorld, nightsTo, priceWrongIf, reportDates, sessionsAfter,
 } from '../planPicture/__fixtures__/worlds.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
+import { DIRECTION_MAX } from '../sharedResearch/session.js';
 import { readOwnedSession } from '../sharedResearch/store.js';
 import { panelActionOf, panelAnswerOf, rowCheckOf, startDayOf } from './answer.js';
 import { LINES_STATUS } from './lines.js';
@@ -153,28 +154,32 @@ const PEERS = [
 
 const candidate = (over = {}) => ({ symbol: 'PWR', name: 'Quanta Services Inc', role: 'supplier', sells: SELLS, ifRight: IF_RIGHT, findingId: fid(2), linkFindingId: fid(3), ...over });
 const typed = (text) => ({ read: 'sentence', text });
+/** How the read step took a typed sentence (sharedResearch/form.js): as an idea, or as an area of companies. */
+const [AS_IDEA, AS_AREA] = ['idea', 'direction'].map((kind) => ({ state: 'read', kind }));
 const BY_AGENT = { by: 'agent', fromContext: false };
 const FROM_CONTEXT = { by: 'player', fromContext: true };
 const premiseOf = (state, line, findingId = null) => ({ claim: 'condition', state, line, findingId });
 const NOT_SHOWN = premiseOf('not_shown', 'No source shows it.');
-/** What the plan's idea is made of: its form's own fields. A form keeps a first part, a second, both or neither. */
+/** What the plan's idea is made of: its form's own fields, and the offered direction's id where one began it. A form keeps a first part, a second, both or neither. */
+const thought = (over = {}) => ({ input: typed(OWN_WORDS), route: AS_IDEA, premise: NOT_SHOWN, candidates: [candidate()], choice: BY_AGENT, ...over });
 const IDEAS = {
   // typed as a sentence that states something: two parts, and nobody found a source for the first
-  two: { input: typed(OWN_WORDS), premise: NOT_SHOWN, candidates: [candidate()], choice: BY_AGENT },
-  twoShown: { input: typed(OWN_WORDS), premise: premiseOf('shown', 'A source states that data centers wait for power.', fid(1)), candidates: [candidate()], choice: BY_AGENT },
-  twoStale: { input: typed(OWN_WORDS), premise: premiseOf('stale', 'A source from March states it.', fid(1)), candidates: [candidate()], choice: BY_AGENT },
-  twoUnconfirmed: { input: typed(OWN_WORDS), premise: premiseOf('unconfirmed', null), candidates: [candidate()], choice: BY_AGENT },
+  two: thought(),
+  twoShown: thought({ premise: premiseOf('shown', 'A source states that data centers wait for power.', fid(1)) }),
+  twoStale: thought({ premise: premiseOf('stale', 'A source from March states it.', fid(1)) }),
+  twoUnconfirmed: thought({ premise: premiseOf('unconfirmed', null) }),
   // a company the player took from the list beside the ones found: no source was looked for from the idea to it
-  secondOpen: { input: typed(OWN_WORDS), premise: premiseOf('shown', 'A source states that data centers wait for power.', fid(1)), candidates: [candidate({ symbol: 'ETN', name: 'Eaton Corporation PLC' })], choice: FROM_CONTEXT },
-  bothOpen: { input: typed(OWN_WORDS), premise: NOT_SHOWN, candidates: [candidate({ symbol: 'ETN', name: 'Eaton Corporation PLC' })], choice: FROM_CONTEXT },
-  // made from a direction: no first part is stored, and the second has its source
-  direction: { input: typed('If companies keep building data centers, the ones that build power lines get more work.'), premise: null, candidates: [candidate()], choice: BY_AGENT },
+  secondOpen: thought({ premise: premiseOf('shown', 'A source states that data centers wait for power.', fid(1)), candidates: [candidate({ symbol: 'ETN', name: 'Eaton Corporation PLC' })], choice: FROM_CONTEXT }),
+  bothOpen: thought({ candidates: [candidate({ symbol: 'ETN', name: 'Eaton Corporation PLC' })], choice: FROM_CONTEXT }),
+  // from a direction, one the app offered or one the player typed: no first part is stored, and the second has its source
+  offered: { offerId: 'electric-grid-equipment', input: typed('Equipment for the electric grid'), route: AS_AREA, premise: null, candidates: [candidate()], choice: BY_AGENT },
+  area: { input: typed('Companies that build power lines'), route: AS_AREA, premise: null, candidates: [candidate()], choice: BY_AGENT },
   // a ticker: neither part
   ticker: { input: { read: 'ticker', text: 'PWR' }, premise: null, candidates: [], choice: { by: null, fromContext: false } },
 };
 
 /** The research as its last step stored it: the session with its row, and its record, for `symbol`. */
-function researchOf({ idea = IDEAS.two, wrongIf = null, symbol = 'PWR', name = 'Quanta Services Inc', done = '2026-12-22T20:10:00.000Z' } = {}) {
+function researchOf({ idea: { offerId = null, ...idea } = IDEAS.two, wrongIf = null, symbol = 'PWR', name = 'Quanta Services Inc', done = '2026-12-22T20:10:00.000Z' } = {}) {
   const docs = formDocs({ sessionId: ID, userId: PLAYER });
   const [session, record] = [docs[SESSION], docs[RECORD]];
   const [one] = record.findings;
@@ -192,7 +197,7 @@ function researchOf({ idea = IDEAS.two, wrongIf = null, symbol = 'PWR', name = '
     peers: { ...form.fields.peers, state: 'filled', reason: null, items: structuredClone(PEERS).filter((p) => p.symbol !== symbol) },
     nextCheck: { ...form.fields.nextCheck, date: '2026-12-30', rule: 'default', what: 'Whether the backlog is still growing.', firstCheckSessions: 5, earningsRead: 'ok', earningsWithin15: [], earningsSymbol: null },
   });
-  session.planRow = planRowOf({ form, findings: record.findings, urls: new Map(), nowIso: done });
+  session.planRow = planRowOf({ form, findings: record.findings, urls: new Map(), nowIso: done, offerId });
   return docs;
 }
 const REPORTS = (night) => ({ ...reportDates('PWR', ['2027-02-19'], night), ...reportDates('DUK', ['2027-02-09'], night), ...reportDates('ETN', ['2027-01-29'], night), ...reportDates('MTZ', [], night) });
@@ -249,7 +254,7 @@ function worldOf({ prices = {}, research = {}, now, on = ON, reports = true, pla
 /** A Diversifier's plan on Cisco, or a Contrarian's, followed on the evening of 21 Dec: the picture folder's own world some sessions later. */
 function diversifierOf({ later, now, docs = {}, plan = {}, world = 'D1', archetype = 'diversifier' }) {
   const w = laterWorld(world, { later });
-  const held = researchOf({ idea: { ...IDEAS.direction, candidates: [candidate({ sells: 'Data centers buy its switches.' })], input: typed('If companies keep building data centers, the ones that sell network gear sell more.') }, symbol: 'CSCO', name: 'Cisco Systems Inc', done: '2026-12-21T20:10:00.000Z', wrongIf: { text: 'Its orders fall in the next report.' } });
+  const held = researchOf({ idea: { ...IDEAS.area, candidates: [candidate({ sells: 'Data centers buy its switches.' })], input: typed('The network gear inside data centers') }, symbol: 'CSCO', name: 'Cisco Systems Inc', done: '2026-12-21T20:10:00.000Z', wrongIf: { text: 'Its orders fall in the next report.' } });
   const made = planOf({ session: held[SESSION], record: held[RECORD], userId: PLAYER, nowIso: EVENING_OF_S }).plan;
   const all = { ...w.docs, ...held, ...reportDates('CSCO', ['2027-02-10'], S), [PLAN]: { ...made, archetype, ...plan }, ...docs };
   return { db: makeWakeDb(Object.fromEntries(Object.entries(all).filter(([, doc]) => doc !== undefined)), { nested: true }), nowMs: Date.parse(now), on: ON };
@@ -310,8 +315,11 @@ const WEEKS = [
   updateOf({ night: '2027-01-07', result: 'read_through', line: said('read_through_item', { item: item(TOUCHES), night: '2027-01-08' }), items: [TOUCHES], nextCheckDate: '2027-01-14' }),
   updateOf({ ...FIRST }),
 ];
-// a line a model wrote, and a test, as long as the server keeps them (planChecks/model.js LINE_MAX_CHARS, sharedResearch/formSchema.js), and one line longer still
+// a typed thought, what the company sells, a line a model wrote and a test, as long as the server keeps them (sharedResearch/session.js DIRECTION_MAX,
+// form.js, planChecks/model.js LINE_MAX_CHARS), and one line longer still
 const LONG = {
+  words500: 'Every new data center needs more power than the old ones, and the lines that feed them were built for towns, not for rows of machines. Utilities say a new hookup now takes four years or more, so the companies that put up towers and string new lines should have more work than crews. I think the firms with the most trained line workers win most of it, because nobody can train a crew in a month, and the states that want the jobs will have to let utilities build first and argue later about who pays.',
+  sells200: 'Utilities and the owners of data centers hire Quanta to plan, build and repair the power lines, towers and substations that carry electricity from the plants to the homes and stores that need it.',
   line240: 'A source states that two utilities put power line projects on hold while they ask the state for higher rates, and that a third moved its start to the summer, so some of the work Quanta expected this winter may come later than its plan says.',
   line300: 'A source states that two utilities put power line projects on hold while they ask the state for higher rates, and that a third moved its start to the summer, so some of the work Quanta expected this winter may come later. None of the three named Quanta or took back an order that it had already signed.',
   test200: 'Quanta\'s backlog of signed work shrinks in its next report, or two of its largest customers say they are putting off new power lines until the states they work in have agreed to raise their prices.',
@@ -355,9 +363,11 @@ const WORLDS = {
   parts_unconfirmed: () => afterFirst({}, { research: { idea: IDEAS.twoUnconfirmed } }),
   parts_second_open: () => afterFirst({}, { research: { idea: IDEAS.secondOpen } }),
   parts_both_open: () => afterFirst({}, { research: { idea: IDEAS.bothOpen } }),
-  parts_one: () => afterFirst({}, { research: { idea: IDEAS.direction } }),
+  parts_one: () => afterFirst({}, { research: { idea: IDEAS.offered } }),
   parts_none: () => afterFirst({}, { research: { idea: IDEAS.ticker } }),
-  before_one: () => worldOf({ prices: { after: AFTER_FIVE.slice(0, 2) }, now: '2026-12-28T15:00:00.000Z', on: OFF, reports: false, research: { idea: IDEAS.direction } }),
+  before_one: () => worldOf({ prices: { after: AFTER_FIVE.slice(0, 2) }, now: '2026-12-28T15:00:00.000Z', on: OFF, reports: false, research: { idea: IDEAS.offered } }),
+  words_area: () => afterFirst({}, { research: { idea: { ...IDEAS.area, candidates: [candidate({ sells: LONG.sells200 })] } } }),
+  words_long: () => afterFirst({}, { research: { idea: thought({ input: typed(LONG.words500) }) } }),
   // ── the plan's own test ──
   test_date: () => afterFirst({}, { research: { wrongIf: { ...dateWrongIf('2027-01-29'), text: 'No new contract for a power line is named by then.' } } }),
   test_date_passed: () => afterFirst({}, { research: { wrongIf: { ...dateWrongIf('2026-12-28'), text: 'No new contract for a power line is named by then.' } } }),
@@ -504,6 +514,14 @@ describe('what the examples stand for is what they are', () => {
   it('the long ones are as long as the server keeps', () => {
     expect([LONG.line240.length, LONG.line300.length > 296 && LONG.line300.length <= 304, LONG.test200.length > 190 && LONG.test200.length <= 200]).toEqual([240, true, true]);
     expect([of('line_240').panel.update.line.text, of('line_300').panel.update.line.text, of('test_long').row.test.line]).toEqual([LONG.line240, LONG.line300, LONG.test200]);
+    expect([LONG.words500.length > 490 && LONG.words500.length <= DIRECTION_MAX, of('words_long').row.direction]).toEqual([true, LONG.words500]);
+    expect([LONG.sells200.length > 190 && LONG.sells200.length <= 200, of('words_area').row.sells, of('words_area').panel.parts.link.sells]).toEqual([true, LONG.sells200, LONG.sells200]);
+  });
+  it('where each plan came from, which the sentence it opens with is made by', () => {
+    expect(Object.fromEntries(['quiet', 'words_long', 'parts_one', 'before_one', 'words_area', 'diversifier', 'parts_second_open', 'parts_none'].map((n) => { const { cameFrom, sells } = of(n).row; return [n, [cameFrom.kind, cameFrom.offerId, sells]]; }))).toEqual({
+      quiet: ['thought', null, SELLS], words_long: ['thought', null, SELLS], parts_one: ['offered', 'electric-grid-equipment', SELLS], before_one: ['offered', 'electric-grid-equipment', SELLS],
+      words_area: ['area', null, LONG.sells200], diversifier: ['area', null, 'Data centers buy its switches.'], parts_second_open: ['company', null, null], parts_none: ['company', null, null],
+    });
   });
   it('the next check: a day ahead, the day itself, a day gone by, and none while checks are off', () => {
     expect(['before_off', 'before_on', 'before_due', 'quiet', 'due', 'overdue'].map((n) => of(n).panel.check.next)).toEqual([

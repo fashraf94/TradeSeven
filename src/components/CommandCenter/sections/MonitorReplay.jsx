@@ -15,11 +15,11 @@
 import React, { useCallback, useImperativeHandle, useMemo, useState } from 'react';
 import { cssVar } from '../../../theme/cssTokens';
 import { formatHubMarketDate } from '../hub/activityDates';
-import { companyOf, stockOf } from '../hub/followedIdea';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, tint } from '../hub/hubStyle';
 import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from '../hub/monitorCopy';
 import { followedDayOf, shortDay } from '../hub/monitorModel';
+import { companyOf, stockOf } from '../hub/planBoardModel';
 import { lineOf } from '../hub/planChartModel';
 import { edgeWordsOf, FIELD, followWordOf, ladderOf, levelsOn, namesOn, REPLAY_LEAST, replayPlacesOf, roomOf, wordSizeOf } from '../hub/replayDrawings';
 import { allLinesOf, linesAt, playOfReplay, replayFrameAt, replayMomentOf, replayOf, restingFrameOf, thenAndNowOf, VIEW, viewsOf } from '../hub/replayModel';

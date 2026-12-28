@@ -276,10 +276,10 @@ describe('the idea\'s slide', () => {
   it('the idea as its heading, the level in words, a badge for each part, and the open one is said first', () => {
     show('quiet');
     expect([slide('idea').querySelector('[data-hub-monitor-title]').textContent, textOf('[data-hub-monitor-level]'), badges(), said('idea')]).toEqual([
-      'Data centers need new power lines, and Quanta is hired to build them.', 'Research Thin', [['premise', 'Still open'], ['link', 'Has a source']], 'No source yet shows this part of the idea: "Data centers are running short of power."',
+      'You said "Data centers are running short of power." If you are right, Quanta Services does more business.', 'Research Thin', [['premise', 'Still open'], ['link', 'Has a source']], 'No source yet shows this part of the idea: "Data centers are running short of power."',
     ]);
     press('[data-hub-monitor-badge="link"]');
-    expect([said('idea'), all('[data-hub-monitor-badge]').map((el) => el.getAttribute('aria-pressed'))]).toEqual(['How it reaches Quanta Services. Supported by a source.', ['false', 'true']]);
+    expect([said('idea'), all('[data-hub-monitor-badge]').map((el) => el.getAttribute('aria-pressed'))]).toEqual(['Data centers need new power lines, and Quanta is hired to build them. Supported by a source.', ['false', 'true']]);
     press('[data-hub-monitor-slide="idea"] [data-hub-monitor-act="open"]');
     expect([row.did.opened, textOf('[data-hub-monitor-slide="idea"] [data-hub-monitor-act="open"]')]).toEqual([1, 'Open the Quanta Services plan']);
   });

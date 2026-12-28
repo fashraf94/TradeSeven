@@ -92,25 +92,37 @@ describe('the head', () => {
 });
 
 describe('the idea\'s slide', () => {
-  const [SHOWN, REACHES] = ['What has to be true. Shown by a source.', `How it reaches ${STOCK}. Supported by a source.`];
+  const SELLS = 'Data centers need new power lines, and Quanta is hired to build them.';
+  const [SHOWN, REACHES] = ['What has to be true. Shown by a source.', `${SELLS} Supported by a source.`];
+  const [SAID, QUESTION] = [`You said ${OWN_WORDS} If you are right, ${STOCK} does more business.`, 'Will the backlog keep growing?'];
   it.each([
-    ['quiet', 'Thin', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 0],
-    ['parts_shown', 'Well supported', [['Has a source', SHOWN], ['Has a source', REACHES]], 0],
-    ['parts_stale', 'Thin', [['Has a source', 'What has to be true. Shown, but the source is old.'], ['Has a source', REACHES]], 0],
-    ['parts_unconfirmed', 'Supported', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 0],
-    ['parts_second_open', 'Thin', [['Has a source', SHOWN], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 1],
-    ['parts_both_open', 'Thin', [['Still open', NO_SOURCE], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 0],
-    ['parts_one', 'Well supported', [['Has a source', REACHES]], 0],
-    ['parts_none', 'Well supported', [], 0],
-  ])('%s', (name, levelWord, parts, first) => {
+    ['quiet', SAID, 'Thin', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 0],
+    ['parts_shown', SAID, 'Well supported', [['Has a source', SHOWN], ['Has a source', REACHES]], 0],
+    ['parts_stale', SAID, 'Thin', [['Has a source', 'What has to be true. Shown, but the source is old.'], ['Has a source', REACHES]], 0],
+    ['parts_unconfirmed', SAID, 'Supported', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 0],
+    ['parts_second_open', QUESTION, 'Thin', [['Has a source', SHOWN], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 1],
+    ['parts_both_open', QUESTION, 'Thin', [['Still open', NO_SOURCE], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 0],
+    ['parts_one', `If more power lines get built and repaired, ${STOCK} sells more.`, 'Well supported', [['Has a source', REACHES]], 0],
+    ['words_area', `You asked about "Companies that build power lines." If demand goes up, ${STOCK} does more business.`, 'Well supported', [['Has a source', `${W.words_area.row.sells} Supported by a source.`]], 0],
+    ['parts_none', QUESTION, 'Well supported', [], 0],
+  ])('%s: headed "%s"', (name, heading, levelWord, parts, first) => {
     const slide = ideaSlideOf(W[name]);
-    expect([slide.levelWord, slide.parts.map((part) => [part.badge, read(part.line)]), slide.first]).toEqual([levelWord, parts, first]);
-    expect([slide.heading, slide.company, slide.stock, slide.symbol, slide.door]).toEqual([W[name].row.idea, 'Quanta Services Inc', STOCK, 'PWR', `Open the ${STOCK} plan`]);
+    expect([slide.heading, slide.levelWord, slide.parts.map((part) => [part.badge, read(part.line)]), slide.first]).toEqual([heading, levelWord, parts, first]);
+    expect([slide.company, slide.stock, slide.symbol, slide.door]).toEqual(['Quanta Services Inc', STOCK, 'PWR', `Open the ${STOCK} plan`]);
+  });
+  it('what the player typed is said whole, in the heading and as the open part, however long it is', () => {
+    const { row, panel } = W.words_long;
+    const slide = ideaSlideOf({ row, panel });
+    expect([slide.heading, read(slide.parts[0].line), row.direction.length > 480]).toEqual([`You said "${row.direction}" If you are right, ${STOCK} does more business.`, `No source yet shows this part of the idea: "${row.direction}"`, true]);
+  });
+  it('a plan that is headed by its stored line does not say that line a second time as its second part', () => {
+    const slide = ideaSlideOf({ row: { ...W.quiet.row, cameFrom: null }, panel: W.quiet.panel });
+    expect([slide.heading, read(slide.parts[1].line)]).toEqual([SELLS, `How it reaches ${STOCK}. Supported by a source.`]);
   });
   it('an open first part without the player\'s own words is said by its name and its state, by both of its states', () => {
     const [premise] = partsOf(W.quiet.panel, STOCK);
     const [unconfirmed] = partsOf(W.parts_unconfirmed.panel, STOCK);
-    expect([premise, unconfirmed].map((part) => read(partLineOf(part, null)))).toEqual(['What has to be true. Not shown yet.', 'What has to be true. Not confirmed.']);
+    expect([premise, unconfirmed].map((part) => read(partLineOf(part)))).toEqual(['What has to be true. Not shown yet.', 'What has to be true. Not confirmed.']);
   });
   it('neither the plan\'s stored line for an open part nor its claim is ever said', () => {
     const { row, panel } = changed('quiet', { parts: { ...W.quiet.panel.parts, premise: { ...W.quiet.panel.parts.premise, line: 'NO SOURCE SHOWS IT', claim: 'condition' } } });
@@ -118,7 +130,7 @@ describe('the idea\'s slide', () => {
     expect(all).not.toMatch(/NO SOURCE SHOWS IT|condition/);
   });
   it('a plan without a sentence for its idea is headed by the slide\'s own name; a level that could not be read is not said', () => {
-    expect(ideaSlideOf({ row: { ...W.quiet.row, idea: null }, panel: W.not_read.panel })).toMatchObject({ heading: 'The idea', level: null, levelWord: null });
+    expect(ideaSlideOf({ row: { ...W.parts_none.row, idea: null }, panel: W.not_read.panel })).toMatchObject({ heading: 'The idea', level: null, levelWord: null });
   });
 });
 

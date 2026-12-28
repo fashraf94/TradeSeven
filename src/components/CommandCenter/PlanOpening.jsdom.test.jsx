@@ -21,7 +21,9 @@ vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => { throw
 
 import { mount } from './__fixtures__/hubTestKit';
 import { PLANS_ANSWERS } from './__fixtures__/plansFixtures';
+import { HubPlansContext } from './hub/hubBookRead';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
+import { ideaSlideOf } from './hub/monitorModel';
 import { OPENING_WORDS_MOST } from './hub/planBoardModel';
 import { HubLayoutContext } from './HubParts';
 import PlanBoard from './sections/PlanBoard';
@@ -93,9 +95,9 @@ const one = (sel) => { const found = all(sel); expect(found.length, sel).toBeLes
 const showBoard = (layout, ...rows) => {
   view?.unmount();
   view = mount(
-    <HubLayoutContext.Provider value={layout}>
+    <HubLayoutContext.Provider value={layout}><HubPlansContext.Provider value={{ monitor: null, monitoring: {} }}>
       <PlanBoard rows={rows} held={[]} counts={{ toChoose: rows.length, following: 0, max: 5 }} shown={{ half: null, sort: 'confidence' }} onShow={() => {}} onOpen={() => {}} arrive={() => {}} arriveRow={() => {}} reducedMotion />
-    </HubLayoutContext.Provider>,
+    </HubPlansContext.Provider></HubLayoutContext.Provider>,
   );
 };
 const showPage = (layout, row) => {
@@ -127,22 +129,17 @@ describe.each(['phone', 'desktop'])('the Plans tab\'s row, %s', (layout) => {
     }
   });
 
-  // Review PT-2. A plan the player follows is a row of the board's other half, drawn by the same row: it opens the same way.
-  it.each(Object.entries(KINDS))('a followed plan, %s: the same', (_name, { sent, kind, opening, line, quoted }) => {
+  // Review PT-2, since monitoring in tabs (the go of 27 Dec 2026, ruling 3): a plan the player follows is a row of the board's other half, which is
+  // a list of its own (sections/FollowedRows.jsx). Closed, the row says nothing of the idea. Open, its first slide is headed by the same sentence,
+  // whole, or by the row's line where a plan has none.
+  it.each(Object.entries(KINDS))('a followed plan, %s: its row says nothing of the idea, and the open row is headed by it', (_name, { sent, opening, line }) => {
     const row = rowOf({ ...sent, ...FOLLOWED });
     expect(row.kind).toBe('followed');
     showBoard(layout, row);
-    const idea = one('[data-hub-plan-idea]');
-    expect(one('[data-hub-plan-row]')).not.toBeNull();
-    if (opening) {
-      expect([idea.textContent, idea.dataset.hubPlanOpening]).toEqual([opening, kind]);
-      expect(one('[data-hub-plan-direction]')).toBeNull();
-      for (const words of [SELLS, QUESTION]) expect(one('[data-hub-plan-row]').textContent, words).not.toContain(words);
-    } else {
-      expect([idea.textContent, Object.hasOwn(idea.dataset, 'hubPlanOpening')]).toEqual([line, false]);
-      expect(one('[data-hub-plan-direction]')?.textContent ?? null).toBe(quoted);
-      expect(one('[data-hub-plan-row]').textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
-    }
+    expect([all('[data-hub-followed-row="closed"]').length, one('[data-hub-plan-idea]'), one('[data-hub-plan-direction]')]).toEqual([1, null, null]);
+    for (const words of [SELLS, QUESTION, sent.direction].filter(Boolean)) expect(one('[data-hub-followed-row]').textContent, words).not.toContain(words);
+    expect(one('[data-hub-followed-row]').textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
+    expect(ideaSlideOf({ row, panel: { parts: null, level: null } }).heading).toBe(opening ?? line);
   });
 
   it('a long typed thought is cut at a whole word, with "\u2026" inside the quotes and no full stop after it; the rest of the sentence is whole', () => {
