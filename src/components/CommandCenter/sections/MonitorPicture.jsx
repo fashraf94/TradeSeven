@@ -60,6 +60,7 @@ export default function MonitorPicture({ slide, form, chosen, onChoose, reducedM
           <g transform={`translate(${places.x} ${floor}) scale(${scale})`}><Building /></g>
         </svg>
         <span data-hub-monitor-company="" style={{ position: 'absolute', left: '50%', top: at(floor, height), transform: 'translateX(-50%)', marginTop: 5, width: 'max-content', maxWidth: '86%', fontSize: form.isPhone ? 13 : 14, fontWeight: 600, lineHeight: 1.25, textAlign: 'center', color: C.ink }}>{slide.stock}</span>
+        {/* A badge has its own width: near the picture's edge it would be squeezed into what is left of the room. */}
         {places.badges.map(({ part, x, y }, i) => {
           const tone = part.open ? 'amber' : 'teal';
           return (
@@ -70,7 +71,7 @@ export default function MonitorPicture({ slide, form, chosen, onChoose, reducedM
               aria-label={form.isPhone ? part.badge : undefined}
               onClick={() => onChoose(i)}
               data-hub-monitor-badge={part.id}
-              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'absolute', left: at(x, width), top: at(y, height), transform: 'translate(-50%, -50%)', display: 'flex', alignItems: 'center', gap: 7, padding: form.isPhone ? 6 : '7px 12px 7px 8px', borderRadius: 99, whiteSpace: 'nowrap', color: C.ink, background: `linear-gradient(${tint(tone, 0.12)}, ${tint(tone, 0.12)}), ${C.surface}`, border: part.open ? `1px dashed ${cssVar('amber')}` : `1px solid ${tint('teal', 0.5)}`, boxShadow: i === chosen ? `0 0 0 3px ${tint('scrim', 0.13)}` : 'none' }}
+              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'absolute', left: at(x, width), top: at(y, height), transform: 'translate(-50%, -50%)', width: 'max-content', display: 'flex', alignItems: 'center', gap: 7, padding: form.isPhone ? 6 : '7px 12px 7px 8px', borderRadius: 99, whiteSpace: 'nowrap', color: C.ink, background: `linear-gradient(${tint(tone, 0.12)}, ${tint(tone, 0.12)}), ${C.surface}`, border: part.open ? `1px dashed ${cssVar('amber')}` : `1px solid ${tint('teal', 0.5)}`, boxShadow: i === chosen ? `0 0 0 3px ${tint('scrim', 0.13)}` : 'none' }}
             >
               <span style={{ color: cssVar(tone) }}><Mark name={part.open ? 'open' : 'check'} size={form.isPhone ? 24 : 18} weight={2.4} /></span>
               {form.isPhone ? null : <Label size={13} weight={600}>{part.badge}</Label>}

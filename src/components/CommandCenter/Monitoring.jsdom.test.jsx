@@ -289,9 +289,10 @@ describe('the idea\'s slide', () => {
     show('parts_none');
     expect([badges(), said('idea'), textOf('[data-hub-monitor-company]'), q('[data-hub-answer="truer"] [data-hub-answer-under]')]).toEqual([[], '', 'Quanta Services', null]);
   });
-  it('on a phone a badge has its mark, and its words for a screen reader', () => {
+  it('on a phone a badge has its mark, and its words for a screen reader, and is as wide as its mark wherever it stands', () => {
     show('quiet', { width: 362 });
     expect(all('[data-hub-monitor-badge]').map((el) => [el.textContent, el.getAttribute('aria-label')])).toEqual([['', 'Still open'], ['', 'Has a source']]);
+    expect(all('[data-hub-monitor-badge]').map((el) => el.style.width)).toEqual(['max-content', 'max-content']);
   });
 });
 
