@@ -157,12 +157,14 @@ const LEGACY = uid28('Legacy');      // a pre-profile document: the top-level na
 const NAMELESS = uid28('Nameless');  // a profile with no usable name
 const MISSING = uid28('Missing');    // no users/{uid} document at all
 const FAILS = uid28('Fails');        // a users/{uid} read that throws
-const HUMANS = [VIEWER, ADA, GRACE, LEGACY, NAMELESS, MISSING, FAILS];
+const HALF = uid28('Halfway');        // a name that is half the player's e-mail (an old Google sign-in without a name)
+const ADDRESS = uid28('Address');    // a name that is a whole e-mail address
+const HUMANS = [VIEWER, ADA, GRACE, LEGACY, NAMELESS, MISSING, FAILS, HALF, ADDRESS];
 
-/** What every human seat must read as: the nested name, the legacy name, or "Player" — never an id. */
+/** What every human seat must read as: the nested name, the legacy name, or "Player" — never an id, never an e-mail nor half of the player's own. */
 const EXPECTED = Object.freeze({
   [VIEWER]: 'Vee', [ADA]: 'Ada L', [GRACE]: 'grace', [LEGACY]: 'Old Timer',
-  [NAMELESS]: 'Player', [MISSING]: 'Player', [FAILS]: 'Player',
+  [NAMELESS]: 'Player', [MISSING]: 'Player', [FAILS]: 'Player', [HALF]: 'Player', [ADDRESS]: 'Player',
 });
 
 /** users/{uid} EXACTLY as src/firebase/authService.js signUp writes it — the names NESTED under `profile`. */
@@ -187,7 +189,11 @@ const USERS = {
   [LEGACY]: { username: 'Old Timer', email: 'old@example.com' },
   [NAMELESS]: production(NAMELESS, { username: null, displayName: null }),
   [FAILS]: production(FAILS, { username: 'unread', displayName: 'Never Read' }),
+  [HALF]: production(HALF, { username: 'halfwa', displayName: 'halfwa' }),
+  [ADDRESS]: production(ADDRESS, { username: 'addres@example.com', displayName: 'addres@example.com' }),
 };
+/** What gives those two players away, in any letter case. */
+const GIVES_AWAY = /halfwa(?!y0)|addres@|@example\.com/i;
 
 const NOW = new Date('2026-09-23T21:20:00.000Z');
 
@@ -217,8 +223,8 @@ function groupDoc({ id, bracketGameId = null, seats }) {
 // MISSING each hold a symbol nobody else does from the top composite quartile,
 // so the month board's contrarian feed NAMES them (the feed reads the names).
 const MY_GROUP = groupDoc({ id: 'lg-g1', bracketGameId: 'lb-r1-g1', seats: [[VIEWER, 12, ['NVDA']], [ADA, 40, ['AMD']], ['cpu-1', 6], [NAMELESS, -3, ['NVDA']]] });
-const FIELD_1 = groupDoc({ id: 'lg-f1', seats: [[VIEWER, 8, ['NVDA']], [LEGACY, 30, ['COIN']], [MISSING, 25, ['PLTR']], ['cpu-3', 1]] });
-const FIELD_2 = groupDoc({ id: 'lg-f2', seats: [[GRACE, 22, ['NVDA']], [FAILS, 5, ['NVDA']], [NAMELESS, 2, ['NVDA']], ['cpu-4', 0]] });
+const FIELD_1 = groupDoc({ id: 'lg-f1', seats: [[VIEWER, 8, ['NVDA']], [LEGACY, 30, ['COIN']], [MISSING, 25, ['PLTR']], [HALF, 1, ['NVDA']]] });
+const FIELD_2 = groupDoc({ id: 'lg-f2', seats: [[GRACE, 22, ['NVDA']], [FAILS, 5, ['NVDA']], [NAMELESS, 2, ['NVDA']], [ADDRESS, 0, ['NVDA']]] });
 const seatsOf = (group) => group.players.map(({ odUserId, isCpu }) => ({ odUserId, ...(isCpu ? { isCpu } : {}) }));
 const BRACKET = {
   id: 'lb', bracketId: 'lb', status: 'active', currentRound: 1, totalRounds: 3,
@@ -379,10 +385,13 @@ beforeAll(async () => {
   ctx.flags.ladder = false;
   await upsertLeaderboardForGroups(db, [MY_GROUP, FIELD_1, FIELD_2], { now: NOW, heldByGroup: {}, writeFeeds: true });
   R.board = { id: '2026-09', ...store.get('tournamentLeaderboards/2026-09') };
-  const composites = Object.fromEntries(Object.entries(MY_GROUP.dailyScores.day1.closeScores).map(([uid, s]) => [uid, s.compositePoints]));
-  const ranking = Object.keys(composites).sort((a, b) => composites[b] - composites[a]);
-  await applyGroupWeekToRanks(db, { groupId: MY_GROUP.id, seats: seatsOf(MY_GROUP), compositeByPlayer: composites, ranking, now: NOW });
-  R.ranks = Object.fromEntries(MY_GROUP.players.map(({ odUserId }) => [odUserId, store.get(`tournamentRanks/${odUserId}`)]));
+  const weeks = [MY_GROUP, FIELD_1, FIELD_2];
+  for (const week of weeks) {
+    const composites = Object.fromEntries(Object.entries(week.dailyScores.day1.closeScores).map(([uid, s]) => [uid, s.compositePoints]));
+    const ranking = Object.keys(composites).sort((a, b) => composites[b] - composites[a]);
+    await applyGroupWeekToRanks(db, { groupId: week.id, seats: seatsOf(week), compositeByPlayer: composites, ranking, now: NOW });
+  }
+  R.ranks = Object.fromEntries(weeks.flatMap((week) => week.players).map(({ odUserId }) => [odUserId, store.get(`tournamentRanks/${odUserId}`)]));
 });
 afterAll(async () => {
   for (const { root, container } of mounted) { await act(async () => root.unmount()); container.remove(); }
@@ -404,7 +413,7 @@ describe('the guard\'s own walk is not vacuous', () => {
   });
 
   it('the world is production-shaped: the nested profile carries the names, and nothing is named at the top level', () => {
-    for (const uid of [VIEWER, ADA, GRACE, NAMELESS, FAILS]) {
+    for (const uid of [VIEWER, ADA, GRACE, NAMELESS, FAILS, HALF, ADDRESS]) {
       expect(USERS[uid].profile, uid).toBeTruthy();
       expect(USERS[uid].username, uid).toBeUndefined();
       expect(USERS[uid].displayName, uid).toBeUndefined();
@@ -438,9 +447,22 @@ describe('WRITES — the month board and the rank docs carry the names, and no d
 
   it('every entry, every rank doc and the contrarian feed name the player the profile names', () => {
     for (const uid of HUMANS) expect(R.board.entries[uid]?.displayName, uid).toBe(EXPECTED[uid]);
-    for (const uid of [VIEWER, ADA, NAMELESS]) expect(R.ranks[uid]?.displayName, uid).toBe(EXPECTED[uid]);
+    for (const uid of HUMANS) expect(R.ranks[uid]?.displayName, uid).toBe(EXPECTED[uid]);
     const named = R.board.feeds.contrarian.flatMap((c) => c.names).sort();
     expect(named).toEqual(['Ada L', 'Old Timer', 'Player']);
+  });
+});
+
+describe('E-MAILS — no name a rival reads is an address, nor half of the player\'s own', () => {
+  it('neither reader answers one, and neither the month board nor the rank records store one', () => {
+    for (const [where, value] of Object.entries({ client: R.client, server: R.server, board: R.board, ranks: R.ranks })) {
+      for (const [path, text] of displayStrings(value, where)) expect(GIVES_AWAY.test(text), `${path} = ${text}`).toBe(false);
+    }
+    // Not vacuous: the pattern finds what the two profiles hold, and not their account ids.
+    for (const uid of [HALF, ADDRESS]) {
+      expect(GIVES_AWAY.test(USERS[uid].profile.displayName)).toBe(true);
+      expect(GIVES_AWAY.test(uid)).toBe(false);
+    }
   });
 });
 
@@ -467,6 +489,7 @@ describe('SURFACES — League seats, pod-list rows and leaderboard rows show NO 
     for (const name of ['Old Timer', 'grace', 'Player', 'Vee']) expect(desktop, `the field board names ${name}`).toContain(name);
     const all = surfaces.map(([, c]) => visibleText(c)).join(' ');
     for (const name of Object.values(EXPECTED)) expect(all).toContain(name);
+    expect(all).not.toMatch(GIVES_AWAY);
   });
 
   it('BEFORE the names arrive (the hook\'s first render: names = {}): every human seat reads "Player", never its id', () => {
@@ -497,6 +520,7 @@ describe('SURFACES — League seats, pod-list rows and leaderboard rows show NO 
       expect(offenders([[`LeaderboardCard (ladder ${ladder ? 'on' : 'off'})`, card]])).toEqual([]);
       const text = visibleText(card);
       for (const name of ['Ada L', 'grace', 'Old Timer', 'Player']) expect(text, `ladder ${ladder}: ${name}`).toContain(name);
+      expect(text, `ladder ${ladder}`).not.toMatch(GIVES_AWAY);
       expect(text).toContain('Contrarian');
     }
     ctx.flags.ladder = false;

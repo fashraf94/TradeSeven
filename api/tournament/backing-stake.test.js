@@ -205,7 +205,7 @@ function world(over = {}) {
     // has none — the confirmation's neutral case.
     'agents/agt-od-a': { ownerId: 'od-a', name: 'Shadow' },
     // The production shape — names NESTED under `profile` (RAWID-1).
-    'users/od-a': { _v: 1, auth: { uid: 'od-a', email: 'ada@example.com' }, profile: { username: 'Ada', displayName: 'Ada', avatarUrl: null, bio: null } },
+    'users/od-a': { _v: 1, auth: { uid: 'od-a', email: 'ada@example.com' }, profile: { username: 'Ada L', displayName: 'Ada L', avatarUrl: null, bio: null } },
     ...over,
   };
 }
@@ -381,7 +381,7 @@ describe('the happy path — the §6 stake, the sealed meta, the counters', () =
       added: 100,
       stake: { id, ...stakeDoc(DB.store, id) },
       // D-af: the confirmation names the team by the server's label.
-      teamLabel: { label: 'Shadow', secondary: 'Ada' },
+      teamLabel: { label: 'Shadow', secondary: 'Ada L' },
       pool: {
         status: 'open',
         backerProgress: { count: 1, floor: VALIDITY_MIN_BACKERS, met: false },
@@ -543,12 +543,22 @@ describe('the happy path — the §6 stake, the sealed meta, the counters', () =
   });
 
   it('D-af: the confirmation names the team by the SERVER\'s label — agent, then player, then "Unnamed team"; never the id', async () => {
-    expect((await post(VALID())).body.teamLabel).toEqual({ label: 'Shadow', secondary: 'Ada' });
+    expect((await post(VALID())).body.teamLabel).toEqual({ label: 'Shadow', secondary: 'Ada L' });
     const b = await post({ ...VALID(), requestId: 'req-b', teamOdUserId: 'od-b' });
     expect(b.body.teamLabel).toEqual({ label: 'Unnamed team', secondary: null });
     const cpu = await post({ ...VALID(), requestId: 'req-c', teamOdUserId: 'cpu-1' });
     expect(cpu.body.teamLabel.label).toMatch(/^CPU — /);
     for (const res of [b, cpu]) expect(JSON.stringify(res.body.teamLabel)).not.toMatch(/od-b|cpu-1/);
+  });
+
+  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address never reaches the confirmation: the agent names the team alone', async () => {
+    for (const [i, name] of ['Ada', 'ada@example.com'].entries()) {
+      const doc = DB.store.get('users/od-a');
+      DB.store.set('users/od-a', { ...doc, profile: { ...doc.profile, username: name, displayName: name } });
+      const res = await post({ ...VALID(), requestId: `req-half-${i}` });
+      expect(res.statusCode).toBe(200);
+      expect(res.body.teamLabel, name).toEqual({ label: 'Shadow', secondary: null });
+    }
   });
 
   it('D-af: a name is never a reason to fail a stake — an unreadable agents collection still answers 200 with the player\'s name', async () => {
@@ -557,7 +567,7 @@ describe('the happy path — the §6 stake, the sealed meta, the counters', () =
     DB.db.collection = (name) => (name === 'agents' ? { where: () => ({ get: async () => { throw new Error('agents down'); } }) } : real(name));
     const res = await post(VALID());
     expect(res.statusCode).toBe(200);
-    expect(res.body.teamLabel).toEqual({ label: 'Ada', secondary: null });
+    expect(res.body.teamLabel).toEqual({ label: 'Ada L', secondary: null });
     warn.mockRestore();
   });
 

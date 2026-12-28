@@ -18,14 +18,16 @@
 // reaches res.json(success) AFTER the service confirms; any service throw lands
 // here and becomes the honest error code the client maps to copy.
 //
-// IMPORTS the zero-import flag module from src/ under the revised June 2026
-// import rule (BUILD_RULES §4): src/config/featureFlags.js is dependency-free
-// (Node-clean), and the lobby-endpoints test's real import of a route (which
-// imports this wrapper) is the dependency-surface guard for that edge.
+// IMPORTS two zero-import modules from src/ under the revised June 2026 import
+// rule (BUILD_RULES §4): src/config/featureFlags.js and
+// src/constants/leagueTournament.js are dependency-free (Node-clean), and the
+// lobby-endpoints test's real import of a route (which imports this wrapper) is
+// the dependency-surface guard for those edges.
 
 import { getFirebaseAdmin } from './firebaseAdmin.js';
 import { requireAuth } from './authMiddleware.js';
 import { LEAGUE_LOBBY_ENABLED } from '../../src/config/featureFlags.js';
+import { nameOthersMaySee } from '../../src/constants/leagueTournament.js';
 import { refuseWhenLeagueHidden } from './leagueHidden.js';
 
 const LOG_PREFIX = '[TournamentLobby:api]';
@@ -67,12 +69,19 @@ export function parseBody(req) {
 }
 
 /**
- * The stored lobby member display name: the client-supplied displayName, capped
- * by the schema factory downstream; falls back to the verified token's name.
+ * The display name stored for a lobby member or a live-draft seat: the
+ * client-supplied displayName (capped by the lobby's schema factory
+ * downstream), else the verified token's name. In a player's first hour the
+ * token holds no name yet, so the name the app sends is the one that counts.
+ *
+ * Every signed-in account can read what is stored here, and a reader has no
+ * e-mail to check it against. So the League's one rule runs now, on the
+ * VERIFIED token's e-mail: an address, or half of the player's own, is stored
+ * as "Player", and so is a missing name.
  */
 export function resolveDisplayName(body, user) {
-  if (typeof body?.displayName === 'string' && body.displayName.trim()) return body.displayName.trim();
-  return user?.name ?? null;
+  const sent = typeof body?.displayName === 'string' ? body.displayName.trim() : '';
+  return nameOthersMaySee(sent || user?.name, [user?.email], user?.uid);
 }
 
 /**

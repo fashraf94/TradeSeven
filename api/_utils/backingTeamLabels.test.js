@@ -130,6 +130,28 @@ describe('the chain — agent name, player secondary, then the player, then "Unn
     expect(db.log.flatMap(([, p]) => (Array.isArray(p) ? p : [p])).some((p) => String(p).startsWith('users/'))).toBe(false);
   });
 
+  it('NAMES: half the player\'s e-mail, an address and a stored "Player" are each no name — the agent\'s name shows alone, and without an agent "Unnamed team"', async () => {
+    const email = `${ADA.slice(0, 6).toLowerCase()}@example.com`; // userDoc's
+    const read = async (name, { agent = true, seatName } = {}) => {
+      const world = { ...WORLD(), [`users/${ADA}`]: userDoc(ADA, { username: name }) };
+      if (!agent) delete world['agents/agt-ada-1'];
+      const { teamLabelFor, displayNameFor } = await resolveTeamLabels(fakeDb(world), [{ odUserId: ADA, seatName }]);
+      return [teamLabelFor({ odUserId: ADA, seatName }), displayNameFor(ADA, seatName)];
+    };
+    for (const name of [email.split('@')[0], email.split('@')[0].toUpperCase(), email, 'Player']) {
+      expect(await read(name), name).toEqual([{ label: 'Shadow', secondary: null }, null]);
+      expect(await read(name, { agent: false }), name).toEqual([{ label: UNNAMED_TEAM_LABEL, secondary: null }, null]);
+    }
+    expect(await read('Ada L')).toEqual([{ label: 'Shadow', secondary: 'Ada L' }, 'Ada L']);
+    expect(await read('Ada L', { agent: false })).toEqual([{ label: 'Ada L', secondary: null }, 'Ada L']);
+    // A pod's own seat name: "Player" and an address (a seat claimed before the rule) are no name, and the profile is asked.
+    for (const seatName of ['Player', email]) {
+      expect(await read('Ada L', { seatName }), seatName).toEqual([{ label: 'Shadow', secondary: 'Ada L' }, 'Ada L']);
+      expect(await read('Player', { seatName }), seatName).toEqual([{ label: 'Shadow', secondary: null }, null]);
+    }
+    expect(await read('Player', { seatName: 'Ada (slot)' })).toEqual([{ label: 'Shadow', secondary: 'Ada (slot)' }, 'Ada (slot)']);
+  });
+
   it('RAWID-1: the profile is NESTED — `profile.displayName`, then `profile.username`; the top-level fields are a legacy fallback only', async () => {
     const nameOf = async (doc) => {
       const { teamLabelFor } = await resolveTeamLabels(fakeDb({ [`users/${BO}`]: doc }), [{ odUserId: BO }]);

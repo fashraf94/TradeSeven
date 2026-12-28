@@ -899,7 +899,7 @@ describe('D-af — every seat is named by the SERVER, by its primary agent (Amen
     'agents/agt-ada': { ownerId: ADA, name: 'Shadow' },
     'agents/agt-ada-clone': { ownerId: ADA, name: 'Clone', isTrainingClone: true },
     // The production shape — names NESTED under `profile` (RAWID-1).
-    [`users/${ADA}`]: { _v: 1, auth: { uid: ADA, email: 'ada@example.com' }, profile: { username: 'ada', displayName: 'ada', avatarUrl: null, bio: null } },
+    [`users/${ADA}`]: { _v: 1, auth: { uid: ADA, email: 'ada@example.com' }, profile: { username: 'Ada L', displayName: 'Ada L', avatarUrl: null, bio: null } },
   });
 
   it('a lobby pod with NO seatNames names every seat — agent, then player, then "Unnamed team"; never the id', async () => {
@@ -907,7 +907,7 @@ describe('D-af — every seat is named by the SERVER, by its primary agent (Amen
     const res = await get();
     const teams = res.body.pods[0].teams;
     expect(teams.map((t) => [t.odUserId, t.label, t.secondary])).toEqual([
-      [ADA, 'Shadow', 'ada'],
+      [ADA, 'Shadow', 'Ada L'],
       [CY, 'Unnamed team', null],
       ['cpu-1', expect.stringMatching(/^CPU — /), null],
     ]);
@@ -916,6 +916,21 @@ describe('D-af — every seat is named by the SERVER, by its primary agent (Amen
     for (const t of teams) {
       expect(t.label).not.toBe(t.odUserId);
       expect(t.secondary ?? '').not.toContain(t.odUserId);
+    }
+  });
+
+  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store) or an address is no name: the agent names the seat alone, and without an agent "Unnamed team"', async () => {
+    for (const name of ['ada', 'ada@example.com']) {
+      const world = names();
+      const doc = world[`users/${ADA}`];
+      world[`users/${ADA}`] = { ...doc, profile: { ...doc.profile, username: name, displayName: name } };
+      const seat = async () => { const t = (await get()).body.pods[0].teams[0]; return [t.odUserId, t.label, t.secondary]; };
+      DB = seed([lobby('g1')], world);
+      expect(await seat(), name).toEqual([ADA, 'Shadow', null]);
+      delete world['agents/agt-ada'];
+      delete world['agents/agt-ada-clone'];
+      DB = seed([lobby('g1')], world);
+      expect(await seat(), name).toEqual([ADA, 'Unnamed team', null]);
     }
   });
 
@@ -943,7 +958,7 @@ describe('D-af — every seat is named by the SERVER, by its primary agent (Amen
     });
     const teams = (await get()).body.pods[0].teams;
     expect(teams.map((t) => [t.odUserId, t.label, t.secondary])).toEqual([
-      [ADA, 'Played The Week', 'ada'],
+      [ADA, 'Played The Week', 'Ada L'],
       // A recorded agent that is gone falls to the player — and CY has none either.
       [CY, 'Unnamed team', null],
     ]);

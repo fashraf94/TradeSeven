@@ -310,7 +310,7 @@ describe('validation matrix — backfill locks (pre-B1 extraction)', () => {
     expect(res.body.error).toBe('server_error');
   });
 
-  it('defaults rank to 1 for invalid input and falls back username → auth name → null', async () => {
+  it('defaults rank to 1 for invalid input and falls back username → auth name → "Player"', async () => {
     // rank 0 → 1; no body.username, auth name present → the name
     h.user = { uid: 'u1', name: 'Bob' };
     const a = makeDb({ groupDoc: battleGroup() });
@@ -321,14 +321,29 @@ describe('validation matrix — backfill locks (pre-B1 extraction)', () => {
     expect(a.captured.added[0].rank).toBe(1);
     expect(a.captured.added[0].username).toBe('Bob');
 
-    // whitespace username + no auth name → null
+    // whitespace username + no auth name → the League's word for no name
     h.user = { uid: 'u1' };
     const b = makeDb({ groupDoc: battleGroup() });
     h.db = b.db;
     const rb = makeReqRes({ username: '   ' });
     await handler(rb.req, rb.res);
     expect(rb.res.statusCode).toBe(200);
-    expect(b.captured.added[0].username).toBeNull();
+    expect(b.captured.added[0].username).toBe('Player');
+  });
+
+  it('NAMES: a claim never stores half the player\'s e-mail nor an address; an ordinary name is stored as sent', async () => {
+    const email = 'ada.half@example.com';
+    const stored = [];
+    for (const [username, name] of [['Ada.Half'], [email], ['Ada L'], [undefined, 'ada.half'], [undefined, email], ['u1'], [undefined, 'Ada L']]) {
+      h.user = { uid: 'u1', email, name };
+      const { db, captured } = makeDb({ groupDoc: battleGroup() });
+      h.db = db;
+      const { req, res } = makeReqRes({ username });
+      await handler(req, res);
+      expect(res.statusCode).toBe(200);
+      stored.push(captured.added[0].username);
+    }
+    expect(stored).toEqual(['Player', 'Player', 'Ada L', 'Player', 'Player', 'Player', 'Ada L']);
   });
 });
 

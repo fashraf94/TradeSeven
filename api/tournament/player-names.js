@@ -11,7 +11,7 @@
 //
 // WHAT A NAME CAN BE: the League's one chain (leagueTournament.js profileDisplayName), or "Player" for an id with no
 // profile or no usable name. "Player" too where the stored name is an e-mail address, or the part of that account's
-// own e-mail before the @: a Google sign-in without a name stores that half (src/firebase/authService.js), and
+// own e-mail before the @ (leagueTournament.js publicPlayerName, the one rule): older profiles can hold that half, and
 // answering it would hand out what the rule closes. Nothing stored is changed.
 //
 // An id whose profile could not be READ is left out of the answer: the League shows "Player" for it and asks again next
@@ -22,7 +22,7 @@ import { applySecurityMiddleware } from '../_utils/security.js';
 import { requireAuth } from '../_utils/authMiddleware.js';
 import { isValidForgeId } from '../_utils/idValidation.js';
 import {
-  NEUTRAL_PLAYER_NAME, PLAYER_NAMES_MAX_IDS, isCpuUserId, profileDisplayName,
+  NEUTRAL_PLAYER_NAME, PLAYER_NAMES_MAX_IDS, isCpuUserId, publicPlayerName,
 } from '../../src/constants/leagueTournament.js';
 
 export const config = { maxDuration: 10 };
@@ -44,17 +44,6 @@ function userRateLimited(uid, nowMs = Date.now()) {
 }
 /** Tests only. */
 export function resetPlayerNamesRateLimit() { windows.clear(); }
-
-const EMAIL_SHAPE = /\S@\S+\.\S/;
-const beforeTheAt = (email) => (typeof email === 'string' ? email.split('@')[0].trim().toLowerCase() : '');
-
-/** The name OTHER players may see for a profile: the League's name for it, or "Player" (the header's rule). Pure. */
-export function publicPlayerName(userDoc, uid) {
-  const name = profileDisplayName(userDoc, uid);
-  if (name == null || EMAIL_SHAPE.test(name)) return NEUTRAL_PLAYER_NAME;
-  const halves = [userDoc.auth?.email, userDoc.email].map(beforeTheAt);
-  return halves.includes(name.toLowerCase()) ? NEUTRAL_PLAYER_NAME : name;
-}
 
 export default async function handler(req, res) {
   if (applySecurityMiddleware(req, res, { rateLimit: { ...PLAYER_NAMES_IP_RATE_LIMIT } })) return;

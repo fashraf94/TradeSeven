@@ -75,13 +75,13 @@ function seedWorld() {
     // The CURRENT pod (forming — the window is open). The viewer is NOT seated.
     'tournamentGroups/g-now': {
       status: 'forming', baseLayerWeek: '2026-W40', isLiveDraft: false,
-      seatNames: { 'od-a': 'Mira', 'od-b': 'Draco' },
+      seatNames: { 'od-a': 'Mira K', 'od-b': 'Draco M' },
       players: [{ odUserId: 'od-a' }, { odUserId: 'od-b' }, { odUserId: 'cpu-1', isCpu: true }, { odUserId: 'cpu-2', isCpu: true }],
     },
     // `users/{uid}` as its one writer writes it — names NESTED under `profile`
     // (src/firebase/authService.js; this build's review record, RAWID-1).
-    'users/od-a': { _v: 1, auth: { uid: 'od-a', email: 'mira@example.com' }, profile: { username: 'Mira', displayName: 'Mira', avatarUrl: null, bio: null } },
-    'users/od-b': { _v: 1, auth: { uid: 'od-b', email: 'draco@example.com' }, profile: { username: 'draco', displayName: 'Draco', avatarUrl: null, bio: null } },
+    'users/od-a': { _v: 1, auth: { uid: 'od-a', email: 'mira@example.com' }, profile: { username: 'Mira K', displayName: 'Mira K', avatarUrl: null, bio: null } },
+    'users/od-b': { _v: 1, auth: { uid: 'od-b', email: 'draco@example.com' }, profile: { username: 'Draco M', displayName: 'Draco M', avatarUrl: null, bio: null } },
     // CLONES FIRST — a naive "first doc for this owner" would pick one of these.
     // `a-clone-early` sorts FIRST BY DOCUMENT ID, which is the order Firestore
     // answers the owner query in (and the order board production's selection
@@ -288,7 +288,7 @@ describe('the veteran card — the team leads, from real completed data', () => 
   });
 
   it('the team unit: display name, the pitch in the player\'s words, the agent with archetype label, approach and COUNTS ONLY', () => {
-    expect(body.team.displayName).toBe('Mira');
+    expect(body.team.displayName).toBe('Mira K');
     expect(body.team.isCpu).toBe(false);
     expect(body.team.pitch).toBe('I take the leader in whatever sector has breadth on Monday. Kestrel presses; I bank.');
     expect(body.team.agent).toEqual({
@@ -393,9 +393,9 @@ describe('the FIRST-WEEK card — the primary case', () => {
     const res = await get({ groupId: 'g-now', odUserId: 'od-b' });
     expect(res.statusCode).toBe(200);
     expect(res.body.team).toEqual({
-      displayName: 'Draco',
+      displayName: 'Draco M',
       label: 'Tarn',
-      secondary: 'Draco',
+      secondary: 'Draco M',
       isCpu: false,
       pitch: null,
       derived: null,
@@ -411,7 +411,7 @@ describe('the FIRST-WEEK card — the primary case', () => {
     const res = await get({ groupId: 'g-now', odUserId: 'od-b' });
     expect(res.body.team.agent).toBeNull();
     // D-af: with no agent, the player's own name is the seat's label.
-    expect(res.body.team).toMatchObject({ label: 'Draco', secondary: null });
+    expect(res.body.team).toMatchObject({ label: 'Draco M', secondary: null });
   });
 
   it('D-af: a seat whose player name resolves NOWHERE reads "Unnamed team" — never the account id (the pre-flip fallback)', async () => {
@@ -428,7 +428,7 @@ describe('the FIRST-WEEK card — the primary case', () => {
     DB.store.set('agents/agent-b', { ...DB.store.get('agents/agent-b'), name: 'cpu-3' });
     DB.store.set('tournamentGroups/g-now', { ...DB.store.get('tournamentGroups/g-now'), seatNames: {} });   // a lobby pod
     const res = await get({ groupId: 'g-now', odUserId: 'od-b' });
-    expect(res.body.team).toMatchObject({ displayName: 'Draco', label: 'Draco', secondary: null });
+    expect(res.body.team).toMatchObject({ displayName: 'Draco M', label: 'Draco M', secondary: null });
     expect(res.body.team.agent).toMatchObject({ name: null, archetype: 'analyst', traitCount: 3, ruleCount: 5 });
     expect(JSON.stringify(res.body.team)).not.toContain('cpu-3');
   });
@@ -436,8 +436,20 @@ describe('the FIRST-WEEK card — the primary case', () => {
   it('RAWID-1 (this build\'s review record): on a LOBBY pod (no seat names) the player\'s name comes from the NESTED profile — never "Unnamed team" for a player on file', async () => {
     DB.store.set('tournamentGroups/g-now', { ...DB.store.get('tournamentGroups/g-now'), seatNames: {} });
     const res = await get({ groupId: 'g-now', odUserId: 'od-b' });
-    expect(res.body.team).toMatchObject({ displayName: 'Draco', label: 'Tarn', secondary: 'Draco' });
+    expect(res.body.team).toMatchObject({ displayName: 'Draco M', label: 'Tarn', secondary: 'Draco M' });
     expect(res.body.team.agent.name).toBe('Tarn');
+  });
+
+  it('NAMES: half the player\'s e-mail (what a Google sign-in without a name used to store), an address or a stored "Player" is no name on the card: the agent labels the team alone, as for a nameless player today', async () => {
+    const doc = DB.store.get('users/od-b');
+    for (const [seatName, name] of [[undefined, 'draco'], [undefined, 'draco@example.com'], ['Player', 'draco'], ['Player', 'Player']]) {
+      DB.store.set('tournamentGroups/g-now', { ...DB.store.get('tournamentGroups/g-now'), seatNames: seatName ? { 'od-b': seatName } : {} });
+      DB.store.set('users/od-b', { ...doc, profile: { ...doc.profile, username: name, displayName: name } });
+      const res = await get({ groupId: 'g-now', odUserId: 'od-b' });
+      expect(res.body.team, `${seatName} / ${name}`).toMatchObject({ displayName: 'Unnamed team', label: 'Tarn', secondary: null });
+      expect(res.body.team.agent.name).toBe('Tarn');
+      expect(JSON.stringify(res.body)).not.toMatch(/draco/i);
+    }
   });
 
   it('a cleared pitch reads as no pitch', async () => {
@@ -626,7 +638,7 @@ describe('the PR 4 review record — FAB-7, DOM-4, DOM-7, FAB-14 (docs/audits/20
     expect(res.body.team.displayName).toBe('Mira · seated');
     // A seat the pod did not name falls back to the users document.
     DB.store.set('tournamentGroups/g-now', { ...group, seatNames: {} });
-    expect((await get({ groupId: 'g-now', odUserId: 'od-a' })).body.team.displayName).toBe('Mira');
+    expect((await get({ groupId: 'g-now', odUserId: 'od-a' })).body.team.displayName).toBe('Mira K');
   });
 
   it('FAB-14: a rank doc without an RP figure projects null, never 0', () => {

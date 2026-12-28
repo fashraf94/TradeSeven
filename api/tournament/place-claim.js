@@ -30,6 +30,7 @@ import {
   GROUP_STATUS,
   TOURNAMENT_TUNING,
   BASELINE_POLICY,
+  nameOthersMaySee,
 } from '../../src/constants/leagueTournament.js';
 // Slice 4 (B1): the validation + transactional write live in the shared
 // placement core, so the CPU path (tournamentCpuClaims.js) reuses ONE copy of
@@ -134,7 +135,9 @@ export default async function handler(req, res) {
       return res.status(validation.status).json({ error: validation.error, message: validation.message });
     }
 
-    const username = typeof body.username === 'string' && body.username.trim() ? body.username.trim() : (user.name ?? null);
+    // Every signed-in account can read a claim: the League's one rule keeps an e-mail, or half of it, out of the name.
+    const sent = typeof body.username === 'string' ? body.username.trim() : '';
+    const username = nameOthersMaySee(sent || user.name, [user.email], odUserId);
     // Cap + duplicate + the rider #5 "placed" awaited write — one transaction.
     const placement = await commitClaimPlacement(db, { groupId, odUserId, username, dropSymbol, addSymbol, rank, now });
 

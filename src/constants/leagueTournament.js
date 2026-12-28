@@ -539,6 +539,42 @@ export function playerNameOrNeutral(name, odUserId = null) {
   return usablePlayerName(name, odUserId) ?? NEUTRAL_PLAYER_NAME;
 }
 
+// ---- The name OTHERS may see: never an e-mail address, nor half of the player's own ----
+//
+// A player's profile holds their e-mail, and only they may read it (pilot audit, item A). A name can still give it
+// away: a Google sign-in without a name used to store the part before the @, and a player could type it, or the whole
+// address. ONE RULE, applied wherever a name is stored for others or answered to them. It needs the account's e-mail,
+// so it runs where the e-mail is at hand: the server that writes a seat, a claim or a board, or answers a profile. A
+// reader of a stored name cannot tell.
+
+/** An address somewhere in the text: `x@y.z` with no space in it. Reads the text once, however long a request makes it. */
+const holdsAnAddress = (text) => text.split(/\s+/).some((word) => {
+  const at = word.indexOf('@', 1);
+  return at > 0 && word.lastIndexOf('.', word.length - 2) > at + 1;
+});
+const beforeTheAt = (email) => (typeof email === 'string' ? email.split('@')[0].trim().toLowerCase() : '');
+
+/** Does this name give an e-mail away: an address, or the part before the @ of one of the account's `emails`? Pure. */
+export function nameGivesEmailAway(name, emails = []) {
+  if (typeof name !== 'string' || name.trim() === '') return false;
+  return holdsAnAddress(name) || emails.map(beforeTheAt).includes(name.trim().toLowerCase());
+}
+
+/** The name others may see: the name as it is, or NEUTRAL_PLAYER_NAME when it is no name or gives an e-mail away. Pure. */
+export function nameOthersMaySee(name, emails = [], odUserId = null) {
+  const usable = usablePlayerName(name, odUserId);
+  return usable == null || nameGivesEmailAway(usable, emails) ? NEUTRAL_PLAYER_NAME : usable;
+}
+
+/** The same for a users/{uid} document: its name by profileDisplayName's rungs, against its own e-mail. Pure. */
+export function publicPlayerName(userDoc, odUserId = null) {
+  return nameOthersMaySee(profileDisplayName(userDoc, odUserId), [userDoc?.auth?.email, userDoc?.email], odUserId);
+}
+
+/** What the sign-up says to a username the rule above would hide (the founder's words, Dec 27, 2026). */
+export const USERNAME_GIVES_EMAIL_AWAY =
+  "Other players see this name, so it can't be your e-mail address or the part before the @.";
+
 // ==================== SELF-SERVE LOBBY (P10 — founder-ruled June 13, 2026) ====================
 //
 // The waiting room BEFORE a group exists. A tournamentGroups doc is born at

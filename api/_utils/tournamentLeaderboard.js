@@ -63,7 +63,7 @@ import {
   cpuNFromUserId,
   rankByScores,
   round2,
-  profileDisplayName,
+  publicPlayerName,
   NEUTRAL_PLAYER_NAME,
 } from '../../src/constants/leagueTournament.js';
 import { fetchEligibleGroupsByStatus } from './tournamentGroupService.js';
@@ -102,6 +102,11 @@ export function cpuDisplayName(odUserId) {
  * this map once answered for every human (it read only the top level) and
  * the month board and rank docs then stored. The leaderboard never blocks on
  * a profile read. CPU ids never hit Firestore.
+ *
+ * The month board and the rank docs are open to every signed-in account, so a
+ * name that is an e-mail address, or half of the player's own, is stored as
+ * NEUTRAL_PLAYER_NAME too (leagueTournament.js publicPlayerName, the rule the
+ * names route answers by).
  */
 export async function resolveDisplayNames(db, odUserIds) {
   const names = {};
@@ -112,7 +117,7 @@ export async function resolveDisplayNames(db, odUserIds) {
     }
     try {
       const snap = await db.collection('users').doc(odUserId).get();
-      names[odUserId] = (snap.exists ? profileDisplayName(snap.data(), odUserId) : null) ?? NEUTRAL_PLAYER_NAME;
+      names[odUserId] = snap.exists ? publicPlayerName(snap.data(), odUserId) : NEUTRAL_PLAYER_NAME;
     } catch (err) {
       console.warn(`${LOG_PREFIX} users/${odUserId} read failed — storing "${NEUTRAL_PLAYER_NAME}":`, err.message);
       names[odUserId] = NEUTRAL_PLAYER_NAME;
