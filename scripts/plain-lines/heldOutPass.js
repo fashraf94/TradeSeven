@@ -67,10 +67,10 @@ export const CAP_REACHED = 'cap_reached';
 export const TOOL_ERROR = 'tool_error';
 /** The last line of the exam owner's file. A file that does not end with it is of a pass that stopped early. */
 export const END_LINE = 'END OF THE PASS';
-/** The files that hold the call's rules: its words, its checks, its numbers, its tail, its word list, its lines, its views. */
-export const RULE_FILES = Object.freeze(['call.js', 'checks.js', 'lines.js', 'numbers.js', 'prompt.js', 'tail.js', 'tradeWords.js', 'view.js']);
+/** The files that hold the call's rules: its words, its checks, its money codes, its numbers, its tail, its word list, its lines, its views. */
+export const RULE_FILES = Object.freeze(['call.js', 'checks.js', 'lines.js', 'moneyCodes.js', 'numbers.js', 'prompt.js', 'tail.js', 'tradeWords.js', 'view.js']);
 /**
- * The files those eight load from OUTSIDE their own folder, by their path in the repository: the question's length and
+ * The files those nine load from OUTSIDE their own folder, by their path in the repository: the question's length and
  * the test's kinds, the company's short name, the reading of a company's name and the honesty words, the two company
  * lists, the route word, the model's name and the set-aside. A change to one of them can change a check, so they are
  * pinned too, by a hash of their own. heldOutPass.test.js reads this list from the rule files' own import lines.

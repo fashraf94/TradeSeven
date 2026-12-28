@@ -109,18 +109,21 @@
 //                              ("50 cents EPS"), nor as a second money once a unit is read AND THE FIRST MONEY IS NO
 //                              DOLLAR, whether that money stands after the figure or before it ("1.2 billion euros
 //                              FCF" is 1.2 billion euros, and so is a euro sign with "1.2 billion FCF"): there they
-//                              are what is measured. AFTER THE DOLLAR THEY ARE READ, as written: they may say WHICH
-//                              dollar ("$5 billion HKD" and "5 billion dollars CAD" are no 5 billion US dollars),
-//                              and the code cannot tell that from what is measured, so "$1.2 billion ARR" is the
-//                              same only as itself (a stated limit: it costs today's words). THAT LIMIT REACHES AS
-//                              FAR AS THE READING OF MONEY DOES (the eleventh review): behind "in" or "of" ("$5
-//                              billion in HKD" is read, and so are "$500 million in FCF" and "$1.2 billion of ARR"),
-//                              behind words with a capital that could say whose the money is ("$5 billion Adjusted
-//                              EBT"; a month's name there is taken with them, "$5 billion in December ARR", and is
-//                              then no month of the text), and past a point after the size ("$5 billion. CEO
-//                              stays"). After money that is no dollar none of these is read. RIGHT AFTER A FIGURE
-//                              WITH NO UNIT they are read, its money before it or not ("$2.50 EPS": they may be its
-//                              size, as in "EUR 1.2 MIO"; a stated limit);
+//                              are what is measured. AFTER THE DOLLAR, ONCE A UNIT IS READ, THEY ARE MONEY ONLY WHEN
+//                              THEY ARE ON THE CLOSED LIST OF MONEY CODES (moneyCodes.js; the exam owner's ruling of
+//                              28 Dec 2026). On it they say WHICH dollar and are read as written: "$5 billion HKD"
+//                              and "5 billion dollars CAD" are no 5 billion US dollars. Off it they are what is
+//                              measured and no part of the figure: "$1.2 billion ARR" is $1.2 billion. THE LIST IS
+//                              ASKED AS FAR AS THE READING OF MONEY GOES (the eleventh review): behind "in" or "of"
+//                              ("$5 billion in HKD" is read, "$500 million in FCF" and "$1.2 billion of ARR" are the
+//                              bare amounts), behind words with a capital that could say whose the money is ("$5
+//                              billion Adjusted EBT" is $5 billion; before a code of the list a month's name is
+//                              taken with it, "$5 billion in December CAD", and is then no month of the text: a
+//                              stated limit), and past a point after the size ("$5 billion. CEO stays" is $5
+//                              billion). WITH NO MONEY READ the list is not asked: "1.2 billion ARR" is the same
+//                              only as itself (a stated limit: it costs today's words). RIGHT AFTER A FIGURE WITH NO
+//                              UNIT they are read, its money before it or not ("$2.50 EPS": they may be its size, as
+//                              in "EUR 1.2 MIO"; a stated limit);
 //                            money written before a figure and other money after it ("$50 euros") is both, as written.
 //                          Cents and pence are units of their own, also of money named before them ("50 euro cents",
 //                          "50 US cents").
@@ -183,8 +186,9 @@
 //                      sentence's end, and anything past such a point after what is joined to a figure and is not
 //                      letters alone ("5bn+. CHF");
 //                      THREE CAPITALS THE CODE DOES NOT KNOW, AND MONEY OF MORE THAN ONE WORD, AFTER A COIN ("50
-//                      cents CAD" and "50 cents Swiss francs" are read as 50 cents), and three such capitals after
-//                      a unit and money that is no dollar ("1.2 billion euros FCF");
+//                      cents CAD" and "50 cents Swiss francs" are read as 50 cents), three such capitals after a
+//                      unit and money that is no dollar ("1.2 billion euros FCF"), and after a unit and the dollar
+//                      those that are on no list of money codes ("$1.2 billion ARR");
 //                      "of the" and a unit after a figure ("0.5 of the percent"), and after "of a" anything but a
 //                      unit or money the code knows ("3 of a kind", "3 of a kg").
 //   a numeral that is  a digit of another script, a fraction sign, a raised figure, a Roman numeral's own sign: each run
@@ -232,6 +236,8 @@
 // the code cannot tell another spelling from another unit, so there the row keeps today's line. The card shows the
 // plain line all the same.
 // Pure: reads its arguments.
+
+import { isMoneyCode } from './moneyCodes.js';
 
 /** The go's closed list of numbers written out: two to twelve, the tens, the large ones, and five more. */
 export const NUMBER_WORDS = Object.freeze([
@@ -671,9 +677,10 @@ function partAfter(text) {
  * when it begins with money (beginsWithMoney); anything else there is not the figure's.
  * `afterUnit`: a unit is read already. There a short word with one capital says whose the money is ("5 billion Abu
  * Dhabi dirhams"); where none is read it is left to be the figure's own short word ("5 Mio Euro").
- * @returns {null | { money: string|null, unit: string, written: boolean, closed: boolean, pointed: boolean, reach: number }}
+ * @returns {null | { money: string|null, unit: string, written: boolean, closed: boolean, pointed: boolean, reach: number, code?: boolean, letters?: string }}
  *   unit: the coin's name, or (written: true) all that was read, as written; else ''. closed, pointed: as wordAfter
- *   gives them for its last word
+ *   gives them for its last word. code: that last word is three capitals the code does not know; letters: that word,
+ *   as it is written (with no word before it that says whose)
  */
 function moneyPhraseAt(text, afterUnit = false) {
   const whose = [];
@@ -705,7 +712,7 @@ function moneyPhraseAt(text, afterUnit = false) {
   const found = { written: false, closed: part.closed, pointed: part.pointed, reach: at + part.reach };
   if (part.kind === 'money') {
     const money = whose.length === 0 || (us && part.money === '') ? part.money : `${named} ${part.money === '' ? '$' : part.money}`;
-    return { ...found, money, unit: '', code: part.code === true };
+    return { ...found, money, unit: '', code: part.code === true, letters: part.text };
   }
   if (part.kind === 'written') {
     // after "in" or "of" only what begins with money is the figure's ("1.2 billion in euros/year"): "3 in A/B tests"
@@ -732,13 +739,14 @@ function moneyPhraseAt(text, afterUnit = false) {
  *                                money the code knows ("0.5 of a percent", "0.5 of a euro");
  *   a size, or a unit kept as    its money in words (three capitals the code does not know are not read there when
  *   written                      money that is NO DOLLAR stands BEFORE the figure: a euro sign and "50 million FCF";
- *                                after a dollar sign they are read: "$5 billion HKD"); a coin ("1.2 billion cents");
- *                                a word that is not all letters, as written ("5 mio kg/day");
+ *                                after a dollar sign they are read when they are on the list of money codes: "$5
+ *                                billion HKD", not "$1.2 billion ARR"); a coin ("1.2 billion cents"); a word that is
+ *                                not all letters, as written ("5 mio kg/day");
  *   money, a unit read before    a coin of it ("1.2 billion euro cents"); a second money the code knows ("50 billion
- *                                yen euros"); three capitals it does not know ONLY AFTER THE DOLLAR, where they may
- *                                say which dollar ("5 billion dollars HKD"; not "1.2 billion euros FCF"); a word
- *                                that is not all letters, as written ("1.2 billion euros /year", "1.2 billion euros
- *                                p.a.");
+ *                                yen euros"); three capitals it does not know ONLY AFTER THE DOLLAR AND ONLY FROM THE
+ *                                LIST OF MONEY CODES, where they say which dollar ("5 billion dollars HKD"; not "5
+ *                                billion dollars ARR", nor "1.2 billion euros FCF"); a word that is not all letters,
+ *                                as written ("1.2 billion euros /year", "1.2 billion euros p.a.");
  *   a coin                       one word of money the code knows, when none is read ("50 pence GBP"; three capitals
  *                                it does not know are not read there: "50 cents EPS"); a word that is not all
  *                                letters, as written ("50 euro cents /year");
@@ -816,13 +824,13 @@ function backOf(behind, moneyAhead = null) {
     const phrase = last !== 'share' && last !== 'coin' && (money === null || last === 'money') ? moneyPhraseAt(here, hasUnit) : null;
     // THREE CAPITALS THE CODE DOES NOT KNOW, ONCE A UNIT IS READ, are no second money after money that is NO DOLLAR,
     // written after the figure or before it ("1.2 billion euros FCF", a euro sign and "50 million FCF"): there they
-    // are what is measured, and so they are after a coin (secondCode: they are not read). AFTER THE DOLLAR THEY ARE
-    // READ: they may say WHICH dollar ("$5 billion HKD", "5 billion dollars CAD"), and the code cannot tell that from
-    // what is measured ("$1.2 billion ARR"), so it keeps both as written. Where no unit is read yet they are read
-    // whatever the money is ("1.2 EUR MIO")
+    // are what is measured, and so they are after a coin (measured: they are not read). AFTER THE DOLLAR they are read
+    // when they are on the CLOSED LIST OF MONEY CODES: there they say WHICH dollar ("$5 billion HKD", "5 billion
+    // dollars CAD"), and are kept as written. Off the list they are what is measured ("$1.2 billion ARR"). With no
+    // money read, and where no unit is read yet, they are read whatever they are ("1.2 billion ARR", "1.2 EUR MIO")
     const soFar = money ?? moneyAhead;
-    const secondCode = phrase !== null && phrase.code === true && hasUnit && soFar !== null && soFar !== '';
-    if (phrase !== null && !secondCode) {
+    const measured = phrase !== null && phrase.code === true && hasUnit && soFar !== null && (soFar !== '' || !isMoneyCode(phrase.letters));
+    if (phrase !== null && !measured) {
       got = phrase.written
         ? { ...phrase, money: null, word: null, known: false, place: 'written' }
         : { ...phrase, word: null, known: true, place: phrase.unit !== '' ? 'coin' : 'money' };

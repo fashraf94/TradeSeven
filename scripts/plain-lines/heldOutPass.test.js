@@ -2110,7 +2110,7 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
   });
 
   it('THE PINS COVER THE RULE FILES: one short hash over their text, the same on every machine, moved by a change to any one of them', () => {
-    expect(RULE_FILES).toEqual(['call.js', 'checks.js', 'lines.js', 'numbers.js', 'prompt.js', 'tail.js', 'tradeWords.js', 'view.js']);
+    expect(RULE_FILES).toEqual(['call.js', 'checks.js', 'lines.js', 'moneyCodes.js', 'numbers.js', 'prompt.js', 'tail.js', 'tradeWords.js', 'view.js']);
     for (const name of RULE_FILES) expect(existsSync(path.join(REPO_ROOT, 'api', '_utils', 'plainLines', name)), name).toBe(true);
     expect(pinsOf().rules).toMatch(/^[0-9a-f]{12}$/);
     expect(pinsOf().rules).toBe(rulesHashOf());
@@ -2173,7 +2173,7 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
       }
     }
     // counted exactly: a load this row stopped reading would move the number
-    expect(loads).toBe(23);
+    expect(loads).toBe(24);
     expect([...outside].sort()).toEqual([...RULE_LOADS]);
     expect(RULE_LOADS).toHaveLength(8);
     for (const name of RULE_LOADS) expect(existsSync(path.join(REPO_ROOT, ...name.split('/'))), name).toBe(true);
@@ -2195,7 +2195,7 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
   it('both files say the two hashes in their head, and what no hash pins', async () => {
     const t = terminal([], { isTTY: false });
     await main({ argv: ['--dry-run', '--records', sittingAt(root, 'made-up-sitting'), '--out', out], env: {}, io: t.io, now: () => NOW });
-    const line = `- the 8 rule files (call.js, checks.js, lines.js, numbers.js, prompt.js, tail.js, tradeWords.js, view.js), by one short hash over their text: ${pinsOf().rules}\n`;
+    const line = `- the 9 rule files (call.js, checks.js, lines.js, moneyCodes.js, numbers.js, prompt.js, tail.js, tradeWords.js, view.js), by one short hash over their text: ${pinsOf().rules}\n`;
     const loaded = `- the 8 files those load from outside their folder (${RULE_LOADS.join(', ')}), by one short hash over their text: ${pinsOf().loads}. What these load in turn (the stock lists' data among it) is pinned by no hash: the commit the pass ran on is its pin\n`;
     for (const name of [PRINT_NAME, COUNTS_NAME]) {
       expect(readFileSync(path.join(out, `${DRY_PREFIX}${name}`), 'utf8')).toContain(line);

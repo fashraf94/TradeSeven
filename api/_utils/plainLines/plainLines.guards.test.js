@@ -51,7 +51,8 @@ const LOADS = {
   ],
   'gate.js': ['../../../src/config/plainLinesFlags.js'],
   'lines.js': ['../../../src/constants/sharedResearch.js', '../directionPlans/row.js', './checks.js', './numbers.js', './view.js', './view.js'],
-  'numbers.js': [],
+  'moneyCodes.js': [],
+  'numbers.js': ['./moneyCodes.js'],
   'prompt.js': ['./tradeWords.js'],
   'stage.js': ['./prompt.js', './lines.js', './call.js'],
   'tail.js': [],
@@ -60,7 +61,7 @@ const LOADS = {
 };
 
 describe('the folder: its files, and what each one loads', () => {
-  it('ten files, by name', () => {
+  it('eleven files, by name', () => {
     expect(readdirSync(HERE).filter((n) => /\.js$/.test(n) && !isTest(n)).sort()).toEqual(Object.keys(LOADS).sort());
   });
   it.each(Object.entries(LOADS))('%s loads these and no other', (name, loads) => {
@@ -79,9 +80,10 @@ describe('the folder: its files, and what each one loads', () => {
     const never = /playerSpend\/|\/store\.js|firebase|ideaEvents|shadowLogger|retrieval|researchRecords|ideaPlans\/|planChecks\/|node:fs|node:child_process|node:https?/;
     for (const [name, loads] of Object.entries(LOADS)) for (const l of loads) expect(l, `${name} loads ${l}`).not.toMatch(never);
   });
-  it('what shows a line is light: view.js loads the number rules and a hash, and nothing of the checks, the lists or the prompt', () => {
+  it('what shows a line is light: view.js loads the number rules and a hash, the number rules one list of money codes, and nothing of the checks, the word list or the prompt', () => {
     expect(LOADS['view.js']).toEqual(['node:crypto', './numbers.js']);
-    expect(LOADS['numbers.js']).toEqual([]);
+    expect(LOADS['numbers.js']).toEqual(['./moneyCodes.js']);
+    expect(LOADS['moneyCodes.js']).toEqual([]);
   });
   it('the prompt loads the closed word list and nothing else: no stored form, no example file, no fixture', () => {
     expect(LOADS['prompt.js']).toEqual(['./tradeWords.js']);

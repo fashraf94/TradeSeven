@@ -5,6 +5,7 @@
 // here is made up; every other line is filler about kettles and lanterns.
 
 import { describe, it, expect } from 'vitest';
+import { MONEY_CODES } from './moneyCodes.js';
 import { NUMBER_WORDS, WEEKDAY_NAMES, MONTH_NAMES, OWN_NAME_WORD, UNIT_NAMES, MONEY_WORDS, NO_UNIT_WORDS, PART_WORDS, withoutNames, dayOf, numbersIn, storedHoldingsOf, strayNumberOf, keepsEach, holdsANumber } from './numbers.js';
 
 const valuesOf = (line) => numbersIn(line).figures.map((f) => f.value);
@@ -1530,7 +1531,9 @@ describe('LINES WRONGLY PASSED AND GOOD LINES WRONGLY REFUSED, both closed (the 
     ['the same: "2 gigawatts" and "2 GW" (MD-2)', ['makes more than 2 gigawatts', '2 GW'], 'the kettle makes more than 2 gigawatts', null, false],
     ['the same: "10 or more" and "10+" (MD-2)', ['builds 10 or more sheds', '10+'], 'the kettle builds 10 or more lanterns', null, false],
     ['the same: "$1.20" and "$1.20 EPS" (MD-2)', ['earnings per share of $1.20', '$1.20 EPS'], 'the kettle earns $1.20 a share', null, false],
-    ['the same: the measure in words in the text, in three capitals after the dollar and a size in the field (ME-1)', ['yearly sales stay below $1.2 billion', '$1.2bn ARR'], 'the kettle brings in less than $1.2 billion', null, false],
+    // the exam owner's ruling of 28 Dec 2026 (point 1): three capitals that are no money code are no part of the field's number
+    ['the measure in words in the text, in three capitals after the dollar and a size in the field: said again', ['yearly sales stay below $1.2 billion', '$1.2bn ARR'], 'the kettle brings in less than $1.2 billion', null, true],
+    ['a money code there is: the field says another dollar, and the row asks for both', ['yearly sales stay below $1.2 billion', '$1.2bn HKD'], 'the kettle brings in less than $1.2 billion', null, false],
   ])('the refusal and the row, with the test\'s own figure field: %s', (_name, texts, line, named, keeps) => {
     const held = storedHoldingsOf({ texts });
     expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
@@ -1552,25 +1555,29 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['three capitals after a size are not read when a euro sign stands before the figure', `under ${EURO}50 million FCF`, [money(50, EURO, '|M')]],
     ['the same, a money code before it', 'under EUR 50 million FCF', [money(50, EURO, '|M')]],
     ['the same, a money code the code does not know before it', 'under CHF 50 million FCF', [money(50, 'chf', '|M')]],
-    ['after a dollar sign they are read: they may say which dollar (MD-1)', 'below $5 billion HKD', [money(5, '|hkd', '|BN')]],
+    ['after a dollar sign a code of the closed list is read: it says which dollar (MD-1)', 'below $5 billion HKD', [money(5, '|hkd', '|BN')]],
     ['the same, the size joined to the figure', 'below $5bn CAD', [money(5, '|cad', '|BN')]],
     ['the same, "US$"', 'below US$500 million MXN', [money(500, '|mxn', '|M')]],
     ['the same, the dollar by its code', 'below USD 3 billion AUD', [money(3, '|aud', '|BN')]],
     ['the same, the dollar by its word after the size', 'below 5 billion dollars HKD', [money(5, '|hkd', '|BN')]],
     ['the same, "US dollars"', 'below 5 billion US dollars HKD', [money(5, '|hkd', '|BN')]],
-    ['and so is what is measured, after the dollar: the code cannot tell (a stated limit)', 'below $1.2 billion ARR', [money(1.2, '|arr', '|BN')]],
-    ['the same, the dollar by its word', 'below 1.2 billion dollars ARR', [money(1.2, '|arr', '|BN')]],
+    // the exam owner's ruling of 28 Dec 2026 (point 1): off the list they are what is measured, no part of the figure
+    ['three capitals that are on no list of money codes are what is measured, and are not read', 'below $1.2 billion ARR', [figure(1.2, '|BN')]],
+    ['the same, the dollar by its word', 'below 1.2 billion dollars ARR', [figure(1.2, '|BN')]],
     ['money the code knows is read after the dollar, as before', 'below $5 billion EUR', [money(5, `|${EURO}`, '|BN')]],
     ['whose dollar it is, said before the sign, is no dollar of the code\'s: three capitals after it are not read', 'below HK$5 billion HKD', [money(5, 'hk$', '|BN')]],
-    // THE ELEVENTH REVIEW (ME-1, ME-2, ME-3), stated limits: after the dollar the reading of money goes as far as it
-    // goes anywhere, so what is measured is read too: behind "in" or "of", behind words with a capital, past a point
+    // THE ELEVENTH REVIEW (ME-1, ME-2, ME-3): after the dollar the list is asked as far as the reading of money goes:
+    // behind "in" or "of", behind words with a capital, past a point
     ['which dollar, behind "in": read (ME-1)', 'below $5 billion in HKD', [money(5, '|hkd', '|BN')]],
-    ['a stated limit: what is measured, behind "of", is read too (ME-1)', 'below $1.2 billion of ARR', [money(1.2, '|arr', '|BN')]],
-    ['the same, behind "in" (ME-1)', 'below $500 million in FCF', [money(500, '|fcf', '|M')]],
-    ['the same, the dollar by its word (ME-1)', 'below 1.2 billion dollars of ARR', [money(1.2, '|arr', '|BN')]],
-    ['the same, behind a word with a capital (ME-1)', 'below $5 billion Adjusted EBT', [money(5, '|adjusted ebt', '|BN')]],
-    ['a stated limit: a month between is taken with them (ME-2)', 'above $5 billion in December ARR', [money(5, '|december arr', '|BN')]],
-    ['a stated limit: past a point after the size (ME-3)', 'below $5 billion. CEO stays', [money(5, '|.ceo', '|BN')]],
+    ['what is measured, behind "of": not read', 'below $1.2 billion of ARR', [figure(1.2, '|BN')]],
+    ['the same, behind "in"', 'below $500 million in FCF', [figure(500, '|M')]],
+    ['the same, the dollar by its word', 'below 1.2 billion dollars of ARR', [figure(1.2, '|BN')]],
+    ['which dollar, behind a word with a capital: read with that word', 'below $5 billion Canadian CAD', [money(5, '|canadian cad', '|BN')]],
+    ['what is measured, behind a word with a capital: neither is read', 'below $5 billion Adjusted EBT', [figure(5, '|BN')]],
+    ['which dollar, a month between: a stated limit, the month is taken with it (ME-2)', 'above $5 billion in December CAD', [money(5, '|december cad', '|BN')]],
+    ['what is measured, a month between: neither is read', 'above $5 billion in December ARR', [figure(5, '|BN')]],
+    ['which dollar, past a point after the size: read, with its point (ME-3)', 'below $5 billion. HKD falls', [money(5, '|.hkd', '|BN')]],
+    ['what stands past a point after the size and is no money code: not read', 'below $5 billion. CEO stays', [figure(5, '|BN')]],
     ['after a euro sign none of these is read, as before: behind "of"', `below ${EURO}1.2 billion of ARR`, [money(1.2, EURO, '|BN')]],
     ['after a euro sign none of these is read, as before: past a point', `below ${EURO}5 billion. CEO stays`, [money(5, EURO, '|BN')]],
     ['the dollar before and other money after: the money after counts, so three capitals after that are not read', 'below $5 billion euros FCF', [money(5, `|${EURO}`, '|BN')]],
@@ -1655,7 +1662,9 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['MA-3: written the same uncertain way', OR_A_COUNT, `the kettle falls below ${EURO}2 billion or 40 million lanterns`, null, true],
     ['MB-1: stored "5 billion Abu Dhabi dirhams", written as dollars', ABU_DHABI, 'the kettle brings in more than $5 billion', 'digit', false],
     ['MB-1: written the same way', ABU_DHABI, 'the kettle brings in more than 5 billion Abu Dhabi dirhams', null, true],
-    ['MB-3, a stated limit since the tenth review (MD-1): stored "$1.2 billion ARR", written without the letters', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2 billion', 'digit', false],
+    ['the ruling, point 1: stored "$1.2 billion ARR", written without the letters', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2 billion', null, true],
+    ['the ruling, point 1: another number is still refused', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.3 billion', 'digit', false],
+    ['the ruling, point 1: and so is the number without its size', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2', 'digit', false],
     ['MB-3: stored a euro sign and "50 million FCF", written without the letters', `sells below ${EURO}50 million FCF.`, `the kettle brings in less than ${EURO}50 million`, null, true],
     ['MD-1: stored "$5 billion HKD", written "$5 billion"', 'sells below $5 billion HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
     ['MD-1: stored "$5bn CAD", written "$5bn"', 'sells below $5bn CAD.', 'the kettle brings in less than $5bn', 'digit', false],
@@ -1663,12 +1672,16 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['MD-1: stored "5 billion dollars HKD", written "$5 billion"', 'sells below 5 billion dollars HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
     ['MD-1: written the same way, the rule holds it (the door refuses the capitals: checks.test.js)', 'sells below $5 billion HKD.', 'the kettle brings in less than $5 billion HKD', null, true],
     ['ME-1: stored "$5 billion in HKD", written "$5 billion"', 'sells below $5 billion in HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
-    ['ME-1, a stated limit: stored "$1.2 billion of ARR", written "$1.2 billion"', 'sells below $1.2 billion of ARR.', 'the kettle brings in less than $1.2 billion', 'digit', false],
-    ['ME-1, a stated limit: stored "$500 million in FCF", written "$500 million"', 'sells below $500 million in FCF.', 'the kettle brings in less than $500 million', 'digit', false],
+    ['the ruling, point 1: stored "$1.2 billion of ARR", written "$1.2 billion"', 'sells below $1.2 billion of ARR.', 'the kettle brings in less than $1.2 billion', null, true],
+    ['the ruling, point 1: stored "$500 million in FCF", written "$500 million"', 'sells below $500 million in FCF.', 'the kettle brings in less than $500 million', null, true],
+    ['with no money read the list is not asked: stored "1.2 billion ARR", written "$1.2 billion" (a stated limit)', 'sells below 1.2 billion ARR.', 'the kettle brings in less than $1.2 billion', 'digit', false],
     ['ME-1: a line with no number passes, and the row keeps today\'s line', 'sells below $1.2 billion of ARR.', 'the kettle brings in less than before', null, false],
     ['ME-1: after a euro sign the same line passes and keeps each, as before', `sells below ${EURO}1.2 billion of ARR.`, `the kettle brings in less than ${EURO}1.2 billion`, null, true],
-    ['ME-2, a stated limit: stored "$5 billion in December ARR", the month written', 'sells above $5 billion in December ARR.', 'the kettle boils less in December', 'month', false],
-    ['ME-3, a stated limit: stored "$5 billion. CEO stays.", written "$5 billion"', 'sells below $5 billion. CEO stays.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['the ruling, point 1: stored "$5 billion in December ARR", the month written: it is a month of the text', 'sells above $5 billion in December ARR.', 'the kettle boils less in December', null, false],
+    ['the same, both written', 'sells above $5 billion in December ARR.', 'the kettle brings in more than $5 billion in December', null, true],
+    ['ME-2, a stated limit: before a money code the month is taken with it', 'sells above $5 billion in December CAD.', 'the kettle boils less in December', 'month', false],
+    ['the ruling, point 1: stored "$5 billion. CEO stays.", written "$5 billion"', 'sells below $5 billion. CEO stays.', 'the kettle brings in less than $5 billion', null, true],
+    ['ME-3: stored "$5 billion. HKD falls.", written "$5 billion"', 'sells below $5 billion. HKD falls.', 'the kettle brings in less than $5 billion', 'digit', false],
     ['ME-3: after a euro sign the same passes and keeps each, as before', `sells below ${EURO}5 billion. CEO stays.`, `the kettle brings in less than ${EURO}5 billion`, null, true],
     ['MD-4: stored "$50 AI\'ll pay", written "$50"', 'keeps the price at $50 AI\'ll pay.', 'the kettle stays at $50', null, true],
     ['MD-4: stored "50 OK\'d sheds", written "50"', 'keeps 50 OK\'d sheds.', 'the kettle keeps 50 lanterns', null, true],
@@ -1683,6 +1696,72 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     const held = stored(storedText);
     expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
     expect(keepsEach(line, held)).toBe(keeps);
+  });
+});
+
+// THE CLOSED LIST OF MONEY CODES (the exam owner's ruling of 28 Dec 2026, point 1): after a dollar figure whose size or
+// unit is read, three capitals are money when they are on the list, and what is measured when they are not
+describe('THREE CAPITALS AFTER A DOLLAR FIGURE AND ITS SIZE: the closed list decides (the ruling, point 1)', () => {
+  const read = (line) => numbersIn(line).figures;
+  /** What each code is held as after "$5 billion": itself, in small letters; or as the code reads it everywhere. */
+  const HELD = { USD: '', EUR: `|${EURO}`, GBP: `|${POUND}`, JPY: `|${YEN}`, CNY: '|yuan', RMB: '|yuan' };
+  // two codes are short words that say nothing ("all", "top"): they are read nowhere, after a dollar neither, as before
+  const NOT_READ = ['ALL', 'TOP'];
+  it('EVERY code of the list, one by one: it stays apart from the bare amount, the dollar sign before or the word after', () => {
+    for (const code of MONEY_CODES) {
+      const held = NOT_READ.includes(code) ? '' : HELD[code] ?? `|${code.toLowerCase()}`;
+      expect(read(`below $5 billion ${code} a year`), code).toEqual([money(5, held, '|BN')]);
+      expect(read(`below 5 billion dollars in ${code} a year`), code).toEqual([money(5, held, '|BN')]);
+      const same = strayNumberOf('the kettle brings in less than $5 billion', stored(`sells below $5 billion ${code}.`)) === null;
+      expect(same, code).toBe(held === '');
+    }
+    expect(MONEY_CODES.filter((code) => HELD[code] === '' || NOT_READ.includes(code))).toEqual(['ALL', 'TOP', 'USD']);
+  });
+  it('NO OTHER three capitals: every one of them, from AAA to ZZZ, leaves the bare amount', () => {
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const listed = new Set(MONEY_CODES);
+    // one of them is a word of money the code knows, in capitals: the yen's own
+    const readAs = [];
+    let asked = 0;
+    for (const a of A) for (const b of A) for (const c of A) {
+      const word = `${a}${b}${c}`;
+      if (listed.has(word)) continue;
+      asked += 1;
+      const [f, ...more] = read(`below $5 billion ${word}`);
+      if (more.length > 0 || f.value !== 5 || f.unit !== 'BN' || f.money !== '' || f.before !== '') readAs.push(word);
+    }
+    expect([asked, readAs]).toEqual([26 ** 3 - MONEY_CODES.length, ['YEN']]);
+  });
+  it.each([
+    ['a size as a unit kept as written: a code is read', 'below $5 mio HKD', [money(5, '|hkd', '|mio')]],
+    ['a size as a unit kept as written: a measure is not', 'below $5 mio ARR', [figure(5, '|mio')]],
+    ['the size joined to the figure', 'below $1.2bn ARR', [figure(1.2, '|BN')]],
+    ['"US$"', 'below US$500 million FCF', [figure(500, '|M')]],
+    ['the dollar by its code', 'below USD 3 billion ARR', [figure(3, '|BN')]],
+    ['the dollar by its code, after the size', 'below 3 billion USD ARR', [figure(3, '|BN')]],
+    ['two capitals or four are no code, as before', 'below $5 billion AI and $6 billion ARPU', [figure(5, '|BN'), figure(6, '|BN')]],
+    ['a code in small letters is a word, as before', 'below $5 billion hkd', [figure(5, '|BN')]],
+    ['a code with more letters joined to it is no code', 'below $5 billion HKDs', [figure(5, '|BN')]],
+    // what stands past the measure is read no further, as past any other word: a stated limit
+    ['a stated limit: which dollar, said past the measure, is not read', 'below $5 billion ARR in HKD', [figure(5, '|BN')]],
+    ['so it is past a measure in words, as before', 'below $5 billion revenue in HKD', [figure(5, '|BN')]],
+    ['two figures, each with its size and its measure', 'between $1.2 billion ARR and $1.5 billion ARR', [figure(1.2, '|BN'), figure(1.5, '|BN')]],
+    ['two figures, the size and the measure after the second', 'between $1.2 and $1.5 billion ARR', [figure(1.2, '|BN'), figure(1.5, '|BN')]],
+    ['a stated limit, as before: the code after the second figure is the second\'s alone, for the first has its own sign', 'between $1.2 and $1.5 billion HKD', [figure(1.2, '|BN'), money(1.5, '|hkd', '|BN')]],
+    // the list is not asked here, and nothing is read otherwise than before
+    ['no size and no unit: read, they may be its size ("$5 MRD")', 'below $5 MRD', [money(5, '|mrd')]],
+    ['no size and no unit: read, a stated limit ("$2.50 EPS")', 'under $2.50 EPS', [money(2.5, '|eps')]],
+    ['no money at all: read, a stated limit ("1.2 billion ARR")', 'below 1.2 billion ARR', [money(1.2, 'arr', '|BN')]],
+    ['three capitals before the figure: read as money, as before', 'at ARR 5 billion', [money(5, 'arr', '|BN')]],
+    ['money that is no dollar: not read, on the list or off it, as before', `below ${EURO}5 billion HKD and ${EURO}6 billion ARR`, [money(5, EURO, '|BN'), money(6, EURO, '|BN')]],
+    ['after a coin: not read, on the list or off it, as before', 'below 50 cents HKD and 60 cents EPS', [figure(50, '|CENT'), figure(60, '|CENT')]],
+  ])('%s', (_name, line, expected) => {
+    expect(read(line)).toEqual(expected);
+  });
+  it('a number in words before a size: the same list ("two billion dollars HKD" and "ARR")', () => {
+    const [hkd] = numbersIn('below two billion dollars HKD').wordFigures;
+    const [arr] = numbersIn('below two billion dollars ARR').wordFigures;
+    expect([hkd.money, arr.money, arr.unit]).toEqual(['|hkd', '', 'BN']);
   });
 });
 
