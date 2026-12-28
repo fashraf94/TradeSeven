@@ -14,6 +14,8 @@
 //   - A FAILURE NEVER FAILS A FORM: the call cut off, throwing or answering badly, or no time left for it, and the step
 //     still answers 200 with the finished form, stored complete;
 //   - the answers that carry a plain line: the form's read-back, the Plans tab's row, the followed plan's page;
+//   - AN INVITED PLAYER is sent the same lines in the same places (their answer is cut to invitedPlayers/playerView.js's
+//     list, which names `plain` and `plainTest`: the plan thread's ruling of 28 Dec 2026), and nothing of the stored record;
 //   - a plain line reaches no search, no log record and no event.
 // Every sentence a model double "writes" here is made up; the plain lines are filler about kettles and lanterns.
 
@@ -21,12 +23,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFirestore.js';
 
 const state = vi.hoisted(() => ({
-  plain: false, user: { uid: 'u1' }, db: null, env: null, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], txs: [], logs: [], waited: [],
+  plain: false, mode: 'on', user: { uid: 'u1' }, db: null, env: null, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], txs: [], logs: [], waited: [],
 }));
 vi.mock('../../src/config/plainLinesFlags.js', () => ({ get PLAIN_LINES_ENABLED() { return state.plain; } }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
-  SHARED_RESEARCH_MODE: 'on',
+  get SHARED_RESEARCH_MODE() { return state.mode; }, // 'on', but for the invited player's rows: they are let in only at 'allowlist'
   SHARED_RESEARCH_BUILDER_MODES: Object.freeze(['off', 'on']),
   SHARED_RESEARCH_BUILDER_MODE: 'on',
   SHARED_RESEARCH_QUESTIONS_MODES: Object.freeze(['off', 'on']),
@@ -36,7 +38,8 @@ vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_FORM_MODES: Object.freeze(['off', 'allowlist']),
   SHARED_RESEARCH_FORM_MODE: 'allowlist',
 }));
-vi.mock('../_utils/callRecords/mode.js', () => ({ isCockpitOwnerAllowlisted: () => true }));
+vi.mock('../_utils/callRecords/mode.js', () => ({ isCockpitOwnerAllowlisted: (uid) => uid !== 'u2' })); // u2: the invited player
+vi.mock('../_utils/invitedPlayers/noticeContact.js', () => ({ NOTICE_CONTACT_PLACEHOLDER: "[the founder's contact]", NOTICE_CONTACT: 'removals@example.test' }));
 vi.mock('../_utils/hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: () => true }));
 vi.mock('../_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => state.db }));
 vi.mock('../_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
@@ -84,6 +87,7 @@ vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
 
 const { default: handler } = await import('./shared-research.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
+const { NOTICE_VERSION } = await import('../_utils/invitedPlayers/notice.js');
 const { PLAIN_SYSTEM_BOTH, PLAIN_SYSTEM_QUESTION, PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION, PLAIN_OUTPUT_TOKENS, PLAIN_WORDS_VERSION } = await import('../_utils/plainLines/prompt.js');
 const { PLAIN_LINES_SCHEMA, plainInputOf, priceClauseOf, testHashOf, questionHashOf } = await import('../_utils/plainLines/lines.js');
 const { plainOpIdOf } = await import('../_utils/plainLines/call.js');
@@ -154,7 +158,7 @@ async function linesOf(fn) {
 }
 function fresh() {
   const env = makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/COST': { ticker: 'COST', name: 'Costco Wholesale Corp', sector: 'Consumer Staples' } });
-  Object.assign(state, { plain: false, user: { uid: UID }, env, db: strictDb(env.db), turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], txs: [], logs: [], waited: [] });
+  Object.assign(state, { plain: false, mode: 'on', user: { uid: UID }, env, db: strictDb(env.db), turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], txs: [], logs: [], waited: [] });
 }
 const open = async () => (await post({ action: 'form', op: 'open', requestId: 'req-1', text: 'COST' })).body.session.sessionId;
 /** Open a ticker form and take its one finishing step. `plain`: what the second call answers (queued after the fill's). */
@@ -428,5 +432,62 @@ describe('WHERE A PLAIN LINE GOES, AND WHERE IT NEVER GOES', () => {
     });
     const said = lines.map(([, text]) => text).join('\n');
     for (const never of ['kettle', 'lantern', NEWS_TEST.text, QUESTION, 'No mark']) expect(said).not.toContain(never);
+  });
+});
+
+// THE INVITED PLAYER'S OWN PATH, on the same handler: let in by the invited list alone, the notice accepted, and every
+// answer cut to the players' list (invitedPlayers/playerView.js). Each row reads the answers as they leave the route.
+describe('AN INVITED PLAYER is sent the plain lines where the founder is, and nothing of the stored record', () => {
+  const INVITED = 'u2';
+  beforeEach(() => {
+    vi.stubEnv('INVITED_PLAYER_UIDS', INVITED);
+    const env = makeSrFirestore({
+      'agents/agent-2': { ...AGENT, ownerId: INVITED }, 'peerRankings/COST': { ticker: 'COST', name: 'Costco Wholesale Corp', sector: 'Consumer Staples' },
+      [`playerNotices/${INVITED}`]: { userId: INVITED, version: NOTICE_VERSION, acceptedAt: NOW },
+    });
+    Object.assign(state, { plain: true, mode: 'allowlist', user: { uid: INVITED }, env, db: strictDb(env.db) });
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+  /** Every answer a plan's plain lines could ride in, as this player is sent them: the form read back, the tab, the plan followed, the plan read, the tab again. */
+  async function answers(id) {
+    const back = await get({ sessionId: id });
+    const board = await tab();
+    const saved = await post({ action: 'plan', op: 'save', sessionId: id });
+    const read = await post({ action: 'plan', op: 'read', planId: id });
+    const after = await tab();
+    for (const r of [back, board, saved, read, after]) expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    // this is the invited player's own door: the tab says so, and an answer names nothing of ours
+    expect([board.body.pilot, Object.hasOwn(saved.body.plan, 'userId')]).toEqual([true, false]);
+    return { back: back.body, choose: board.body.rows.find((x) => x.sessionId === id), saved: saved.body.plan, read: read.body.plan, followed: after.body.rows.find((x) => x.planId === id) };
+  }
+  const RECORD_WORDS = /plainLines|"written"|"trimmed"|"refused"|"shown"|"hash"|"keeps"|wordsVersion|plain-lines\/1|costUsd|budgetMs/;
+
+  it('SWITCH ON: the read-back, the plan\'s page and both kinds of row hold the lines, as the founder\'s do', async () => {
+    const { id, r } = await finish({ wrongIf: NEWS_TEST, plain: BOTH() });
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(sessionOf(id).userId).toBe(INVITED);
+    const sent = await answers(id);
+    const plain = { test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED } };
+    expect([sent.back.plain, sent.saved.plain, sent.read.plain]).toEqual([plain, plain, plain]);
+    expect([sent.choose.kind, sent.choose.plainTest, sent.followed.kind, sent.followed.plainTest]).toEqual(['choose', plain.test, 'followed', plain.test]);
+    // today's own words are still sent beside them: the screens draw the exact test in small text
+    expect([sent.back.form.fields.wrongIf.text, sent.back.form.fields.question.text, sent.read.research.fields.wrongIf.text]).toEqual([NEWS_TEST.text, QUESTION, NEWS_TEST.text]);
+    expect(JSON.stringify(sent)).not.toMatch(RECORD_WORDS);
+  });
+  it('a refused line is never sent, nor its reason: the other line comes alone, and the row keeps today\'s', async () => {
+    const { id } = await finish({ wrongIf: NEWS_TEST, plain: plainOk({ plainTest: 'the kettle boils 40 times a day', plainQuestion: ASKED, end: 'done' }) });
+    expect(sessionOf(id).plainLines.test).toMatchObject({ shown: null, refused: { reason: 'number' } });
+    const sent = await answers(id);
+    const alone = { test: null, question: { line: ASKED } };
+    expect([sent.back.plain, sent.saved.plain, sent.read.plain]).toEqual([alone, alone, alone]);
+    expect([Object.hasOwn(sent.choose, 'plainTest'), Object.hasOwn(sent.followed, 'plainTest')]).toEqual([false, false]);
+    expect(JSON.stringify(sent)).not.toMatch(/kettle|40 times/);
+    expect(JSON.stringify(sent)).not.toMatch(RECORD_WORDS);
+  });
+  it('SWITCH OFF again, with the lines stored: no answer names a plain line', async () => {
+    const { id } = await finish({ wrongIf: NEWS_TEST, plain: BOTH() });
+    expect(sessionOf(id).plainLines.test.shown).toBe(LINE);
+    state.plain = false;
+    expect(JSON.stringify(await answers(id))).not.toMatch(/kettle|lantern|"plain"|plainTest|plainLines/);
   });
 });
