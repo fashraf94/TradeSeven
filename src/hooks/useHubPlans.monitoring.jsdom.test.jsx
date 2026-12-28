@@ -1,0 +1,368 @@
+// @vitest-environment jsdom
+//
+// src/hooks/useHubPlans.monitoring.jsdom.test.jsx
+//
+// Monitoring in tabs, the screens — THE ONE FOLLOWED ROW THAT IS OPEN: when its panel is asked for and when it is not, what an answer
+// brings back, how often a press can reach the server, and when the replay is asked for. The real service runs on the route's stand-in
+// (plansHubKit.jsx) with the server's own answers (monitoringAnswers.json).
+
+import React, { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRoot } from 'react-dom/client';
+
+const r = vi.hoisted(() => ({ identity: null, route: null }));
+vi.mock('../services/authIdentity', () => ({ useAuthIdentity: () => r.identity }));
+vi.mock('../utils/fetchWithAuth', () => ({ fetchWithAuth: (...args) => r.route.answer(...args) }));
+
+import useHubPlans, { PLANS_REFOCUS_QUIET_MS, forgetHubPlansForTests } from './useHubPlans';
+import { CUT, good, held, plansRoute, refused, settle } from '../components/CommandCenter/__fixtures__/plansHubKit';
+import { PLANS_ANSWERS } from '../components/CommandCenter/__fixtures__/plansFixtures';
+import { answers as ANSWERS, refusals as REFUSALS, worlds as WORLDS } from '../components/CommandCenter/__fixtures__/monitoringAnswers.json';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const route = plansRoute();
+r.route = route;
+const PRESS_ID = /^[\w-]{8,}$/;
+
+/** The tab with one followed row, or with two. */
+const tabOf = (name, over = {}) => good({ ...PLANS_ANSWERS.empty, rows: [{ ...WORLDS[name].row, ...over }], counts: { toChoose: 0, following: 1, max: 5 } });
+const panelOf = (name) => good({ panel: WORLDS[name].panel });
+const ROW = WORLDS.quiet.row;
+
+let seen;
+let roots;
+function Probe() { seen = useHubPlans(); return null; }
+async function open(on = {}) {
+  route.reset({ list: tabOf('quiet'), readPanel: panelOf('quiet'), readReplay: good(WORLDS.quiet.replay), ...on });
+  const root = createRoot(document.createElement('div'));
+  act(() => { root.render(<Probe />); });
+  roots.push(root);
+  await settle();
+  return { rerender: async () => { act(() => { root.render(<Probe />); }); await settle(); }, unmount: () => act(() => { root.unmount(); }) };
+}
+const press = async (what, ...args) => { act(() => { seen.monitoring[what](...args); }); await settle(); };
+const openRow = (row = ROW) => press('open', row);
+/** What the press came to: true or false, or 'out' while its answer is. */
+const answer = async (op, more = {}) => { let out = 'out'; act(() => { seen.monitoring.answer({ op, ...more }).then((v) => { out = v; }); }); await settle(); return out; };
+const bodies = () => route.named('panel').map((c) => c.body);
+const comeBack = async () => { vi.setSystemTime(Date.now() + PLANS_REFOCUS_QUIET_MS); act(() => { window.dispatchEvent(new Event('focus')); }); await settle(); };
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 11, 31, 15, 0));
+  forgetHubPlansForTests();
+  r.identity = { resolved: true, uid: 'uid-A', authEpoch: 1 };
+  roots = [];
+});
+afterEach(() => { for (const root of roots) act(() => { root.unmount(); }); vi.useRealTimers(); });
+
+describe('opening a row', () => {
+  it('nothing is asked for until a row is opened; then its panel, once, and nothing else', async () => {
+    await open();
+    expect([seen.monitor, route.calls.map((c) => c.name)]).toEqual([null, ['list']]);
+    const wait = held(panelOf('quiet'));
+    route.on.readPanel = wait;
+    await openRow();
+    expect([seen.monitor.id, seen.monitor.status, seen.monitor.panel]).toEqual(['plan-1', 'loading', null]);
+    await wait.land();
+    expect([seen.monitor.status, seen.monitor.panel.planId, seen.monitor.panel.check, seen.monitor.replay, seen.monitor.busy]).toEqual(['ready', 'plan-1', ROW.check, null, null]);
+    expect(route.calls.map((c) => c.name)).toEqual(['list', 'readPanel']);
+    // coming back to the app reads the tab, and the panel stands: the plan is in the same revision
+    await comeBack();
+    expect(route.calls.map((c) => c.name)).toEqual(['list', 'readPanel', 'list']);
+  });
+  it('one row at a time, and an older answer is dropped: the row that was closed, and the one another took the place of', async () => {
+    await open();
+    const [first, second] = [held(panelOf('quiet')), held(good({ panel: { ...WORLDS.weeks.panel, planId: 'plan-2' } }))];
+    route.on.readPanel = first;
+    await openRow();
+    route.on.readPanel = second;
+    await openRow({ ...ROW, planId: 'plan-2' });
+    await first.land();
+    expect([seen.monitor.id, seen.monitor.status]).toEqual(['plan-2', 'loading']);
+    await press('close');
+    await second.land();
+    expect(seen.monitor).toBeNull();
+  });
+  it('a plan to choose has none', async () => {
+    await open();
+    await openRow({ kind: 'choose', sessionId: 'form-1', symbol: 'PWR' });
+    expect([seen.monitor, route.named('readPanel').length]).toEqual([null, 0]);
+  });
+  it('a read that fails says so, with the server\'s line, and Try again asks once more', async () => {
+    await open({ readPanel: refused(500, { error: 'server_error', message: 'Something went wrong.' }) });
+    await openRow();
+    expect([seen.monitor.status, seen.monitor.error]).toEqual(['error', { network: false, message: 'Something went wrong.' }]);
+    route.on.readPanel = CUT;
+    await press('retry');
+    expect([seen.monitor.status, seen.monitor.error]).toEqual(['error', { network: true, message: null }]);
+    route.on.readPanel = panelOf('quiet');
+    await press('retry');
+    expect([seen.monitor.status, seen.monitor.error, route.named('readPanel').length]).toEqual(['ready', null, 3]);
+    // with nothing wrong there is nothing to try again
+    await press('retry');
+    expect(route.named('readPanel')).toHaveLength(3);
+  });
+  it('a refusal that says the tab is not what it was has it read again; another does not', async () => {
+    for (const [code, reads] of [['notice_needed', 2], ['plan_not_found', 2], ['rate_limited', 1]]) {
+      forgetHubPlansForTests();
+      await open({ readPanel: refused(code === 'plan_not_found' ? 404 : 403, { error: code, message: 'A line.' }) });
+      await openRow();
+      expect([code, route.named('list').length, seen.read.status]).toEqual([code, reads, 'ready']);
+    }
+  });
+  it('the gate\'s own 404 takes the tab away, for good', async () => {
+    const hub = await open({ readPanel: refused(404, { error: 'disabled' }) });
+    await openRow();
+    expect(seen.read.status).toBe('off');
+    hub.unmount();
+    await open();
+    expect([seen.read.status, route.calls.length]).toEqual(['off', 0]);
+  });
+  it('another sign-in has no row open, not for one frame, and an answer asked for by the first changes nothing', async () => {
+    const hub = await open();
+    await openRow();
+    const wait = held(good(ANSWERS.kept));
+    route.on.panel = wait;
+    await answer('keep');
+    r.identity = { resolved: true, uid: 'uid-B', authEpoch: 1 };
+    await hub.rerender();
+    expect(seen.monitor).toBeNull();
+    await wait.land();
+    expect(seen.monitor).toBeNull();
+  });
+});
+
+describe('the plan changed meanwhile', () => {
+  it('a read of the tab with a newer revision has the panel read again, in place: what was open stays open', async () => {
+    await open({ list: tabOf('before_due'), readPanel: panelOf('before_due') });
+    await openRow(WORLDS.before_due.row);
+    expect(seen.monitor.panel.check.code).toBe('not_checked');
+    Object.assign(route.on, { list: tabOf('quiet'), readPanel: panelOf('quiet') });
+    await comeBack();
+    expect([seen.monitor.status, seen.monitor.panel.check.code, route.named('readPanel').length]).toEqual(['ready', 'quiet', 2]);
+    // the same revision once more: nothing is asked for
+    await comeBack();
+    expect(route.named('readPanel')).toHaveLength(2);
+  });
+  it('when that read fails what was shown stands; and an older revision asks for nothing', async () => {
+    await open({ list: tabOf('before_due'), readPanel: panelOf('before_due') });
+    await openRow(WORLDS.before_due.row);
+    Object.assign(route.on, { list: tabOf('quiet'), readPanel: CUT });
+    await comeBack();
+    expect([seen.monitor.status, seen.monitor.error, seen.monitor.panel.check.code]).toEqual(['ready', null, 'not_checked']);
+    Object.assign(route.on, { list: tabOf('quiet', { rev: 0 }), readPanel: panelOf('quiet') });
+    await comeBack();
+    expect(route.named('readPanel')).toHaveLength(2);
+  });
+});
+
+describe('an answer', () => {
+  it('Keep following: one request with the update it is about, and the panel as it is after it; the tab is not read again', async () => {
+    await open({ panel: good(ANSWERS.kept) });
+    await openRow();
+    expect(await answer('keep')).toBe(true);
+    expect(bodies()).toEqual([{ action: 'panel', op: 'keep', planId: 'plan-1', updateId: 'upd-2026-12-30' }]);
+    expect([seen.monitor.done, seen.monitor.panel.update.answers, seen.monitor.busy, seen.monitor.error]).toEqual([{ op: 'keep', request: null, allowedFrom: null }, ['keep'], null, null]);
+    expect(route.named('list')).toHaveLength(1);
+  });
+  it('one at a time: a second press while the first is out sends nothing', async () => {
+    const wait = held(good(ANSWERS.marked));
+    await open({ panel: wait });
+    await openRow();
+    expect(await answer('mark', { mark: 'useful' })).toBe('out');
+    expect(seen.monitor.busy).toBe('mark');
+    expect(await answer('keep')).toBe(false);
+    await wait.land();
+    expect([bodies().length, bodies()[0].mark, seen.monitor.busy, seen.monitor.panel.update.mark]).toEqual([1, 'useful', null, 'useful']);
+  });
+  it('Stop reads the revision just before and sends that one; then the tab is read again', async () => {
+    await open({ panel: good(ANSWERS.stopped) });
+    await openRow();
+    route.on.readPanel = good({ panel: { ...WORLDS.quiet.panel, rev: 7 } });
+    expect(await answer('stop')).toBe(true);
+    expect(bodies()).toEqual([{ action: 'panel', op: 'stop', planId: 'plan-1', updateId: 'upd-2026-12-30', rev: 7 }]);
+    expect([seen.monitor.panel.following, seen.monitor.done.op, route.calls.map((c) => c.name)]).toEqual([false, 'stop', ['list', 'readPanel', 'readPanel', 'panel', 'list']]);
+  });
+  it('Stop on a plan that has ended since sends nothing and shows it as it is', async () => {
+    await open();
+    await openRow();
+    route.on.readPanel = panelOf('ended_test');
+    expect(await answer('stop')).toBe(false);
+    expect([bodies(), seen.monitor.panel.following, seen.monitor.done, route.named('list').length]).toEqual([[], false, null, 2]);
+  });
+  it('Stop whose read fails sends nothing and says so', async () => {
+    await open();
+    await openRow();
+    route.on.readPanel = CUT;
+    expect(await answer('stop')).toBe(false);
+    expect([bodies(), seen.monitor.panel.following, seen.monitor.error]).toEqual([[], true, { network: true, message: null }]);
+  });
+  it('a plan that changed keeps the server\'s line, over the plan as it is now', async () => {
+    await open({ panel: refused(409, { error: 'plan_stale', message: 'This plan changed since you opened it.' }) });
+    await openRow();
+    route.on.readPanel = panelOf('strained');
+    expect(await answer('stop')).toBe(false);
+    expect([seen.monitor.error, seen.monitor.panel.check.code, seen.monitor.done]).toEqual([{ network: false, message: 'This plan changed since you opened it.' }, 'strained', null]);
+    expect(route.named('list')).toHaveLength(2);
+  });
+  it('an update that is gone says so, over the plan as it is now; the next answer takes that line away', async () => {
+    await open({ panel: refused(404, { error: 'update_not_found' }) });
+    await openRow();
+    route.on.readPanel = panelOf('strained');
+    expect(await answer('keep')).toBe(false);
+    expect([seen.monitor.gone, seen.monitor.error, seen.monitor.panel.check.code, seen.read.status]).toEqual([true, null, 'strained', 'ready']);
+    route.on.panel = good(ANSWERS.kept);
+    await answer('keep');
+    expect(seen.monitor.gone).toBe(false);
+  });
+  it('a refusal or a cut connection keeps the panel that was answered', async () => {
+    await open({ panel: refused(400, { error: 'invalid_request', message: 'That did not work.' }) });
+    await openRow();
+    const was = seen.monitor.panel;
+    await answer('keep');
+    expect([seen.monitor.panel === was, seen.monitor.error, seen.monitor.busy]).toEqual([true, { network: false, message: 'That did not work.' }, null]);
+    route.on.panel = CUT;
+    await answer('keep');
+    expect([seen.monitor.panel === was, seen.monitor.error]).toEqual([true, { network: true, message: null }]);
+    expect(route.named('list')).toHaveLength(1);
+  });
+  it('the row closed while an answer is out: the answer opens nothing, and a plan that ended by it still has the tab read', async () => {
+    const wait = held(good(ANSWERS.stopped));
+    await open({ panel: wait });
+    await openRow();
+    await answer('stop');
+    await press('close');
+    await wait.land();
+    expect([seen.monitor, route.named('list').length]).toEqual([null, 2]);
+  });
+});
+
+describe('Check again: one press is one request', () => {
+  it('the press has an id the server takes; once the update holds the answer, the next press is a new one', async () => {
+    await open({ panel: good(ANSWERS.asked_already) });
+    await openRow();
+    await answer('again');
+    await answer('again');
+    const [one, two] = bodies();
+    expect([PRESS_ID.test(one.requestId), one.requestId !== two.requestId, seen.monitor.done.request]).toEqual([true, true, 'open']);
+    expect(one).toEqual({ action: 'panel', op: 'again', planId: 'plan-1', updateId: 'upd-2026-12-30', requestId: one.requestId });
+  });
+  it.each([
+    ['no answer came', CUT],
+    ['the server failed part way', refused(500, { error: 'server_error' })],
+    ['a page nobody wrote', { status: 502, body: null }],
+    ['taken, and the update does not hold it yet', good({ ...ANSWERS.asked, panel: { ...ANSWERS.asked.panel, update: { ...ANSWERS.asked.panel.update, answers: [] } } })],
+    ['an answer that does not say what became of it', good({ panel: ANSWERS.asked.panel, done: { op: 'again' } })],
+  ])('%s: the next press is that one again, with its id', async (_what, first) => {
+    await open({ panel: first });
+    await openRow();
+    await answer('again');
+    route.on.panel = good(ANSWERS.asked);
+    await answer('again');
+    await answer('again');
+    const ids = bodies().map((b) => b.requestId);
+    expect([ids[0] === ids[1], ids[1] === ids[2]]).toEqual([true, false]);
+  });
+  it('and the id outlives the row and the hub, but is never another update\'s, nor another player\'s', async () => {
+    const hub = await open({ panel: CUT });
+    await openRow();
+    await answer('again');
+    hub.unmount();
+    await open({ panel: CUT });
+    await openRow();
+    await answer('again');
+    const [again] = bodies();
+    route.on.readPanel = panelOf('weeks');
+    await openRow();
+    await answer('again');
+    expect(bodies()[1].requestId).not.toBe(again.requestId);
+    expect(bodies()[1].updateId).toBe('upd-2027-01-25');
+    r.identity = { resolved: true, uid: 'uid-B', authEpoch: 1 };
+    await open({ panel: CUT });
+    await openRow();
+    await answer('again');
+    expect(bodies()[0].requestId).not.toBe(again.requestId);
+  });
+  it('kept through the hub: the same id was sent the second time', async () => {
+    const ids = [];
+    for (let i = 0; i < 2; i += 1) {
+      const hub = await open({ panel: CUT });
+      await openRow();
+      await answer('again');
+      ids.push(bodies()[0].requestId);
+      hub.unmount();
+    }
+    expect(ids[0]).toBe(ids[1]);
+  });
+  it('before any check there is no update to name, and a press that was taken is done with', async () => {
+    await open({ list: tabOf('before_on'), readPanel: panelOf('before_on'), panel: good(ANSWERS.asked_before_any_check) });
+    await openRow(WORLDS.before_on.row);
+    await answer('again');
+    await answer('again');
+    const [one, two] = bodies();
+    expect([Object.keys(one).sort(), one.requestId !== two.requestId]).toEqual([['action', 'op', 'planId', 'requestId'], true]);
+  });
+});
+
+describe('the replay', () => {
+  it('is asked for on its own button alone, once, and kept while the row is open', async () => {
+    await open();
+    await openRow();
+    expect([seen.monitor.replay, route.named('readReplay').length]).toEqual([null, 0]);
+    const wait = held(good(WORLDS.quiet.replay));
+    route.on.readReplay = wait;
+    await press('replay');
+    await press('replay');
+    expect(seen.monitor.replay).toEqual({ status: 'loading' });
+    await wait.land();
+    await press('replay');
+    expect([seen.monitor.replay, route.named('readReplay').length]).toEqual([{ status: 'ready', replay: WORLDS.quiet.replay.patternReplay }, 1]);
+    // an answer does not take it away
+    route.on.panel = good(ANSWERS.kept);
+    await answer('keep');
+    expect(seen.monitor.replay.status).toBe('ready');
+    await press('close');
+    await openRow();
+    expect(seen.monitor.replay).toBeNull();
+  });
+  it('only where the panel offers it', async () => {
+    for (const name of ['before_off', 'no_family', 'ended_test', 'not_read']) {
+      forgetHubPlansForTests();
+      await open({ readPanel: panelOf(name) });
+      await openRow();
+      await press('replay');
+      expect([name, seen.monitor.replay, route.named('readReplay').length]).toEqual([name, null, 0]);
+    }
+  });
+  it('one that cannot be shown keeps its code and is not asked for again on its own; one that failed can be', async () => {
+    await open({ readReplay: good(REFUSALS.not_computed_yet) });
+    await openRow();
+    await press('replay');
+    expect(seen.monitor.replay).toEqual({ status: 'refused', code: 'not_computed_yet' });
+    route.on.readReplay = CUT;
+    await press('replay');
+    expect(seen.monitor.replay).toEqual({ status: 'error' });
+    route.on.readReplay = good(WORLDS.quiet.replay);
+    await press('replay');
+    expect(seen.monitor.replay.status).toBe('ready');
+  });
+  it('a panel read since is another night\'s: the replay asked for before it is dropped', async () => {
+    await open({ list: tabOf('before_due'), readPanel: panelOf('before_due') });
+    await openRow(WORLDS.before_due.row);
+    const wait = held(good(WORLDS.quiet.replay));
+    route.on.readReplay = wait;
+    await press('replay');
+    Object.assign(route.on, { list: tabOf('quiet'), readPanel: panelOf('quiet') });
+    await comeBack();
+    expect(seen.monitor.replay).toBeNull();
+    await wait.land();
+    expect(seen.monitor.replay).toBeNull();
+  });
+  it('the gate\'s 404 there takes the tab away too', async () => {
+    await open({ readReplay: refused(404, { error: 'disabled' }) });
+    await openRow();
+    await press('replay');
+    expect(seen.read.status).toBe('off');
+  });
+});

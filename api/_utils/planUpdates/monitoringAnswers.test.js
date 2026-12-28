@@ -291,7 +291,8 @@ const with30 = (after, over = {}) => afterFirst({}, { prices: { after }, ...over
 const TOUCHES = headline('Data centers ask utilities for new lines');
 const AGAINST = headline('A utility puts two power line projects on hold');
 const said = (code, a) => ({ text: LINES[code]({ night: '2026-12-31', symbol: 'PWR', ...a }), by: 'code', code });
-const item = ({ title, publication, publishedDate }) => ({ title, source: `https://${publication}/n-1`, publishedDate });
+// an item as the check hands it to its line: the source is the publication's host (planChecks/readings.js)
+const item = ({ title, publication, publishedDate }) => ({ title, source: publication, publishedDate });
 
 // five weeks in: ten checks, a strain that calmed, and the price a long way on
 const FIVE_WEEKS = [437.2, 441.6, 439.1, 443.9, 441.3, 446.8, 450.2, 447.5, 452.9, 455.4, 451.1, 444.7, 436.9, 429.8, 424.6, 418.3, 421.7, 415.2, 419.9, 424.1, 428.8, 426.5, 431.7, 433.2];
@@ -303,9 +304,11 @@ const WEEKS = [
   updateOf({ night: '2027-01-07', result: 'read_through', line: said('read_through_item', { item: item(TOUCHES), night: '2027-01-08' }), items: [TOUCHES], nextCheckDate: '2027-01-14' }),
   updateOf({ ...FIRST }),
 ];
-const LONG = (n) => {
-  const base = 'A source states that two utilities put power line projects on hold while they ask the state for higher rates, and that a third moved its start to the summer, so some of the work Quanta expected this winter may come later than its backlog says, though none of the three named Quanta or took back an order it had signed with a builder of lines before.';
-  return base.slice(0, n - 1).trimEnd().replace(/[,\s]+$/, '').padEnd(n - 1, 'e') + '.';
+// a line a model wrote, and a test, as long as the server keeps them (planChecks/model.js LINE_MAX_CHARS, sharedResearch/formSchema.js), and one line longer still
+const LONG = {
+  line240: 'A source states that two utilities put power line projects on hold while they ask the state for higher rates, and that a third moved its start to the summer, so some of the work Quanta expected this winter may come later than its plan says.',
+  line300: 'A source states that two utilities put power line projects on hold while they ask the state for higher rates, and that a third moved its start to the summer, so some of the work Quanta expected this winter may come later. None of the three named Quanta or took back an order that it had already signed.',
+  test200: 'Quanta\'s backlog of signed work shrinks in its next report, or two of its largest customers say they are putting off new power lines until the states they work in have agreed to raise their prices.',
 };
 const strainedOn = (over) => ({ result: 'strained', after: 'strained', line: said('strained_item', { item: item(AGAINST) }), items: [AGAINST], ...over });
 const rowDoc = (night) => `setupScanRows/${night}_PWR_tf1`;
@@ -336,8 +339,8 @@ const WORLDS = {
   no_reading: () => afterFirst({ read: undefined }),
   one_headline: () => afterFirst({ read: { headlines: 1, headlinesCut: false, priceNights: 1, reportCalendar: false } }),
   many_headlines: () => afterFirst({ read: { headlines: 50, headlinesCut: true, priceNights: 5, reportCalendar: true } }),
-  line_240: () => afterFirst(strainedOn({ line: { text: LONG(240), by: 'model', code: null } })),
-  line_300: () => afterFirst(strainedOn({ line: { text: LONG(300), by: 'model', code: null } })),
+  line_240: () => afterFirst(strainedOn({ line: { text: LONG.line240, by: 'model', code: null } })),
+  line_300: () => afterFirst(strainedOn({ line: { text: LONG.line300, by: 'model', code: null } })),
   price_test_stopped: () => afterFirst({ priceTest: { running: false, since: '2026-12-30', why: 'price_split_no_ratio' } }, { research: { wrongIf: PRICE_TEST } }),
   weeks: () => worldOf({ prices: { after: FIVE_WEEKS }, now: '2027-01-29T15:00:00.000Z', updates: WEEKS, plan: checkedBy(WEEKS) }),
   // ── the idea's parts ──
@@ -352,7 +355,7 @@ const WORLDS = {
   // ── the plan's own test ──
   test_date: () => afterFirst({}, { research: { wrongIf: { ...dateWrongIf('2027-01-29'), text: 'No new contract for a power line is named by then.' } } }),
   test_date_passed: () => afterFirst({}, { research: { wrongIf: { ...dateWrongIf('2026-12-28'), text: 'No new contract for a power line is named by then.' } } }),
-  test_long: () => afterFirst({}, { research: { wrongIf: { text: LONG(200) } } }),
+  test_long: () => afterFirst({}, { research: { wrongIf: { text: LONG.test200 } } }),
   no_report_known: () => afterFirst({}, { reports: false, docs: reportDates('PWR', [], '2026-12-30') }),
   // ── the price ──
   price_split_since: () => with30(AFTER_FIVE, { prices: { after: AFTER_FIVE, splitOn: '2026-12-28' } }),
@@ -464,6 +467,10 @@ describe('what the examples stand for is what they are', () => {
       ended_test: ['ended', 'wrong_if'], ended_player: ['ended', 'ended'], strained_calm: ['strained', 'quiet_open'], early: ['quiet', 'quiet_open'], silent: ['quiet', 'silent'],
       unreadable: [null, 'unreadable'], due: ['quiet', 'quiet_open'], overdue: ['quiet', 'quiet_open'], no_reading: ['quiet', 'quiet_open'], one_headline: ['quiet', 'quiet_open'],
     });
+  });
+  it('the long ones are as long as the server keeps', () => {
+    expect([LONG.line240.length, LONG.line300.length > 296 && LONG.line300.length <= 304, LONG.test200.length > 190 && LONG.test200.length <= 200]).toEqual([240, true, true]);
+    expect([of('line_240').panel.update.line.text, of('line_300').panel.update.line.text, of('test_long').row.test.line]).toEqual([LONG.line240, LONG.line300, LONG.test200]);
   });
   it('the next check: a day ahead, the day itself, a day gone by, and none while checks are off', () => {
     expect(['before_off', 'before_on', 'before_due', 'quiet', 'due', 'overdue'].map((n) => of(n).panel.check.next)).toEqual([

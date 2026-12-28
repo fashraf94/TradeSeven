@@ -7,7 +7,8 @@
 //   - decides the player's hub from that read and the book's (hub/hubState.js: book, pilot or today);
 //   - hands the shell the book scope as before, with the decided `layout`, and beside it the plans scope (hub/hubBookRead.js
 //     HubPlansContext): `tab` (is the Plans tab theirs), `pilot` (the marker the empty parts read) and the read with its actions; and,
-//     since session 2, the run as it moves, a start, the words in the box, and the one plan whose page is open with its own actions.
+//     since session 2, the run as it moves, a start, the words in the box, and the one plan whose page is open with its own actions;
+//     and, for monitoring, the one followed row that is open (`monitor`) and what can be asked of it (`monitoring`).
 //   - with the onboarding guide's switch on, puts the guide's scope around the shell (GuideScope.jsx): what this visit knows of it.
 // `undecided` is handed on for the League door's loadout intent (BookLayout.jsx settleLoadoutEntry), which waits for the one change.
 // No effect, timer or listener of its own: the read's triggers are the hook's (commandCenterHub.mount.guard.test.js scans this file).
@@ -21,13 +22,13 @@ import { hubStateOf, noBookOf } from './hub/hubState';
 
 export default function HubPlansScope({ read, refresh, loadoutCarry, children }) {
   const {
-    read: plansRead, hadNoBook, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, retryChart, closePage, follow, stopFollowing,
+    read: plansRead, hadNoBook, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, retryChart, closePage, follow, stopFollowing, monitor, monitoring,
   } = useHubPlans({ noBook: noBookOf(read) });
   const { state, layout, pilot, plansTab, undecided } = hubStateOf({ book: read, plans: plansRead, hadNoBook });
   const book = useMemo(() => ({ read, refresh, layout, loadoutCarry, undecided }), [read, refresh, layout, loadoutCarry, undecided]);
   const plans = useMemo(
-    () => ({ tab: plansTab, pilot, read: plansRead, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, retryChart, closePage, follow, stopFollowing }),
-    [plansTab, pilot, plansRead, refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, retryChart, closePage, follow, stopFollowing],
+    () => ({ tab: plansTab, pilot, read: plansRead, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, retryChart, closePage, follow, stopFollowing, monitor, monitoring }),
+    [plansTab, pilot, plansRead, refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, retryChart, closePage, follow, stopFollowing, monitor, monitoring],
   );
   return (
     <HubBookReadContext.Provider value={book}>

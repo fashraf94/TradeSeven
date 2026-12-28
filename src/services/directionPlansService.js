@@ -8,14 +8,16 @@
 //   - THE RUN (session 2): its start, the advance that moves it one step, and its own light read;
 //   - ONE PLAN (session 2): the saved facts of a plan to choose (its research session) or of a followed one (its plan file), Follow
 //     and Stop. These are reads and actions the route has had since the plan file's build;
-//   - ONE PLAN'S CHART (the plan page, session 2): the picture of the plan's stock, asked for by the plan's id.
+//   - ONE PLAN'S CHART (the plan page, session 2): the picture of the plan's stock, asked for by the plan's id;
+//   - ONE FOLLOWED PLAN'S MONITORING (the monitoring tabs): its panel, the player's four answers to it, and the replay of its pattern.
 //
 // It is a small client of its own, beside sharedResearchService.js, so that service's pinned list of importers does not move
 // (src/components/SharedResearch/sharedResearch.boundary.test.js). Its one importer is src/hooks/useHubPlans.js.
 //
 // Every call RESOLVES, never throws:
-//   { ok: true, … }                          what the call is for: `view`, `notice`, `run` (with `busy` or `replay`), `page`, or
-//                                            `picture` (null when there is none, with the server's `code` for why)
+//   { ok: true, … }                          what the call is for: `view`, `notice`, `run` (with `busy` or `replay`), `page`, `panel`
+//                                            (with `done`, what an answer did), or `picture` and `replay` (null when there is none,
+//                                            with the server's `code` for why)
 //   { ok: false, off: true }                 the gate's own 404: this player is not admitted. Never asked again until the app is
 //                                            loaded again. A 404 that names a missing run, session or plan is a refusal, not this
 //   { ok: false, network: true }             no answer arrived (the connection, or this client's own timeout)
@@ -28,7 +30,8 @@
 // missing, extra or of another type draws less and never throws. Nothing here writes a word, counts, or works out a fact: every
 // line, level, count and percent is the server's. A price is never taken (the founder's own answers are not cut by the server), with one
 // exception: the picture, which is prices. It is taken whole or not at all: each part the page draws is checked for its type (chartShape below), and
-// a picture that does not hold them is a failed read, never half a chart.
+// a picture that does not hold them is a failed read, never half a chart. The panel's prices are taken the same way, a part at a time (partsOfPanel
+// below): a part that is not made as the screens draw it says that it could not be read, never that there is nothing.
 
 import { fetchWithAuth } from '../utils/fetchWithAuth';
 
@@ -126,6 +129,15 @@ const archetypeOf = (v) => (isObject(v) && text(v.name) ? { name: v.name, words:
 const healthOf = (v) => (isObject(v) && text(v.words) ? { state: text(v.state), words: v.words } : null);
 const lastLineOf = (v) => (isObject(v) && text(v.text) ? { day: text(v.day), text: v.text } : null);
 
+/** What a followed plan's last check did (api/_utils/planUpdates/model.js CHECK_STATES). */
+const CHECK_CODES = ['not_checked', 'quiet', 'read_through', 'strained', 'gap', 'ended'];
+/** The last check and the next: a row and its opened panel hold the same one. No code is a state that could not be read; no `next`, that no check is set. */
+function checkOf(v) {
+  if (!isObject(v)) return null;
+  const next = isObject(v.next) ? { day: dayOf(v.next.day), words: text(v.next.words), due: v.next.due === true } : null;
+  return { code: oneOf(CHECK_CODES, v.code), day: dayOf(v.day), words: text(v.words), next, on: v.on === true };
+}
+
 /** An index of up to 30 points that starts at 100. Never a price; anything else is no path at all. */
 function pathOf(v) {
   if (!Array.isArray(v) || v.length < 2 || v.length > 30) return null;
@@ -159,6 +171,7 @@ function rowOf(v) {
     isNew: v.isNew === true,
     health: followed ? healthOf(v.health) : null,
     lastLine: followed ? lastLineOf(v.lastLine) : null,
+    check: followed ? checkOf(v.check) : null,
     ended: text(v.ended),
   };
 }
@@ -431,6 +444,127 @@ export async function readPlanChart({ id }) {
   if (sent === null && text(code)) return { ok: true, picture: null, code };
   const picture = pictureOf(sent);
   return picture === null ? EMPTY : { ok: true, picture, code: null };
+}
+
+// ── one followed plan's monitoring ──────────────────────────────────────────
+
+/** The four answers a player can give, and what became of an asked for check (api/_utils/planUpdates/model.js PANEL_OPS, REQUEST_STATES). */
+const PANEL_OPS = ['keep', 'again', 'mark', 'stop'];
+const REQUEST_STATES = ['sent', 'open', 'too_soon', 'off', 'ended'];
+
+/** A line that was stored: never without its words. */
+const isLine = (v) => isObject(v) && text(v.text) !== null;
+/** What the screens draw from each part of the panel, as chartShape above: checks for one value, a list or an object's named parts. */
+const panelShapes = () => {
+  const [aText, aDay, aNumber, yesOrNo] = [isText, isDay, isNumber, isTrueOrFalse].map(orNone);
+  const move = { symbol: aText, percent: isNumber, text: isText };
+  return {
+    update: {
+      updateId: isText, night: aDay, words: aText, result: aText, current: isTrueOrFalse, early: isTrueOrFalse, line: orNone(isLine), was: orNone({ words: isText }), why: orNone([{ moveText: aText, day: aDay }]),
+      priceTest: orNone({ line: aText }), read: orNone({ headlines: aNumber, headlinesCut: yesOrNo, priceNights: aNumber, reportCalendar: yesOrNo }), mark: aText, answers: [isText],
+    },
+    earlier: { items: [{ night: aDay, words: aText, line: orNone(isLine) }], more: isTrueOrFalse },
+    parts: { premise: orNone({ state: isText, open: isTrueOrFalse }), link: orNone({ state: isText, open: isTrueOrFalse, sells: aText }) },
+    price: { state: isText, from: isDay, through: isDay, throughWords: aText, stock: move, fund: orNone(move), series: [{ day: isDay, stock: aNumber, fund: aNumber }] },
+    withheld: { state: isText, why: isText },
+    scan: { state: isText, answer: aText, answerWord: aText, line: aText, why: aText, labels: orNone([isText]) },
+    calendar: {
+      from: isDay, to: isDay, reports: orNone({ by: aText, readOn: aDay, through: aDay }),
+      days: [{ day: isDay, kind: isText, code: isText, symbol: aText, name: aText, relation: aText, timing: aText, expected: yesOrNo, afterCheck: yesOrNo }],
+      noDate: [{ symbol: aText, name: aText, relation: aText, why: isText }],
+    },
+    pattern: { now: orNone({ night: isDay, held: aNumber, of: aNumber, step: orNone({ number: isNumber, heading: isText }) }), replay: isTrueOrFalse },
+  };
+};
+
+/** The parts that are read on their own, each as it was sent; one that is not made as its shape says is one that could not be read. */
+function partsOfPanel(v) {
+  const shapes = panelShapes();
+  const made = (name) => madeAs(shapes[name], v[name]);
+  const price = () => (v.price?.state === 'withheld' ? madeAs(shapes.withheld, v.price) : made('price'));
+  return {
+    // An ended plan has neither; anything else that is not one was not read.
+    price: v.price === null || price() ? v.price : { state: 'withheld', why: 'not_read' },
+    scan: v.scan === null || made('scan') ? v.scan : { state: 'not_read' },
+    parts: made('parts') ? v.parts : null,
+    calendar: made('calendar') ? v.calendar : null,
+    pattern: made('pattern') ? v.pattern : null,
+  };
+}
+
+/**
+ * One followed plan's panel (api/_utils/planUpdates/panel.js panelOf), or null for one the screens cannot stand on: no plan, no stock, or a
+ * newest update that is not whole. `parts`, `calendar` and `pattern` are null when they could not be read; within `parts`, a null is a part the
+ * plan does not have.
+ */
+function panelOf(v) {
+  if (!isObject(v) || !text(v.planId) || whole(v.rev) === null || !text(v.symbol)) return null;
+  const shapes = panelShapes();
+  if (!isNone(v.update) && !madeAs(shapes.update, v.update)) return null;
+  const ended = isObject(v.ended) ? { by: text(v.ended.by), reason: text(v.ended.reason), day: dayOf(v.ended.day), words: text(v.ended.words) } : null;
+  const company = isObject(v.companyInfo) ? { name: text(v.companyInfo.name), industry: text(v.companyInfo.industry) } : null;
+  const answerBy = isObject(v.test?.answerBy) ? { day: dayOf(v.test.answerBy.day), words: text(v.test.answerBy.words), passed: v.test.answerBy.passed === true } : null;
+  const actions = isObject(v.actions) ? v.actions : {};
+  return {
+    planId: v.planId, rev: v.rev, ...namedOf(v), following: v.following === true, ended,
+    check: checkOf(v.check), health: healthOf(v.health), head: text(v.head?.code), update: v.update ?? null,
+    earlier: madeAs(shapes.earlier, v.earlier) ? v.earlier : null,
+    test: text(v.test?.line) ? { line: v.test.line, answerBy: answerBy?.day ? answerBy : null } : null,
+    level: oneOf(EVIDENCE_LEVELS, v.level), companyInfo: company,
+    actions: { first: oneOf(PANEL_OPS, actions.first), ...Object.fromEntries(['keep', 'again', 'stop', 'mark', 'newIdea'].map((key) => [key, actions[key] === true])) },
+    ...partsOfPanel(v),
+  };
+}
+
+const panelAnswerOf = (out) => {
+  if (!out.ok) return out;
+  const panel = panelOf(out.body.panel);
+  return panel === null ? EMPTY : { ok: true, panel };
+};
+
+/** One followed plan's panel, by the plan's id. */
+export async function readPlanPanel({ planId }) {
+  return panelAnswerOf(await call(`${DIRECTION_PLANS_ROUTE}?panel=${encodeURIComponent(planId)}`, { method: 'GET' }, { gateOnly: true }));
+}
+
+/**
+ * One answer to the panel: `keep`, `again` (with the press's own `requestId`), `mark` (with `mark`) or `stop` (with the plan's `rev`). The panel
+ * comes back as it is after it, with `done`: `request`, what became of an asked for check, and `allowedFrom`, the day the next may be asked.
+ */
+export async function answerPlanPanel({ op, planId, updateId = null, mark, rev, requestId }) {
+  const own = { again: { requestId }, mark: { mark }, stop: { rev } }[op] ?? {};
+  const out = await post({ action: 'panel', op, planId, ...(updateId === null ? {} : { updateId }), ...own }, { gateOnly: true });
+  const answered = panelAnswerOf(out);
+  if (!answered.ok) return answered;
+  const done = isObject(out.body.done) ? out.body.done : {};
+  return { ...answered, done: { op, request: oneOf(REQUEST_STATES, done.request), allowedFrom: text(done.allowedFromWords) } };
+}
+
+/** Every part of a replay that the screens draw or compare, beside its first night, which is a picture (pictureOf). */
+const replayShape = () => {
+  const levels = [{ code: isText, value: isNumber, text: isText, away: orNone(isText) }];
+  return {
+    then: { night: orNone(isDay), why: orNone(isText) },
+    since: { days: orNone([{ date: isDay, open: isNumber, high: isNumber, low: isNumber, close: isNumber }]), why: orNone(isText) },
+    now: { night: orNone(isDay), ...Object.fromEntries(['close', 'sma20', 'sma50', 'sma50_5ago', 'high20', 'stop', 'target'].map((key) => [key, isLevel])) },
+    hurdles: levels, below: levels, passed: levels, reportDay: orNone(isDay), labels: [isText],
+  };
+};
+
+/** The replay as it was sent, or null for one the screens cannot draw. */
+function replayOf(v) {
+  if (!madeAs(replayShape(), v)) return null;
+  return isNone(v.then.picture) || (!isNone(v.then.picture.candles) && pictureOf(v.then.picture)) ? v : null;
+}
+
+/** The replay of the plan's pattern, by the plan's id. None is an answer too: `code` says why. */
+export async function readPatternReplay({ planId }) {
+  const out = await call(`${DIRECTION_PLANS_ROUTE}?picture=${encodeURIComponent(planId)}&replay=1`, { method: 'GET' }, { gateOnly: true });
+  if (!out.ok) return out;
+  const { patternReplay: sent, code } = out.body;
+  if (sent === null && text(code)) return { ok: true, replay: null, code };
+  const replay = replayOf(sent);
+  return replay === null ? EMPTY : { ok: true, replay, code: null };
 }
 
 /** Follow a plan to choose. The plan's id is its session's. */

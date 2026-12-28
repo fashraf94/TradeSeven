@@ -35,6 +35,8 @@ export const readsOf = () => ({
 });
 
 const nameOf = (url, method, body) => {
+  // A followed plan's monitoring: its panel, and the replay of its pattern. Its answers are `panel`, with the op in the body.
+  if (method === 'GET' && /[?&](?:panel=|replay=1)/.test(url)) return url.includes('replay=1') ? 'readReplay' : 'readPanel';
   if (method === 'GET') return url.includes('list=plans') ? 'list' : url.includes('runId=') ? 'readRun' : url.includes('picture=') ? 'readChart' : 'readSession';
   if (body.action === 'run') return body.op;
   return body.action === 'plan' ? { read: 'readPlan', save: 'follow', stop: 'stopPlan' }[body.op] : body.action;
