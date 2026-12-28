@@ -640,7 +640,7 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
     const { paidStep } = modelOf({ one: { flagged: [1] }, two: STRAINED });
     const out = await runCheck(withNews([item('a')], { wakes: [{ wakeId: 'w-1', reason: 'check_date' }, { wakeId: 'w-2', reason: 'request' }, { wakeId: 'w-3', reason: 'check_date' }], paidStep }));
     expect(out.record).toMatchObject({
-      schema: 'fantasytrades.check/1', ruleVersion: 'plan-check/1', wordsVersion: 4, updateNotSent: null, priceTest: null, promptVersions: { one: expect.stringMatching(/^plan-check-one\/1:/), two: expect.stringMatching(/^plan-check-two\/1:/) },
+      schema: 'fantasytrades.check/1', ruleVersion: 'plan-check/1', wordsVersion: 5, updateNotSent: null, priceTest: null, promptVersions: { one: expect.stringMatching(/^plan-check-one\/1:/), two: expect.stringMatching(/^plan-check-two\/1:/) },
       planId: 'plan-1', userId: 'player-1', planRev: 4, symbol: 'DE', night: NIGHT, nightCloseIso: '2027-02-11T21:00:00.000Z', at: NOW,
       wakes: [{ wakeId: 'w-1', reason: 'check_date' }, { wakeId: 'w-2', reason: 'request' }, { wakeId: 'w-3', reason: 'check_date' }], wokenBy: ['check_date', 'request'],
       since: { first: false, night: '2027-02-10', checkId: 'check-before' }, result: 'strained', reason: 'model_strained', paidSteps: 2,
@@ -664,7 +664,7 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
       line: { text: LINE, by: 'model', code: null },
       items: [{ kind: 'headline', id: 'a', title: item('a').title, url: 'https://finance.example.com/a', source: 'finance.example.com', publication: 'finance.example.com', publishedDate: '2027-02-11', quote: QUOTE }],
       moves: { from: '2027-02-10', to: NIGHT, stock: { symbol: 'DE', fromClose: 509.1, toClose: 509.1, move: 0 }, fund: { symbol: 'XLI', fromClose: 141.3, toClose: 141.3, move: 0 }, market: { symbol: 'SPY', fromClose: 702.1, toClose: 702.1, move: 0 } },
-      figures: null, priceTest: null, knownAdded: true, planEnded: false, nextCheckDate: '2027-02-12', wordsVersion: 4,
+      figures: null, priceTest: null, knownAdded: true, planEnded: false, nextCheckDate: '2027-02-12', wordsVersion: 5,
       read: { headlines: 1, headlinesCut: false, priceNights: 1, reportCalendar: true },
     });
   });
@@ -738,7 +738,7 @@ describe('what the model\'s sentence may not say: whether a plan ended and wheth
     ['is three sentences', 'Dealers said farms cancelled orders. Deere did not comment. Orders for smaller machines held up.', 'more_than_one_sentence'],
     // session 3 (answer 6 of 23 Dec 2026): refused, never stripped. The characters are built from their numbers.
     ['hides "your plan" behind zero-width spaces', `Dealers said y${String.fromCharCode(0x200b)}our pl${String.fromCharCode(0x200b)}an has more cancelled orders.`, 'invisible_character'],
-    ['ends with a line break', 'Dealers said farms cancelled orders.\n', 'invisible_character'],
+    ['goes on after a line break', 'Dealers said farms cancelled orders.\nNo more.', 'invisible_character'],
   ])('a sentence that %s is removed: code\'s line is shown, nothing joins what we know, and its words are kept nowhere', async (_what, line, code) => {
     for (const plan of [planOf(), withWrongIf(PRICE_WRONG_IF)]) {
       const out = await said(line, plan);
@@ -834,16 +834,53 @@ describe('what the check read, on the update (the round after the Gate B sitting
 describe('what a player\'s update never holds of a refused sentence: why, its category, its length, its hash (the round after the Gate B sitting, section 4)', () => {
   const LS = String.fromCharCode(10);
   it.each([
-    ['a tail', `${LINE}"}`, 'stray_tail', 'closers'],
-    ['a tail with backticks', `${LINE}]}${'`'.repeat(3)}`, 'stray_tail', 'backticks'],
-    ['a line break', `${LINE}${LS}}`, 'invisible_character', 'line_break'],
-    ['a second sentence after a short capital word', 'Dealers in Peoria, Ill. said farms cancelled orders.', 'more_than_one_sentence', 'after_short_capital_word'],
+    ['a tail', `${LINE}"}x`, 'stray_tail', 'other'],
+    ['a line break', `${LINE}${LS}more`, 'invisible_character', 'line_break_then_word'],
+    ['a second sentence after a short capital word', 'Dealers near Mt. Vernon said farms cancelled orders.', 'more_than_one_sentence', 'after_short_capital_word'],
   ])('%s: the record says why and in one word what kind, and the update says neither', async (_what, line, code, category) => {
     const out = await runCheck(withNews([item('a')], { paidStep: modelOf({ one: { flagged: [1] }, two: { ...STRAINED, line } }).paidStep }));
     expect(out.record.paid[1]).toMatchObject({ sentence: 'removed', removed: [{ code, category, length: line.length, hash: expect.stringMatching(/^[0-9a-f]{64}$/) }] });
     expect(out.line).toMatchObject({ by: 'code', code: 'strained_item' });
     const sent = JSON.stringify(out.update);
-    for (const words of [code, category, 'removed', 'category', out.record.paid[1].removed[0].hash, 'Dealers in Peoria']) expect(sent, words).not.toContain(words);
+    // ("other" is also a word of code's own line: a category that is a plain word is looked for as a field's value)
+    for (const words of [code, `"${category}"`, 'removed', 'category', out.record.paid[1].removed[0].hash, 'Dealers near Mt']) expect(sent, words).not.toContain(words);
+    expect(out.record.paid[1]).not.toHaveProperty('dropped');
+  });
+  it.each([
+    ['closing marks', '"}', 'closers'], ['backticks', `]}${'`'.repeat(3)}`, 'backticks'], ['a line break, then a closing mark', `${LS}}`, 'line_break_then_closers'],
+  ])('the answer\'s own ending, %s: the player reads the sentence without it, what is stored holds the sentence without it, and only the record says what was dropped', async (_what, tail, category) => {
+    const run = (line) => runCheck(withNews([item('a')], { paidStep: modelOf({ one: { flagged: [1] }, two: { ...STRAINED, line } }).paidStep }));
+    const out = await run(`${LINE}${tail}`);
+    const plain = await run(LINE);
+    expect(out.line).toEqual({ text: LINE, by: 'model', code: null });
+    expect(out.known.add.text).toBe(LINE);
+    expect(out.record.paid[1]).toMatchObject({ sentence: 'passed', removed: [], dropped: { code: 'tail_dropped', category } });
+    expect(plain.record.paid[1]).not.toHaveProperty('dropped');
+    // all the check gives back but the record's one note is what it gives for the sentence with no ending
+    const { dropped: _note, ...step } = out.record.paid[1];
+    expect({ ...out, record: { ...out.record, paid: [out.record.paid[0], step] } }).toEqual(plain);
+    expect(JSON.stringify(out.update)).toBe(JSON.stringify(plain.update));
+    for (const words of ['tail_dropped', 'dropped', category, JSON.stringify(tail).slice(1, -1)]) expect(JSON.stringify([out.update, out.known, out.line]).replaceAll('"}', ''), words).not.toContain(words);
+    expect(JSON.stringify(out)).not.toContain(JSON.stringify(`${LINE}${tail}`).slice(1, -1));
+  });
+  it('the plan\'s own company name reaches the sentence\'s check as the plan writes it: the same sentence on the same item is kept with it and refused without it', async () => {
+    const line = 'Dealers said DEERE cut orders for large tractors.';
+    const run = (name) => { const p = withNews([item('a')], { paidStep: modelOf({ one: { flagged: [1] }, two: { ...STRAINED, line } }).paidStep }); return runCheck({ ...p, plan: { ...p.plan, choice: { ...p.plan.choice, name } } }); };
+    expect((await run('DEERE & Company')).line).toEqual({ text: line, by: 'model', code: null });
+    for (const name of [null, 'Some Other Company']) {
+      const out = await run(name);
+      expect(out.line.by).toBe('code');
+      expect(out.record.paid[1].removed.map((x) => x.code)).toEqual(['stray_ticker']);
+    }
+  });
+  it('an ending that was dropped hides no refusal: the record says both, and the player reads code\'s line', async () => {
+    const line = 'You should sell your Deere shares now.';
+    const out = await runCheck(withNews([item('a')], { paidStep: modelOf({ one: { flagged: [1] }, two: { ...STRAINED, line: `${line}"}` } }).paidStep }));
+    expect(out.record.paid[1]).toMatchObject({ sentence: 'removed', dropped: { code: 'tail_dropped', category: 'closers' }, removed: [{ code: 'forbidden', length: line.length, hash: expect.stringMatching(/^[0-9a-f]{64}$/) }] });
+    expect(out.line).toMatchObject({ by: 'code', code: 'strained_item' });
+    expect(out.known.add).toBe(null);
+    expect(JSON.stringify(out)).not.toContain('sell your Deere');
+    expect(JSON.stringify(out.update)).not.toMatch(/dropped|closers|forbidden/);
   });
 });
 

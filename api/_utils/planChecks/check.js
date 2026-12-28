@@ -522,7 +522,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
           return { system: request.system, user: request.user, schema: request.schema, maxOutputTokens: request.maxOutputTokens, maxBytes: request.maxBytes };
         },
       });
-      const checked = answer?.ok === true && request !== null ? checkStepTwo(answer.output, { handed: request.handed, wrongIfKind, universe }) : null;
+      const checked = answer?.ok === true && request !== null ? checkStepTwo(answer.output, { handed: request.handed, wrongIfKind, universe, planName: plan.choice.name }) : null;
       // the search did not answer: the caller says so on its answer, or said so when it had the request built, or
       // gives it as the step's reason. One of the three is enough: a failed search is never read as "nothing found"
       const searchFailed = search !== null && (answer?.searchFailed === true || builtAlone || answer?.reason === 'search_failed');
@@ -539,6 +539,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
         quote: checked?.ok && checked.verdict !== 'none' ? checked.quote : null,
         sentence: checked?.ok && checked.verdict !== 'none' ? sentenceOf(checked) : null,
         removed: checked?.ok && checked.verdict !== 'none' ? checked.removed : [],
+        // the answer's own ending stood after the sentence and was dropped, whether the sentence then passed or not
+        ...(checked?.dropped ? { dropped: checked.dropped } : {}),
         refusedClaim: checked !== null && !checked.ok ? checked.code : null,
       }));
       if (checked === null) {
