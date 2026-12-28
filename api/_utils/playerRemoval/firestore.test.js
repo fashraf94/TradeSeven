@@ -176,6 +176,28 @@ describe('the delete: A\'s documents, in batches, store by store; B\'s untouched
     expect(Object.values(countsOf(again)).every((n) => n === 0)).toBe(true);
     expect(await deleteFound(db, again)).toEqual(Object.fromEntries(STORES.map((s) => [s.key, 0])));
   });
+  // Plain plan ideas, Part A (its build prompt, section 4: "the player's copy and removal cover what is newly stored"). Newly stored,
+  // all on the research session: the offered direction's id beside `run`, and on the board's row where the plan came from and the
+  // company's "sells" line. The removal deletes that document whole, so they go with it; its plan reads the owner fields only, so none
+  // of them reaches the plan or the command's table. Every word below is made up.
+  it('what the plain-ideas build newly stores goes with its session: the offered id, where the plan came from and the "sells" line', async () => {
+    const path = 'sharedResearchSessions/s_a_1';
+    const theirs = 'sharedResearchSessions/s_b_1';
+    const more = (id) => ({ offerId: id, planRow: { cameFrom: { kind: 'offered', offerId: id }, sells: `It sells pumps to ${id}.` } });
+    const seed = seedAB();
+    const db = makeRemovalDb({ ...seed, [path]: { ...seed[path], ...more('made-up-area') }, [theirs]: { ...seed[theirs], ...more('another-area') } });
+    const left = () => JSON.stringify(snapshotOf(db, db.paths()));
+    expect(db.raw(path).data).toMatchObject(more('made-up-area'));
+    const plan = await planFirestore(db, A);
+    expect(plan.anomalies).toEqual([]);
+    expect(JSON.stringify(plan)).not.toContain('made-up-area');
+    expect(left()).toContain('made-up-area');
+    await deleteFound(db, plan);
+    expect(db.raw(path)).toBeNull();
+    expect(left()).not.toContain('made-up-area');
+    // the other player's session, with its own three, is as it was
+    expect(db.raw(theirs).data).toMatchObject(more('another-area'));
+  });
   it('the stores in model.js\'s order: the ops before the ledger, the plans before their index, the sessions last', async () => {
     const db = makeRemovalDb(seedAB());
     await deleteFound(db, await planFirestore(db, A));

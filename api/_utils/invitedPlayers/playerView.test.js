@@ -146,7 +146,8 @@ describe('a field added later never reaches a player until it is named', () => {
       directionMax: '',
       offers: '[{id,text,why}]',
       // (`check`, beta task 3.3, the update panel: a followed row's "last check" state)
-      rows: '[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,startedFrom{place,thought},evidence{level,words,counts},span{group,words},risk{word,usualMove},test{line,percent},answerBy,checkDay,'
+      // (`cameFrom` and `sells`, plain plan ideas, Part A; the plan thread's go of 27 Dec 2026: "The invited players' list names `cameFrom` and `sells`")
+      rows: '[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,startedFrom{place,thought},cameFrom{kind,offerId},sells,evidence{level,words,counts},span{group,words},risk{word,usualMove},test{line,percent},answerBy,checkDay,'
         + `archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended,check${CHECK}}]`,
       counts: '{toChoose,following,max}',
       blocked: '{code,message}',
@@ -189,6 +190,8 @@ describe('the Plans tab\'s read, through the view', () => {
   const choose = {
     kind: 'choose', lead: 'research', sessionId: 's-1', symbol: 'ETN', name: 'Eaton', idea: 'Eaton sells switchgear to data center builders.', direction: 'Data centers are short of power.',
     startedFrom: { place: 'x', thought: 'A post said the grid is full.' }, checkDay: '2026-12-30',
+    // plain plan ideas, Part A: what the screen makes the plan's opening sentence from
+    cameFrom: { kind: 'offered', offerId: 'made-up-area' }, sells: 'Eaton sells switchgear to data center builders.',
     evidence: { level: 'well', words: 'Well supported', counts: '4 sources, 2 from the last 30 days, 1 peer' },
     span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' },
     risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' },
@@ -234,6 +237,19 @@ describe('the Plans tab\'s read, through the view', () => {
       counts: { ...tab.counts, ...planted }, runs: { ...tab.runs, opened: 3 }, blocked: { ...tab.blocked, reason: 'x' },
     });
     expect(out).toEqual({ ...tab, rows: [choose] });
+  });
+  // Plain plan ideas, Part A (the plan thread's go of 27 Dec 2026): "The invited players' list names `cameFrom` and `sells`, with a
+  // test that a pilot player is sent both."
+  it('a pilot player is sent where a plan came from and what its company sells, for every kind of plan and on both kinds of row', () => {
+    const sent = (row) => playerAnswerOf({ rows: [row] }).rows[0];
+    for (const cameFrom of [{ kind: 'offered', offerId: 'made-up-area' }, { kind: 'thought', offerId: null }, { kind: 'area', offerId: null }, { kind: 'company', offerId: null }]) {
+      for (const row of [choose, followed]) {
+        expect(sent({ ...row, cameFrom, sells: 'A made-up line.' }), `${row.kind} ${cameFrom.kind}`).toMatchObject({ cameFrom, sells: 'A made-up line.' });
+      }
+    }
+    // null stays null (a plan followed before rows were stored), and nothing of ours rides in beside the two names
+    expect(sent({ ...followed, cameFrom: null, sells: null })).toMatchObject({ cameFrom: null, sells: null });
+    expect(sent({ ...choose, cameFrom: { kind: 'offered', offerId: 'made-up-area', text: 'A made-up area', sectors: ['XLK'] } }).cameFrom).toEqual({ kind: 'offered', offerId: 'made-up-area' });
   });
   it('`path` is not named: this build sends none', () => {
     expect(playerAnswerOf({ rows: [{ kind: 'choose', path: [1, 2, 3] }] })).toEqual({ rows: [{ kind: 'choose' }] });

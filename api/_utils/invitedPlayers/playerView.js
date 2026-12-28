@@ -145,9 +145,13 @@ const CHECK_STATE = Object.freeze({ code: P, day: P, words: P, next: { day: P, w
  * followedRowOf): the screens' contract v1.1, section 3, field by field. The stored row's own facts (its counts, the
  * night, the liquidity tier, why it is thin) are not named, so none reaches a player. `path` is not named: this build
  * sends none (it was cut), and a name is added here with the build that sends it.
+ * `cameFrom` and `sells` (plain plan ideas, Part A; the plan thread's go of 27 Dec 2026): where the plan came from, as a
+ * code with the offered direction's id, and the company's own "sells" line. The screen makes the sentence a plan opens
+ * with from them, so a pilot player must be sent both.
  */
 const TAB_ROW = Object.freeze({
   kind: P, lead: P, sessionId: P, planId: P, rev: P, symbol: P, name: P, idea: P, direction: P, startedFrom: STARTED_FROM,
+  cameFrom: { kind: P, offerId: P }, sells: P,
   evidence: { level: P, words: P, counts: P },
   span: { group: P, words: P },
   risk: { word: P, usualMove: P },

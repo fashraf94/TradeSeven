@@ -16,6 +16,8 @@
 //   - STOP ASKS FIRST (the founder's ruling of 23 Dec 2026): a stopped plan is never offered again. The first press sends nothing and opens
 //     one step in the control's own place: what a stop means, where Stop was and as tall, so a second tap there does nothing; then "Keep following",
 //     and the "Stop following" that does it. The step goes once it is answered, whatever the answer.
+//   - IT OPENS WITH THE IDEA IN PLAIN WORDS (plain plan ideas, Part A; the go of 27 Dec 2026): one sentence, whole, made here from the row's
+//     facts and the approved words (hub/planBoardModel.js openingOf). What the company sells stands under it, smaller, when the server sent it.
 //   - "Nothing has been bought" is on it always, and beside a level what confidence is not.
 // Opened by a tap it takes the focus at its top; closed, the row takes it back (both given by sections/PlansTab.jsx). A control that goes as
 // it is pressed hands the focus to the page, never to the control that comes in its place: Follow becomes Stop, and a stop is for good. The
@@ -29,6 +31,7 @@ import { rovingIndex } from '../hub/composition';
 import { POINTS } from '../hub/guideModel';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, PHONE_TARGET } from '../hub/hubStyle';
+import { openingOf } from '../hub/planBoardModel';
 import { Card, HubButton, HubLink, Icon, Label, LoadingLine, Mono, useHubComposition } from '../HubParts';
 import { Pointed } from './GuidePoints';
 import { EvidenceWords, Unseen, joined, quoted } from './PlanParts';
@@ -272,6 +275,17 @@ export default function PlanPage({ page, row, chart = null, onRetryChart, clock,
   // The chart's own picture, when it holds days to draw: the Technical tab, and the dates only it knows.
   const picture = chart?.status === 'ready' && chart.picture?.candles?.days?.length > 0 ? chart.picture : null;
   const lines = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy, row.health?.words].filter(Boolean);
+  // The top line: the sentence the plan opens with, whole, and under it, smaller, what the company sells, only when the server sent that very
+  // line. A plan that has no opening (from a company or a ticker alone) keeps its line as it was, and its quoted words under it.
+  const opening = openingOf(row);
+  const top = opening ? opening.whole : row.idea;
+  const sells = opening ? row.sells : null;
+  const idea = top ? (
+    <>
+      <p data-hub-plan-opening={opening ? opening.kind : undefined} style={{ margin: '5px 0 0', fontSize: 15.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{top}</p>
+      {sells ? <p data-hub-plan-sells="" style={{ ...small, fontSize: 13.5, color: C.ink2, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{sells}</p> : null}
+    </>
+  ) : null;
   return (
     <article ref={arrive} tabIndex={-1} aria-label={row.name ? `${row.name}, ${row.symbol}` : row.symbol} data-hub-plan-page={page.kind} style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, scrollMarginTop: 64 }}>
       <style data-hub-plan-wide="">{FULL_WIDTH_CSS}</style>
@@ -284,10 +298,11 @@ export default function PlanPage({ page, row, chart = null, onRetryChart, clock,
         <div style={{ flex: '1 1 300px', minWidth: 0 }}>
           <h2 style={{ margin: 0, fontSize: 25, lineHeight: 1.25, letterSpacing: '-0.02em', color: C.ink, overflowWrap: 'anywhere' }}>{row.name} <Mono style={{ fontSize: 14, fontWeight: 600, letterSpacing: 0, color: C.ink2 }}>{row.symbol}</Mono></h2>
           {row.ended ? <p data-hub-plan-ended="" style={{ margin: '5px 0 0', fontSize: 14, fontWeight: 600, color: C.ink }}>{row.ended}</p> : null}
-          {ONBOARDING_GUIDE_ENABLED ? row.idea ? <Pointed at={POINTS.IDEA} line><p style={{ margin: '5px 0 0', fontSize: 15.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{row.idea}</p></Pointed> : null : row.idea ? <p style={{ margin: '5px 0 0', fontSize: 15.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{row.idea}</p> : null}
+          {ONBOARDING_GUIDE_ENABLED ? idea ? <Pointed at={POINTS.IDEA} line>{idea}</Pointed> : null : idea}
           {/* The player's own thought, only when they gave one. The direction under it is what the research was given, and never stands in for it. */}
           {row.startedFrom ? <p data-hub-plan-started-from="" style={{ ...small, color: C.ink2, overflowWrap: 'anywhere' }}>{PLANS.page.startedFrom[row.startedFrom.place](row.startedFrom.thought)}</p> : null}
-          {row.direction ? <p style={{ ...small, color: C.ink2, overflowWrap: 'anywhere' }}>{quoted(row.direction)}</p> : null}
+          {/* Left out under an opening: a typed one holds these words, and an offered direction's are not the player's own. */}
+          {row.direction && !opening ? <p style={{ ...small, color: C.ink2, overflowWrap: 'anywhere' }}>{quoted(row.direction)}</p> : null}
           {lines.length > 0 ? <p style={{ ...small, display: 'flex', flexWrap: 'wrap', gap: '2px 18px', fontSize: 13.5, color: C.ink2 }}>{lines.map((line) => <span key={line}>{line}</span>)}</p> : null}
         </div>
         {ONBOARDING_GUIDE_ENABLED ? <Pointed at={POINTS.FOLLOW} control end><PlanAction page={page} onFollow={onFollow} onStop={onStop} /></Pointed> : <PlanAction page={page} onFollow={onFollow} onStop={onStop} />}
