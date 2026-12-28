@@ -141,9 +141,10 @@ describe('the lines file', () => {
     expect(Object.values(patterns).filter((p) => /card|\d/i.test(p.title))).toEqual([]);
   });
 
-  // VERSION 5'S WORDS ARE ONE BLOCK OF DRAFTS (the plan thread's round of 27 Dec 2026, section 2). The words are typed here and, as
-  // whole sentences, in read.test.js, and nowhere else outside the copy of record. When the founder changes one it is changed in
-  // VERSION_5_DRAFTS, in those two and in the copy of record's section 17, and the hashes above move.
+  // VERSION 5'S WORDS ARE ONE BLOCK OF DRAFTS (the plan thread's round of 27 Dec 2026, section 2). When the founder changes one it is
+  // changed in VERSION_5_DRAFTS and in the copy of record's section 17; in the tests that type it: here, as whole sentences in
+  // read.test.js, and in the planted changes of linesFile.test.js; the hashes above and the copy's own move; and the plan page's example
+  // answers (planPageAnswers.json) are written again.
   it('version 5: every draft of 27 Dec 2026 is in VERSION_5_DRAFTS, by value, and each stands where a player reads it', () => {
     expect(VERSION_5_DRAFTS).toEqual({
       B1: 'Nothing yet. It closed at {close} on {day}, {gap}% above its {floor} floor, and never dipped under it. I am looking for a dip under that floor that closes back above it on active volume.',
