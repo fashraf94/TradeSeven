@@ -369,7 +369,7 @@ const LEGAL_WORD = '(?:Incorporated|Inc|Corporation|Corp|Company|Companies|Co|Li
 const BEFORE_A_MONTH = listOf('in, by, since, of, late, early, mid, this, next, last, until, till, from, for, through, during, before, after, on, and, to, between, or, a, the, each, every').map((w) => `[${w[0].toUpperCase()}${w[0]}]${w.slice(1)}`).join('|');
 const THE_MONTH = cased(`(?<=\\b(?:${BEFORE_A_MONTH}) |\\b[Mm]id-)May\\b|\\bMay(?= \\d|'s\\b)|^May(?! (?:be|not|have)\\b)`, 'g');
 /** Names that are also plain words before "price" or a time. */
-const A_PLAIN_WORD = /^(?:the )?(?:target|next|first|last|list|fair|gap|strike|coming|full|every|each|one|past)$/i;
+const ALSO_A_WORD = /^(?:the )?(?:target|next|first|last|list|fair|gap|strike|coming|full|every|each|one|past)$/i;
 const wordsOf = (...lists) => new Set(listOf(...lists).map((w) => w.toLowerCase()));
 /** The small words of a sentence, and what stands right behind a name: with a capital in front they are still no name. */
 const SMALL_WORDS = wordsOf('a, an, the, and, but, or, so, if, as, at, by, for, from, in, into, off, on, onto, over, to, under, up, down, with, without, when, while, where, why, how, what, who, which, that, this, these, those, it, its, like, than, then, though, although, because, since, until, after, before, about, against, between, during, through, is, are, was, were, has, had, have, does, did, not, no, now, shares, stock, looks, look, seems, appears, feels, remains, both, only, also, yet, once, even, still, meanwhile, instead, said, says, cut, cuts, may, will, would, could, should, might');
@@ -413,7 +413,7 @@ export function viewOf(text, names, short = []) {
   let view = text;
   for (const name of names.filter((n) => [...n].length > 1)) {
     // some names are the first word of a plain term: "Target price", "Next year"
-    const term = A_PLAIN_WORD.test(name) ? `(?! (?:prices?|${listOf(WORDS.period).join('|')})\\b)` : '';
+    const term = ALSO_A_WORD.test(name) ? `(?! (?:prices?|${listOf(WORDS.period).join('|')})\\b)` : '';
     const form = cased(`(?<![\\p{L}\\p{N}&-])${escaped(name).replace(/\\\./g, '[._]')}(?![\\p{L}\\p{N}&])${term}(?:,? ${LEGAL_WORD}\\b[._]?(?=[\\s,']|$))?`, 'gi');
     // before a hyphen and a small letter it is half of another word ("next-generation"), and in small letters it is no name
     view = view.replace(form, (m, at, whole) => ((m.startsWith(name) || /^\p{Lu}/u.test(m)) && !/^-\p{Ll}/u.test(whole.slice(at + m.length)) ? CO : m));
