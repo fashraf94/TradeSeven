@@ -399,6 +399,17 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
     expect([page(), document.activeElement === q('[data-hub-plans-words]')]).toEqual([null, true]);
   });
 
+  it('so does the page of a plan to choose, which is still open there', async () => {
+    f.route.on.readSession = good(P.free);
+    await open(site, { ...A.boardChoose, rows: [...A.boardChoose.rows, ENDED] });
+    await tap(row('form-northline'));
+    await pick('Monitoring');
+    expect(opened()).toEqual([ENDED.planId]);
+    await go('check');
+    await tap(button('newIdea'));
+    expect([page(), document.activeElement === q('[data-hub-plans-words]')]).toEqual([null, true]);
+  });
+
   it('a followed plan\'s page that was left open on Plans is closed as the player comes to Monitoring, where its row is; Plans is for the others again', async () => {
     await open(site, A.boardFollowing);
     await pick('Monitoring');
@@ -475,6 +486,24 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
       expect(says()).toEqual([null, true, false, []]);
       await list.land();
       expect([says(), opened(), document.activeElement === row(NEW)]).toEqual([[null, false, false, [NEW]], [NEW], true]);
+    });
+
+    // Its row is not there yet in the second case: the focus stays on the section's name then, and the row opens as it comes.
+    it.each([
+      ['after the tab was read again', false],
+      ['before the tab was read again', true],
+    ])('by Back from its page it is the one that is open, also beside a plan that stands before it: %s', async (_, isEarly) => {
+      const two = { ...NEWS, rows: [TIDEWATER, ...NEWS.rows], counts: { toChoose: 0, following: 2, max: 5 } };
+      const list = held(good(two));
+      Object.assign(f.route.on, { readSession: good(P.free), follow: good({ plan: { ...P.followed.plan, planId: NEW } }) });
+      await open(site, { ...A.boardChoose, rows: [...A.boardChoose.rows, TIDEWATER], counts: { ...A.boardChoose.counts, following: 1 } });
+      await tap(row(NEW));
+      f.route.on.list = list;
+      await tap('[data-hub-plan-action="follow"]');
+      if (!isEarly) await list.land();
+      await tap('[data-hub-plan-back]');
+      if (isEarly) await list.land();
+      expect([tabOn(), rowIds(), opened(), document.activeElement === row(NEW)]).toEqual(['Monitoring', [TIDEWATER.planId, NEW], [NEW], !isEarly]);
     });
 
     it('when that read fails, the line that says so stands there alone', async () => {

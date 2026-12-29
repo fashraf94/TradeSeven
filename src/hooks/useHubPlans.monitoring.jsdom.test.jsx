@@ -228,6 +228,25 @@ describe('the plan changed meanwhile', () => {
   });
 });
 
+describe('a read that was out when the player pressed, and the press came to nothing', () => {
+  it.each([
+    ['refused', () => refused(400, { error: 'invalid_request', message: 'That did not work.' }), { network: false, message: 'That did not work.' }],
+    ['cut', () => CUT, { network: true, message: null }],
+  ])('%s: it takes neither that line away nor the panel the press was about', async (_, panel, line) => {
+    const rev = ROW.rev + 1;
+    await open({ panel: panel() });
+    await openRow();
+    const late = held(good({ panel: { ...WORLDS.quiet.panel, rev } }));
+    Object.assign(route.on, { list: tabOf('quiet', { rev }), readPanel: late });
+    await comeBack();
+    await answer('keep');
+    const was = seen.monitor;
+    expect([route.named('readPanel').length, was.busy, was.error]).toEqual([2, null, line]);
+    await late.land();
+    expect(seen.monitor).toBe(was);
+  });
+});
+
 describe('the player reads on', () => {
   it('what the last answer did, and why one was refused, is said no more; the panel stays, and with nothing to take away nothing changes', async () => {
     await open({ panel: good(ANSWERS.kept) });

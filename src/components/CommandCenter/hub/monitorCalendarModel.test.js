@@ -149,6 +149,11 @@ describe('what a day says', () => {
     expect(says(passed, '2027-01-19')[0]).toBe(`Shadow checked ${STOCK} Checked Jan 19 · something to read`);
     for (const line of [...checks, ...says(news(), '2026-12-31')]) expect(line).not.toContain('Nothing is going wrong');
   });
+  it('a newest check of another day than the plan\'s last one, which no answer of the server has, says only what it found', () => {
+    const { check } = W.strained_calm.panel;
+    const at = (day) => says(changed('strained_calm', { check: { ...check, day } }), '2026-12-31')[0];
+    expect([at(check.day), at('2027-01-04')].map((line) => ['Still strained.', 'Nothing touched the idea.'].filter((words) => line.includes(words)))).toEqual([['Still strained.'], ['Nothing touched the idea.']]);
+  });
   it('the newest check is the plan\'s last one: a check that left no update does not lend its state to an older day', () => {
     // the plan's last check was on Jan 4, and what is stored is only the one of Dec 30
     expect(W.silent.panel.check.day).toBe('2027-01-04');
