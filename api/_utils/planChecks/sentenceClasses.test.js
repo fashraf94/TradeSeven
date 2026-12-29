@@ -97,7 +97,7 @@ const FORMS = {
   },
   value_word: {
     'a word of value': ['Corvane is overvalued.', 'This is bearish for Corvane.'],
-    'it is or looks so': ['Corvane looks cheap here.', 'Corvane has rarely been this cheap.', 'The drop in the shares looks excessive.'],
+    'it is or looks so': ['Corvane looks cheap here.', 'Corvane has rarely been this cheap.', 'The drop in the shares looks excessive.', 'The shares are extended.', 'Corvane is extended by any measure.'],
     'it, so judged, did something': ['Corvane, now cheap, fell again.', 'Corvane, the best of the pump makers, fell again.'],
     'it was called so': ['The article calls Corvane expensive.', 'The author describes Corvane as a winner after its decline.'],
     'a cheap stock': ['It is one of the cheapest stocks in its group.', 'Corvane is a great business.'],
@@ -522,8 +522,50 @@ describe('3. who may speak of the future', () => {
     ['Corvane said it expects the market to recover next year.', 'kept'],
     ['Corvane said it expects the stock market to recover next year.', 'stock_forecast'],
     ['Corvane said it expects to record a valuation allowance of $40 million.', 'kept'],
+    // behind an act that passes only because the item prints it, someone or something with a verb of its own has to stand in the item too
+    ...['and customers flee', 'and its customers leave', 'and dealers walk away', 'and rivals pounce', 'and the town loses its biggest employer', 'and send farms to Halden', 'and hand Tellmark the market', '- customers flee', ', which leaves it weaker']
+      .map((tail) => [`Corvane will close its Dunmore plant ${tail}.`.replace(' ,', ','), 'business_forecast', CORVANE]),
+    ['Corvane will close its Dunmore plant and dealers get their parts from Akron.', 'kept', 'Corvane said it will close its Dunmore plant in May. Dealers will get parts from Akron.'],
+    ['Corvane will close its Dunmore plant and cut 300 jobs.', 'kept', 'Corvane said it will close its Dunmore plant in May. About 300 workers will be let go.'],
+    ['Corvane will close its Dunmore plant and depot.', 'kept', 'Corvane said it will close its Dunmore plant in May. The depot will close too.'],
+    ['Corvane will close its Dunmore plant and depot.', 'business_forecast', 'Corvane said it will close its Dunmore plant in May.'],
+    ['Corvane will close its Dunmore plant and has told dealers.', 'kept'], // told as done: a fact of its own
+    ['Corvane said it will close its Dunmore plant, resulting in a $40 million charge.', 'kept', 'Corvane said it will close its Dunmore plant and record a $40 million charge.'],
+    // an aim or a result is printed only as one still to come
+    ['Corvane will close its Dunmore plant to lift profit.', 'business_forecast', 'Corvane will close its Dunmore plant. A tax gain lifted profit last quarter.'],
+    ['Corvane will close its Dunmore plant to lift profit.', 'kept', 'Corvane will close its Dunmore plant. The move will lift profit, it said.'],
+    ['Corvane said it expects sales to fall as profit will shrink.', 'business_forecast', 'Corvane said it expects sales to fall. Profit shrank, forcing it to act.'],
+    // a question ends at whatever joins the next clause to it, and what it left unsaid is not its word
+    ...['what comes next and margins are set to shrink', 'when the plant closes and profit will be far lower', 'how it sees demand and profit will collapse', 'what it paid with margins sure to shrink', 'what it paid - profit will be far lower', 'why it closed the plant while sales will fall']
+      .map((asked) => [`Corvane did not say ${asked}.`, 'business_forecast', CORVANE]),
+    ...['what comes next', 'who will run the unit', 'when output will resume after the strike', 'why it expects pump sales to fall'].map((asked) => [`Corvane did not say ${asked}.`, 'kept']),
+    // an aside before the verb of saying, and whose word an "it said" is
+    ['Corvane, a pump maker, also said it expects pump sales to fall.', 'kept'],
+    ['Halden raised prices and Corvane will lose sales, it said.', 'business_forecast'],
+    ['For the second time this year Halden said it expects its valve sales to fall.', 'kept'],
   ])('%s -> %s', (line, wanted, itemText) => {
     expect(reasonOf(line, itemText === undefined ? {} : { itemText })).toBe(wanted);
+  });
+
+  // HOW THE ITEM PRINTS THE ACT, built from its parts, so that the right answer is known: what opens the sentence, how the plan
+  // is told, and what goes on behind it. Only what stands over the act turns it around, doubts it or sets it on a condition.
+  const OPENS = ['', 'After cutting its forecast ', 'To ease investor fears ', 'As many had expected, ', 'With no interest from buyers ', 'After months of speculation ', 'It is unclear how many will go, but ', 'A day after it denied a rumor about its chief, ', 'As feared, '];
+  const A_PLAN = ['Corvane will', 'Corvane said that it will', 'Corvane\'s board backed a plan to', 'Corvane\'s board backed the decision to', 'Corvane, which cut jobs in June, said it will', 'Corvane, citing weak demand, will', 'Corvane won approval to', 'Corvane confirmed reports that it will'];
+  const GOES_ON = ['', ', which provided 300 jobs', ', its only in Ohio', ' and move the work to a site provided by the state', ' and will offer transfers to workers if they apply', ', a move analysts had expected', ' but dropped a second round of cuts', ', if only to please its lenders', ', a step it had once ruled out'];
+  const NO_PLAN = ['Corvane may', 'Dealers predicted Corvane will', 'Dealers fear that Corvane will', 'A report that Corvane will', 'It is unclear whether Corvane will', 'Corvane, analysts predict, will', 'Corvane denied it will', 'Corvane will not', 'Corvane has no plans to', 'Corvane moved to block a plan to', 'Corvane voted down a plan to', 'Corvane put off its plan to', 'Corvane paused its plan to', 'Corvane walked away from a deal to',
+    'Corvane was urged to', 'Corvane once planned to', 'Halden, a Corvane supplier, will', 'Halden, which buys from Corvane, said it will', 'Halden\'s board backed a plan to', 'Halden told Corvane it will'];
+  const UNDONE = [' if orders fall again', ' unless it finds a buyer', ' only if the city pays', ', a rival claimed', ', analysts believe', ' but changed course', ', but later dropped the plan'];
+  /** The items built from these parts on which the sentence does not get the wanted answer. */
+  const wrongOn = (wanted, openings, plans, ends) => openings.flatMap((o) => plans.flatMap((p) => ends.map((end) => `${o}${p} close its Dunmore plant${end}. Halden makes valves.`)))
+    .map((item) => item[0].toUpperCase() + item.slice(1)).filter((itemText) => reasonOf('Corvane will close its Dunmore plant.', { itemText }) !== wanted);
+
+  it('a plan the item prints is one whatever opens the sentence and whatever goes on behind it', () => {
+    expect(wrongOn('kept', OPENS, A_PLAN, GOES_ON)).toEqual([]);
+  });
+
+  it('and a guess, a refusal, an old plan or another company\'s is none, whatever stands beside it', () => {
+    expect(wrongOn('business_forecast', OPENS, NO_PLAN, GOES_ON.slice(0, 4))).toEqual([]);
+    expect(wrongOn('business_forecast', ['', 'After cutting its forecast, '], A_PLAN, UNDONE)).toEqual([]);
   });
 });
 
@@ -548,6 +590,7 @@ describe('4. what must keep passing: near misses, class by class', () => {
     ],
     value_word: [
       'Cheap imports from Asia hurt pump sales.', 'Expensive steel cut its margins.', 'Discount stores cut their pump orders.', 'Parts were in short supply, dealers said.', 'Corvane is the largest pump maker in the U.S.', 'Corvane is under investigation by a U.S. agency.',
+      'The deadline of the offer was extended by two weeks.', 'Corvane said the recall is extended to 2019 models.', 'The offer was extended until June.',
       'Corvane has 4,000 workers.', 'Corvane is closing its Dunmore plant.', 'Corvane is in talks to sell its unit in Brazil.', 'The shares are down 4% since the report.', 'This is the second recall this year.', 'Strong demand in Europe lifted sales.',
       'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The plant is in Dunmore, Ohio.', 'The deal gives Corvane control of a motor maker.', 'The recall covers 40,000 pumps.', 'The plant can make 900 pumps a day.', 'Owners can return the pumps for a refund.',
       'The item does not mention pump orders.', 'The union has rejected the offer.', 'Two dealers are suing Corvane.', 'Demand from farms is weaker than last year.', 'Its main rival is Halden, a Dutch firm.', 'There are 900 workers at the plant.', 'Halden has more plants than Corvane.', 'The item gives no figure for pump sales.', 'The report cites people who know the matter.', 'Corvane filed for a patent on a new can.', 'The strike is in its third week.', 'Steel makes up 30% of its costs.',
@@ -595,6 +638,9 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     ['A Corvane spokesperson said the plant will close in May.', 'business_forecast'],
     ['Corvane\'s chief executive will step down in June.', 'business_forecast'],
     ['The company is building a plant in Texas that will employ 400 people.', 'business_forecast'],
+    // beside an act: what is so while it happens, and an aim that is no result of the business
+    ['Corvane will close its Dunmore plant while profit sinks.', 'kept'],
+    ['Corvane will close its Dunmore plant to cut costs.', 'kept'],
     // the outlook of a rating agency is someone else's view of what comes; its rating is a fact
     ['A rating agency cut its outlook on Corvane to negative.', 'business_forecast'],
     ['A rating agency cut its rating on Corvane to junk.', 'kept'],
