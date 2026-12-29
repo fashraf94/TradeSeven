@@ -249,9 +249,9 @@ describe('a real run does not start', () => {
     await refused({ market: null }, 'no market snapshot');
     await refused({ capUsd: 8.01 }, 'never raised above $8');
     await refused({ parent: root }, 'made under this exam\'s one runs\' folder');
-    // no such file; a file whose switch has a name it does not know; a switch it knows, not held on (a made-up one, and the app's own name)
-    const states = [{ fileExists: false }, { fileExists: true, flags: { X: 'on' } }, { fileExists: true, flags: { X: 'off' }, names: { mode: 'X', on: 'on' } }, { fileExists: true, flags: { [NAMES.mode]: false } }].map(wordingStateOf);
-    expect(states.map((s) => s.state)).toEqual(['not_on_this_build', 'not_recognised', 'not_held', 'not_held']);
+    // no such file; a file whose switch has a name it does not know; a switch it knows, not held on (a made-up one, and the app's own name, also at its middle setting)
+    const states = [{ fileExists: false }, { fileExists: true, flags: { X: 'on' } }, { fileExists: true, flags: { X: 'off' }, names: { mode: 'X', on: 'on' } }, { fileExists: true, flags: { [NAMES.mode]: 'off' } }, { fileExists: true, flags: { [NAMES.mode]: 'question' } }].map(wordingStateOf);
+    expect(states.map((s) => s.state)).toEqual(['not_on_this_build', 'not_recognised', 'not_held', 'not_held', 'not_held']);
     for (const wording of states) {
       await expect(runExam({ ...app, wording }, { mode: 'real', founderSaidGo: true, capUsd: 8, pack: packOf(S3), market: market(), runsParent: runsFolder(), name: 'x', log: () => {} })).rejects.toThrow(`${wording.line}; nothing was sent`);
     }

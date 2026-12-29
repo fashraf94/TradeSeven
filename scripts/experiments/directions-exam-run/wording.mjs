@@ -22,7 +22,11 @@ import { ROW_CASES, isPlainLines } from '../../../api/_utils/plainLines/view.js'
 
 /** Where the switch is, and its name with its "on" value, as the app has them. */
 export const WORDING_FLAGS_FILE = 'src/config/plainLinesFlags.js';
-export const NAMES = Object.freeze({ mode: 'PLAIN_LINES_ENABLED', on: true });
+/**
+ * The switch has three settings: 'off', 'question' (the plain question alone) and 'both'. This exam reads both lines, so it is held at 'both',
+ * and 'question' is a switch that is not held on: a real run does not start with it.
+ */
+export const NAMES = Object.freeze({ mode: 'PLAIN_LINES_MODE', on: 'both' });
 export const NOT_ON_THIS_BUILD = 'not on this build';
 
 /** The switch's file as this process holds it: its switch on when its name is known, else as committed. */
