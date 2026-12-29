@@ -240,7 +240,13 @@ describe('what has built up', () => {
 
 describe('the calendar\'s month', () => {
   it('the box beside it on a wide row and none on a phone; a word has room in a day from 880 px', () => {
-    expect([292, 362, 759].map((width) => monthPlacesOf(formOf(width)))).toEqual(Array(3).fill({ box: null, beside: 8, gap: 3, room: null }));
+    for (const width of [292, 332, 362, 759]) {
+      const form = formOf(width);
+      const { marks, ...rest } = monthPlacesOf(form);
+      expect(rest).toEqual({ box: null, beside: 8, gap: 3, room: null });
+      // seven days with 1 px on either side of a day's marks, and their six gaps, fill the slide
+      expect(7 * (marks + 2) + 6 * 3).toBeCloseTo(form.picture, 6);
+    }
     expect([760, 772, 879].map((width) => { const { box, room } = monthPlacesOf(formOf(width)); return [box, room]; })).toEqual(Array(3).fill([312, null]));
     for (const width of [880, 923, 932, 1124]) {
       const form = formOf(width);

@@ -6,6 +6,7 @@
 //   - How many checks ran is said only when all of them are known. A day without a mark says nothing: a strained plan's quiet check leaves none.
 //   - "No check was due" is said only of a past week in which none was: a check that should have run and did not leaves no mark, and no words are for it.
 //   - What the player did: null could not be read and is left out, an empty list is nothing. A week whose answers were not all read says so.
+//   - A code this build has no words for (a newer server's) is left out, and what is left is never said to be all: not "nothing", not "none was due".
 //   - "My next check" stands on the current week alone, and so does how far the stock's report is.
 // Pure: no React, clock, storage or read; `today` is handed in.
 
@@ -26,17 +27,22 @@ export function notesSlidesOf({ notes }, { isPhone }) {
 
 // ── the note ────────────────────────────────────────────────────────────────
 
+/** A day's mark by its code. A check is one whatever it found, and one that ended the plan is the plan's end, as in the calendar. A code this build has no word for has none. */
+const markOf = (code) => ({ followed: 'followed', closed: 'closed', ended: 'ended', check_wrong_if: 'ended' }[code] ?? (code?.startsWith('check_') ? 'check' : null));
+
 /** The most market days from a check, or from the follow, to the next check (api/_utils/planWakes/intervals.js; a test holds the two equal). */
 export const CHECK_EVERY = 5;
 /**
  * Was a check due in a week that had none? One is due on the day of a report, on the next market day after one that left the plan strained or could
- * not read everything, and else by the fifth. A follow on a weekend stands on no day of its week.
+ * not read everything, and else by the fifth. A follow on a weekend stands on no day of its week. A day without a mark is a market day without a check.
  */
 function wasDue({ notes, calendar }, at) {
   if (calendar?.days.some((d) => d.code === 'report' && weeksFrom(notes.weeks[at].week, d.day) === 0)) return true;
-  const days = notes.weeks.slice(0, at + 1).flatMap(({ code, days: five }) => (code === 'picked' && !five.includes('followed') ? [{ mark: 'followed' }] : five.map((mark) => ({ mark, isSoon: code === 'strained' || mark === 'check_data_gap' }))));
-  const last = days.findLastIndex(({ mark }) => mark !== null && mark !== 'closed');
-  return days.slice(last + 1).filter(({ mark }) => mark === null).length >= (days[last]?.isSoon ? 1 : CHECK_EVERY);
+  const days = notes.weeks.slice(0, at + 1)
+    .flatMap(({ code, days: five }) => (code === 'picked' && !five.includes('followed') ? [{ mark: 'followed' }] : five.map((day) => ({ mark: markOf(day), isSoon: code === 'strained' || day === 'check_data_gap' }))))
+    .filter(({ mark }) => mark !== 'closed');
+  const last = days.findLastIndex(({ mark }) => mark !== null);
+  return days.length - 1 - last >= (days[last]?.isSoon ? 1 : CHECK_EVERY);
 }
 
 /** What mattered most in the week, by its code; null for a week of which nothing is known. */
@@ -66,9 +72,6 @@ function noteLinesOf({ panel, at, stock, isNow, today }) {
 
 // ── the days, and what the player did ───────────────────────────────────────
 
-/** A day's mark by its code. A check is one whatever it found, and one that ended the plan is the plan's end, as in the calendar. A code this build has no word for has none. */
-const markOf = (code) => ({ followed: 'followed', closed: 'closed', ended: 'ended', check_wrong_if: 'ended' }[code] ?? (code?.startsWith('check_') ? 'check' : null));
-
 /** The week's five market days, each with its short name; `label` is read aloud, the calendar's word for the mark, and a day with nothing on it has none. */
 const daysOf = ({ week, days }) => days.map((code, i) => {
   const [mark, date] = [markOf(code), formatHubMarketDate(marketDateAfter(week, i))];
@@ -91,12 +94,13 @@ const didLineOf = ({ code, day }) => ({
   followed: M.notes.followed(formatHubWeekday(day)), keep: M.act.kept, check_again: M.notes.again, useful: M.notes.useful, not_useful: M.notes.notUseful, stop: M.notes.stopped,
 })[code] ?? null;
 
-/** What the player did in the week, each thing once, or that it was nothing; null when it could not be read. */
+/** What the player did in the week, each thing once, or that it was nothing; null when it could not be read, or has no words here. */
 function didOf({ did }, isAllRead) {
   if (did === null) return null;
   const lines = [...new Set(did.map(didLineOf).filter(Boolean))];
   if (!isAllRead) return [...lines, M.notes.older];
-  return lines.length > 0 ? lines : [M.notes.nothing];
+  if (did.length === 0) return [M.notes.nothing];
+  return lines.length > 0 ? lines : null;
 }
 
 // ── the page ────────────────────────────────────────────────────────────────

@@ -3,7 +3,8 @@
 // Monitoring as its own section (the founder's decision and the design's answers of Dec 28, 2026): THE PLANS THE PLAYER FOLLOWS, each a row that
 // opens in place (FollowedRows.jsx), where Ideas stood. It is drawn behind the same gate as Plans (PlansTab.jsx), so here the plans were read.
 //   - With none followed it says so, and the way to Plans stands beside it. The rows say whether there are any, not the count: a plan that ended
-//     keeps its row for some days, when the count is at 0 already. And a plan followed a moment ago, whose row the next read brings, is not none.
+//     keeps its row for some days, when the count is at 0 already. And a plan followed a moment ago, whose row the next read brings, is not none
+//     (`read.followedSince`).
 //   - ONE PLAN IS OPEN when the player arrives with none open: the first strained one, else the first. It takes no focus. Once the player has closed
 //     one, none opens by itself until the hub is left (src/hooks/useHubPlans.js `monitoring.arrive`).
 //   - What an open row leads to is on Plans, which is chosen for it: the plan's own page, and the box for a new idea. A followed plan's page that was
@@ -39,8 +40,8 @@ function NoneFollowed({ onOpenPlans }) {
  * @param {function} p.onSelectTab  another section, by its id
  */
 export default function MonitoringSection({ plans, onSelectTab }) {
-  const { arriving, monitor, monitoring, page, closePage } = plans;
-  const { view, error } = plans.read;
+  const { arriving, monitoring, page, closePage } = plans;
+  const { view, error, followedSince } = plans.read;
   const rows = useMemo(() => followedRowsOf(view), [view]);
   const isPageLeft = page?.kind === BOARD_HALVES.FOLLOWED;
   const arriveRow = useCallback((el) => {
@@ -60,10 +61,8 @@ export default function MonitoringSection({ plans, onSelectTab }) {
     monitoring.arrive(rows.find(isStrained) ?? rows[0], view.rows.map(rowIdOf));
   }, [arriving, monitoring, rows, view, isPageLeft, closePage]);
   if (rows.length === 0) {
-    // The plan that is open here, or whose page is on Plans, was among those to choose from when this was read: it was followed since, and the line
-    // that a read failed stands above.
-    const followed = [monitor?.id, page?.facts?.following === true ? page.id : null];
-    if (view.rows.some((row) => followed.includes(rowIdOf(row)))) return error ? null : <PlansLine role="status" data-hub-plans-loading="">{PLANS.loading}</PlansLine>;
+    // When the read that brings the new one's row failed, the line that says so stands above.
+    if (followedSince) return error ? null : <PlansLine role="status" data-hub-plans-loading="">{PLANS.loading}</PlansLine>;
     return <NoneFollowed onOpenPlans={() => onSelectTab(PLANS_TAB)} />;
   }
   /** To Plans, for what was asked for there. */

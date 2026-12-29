@@ -236,6 +236,15 @@ describe('the four kinds', () => {
     show('quiet');
     expect(['company', 'around', 'economy', 'plan'].flatMap((name) => [...kind(name).querySelectorAll('[data-hub-monitor-reach]')])).toEqual([]);
   });
+  // On the smallest phones they need two lines. What reaches past an edge there stops at the other line's.
+  it('where a phone needs two lines of them, the lines stand as far apart as a press reaches past one', () => {
+    for (const width of [362, 292]) {
+      show('quiet', { width });
+      const reaches = ['company', 'around', 'economy', 'plan'].map((name) => kind(name).querySelector('[data-hub-monitor-reach]').style.inset);
+      expect([Number.parseFloat(kind('plan').parentElement.style.gap), ...new Set(reaches)], `${width}`).toEqual([8, '-8px 0px -8px']);
+      row.close();
+    }
+  });
   it('a long company name gives way to its symbol on a wide row too', () => {
     const world = { ...W.quiet, row: { ...W.quiet.row, name: 'International Business Machines Corporation' } };
     show(world);
@@ -252,27 +261,25 @@ describe('the four kinds', () => {
     expect(foot()).toEqual([['MasTec No report date published yet', true]]);
   });
   // The approved card: "With more than one company the names are joined by commas; on a phone the line is cut with "…"." The names give way, so what is said of them is always there.
-  it('several names at the foot of a phone have one row and are cut with "…", and what is said of them is whole; a name alone is never cut, and none is on a wide row', () => {
+  describe('the foot, with the companies whose next report has no day', () => {
     const foot = () => [...month().querySelectorAll('[data-hub-calendar-foot]')].filter((el) => el.closest('[aria-hidden="true"]') === null);
     const isHeld = (el) => el.style.whiteSpace === 'nowrap' || Boolean(el.style.textOverflow || el.style.overflow);
     const held = (el) => [el, ...el.querySelectorAll('*')].filter(isHeld).map((one) => one.textContent);
-    for (const width of [362, 332, 292]) {
+    it.each([362, 332, 292])('on a phone\'s %i px several names have one row and are cut with "…", and what is said of them is whole; a name alone is never cut', (width) => {
       show('reports_missing', { width });
       const [several, ...others] = foot();
       const [names, says] = several.querySelector('strong').parentElement.children;
-      expect([names.textContent, names.style.overflow, names.style.textOverflow, names.style.whiteSpace, names.parentElement.style.flexWrap], `${width}`).toEqual(['Eaton, MasTec', 'hidden', 'ellipsis', 'nowrap', 'nowrap']);
-      expect([says.textContent, says.style.flexShrink, says.style.whiteSpace, says.style.overflow], `${width}`).toEqual(['No report date published yet', '0', 'nowrap', '']);
-      expect(others.flatMap(held), `${width}`).toEqual([]);
+      expect([names.textContent, names.style.overflow, names.style.textOverflow, names.style.whiteSpace, names.parentElement.style.flexWrap]).toEqual(['Eaton, MasTec', 'hidden', 'ellipsis', 'nowrap', 'nowrap']);
+      expect([says.textContent, says.style.flexShrink, says.style.whiteSpace, says.style.overflow]).toEqual(['No report date published yet', '0', 'nowrap', '']);
+      expect(others.flatMap(held)).toEqual([]);
       row.close();
       show('quiet', { width });
-      expect(foot().map((el) => [el.textContent, el.querySelector('strong').parentElement.style.flexWrap, held(el)]), `${width}`).toEqual([['MasTec No report date published yet', 'wrap', []]]);
-      row.close();
-    }
-    for (const width of [932, 772]) {
+      expect(foot().map((el) => [el.textContent, el.querySelector('strong').parentElement.style.flexWrap, held(el)])).toEqual([['MasTec No report date published yet', 'wrap', []]]);
+    });
+    it.each([932, 772])('on a wide row of %i px no name is cut', (width) => {
       show('reports_missing', { width });
-      expect([foot().length > 0, foot().flatMap(held)], `${width}`).toEqual([true, []]);
-      row.close();
-    }
+      expect([foot().length > 0, foot().flatMap(held)]).toEqual([true, []]);
+    });
   });
 });
 
@@ -311,6 +318,35 @@ describe('what stands in a day\'s box', () => {
     const sizes = new Set([...html.matchAll(/font-size:([\d.]+)px/g)].map(([, size]) => Number(size)));
     // Nothing on a calendar is smaller than the drawing's smallest word.
     expect(Math.min(...sizes)).toBe(11.5);
+  });
+});
+
+describe('a day on a phone, where the marks of its things need room', () => {
+  const drawn = (width, calendar, id, off = []) => {
+    const root = document.createElement('div');
+    root.innerHTML = renderToStaticMarkup(<MonitorCalendar month={id} calendar={calendar} shown={{ ...SHOWN, off }} onShown={() => {}} form={formOf(width)} />);
+    return [...root.querySelector('[data-hub-calendar-month]').children].slice(7).map((el) => ({ way: el.style.flexDirection, height: Number.parseFloat(el.style.minHeight), marks: [...el.querySelectorAll('svg')].map((svg) => svg.getAttribute('width')) }));
+  };
+  /** January with the things of these symbols and kinds moved to the 8th, where the jobs report is. */
+  const crowded = (...moved) => { const { panel } = W.quiet; return calendarOf({ ...W.quiet, agent: agentOf('Atlas'), panel: { ...panel, calendar: { ...panel.calendar, days: panel.calendar.days.map((d) => (moved.includes(d.symbol ?? d.kind) && d.day.startsWith('2027') ? { ...d, day: '2027-01-08' } : d)) } } }); };
+  it('one stands beside the number, more under it, in one line or two; and the day is as high as that', () => {
+    const at8 = (width, ...moved) => drawn(width, crowded(...moved), '2027-01')[7];
+    expect(at8(292)).toEqual({ way: 'row', height: 28, marks: ['14'] });
+    expect(at8(292, 'ETN')).toEqual({ way: 'column', height: 29, marks: ['12', '12'] });
+    expect(at8(362, 'ETN')).toEqual({ way: 'row', height: 28, marks: ['12', '12'] });
+    expect([292, 332, 362].map((width) => at8(width, 'ETN', 'plan', 'PWR'))).toEqual([[37, 4], [37, 4], [28, 4]].map(([height, n]) => ({ way: 'column', height, marks: Array(n).fill('10') })));
+  });
+  const MONTHS = [
+    ...['weeks', 'notes_older'].flatMap((name) => ['2026-12', '2027-01'].map((id) => [name, id, () => calendarOf({ ...W[name], agent: agentOf('Atlas') })])),
+    ['a crowded day', '2027-01', () => crowded('ETN', 'plan', 'PWR')],
+  ];
+  it.each([292, 332, 362].flatMap((width) => MONTHS.map(([name, id, calendar]) => [width, name, id, calendar])))('at %i px, %s, %s: a kind that is switched off leaves the month, and nothing else in it moves: no day is lower, and no other mark has another place or size', (width, _name, id, calendar) => {
+    const whole = drawn(width, calendar(), id);
+    for (const off of [['company'], ['around'], ['economy'], ['plan'], ['company', 'around', 'economy', 'plan']]) {
+      const left = drawn(width, calendar(), id, off);
+      expect(left.map(({ way, height }) => [way, height]), `without ${off}`).toEqual(whole.map(({ way, height }) => [way, height]));
+      left.forEach(({ marks }, i) => expect(marks, `without ${off}`).toEqual(whole[i].marks.slice(0, marks.length)));
+    }
   });
 });
 

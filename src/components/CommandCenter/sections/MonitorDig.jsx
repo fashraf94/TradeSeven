@@ -85,7 +85,7 @@ function Source({ source, form, isChosen, onChoose }) {
       type="button" aria-pressed={isChosen} onClick={onChoose} data-hub-dig-source={source.site}
       style={{ appearance: 'none', font: 'inherit', textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, padding: isPhone ? '10px 12px' : '14px 16px', borderRadius: 12, border: `1px solid ${tint('teal', 0.24)}`, background: tint('teal', 0.06), color: C.ink, boxShadow: isChosen ? `0 0 0 2px ${C.ink}` : 'none' }}
     >
-      <Label size={isPhone ? 14 : 15.5} weight={600} style={{ lineHeight: 1.35, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{source.title}</Label>
+      {source.title === null ? null : <Label size={isPhone ? 14 : 15.5} weight={600} style={{ lineHeight: 1.35, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{source.title}</Label>}
       <Label size={12} style={{ marginTop: 'auto', lineHeight: 1.35, color: C.ink3, overflowWrap: 'anywhere' }}>
         <span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', marginRight: 6, background: C.ink3 }} />
         {source.foot}

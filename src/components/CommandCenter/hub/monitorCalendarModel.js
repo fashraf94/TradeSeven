@@ -6,13 +6,13 @@
 //   - A day the calendar does not reach is not a quiet one, and a report nobody has read is not one with no date: the line at the foot says which.
 //   - A past check says its own headline. A quiet one on a plan that may have been strained that day says only that nothing touched the idea.
 //   - "Its answer today" is said on that day alone; on any other the test's day says when.
-//   - A day of a kind this build has no words for (a newer server's) is left out.
+//   - A day of a kind this build has no words for (a newer server's) is left out, and its month is not said to be quiet.
 // A paragraph is `{ lead, text }`, as in hub/monitorModel.js. Pure: no React, clock, storage or read; `today` is handed in.
 
 import { calendarDaysBetween, formatHubMarketDate, formatHubMonth } from './activityDates';
 import { HUB_COPY } from './hubCopy';
 import { MONITOR_COPY as M } from './monitorCopy';
-import { dayKeyOf, endLineOf, followedDayOf, hasFirstCheck, isBefore, isStrained, resultLineOf, say, said, shortDay } from './monitorModel';
+import { dayKeyOf, endLineOf, followedDayOf, hasFirstCheck, isBefore, isStrained, noDayOf, resultLineOf, say, said, shortDay } from './monitorModel';
 import { stockOf } from './planBoardModel';
 
 /** The four kinds a player can switch, in the order of their buttons. A day without a market is always there. */
@@ -149,7 +149,11 @@ export function calendarOf({ row, panel, agent, today }) {
   if (panel.calendar === null) return null;
   const { calendar } = panel;
   const months = monthsOf(calendar);
-  return { months, home: homeOf(months, today), today, to: calendar.to, stock: stockOf(row), symbol: row.symbol, events: eventsOf({ row, panel, agent, today }), reports: calendar.reports, noDate: calendar.noDate };
+  return {
+    months, home: homeOf(months, today), today, to: calendar.to, stock: stockOf(row), symbol: row.symbol, events: eventsOf({ row, panel, agent, today }), reports: calendar.reports, noDate: calendar.noDate,
+    // The months of the days about the stock that were left out.
+    unsaid: calendar.days.filter((d) => d.kind !== 'economy' && !isKnown(d)).map((d) => monthOf(d.day)),
+  };
 }
 
 /** The months as slides: a whole name, and on a phone the short one. */
@@ -179,15 +183,13 @@ function whenOf(day, today) {
 
 /**
  * What stands at the foot of the day's box, from this month on, whichever day is chosen: the companies whose next report has no day, and why.
- * "Published yet" is said only of a calendar the nightly read made, which reaches as far as the months do; the research read a few weeks alone.
  * `isSeveral`: it begins with the names of more than one company.
  */
 function footOf({ symbol, noDate, reports, today }, month, off) {
   if (month < monthOf(today)) return [];
-  const missing = noDate.map((one) => ({ ...one, kind: one.symbol === symbol ? 'company' : 'around' })).filter(({ kind }) => !off.includes(kind));
-  const isUnread = ({ why }) => why !== 'not_covered' && !(why === 'none' && reports.by === 'nightly');
+  const missing = noDate.map((one) => ({ ...one, why: noDayOf(one, reports.by), kind: one.symbol === symbol ? 'company' : 'around' })).filter(({ kind }) => !off.includes(kind));
   const names = (list) => list.map(stockOf).join(', ');
-  const [open, unread, unlisted] = [missing.filter((one) => one.why === 'none' && !isUnread(one)), missing.filter(isUnread), missing.filter((one) => one.why === 'not_covered')];
+  const [open, unread, unlisted] = ['open', 'unread', 'unlisted'].map((id) => missing.filter(({ why }) => why === id));
   const kindOf = (list) => (list.some((one) => one.kind === 'around') ? 'around' : 'company');
   return [
     open.length > 0 && { id: 'open', kind: kindOf(open), isSeveral: open.length > 1, ...say(M.calendar.noDate, names(open)) },
@@ -199,18 +201,22 @@ function footOf({ symbol, noDate, reports, today }, month, off) {
 /** A title as a list says it: without the point at its end. */
 const inList = (title) => title.replace(/\.$/, '');
 
+/** The kinds to draw for the things of a day: one a thing up to two, and then one a kind. */
+const marksOf = (things) => (things.length > 2 ? [...new Set(things.map((e) => e.kind))] : things.map((e) => e.kind));
+
 /**
  * One month: its days in weeks that begin on a Sunday, and what the chosen one says.
  * @param {object} calendar  calendarOf(...)'s
  * @param {string} month     `YYYY-MM`
  * @param {object} shown     which kinds are off, and the day and the thing chosen in it (SHOWN and what is made of it)
- * `days[].marks` are the kinds to draw, one a thing up to two and then one a kind; `days[].only` the one thing on a day, whose word has room there.
+ * `days[].marks` are the kinds to draw, and `days[].most` how many those are with no kind switched off; `days[].only` is the one thing on a day, whose
+ * word has room there.
  * `told` is the chosen day's, or null: `{ day, date, when, events, at }`. `room` is all the box can say of this month, switched off or not: its things
  * as `told` (each once, with the others of its day), and its foot. `empty` is said of a month with nothing on it, and only when the reports of all
- * its days were read and no kind hides any.
+ * its days were read, no kind hides any and none was left out.
  */
 export function monthSlideOf(calendar, month, shown) {
-  const { events, today, to, stock, reports } = calendar;
+  const { events, today, to, stock, reports, unsaid } = calendar;
   const every = events.filter((e) => monthOf(e.day) === month);
   const inView = every.filter((e) => !shown.off.includes(e.kind));
   const count = daysIn(month);
@@ -220,7 +226,7 @@ export function monthSlideOf(calendar, month, shown) {
     const own = inView.filter((e) => e.day === day);
     const weekday = (lead + i) % 7;
     return {
-      day, n: i + 1, events: own, only: own.length === 1 ? own[0] : null, marks: own.length > 2 ? [...new Set(own.map((e) => e.kind))] : own.map((e) => e.kind),
+      day, n: i + 1, events: own, only: own.length === 1 ? own[0] : null, marks: marksOf(own), most: marksOf(every.filter((e) => e.day === day)).length,
       isWeekend: weekday === 0 || weekday === 6, isToday: day === today, isPast: day < today, isOut: day > to,
       isReport: own.some((e) => e.kind === 'company'), label: own.length > 0 ? `${formatHubMarketDate(day)}: ${[...own].reverse().map((e) => inList(e.title)).join(', ')}` : null,
     };
@@ -230,7 +236,7 @@ export function monthSlideOf(calendar, month, shown) {
   const toldOf = (d, list, at) => ({ day: d, date: formatHubMarketDate(d), when: whenOf(d, today), events: list, at });
   const own = inView.filter((e) => e.day === day).reverse();
   const end = dayIn(month, count);
-  const isQuiet = !every.some((e) => e.kind !== 'economy') && reports.through !== null && reports.through >= (end < to ? end : to);
+  const isQuiet = !every.some((e) => e.kind !== 'economy') && !unsaid.includes(month) && reports.through !== null && reports.through >= (end < to ? end : to);
   return {
     month, title: `${formatHubMonth(month)} ${month.slice(0, 4)}`, name: formatHubMonth(month), lead, rows: Math.ceil((lead + count) / 7), days,
     weekdays: Array.from({ length: 7 }, (_, i) => formatHubMarketDate(dayIn(month, 1 + ((i - lead + 7) % 7))).slice(0, 3)),

@@ -20,6 +20,8 @@
 //   - The last good answer is kept outside the component too, for the current owner only, so a hub that is opened again draws
 //     the same layout at once and reads behind it. With it is kept that this owner had no book (`noBook`, from the book's own read,
 //     which is not kept when it is a 404), so a pilot player's hub does not start as today's each time it is opened.
+//   - A plan followed after the last good answer was read is not in it. Until the next one comes it says so itself (`followedSince`), so nobody
+//     takes it for "none".
 //   - An answer asked for by a hub that has gone, or for another owner, changes nothing but the 404s above and, for a yes
 //     to the notice or a run's own answers, that owner's kept answer.
 //
@@ -188,7 +190,7 @@ function startOf(uid, key) {
  * @param {{ noBook?: boolean|null }} p   what the book's read says now: no book (true), a book (false), or not known (null)
  * An error is `{ network: boolean, message: string|null }`, or null.
  * @returns {{
- *   read: { status: 'idle'|'loading'|'ready'|'off'|'error', view: object|null, error: object|null, endOf: string|null, landed: string[] },
+ *   read: { status: 'idle'|'loading'|'ready'|'off'|'error', view: object|null, error: object|null, endOf: string|null, landed: string[], followedSince?: true },
  *   hadNoBook: boolean,
  *   refresh: () => void,
  *   accept: (version: number) => void,
@@ -209,7 +211,7 @@ function startOf(uid, key) {
  *              replay: { status: 'loading'|'ready'|'refused'|'error', replay?: object, code?: string }|null }|null,   the followed row that is open
  *   monitoring: { open: (row: object) => void, arrive: (row: object, ids: string[]) => void, close: () => void, retry: () => void, answer: (p: { op: string, mark?: string }) => Promise<boolean>, heard: () => void, replay: () => void },
  * }}  `endOf`: the run whose end the last read of the whole tab already knew, so its plans are among the rows; `landed`: every plan whose
- *     row a read of the tab has held
+ *     row a read of the tab has held; `followedSince`: a plan was followed after this was read, and its row comes with the next read
  */
 export default function useHubPlans({ noBook = null } = {}) {
   const identity = useAuthIdentity();
@@ -228,6 +230,8 @@ export default function useHubPlans({ noBook = null } = {}) {
   const hereRef = useRef(false);
   const seqRef = useRef(0);
   const landedRef = useRef(0);
+  // The newest read that was asked for when a plan was followed last: it, and each before it, may be without that plan's row.
+  const followedRef = useRef(0);
   const lastRef = useRef(0);
   const owedRef = useRef(false);
   // The newest read of the tab, by its number, while it is out: a run in flight goes on from it, whatever it says.
@@ -341,6 +345,7 @@ export default function useHubPlans({ noBook = null } = {}) {
         endOf: runOver(out.view.run) && !torn ? out.view.run.runId : null,
         // One that leaves the list later never goes back into its run.
         landed: [...new Set([...landed, ...idsOf(out.view.rows)])],
+        ...(seq <= followedRef.current ? { followedSince: true } : null),
       };
       LAST_GOOD.clear();
       LAST_GOOD.set(key, next);
@@ -509,6 +514,14 @@ export default function useHubPlans({ noBook = null } = {}) {
 
   const closePage = useCallback(() => turn(null), [turn]);
 
+  /** A plan was followed: the last good answer is older than that, and so is every read that is still out. */
+  const markFollowed = useCallback(() => {
+    followedRef.current = seqRef.current;
+    const marked = (kept) => (kept?.key === key && kept.view ? { ...kept, followedSince: true } : kept);
+    if (LAST_GOOD.has(key)) LAST_GOOD.set(key, marked(LAST_GOOD.get(key)));
+    setRead(marked);
+  }, [key]);
+
   /** One tap on the page's own control: `ask` makes its requests, and the page then shows the plan as the server says it is. */
   const act = useCallback(async (busy, ask) => {
     const now = pageRef.current;
@@ -528,9 +541,12 @@ export default function useHubPlans({ noBook = null } = {}) {
       turn({ ...pageRef.current, busy: null, facts, id: facts.id, kind: facts.kind, error: out.ok ? null : errorOf(out), said: out.ok ? facts.story.at(-1)?.text ?? null : null });
     }
     // The counts and the rows are the server's, whether or not the page is still open.
-    if (mine() && !out.off && (out.ok || out.page)) load();
+    if (mine() && !out.off && (out.ok || out.page)) {
+      if (busy === 'follow' && out.page?.following) markFollowed();
+      load();
+    }
     return changed;
-  }, [uid, turn, onPage, mine, refused, load]);
+  }, [uid, turn, onPage, mine, refused, load, markFollowed]);
 
   const follow = useCallback(() => act('follow', ({ id }) => followPlan({ sessionId: id })), [act]);
 

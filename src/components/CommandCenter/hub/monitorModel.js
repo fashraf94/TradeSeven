@@ -7,6 +7,7 @@
 //   - `update` is the newest update a check stored, which is not always the last check's (`update.current`). An older one is never said to be the
 //     last check's answer.
 //   - No archetype is named here: its word, its line and its labels are drawn as they came.
+//   - A code this build has no words for (a newer server's) is said not at all or as not known, never as one of those it has.
 // A paragraph is `{ lead, text }`: `lead` stands in front of it in bold, or is null. Pure: no React, clock, storage or read; `today` is handed in.
 
 import { calendarDaysBetween, formatHubMarketDate, formatHubWeekday, weekdaysBetween } from './activityDates';
@@ -278,8 +279,8 @@ export function checkSlideOf({ row, panel, archetype, today }) {
   const name = before ? M.slides.firstCheck : M.slides.lastCheck;
   return {
     before, title: !isWhole ? name : before ? M.answers.threeQuestions : M.answers.title, answers,
-    // The mark is the shown update's, so it is asked for only under the last check's own.
-    mark: panel.actions.mark && panel.update?.current ? { given: panel.update.mark ?? null } : null,
+    // The mark is the shown update's, so it is asked for only under the last check's own. One that has no word here is neither said nor asked for again.
+    mark: panel.actions.mark && panel.update?.current && [null, 'useful', 'not_useful'].includes(panel.update.mark ?? null) ? { given: panel.update.mark ?? null } : null,
   };
 }
 
@@ -345,13 +346,21 @@ export function mindOf({ row, panel, today }) {
 
 // ── what proves it wrong ────────────────────────────────────────────────────
 
-/** Why no day of a report can be named, by who read the calendar and what it found; null when that was not read either. */
+/**
+ * Why a company's next report has no day, by what was found and by who read the calendar: 'open' when none is published yet, 'unread' while only the
+ * next weeks were read, 'unlisted' for a company no calendar has; null for what has no words here. "Yet" is said only of a calendar the nightly read
+ * made, which reaches as far as the months do. The research looks only as far as its own few weeks, so it would claim more than was read.
+ */
+export function noDayOf({ why }, by) {
+  if (why === 'none') return { nightly: 'open', research: 'unread', both: 'unread' }[by] ?? null;
+  return { not_read: 'unread', not_covered: 'unlisted' }[why] ?? null;
+}
+
+/** What is said of the stock's own next report when it has no day; null when the calendar was not read. */
 function noReportLineOf(panel, stock) {
   const own = panel.calendar?.noDate.find((one) => one.symbol === panel.symbol) ?? null;
-  if (own === null) return null;
-  if (own.why === 'not_covered') return M.wrong.notCovered(stock);
-  // The research looked only as far as its own few weeks, so "no date yet" would claim more than was read.
-  return own.why === 'none' && panel.calendar.reports?.by === 'nightly' ? M.wrong.noReport(stock) : M.wrong.notReadAhead;
+  const why = own && noDayOf(own, panel.calendar.reports?.by);
+  return { open: M.wrong.noReport(stock), unread: M.wrong.notReadAhead, unlisted: M.wrong.notCovered(stock) }[why] ?? null;
 }
 
 /**

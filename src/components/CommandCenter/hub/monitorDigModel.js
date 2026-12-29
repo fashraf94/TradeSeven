@@ -5,7 +5,8 @@
 //   - The picture marks as open exactly what the sentence under it says is open.
 //   - A plan that came from a direction has only its second part. With a source for it the sentence says that whether the idea is happening is still
 //     open; with none it says nothing of that, and neither does the picture.
-//   - A source is what it was cited for, its day and its site. None is said to be for or against the idea: nothing that is stored says so.
+//   - A source is what it was cited for, its day and its site. None is said to be for or against the idea: nothing that is stored says so. What it was
+//     cited for that has no word here (a newer server's) is left out, and with nothing else its day and its site stand alone.
 //   - A null could not be read, and is said as that; an empty list is a plan for which no source counts.
 // A paragraph is `{ lead, text }`, as in hub/monitorModel.js. Pure: no React, clock, storage or read; `today` is handed in.
 
@@ -64,7 +65,7 @@ const withYear = (words, day, today) => (day.slice(0, 4) === today.slice(0, 4) ?
 
 /**
  * The sources in the order they were sent, one a site: `{ sources, alone }`. Each has what it was cited for, its day with its site, and the line it says
- * when it is chosen. `alone` is what stands there instead when there is none to show.
+ * when it is chosen; `title`, what it was cited for, is null when none of that has a word here. `alone` is what stands there when there is no source to show.
  */
 export function sourcesSlideOf({ row, panel, today }) {
   const { sources } = panel;
@@ -77,9 +78,9 @@ export function sourcesSlideOf({ row, panel, today }) {
   };
   return {
     sources: sources.map(({ site, day, parts }) => {
-      const title = parts.map((part) => citedFor[part]).join(HUB_COPY.sep);
+      const title = parts.map((part) => citedFor[part]).filter(Boolean).join(HUB_COPY.sep) || null;
       const [short, long] = day ? [withYear(shortDay(day), day, today), withYear(formatHubMarketDate(day), day, today)] : [M.dig.noDay, M.dig.noDay];
-      return { site, title, foot: `${short}${HUB_COPY.sep}${site}`, line: say(`${M.dig.source(site, long)} ${M.dig.wasThere}`, `${title}.`) };
+      return { site, title, foot: `${short}${HUB_COPY.sep}${site}`, line: say(`${M.dig.source(site, long)} ${M.dig.wasThere}`, title && `${title}.`) };
     }),
     alone: null,
   };

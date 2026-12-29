@@ -98,6 +98,12 @@ describe('what the research stands on', () => {
     show('not_read');
     expect([slide('sources').textContent, slide('sources').querySelector('[data-hub-monitor-reading]')]).toEqual(['What the research stands onNot known this time', null]);
   });
+  it('a source cited for what has no word here has its day and its site alone, on its button and in the box', () => {
+    const [source] = W.quiet.panel.sources;
+    show({ ...W.quiet, panel: { ...W.quiet.panel, sources: [{ ...source, parts: ['a_new_one'] }] } });
+    go('sources');
+    expect([sources().map((el) => [el.childElementCount, el.textContent]), said('sources')]).toEqual([[[1, 'Dec 9 · utilitybrief.example']], 'utilitybrief.example, Wed Dec 9. It was there when you made the plan.']);
+  });
   it('a panel that was read again with fewer sources says one that is still there', () => {
     show('quiet');
     go('sources');

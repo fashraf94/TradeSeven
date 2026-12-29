@@ -54,7 +54,7 @@ const WEEKEND = 0.62;
 
 /** The month and the box with the chosen day: the box's width beside it (null on a phone, where it stands under it), the gaps, and the room a word has in a day. */
 export function monthPlacesOf({ width, isPhone, picture }) {
-  if (isPhone) return { box: null, beside: 8, gap: 3, room: null };
+  if (isPhone) return { box: null, beside: 8, gap: 3, room: null, marks: (picture - 6 * 3) / 7 - 2 };
   const [box, beside, gap] = width < WORDS_FROM ? [312, 18, 4] : [262, 14, 4];
   const day = (picture - box - beside - 6 * gap) / (5 + 2 * WEEKEND);
   return { box, beside, gap, room: width < WORDS_FROM ? null : { week: day - 10, weekend: day * WEEKEND - 10 } };

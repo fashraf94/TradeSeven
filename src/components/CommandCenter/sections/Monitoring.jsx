@@ -234,19 +234,30 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
   // The slide each tab stands on, by the tab, from when it was opened: the one a tab opens on can be another one tomorrow.
   const [places, setPlaces] = useState({});
   const [names, wasOnName] = [useRef(null), useRef(false)];
-  const setHere = (slide) => {
-    wasOnName.current = names.current?.contains(document.activeElement) === true;
-    setPlaces((was) => ({ ...was, [open.id]: slide }));
-  };
   const [shown, setShown] = useState(SHOWN);
   const [answer, setAnswer] = useState('wrong');
   // The replay behind the third answer: shut, open, or shut again, when its door takes the focus. A panel that was read again has none yet.
   const [door, setDoor] = useState('shut');
+  const isReplaying = door === 'open' && monitor.replay !== null;
   const pauses = useRef(null);
-  const replay = { pauses, isOpen: door === 'open' && monitor.replay !== null, isBack: door === 'back', open: () => { setDoor('open'); monitoring.replay(); }, close: () => setDoor('back') };
   // A slide that is no longer there (an ended plan has no price) leaves the player where the tab opens.
   const placeOf = (id) => slides.findIndex((slide) => slide.id === id);
   const at = Math.max(0, placeOf(places[open.id]) < 0 ? placeOf(open.home) : placeOf(places[open.id]));
+  // What the last answer did, or why it was refused, stands on the check's slide until the player reads on from it. One that came while they were
+  // somewhere else in the row was not seen yet, and waits there: `seen` is the line that stood on that slide as they last left it.
+  const line = monitor.done ?? monitor.error ?? monitor.gone;
+  const seen = useRef(null);
+  const leaves = () => { if (slides[at].id === 'check' && !isReplaying) seen.current = line; };
+  const readsOn = () => {
+    leaves();
+    if (line && seen.current === line) monitoring.heard();
+  };
+  const replay = { pauses, isOpen: isReplaying, isBack: door === 'back', open: () => { leaves(); setDoor('open'); monitoring.replay(); }, close: () => setDoor('back') };
+  const setHere = (slide) => {
+    leaves();
+    wasOnName.current = names.current?.contains(document.activeElement) === true;
+    setPlaces((was) => ({ ...was, [open.id]: slide }));
+  };
 
   const track = useRef(null);
   const goal = useRef(null);
@@ -273,15 +284,15 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
     const { home } = tabs.find((one) => one.id === next);
     setPlaces((was) => ({ ...was, [next]: slide ?? was[next] ?? home }));
     if (next === open.id) return;
-    // The player read on: what the last answer did is said no more, and the replay's door, which had the focus back, does not take it again.
-    monitoring.heard();
+    // The player reads on: what the last answer did is said no more once it was seen, and the replay's door, which had the focus back, does not take it again.
+    readsOn();
     setDoor((was) => (was === 'back' ? 'shut' : was));
     setKept({ width: form.width, height: frame.current?.offsetHeight ?? 0 });
     setTab(next);
   };
   const goWhere = (to) => {
     const next = tabs.find((one) => one.id === to.tab);
-    if (to.answer) { monitoring.heard(); setAnswer(to.answer); setDoor('shut'); }
+    if (to.answer) { readsOn(); setAnswer(to.answer); setDoor('shut'); }
     if (to.day) setShown((was) => shownAt(was, to));
     const slide = to.day ? monthOf(to.day) : to.slide ?? next.home;
     if (next === open) goTo(placeOf(slide)); else openTab(next.id, slide);

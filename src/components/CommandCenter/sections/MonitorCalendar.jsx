@@ -32,11 +32,13 @@ function Kinds({ calendar, shown, onShown, form }) {
   const { isPhone } = form;
   const size = isPhone ? 12 : 12.5;
   const [mark, gap, side] = isPhone ? [14, 3, 4] : [15, 6, 10];
+  // How far past its edge a switch is pressed on a phone. Where they need two lines, these stand as far apart: a press on one never reaches the next.
+  const past = 8;
   const rest = [isPhone ? M.calendar.aroundShort : M.calendar.kinds.around, M.calendar.kinds.economy, M.calendar.kinds.plan];
   const room = (isPhone ? form.picture : form.picture - 170) - KINDS.length * (mark + gap + 2 * side) - (isPhone ? 0 : 12) - rest.reduce((sum, word) => sum + widthOf(word, size), 0);
   const own = widthOf(calendar.stock, size) <= room ? calendar.stock : calendar.symbol;
   return (
-    <div role="group" aria-label={M.calendar.show} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: isPhone ? 0 : 4, flexShrink: 0, flexBasis: isPhone ? '100%' : 'auto', marginLeft: isPhone ? -side : 0 }}>
+    <div role="group" aria-label={M.calendar.show} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: isPhone ? `${past}px 0` : 4, flexShrink: 0, flexBasis: isPhone ? '100%' : 'auto', marginLeft: isPhone ? -side : 0 }}>
       {KINDS.map((kind) => {
         const isOff = shown.off.includes(kind);
         const word = kind === 'company' ? own : kind === 'around' && isPhone ? M.calendar.aroundShort : M.calendar.kinds[kind];
@@ -47,7 +49,7 @@ function Kinds({ calendar, shown, onShown, form }) {
           >
             <KindMark kind={kind} size={mark} style={isOff ? { opacity: 0.4 } : null} />
             <Label size={size} weight={600} style={{ whiteSpace: 'nowrap', color: isOff ? C.ink3 : C.ink2, textDecoration: isOff ? 'line-through' : 'none' }}>{word}</Label>
-            {isPhone ? <Reach under={8} /> : null}
+            {isPhone ? <Reach under={past} /> : null}
           </button>
         );
       })}
@@ -61,14 +63,16 @@ const groundOf = ({ events, isWeekend }) => (events.length > 0 ? tint('scrim', 0
 
 function Day({ d, form, places, isChosen, style, onChoose }) {
   const { isPhone } = form;
-  const { events, marks, only } = d;
+  const { events, marks, most, only } = d;
   const word = only && places.room ? dayWordOf(only, d.isWeekend ? places.room.weekend : places.room.week) : null;
-  // On a phone the marks stand beside the number; more than have room there, beside today's wider one too, stand under it.
-  const isUnder = isPhone && marks.length + (d.isToday && marks.length > 0 ? 1 : 0) > (form.isNarrow ? 1 : 2);
-  const size = word ? 14 : !isPhone ? 15 : marks.length > 2 ? 10 : marks.length > 1 ? 12 : 14;
+  // On a phone the marks stand beside the number; more than have room there, beside today's wider one too, stand under it. Their place, their size
+  // and the day's height are those with every kind on: a kind that is switched off leaves the month, and nothing else in it moves.
+  const isUnder = isPhone && most + (d.isToday && most > 0 ? 1 : 0) > (form.isNarrow ? 1 : 2);
+  const size = word ? 14 : !isPhone ? 15 : most > 2 ? 10 : most > 1 ? 12 : 14;
+  const needs = isUnder ? 17 + size * Math.ceil((most * size) / places.marks) : 0;
   const box = {
     position: 'relative', display: 'flex', flexDirection: !isPhone || isUnder ? 'column' : 'row', alignItems: isPhone ? 'center' : 'flex-start', justifyContent: isPhone ? 'center' : 'flex-start', gap: isPhone ? (isUnder ? 0 : 2) : 3,
-    minWidth: 0, minHeight: isPhone ? 28 : 40, padding: isPhone ? 1 : places.room ? '4px 5px' : '4px 6px', borderRadius: 9, overflow: 'hidden', background: groundOf(d), ...style,
+    minWidth: 0, minHeight: isPhone ? Math.max(28, needs) : 40, padding: isPhone ? 1 : places.room ? '4px 5px' : '4px 6px', borderRadius: 9, overflow: 'hidden', background: groundOf(d), ...style,
   };
   const inside = (
     <>

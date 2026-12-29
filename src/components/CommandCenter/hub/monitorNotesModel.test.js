@@ -117,6 +117,9 @@ describe('a past week without a check', () => {
     ['one that could not read everything too', [['2026-12-14', ['', '', '', '', 'check_data_gap'], 'gap'], FOUR], ''],
     ['a week of five market days always has one due', [['2026-12-28', ['', '', '', 'check_quiet', 'closed'], 'quiet'], FIVE], ''],
     ['so has the second of two weeks without one', [['2026-12-14', ['', '', '', '', 'check_quiet'], 'quiet'], FOUR, ['2026-12-28', ['', '', '', '', 'closed'], 'no_check']], ''],
+    // A day of a newer server that has no word here may have been a check or not. It hides none that was due, and makes none due.
+    ['a day the app has no word for is not taken for a check', [['2026-12-14', ['check_quiet', '', '', '', ''], 'quiet'], ['2026-12-21', ['a_new_one', '', '', '', 'closed'], 'no_check']], ''],
+    ['nor does it make one due', [['2026-12-14', ['', '', '', '', 'check_quiet'], 'quiet'], ['2026-12-21', ['a_new_one', '', '', '', 'closed'], 'no_check']], none],
   ])('%s', (_name, weeks, said) => expect(noteAt(withWeeks([...weeks, LATER]), weeks.at(-1)[0], '2027-01-15')).toBe(said));
   it('a report of the stock, or of a company around it, brings a check on its day', () => {
     for (const [kind, said] of [['company', `${STOCK} reports this week.`], ['around', '']]) {
@@ -162,8 +165,8 @@ describe('the rest of a page', () => {
     expect(['2026-12-21', '2026-12-28'].map((week) => pageOf(W.notes_unread, week).did)).toEqual([null, null]);
     const did = (codes) => pageOf(withWeeks([['2026-12-28', ['', '', '', '', ''], 'no_check', { did: codes.map((code) => ({ day: '2026-12-29', code })) }]]), '2026-12-28').did;
     expect(did(['useful', 'keep', 'keep'])).toEqual(['You marked my update as useful.', 'You kept following.']);
-    // An act the app has no words for yet is not a hole, and is not nothing for that reason alone.
-    expect(did(['something_new', 'keep'])).toEqual(['You kept following.']);
+    // An act the app has no words for yet is not a hole, and is not nothing: alone it is left out, as one that could not be read.
+    expect([did(['something_new', 'keep']), did(['something_new']), did([])]).toEqual([['You kept following.'], null, ['Nothing this week.']]);
   });
   it('where older answers are kept but were not read, the weeks they can be from say so in the place of nothing', () => {
     const OLDER = 'Older answers are kept with the plan, but not shown here.';

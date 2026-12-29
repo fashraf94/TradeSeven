@@ -446,8 +446,8 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
     const NEW = 'form-northline';
     const NEWS = { ...A.boardFollowing, rows: [{ ...TIDEWATER, planId: NEW }], counts: { toChoose: 0, following: 1, max: 5 } };
     const FAILED = refused(500, { error: 'server_error', message: 'Something went wrong with the research. Try again.' });
-    /** It is followed from its page, `list` is what the read after that brings, and the player goes to Monitoring: by its name, or by Back. */
-    const follow = async (list, leave = () => pick('Monitoring')) => {
+    /** It is followed from its page, `list` is what the read after that brings, and the player goes to Monitoring, by its name or by Back, or to the Overview. */
+    const follow = async (list, leave = () => pick('Monitoring'), to = 'Monitoring') => {
       Object.assign(f.route.on, { readSession: good(P.free), follow: good({ plan: { ...P.followed.plan, planId: NEW } }) });
       await open(site, A.boardChoose);
       await tap(row(NEW));
@@ -455,7 +455,7 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
       await tap('[data-hub-plan-action="follow"]');
       expect(f.route.named('follow')).toHaveLength(1);
       await leave();
-      expect(tabOn()).toBe('Monitoring');
+      expect(tabOn()).toBe(to);
     };
     const says = () => [q('[data-hub-monitoring-none]'), q('[data-hub-plans-loading]') !== null, q('[data-hub-plans-error]') !== null, rowIds()];
 
@@ -480,6 +480,51 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
     it('when that read fails, the line that says so stands there alone', async () => {
       await follow(FAILED);
       expect(says()).toEqual([null, false, true, []]);
+    });
+
+    it('also when they left its page before the answer to Follow was there; until then it is not followed', async () => {
+      const [saved, list] = [held(good({ plan: { ...P.followed.plan, planId: NEW } })), held(good(NEWS))];
+      Object.assign(f.route.on, { readSession: good(P.free), follow: saved });
+      await open(site, A.boardChoose);
+      await tap(row(NEW));
+      await tap('[data-hub-plan-action="follow"]');
+      await tap('[data-hub-plan-back]');
+      await pick('Monitoring');
+      expect([q('[data-hub-monitoring-none]') !== null, page()]).toEqual([true, null]);
+      f.route.on.list = list;
+      await saved.land();
+      expect(says()).toEqual([null, true, false, []]);
+      await list.land();
+      expect([says(), opened()]).toEqual([[null, false, false, [NEW]], [NEW]]);
+    });
+
+    it('a read that was on its way when it was followed is without it: it is loading until the next one', async () => {
+      const [before, after] = [held(good(A.boardChoose)), held(good(NEWS))];
+      Object.assign(f.route.on, { readSession: good(P.free), follow: good({ plan: { ...P.followed.plan, planId: NEW } }) });
+      await open(site, A.boardChoose);
+      await tap(row(NEW));
+      await comeBack(before);
+      f.route.on.list = after;
+      await tap('[data-hub-plan-action="follow"]');
+      await pick('Monitoring');
+      await before.land();
+      expect(says()).toEqual([null, true, false, []]);
+      await after.land();
+      expect(says()).toEqual([null, false, false, [NEW]]);
+    });
+
+    it('a pilot player\'s Overview has the way to Plans alone until its row is there: never that none is followed', async () => {
+      const place = () => [textOf('[data-hub-pilot-followed]'), shortIds()];
+      const list = held(good(NEWS));
+      await follow(list, () => pick('Overview'), 'Overview');
+      expect(place()).toEqual([PLANS.pilot.openPlans, []]);
+      await list.land();
+      expect([shortIds(), place()[0].includes(PLANS.pilot.openPlans)]).toEqual([[NEW], false]);
+    });
+
+    it('it has the same when the read of that row failed', async () => {
+      await follow(FAILED, () => pick('Overview'), 'Overview');
+      expect([textOf('[data-hub-pilot-followed]'), shortIds()]).toEqual([PLANS.pilot.openPlans, []]);
     });
 
     it('a plan that was only looked at is none', async () => {

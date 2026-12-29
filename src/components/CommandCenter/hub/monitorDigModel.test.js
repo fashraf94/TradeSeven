@@ -82,6 +82,14 @@ describe('what the research stands on', () => {
   it('no source that counts, and sources that could not be read, are two different things', () => {
     expect([told('sources_none'), told('not_read'), told('quiet', { sources: null })]).toEqual([[[], 'No source counts toward this plan yet.'], [[], 'Not known this time'], [[], 'Not known this time']]);
   });
+  it('what one was cited for that has no word here, of a newer server, is left out; with nothing else its day and its site stand alone', () => {
+    const [source] = W.quiet.panel.sources;
+    const cited = (...parts) => told('quiet', { sources: [{ ...source, parts }] })[0][0];
+    const [foot, line] = ['Dec 9 · utilitybrief.example', 'utilitybrief.example, Wed Dec 9. It was there when you made the plan.'];
+    for (const parts of [['a_new_one', 'company'], ['company', 'a_new_one'], ['company']]) expect(cited(...parts), parts.join()).toEqual([`About ${STOCK}`, foot, `About ${STOCK}. ${line}`]);
+    expect(cited('company', 'a_new_one', 'fact')[0]).toBe(`About ${STOCK} · A fact in the plan`);
+    expect([cited('a_new_one'), cited('a_new_one', 'another'), cited()]).toEqual(Array(3).fill([null, foot, line]));
+  });
   it('every word a source can be cited for has one, for every example', () => {
     const every = new Set(Object.values(W).flatMap(({ panel }) => (panel.sources ?? []).flatMap((one) => one.parts)));
     expect([...every].sort()).toEqual(['company', 'fact', 'link', 'peers', 'premise', 'question', 'wrong_if']);

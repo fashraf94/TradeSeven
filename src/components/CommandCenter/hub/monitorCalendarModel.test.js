@@ -77,6 +77,9 @@ describe('the months', () => {
     const marks = (day) => slideOf(both(day), '2027-01').days.find((d) => d.day === day).marks;
     expect([marks('2027-01-08'), marks('2027-01-12')]).toEqual([['economy', 'around'], ['around', 'around']]);
     expect(['2027-01', '2027-02'].map((month) => slideOf(W.quiet, month).days.filter((d) => d.isReport).map((d) => d.day))).toEqual([[], ['2027-02-19']]);
+    // How many it has with every kind on is known whatever is switched off.
+    const at8 = (shown) => { const { marks: drawn, most } = slideOf(both('2027-01-08'), '2027-01', shown).days[7]; return [drawn, most]; };
+    expect([at8(SHOWN), at8(switched(SHOWN, 'around')), at8(switched(switched(SHOWN, 'around'), 'economy'))]).toEqual([[['economy', 'around'], 2], [['economy'], 2], [[], 2]]);
   });
   it('a kind or a code this build does not know, of a newer server, is left out: no day of it, and nothing else moves', () => {
     const NEW = [['plan', 'a_new_one'], ['economy', 'retail_sales'], ['company', 'dividend'], ['around', 'split'], ['a_new_kind', 'report']].map(([kind, code]) => ({ ...W.quiet.panel.calendar.days[0], day: '2027-01-12', kind, code }));
@@ -252,6 +255,12 @@ describe('a month with nothing on it', () => {
     expect(slideOf(none({ to: '2027-03-23' }), '2027-03').empty).toBe(EMPTY);
     expect(slideOf(none({ reports: { by: null, readOn: null, through: null } }), '2027-01').empty).toBeNull();
   });
+  it('a month is not quiet for a day about the stock that has no words here; one of the economy changes nothing', () => {
+    const [day] = W.quiet.panel.calendar.days;
+    const at = (kind, code) => ['2027-01', '2027-02'].map((month) => slideOf(none({ days: [{ ...day, day: '2027-01-12', kind, code }] }), month).empty);
+    for (const [kind, code] of [['company', 'dividend'], ['around', 'split'], ['plan', 'a_new_one'], ['a_new_kind', 'report']]) expect(at(kind, code), `${kind} ${code}`).toEqual([null, EMPTY]);
+    expect(at('economy', 'retail_sales')).toEqual([EMPTY, EMPTY]);
+  });
   it('a kind that is switched off empties no month: then the box has the month\'s name alone', () => {
     const off = KINDS.reduce(switched, SHOWN);
     const world = changed('quiet', { calendar: { ...W.quiet.panel.calendar, days: W.quiet.panel.calendar.days.filter((d) => d.kind !== 'closed') } });
@@ -278,6 +287,13 @@ describe('the companies whose next report has no day', () => {
   it('while the research alone, or the research with the nightly read, knows the dates, nothing is said of what was published: only that it was not read so far', () => {
     for (const name of ['before_off', 'reports_unread', 'no_report_known']) expect(footsOf(W[name], '2027-01'), name).toEqual(['Report dates further ahead are not read yet.']);
     expect(['before_off', 'reports_unread', 'no_report_known'].map((name) => W[name].panel.calendar.reports.by)).toEqual(['research', 'both', 'both']);
+  });
+  it('of one without a day for a reason, or by a reader, that has no words here, nothing is said; the others keep their line', () => {
+    const { calendar } = W.reports_missing.panel;
+    const foot = (over, by = calendar.reports.by) => footsOf(changed('reports_missing', { calendar: { ...calendar, reports: { ...calendar.reports, by }, noDate: calendar.noDate.map((one) => (one.symbol === over.symbol ? { ...one, ...over } : one)) } }), '2027-01');
+    expect([calendar.reports.by, foot({})]).toEqual(['nightly', ['Eaton, MasTec No report date published yet', 'No report calendar lists Prysmian.']]);
+    expect(foot({ symbol: 'ETN', why: 'a_new_one' })).toEqual(['MasTec No report date published yet', 'No report calendar lists Prysmian.']);
+    expect(foot({}, 'a_new_one')).toEqual(['No report calendar lists Prysmian.']);
   });
   it('they go with their own kind: the stock\'s with the stock, the others with the companies around it', () => {
     expect(W.no_report_date.panel.calendar.noDate.map((d) => d.symbol)).toEqual(['PWR', 'MTZ']);

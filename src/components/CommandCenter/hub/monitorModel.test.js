@@ -244,6 +244,9 @@ describe('the last check, in three answers', () => {
     expect(['quiet', 'before_on', 'silent', 'ended_test'].map((name) => check(name).mark)).toEqual([{ given: null }, null, null, { given: null }]);
     expect(checkSlideOf({ row: W.quiet.row, panel: A.marked.panel, archetype: 'X' }).mark).toEqual({ given: 'useful' });
     expect(checkSlideOf({ row: W.quiet.row, panel: A.marked_not_useful.panel, archetype: 'X' }).mark).toEqual({ given: 'not_useful' });
+    // One that has no word here, of a newer server, was given all the same: it is not asked for again.
+    const { panel } = A.marked;
+    expect(checkSlideOf({ row: W.quiet.row, panel: { ...panel, update: { ...panel.update, mark: 'a_new_one' } }, archetype: 'X' }).mark).toBeNull();
   });
   it('an older update is never said to be the last check\'s answer', () => {
     const old = W.quiet.panel.update.line.text;
@@ -350,6 +353,13 @@ describe('what proves it wrong', () => {
     const { calendar } = W.no_report_date.panel;
     const { row, panel, today } = changed('no_report_date', { calendar: { ...calendar, noDate: calendar.noDate.map((one) => ({ ...one, why: 'not_covered' })) } });
     expect(readAll(wrongSlideOf({ row, panel, today }).lines)[1]).toBe(MONITOR_COPY.wrong.notCovered(STOCK));
+  });
+  it('of a report without a day for a reason, or by a reader, that has no words here, nothing is said', () => {
+    const { calendar } = W.no_report_date.panel;
+    const [own] = calendar.noDate;
+    const says = (why, by) => { const { row, panel, today } = changed('no_report_date', { calendar: { ...calendar, reports: { ...calendar.reports, by }, noDate: [{ ...own, why }] } }); return readAll(wrongSlideOf({ row, panel, today }).lines).slice(1); };
+    expect([says('none', 'nightly'), says('none', 'research'), says('none', 'both'), says('not_read', null), says('not_covered', 'nightly')]).toEqual([[`No report date yet for ${STOCK}.`], [NOT_AHEAD], [NOT_AHEAD], [NOT_AHEAD], [`No report calendar lists ${STOCK}.`]]);
+    expect([says('a_new_one', 'nightly'), says('none', 'a_new_one'), says('none', null)]).toEqual([[], [], []]);
   });
   it('the day itself, and a day behind, have no count: no "0 days"', () => {
     expect(['2027-02-18', '2027-02-19', '2027-02-20'].map((today) => wrongSlideOf({ ...W.quiet, today }).count)).toEqual([{ days: '1 day', unit: 'until its next report' }, null, null]);

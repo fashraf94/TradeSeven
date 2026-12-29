@@ -381,7 +381,7 @@ describe.each(SITES)('the ticks, %s', (site) => {
       for (const id of onBoard) expect(inBox).not.toContain(id);
       if (inBox.length) expect(result()).toBeNull();
       // The server already counts them: the board never says there are none.
-      expect(q('[data-hub-plans-half-empty]')).toBeNull();
+      expect(q('[data-hub-plans-board-empty]')).toBeNull();
       if (places.at(-1) !== onBoard.length) places.push(onBoard.length);
       await act(async () => { await new Promise((r) => { setTimeout(r, 10); }); });
     }

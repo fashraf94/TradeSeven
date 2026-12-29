@@ -528,7 +528,83 @@ describe('the player reads on', () => {
     to('calendar');
     expect([onTab(), here()]).toEqual(['calendar', ['2027-01']]);
     to('plan');
-    expect([onTab(), here(), acts(), slide('check').textContent.includes(line), row.did.heard]).toEqual(['plan', ['check'], ['keep', 'again', 'stop'], false, 2]);
+    expect([onTab(), here(), acts(), slide('check').textContent.includes(line), row.did.heard]).toEqual(['plan', ['check'], ['keep', 'again', 'stop'], false, 1]);
+  });
+  /** What an answer can bring that is said on the check's slide: what it did, or why nothing was done. */
+  const CAME = [
+    ...DONE.map(([name, , line]) => [name, { panel: A[name].panel, done: A[name].done }, line]),
+    ['a refusal', { error: { network: false, message: 'Checks are off.' } }, 'Checks are off.'],
+    ['an update that is gone', { gone: true }, 'This update is no longer here.'],
+  ];
+  it.each(CAME)('%s: a line that was seen goes with the next tab, by way of another slide too', (_, came, line) => {
+    show('quiet');
+    go('check');
+    row.again(W.quiet, { monitor: came });
+    go('wrong');
+    expect(row.did.heard).toBe(0);
+    press(tab('calendar'));
+    press(tab('plan'));
+    go('check');
+    expect([slide('check').textContent.includes(line), row.did.heard]).toEqual([false, 1]);
+  });
+  // An answer can take seconds, and the player need not wait for it on its slide.
+  describe('an answer that comes while they are somewhere else in the row', () => {
+    const [DOOR, BACK] = ['[data-hub-replay-door]', '[data-hub-replay-back]'];
+    const replay = { status: 'ready', replay: W.quiet.replay };
+    const AWAY = [
+      ['on another tab', () => press(tab('calendar')), () => press(tab('plan'))],
+      ['on another slide', () => go('wrong'), () => go('check')],
+      ['on another slide, and on another tab after it', () => go('wrong'), () => { press(tab('calendar')); press(tab('plan')); go('check'); }],
+      ['in the replay', () => press(DOOR), () => press(BACK)],
+      ['in the replay, and on another tab after it', () => press(DOOR), () => { press(tab('calendar')); press(tab('plan')); press(BACK); }],
+    ];
+    it.each(AWAY.flatMap(([where, leave, back]) => CAME.map(([what, came, line]) => [what, where, leave, came, back, line])))('%s, %s: its line is there as they come back, and gone once they have read on', (_what, _where, leave, came, back, line) => {
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(focusAsBrowsers);
+      show('quiet', { monitor: { replay } });
+      go('check');
+      leave();
+      row.again(W.quiet, { monitor: { replay, ...came } });
+      back();
+      expect([here(), slide('check').textContent.includes(line)]).toEqual([['check'], true]);
+      press(tab('calendar'));
+      press(tab('plan'));
+      expect([here(), slide('check').textContent.includes(line)]).toEqual([['check'], false]);
+    });
+    it.each(DONE.flatMap(([name, id, line]) => WAYS.map(([way, to]) => [name, way, id, line, to])))('%s, back by %s: the focus stays on the tab, the line that waited does not take it', (name, _way, id, line, to) => {
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(focusAsBrowsers);
+      show('quiet');
+      go('check');
+      act(() => button(id).focus());
+      to('calendar');
+      row.again(W.quiet, { monitor: { panel: A[name].panel, done: A[name].done } });
+      to('plan');
+      expect([onTab(), slide('check').textContent.includes(line)]).toEqual(['plan', true]);
+    });
+    it('a word beside the agent that leads to one of the answers finds it waiting there; pressed again, the word says its own', () => {
+      const pressed = () => q('[data-hub-answer-press][aria-pressed="true"]').dataset.hubAnswerPress;
+      show('quiet');
+      go('check');
+      go('wrong');
+      row.again(W.quiet, { monitor: { gone: true } });
+      press('[data-hub-monitor-word="scan"]');
+      expect([here(), pressed(), said('check'), row.did.heard]).toEqual([['check'], 'worth', 'This update is no longer here.', 0]);
+      press('[data-hub-monitor-word="scan"]');
+      expect([pressed(), said('check') === 'This update is no longer here.', row.did.heard]).toEqual(['worth', false, 1]);
+    });
+    it('the same refusal a second time waits as the first did', () => {
+      show('quiet', { monitor: { replay, gone: true } });
+      go('check');
+      go('wrong');
+      go('check');
+      // Pressed again, and the replay opened before the answer is there.
+      row.again(W.quiet, { monitor: { replay, busy: 'keep' } });
+      press(DOOR);
+      row.again(W.quiet, { monitor: { replay, gone: true } });
+      press(tab('calendar'));
+      press(tab('plan'));
+      press(BACK);
+      expect(said('check')).toBe('This update is no longer here.');
+    });
   });
   it('an answer that comes while the focus is elsewhere in the row says its line and does not take the focus', () => {
     for (const [name, , line] of DONE) {
@@ -544,6 +620,7 @@ describe('the player reads on', () => {
     for (const [answer, reads] of [['truer', () => press('[data-hub-answer-press="truer"]')], ['worth', () => press('[data-hub-monitor-word="scan"]')]]) {
       row.reset();
       show('quiet', { monitor: { gone: true } });
+      go('check');
       expect(said('check')).toBe('This update is no longer here.');
       reads();
       expect([said('check') === 'This update is no longer here.', q('[data-hub-answer-press][aria-pressed="true"]').dataset.hubAnswerPress, row.did.heard]).toEqual([false, answer, 1]);

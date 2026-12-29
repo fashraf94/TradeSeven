@@ -35,14 +35,15 @@ function Fact({ children }) {
 }
 
 /**
- * The plans they follow, a short row each; with none, that there are none, and the door to Plans; nothing but the door while no count has come. A plan
- * that ended keeps its row for some days, so with no other one the door stands under it: "yet" would not be true of that player.
+ * The plans they follow, a short row each; with none, that there are none, and the door to Plans; nothing but the door while no count has come, or none
+ * that knows of a plan followed a moment ago. A plan that ended keeps its row for some days, so with no other one the door stands under it: "yet" would
+ * not be true of that player.
  */
-function Followed({ view, onOpenPlans, onOpenMonitoring }) {
+function Followed({ read: { view, followedSince }, onOpenPlans, onOpenMonitoring }) {
   const isNone = view?.counts?.following === 0;
   const door = <HubLink onPress={onOpenPlans}>{PLANS.pilot.openPlans}</HubLink>;
   if (followedRowsOf(view).length > 0) return <div data-hub-pilot-followed=""><OverviewFollowed onOpenMonitoring={onOpenMonitoring} />{isNone ? <div style={{ marginTop: 6 }}>{door}</div> : null}</div>;
-  const line = pilotStatusOf(view) ?? (isNone ? PLANS.pilot.noneFollowed : null);
+  const line = pilotStatusOf(view) ?? (isNone && !followedSince ? PLANS.pilot.noneFollowed : null);
   return (
     <div data-hub-pilot-followed="" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 }}>
       {line ? <Fact>{line}</Fact> : null}
@@ -67,7 +68,7 @@ function PilotOverview({ plans, sections, actions, onOpenPlans, onOpenMonitoring
         holding={actions.nextActionHolding}
         rowBelow={needsYouRowBelow(width)}
       />
-      <Followed view={plans.read.view} onOpenPlans={onOpenPlans} onOpenMonitoring={onOpenMonitoring} />
+      <Followed read={plans.read} onOpenPlans={onOpenPlans} onOpenMonitoring={onOpenMonitoring} />
       <div style={{ marginTop: 10 }}>
         <PhoneOverview sections={sections} actions={actions} />
       </div>
