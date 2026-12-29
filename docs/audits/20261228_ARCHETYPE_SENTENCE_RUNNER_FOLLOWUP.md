@@ -115,3 +115,22 @@ Two fresh readers with split angles and one refuter, all Sonnet 5.6, each on its
 | The trial merge, `git merge-tree` | Clean with `main` (`35955c146`, not moved) and with each of the five open drafts: 1259 (`e183a1fd4`), 1257 (`d5f17fe1c`), 1094 (`f6fb0b1fb`), 1070 (`d770cd200`), 980 (`7402df6a1`). None changes a file of the runner or of the sentence |
 
 **Not run:** any paid command; any command of the runner but the free practice check; the emulator's rules suite (no rules file is touched); a browser check (nothing a player sees changes). **Not opened:** a pack, a sitting's print, a rows file, the keys file. The saved prices were read by the free practice check only, as the go allows.
+
+## 9. After the merge: the two "what it weighs" texts are approved
+
+Pull request 1260 merged as `def081be5`. Then the founder approved both texts as written, by the plan thread's card, on Mon Dec 28, 2026, 6:05 PM Central: "Yes, both as written". The yes covers those words and nothing else. Commit `291c2a8a1`, on main `c8a6f6575`, marks it, so the row "Limits" in section 1 and the first hash in section 4 are of the state before it.
+
+- `approved` is true, and the block is no draft any more: it is `WHAT_IT_WEIGHS` (`api/_utils/archetypeSentence/prompt.js:79`). Not one character of the two texts changed. A row holds each family's lines and its version to what they were on main (`api/_utils/archetypeSentence/prompt.test.js:248`).
+- In the runner's folder only `main.test.js` changed: two of its rows said "not approved" of the texts as they stand (`main.test.js:238`, `main.test.js:299`). That moves the folder's stamp.
+- With this, the free practice check no longer refuses a paid run for the texts. Nothing is pinned, and nothing was spent.
+
+| Value | Before | After |
+|---|---|---|
+| Prompt, `tf1` | `archetype-sentence/1:14d5d2be8f3c` | the same |
+| Prompt, `dv1` | `archetype-sentence/1:02cc8d130bc7` | the same |
+| The judge's words | `archetype-sentence-judge/1:be800f342d7a` | the same |
+| The sentence folder, as the pin will hold it | `0996ee7dba406d84fb2d5e2d550e156027f4f34f4f0fd22e3d07d49b1b26a5ee` | `b33d3ac9243857d550f15692402172fe02cd48bd887a73b8ce997df0847a4f12` |
+| Stamp: the runner's folder | `99515095e67b554ac113d4b367a472eba49143831547fc4e2db409dc91b55df9` | `cf295d5f6f5fb39e826c5bdc7d20713004bb60acbd0e2a489305d398408451a9` |
+| Stamp: `modelTurn.js` | `b284b776275fbdeaaff3f5b4114c485aca5cb4eb02579979d60bcefc9d39fe13` | the same |
+
+**Checked:** 6 of 6 planted bugs caught (a character of each text and of the lines both share, `approved` false, `approved` a word, and `approved` false with a runner that takes every text as approved). One fresh reader on a `git archive` copy: no major finding, one minor, two notes. The minor one: while both texts are approved, no row sees a runner that stops reading the flag. Left so: the day the flag is false again, the row at `main.test.js:864` turns red on such a runner, which the sixth planted bug shows. The notes: that row's title, and a comment at `judge.test.js:30`, still speak of the day of the approval as to come. Both files are the runner's, and neither row is red, so they stay. The full suite's result is in the pull request's text.
