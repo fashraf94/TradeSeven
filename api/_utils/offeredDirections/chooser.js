@@ -19,12 +19,15 @@
 // place on, to the first entry that fits. Only when no entry of the lane fits does it go through the whole order, place
 // by place. With this catalogue and what one night can bar, the lane always has one: a test tries every case.
 //
+// A HELD ENTRY IS OFFERED BY NO SLOT (model.js HELD_IDS). The chooser takes from the entries ON OFFER, so slots one and two
+// never see one; the rotation's order stays the whole catalogue's, and a slot whose place is a held entry's steps on along
+// its lane, as it steps past a barred one.
+//
 // WHAT A NIGHT SHOWS BEFORE ITS FACTS ARE IN (shownEarlyIds) is its three rotation places, stepped past what the market
 // night before STORED and past nothing else. So it can be worked out again on any later day from that one stored night.
 
 import { createHash } from 'node:crypto';
-import { ROTATION_ORDER } from './catalogue.js';
-import { CATALOGUE } from './lines.js';
+import { ON_OFFER, ROTATION_ORDER } from './catalogue.js';
 import { MISSING, OFFERED_COUNT, OFFERED_DIRECTIONS_VERSION, ROTATION_LANES, ROTATION_SPREAD, UNUSUAL_FLOOR, WHY_CODES } from './model.js';
 import { dayPartsOf } from './words.js';
 
@@ -56,7 +59,8 @@ export function rotationLaneOf(night) {
 const at = (order, i) => order[((i % order.length) + order.length) % order.length];
 
 /**
- * The three ids a night with no facts takes when nothing else bars one: slot one's place, slot two's and slot three's.
+ * The three PLACES a night with no facts starts from, as ids: slot one's, slot two's and slot three's. A place can be a
+ * held entry's, or one the night before offered: what the night then shows is shownEarlyIds'.
  */
 export function rotationOnlyIds(night, order = ROTATION_ORDER) {
   const place = rotationPlaceOf(night);
@@ -70,9 +74,11 @@ export function rotationOnlyIds(night, order = ROTATION_ORDER) {
  *   marks        basis.js marksOf's answer, or null when the night's facts are not in
  *   listed       how many listed stocks each sector has
  *   before       the ids offered the market night before
+ *   catalogue    the entries to take from: those on offer
+ *   order        the rotation's order: the whole catalogue's, a held entry's place in it kept
  * `{ offered: [{ slot, id, whyCode, blanks }], missing: [code] }`, slot one first.
  */
-export function chooseOffered({ night, sectorMoves = null, marks = null, listed = {}, before = [], catalogue = CATALOGUE, order = ROTATION_ORDER }) {
+export function chooseOffered({ night, sectorMoves = null, marks = null, listed = {}, before = [], catalogue = ON_OFFER, order = ROTATION_ORDER }) {
   const place = rotationPlaceOf(night);
   if (place === null) return { offered: [], missing: [MISSING.calendar] };
   const byId = new Map(catalogue.map((e) => [e.id, e]));

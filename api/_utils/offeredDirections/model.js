@@ -12,6 +12,19 @@ export const OFFERED_NIGHTS_COLLECTION = 'offeredDirectionNights';
 
 /** How many directions are offered. */
 export const OFFERED_COUNT = 3;
+
+/**
+ * THE HELD ENTRIES, by the catalogue's id. A held entry stays in the catalogue, with its words and its sector: an id is
+ * kept, and the rotation is sized for 36. It is offered on no night, and a start by its id is refused as unknown. The
+ * list stands outside what the catalogue's version is made from, so holding an entry or releasing one changes no version.
+ * One line holds an entry, with the reason above it. catalogue.js heldProblemsOf says when the list leaves a sector with
+ * fewer than two entries on offer.
+ */
+export const HELD_IDS = Object.freeze([
+  // The exam's owner read the three paid runs against the sealed key: 35 texts are clear and this one is not. It kept
+  // proposing one company and leaving the same one out. Held by the founder's ruling of 28 Dec 2026.
+  'streaming-video',
+]);
 /** The most characters an offered direction's text may hold. */
 export const TEXT_MAX = 60;
 

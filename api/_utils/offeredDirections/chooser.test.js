@@ -4,10 +4,11 @@
 // plain numbers. Nothing is read: the chooser is handed the facts.
 
 import { describe, it, expect } from 'vitest';
-import { ROTATION_ORDER, offeredEntryOf } from './catalogue.js';
+import { ON_OFFER, ROTATION_ORDER, isHeld, offeredEntryOf } from './catalogue.js';
 import { chooseOffered, hashOf, rotationLaneOf, rotationOnlyIds, rotationPlaceOf, shownEarlyIds } from './chooser.js';
 import { CATALOGUE } from './lines.js';
-import { OFFERED_COUNT, ROTATION_LANES, ROTATION_SPREAD, UNUSUAL_FLOOR } from './model.js';
+import { HELD_IDS, OFFERED_COUNT, ROTATION_LANES, ROTATION_SPREAD, UNUSUAL_FLOOR } from './model.js';
+import { sessionsBack } from './source.js';
 
 const NIGHT = '2026-12-22';
 const LISTED = { XLK: 372, XLV: 364, XLF: 398, XLE: 154, XLY: 264, XLP: 112, XLI: 343, XLB: 143, XLU: 81, XLRE: 129, XLC: 109 };
@@ -241,6 +242,99 @@ describe('the calendar rotation', () => {
   });
   it('a night that is no day offers nothing and says so', () => {
     expect(chooseOffered({ night: 'tonight', listed: LISTED })).toEqual({ offered: [], missing: ['calendar'] });
+  });
+});
+
+// The offered directions' mount (the build prompt of 28 Dec 2026, ruling 4): "A held entry is never offered on any night ... When the
+// rotation lands on it, the slot steps on along its lane the way it already steps past a barred entry, so every night still shows three."
+describe('a held entry is offered by no slot', () => {
+  const [HELD] = HELD_IDS;
+  const SECTOR = sectorOf(HELD);
+  const SAME_SECTOR = inSector(SECTOR).filter((id) => id !== HELD);
+  /** The nights whose raw places in the rotation hold the held entry. */
+  const landing = weekdays(180).filter((night) => rotationOnlyIds(night).includes(HELD));
+
+  it('slot one: its sector leads on every night, and only the sector\'s other entries lead it', () => {
+    const led = weekdays(120).map((night) => chooseOffered({ night, listed: LISTED, sectorMoves: moves(0, { [SECTOR]: 50 }) }).offered[0]);
+    expect(led.every((o) => o.slot === 1 && o.whyCode === 'sector_move' && o.blanks.sectorId === SECTOR)).toBe(true);
+    expect([...new Set(led.map((o) => o.id))].sort()).toEqual([...SAME_SECTOR].sort());
+    // the control: with the whole catalogue handed over, the held entry leads some of those nights
+    expect(weekdays(120).some((night) => chooseOffered({ night, listed: LISTED, sectorMoves: moves(0, { [SECTOR]: 50 }), catalogue: CATALOGUE }).offered[0].id === HELD)).toBe(true);
+  });
+  it('slot one: the sector\'s other two were offered the night before, so the next sector leads', () => {
+    const { offered } = choose({ sectorMoves: moves(0, { [SECTOR]: 90, XLE: 60 }), before: SAME_SECTOR });
+    expect([offered[0].blanks.sectorId, offered.some((o) => sectorOf(o.id) === SECTOR)]).toEqual(['XLE', false]);
+  });
+  it('slot two: its sector has the highest share on every night, and only the sector\'s other entries take the slot', () => {
+    const taken = weekdays(120).map((night) => chooseOffered({ night, listed: LISTED, marks: marks({ [SECTOR]: 40 }) }).offered.find((o) => o.slot === 2));
+    expect(taken.every((o) => o.whyCode === 'unusual_moves' && o.blanks.sectorId === SECTOR)).toBe(true);
+    expect([...new Set(taken.map((o) => o.id))].sort()).toEqual([...SAME_SECTOR].sort());
+    expect(weekdays(120).some((night) => chooseOffered({ night, listed: LISTED, marks: marks({ [SECTOR]: 40 }), catalogue: CATALOGUE }).offered.some((o) => o.id === HELD))).toBe(true);
+  });
+  it('the rotation: whichever slot lands on it takes the next entry of the lane, four places on, and the other two stay', () => {
+    // over 36 weekdays each entry stands once in each slot: the held one's three nights, five times over
+    expect(landing).toHaveLength(15);
+    expect(new Set(landing.map((night) => rotationOnlyIds(night).indexOf(HELD)))).toEqual(new Set([0, 1, 2]));
+    const nextInLane = ROTATION_ORDER[(ROTATION_ORDER.indexOf(HELD) + ROTATION_LANES) % ROTATION_ORDER.length];
+    for (const night of landing) {
+      const shown = chooseOffered({ night, listed: LISTED }).offered.map((o) => o.id);
+      expect(shown, night).toEqual(rotationOnlyIds(night).map((id) => (id === HELD ? nextInLane : id)));
+      expect(shownEarlyIds(night), night).toEqual(shown);
+      expect(new Set(shown.map(sectorOf)).size, night).toBe(3);
+    }
+  });
+  it('named among the night before\'s, it bars nothing: it is not one of the entries that could be left', () => {
+    expect(choose({ before: [HELD] })).toEqual(choose({}));
+    // three of the 35 left once 32 are barred: they are still barred, whatever the held one adds
+    const before = ON_OFFER.slice(0, 32).map((e) => e.id);
+    expect(choose({ before: [...before, HELD] }).offered.map((o) => o.id).sort()).toEqual(ON_OFFER.slice(32).map((e) => e.id).sort());
+  });
+
+  /** A number from 0 up to 1 (not included), the same for the same words: made-up facts that are the same on every run. */
+  const chance = (...words) => parseInt(hashOf('walk', words.join('|')).slice(0, 8), 16) / 2 ** 32;
+  const factsOf = (night, seed) => ({
+    sectorMoves: chance(night, seed, 'no moves') < 0.15 ? { ok: false, missing: 'market_move' } : moves(Math.floor(chance(night, seed, 'market') * 120) - 60, Object.fromEntries(SECTORS.map((s) => [s, Math.floor(chance(night, seed, s) * 240) - 120]))),
+    marks: chance(night, seed, 'no marks') < 0.15 ? { ok: false, missing: 'unusual_moves_unreadable' } : marks(Object.fromEntries(SECTORS.filter((s) => chance(night, seed, s, 'marked') < 0.5).map((s) => [s, 1 + Math.floor(chance(night, seed, s, 'count') * 20)]))),
+  });
+  /** What is wrong with a night's three: `barred` is what the night before showed. */
+  const wrongOf = (ids, barred, held) => [
+    ids.length !== 3 && 'short', new Set(ids).size !== ids.length && 'twice', ids.some(held) && 'held',
+    new Set(ids.map(sectorOf)).size !== ids.length && 'sector', ids.some((id) => barred.includes(id)) && 'repeated',
+  ].filter(Boolean);
+  /** The nights one after the other, as the reader asks: what is shown early, and what is chosen once the facts are in. */
+  function walk(days, factsIn, seed, { catalogue = ON_OFFER, bars = (ids) => ids } = {}) {
+    const wrong = [];
+    const early = (night, stored) => chooseOffered({ night, before: bars(stored), catalogue }).offered.map((o) => o.id);
+    let [last, storedLast, storedBeforeThat, earlyLast, chosen] = [null, [], [], [], 0];
+    for (const night of days) {
+      const shown = early(night, storedLast);
+      wrong.push(...wrongOf(shown, [...storedLast, ...earlyLast], isHeld).map((w) => `${night} early ${w}`));
+      let stored = [];
+      if (chance(night, seed, 'in') < factsIn) {
+        const before = last === null ? [] : [...storedLast, ...early(last, storedBeforeThat)];
+        stored = chooseOffered({ night, listed: LISTED, before: bars(before), catalogue, ...factsOf(night, seed) }).offered.map((o) => o.id);
+        chosen += 1;
+        wrong.push(...wrongOf(stored, before, isHeld).map((w) => `${night} chosen ${w}`));
+      }
+      [storedBeforeThat, storedLast, earlyLast, last] = [storedLast, stored, shown, night];
+    }
+    return { wrong, chosen };
+  }
+  const marketDays = sessionsBack('2027-12-31', 100_000).reverse();
+  it.each([['always', 1], ['on four nights of five', 0.8], ['never', 0]])('a long walk, the facts in %s: every market night of 2026 and 2027, and five years of weekdays: three, from three sectors, none held, none from the night before', (_what, factsIn) => {
+    expect([marketDays.length, marketDays[0]]).toEqual([502, '2026-01-02']);
+    for (const days of [marketDays, weekdays(1300)]) {
+      expect(days.filter((night) => rotationOnlyIds(night).includes(HELD)).length).toBeGreaterThan(40);
+      const { wrong, chosen } = walk(days, factsIn, 'a');
+      expect(wrong).toEqual([]);
+      expect(chosen > 0).toBe(factsIn > 0);
+    }
+  });
+  it('the walk\'s controls: the whole catalogue shows the held entry, a night before not handed over is repeated, two entries are too few', () => {
+    const said = (out, word) => out.wrong.some((w) => w.endsWith(word));
+    expect(said(walk(marketDays, 0.8, 'a', { catalogue: CATALOGUE }), 'held')).toBe(true);
+    expect(said(walk(marketDays, 0.8, 'a', { bars: () => [] }), 'repeated')).toBe(true);
+    expect(said(walk(marketDays, 0, 'a', { catalogue: ON_OFFER.slice(0, 2) }), 'short')).toBe(true);
   });
 });
 
