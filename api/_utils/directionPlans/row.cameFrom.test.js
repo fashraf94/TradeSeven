@@ -9,8 +9,9 @@
 //   D3  "The under-line is drawn only when it truly is the "sells" line."
 //   Item 6, an older plan: "an exact catalogue match gives that opening, else typed text gives the typed-area line, else today's
 //        line. Skip the extra field."
-// The offers are the run's own list (run.js), which is empty until the catalogue is mounted: this file hands it two made-up
-// offers, so the rows that need an offer have one. Every sentence, name and id below is made up.
+// The offers are the run's list (run.js runOffersOf), which is empty while the offered directions' switch is off: this file hands it two
+// made-up offers, so the rows that need an offer have one (run.offers.test.js has the real catalogue). Every sentence, name and id below is
+// made up.
 
 import { describe, it, expect, vi } from 'vitest';
 
@@ -169,7 +170,7 @@ describe('the two facts as the screen reads them', () => {
   it('an older row has no "sells" line: its `idea` may be the form\'s question, so nothing is said to be that line', () => {
     expect(view(older())).toMatchObject({ sells: null, idea: SELLS });
   });
-  it('until the catalogue is mounted the list is empty, and no older row matches an offer', () => {
+  it('while the offered directions\' switch is off the list is empty, and no older row matches an offer', () => {
     const kept = offers.list;
     offers.list = [];
     try {

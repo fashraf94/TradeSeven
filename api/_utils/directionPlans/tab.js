@@ -2,8 +2,9 @@
 //
 // THE PLANS TAB'S ONE READ (plans from a direction, session 2; the rulings of 22 Dec 2026, section 7; the screens'
 // contract v1.1, section 1, and their addition of 23 Dec 2026). `GET ?list=plans` answers the whole tab: the day's two,
-// the run in flight or the last one that ended, the board's rows, its counts, and why no start is possible now. It reads
-// and never writes.
+// the run in flight or the last one that ended, the board's rows, its counts, and why no start is possible now. This file
+// reads and never writes. The offered directions are handed to it (`offers`, the route's: offers.js), and THAT read can end
+// in one write: a market night's first request stores the night's three, one shared document with nothing of a player's.
 //
 // THE STORE IS ASKED FOR THE ROW'S OWN FIELDS ONLY, never a whole session: a session holds every search result of its
 // form (`exchanges`) and would make the tab slow. Every read of a session or a plan here names its fields (a query's
@@ -33,7 +34,7 @@ import { SESSIONS_COLLECTION, GLOBAL_QUOTA_ID, OBSERVATION_MAX, etDateOf, isOwne
 import { sessionRefOf, quotaRefOf, readFormRoom, globalStepCeiling } from '../sharedResearch/store.js';
 import { IDEA_PLANS_COLLECTION, PLAN_FOLLOW_MAX } from '../ideaPlans/model.js';
 import { isOwnedPlan } from '../ideaPlans/store.js';
-import { isRunOrigin, isRunFormOf, runStandingOf, ranEmpty, runViewOf, runOffersOf } from './run.js';
+import { isRunOrigin, isRunFormOf, runStandingOf, ranEmpty, runViewOf } from './run.js';
 import { runStartAskOf } from './money.js';
 import { ROW_KEEP_DAYS, isPlanRow, chooseRowOf, followedRowOf, rowLeavesMsOf, planLeavesMsOf } from './row.js';
 import { RUN_DAY_USED, RUN_MONTH_START, TAB_PAUSED, TAB_PAUSED_TODAY } from './lines.js';
@@ -183,8 +184,10 @@ export async function readTabDay(db, { uid, nowMs }) {
  * `run`, `rows`, `counts` and `blocked`. The route adds `plansTab`, `pilot` and the notice.
  * `checkOf` (beta task 3.3, the update panel): the route hands the panel's own rule for a followed row's "last check"
  * state, `(plan, { todayEt }) => state`, so this folder loads nothing of the panel's; without it a row has no `check`.
+ * `offers` (the offered directions' mount): tonight's offers, or the promise of them, which the route began beside this
+ * read (offers.js). It never rejects and answers within its own deadline, so it can neither fail the tab nor hold it.
  */
-export async function readPlansTab(db, { uid, nowMs, checkOf = null }) {
+export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = [] }) {
   const nowIso = new Date(nowMs).toISOString();
   const todayEt = etDateOf(nowIso);
   const days = daysBack(todayEt, TAB_DAYS);
@@ -196,7 +199,7 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null }) {
   /** A row's plain test: the clause and its case, only while it was written from the stored test as it is now. */
   const plainTestOf = (plainLines, wrongIf) => (plainOn ? plainViewOf({ plainLines, wrongIf, question: null })?.test ?? null : null);
 
-  const [playerSnap, appSnap, room, rowSessions, planSnap, runSessions] = await Promise.all([
+  const [playerSnap, appSnap, room, rowSessions, planSnap, runSessions, offered] = await Promise.all([
     quotaRefOf(db, uid).get(),
     quotaRefOf(db, GLOBAL_QUOTA_ID).get(),
     // a ledger whose read throws: a start would not be let in either (it answers the server's error line), so the tab
@@ -210,6 +213,7 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null }) {
     // the run in flight, as a start finds it (by its open mark), and then the runs that ended in the days an ended run
     // can still be sent in
     runSessionsOf(db, { uid, days: days.slice(0, RUN_DAYS) }),
+    offers,
   ]);
   const playerDay = playerDayOf(dataOf(playerSnap), todayEt);
   const appDay = globalDayOf(dataOf(appSnap), todayEt);
@@ -268,7 +272,7 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null }) {
   return {
     runs: { usedToday: day.usedToday, perDay: day.perDay },
     directionMax: OBSERVATION_MAX,
-    offers: runOffersOf(),
+    offers: offered,
     run,
     rows: [...choose, ...followed],
     counts: { toChoose: choose.length, following: plans.filter((p) => p.status === 'following').length, max: PLAN_FOLLOW_MAX },

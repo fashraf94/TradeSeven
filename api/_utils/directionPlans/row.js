@@ -121,7 +121,7 @@ export function ideaOf(form) {
 /**
  * WHERE A PLAN CAME FROM, as a code (plain plan ideas, Part A; the plan thread's go of 27 Dec 2026). The screen picks the
  * sentence a plan opens with by it; no sentence is made or kept here, and none reaches a prompt, a search or a log.
- *   offered   an offered direction started the run: `offerId` is the id the route kept (only one its list of offers holds)
+ *   offered   an offered direction started the run: `offerId` is the id the route kept (only one the catalogue holds)
  *   thought   the player typed words and the read step routed them as an idea
  *   area      the player typed words and the read step routed them as an area (a sentence form with no route reads so too)
  *   company   only a company or a ticker: typed as a ticker, or words the read step routed to one company. And a plan whose
@@ -264,8 +264,8 @@ function answerByViewOf(answerBy, todayEt, check) {
  * Where the plan came from, as the screen reads it: the row's own `cameFrom` when it keeps one. AN OLDER ROW keeps none
  * (it was stored before plain plan ideas, Part A), and is read by the plan thread's ruling of 27 Dec 2026: words that are
  * exactly an offered direction's text are that offer; any other typed words read as an area; no typed words, a company.
- * The offers are the run's own list (run.js, the one place for the catalogue), so until the catalogue is mounted there
- * no older row matches one.
+ * The offers are the whole catalogue (run.js runOffersOf), an entry held since then too: the opening of each is approved,
+ * and nothing is offered by it. While the offered directions' switch is off the list is empty, and no older row matches.
  */
 function cameFromViewOf(row) {
   const kept = row.cameFrom;

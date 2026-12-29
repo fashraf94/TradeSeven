@@ -166,8 +166,17 @@ describe('rule 11: every line a player can read is in the one constants file', (
   });
 });
 
-/** Every file outside the folder that imports it, with what it takes. Tests and the run stop's harness: no product file. */
+/** Every file outside the folder that imports it, with what it takes: the mount's two product files, tests, and the run stop's harness. */
 const IMPORTERS = [
+  // THE MOUNT (28 Dec 2026). The run takes the catalogue and the switch, never the reader: many files load the run, and the reader loads
+  // the nightly prices. The tab's three have the one file that takes the reader; it also places slot two's footnote, by its reason's code
+  ['api/_utils/directionPlans/run.js', ['catalogue.js', 'lines.js', 'mode.js']],
+  ['api/_utils/directionPlans/offers.js', ['lines.js', 'model.js', 'reader.js']],
+  // the mount's own tests: the switch turned on by a mock, a made-up stored world, the words as they are
+  ['api/_utils/directionPlans/offers.test.js', ['__fixtures__/world.js', 'lines.js']],
+  ['api/_utils/directionPlans/run.offers.test.js', ['catalogue.js', 'lines.js', 'model.js']],
+  ['api/forge/shared-research.offeredDirections.route.test.js', ['__fixtures__/world.js', 'catalogue.js', 'chooser.js', 'lines.js', 'model.js']],
+  ['api/forge/shared-research.plainIdeas.route.test.js', ['mode.js']], // it hands the route its own made-up offers, and says the switch is off
   ['test/rules/offeredDirectionsStore.rules.mjs', ['__fixtures__/world.js', 'reader.js']], // the one function on the real emulator (it turns the switch on by a mock, for itself)
   // the run stop's harness: the catalogue's texts and its version, to open each as a player's words. It calls no function of this folder
   ['scripts/experiments/offered-directions-run/offered.run.mjs', ['catalogue.js', 'lines.js']],
@@ -175,13 +184,12 @@ const IMPORTERS = [
   ['scripts/experiments/offered-directions-run/offeredRun.real.test.js', ['catalogue.js', 'lines.js']],
 ];
 
-describe('not mounted', () => {
-  // The route's owner mounts it later, in another chat's task. That change adds its one importer here, and says so.
+describe('who imports the folder', () => {
   const outside = PATHS.filter((p) => !p.startsWith(FOLDER)).filter((p) => /offeredDirections/.test(read(p))).map((p) => ({ path: p, text: read(p) }));
   const importers = outside.filter((f) => importsOf(f).some((p) => p.startsWith(FOLDER)));
-  it('no route, job, screen or other product file imports it: only its own emulator rows and the run stop\'s harness', () => {
+  it('two product files, by name, and no route, job, screen or other product file: the rest are tests and the run stop\'s harness', () => {
     expect(importers.map((f) => f.path).sort()).toEqual(IMPORTERS.map(([path]) => path).sort());
-    expect(importers.filter((f) => /^(?:api|src|functions)\//.test(f.path))).toEqual([]);
+    expect(importers.map((f) => f.path).filter((p) => /^(?:api|src|functions)\//.test(p) && !/\.test\.jsx?$/.test(p)).sort()).toEqual(['api/_utils/directionPlans/offers.js', 'api/_utils/directionPlans/run.js']);
   });
   it('and each of those takes only what is listed for it', () => {
     expect(Object.fromEntries(importers.map((f) => [f.path, importsOf(f).filter((p) => p.startsWith(FOLDER)).map((p) => p.slice(FOLDER.length)).sort()]))).toEqual(Object.fromEntries(IMPORTERS));

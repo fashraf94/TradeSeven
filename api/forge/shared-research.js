@@ -127,6 +127,7 @@ import { readRun, runAnswerOf, runStartOf, formDayStartOf } from '../_utils/dire
 import { advanceRun } from '../_utils/directionPlans/advance.js';
 import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
 import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
+import { readTabOffers } from '../_utils/directionPlans/offers.js';
 import { planRowOf } from '../_utils/directionPlans/row.js';
 import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
 import { pageFormOf, pagePictureOf, pagePlanOf, pageReplayOf } from '../_utils/directionPlans/pageCheckDay.js';
@@ -1689,10 +1690,11 @@ const plansLineFor = (req, admitted) => {
 
 /**
  * Start: one POST with the player's text, or an offer's id, and a requestId. The same requestId again answers the same
- * run and charges nothing more. An offer's id is unknown until the catalogue exists (run.js RUN_OFFERS, the one place).
+ * run and charges nothing more. An offer's id is looked up in the catalogue (run.js runOfferOf): unknown while the offered
+ * directions' switch is off, for a held entry, and for an id it does not hold. No words sent beside an id are read.
  * `startedFrom` may come beside either: where the thought came from and the thought (directionPlans/startedFrom.js). One
  * that is not valid is dropped, and the run starts all the same.
- * An offer's id that the list holds is kept on the run's first session, beside `run` (store.js runStartOf): the plan's
+ * An offer's id that was found is kept on the run's first session, beside `run` (store.js runStartOf): the plan's
  * row then says which offered direction it came from. The research is given the offer's text, as before, and never the id.
  */
 async function startRun(body, res, { db, uid }) {
@@ -1702,7 +1704,7 @@ async function startRun(body, res, { db, uid }) {
   const text = offered ? runOfferOf(body.offerId) : body.text;
   if (offered && text === null) throw refuse(400, 'invalid_request', { reason: 'offer_unknown' });
   const sessionId = randomUUID();
-  // past the refusal above, an offer's id is one the list holds
+  // past the refusal above, an offer's id is one the catalogue holds and may start
   const rules = runStartOf(db, { uid, sessionId, nowIso, nowMs: t0, startedFrom: startedFromOf(body.startedFrom), offerId: offered ? body.offerId : null });
   const opened = await openForm({ ...body, text }, null, { db, uid }, { sessionId, nowIso, start: rules.start });
   // a requestId that an older form open made names no run
@@ -1769,17 +1771,33 @@ async function readPictureOp(req, res, { db, uid, invited, nowMs }) {
 }
 
 /**
+ * Work that ran past its deadline goes on after the answer: handed to the runtime where it keeps the function alive
+ * (waitUntil, as for the shadow log above). Where there is none, nothing waits for it. `work` never rejects.
+ */
+function keepAlive(work) {
+  try {
+    if (hasRuntimeWaitUntil()) waitUntil(work);
+  } catch (e) {
+    console.warn('[shared-research] waitUntil unusable for a late read:', e?.message || e);
+  }
+}
+
+/**
  * The Plans tab's one read (session 2; the screens' contract v1.1, section 1): `plansTab`, `pilot`, the notice for an
  * invited player (the founder's account gets none), and the tab itself (directionPlans/tab.js). Before an invited
  * player has accepted the notice it still answers 200, with the notice and the day's two and nothing else: no session,
- * no plan and no ledger is read, and the screen learns it is a pilot player's and can show the notice. It writes nothing.
+ * no plan, no ledger and no offered direction is read, and the screen learns it is a pilot player's and can show the
+ * notice. It writes nothing of a player's. Tonight's offered directions are read beside the tab's own reads, under a
+ * deadline (directionPlans/offers.js): with their switch on, a market night's first read stores the night's three, one
+ * shared document with nothing of a player's in it.
  */
 async function readTabOp(res, { db, uid, invited, nowMs }) {
   const notice = invited ? noticeViewOf(await readNotice(db, { uid })) : null;
   const head = { plansTab: true, pilot: invited === true, ...(notice ? { notice } : {}) };
   if (notice && notice.accepted !== true) return res.status(200).json({ ...head, runs: await readTabDay(db, { uid, nowMs }) });
+  const offers = readTabOffers(db, { nowMs, keepAlive });
   // each followed row's "last check" state is the update panel's own rule (beta task 3.3), read from the plan the tab holds
-  return res.status(200).json({ ...head, ...(await readPlansTab(db, { uid, nowMs, checkOf: rowCheckOf })) });
+  return res.status(200).json({ ...head, ...(await readPlansTab(db, { uid, nowMs, checkOf: rowCheckOf, offers })) });
 }
 
 // ── the update panel (beta task 3.3) ─────────────────────────────────────────

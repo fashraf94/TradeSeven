@@ -404,6 +404,17 @@ describe('the answer, read field by field', () => {
     expect(JSON.stringify(plansViewOf(body))).not.toMatch(/costUsd|price|userId/);
   });
 
+  it('an offer is its id, its words, its reason and that reason\'s footnote; a footnote with no reason, or none, is no field', () => {
+    const offer = { id: 'offer-grid', text: 'Power for data centers' };
+    const offersOf = (offers) => plansViewOf({ ...PLANS_ANSWERS.empty, offers }).offers;
+    expect(offersOf([{ ...offer, why: 'Twelve moved.', footnote: 'What moved means.', whyCode: 'unusual_moves', slot: 2 }])).toEqual([{ ...offer, why: 'Twelve moved.', footnote: 'What moved means.' }]);
+    for (const v of [{ why: 'Twelve moved.' }, { why: 'Twelve moved.', footnote: null }, { why: 'Twelve moved.', footnote: '' }, { why: 'Twelve moved.', footnote: { text: 'x' } }, { why: null, footnote: 'What moved means.' }]) {
+      const [read] = offersOf([{ ...offer, ...v }]);
+      expect(read, JSON.stringify(v)).toEqual({ ...offer, why: v.why });
+      expect(Object.hasOwn(read, 'footnote')).toBe(false);
+    }
+  });
+
   it('a notice is ready only with every word the sheet needs', () => {
     expect(plansViewOf({ notice: NOTICE_DUE }).notice).toEqual({ version: 2, accepted: false, ready: true, title: NOTICE_DUE.title, paragraphs: NOTICE_DUE.paragraphs, button: NOTICE_DUE.button });
     for (const cut of [{ title: '' }, { paragraphs: [] }, { paragraphs: null }, { paragraphs: ['one', { text: 'two' }, 'three'] }, { paragraphs: ['one', '  '] }, { button: null }, { ready: 'true' }]) {
