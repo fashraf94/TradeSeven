@@ -43,7 +43,7 @@ export const PLAIN_SPEND_PURPOSE = 'plain_lines';
  * sent (the lines are `missing`): the set-aside is sized on it. call.test.js renders the largest request the stored
  * fields allow and holds it under this.
  */
-export const PLAIN_REQUEST_MAX_BYTES = 6_500;
+export const PLAIN_REQUEST_MAX_BYTES = 7_000;
 const OP_ID_SCHEMA = 'plainLines/1';
 
 /** How long the call may take, in milliseconds, or 0 when there is no time for one. */
