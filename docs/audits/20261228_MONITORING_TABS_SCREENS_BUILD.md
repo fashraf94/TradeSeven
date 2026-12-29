@@ -2,7 +2,7 @@
 
 **Date:** 27 to 29 Dec 2026. **Branch:** `claude/monitoring-tabs-screens`, draft pull request 1257, on Hold. **Main taken in, in session 2:** `35955c146`, `c8a6f6575` (Plain plan ideas, Part B), `dafdea312`, `37c143621` and `954dec2b9` (the offered directions' mount). The review record is `20261228_MONITORING_TABS_SCREENS_REVIEW.md`.
 
-"The prompt" is the build prompt of 27 Dec, "the first go" and "the second go" the plan thread's written goes of 27 Dec, 4:19 PM CT, and 28 Dec, 12:07 PM CT. "The addition" is its page of 28 Dec, 6:03 PM CT, on Plain plan ideas, Part B. "The handover" is `20261225_MONITORING_TABS_FOR_THE_SCREENS.md`, the server half's page. Lines are those of `9d4a1a247`, filled in by a script. The checks in section 7 ran on it, but for those that name another commit. What came after it are the results in the two records.
+"The prompt" is the build prompt of 27 Dec, "the first go" and "the second go" the plan thread's written goes of 27 Dec, 4:19 PM CT, and 28 Dec, 12:07 PM CT. "The addition" is its page of 28 Dec, 6:03 PM CT, on Plain plan ideas, Part B. "The handover" is `20261225_MONITORING_TABS_FOR_THE_SCREENS.md`, the server half's page. Lines are those of `9d4a1a247`, filled in by a script. The code has not changed since `9295a6a46`: every check in section 7 ran on that code, but for the pictures' comparison, which names its own commit. What came after it is in this record and the review's alone.
 
 ## 1. What it is
 
@@ -20,7 +20,7 @@ The server has sent everything about a followed plan since 27 Dec (`api/_utils/p
 | The Overview, for both kinds of player | One short row a plan, which leads to Monitoring | `src/components/CommandCenter/sections/FollowedShort.jsx:107` |
 | Plans | Only for finding plans: the box, one line that leads to Monitoring, the board, and for a book player what Ideas had for finding an idea | `src/components/CommandCenter/sections/FollowedShort.jsx:37`, `src/components/CommandCenter/sections/BookIdeas.jsx:194` |
 
-Every word is in one file, `src/components/CommandCenter/hub/monitorCopy.js:17`, or was approved before in `hub/hubCopy.js`. Nothing is written by a model.
+Every word is in one file, `src/components/CommandCenter/hub/monitorCopy.js:17`, or was approved before in `hub/hubCopy.js`. All of them stand on the founder's cards, but for four small labels of the locked drawing (section 6). Nothing is written by a model.
 
 ## 2. What the server changed
 
@@ -88,6 +88,8 @@ The merge had one conflict, in one line of `hubCopy.guard.test.js`; both sides' 
 | Plan, after an answer to an update | No "Change". A press on one of the three cards brings the buttons back | The drawing's word is on no card |
 | Dig Deeper, something that counts against the plan on its own | It is not among the sources. "Last check" says it | The handover lists it, the later prompt does not, and no card has words |
 
+**Four small labels stand on no card.** They are the locked drawing's own, left as drawn, and named to the founder: "Sector fund" (the price slide on a wide screen), "High" and "Report" ("Next hurdles" on a phone), and the agent's name before "still writing this week" (Agent Notes on a wide screen).
+
 ## 7. Checks
 
 | Check | Result |
@@ -99,9 +101,9 @@ The merge had one conflict, in one line of `hubCopy.guard.test.js`; both sides' 
 | The app with the form switch off, against main `954dec2b9`, both built in WSL | 129 files each. 128 have the same text once the codes in the file names are set aside, every script and the stylesheet among them. The other one is the source map of the hub's chunk: it holds the source text of six files this branch changed |
 | Planted bugs | 416 on `9295a6a46`, the final code: all seen, none by a time limit alone. With nothing planted, 3,536 tests in 30 files pass |
 | Every example, tab, slide and press at six widths, in the PC's own font and in Inter | On `9295a6a46`: 37,705 looks in each font. Nothing at 388, 772 and 932 px. From 292 to 362 px the one cut that an approved card allows: two names at the Calendar's foot |
-| The closed rows and the Overview's short rows in the real hub, six windows, both fonts, 74 examples | 1,776 lists, no fault. Read at `fee9e47ea`; the rows' HTML is the same since |
+| The closed rows and the Overview's short rows in the real hub, six windows, both fonts, 74 examples | 1,776 lists, no fault |
 | What a screen reader is told, from Edge's own accessibility tree, 79 states at 390 and at 1440 | 5,024 buttons and pictures. Two have no name: main's own small desk marks on a book player's Overview |
-| The pictures against the approved drawings, drawn anew and compared point by point | 13,958,997 points, none differs |
+| The pictures against the approved drawings, drawn anew and compared point by point | 13,958,997 points, none differs. Compared at `02b1c3406`; the drawings' file is the same since |
 | An unknown code in the place of each of the 232 codes of the server's answers, one at a time | Nothing untrue is said, and nothing breaks |
 | Trial merges with main and each open draft | Clean with main (`954dec2b9`, already in) and with 1094, 1070 and 980. No file is changed by both, but for `package-lock.json` in 980, which main changed since |
 
@@ -143,4 +145,5 @@ No check was loosened. No fenced file was changed.
 - **A line the panel shows changes on the server:** write the examples again (section 2) and commit the file.
 - **A line of this build changes:** it stands once, in `hub/monitorCopy.js`. The five kept lines stand in `api/_utils/planUpdates/lines.js`.
 - **The pictures' file** is read by one file alone, and a new color in it goes red in the token guard. A new picture changes the pinned hash in `src/data/ideaPictures.test.js`.
+- **Two comments are out of date** and stay for the next change of their files. The header of `src/components/CommandCenter/hub/monitorCopy.js` says that every word is on a card, which leaves out the four labels of section 6; it was seen after the one full suite had run. `api/_utils/planUpdates/model.js:150-156` still speaks of drafts; that file was not among the edits the second go allows.
 - **Measure in two fonts.** The app names Inter first and never loads it. In Inter a phone's open row is up to 55 px taller, and three faults showed there only.

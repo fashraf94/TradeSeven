@@ -246,7 +246,7 @@ An earlier run over the whole of session 2's list found five that were not seen.
 | MD2b | A page left open over midnight rings yesterday as today until the tab is read again | The hub's parts may hold no timer |
 | MD3 | After some gaps "No check was due this week." is left out | The answer does not say which kind of gap it was |
 | MK6 | The price chart's single days by mouse and tap only | No page asks for keys. The chart says its span and its last day in words |
-| MK7, in part | On a phone a calendar day is about 45 by 29 px, its switch between two things about 38 px high, and at 320 px the dots about 36 and the open tab's name 18 px. The price marks of checks a day or two apart stand 6 to 14 px apart, less than a finger's width | A month has six weeks on one slide. The name is no button. A press means the nearest mark, and the line under the chart says its day |
+| MK7, in part | On a phone a calendar day is about 45 by 29 px, its switch between two things about 38 px high, and on phones of 320 and 360 px the dots about 36 and the open slide's name 18 px. The price marks of checks a day or two apart stand 6 to 14 px apart, less than a finger's width | A month has six weeks on one slide. A press on the open slide's name leads nowhere new. A press means the nearest mark, and the line under the chart says its day |
 
 The five points that the later rounds left (FS-note, CF2-5, GS1, GS3, M4) have their reason in section 4.
 
