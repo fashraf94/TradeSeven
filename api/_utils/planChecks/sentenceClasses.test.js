@@ -528,7 +528,9 @@ describe('3. who may speak of the future', () => {
     ...['and customers flee', 'and its customers leave', 'and dealers walk away', 'and rivals pounce', 'and the town loses its biggest employer', 'and send farms to Halden', 'and send farms to rivals', 'and hand Tellmark the market', '- customers flee', ', which leaves it weaker',
       // a word of the past inside it does not make it told as done
       'and boost its battered margins', 'and free up much-needed cash', 'and win back disappointed farms', 'and leave farms disappointed', 'and become a leaner, focused company', 'and hand rivals the orders it had', 'and its battered margins recover', 'and troubled dealers flee', 'and rivals that had struggled gain',
-      'and shed a site that drained cash', 'and leaves dealers stranded', 'and battered demand recovers', 'and Halden buys a battered brand', 'and rivals quickly fill emptied yards', 'and relieved lenders extend credit', ', which means its margins stay squeezed', '- its margins stay squeezed']
+      'and shed a site that drained cash', 'and leaves dealers stranded', 'and battered demand recovers', 'and Halden buys a battered brand', 'and rivals quickly fill emptied yards', 'and relieved lenders extend credit',
+      // the same with verbs that stand on no list, so that where a word stands is all there is to tell by
+      'and rivals quickly occupy emptied yards', 'and relieved lenders loosen terms', 'and its battered brand fights on', 'and sales in battered Ohio vanish', ', which means its margins stay squeezed', '- its margins stay squeezed']
       .map((tail) => [`Corvane will close its Dunmore plant ${tail}.`.replace(' ,', ','), 'business_forecast', CORVANE]),
     ['Corvane will close its Dunmore plant and dealers get their parts from Akron.', 'kept', 'Corvane said it will close its Dunmore plant in May. Dealers will get parts from Akron.'],
     ['Corvane will close its Dunmore plant and cut 300 jobs.', 'kept', 'Corvane said it will close its Dunmore plant in May. About 300 workers will be let go.'],
@@ -669,11 +671,21 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     // beside an act: what is so while it happens, and an aim that is no result of the business
     ['Corvane will close its Dunmore plant while profit sinks.', 'kept'],
     ['Corvane will close its Dunmore plant to cut costs.', 'kept'],
+    // and a forecast in an odd form: a clause of its own or a participle between someone and their verb, a participle alone
+    ['Corvane will close its Dunmore plant and dealers who were loyal leave.', 'kept', `${CORVANE} Dealers cut orders last month.`],
+    ['Corvane will close its Dunmore plant and its margins, long squeezed, recover.', 'kept', CORVANE],
+    ['Corvane will close its Dunmore plant and its dealers left stranded.', 'kept', CORVANE],
+    // a fact beside an act that the item does not print: a result as it is now, or someone in two small words
+    ['Corvane will close its Dunmore plant, and demand has fallen.', 'business_forecast', CORVANE],
+    ['Corvane will close its Dunmore plant and state officials inspected the site.', 'business_forecast', CORVANE],
+    // someone else's plain word in the item prints the act; and what an official body will "hold" is off its closed list
+    ['Corvane will close its Dunmore plant.', 'kept', 'A union says Corvane will close its Dunmore plant.'],
+    ['The commission will hold a hearing in March.', 'business_forecast'],
     // the outlook of a rating agency is someone else's view of what comes; its rating is a fact
     ['A rating agency cut its outlook on Corvane to negative.', 'business_forecast'],
     ['A rating agency cut its rating on Corvane to junk.', 'kept'],
-  ])('%s -> %s', (line, wanted) => {
-    expect(reasonOf(line)).toBe(wanted);
+  ])('%s -> %s', (line, wanted, itemText) => {
+    expect(reasonOf(line, itemText === undefined ? {} : { itemText })).toBe(wanted);
   });
 });
 
