@@ -430,7 +430,8 @@ describe('5. both readings: the plan\'s company by a name that holds a full stop
     const ask = (line) => reasonOf(line, { planName: curly, itemText: `${line} Tamsin${cp(0x2019)}s Soup said it expects sales to fall this year.` });
     for (const name of [`Tamsin${cp(0x2019)}s Soup`, 'Tamsin\'s Soup']) {
       expect(ask(`${name} looks cheap here.`), name).toBe('value_word');
-      expect(ask(`This strains the case for ${name}.`), name).toBe('plan_words'); // only a name that is known makes it a case for the company
+      expect(ask(`This strains the case for ${name}.`), name).toBe('plan_words');
+      expect(ask(`A broker downgraded ${name}.`), name).toBe('advice'); // refused only when the name is known: its debt may be downgraded
       expect(ask(`${name} said it expects sales to fall this year.`), name).toBe('kept');
     }
   });
