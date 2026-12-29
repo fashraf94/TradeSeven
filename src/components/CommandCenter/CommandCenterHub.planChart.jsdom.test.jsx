@@ -33,7 +33,7 @@ import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { pictures as PICTURES, refusals as REFUSALS } from './__fixtures__/planPageAnswers.json';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P } from './__fixtures__/plansFixtures';
-import { CUT, NOW, SITES, all, good, held, openHub, plansRoute, q, readsOf, refused, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { CUT, NOW, SITES, all, good, held, openFollowed, openHub, plansRoute, q, readsOf, refused, settle, tap, textOf } from './__fixtures__/plansHubKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -72,7 +72,7 @@ afterEach(() => {
 
 const open = async (site) => { mounted = await openHub(CommandCenterHub, site, layout); };
 const openRow = (id) => tap(`[data-hub-plan-row="${id}"]`);
-const half = (name) => tap(`[data-hub-plans-choice="half:${name}"]`);
+
 const asked = () => f.route.named('readChart').map((call) => call.url);
 const urlOf = (id) => `/api/forge/shared-research?picture=${id}`;
 const stage = () => q('[data-hub-plan-stage]').dataset.hubPlanStage;
@@ -94,8 +94,7 @@ describe.each(SITES)('a plan\'s chart in the hub, %s', (site) => {
     expect([asked(), stage(), textOf('[data-hub-plan-tile="target"]')]).toEqual([[urlOf('form-northline')], 'rest', expect.stringContaining(PICTURES.T1.levels.target.text)]);
     whole();
     await tap('[data-hub-plan-back]');
-    await half('followed');
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     expect([asked(), stage()]).toEqual([[urlOf('form-northline'), urlOf('plan-tidewater')], 'rest']);
     whole();
   });
@@ -170,7 +169,7 @@ describe.each(SITES)('a plan\'s chart in the hub, %s', (site) => {
     f.route.on.list = good(A.boardEnded);
     f.route.on.readChart = T1;
     await open(site);
-    await openRow('plan-alder');
+    await openFollowed('plan-alder');
     expect([textOf('[data-hub-plan-ended]'), stage(), asked()]).toEqual(['You stopped following it on Dec 20', 'none', []]);
   });
 

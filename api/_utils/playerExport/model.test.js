@@ -13,7 +13,8 @@ import {
 import { CAME_FROM_KINDS as ROW_CAME_FROM_KINDS } from '../directionPlans/row.js';
 import { readPlayerStores } from './firestore.js';
 import { copySeed, makeCopyDb } from './__fixtures__/copySeed.js';
-import { PLAYER_ANSWER } from '../invitedPlayers/playerView.js';
+import { PLAYER_ANSWER, pick } from '../invitedPlayers/playerView.js';
+import { panelOf } from '../planUpdates/panel.js';
 
 const A = 'Xq3PlayerAaaaaaaaaaaaaaaaaa1';
 const B = 'Yz9PlayerBbbbbbbbbbbbbbbbbb2';
@@ -134,7 +135,7 @@ describe('the file of one player\'s work', () => {
     expect(seedA.docs[`playerNotices/${A}`].acceptedAt).toBe('2026-12-19T09:00:00.000Z');
     expect(seedA.docs['ideaCheckRequests/s_a_1'].open.at).toBe('2026-12-19T15:00:00.000Z');
     for (const time of ['T09:00:00.000Z', 'T15:00:00.000Z', 'T10:01:00.000Z', 'T10:02:00.000Z', 'T10:03:00.000Z', 'T10:04:00.000Z']) expect(text.includes(time), time).toBe(false);
-    for (const word of ['acceptedAt', 'requestId', 'check_ran', 'step_ran', 'plan_followed', 'checkId', 'woke']) expect(text.includes(word), word).toBe(false);
+    for (const word of ['acceptedAt', 'requestId', 'check_ran', 'step_ran', 'plan_followed', 'checkId', '"woke"', 'wokenBy']) expect(text.includes(word), word).toBe(false);
     expect(rows.filter((r) => ['notice', 'checkRequests', 'events'].includes(r.key)).map((r) => [r.key, r.found, r.copied])).toEqual([['notice', 1, 0], ['checkRequests', 1, 0], ['events', 4, 0]]);
   });
 
@@ -144,7 +145,7 @@ describe('the file of one player\'s work', () => {
     ['forms[0].form', 'sharedResearchSessions/s_a_1', 'form.', ['cost', 'route.line', 'route.said', 'premise.findingId', 'candidates[0].findingIds', 'fields.fact.findingId', 'fields.peers.items[0].findingId', 'fields.nextCheck.earningsSymbol', 'steps[0].costUsd', 'steps[0].model', 'steps[0].searches', 'notes[0].code']],
     ['research[0]', 'researchWork/rw_a_1', '', ['researchWorkId', 'userId', 'origin', 'sessionId', 'telemetry', 'summaryRevisions', 'superseded', 'lines', 'age', 'summary.rev', 'summary.basedOn', 'findings[0].findingId', 'findings[0].statusReason', 'findings[0].supersedes', 'findings[0].source.recordKind', 'findings[0].source.recordId']],
     ['plans[0]', 'ideaPlans/s_a_1', '', ['schema', 'userId', 'source', 'archetype', 'wordsVersion', 'lastCheck', 'reviewDate', 'marketFacts', 'marks', 'sizing', 'bookIdeaId', 'health.strainedChecks', 'health.calmChecks', 'nextCheck.earningsSymbol', 'nextCheck.setOn', 'known[0].source.findingId', 'research.cost', 'research.route.line']],
-    ['planUpdates[0]', 'ideaUpdates/update_a_1', '', ['schema', 'updateId', 'checkId', 'userId', 'wokenBy', 'figures', 'priceTest', 'wordsVersion', 'wokenMoves', 'line.by', 'line.code', 'items[0].id', 'items[1].id', 'items[1].figures', 'items[2].id', 'moves.stock.fromCloseRestated', 'moves.market.fromSymbol', 'moves.market.reason']],
+    ['planUpdates[0]', 'ideaUpdates/update_a_1', '', ['schema', 'updateId', 'checkId', 'userId', 'wokenBy', 'figures', 'priceTest.why', 'wordsVersion', 'wokenMoves[0].id', 'line.code', 'items[0].id', 'items[1].id', 'items[1].figures', 'items[2].id', 'moves.stock.fromCloseRestated', 'moves.market.fromSymbol', 'moves.market.reason']],
   ];
   // made by the route's view at the moment of a read and never stored, so the fixture cannot plant them: the view of a
   // record answers with them, and the copy's list for a record leaves them out
@@ -169,7 +170,7 @@ describe('the file of one player\'s work', () => {
     expect(parts.planUpdates).toEqual([{
       planId: 's_a_1', symbol: 'MUCH', night: '2026-12-19', at: '2026-12-19T11:00:00.000Z', result: 'read_through',
       health: { before: 'holding', after: 'holding' },
-      line: { text: 'kept-a-update-line' },
+      line: { text: 'kept-a-update-line', by: 'kept-a-update-line-by' },
       items: [
         { kind: 'headline', title: 'kept-a-update-item-title', url: 'https://example.test/news', source: 'example.test', publication: 'Example Wire', publishedDate: '2026-12-19', quote: 'kept-a-update-item-quote' },
         { kind: 'report', symbol: 'MUCH', date: '2026-12-19', period: '2026-09-30', epsActual: 1.21, epsEstimate: 1.1 },
@@ -181,8 +182,18 @@ describe('the file of one player\'s work', () => {
         fund: { symbol: 'SMH', fromClose: 200, toClose: 202.2, move: 0.011 },
         market: { symbol: 'SPY', fromClose: null, toClose: 600, move: null },
       },
+      wokenMoves: [{ kind: 'move', symbol: 'MUCH', day: '2026-12-19', move: 0.051, fundSymbol: 'SMH', fundMove: 0.011, marketSymbol: 'SPY', marketMove: 0.002 }],
+      priceTest: { running: false, since: '2026-12-19' },
+      read: { headlines: 41, headlinesCut: false, priceNights: 63, reportCalendar: true },
       knownAdded: true, planEnded: false, nextCheckDate: '2026-12-29',
     }]);
+  });
+
+  it('an update with no price test, and one of an earlier check that says nothing of what it read: the first says none, the second has no such field', async () => {
+    const { read: _read, wokenMoves: _woken, ...older } = seedA.docs['ideaUpdates/update_a_1'];
+    const { file, unshaped } = await copyFor(A, { ...seedA.docs, 'ideaUpdates/update_a_1': { ...older, priceTest: null } });
+    const [update] = file.parts.planUpdates;
+    expect([update.priceTest, Object.hasOwn(update, 'read'), Object.hasOwn(update, 'wokenMoves'), unshaped]).toEqual([null, false, false, []]);
   });
 
   it('the parts cut by the app\'s own lists hold no key those lists do not name', async () => {
@@ -364,6 +375,61 @@ describe('the file of one player\'s work', () => {
     const { file } = await copyFor(A, without(seedA.docs, `playerNotices/${A}`));
     for (const [name, value] of Object.entries(file.parts)) expect(Array.isArray(value), name).toBe(true);
     expect(file).toEqual(whole);
+  });
+});
+
+// Monitoring in tabs, the screens: ruling 12 of 27 Dec 2026, "the player's copy gains who wrote the line, the price test's state and what the check
+// read". The panel itself says which stored fields it shows: the ones whose change, or whose absence, changes what the route sends a player. What a
+// player pressed on an update (its mark and its answers) comes from the dated history, not from the update.
+describe('the update panel and the copy: every stored field of an update that the panel shows is in the file', () => {
+  const plan = seedA.docs['ideaPlans/s_a_1'];
+  const seeded = seedA.docs['ideaUpdates/update_a_1'];
+  /** The made-up update with codes the panel can read: a price move woke its check, its health moved, and its price test stopped. */
+  const STORED = {
+    ...seeded, checkId: plan.lastCheck.checkId, health: { before: 'holding', after: 'strained' }, wokenBy: ['unusual_move'], line: { text: 'A line.', by: 'model', code: 'some_line' },
+    figures: 'earnings_per_share_only', priceTest: { running: false, why: 'price_split_no_ratio', since: '2026-12-10' },
+  };
+  // the check that met the cause says the price test's line itself, and the panel then does not say it twice
+  const TOLD = { ...STORED, line: { ...STORED.line, code: 'price_test_stopped' } };
+  /** What the route sends a player of a stored update, as the newest one and as an earlier one. */
+  const sentOf = (update) => JSON.stringify([[update], [{ ...STORED, updateId: 'a-newer-one', night: '2026-12-22' }, update]].map((updates) => pick(
+    panelOf({ plan, updates: { updates, more: false }, price: null, scan: null, todayEt: '2026-12-23', checksOn: true, requestsOn: true, pictureOn: false }), PLAYER_ANSWER.panel,
+  )));
+  const leavesOf = (value, at = '') => (value !== null && typeof value === 'object'
+    ? Object.entries(value).flatMap(([key, held]) => leavesOf(held, Array.isArray(value) ? `${at}[${key}]` : [at, key].filter(Boolean).join('.'))) : [at]);
+  const keysOf = (path) => path.replace(/\[(\d+)\]/g, '.$1').split('.');
+  const valueAt = (value, path) => keysOf(path).reduce((at, key) => at?.[key], value);
+  const otherThan = (v) => (typeof v === 'number' ? v + 1 : typeof v === 'boolean' ? !v : /^\d{4}-\d{2}-\d{2}/.test(v) ? v.replace(/^\d{4}-\d{2}-\d{2}/, '2026-12-01') : `${v}, another`);
+  /** The update with one field another, or gone. */
+  const withField = (update, path, isGone) => {
+    const next = structuredClone(update);
+    const keys = keysOf(path);
+    const key = keys.pop();
+    const holder = keys.reduce((at, one) => at[one], next);
+    if (!isGone) holder[key] = otherThan(holder[key]); else if (Array.isArray(holder)) holder.splice(Number(key), 1); else delete holder[key];
+    return next;
+  };
+  const SHOWN = [...new Set([STORED, TOLD].flatMap((update) => leavesOf(update).filter((path) => [true, false].some((isGone) => sentOf(withField(update, path, isGone)) !== sentOf(update)))))];
+  const inFile = copyStoreOf('updates').shape(STORED);
+  const missingIn = (file) => SHOWN.filter((path) => !holds(file, path) || valueAt(file, path) !== valueAt(STORED, path)).sort();
+
+  it('the fields it shows, found by changing one at a time: who wrote the line, the price test, what the check read and the move that woke it are among them', () => {
+    expect(SHOWN.length).toBeGreaterThan(40);
+    expect(SHOWN).toEqual(expect.arrayContaining([
+      'night', 'result', 'health.before', 'line.text', 'line.by', 'priceTest.running', 'priceTest.since', 'read.headlines', 'read.headlinesCut', 'read.priceNights', 'read.reportCalendar',
+      'items[0].title', 'items[1].epsActual', 'items[2].move', 'wokenMoves[0].symbol', 'wokenMoves[0].day', 'wokenMoves[0].move', 'planEnded',
+    ]));
+    // and what it does not send at all is not found
+    for (const quiet of ['userId', 'schema', 'wordsVersion', 'items[0].id', 'wokenMoves[0].id', 'nextCheckDate']) expect(SHOWN, quiet).not.toContain(quiet);
+  });
+  it('each is in the file as it is stored, but two ids and our codes, which the panel turns into words or into a yes or no', () => {
+    expect(missingIn(inFile)).toEqual(['checkId', 'figures', 'line.code', 'priceTest.why', 'updateId', 'wokenBy[0]']);
+  });
+  it('planted: a file without one of them is seen', () => {
+    const { read: _read, ...noRead } = inFile;
+    expect(missingIn(noRead)).toEqual(expect.arrayContaining(['read.headlines', 'read.headlinesCut', 'read.priceNights', 'read.reportCalendar']));
+    expect(missingIn({ ...inFile, line: { text: inFile.line.text } })).toContain('line.by');
+    expect(missingIn({ ...inFile, wokenMoves: [{ ...inFile.wokenMoves[0], move: 0 }] })).toContain('wokenMoves[0].move');
   });
 });
 

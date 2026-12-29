@@ -673,6 +673,9 @@ const PERMITTED_TERMINALS = Object.freeze({
   // section 4), the loop that moves a run (src/hooks/hubPlansRun.js). The activity of both, the run's one
   // timer included, is pinned call by call in commandCenterHub.activity.guard.test.js.
   'src/hooks/useHubPlans.js': 'the Plans tab\'s one read, keyed by owner and epoch: on mount and on a return to the app, Try again, no poll; the notice\'s acceptance; and, for session 2, a run\'s start and its steps (one at a time, one timer) and one plan\'s read, Follow and Stop',
+  // Monitoring in tabs, the screens (the go of Dec 28, 2026, ruling 9): the pictures of what a followed plan's idea is about, reached only from behind
+  // the form switch's literal. Data alone, with colors of its own: src/theme/tokens.guard.test.js holds them, and who may take the drawings.
+  'src/data/ideaPictures.js': 'IDEA_PICTURES — the 54 approved drawings, their names, and the words, industries and stocks that call them (Monitoring, session 2)',
   // Practice Field build B3 (B3 §4): the idea book's entry card — the hub's ONE import of it, rendered at ONE site
   // (sections/ActivitySection.jsx) behind its switch's literal (PRACTICE_FIELD_SCREEN_ENABLED, off on merge, so the site folds
   // away). The card owns its one read (GET /api/practice-field/book, keyed by uid and auth epoch; on mount, on open and on

@@ -1306,6 +1306,107 @@ describe('one plan\'s page', () => {
     expect([seen.page, r.reads.length]).toEqual([null, 2]);
   });
 
+  describe('the list that is held as a plan is followed', () => {
+    const follows = async (answer = { ok: true, page: plan() }) => {
+      await open(CHOOSE);
+      await answerTo('session', { ok: true, page: facts() });
+      act(() => { seen.follow(); });
+      await answerTo('follow', answer);
+    };
+    const [NOT_YET, WITH_IT] = [ok(PLANS_ANSWERS.boardChoose), ok(PLANS_ANSWERS.boardBoth)];
+
+    it('says that it is older than that, also when the read after it fails, until one brings the plan\'s row', async () => {
+      expect(seen.read.followedSince).toBeUndefined();
+      const { view } = seen.read;
+      await follows();
+      expect([seen.read.followedSince, seen.read.view === view, r.reads.length]).toEqual([true, true, 2]);
+      await land(1, PLANS_REQUESTS.error);
+      expect([seen.read.followedSince, seen.read.error === null]).toEqual([true, false]);
+      act(() => { seen.refresh(); });
+      await land(2, WITH_IT);
+      expect([seen.read.followedSince, seen.read.error]).toEqual([undefined, null]);
+    });
+
+    it('a read that was on its way then still counts, and says the same of itself', async () => {
+      later(60_000);
+      comeBack();
+      await follows();
+      expect(r.reads).toHaveLength(3);
+      await land(1, NOT_YET);
+      expect([seen.read.view.counts.following, seen.read.followedSince]).toEqual([0, true]);
+      await land(2, WITH_IT);
+      expect([seen.read.view.counts.following > 0, seen.read.followedSince]).toEqual([true, undefined]);
+      // Asked for after it: nothing of it is left.
+      later(60_000);
+      comeBack();
+      await land(3, NOT_YET);
+      expect(seen.read.followedSince).toBeUndefined();
+    });
+
+    it('a hub that is opened again before the row came knows it too', async () => {
+      await follows();
+      roots[0].unmount();
+      mountProbe();
+      expect([seen.read.status, seen.read.followedSince, r.reads.length]).toEqual(['ready', true, 3]);
+      await land(2, WITH_IT);
+      expect(seen.read.followedSince).toBeUndefined();
+    });
+
+    it('also when its page was closed before the answer came', async () => {
+      await open(CHOOSE);
+      await answerTo('session', { ok: true, page: facts() });
+      act(() => { seen.follow(); });
+      act(() => { seen.closePage(); });
+      await answerTo('follow', { ok: true, page: plan() });
+      expect([seen.page, seen.read.followedSince]).toEqual([null, true]);
+    });
+
+    it('also when the hub was closed before the answer came: the next one knows it, and asks as every hub does', async () => {
+      await open(CHOOSE);
+      await answerTo('session', { ok: true, page: facts() });
+      act(() => { seen.follow(); });
+      roots[0].unmount();
+      await answerTo('follow', { ok: true, page: plan() });
+      expect(r.reads).toHaveLength(1);
+      mountProbe();
+      expect([seen.read.status, seen.read.followedSince, r.reads.length]).toEqual(['ready', true, 2]);
+      await land(1, WITH_IT);
+      expect(seen.read.followedSince).toBeUndefined();
+    });
+
+    it('nothing of that for the next owner, whose read was out as the answer came', async () => {
+      await open(CHOOSE);
+      await answerTo('session', { ok: true, page: facts() });
+      act(() => { seen.follow(); });
+      r.identity = who('uid-B');
+      roots[0].rerender();
+      await answerTo('follow', { ok: true, page: plan() });
+      expect(r.reads).toHaveLength(2);
+      await land(1, NOT_YET);
+      expect([seen.read.status, seen.read.followedSince]).toEqual(['ready', undefined]);
+    });
+
+    it('nothing of that after a follow of a plan that was stopped in the meantime: it is not among those followed', async () => {
+      await follows({ ok: true, page: plan({ following: false }) });
+      expect([seen.page.facts.following, seen.read.followedSince, r.reads.length]).toEqual([false, undefined, 2]);
+    });
+
+    it('nothing of that after a follow that was refused, nor after a stop, taken or not', async () => {
+      await follows({ ok: false, message: 'You are following 5 plans.', code: 'plan_limit' });
+      expect(seen.read.followedSince).toBeUndefined();
+      for (const [answer, reads] of [[{ ok: true, page: plan({ id: FOLLOWED.planId, rev: 5, following: false }) }, 2], [{ ok: false, message: 'This plan changed.', code: 'plan_stale', page: plan({ id: FOLLOWED.planId, rev: 6 }) }, 3]]) {
+        await open(FOLLOWED);
+        await answerTo('plan', { ok: true, page: plan({ id: FOLLOWED.planId }) });
+        act(() => { seen.stopFollowing(); });
+        await settle();
+        await answerTo('plan', { ok: true, page: plan({ id: FOLLOWED.planId, rev: 4 }) });
+        await answerTo('stop', answer);
+        expect([seen.read.followedSince, r.reads.length]).toEqual([undefined, reads]);
+        act(() => { seen.closePage(); });
+      }
+    });
+  });
+
   it('another owner has no page open', async () => {
     await open(CHOOSE);
     r.identity = who('uid-B');

@@ -856,6 +856,102 @@
     "src/components/CommandCenter/sections/GuideThought.jsx": {
       "count": 0,
       "authority": "The onboarding guide (the go of Dec 24, 2026): the places, the thought and its direction; the three parts come in through GuideParts.jsx. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/FollowedShort.jsx": {
+      "count": 0,
+      "authority": "Monitoring as its own section (the go of Dec 28, 2026): the short rows of an Overview and the one line on Plans; nothing in it moves. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuidedMonitoring.jsx": {
+      "count": 0,
+      "authority": "Monitoring as its own section (the go of Dec 28, 2026): the onboarding guide's ending over the list; nothing in it moves. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitoringSection.jsx": {
+      "count": 0,
+      "authority": "Monitoring as its own section (the go of Dec 28, 2026): the section itself; what moves is in the rows it draws. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/__fixtures__/monitoringWorlds.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the examples as the screens hold them, for the tests; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/followedIdea.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): which sentence stands for a plan's idea; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorCopy.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the words; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorCalendarModel.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens, session 2 (the go of Dec 28, 2026): what the calendar says of its months and days; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorCalendar.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens, session 2 (the go of Dec 28, 2026): the months and what a day says; nothing in it moves. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorModel.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): what the row, the head and the slides say; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/replayModel.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): what the replay says and when; a pure function of one moment, with no motion of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorDrawings.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): where each thing stands in a slide's picture; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorParts.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the light on a wire, by a token. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorPicture.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the lights on its wires, by MonitorParts. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorPlan.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): none of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/Monitoring.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the row as it opens, the lit word and the ring's turn, by tokens. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/__fixtures__/monitoringKit.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the open row as the tests draw it; it has no motion of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/replayDrawings.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): nothing: it gives places and draws none of them. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorReplay.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the replay's own clock (hub/usePlanPlay.js) moves it frame by frame; it holds no transition and no animation of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorDigModel.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens, session 2 (the go of Dec 28, 2026): words and states alone. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorNotesModel.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens, session 2 (the go of Dec 28, 2026): words and days alone. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorNotes.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens, session 2 (the go of Dec 28, 2026): a page that stands still. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/monitorPictures.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens, session 2 (the go of Dec 28, 2026): it picks drawings and draws none of them. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorDig.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens, session 2 (the go of Dec 28, 2026): the light on its wire, by MonitorParts. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/FollowedRows.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): an open row's arrow turns by the app's snappy token; the row itself opens at once. Zero raw transition literals from birth."
     }
   }
 }

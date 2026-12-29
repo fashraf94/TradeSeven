@@ -2,8 +2,9 @@
 //
 // The onboarding guide — WHERE THE PLAYER IS, pure (the go of Dec 24, 2026; the Phase 0 report, section 2). The part is worked out from the
 // tab's one read and from what this visit saw; the server keeps nothing about the guide. Rules this file holds:
-//   - THE FIRST ROW THAT FITS DECIDES (`guideAtOf`), from the top: this visit's first Follow; the browser's "over" mark; no answer, or a
-//     notice that is not ready or not asked for; the notice; a plan followed already; a run going; plans to choose from; else the thought.
+//   - THE FIRST ROW THAT FITS DECIDES (`guideAtOf`), from the top: the browser's "over" mark; no answer, or a notice that is not ready or not
+//     asked for; the notice; a plan followed already; a run going; plans to choose from; else the thought. Part 5, the plan just followed, is this
+//     visit's own, and stands where that plan's row does (sections/GuidedMonitoring.jsx).
 //   - IT NEVER GUESSES. With no answer there is no guide, and the tab's own line stands.
 //   - G7's comfort is said after two endings only, by the server's own code for how the run ended.
 //   - A DAY IS THE SERVER'S. Nothing here counts one or compares one with today.
@@ -24,7 +25,7 @@ export const hasPattern = (codeId) => GUIDE_ARCHETYPES.includes(codeId);
 
 export const GUIDE_PARTS = /* @__PURE__ */ Object.freeze({ MEET: 1, THOUGHT: 2, WORK: 3, READ: 4, FOLLOW: 5 });
 /** The strip's line, by name; the words are guideCopy.js's. */
-export const GUIDE_LINES = /* @__PURE__ */ Object.freeze({ START: 'start', NOTHING: 'nothing', NOTHING_BOTH_USED: 'nothingBothUsed', WAIT: 'wait', READ_ONE: 'readOne', READ_SEVERAL: 'readSeveral', END: 'end' });
+export const GUIDE_LINES = /* @__PURE__ */ Object.freeze({ START: 'start', NOTHING: 'nothing', NOTHING_BOTH_USED: 'nothingBothUsed', WAIT: 'wait', READ_ONE: 'readOne', READ_SEVERAL: 'readSeveral' });
 
 const isChoose = (row) => row.kind === 'choose';
 /**
@@ -60,13 +61,11 @@ function thoughtLineOf(view) {
  * @param {object|null} p.view       the tab's last good answer
  * @param {string|null} p.endOf      the run whose end that answer knew of (toChooseOf)
  * @param {boolean}     p.over       this browser's mark: the guide was skipped, or a plan was followed
- * @param {object|null} p.after      this visit's first Follow, until the guide is finished
  * @param {boolean}     p.held       the run ended, and is still drawn: its last ticks are lighting, or the player has not left the example
  * @param {boolean}     p.moves      the agents are at work on the run, or go on by themselves
  * @param {string|null} p.archetype  the player's archetype, by its code
  */
-export function guideAtOf({ view, endOf = null, over = false, after = null, held = false, moves = false, archetype = null }) {
-  if (after) return { part: GUIDE_PARTS.FOLLOW, line: GUIDE_LINES.END };
+export function guideAtOf({ view, endOf = null, over = false, held = false, moves = false, archetype = null }) {
   if (over || !view || view.notice === null) return null;
   const notice = noticeStateOf(view);
   if (notice === NOTICE_STATES.NOT_READY) return null;

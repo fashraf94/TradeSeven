@@ -44,8 +44,11 @@ vi.mock('../../utils/fetchWithAuth', () => ({
   },
 }));
 
+import { renderToStaticMarkup } from 'react-dom/server';
 import CommandCenterHub from './CommandCenterHub';
 import { PLANS_HUB_COPY as PLANS, PORTFOLIO_HUB_COPY as BOOK_COPY } from './hub/hubCopy';
+import { MONITOR_COPY as M } from './hub/monitorCopy';
+import { SectionName } from './sections/PlansTab';
 import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { DIRECTION_PLANS_READ } from '../../services/directionPlansService';
@@ -129,7 +132,7 @@ const chosen = () => tabs().find((t) => t.getAttribute('aria-selected') === 'tru
 const pick = (name) => { click(tabs().find((t) => t.textContent.trim().startsWith(name))); };
 const panel = () => q('[data-hub-book-panel]');
 const FOUR = ['Overview', 'Ideas', 'Setups', 'Partnership'];
-const FIVE = ['Overview', 'Ideas', 'Plans', 'Setups', 'Partnership'];
+const FIVE = ['Overview', 'Monitoring', 'Plans', 'Setups', 'Partnership'];
 /** React's useId tokens renumbered: the HTML a player is drawn. */
 const normalized = (html) => { const ids = new Map(); return html.replace(/_r_[0-9a-z]+_/g, (id) => { if (!ids.has(id)) ids.set(id, `_id${ids.size}_`); return ids.get(id); }); };
 const drawn = (x) => normalized((x.host.querySelector(':scope > [data-hub-layout]') ?? x.host).innerHTML);
@@ -312,8 +315,7 @@ describe.each(SITES)('a pilot player\'s panels, %s: each part that needs a book 
     ['the value line', 'Overview', '[data-ib="book-line"]', PLANS.nothingBought],
     ['the desk rows', 'Overview', '[data-ib="strip"]', null],
     ['the positions table', 'Overview', '[data-ib="pos-table"], [data-ib="positions"]', PLANS.pilot.noneFollowed],
-    ['the finished ideas on Ideas', 'Ideas', '[data-hub-book-history]', PLANS.pilot.noFinishedIdeas],
-    ['the ideas in the portfolio', 'Ideas', '[data-hub-book-idea]', BOOK_COPY.ideas.inPortfolioEmpty],
+    ['what Ideas has for finding an idea', 'Plans', '[data-hub-book-ideas]', PLANS.noPlansYet],
     ['the Setups panel', 'Setups', '[data-hub-book-setups]', PLANS.pilot.noSetups],
     ['the finished ideas on Partnership', 'Partnership', '[data-hub-book-history]', PLANS.pilot.noFinishedIdeas],
   ];
@@ -338,16 +340,32 @@ describe.each(SITES)('a pilot player\'s panels, %s: each part that needs a book 
     expect([q('[data-hub-band-bar]'), q('[data-hub-band-nothing]').textContent]).toEqual([null, PLANS.nothingBought]);
   });
 
-  it('the Overview: the lead, the plans they follow by the server\'s count, the door, and today\'s games and activity', async () => {
+  it('the Overview: the lead, the plans they follow, a short row each under the server\'s count, the way to Monitoring, and today\'s games and activity', async () => {
     net.plans = good(A.boardBoth);
     await render(site);
     pick('Overview');
     const text = panel().textContent;
     expect(text).toContain(PLANS.pilot.lead);
-    expect(text).toContain(PLANS.pilot.following(2));
+    expect([panel().querySelector('[data-hub-followed-count]').textContent, [...panel().querySelectorAll('[data-hub-short]')].map((el) => el.dataset.hubShort)]).toEqual(['Following 2 of 5', ['plan-tidewater', 'plan-alder']]);
     expect(text).not.toContain(PLANS.pilot.noneFollowed);
-    click(byRole(panel(), 'button', PLANS.pilot.openPlans)[0]);
-    expect([chosen(), document.activeElement]).toEqual([expect.stringMatching(/^Plans/), tabs()[2]]);
+    expect([M.section.open, PLANS.pilot.openPlans].map((name) => byRole(panel(), 'button', name).length)).toEqual([1, 0]);
+    click(byRole(panel(), 'button', M.section.open)[0]);
+    expect([chosen(), document.activeElement]).toEqual(['Monitoring', tabs()[1]]);
+  });
+
+  it('Monitoring holds nothing of a book, for a pilot player or its owner: only the plans they follow', async () => {
+    for (const [book, body] of [[NONE, A.empty], [good({ book: BOOK }), asOwner(A.empty)], [good({ book: BOOK }), asOwner(A.boardFollowing)]]) {
+      Object.assign(net, { book, plans: good(body) });
+      await render(site);
+      pick('Monitoring');
+      expect([chosen(), panel().getAttribute('data-hub-book-panel')]).toEqual(['Monitoring', 'monitoring']);
+      expect(panel().querySelector('[data-ib], [data-hub-book-overview], [data-hub-book-ideas], [data-hub-book-setups], [data-hub-book-history], [data-hub-plans-box], [data-hub-plans-board]')).toBeNull();
+      expect(panel().textContent.includes(PLANS.pilot.noneFollowed)).toBe(body.counts.following === 0);
+      for (const x of mounted) x.unmount();
+      mounted = [];
+      forgetHubPlansForTests();
+      await forgetBook();
+    }
   });
 
   it('the Overview keeps "Needs you", as for a book owner, above the plans they follow', async () => {
@@ -370,8 +388,20 @@ describe.each(SITES)('a pilot player\'s panels, %s: each part that needs a book 
   });
 });
 
-describe.each(SITES)('the fifth tab, %s', (site) => {
-  it('sits between Ideas and Setups, joined to its panel, with the server\'s count beside its word', async () => {
+describe.each(SITES)('the two sections that read the plans, %s', (site) => {
+  it('Monitoring stands where Ideas did, joined to its panel, with no number beside its word', async () => {
+    net.plans = good(A.boardBoth);
+    await render(site);
+    pick('Monitoring');
+    expect([tabs()[1].textContent, tabs()[1].getAttribute('aria-controls') === panel().id, panel().getAttribute('aria-labelledby') === tabs()[1].id, tabs()[1].getAttribute('aria-label')]).toEqual(['Monitoring', true, true, null]);
+    // The line under the chosen name: the teal Ideas has. Plans keeps the colors of both agents.
+    const bar = () => q('[data-hub-book-tabs] [aria-selected="true"] > span[aria-hidden="true"]').style.background;
+    expect(bar()).toBe('var(--ft-teal)');
+    pick('Plans');
+    expect(bar()).toMatch(/^linear-gradient\(90deg, var\(--ft-teal\), var\(--ft-gold\)\)$/);
+  });
+
+  it('Plans sits after it, joined to its panel, with the server\'s count beside its word', async () => {
     net.plans = good(A.boardBoth);
     await render(site);
     expect(tabs()[2].textContent).toMatch(/^Plans, 3 to choose from\s/);
@@ -383,6 +413,18 @@ describe.each(SITES)('the fifth tab, %s', (site) => {
     expect(tabs()[2].getAttribute('aria-label')).toBeNull();
     // Five columns sized to their words on a phone (measured in a browser); the wide row is as long as its words.
     if (site === 'mobile') expect(q('[data-hub-book-tabs]').style.gridTemplateColumns).toBe('repeat(5, minmax(0, auto))');
+  });
+
+  // jsdom keeps no size that is counted from the width, so those are read from the markup.
+  it('the five names\' sizes: a phone\'s, 12 px from 345 px down; in a tablet\'s panel, whose row is the container, the phone\'s until 400 px', async () => {
+    const sizeOf = (props) => renderToStaticMarkup(<SectionName id="monitoring" phone={false} compact={false} count={null} {...props} />).match(/font-size:([^;"]+)/)[1];
+    expect([sizeOf({ phone: true }), sizeOf({ compact: true }), sizeOf({})]).toEqual(['clamp(12px, 3.48vw, 12.5px)', 'clamp(12.5px, 3.5cqi, 14px)', '14px']);
+    await render(site);
+    const row = () => { const { style } = q('[data-hub-book-tabs]'); return [style.display, tabs()[0].style.padding]; };
+    if (site === 'mobile') { expect(row()).toEqual(['grid', '0px']); return; }
+    expect(row()).toEqual(['flex', '0px 16px']);
+    act(() => layout.resize({ hubWidth: 700 }));
+    expect([row(), q('[data-hub-book-tabs]').style.gridTemplateColumns]).toEqual([['grid', '0px'], 'repeat(5, minmax(0, auto))']);
   });
 
   it('the count gives way under 360 px, where the five words fill the row; its style is in the page with it', async () => {
@@ -413,11 +455,11 @@ describe.each(SITES)('the fifth tab, %s', (site) => {
     expect(document.activeElement.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('a read that takes the tab away while it is open leaves the player on the Overview', async () => {
+  it.each(['Plans', 'Monitoring'])('a read that takes them away while %s is open leaves the player on the Overview', async (name) => {
     Object.assign(net, { book: good({ book: BOOK }), plans: good(asOwner(A.empty)) });
     await render(site);
-    pick('Plans');
-    expect(panel().getAttribute('data-hub-book-panel')).toBe('plans');
+    pick(name);
+    expect(panel().getAttribute('data-hub-book-panel')).toBe(name.toLowerCase());
     net.plans = NONE;
     await again();
     expect([tabNames(), chosen(), panel().getAttribute('data-hub-book-panel')]).toEqual([FOUR, 'Overview', 'overview']);
@@ -436,14 +478,135 @@ describe.each(SITES)('the fifth tab, %s', (site) => {
     }
   });
 
-  it(`the Deploy strip ${site === 'mobile' ? 'steps aside on the Plans tab only, and stays mounted' : 'is the phone\'s: nothing here'}`, async () => {
+  it(`the Deploy strip ${site === 'mobile' ? 'steps aside on Plans and Monitoring only, and stays mounted' : 'is the phone\'s: nothing here'}`, async () => {
     await render(site);
     const strip = q('[data-hub-strip]');
     if (site === 'desktop') { expect([strip, q('[data-hub-plans-strip]')]).toEqual([null, null]); return; }
     expect(strip).not.toBeNull();
-    expect(q('[data-hub-plans-strip]').textContent).toContain('display: none');
-    pick('Overview');
-    expect([q('[data-hub-plans-strip]'), q('[data-hub-strip]')]).toEqual([null, strip]);
+    for (const [name, aside] of [['Plans', true], ['Monitoring', true], ['Overview', false], ['Setups', false], ['Partnership', false]]) {
+      pick(name);
+      expect([name, q('[data-hub-plans-strip]')?.textContent.includes('display: none') ?? false, q('[data-hub-strip]') === strip]).toEqual([name, aside, true]);
+    }
+  });
+
+  it('one gate for both: what Plans says before the plans were read, Monitoring says, in the same words', async () => {
+    const said = {};
+    for (const [what, body] of [['not ready', good(A.noticeNotReady)], ['due', good(A.noticeDue)], ['read', good(A.empty)]]) {
+      net.plans = body;
+      await render(site);
+      for (const name of ['Plans', 'Monitoring']) {
+        pick(name);
+        const root = q('[data-hub-plans]');
+        said[`${what}, ${name}`] = [root.dataset.hubPlans, root.dataset.hubPlansNoticeState, root.textContent];
+      }
+      for (const x of mounted) x.unmount();
+      mounted = [];
+      forgetHubPlansForTests();
+    }
+    expect(said).toEqual({
+      'not ready, Plans': ['plans', 'not_ready', PLANS.notice.notReady], 'not ready, Monitoring': ['monitoring', 'not_ready', PLANS.notice.notReady],
+      'due, Plans': ['plans', 'due', `${PLANS.notice.due}${PLANS.notice.read}`], 'due, Monitoring': ['monitoring', 'due', `${PLANS.notice.due}${PLANS.notice.read}`],
+      'read, Plans': ['plans', 'done', expect.stringContaining(PLANS.noPlansYet)], 'read, Monitoring': ['monitoring', 'done', `${PLANS.pilot.noneFollowed}${PLANS.pilot.openPlans}`],
+    });
+  });
+
+  it('the note can be read and accepted from Monitoring; while the plans are then on their way, and when that read fails, it says what Plans says', async () => {
+    net.plans = good(A.noticeDue);
+    await render(site);
+    pick('Monitoring');
+    click(q('[data-hub-plans-notice-read]'));
+    const ask = held(BROKEN);
+    net.plans = ask;
+    click(q('[data-hub-plans-notice-accept]'));
+    await flush();
+    expect([chosen(), panel().textContent]).toEqual(['Monitoring', PLANS.loading]);
+    await ask.land();
+    expect([q('[data-hub-monitoring-none]'), q('[data-hub-plans-error]').textContent]).toEqual([null, `${BROKEN.body.message}${PLANS.retry}`]);
+    net.plans = good(A.boardFollowing);
+    click(byRole(panel(), 'button', PLANS.retry)[0]);
+    await flush();
+    expect([q('[data-hub-followed-count]').textContent, q('[data-hub-plans-error]')]).toEqual(['Following 2 of 5', null]);
+  });
+
+  it('nothing followed: Monitoring says so, and "Open Plans" beside it leads there', async () => {
+    net.plans = good(A.boardChoose);
+    await render(site);
+    pick('Monitoring');
+    const card = q('[data-hub-monitoring-none]');
+    expect([card.textContent, q('[data-hub-followed]')]).toEqual([`${PLANS.pilot.noneFollowed}${PLANS.pilot.openPlans}`, null]);
+    click(byRole(card, 'button', PLANS.pilot.openPlans)[0]);
+    expect([chosen(), document.activeElement]).toEqual([expect.stringMatching(/^Plans/), tabs()[2]]);
+  });
+});
+
+// The founder's decision of Dec 28, 2026: a player with the five has no Ideas. Every door that led there leads to Plans, and says so.
+describe.each(SITES)('every door to Ideas, %s', (site) => {
+  const owner = (plans) => Object.assign(net, { book: good({ book: BOOK }), plans });
+  const agentRow = () => [...panel().querySelectorAll('[data-ib="strip"] button')][1];
+  it.each([['with the five', () => good(asOwner(A.boardBoth)), 'Plans'], ['without them', () => NONE, 'Ideas']])('the agent\'s desk row on the Overview, %s', async (_who, plans, name) => {
+    owner(plans());
+    await render(site);
+    expect(agentRow().getAttribute('aria-label')).toMatch(new RegExp(`\\. Open ${name}$`));
+    // The archetype's own row leads to Setups for everyone.
+    expect([...panel().querySelectorAll('[data-ib="strip"] button')][0].getAttribute('aria-label')).toMatch(/\. Open Setups$/);
+    click(agentRow());
+    const on = tabs().find((el) => el.getAttribute('aria-selected') === 'true');
+    expect([on.textContent.startsWith(name), document.activeElement === on, panel().getAttribute('data-hub-book-panel')]).toEqual([true, true, name.toLowerCase()]);
+  });
+
+  it.each([['with the five', () => good(asOwner(A.empty)), 'Plans'], ['without them', () => NONE, 'Ideas']])('the agent\'s sheet, %s', async (_who, plans, name) => {
+    owner(plans());
+    await render(site);
+    click(q('[data-hub-band-open="agent"]'));
+    const door = q('[role="dialog"] [data-hub-book-sheet-door="ideas"]');
+    expect(door.textContent).toBe(`Open ${name}`);
+    click(door.closest('button'));
+    expect([q('[role="dialog"]'), chosen(), panel().getAttribute('data-hub-book-panel')]).toEqual([null, name, name.toLowerCase()]);
+  });
+
+  it('today\'s hub left on Research when their hub arrives: Plans, for a book\'s owner and a pilot player', async () => {
+    for (const [book, body] of [[good({ book: BOOK }), asOwner(A.empty)], [NONE, A.empty]]) {
+      const ask = held(book);
+      Object.assign(net, { book: ask, plans: good(body) });
+      await render(site);
+      expect(state()).toBe('today');
+      click(q(site === 'mobile' ? '[data-hub-phone-tab="research"]' : '[data-hub-area="1"]'));
+      await ask.land();
+      expect(chosen()).toBe('Plans');
+      for (const x of mounted) x.unmount();
+      mounted = [];
+      forgetHubPlansForTests();
+      await forgetBook();
+    }
+  });
+});
+
+// The design's split of the book player's Ideas (Dec 28, 2026): the three parts about finding an idea are under the board on Plans; what is in the
+// portfolio is the Overview's table, and the finished list is the Partnership tab's.
+describe.each(SITES)('what a book\'s owner had on Ideas, %s', (site) => {
+  const finding = () => q('[data-hub-book-ideas]');
+  it('the doors, what is being worked and what each desk considered stand under the board; the other two are where they were already', async () => {
+    Object.assign(net, { book: good({ book: BOOK }), plans: good(asOwner(A.boardBoth)) });
+    await render(site);
+    pick('Plans');
+    expect([finding().dataset.hubBookIdeas, Boolean(q('[data-hub-plans-board]').compareDocumentPosition(finding()) & Node.DOCUMENT_POSITION_FOLLOWING)]).toEqual(['finding', true]);
+    // This player is not admitted to Research, so the doors and what is being worked draw nothing, as on Ideas (sections/BookFinding.jsdom.test.jsx has them).
+    expect([...finding().querySelectorAll('[data-hub-book-ideas-section]')].map((el) => el.dataset.hubBookIdeasSection)).toEqual(['considered']);
+    expect([finding().textContent.includes(BOOK_COPY.ideas.inPortfolio), q('[data-hub-book-history]')]).toEqual([false, null]);
+    pick('Partnership');
+    expect(panel().querySelector('[data-hub-book-history]')).not.toBeNull();
+  });
+
+  it('they ask nothing of the note, and give way with the board to a plan\'s own page', async () => {
+    Object.assign(net, { book: good({ book: BOOK }), plans: good(asOwner(A.noticeDue)) });
+    await render(site);
+    pick('Plans');
+    expect([q('[data-hub-plans]').dataset.hubPlansNoticeState, finding() !== null]).toEqual(['due', true]);
+    net.plans = good(asOwner(A.boardChoose));
+    await again();
+    click(q('[data-hub-plan-row="form-northline"]'));
+    await flush();
+    expect([q('[data-hub-plan-page]') !== null, finding()]).toEqual([true, null]);
   });
 });
 
@@ -635,6 +798,6 @@ it('the tab\'s words and its scope are named in these files only: those reached 
   const root = path.resolve(process.cwd(), 'src');
   const files = fs.readdirSync(root, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$|__fixtures__|__testsupport__/.test(name));
   const readers = (word) => files.filter((name) => fs.readFileSync(path.join(root, name), 'utf8').includes(word)).map((name) => name.replace('components/CommandCenter/', '')).sort();
-  expect(readers('PLANS_HUB_COPY')).toEqual(['BookLayout.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/pilotBand.js', 'hub/planBoardModel.js', 'sections/DirectionBox.jsx', 'sections/GuideExample.jsx', 'sections/GuideMeet.jsx', 'sections/GuideThought.jsx', 'sections/GuidedWork.jsx', 'sections/PilotSections.jsx', 'sections/PlanBoard.jsx', 'sections/PlanChart.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx', 'sections/PlansTab.jsx', 'sections/RunPanel.jsx']);
-  expect(readers('HubPlansContext')).toEqual(['BookLayout.jsx', 'BookSheets.jsx', 'CommandCenterHub.jsx', 'GuideScope.jsx', 'HubPlansScope.jsx', 'PilotBand.jsx', 'ShadowStage.jsx', 'hub/hubBookRead.js', 'sections/PlansTab.jsx']);
+  expect(readers('PLANS_HUB_COPY')).toEqual(['BookSheets.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/monitorCopy.js', 'hub/monitorDigModel.js', 'hub/monitorModel.js', 'hub/pilotBand.js', 'hub/planBoardModel.js', 'hub/replayModel.js', 'sections/BookOverview.jsx', 'sections/DirectionBox.jsx', 'sections/FollowedShort.jsx', 'sections/GuideExample.jsx', 'sections/GuideMeet.jsx', 'sections/GuideThought.jsx', 'sections/GuidedWork.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx', 'sections/MonitoringSection.jsx', 'sections/PilotSections.jsx', 'sections/PlanBoard.jsx', 'sections/PlanChart.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx', 'sections/PlansTab.jsx', 'sections/RunPanel.jsx']);
+  expect(readers('HubPlansContext')).toEqual(['BookLayout.jsx', 'BookSheets.jsx', 'CommandCenterHub.jsx', 'GuideScope.jsx', 'HubPlansScope.jsx', 'PilotBand.jsx', 'ShadowStage.jsx', 'hub/hubBookRead.js', 'sections/BookOverview.jsx', 'sections/FollowedRows.jsx', 'sections/FollowedShort.jsx', 'sections/PlansTab.jsx']);
 });

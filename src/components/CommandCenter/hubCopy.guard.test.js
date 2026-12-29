@@ -34,6 +34,7 @@ import { Parser } from 'acorn';
 import acornJsx from 'acorn-jsx';
 import { describe, expect, it } from 'vitest';
 import { ARMORY_COPY, HUB_COPY, PLANS_HUB_COPY, PORTFOLIO_HUB_COPY } from './hub/hubCopy';
+import { MONITOR_COPY } from './hub/monitorCopy';
 import { HUB_GATE_COPY } from './hubGateCopy';
 import { LOADOUT_COPY } from '../../constants/loadoutCopy';
 import { NO_FINISHED_IDEAS } from '../../../api/_utils/practiceField/bookViewCopy.js';
@@ -52,7 +53,8 @@ const DIR = 'src/components/CommandCenter';
 // (src/constants/loadoutCopy.js); every row below that reads COPY_TABLES reads it too.
 // The onboarding guide's table (the go of Dec 24, 2026): a file of its own, so none of it ships while the guide's switch is off. The rows that
 // read COPY_TABLES read it; its lines are pinned to the letter by hub/guideCopy.test.js.
-const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js', `${DIR}/hub/guideCopy.js`];
+// Monitoring in tabs (the go of Dec 27, 2026): a file of its own, all of it approved by the founder; pinned to the letter by hub/monitorCopy.test.js.
+const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js', `${DIR}/hub/guideCopy.js`, `${DIR}/hub/monitorCopy.js`];
 
 /**
  * The guide's example (the go of Dec 24, 2026): the one block of sentences in the hub's folder that is no copy table. Between its two marks
@@ -196,6 +198,11 @@ const HONEST_LINES = Object.freeze([
 ]);
 /** The exemption, as one function: the banned-claim row and the pairing row both filter through it, so a loosened match shows in one place. */
 const outsideHonest = (s) => !HONEST_LINES.includes(s);
+/**
+ * Monitoring in tabs (the go of Dec 27, 2026, ruling 11): what to listen for when a supplier of a followed stock reports, in the founder's approved
+ * words. It speaks of a company's orders and not of the agent, so the banned "growing" is not a claim here. This exact string alone is exempt.
+ */
+const SUPPLIER_LINE = 'whether its orders are growing or slowing.';
 
 describe('copy centralization — every user-visible string is in a copy table', () => {
   it('no file under src/components/CommandCenter/ writes copy in place', () => {
@@ -440,9 +447,18 @@ describe('no claim the hub cannot back (spec §8.2, §11.3)', () => {
   ];
 
   it('no string in either copy table matches a banned claim', () => {
-    // Slice S6: the founder's four honest lines deny learning; exactly those strings are exempt (HONEST_LINES; Q-S6-6).
-    const hits = ALL_COPY.filter(outsideHonest).flatMap((s) => BANNED.filter((re) => re.test(s)).map((re) => `${re.source}: ${s}`));
+    // Slice S6: the founder's four honest lines deny learning; exactly those strings are exempt (HONEST_LINES; Q-S6-6). And the one on a supplier.
+    const hits = ALL_COPY.filter(outsideHonest).filter((s) => s !== SUPPLIER_LINE).flatMap((s) => BANNED.filter((re) => re.test(s)).map((re) => `${re.source}: ${s}`));
     expect(hits).toEqual([]);
+  });
+
+  it('the line on a supplier\'s orders stands once, under what to listen for, and is the only one that says "growing"', () => {
+    expect(ALL_COPY.filter((s) => /\bgrow/i.test(s))).toEqual([SUPPLIER_LINE]);
+    expect(MONITOR_COPY.calendar.around.supplier.hear).toBe(SUPPLIER_LINE);
+    // Any other sentence with the word is a banned claim still, the same one with a word more or less among them.
+    for (const claim of ['Your agent is growing.', `Shadow hears ${SUPPLIER_LINE}`, SUPPLIER_LINE.slice(0, -1), `${SUPPLIER_LINE} `]) {
+      expect(claim === SUPPLIER_LINE || !BANNED.some((re) => re.test(claim)), claim).toBe(false);
+    }
   });
 
   it('nor does the guide\'s example, whose sentences are the reader\'s own', () => {
@@ -847,6 +863,9 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
     // The doors name the tabs they open.
     expect(BOOK.agentSheet.openIdeas).toBe(`Open ${BOOK.tabs.ideas}`);
     expect(BOOK.archetypeSheet.openSetups).toBe(`Open ${BOOK.tabs.setups}`);
+    // The five's own two, for a player who has them: the door to Ideas is the one to Plans then (BookSheets.jsx).
+    expect(PLANS_HUB_COPY.pilot.openPlans).toBe(`Open ${PLANS_HUB_COPY.tab}`);
+    expect(MONITOR_COPY.section.open).toBe(`Open ${MONITOR_COPY.section.name}`);
   });
 
   it('the band\'s two halves: one name each, the design\'s, ending "Open"', () => {
@@ -1062,7 +1081,7 @@ describe('Amendment J PH-106: no hub string says "in use", and every read of a d
 // them word for word, and may reword any, so a reword is a change to these rows and to nothing else. The counts are filled in, so no new number is written.
 describe('the Plans tab: its lines, exactly', () => {
   it('every line of the table, and none beside them', () => {
-    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, chart: { average, high, low, highAndLow, from, restated, found, label, step, reports, watches, none, ...chart }, page: { startedFrom, ...page }, opening: { offered, ...typed }, ...rest } = PLANS_HUB_COPY;
+    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, wrongIf, leaves, ...board }, chart: { average, high, low, highAndLow, from, restated, found, label, step, reports, watches, none, ...chart }, page: { startedFrom, ...page }, opening: { offered, ...typed }, ...rest } = PLANS_HUB_COPY;
     expect({ ...rest, pilot, direction, run, board, chart, page }).toEqual({
       tab: 'Plans',
       nothingBought: 'Nothing has been bought',
@@ -1095,14 +1114,14 @@ describe('the Plans tab: its lines, exactly', () => {
         notFinished: 'Not finished',
       },
       board: {
-        which: 'Which plans', arrange: 'Arrange by', sorts: { confidence: 'Confidence', span: 'Time span', risk: 'Risk' },
+        arrange: 'Arrange by', sorts: { confidence: 'Confidence', span: 'Time span', risk: 'Risk' },
         confidence: 'Confidence is how much research is behind a plan. It is not the odds of a profit.',
         span: "Time span runs to the date in the plan's test, or to the company's next report.",
         risk: 'Risk is how much the stock usually moves in a day, next to the rest of the list.',
         spans: { short: 'Short', medium: 'Medium', longer: 'Longer', none: 'No end date yet' },
         fromArchetype: 'Your archetype', notKnown: 'Not known yet', isNew: 'New',
         foot: 'Plans you do not follow leave this list after seven days.',
-        noneFollowed: 'You are not following any plans yet.', noneToChoose: 'No plans to choose from right now.',
+        noneToChoose: 'No plans to choose from right now.',
       },
       page: { back: 'Back to plans', follow: 'Follow this plan', stop: 'Stop following', stopAsks: 'Stop following this plan? You cannot follow it again.', keep: 'Keep following', nothingIsBought: 'Nothing is bought.', loading: 'Loading this plan.',
         // The tabs (session 2's go, section 4: approved word for word).
@@ -1146,7 +1165,7 @@ describe('the Plans tab: its lines, exactly', () => {
       // A read that was refused, by its code (session 2). "off" has no line: nothing is drawn.
       not_found: latest, plan_not_followed: latest, plan_unreadable: latest, form_not_finished: latest, form_unreadable: latest, form_already_followed: latest,
     });
-    expect([countSpoken(3), used(1, 2), toChoose(3), toChoose(null), followingHalf(2), followingHalf(null)]).toEqual([', 3 to choose from', '1 of 2 today', 'To choose from · 3', 'To choose from', 'Following · 2', 'Following']);
+    expect([countSpoken(3), used(1, 2), toChoose(3), toChoose(0), toChoose(null)]).toEqual([', 3 to choose from', '1 of 2 today', 'To choose from · 3', 'To choose from · 0', 'To choose from']);
     expect([ready(1, 'Water'), ready(3, 'Water')]).toEqual(['1 plan is ready from "Water".', '3 plans are ready from "Water".']);
     expect([wrongIf('orders fall'), leaves('Dec 24')]).toEqual(['Wrong if orders fall', 'Leaves this list Dec 24']);
     expect([1, 2, 5].map(following)).toEqual(['Following 1 plan', 'Following 2 plans', 'Following 5 plans']);

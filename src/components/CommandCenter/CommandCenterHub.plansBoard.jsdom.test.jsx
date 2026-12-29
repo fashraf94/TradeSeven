@@ -5,6 +5,8 @@
 // The Plans tab, session 2, in the connected hub at both sites: THE BOARD AND A PLAN'S OWN PAGE (the go of 23 Dec 2026, section 4). A row for
 // every state of the accepted table they own (its states 25 to 34, 42 and 43), the three arrangements with every lane, the ring's two
 // halves, what is never drawn (a price, a number in the ring, a level without its counts), and that a plan is followed only by a tap.
+// The plans followed are a list whose rows open in place since the go of Dec 27, 2026 (sections/FollowedRows.jsx): what an open row does is
+// CommandCenterHub.monitoring.jsdom.test.jsx's; here is what the board says of them, and a followed plan's own page, one press inside the row.
 // What layout and paint do is measured in a browser: docs/audits/20261223_PLANS_TAB_SESSION2_BUILD.md.
 
 import React, { act } from 'react';
@@ -33,7 +35,7 @@ import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P, PLANS_REQUESTS } from './__fixtures__/plansFixtures';
-import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openHub, panel, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openFollowed, openHub, panel, pickSection, plansRoute, q, readsOf, refused, rowIds, sectionOn, sections, settle, tap, textOf, toClosedList, wordsOf } from './__fixtures__/plansHubKit';
 import { byRole, injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -77,7 +79,9 @@ const ring = (root) => { const svg = root.querySelector('[data-hub-plan-ring]');
 const page = () => q('[data-hub-plan-page]');
 const openRow = async (id) => { await tap(row(id)); };
 const actions = () => all('[data-hub-plan-action]').map((el) => [el.dataset.hubPlanAction, el.textContent]);
-const awayAndBack = async () => { const tabs = () => all('[data-hub-book-tabs] [role="tab"]'); await tap(tabs()[1]); await tap(tabs()[2]); };
+const awayAndBack = async () => { await pickSection('Setups'); await pickSection('Plans'); };
+/** The row that is open in Monitoring. */
+const openedRow = () => all('[data-hub-plan-row][aria-expanded="true"]').map((el) => el.dataset.hubPlanRow);
 /** Stop asks first: both presses. */
 const stopIt = async () => { await tap('[data-hub-plan-action="stop"]'); await tap('[data-hub-plan-action="stop-yes"]'); };
 /** Every part of the research on the page, whichever tab holds it: its heading, and its words. */
@@ -99,7 +103,9 @@ const [TIDEWATER] = A.boardFollowing.rows;
 describe.each(SITES)('the board, %s', (site) => {
   it('state 25, plans to choose from: the server\'s numbers, its order, every fact as sent, and nothing bought', async () => {
     await open(site, A.boardBoth);
-    expect([choice('half:choose').textContent, choice('half:followed').textContent, pressed()]).toEqual(['To choose from · 3', 'Following · 2', ['half:choose', 'sort:confidence']]);
+    expect([textOf('[data-hub-plans-board-title]'), pressed()]).toEqual(['To choose from · 3', ['sort:confidence']]);
+    // The heading names the board, and nothing on it is a plan they follow.
+    expect(q('[data-hub-plans-board]').getAttribute('aria-labelledby')).toBe(q('[data-hub-plans-board-title]').id);
     expect(rowIds()).toEqual(['form-northline', 'form-coppervale', 'form-halden']);
     const card = row('form-northline').textContent;
     for (const fact of ['NRTL', 'Northline Grid', 'New', 'Well supported · 6 sources, 4 from the last 30 days, 1 peer', NORTHLINE.idea, 'About three months', 'Average · Usually moves 1.8% in a day', 'Answer by Thu Mar 18', 'Wrong if orders fall below last quarter in its next report', '"Power for data centers"']) expect(card).toContain(fact);
@@ -109,24 +115,30 @@ describe.each(SITES)('the board, %s', (site) => {
     expect(byRole(panel(), 'button', /follow this/i)).toEqual([]);
   });
 
-  it('state 26, plans followed: the other half, with each plan\'s health and its last line', async () => {
+  it('state 26, plans followed: one line between the box and the board, which leads to them in Monitoring under the server\'s count', async () => {
     await open(site, A.boardBoth);
-    await tap(choice('half:followed'));
-    expect([rowIds(), pressed()]).toEqual([['plan-tidewater', 'plan-alder'], ['half:followed', 'sort:confidence']]);
-    expect(textOf('[data-hub-plan-row="plan-tidewater"] [data-hub-plan-health]')).toBe('Not checked yet');
-    expect(textOf('[data-hub-plan-row="plan-tidewater"] [data-hub-plan-last]')).toBe('Dec 21 · You started following Tidewater Pumps. Its next check is Jan 5.');
-    expect(q('[data-hub-plans-foot]')).toBeNull();
+    const line = q('[data-hub-following-line]');
+    const after = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect([line.textContent, after(q('[data-hub-plans-box]'), line), after(line, q('[data-hub-plans-board]')), q('[data-hub-followed]')]).toEqual(['Following 2 plansOpen Monitoring', true, true, null]);
+    await tap(choice('sort:risk'));
+    await tap(byRole(line, 'button', 'Open Monitoring')[0]);
+    expect([sectionOn(), document.activeElement === sections()[1], rowIds()]).toEqual(['Monitoring', true, ['plan-tidewater', 'plan-alder']]);
+    await toClosedList();
+    expect([textOf('[data-hub-followed-count]'), textOf('[data-hub-followed-plan="plan-tidewater"] [data-hub-followed-state]')]).toEqual(['Following 2 of 5', 'Not checked yet · first check Jan 5']);
+    // What stands over the board is not repeated there, and nothing arranges the list.
+    expect([panel().textContent.includes('Nothing has been bought'), panel().textContent.includes(NOT_ODDS), all('[data-hub-plans-choice], [data-hub-plans-lane]').length]).toEqual([false, false, 0]);
+    // The arrangement of the plans to choose from is still the player's when they come back to them.
+    await pickSection('Plans');
+    expect(pressed()).toEqual(['sort:risk']);
   });
 
-  it('a half with nothing in it says so; with none to choose from, the plans followed are shown first', async () => {
-    await open(site, A.boardChoose);
-    await tap(choice('half:followed'));
-    expect([textOf('[data-hub-plans-half-empty]'), all('[data-hub-plans-choice^="sort"]').length]).toEqual(['You are not following any plans yet.', 0]);
-    mounted.unmount();
+  it('nothing to choose from: the board says so, and does not fall over to the plans followed; with none followed there is no line', async () => {
     await open(site, A.boardFollowing);
-    expect(pressed()[0]).toBe('half:followed');
-    await tap(choice('half:choose'));
-    expect(textOf('[data-hub-plans-half-empty]')).toBe('No plans to choose from right now.');
+    expect([textOf('[data-hub-plans-board-title]'), textOf('[data-hub-plans-board-empty]'), rowIds(), pressed(), q('[data-hub-plans-foot]'), all('[data-hub-plans-measure] > span').length]).toEqual(['To choose from · 0', 'No plans to choose from right now.', [], [], null, 0]);
+    expect([textOf('[data-hub-plans-board] [data-hub-plans-nothing-bought]'), q('[data-hub-following-line]') !== null, panel().textContent.includes('You are not following')]).toEqual(['Nothing has been bought', true, false]);
+    mounted.unmount();
+    await open(site, A.boardChoose);
+    expect([q('[data-hub-following-line]'), q('[data-hub-plans-board-empty]'), rowIds().length]).toEqual([null, null, 3]);
   });
 
   it('state 28, the three arrangements: their lanes in order, what each measures, and what confidence is not on every one', async () => {
@@ -153,30 +165,31 @@ describe.each(SITES)('the board, %s', (site) => {
     expect(lanes()).toEqual(expected);
   });
 
-  it('any fact the server did not send is not drawn, on the row and on its page: no "null", no empty quotes, no dot beside nothing', async () => {
-    const whole = [{ ...A.boardArchetypeLed.rows[0], leaves: 'Dec 27' }, { ...TIDEWATER, lead: 'research' }];
-    const cases = whole.flatMap((r) => [['nothing', r], ...eachLeftOut(r, ['kind', 'symbol', 'sessionId', 'planId', 'rev', 'path'])])
-      .filter(([path]) => !/^path/.test(path)).map(([path, r], i) => [path, { ...r, ...(r.kind === 'choose' ? { sessionId: `form-${i}` } : { planId: `plan-${i}` }) }]);
-    expect(cases.length).toBeGreaterThan(40);
+  // Each kind of plan in its own section: those to choose on Plans; those followed in Monitoring, five to a list, as many as a player can follow.
+  const leftOut = (whole) => [['nothing', whole], ...eachLeftOut(whole, ['kind', 'symbol', 'sessionId', 'planId', 'rev', 'path'])].filter(([path]) => !/^path/.test(path));
+  const [TO_CHOOSE, FOLLOWED] = [leftOut({ ...A.boardArchetypeLed.rows[0], leaves: 'Dec 27' }), leftOut({ ...TIDEWATER, lead: 'research' })];
+  const LISTS = [['Plans', TO_CHOOSE], ...FOLLOWED.flatMap((_, i) => (i % 5 === 0 ? [['Monitoring', FOLLOWED.slice(i, i + 5)]] : []))];
+  it.each(LISTS)('%s, list %#: any fact the server did not send is not drawn, on the row and on its page: no "null", no empty quotes, no dot beside nothing', async (place, facts) => {
+    const choosing = place === 'Plans';
+    expect([TO_CHOOSE.length > 20, FOLLOWED.length > 20, facts.length > 0]).toEqual([true, true, true]);
+    const cases = facts.map(([path, r], i) => [path, { ...r, ...(choosing ? { sessionId: `form-${i}` } : { planId: `plan-${i}` }) }]);
     f.route.on.readSession = good(P.free);
     f.route.on.readPlan = (body) => good({ plan: { ...P.followed.plan, planId: body.planId } });
+    // The list of the plans followed: its wide form at one site, a phone's at the other.
+    layout.state.followedWidth = site === 'desktop' ? 932 : 362;
     await open(site, { ...A.boardBoth, rows: cases.map(([, r]) => r) });
-    let drawn = 0;
-    for (const half of ['half:choose', 'half:followed']) {
-      await tap(choice(half));
-      for (const sort of ['confidence', 'span', 'risk']) {
-        await tap(choice(`sort:${sort}`));
-        expect([sort, holesIn(panel())]).toEqual([sort, []]);
-      }
-      drawn += rowIds().length;
-      // The page is the same at both sites: its sweep runs at one.
-      for (const id of site === 'desktop' ? rowIds().filter((x) => cases[Number(x.split('-')[1])][0] !== 'nothing') : []) {
-        await openRow(id);
-        expect([cases[Number(id.split('-')[1])][0], holesIn(page()), page().getAttribute('aria-label')]).toEqual([expect.any(String), [], expect.not.stringContaining('null')]);
-        await tap('[data-hub-plan-back]');
-      }
+    await pickSection(place);
+    for (const sort of choosing ? ['confidence', 'span', 'risk'] : ['none']) {
+      if (choosing) await tap(choice(`sort:${sort}`));
+      expect([sort, holesIn(panel())]).toEqual([sort, []]);
     }
-    expect(drawn).toBe(cases.length);
+    expect(rowIds().length).toBe(cases.length);
+    // The page is the same at both sites: its sweep runs at one.
+    for (const id of site === 'desktop' ? rowIds().filter((x) => cases[Number(x.split('-')[1])][0] !== 'nothing') : []) {
+      await (choosing ? openRow : openFollowed)(id);
+      expect([cases[Number(id.split('-')[1])][0], holesIn(page()), page().getAttribute('aria-label')]).toEqual([expect.any(String), [], expect.not.stringContaining('null')]);
+      await tap('[data-hub-plan-back]');
+    }
   }, 60000);
 
   it('state 31, the percent only on a row that has one', async () => {
@@ -184,17 +197,23 @@ describe.each(SITES)('the board, %s', (site) => {
     expect(all('[data-hub-plan-row]').map((el) => el.querySelector('[data-hub-plan-percent]')?.textContent ?? null)).toEqual([null, '8%', null]);
   });
 
-  it('states 32 and 34: the server\'s date on a row about to leave; an ended plan is in "Following", marked', async () => {
+  it('states 32 and 34: the server\'s date on a row about to leave; an ended plan is in Monitoring, marked, also with no line on Plans', async () => {
     await open(site, A.boardLeaving);
     expect(textOf('[data-hub-plan-leaves]')).toBe('Leaves this list Dec 24');
     mounted.unmount();
-    await open(site, A.boardEnded);
-    expect([pressed()[0], textOf('[data-hub-plan-ended]')]).toEqual(['half:followed', 'You stopped following it on Dec 20']);
+    // The server does not count a plan that ended, and the line says the count.
+    await open(site, { ...A.boardEnded, counts: { ...A.boardEnded.counts, following: 0 } });
+    expect(q('[data-hub-following-line]')).toBeNull();
+    await toClosedList();
+    expect([rowIds(), textOf('[data-hub-followed-state]')]).toEqual([['plan-alder'], 'You stopped following it on Dec 20']);
   });
 
-  it('state 33, a followed plan\'s health: the server\'s four words', async () => {
+  it('state 33, how each followed plan stands: its last check in words, and the dot before them', async () => {
     await open(site, A.boardHealth);
-    expect(all('[data-hub-plan-health]').map((el) => el.textContent)).toEqual(['Holding', 'Strained', 'Broken', 'Not checked yet']);
+    await toClosedList();
+    expect(all('[data-hub-followed-state]').map((el) => [wordsOf(el), el.querySelector('[data-hub-monitor-dot]').dataset.hubMonitorDot])).toEqual([
+      ['Checked Dec 21 · quiet', 'holds'], ['Strained · your call', 'strained'], ['It ended on Dec 21', 'broken'], ['Not checked yet · first check Jan 5', 'waits'],
+    ]);
   });
 
   it('what the server\'s first answer may hold, a name and a symbol alone: each row closes up around them', async () => {
@@ -223,11 +242,14 @@ describe.each(SITES)('the board, %s', (site) => {
     expect([ring(row('form-coppervale')), new Set(research.map((p) => p.style.stroke)).size, right.style.stroke === research[0].style.stroke]).toEqual([['two', 3], 1, false]);
   });
 
-  it('a level never without its counts, and no price anywhere on the board', async () => {
+  it('a level never without its counts, and no price anywhere on the board or in the list', async () => {
+    // The list's wide form: on a phone a followed row has no level, and the open one shows it.
+    layout.state.followedWidth = 932;
     await open(site, A.boardBoth);
-    for (const half of ['choose', 'followed']) {
-      await tap(choice(`half:${half}`));
-      for (const card of all('[data-hub-plan-row]')) expect(card.querySelector('[data-hub-plan-evidence]').textContent).toMatch(/^(Thin|Supported|Well supported) · \d+ sources?, /);
+    for (const [place, card, many] of [['Plans', '[data-hub-plan-row]', 3], ['Monitoring', '[data-hub-followed-row]', 2]]) {
+      await (place === 'Monitoring' ? toClosedList() : pickSection(place));
+      expect(all(card)).toHaveLength(many);
+      for (const el of all(card)) expect(el.querySelector('[data-hub-plan-evidence]').textContent).toMatch(/^(Thin|Supported|Well supported) · \d+ sources?, /);
       expect(panel().textContent).not.toMatch(/\$|187\.2|171\.4/);
     }
   });
@@ -282,7 +304,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([q('[data-hub-plan-error]'), Object.keys(await partsOf()).length]).toEqual([null, 5]);
   });
 
-  it('Follow is one tap and one request; the plan is then followed, and back on the board it is in the other half', async () => {
+  it('Follow is one tap and one request; the plan is then followed, and Back leads to it in Monitoring, open', async () => {
     const saved = held(good({ plan: planOf({ planId: 'form-northline' }) }));
     Object.assign(f.route.on, { readSession: good(P.free), follow: saved });
     await open(site, A.boardChoose);
@@ -300,10 +322,13 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     // Heard too; and the focus is on the page, never on the Stop that came where Follow was.
     expect([textOf('[data-hub-plan-page] header [role="status"]'), document.activeElement === page()]).toEqual(['You started following NRTL. Its next check is Feb 18.', true]);
     await tap('[data-hub-plan-back]');
-    expect([pressed()[0], rowIds(), document.activeElement === row('form-northline')]).toEqual(['half:followed', ['form-northline'], true]);
+    expect([sectionOn(), rowIds(), openedRow(), document.activeElement === row('form-northline'), f.route.named('readPanel').length]).toEqual(['Monitoring', ['form-northline'], ['form-northline'], true, 1]);
+    // The page is closed: Plans is the board again.
+    await pickSection('Plans');
+    expect([page(), rowIds()]).toEqual([null, ['form-coppervale']]);
   });
 
-  it('Follow, and Back before the tab has been read again: the half is the plan\'s own by now; and an answer takes no focus from a player who has moved on', async () => {
+  it('Follow, and Back before the tab has been read again: Monitoring waits for its row, and says nothing false; and an answer takes no focus from a player who has moved on', async () => {
     const saved = held(good({ plan: planOf({ planId: 'form-northline' }) }));
     Object.assign(f.route.on, { readSession: good(P.free), follow: saved });
     await open(site, A.boardChoose);
@@ -311,11 +336,15 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     q('[data-hub-plan-action="follow"]').focus();
     await tap('[data-hub-plan-action="follow"]');
     q('[data-hub-plan-back]').focus();
-    f.route.on.list = NEVER;
+    const followed = { ...NORTHLINE, kind: 'followed', planId: 'form-northline', rev: 1, isNew: false };
+    const list = held(good({ ...A.boardChoose, rows: [COPPERVALE, followed], counts: { toChoose: 1, following: 1, max: 5 } }));
+    f.route.on.list = list;
     await saved.land();
     expect([page().dataset.hubPlanPage, document.activeElement === q('[data-hub-plan-back]')]).toEqual(['followed', true]);
     await tap('[data-hub-plan-back]');
-    expect(pressed()[0]).toBe('half:followed');
+    expect([sectionOn(), panel().textContent, q('[data-hub-monitoring-none]')]).toEqual(['Monitoring', PLANS.loading, null]);
+    await list.land();
+    expect([rowIds(), openedRow(), document.activeElement === row('form-northline')]).toEqual([['form-northline'], ['form-northline'], true]);
   });
 
   it('state 27, at five plans: Follow is refused with the server\'s line, and the plan stays one to choose', async () => {
@@ -330,7 +359,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
   it('a followed plan: read by its id; Stop reads it again just before, and stops the revision it finds', async () => {
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: good({ plan: planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story }) }) });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     expect([page().dataset.hubPlanPage, q('[data-hub-plan-action="follow"]'), Object.keys(await partsOf()).length]).toEqual(['followed', null, 5]);
     // A check raised its revision since the page was opened.
     f.route.on.readPlan = good({ plan: planOf(TIDEWATER, { rev: 7 }) });
@@ -348,7 +377,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
   it('Stop asks first: the first press sends nothing; the step says what a stop means, "Keep following" has the focus and keeps the plan', async () => {
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }) });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     const sent = f.route.calls.length;
     for (let i = 0; i < 2; i += 1) {
       q('[data-hub-plan-action="stop"]').focus();
@@ -369,7 +398,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     const out = held(good({ plan: planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story }) }));
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: out });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     await tap('[data-hub-plan-action="stop"]');
     await tap('[data-hub-plan-action="stop-yes"]');
     for (const key of ['stop-yes', 'keep']) {
@@ -383,13 +412,13 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
   it('the step goes with the page: another tab and back, or the board, and it asks from the start', async () => {
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }) });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     await tap('[data-hub-plan-action="stop"]');
     await awayAndBack();
     expect(actions()).toEqual([['stop', PLANS.page.stop]]);
     await tap('[data-hub-plan-action="stop"]');
     await tap('[data-hub-plan-back]');
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     expect([actions(), document.activeElement === page()]).toEqual([[['stop', PLANS.page.stop]], true]);
     expect(f.route.named('stopPlan')).toHaveLength(0);
   });
@@ -399,7 +428,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     const out = held(refused(409, { error: 'stale', message, plan: planOf(TIDEWATER, { rev: 2 }) }));
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: out });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     await stopIt();
     await awayAndBack();
     await tap('[data-hub-plan-action="stop"]');
@@ -412,7 +441,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     const { message } = PLANS_REQUESTS.planStale;
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: refused(409, { error: 'stale', message, plan: planOf(TIDEWATER, { rev: 2, story: P.checked.plan.story }) }) });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     await stopIt();
     expect([textOf('[data-hub-plan-action-error]'), textOf('[data-hub-plan-story]'), q('[data-hub-plan-action="stop"]').disabled]).toEqual([message, expect.stringContaining('Nothing new on NRTL since you followed it.'), false]);
     // The step has gone with the control that was pressed; the focus is on the page, and the next stop asks again.
@@ -432,20 +461,51 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect(f.route.named('follow')).toHaveLength(2);
   });
 
-  it('Back keeps the half and the arrangement the player had, and gives the focus to the row they opened', async () => {
+  it('Back keeps the arrangement the player had, and gives the focus to the row they opened', async () => {
     f.route.on.readSession = NEVER;
     await open(site, A.boardBoth);
     await tap(choice('sort:risk'));
     await openRow('form-halden');
     await tap('[data-hub-plan-back]');
-    expect([pressed(), document.activeElement === row('form-halden')]).toEqual([['half:choose', 'sort:risk'], true]);
+    expect([pressed(), document.activeElement === row('form-halden')]).toEqual([['sort:risk'], true]);
     // Once: another arrangement does not take the focus back.
     choice('sort:span').focus();
     await tap(choice('sort:span'));
     expect(document.activeElement).toBe(choice('sort:span'));
   });
 
-  it('Back when its row has left the list: the board\'s own half has the focus; with no plan left at all, the panel', async () => {
+  it('Back from a followed plan\'s page: Monitoring, that plan still open where it was, its row with the focus, and not asked for again', async () => {
+    await open(site, A.boardBoth);
+    await openFollowed('plan-alder');
+    const asked = f.route.named('readPanel').length;
+    expect([sectionOn(), page().dataset.hubPlanPage]).toEqual(['Plans', 'followed']);
+    await tap('[data-hub-plan-back]');
+    expect([sectionOn(), openedRow(), document.activeElement === row('plan-alder'), f.route.named('readPanel').length, page()]).toEqual(['Monitoring', ['plan-alder'], true, asked, null]);
+    // By the section's name in place of Back: its page is closed as well, and Plans is the board again. What was opened since stays open.
+    await openFollowed('plan-alder');
+    await pickSection('Monitoring');
+    await tap(row('plan-tidewater'));
+    await pickSection('Plans');
+    expect([page(), rowIds().length]).toEqual([null, 3]);
+    await pickSection('Monitoring');
+    expect(openedRow()).toEqual(['plan-tidewater']);
+  });
+
+  it('Back from the page of a followed plan that has left the list: another one is open in its place, with the focus on the section\'s name; a row that comes later takes nothing', async () => {
+    await open(site, A.boardBoth);
+    await openFollowed('plan-alder');
+    f.route.on.list = good({ ...A.boardBoth, rows: A.boardBoth.rows.filter((r) => r.planId !== 'plan-alder'), counts: { toChoose: 3, following: 1, max: 5 } });
+    act(() => { vi.setSystemTime(NOW + 3_600_000); window.dispatchEvent(new Event('focus')); });
+    await settle();
+    await tap('[data-hub-plan-back]');
+    expect([sectionOn(), rowIds(), openedRow(), document.activeElement === sections()[1]]).toEqual(['Monitoring', ['plan-tidewater'], ['plan-tidewater'], true]);
+    f.route.on.list = good(A.boardBoth);
+    act(() => { vi.setSystemTime(NOW + 5_400_000); window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect([rowIds(), openedRow(), document.activeElement === sections()[1]]).toEqual([['plan-tidewater', 'plan-alder'], ['plan-tidewater'], true]);
+  });
+
+  it('Back when its row has left the list: the board\'s own heading has the focus; with no plan left at all, the panel', async () => {
     f.route.on.readSession = good(P.free);
     Object.assign(f.route.on, { follow: refused(409, { error: 'stale', message: 'x', plan: planOf(TIDEWATER) }) });
     await open(site, A.boardChoose);
@@ -454,12 +514,12 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     act(() => { vi.setSystemTime(NOW + 3_600_000); window.dispatchEvent(new Event('focus')); });
     await settle();
     await tap('[data-hub-plan-back]');
-    expect([rowIds(), document.activeElement === choice('half:choose')]).toEqual([['form-coppervale', 'form-halden'], true]);
+    expect([rowIds(), document.activeElement === q('[data-hub-plans-board-title]')]).toEqual([['form-coppervale', 'form-halden'], true]);
     // It comes back with a later read: the focus stays where it is.
     f.route.on.list = good(A.boardChoose);
     act(() => { vi.setSystemTime(NOW + 5_400_000); window.dispatchEvent(new Event('focus')); });
     await settle();
-    expect([rowIds().length, document.activeElement === choice('half:choose')]).toEqual([3, true]);
+    expect([rowIds().length, document.activeElement === q('[data-hub-plans-board-title]')]).toEqual([3, true]);
     await openRow('form-coppervale');
     f.route.on.list = good({ ...A.boardChoose, rows: [], counts: { toChoose: 0, following: 0, max: 5 } });
     act(() => { vi.setSystemTime(NOW + 7_200_000); window.dispatchEvent(new Event('focus')); });
@@ -487,13 +547,12 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     await open(site, A.boardBoth);
     await tap(choice('sort:risk'));
     await openRow('form-halden');
-    const tabs = () => all('[data-hub-book-tabs] [role="tab"]');
-    await tap(tabs()[1]);
-    tabs()[2].focus();
-    await tap(tabs()[2]);
-    expect([page() !== null, document.activeElement === tabs()[2]]).toEqual([true, true]);
+    await pickSection('Setups');
+    sections()[2].focus();
+    await tap(sections()[2]);
+    expect([page() !== null, document.activeElement === sections()[2]]).toEqual([true, true]);
     await tap('[data-hub-plan-back]');
-    expect(pressed()).toEqual(['half:choose', 'sort:risk']);
+    expect(pressed()).toEqual(['sort:risk']);
   });
 
   it('text the server holds is only ever text, and only a web address is a link', async () => {

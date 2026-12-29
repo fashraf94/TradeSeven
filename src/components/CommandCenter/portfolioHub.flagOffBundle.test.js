@@ -24,8 +24,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import tailwind from '@tailwindcss/postcss';
 import { Parser } from 'acorn';
 import acornJsx from 'acorn-jsx';
+import postcss from 'postcss';
 import { build } from 'vite';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -496,21 +498,29 @@ function withoutForm(code) {
   for (let next = withoutSwitch(code, readsFormFirst); next.count > 0; next = withoutSwitch(next.text, readsFormFirst)) out = { text: next.text, count: out.count + next.count };
   return out;
 }
-const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|\/(?:plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards)(?:\.jsx?)?["']/;
+const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|SectionName|FollowingLine|OverviewFollowed|BookFinding|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|\/(?:plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards|followedIdea|monitorCopy|monitorModel|monitorCalendarModel|monitorDigModel|monitorDrawings|monitorNotesModel|monitorPictures|ideaPictures|replayModel|replayDrawings|MonitorCalendar|MonitorDig|MonitorNotes|MonitorParts|MonitorPicture|MonitorPlan|MonitorReplay|Monitoring|MonitoringSection|FollowedRows|FollowedShort)(?:\.jsx?)?["']/;
 const FORM_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the form switch's sites it holds]
   [SCOPE, ['default'], 1],
   [HUB, ['default'], 2],
-  ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 23],
-  ['src/components/CommandCenter/BookSheets.jsx', ['BookAgentSheet', 'BookArchetypeSheet', 'BookResultSheet'], 2],
+  ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 27],
+  // Monitoring as its own section (the go of Dec 28, 2026): the agent sheet's door, which says Plans for a player with the five.
+  ['src/components/CommandCenter/BookSheets.jsx', ['BookAgentSheet', 'BookArchetypeSheet', 'BookResultSheet'], 3],
   ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 8],
+  // Monitoring in tabs (the goes of Dec 27 and 28, 2026): the plans followed, on the book layout's Overview, and its desk rows' words.
+  ['src/components/CommandCenter/sections/BookOverview.jsx', ['default'], 2],
 ]);
 const FORM_MODULES = Object.freeze(['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubState.js', 'hub/pilotBand.js', 'hub/plansTabs.js', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx',
   // Session 2 (the go of 23 Dec 2026): the box, the run, the board and a plan's page.
   'hub/planRunModel.js', 'hub/planBoardModel.js', 'hub/useRunTicks.js', 'sections/DirectionBox.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/RunPanel.jsx',
   // The plan page, session 1 (the go of 23 Dec 2026): the chart, its play and the side cards.
-  'hub/planChartModel.js', 'hub/planPlayModel.js', 'hub/usePlanPlay.js', 'sections/PlanChart.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx']
-  .map((name) => `src/components/CommandCenter/${name}`).concat(['src/hooks/hubPlansRun.js', 'src/hooks/useHubPlans.js', 'src/services/directionPlansService.js']));
+  'hub/planChartModel.js', 'hub/planPlayModel.js', 'hub/usePlanPlay.js', 'sections/PlanChart.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx',
+  // Monitoring in tabs (the go of Dec 27, 2026): the plans followed, and what opens under one.
+  'hub/followedIdea.js', 'hub/monitorCalendarModel.js', 'hub/monitorCopy.js', 'hub/monitorDigModel.js', 'hub/monitorDrawings.js', 'hub/monitorModel.js', 'hub/monitorNotesModel.js', 'hub/monitorPictures.js', 'hub/replayDrawings.js', 'hub/replayModel.js',
+  'sections/FollowedRows.jsx', 'sections/MonitorCalendar.jsx', 'sections/MonitorDig.jsx', 'sections/MonitorNotes.jsx', 'sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx',
+  // Monitoring as its own section (the go of Dec 28, 2026): the section, and the short rows that lead to it.
+  'sections/FollowedShort.jsx', 'sections/MonitoringSection.jsx']
+  .map((name) => `src/components/CommandCenter/${name}`).concat(['src/data/ideaPictures.js', 'src/hooks/hubPlansRun.js', 'src/hooks/useHubPlans.js', 'src/services/directionPlansService.js']));
 
 describe('the form switch off: the Plans tab folds away (the Plans tab, session 1)', () => {
   it.each(FORM_FILES)('%s: the same code as the file without the switch (%j used; %i sites)', async (rel, used, sites) => {
@@ -563,19 +573,20 @@ function readsGuideFirst(test) {
   while (node && node.type === 'LogicalExpression' && node.operator === '&&') node = node.left;
   return node?.type === 'Identifier' && node.name === 'ONBOARDING_GUIDE_ENABLED';
 }
-const GUIDE_NAMES = /ONBOARDING_GUIDE_ENABLED|GuideScope|GuidedWork|GuidedNotice|GuidedPage|endInView|Pointed|PatternLine|PlayerOpen|chartDay|useGuide|leagueHidden|tookThought|fromOf|\bfrom:|\/(?:guide\w*|useGuideMarks|Guide\w+)(?:\.jsx?)?["']/;
+const GUIDE_NAMES = /ONBOARDING_GUIDE_ENABLED|GuideScope|GuidedWork|GuidedNotice|GuidedPage|GuideEnd|endInView|Pointed|PatternLine|PlayerOpen|chartDay|useGuide|leagueHidden|tookThought|fromOf|\bfrom:|\/(?:guide\w*|useGuideMarks|Guide\w+)(?:\.jsx?)?["']/;
 const GUIDE_SITES = Object.freeze([
   // [file, the exports the tab takes from it, the guide's sites it holds]
   ['src/components/CommandCenter/HubPlansScope.jsx', ['default'], 1],
   ['src/components/CommandCenter/PerGameLoadoutScope.jsx', ['default'], 1],
-  ['src/components/CommandCenter/sections/PlansTab.jsx', ['default', 'PlansCount'], 6],
+  ['src/components/CommandCenter/sections/PlansTab.jsx', ['default', 'SectionName'], 5],
+  ['src/components/CommandCenter/sections/MonitoringSection.jsx', ['default'], 2],
   ['src/components/CommandCenter/sections/DirectionBox.jsx', ['default'], 2],
   ['src/components/CommandCenter/sections/PlanPage.jsx', ['default'], 3],
   ['src/components/CommandCenter/sections/PlanPlayer.jsx', ['default', 'PlanTechnical'], 3],
   ['src/components/CommandCenter/sections/PlanChart.jsx', ['default', 'AverageNames', 'BesideFund', 'LevelsChart'], 2],
   ['src/hooks/useHubPlans.js', ['default', 'PLANS_REFOCUS_QUIET_MS', 'forgetHubPlansForTests'], 2],
 ]);
-const GUIDE_MODULES = Object.freeze(['GuideScope.jsx', 'hub/guideContext.js', 'hub/guideCopy.js', 'hub/guideExamples.js', 'hub/guideModel.js', 'hub/useGuideMarks.js', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx']
+const GUIDE_MODULES = Object.freeze(['GuideScope.jsx', 'hub/guideContext.js', 'hub/guideCopy.js', 'hub/guideExamples.js', 'hub/guideModel.js', 'hub/useGuideMarks.js', 'sections/GuidedMonitoring.jsx', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx']
   .map((name) => `src/components/CommandCenter/${name}`));
 
 describe('the guide\'s switch off: the onboarding guide folds away', () => {
@@ -625,4 +636,38 @@ describe('the guide\'s switch off: the onboarding guide folds away', () => {
     const parts = 'src/components/CommandCenter/sections/GuideParts.jsx';
     expect((await bundle(parts, [], `${read(parts)}\nconst PARTS = GUIDE.strip.parts;\n`, GUIDE_SWITCH)).trim()).not.toBe('');
   }, 60000);
+});
+
+// ── the stylesheet ──────────────────────────────────────────────────────────
+//
+// Tailwind reads the text of every file for its own class names, comments too, whatever a switch says. One such word in a file that is drawn only with
+// a switch on, be it a style's value or a word of a sentence, and the app's stylesheet has a rule more with both off. So the sheet is made the way the
+// build makes it (postcss.config.js), once from the files of the two lists above alone and once from every other file: what the first has, the second
+// has too. The tests' own words are left out of it, or one that stands in a test too would hide it. The exams' folder is left out as well: it has no
+// screen. The whole build's stylesheet is compared with main's once, in the build report.
+
+describe('the two switches off: no file of the Plans tab or of the guide adds a rule to the stylesheet', () => {
+  const FILES = [...FORM_MODULES, ...GUIDE_MODULES];
+  const LEFT_OUT = ['src/**/*.test.*', 'src/**/__fixtures__/**', 'src/**/__tests__/**', 'src/**/__testsupport__/**', 'scripts/experiments/**'];
+  const INDEX = read('src/index.css');
+  let sheets = 0;
+  /** The lines of the stylesheet that `css` and its sources make. The plugin keeps what it made by the sheet's name, so each has a name of its own. */
+  async function sheetOf(css, sources) {
+    sheets += 1;
+    const made = await postcss([tailwind({ base: REPO, optimize: false })]).process(`${css}\n${sources.join('\n')}\n`, { from: path.join(REPO, 'src', `sheet-${sheets}.css`) });
+    return made.css.split('\n');
+  }
+  const fromAllBut = (files) => sheetOf(INDEX, files.map((rel) => `@source not "../${rel}";`));
+  const fromOnly = (files, ...more) => sheetOf(replaceOnce(INDEX, '@tailwind utilities;', '@tailwind utilities source(none);', 'index.css'), [...files.map((rel) => `@source "../${rel}";`), ...more]);
+
+  it('every rule that their words make is there without them', async () => {
+    const others = new Set(await fromAllBut([...LEFT_OUT, ...FILES]));
+    const theirs = await fromOnly(FILES);
+    expect(theirs.filter((line) => !others.has(line))).toEqual([]);
+    // They were read: words such as a style's "flex" make rules, which other files make too.
+    expect(theirs.length).toBeGreaterThan((await fromOnly([])).length);
+    // The check bites: one class more, written here in two parts, or this file would make the rule itself.
+    const withOne = await fromOnly(FILES, `@source inline("${['lining', 'nums'].join('-')}");`);
+    expect(withOne.filter((line) => !others.has(line)).length).toBeGreaterThan(0);
+  }, 120000);
 });

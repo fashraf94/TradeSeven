@@ -146,6 +146,38 @@ describe('the clock', () => {
     act(() => seen.press());
     expect([seen.running, at(), clock.asked]).toEqual([false, [60, 2], asked]);
   });
+  it('another thing plays on it: what a moment shows and where a part starts are the ones it was handed', () => {
+    const words = { end: 300 };
+    const own = { frameAt: (of, t) => ({ lit: Math.floor(t / 100), ended: t >= of.end }), momentOf: (_of, i) => i * 100 };
+    function Other({ reducedMotion = false }) { seen = usePlanPlay(words, { reducedMotion, clock, ...own }); return null; }
+    view = mount(<Other />);
+    act(() => seen.press());
+    clock.frame(16); clock.frame(80); clock.frame(80);
+    expect([seen.running, seen.frame]).toEqual([true, { lit: 1, ended: false }]);
+    act(() => seen.seek(2));
+    expect([seen.running, seen.frame.lit]).toEqual([true, 2]);
+    for (let i = 0; i < 4; i += 1) clock.frame(80);
+    expect([seen.running, seen.frame, clock.waiting()]).toEqual([false, { lit: 3, ended: true }, 0]);
+    // With reduced motion the one button goes from part to part by the same two.
+    view.unmount(); view = mount(<Other reducedMotion />);
+    const { asked } = clock;
+    const stops = [];
+    for (let i = 0; i < 3; i += 1) { act(() => seen.press()); stops.push(seen.frame.lit); }
+    expect([stops, clock.asked]).toEqual([[3, 0, 1], asked]);
+  });
+  it('back to the start: open and still on its first moment, no frame left, and the next press plays it from there', () => {
+    open();
+    act(() => seen.press());
+    for (let i = 0; i < 60; i += 1) clock.frame(16);
+    act(() => seen.rewind());
+    expect([seen.open, seen.running, at(), clock.waiting()]).toEqual([true, false, [0, -1], 0]);
+    act(() => seen.press());
+    expect([seen.running, at(), clock.waiting()]).toEqual([true, [0, -1], 1]);
+    // From its end too, where a press alone would have played it again.
+    while (seen.running) clock.frame(80);
+    act(() => seen.rewind());
+    expect([seen.running, seen.frame.ended, at()]).toEqual([false, false, [0, -1]]);
+  });
   it('the app\'s own clock is the screen\'s frames, asked for once a press and stopped by the same number', () => {
     const [ask, stop] = [vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(41), vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {})];
     function Real() { seen = usePlanPlay(play); return null; }

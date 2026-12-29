@@ -168,7 +168,7 @@ export function copySeed(uid, tag, { day = '2026-12-19' } = {}) {
   const update = {
     schema: 'fantasytrades.update/1', updateId: h('update-id'), checkId: h('update-check-id'), planId: sid, userId: uid, symbol: 'MUCH', night: day, at: at('11:00'),
     result: 'read_through', health: { before: 'holding', after: 'holding' }, wokenBy: [h('update-woken-by')],
-    line: { text: k('update-line'), by: h('update-line-by'), code: h('update-line-code') },
+    line: { text: k('update-line'), by: k('update-line-by'), code: h('update-line-code') },
     items: [
       { kind: 'headline', id: h('update-item-id'), title: k('update-item-title'), url: 'https://example.test/news', source: 'example.test', publication: 'Example Wire', publishedDate: day, quote: k('update-item-quote') },
       { kind: 'report', id: h('update-report-id'), symbol: 'MUCH', date: day, period: '2026-09-30', epsActual: 1.21, epsEstimate: 1.1, figures: h('update-report-figures') },
@@ -182,7 +182,8 @@ export function copySeed(uid, tag, { day = '2026-12-19' } = {}) {
     },
     figures: h('update-figures'), priceTest: { running: false, why: h('update-price-test'), since: day },
     knownAdded: true, planEnded: false, nextCheckDate: '2026-12-29', wordsVersion: h('update-words-version'),
-    wokenMoves: [{ id: h('update-woken-move'), day }],
+    read: { headlines: 41, headlinesCut: false, priceNights: 63, reportCalendar: true },
+    wokenMoves: [{ kind: 'move', id: h('update-woken-move'), symbol: 'MUCH', day, move: 0.051, fundSymbol: 'SMH', fundMove: 0.011, marketSymbol: 'SPY', marketMove: 0.002 }],
   };
 
   const eventOf = (n, seq, body) => ({

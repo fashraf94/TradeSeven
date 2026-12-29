@@ -20,7 +20,6 @@ import { formatHubMarketDate } from '../hub/activityDates';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { GuidePointsContext, useGuide } from '../hub/guideContext';
 import { POINTS, guideAtOf, hasPattern, otherPlanOf, pointName, pointsOf, stockOf, toChooseOf, walkOf } from '../hub/guideModel';
-import { runIsOn } from '../hub/planRunModel';
 import { GuideExampleSheet, useExample } from './GuideExample';
 import GuideFollowed from './GuideFollowed';
 import PlanPage from './PlanPage';
@@ -47,12 +46,11 @@ const behind = (seen, name) => (seen.includes(name) ? seen : [...seen, name]);
  * @param {object}   p.plans   the hub's one read of the tab; its `page` is open
  * @param {object}   p.row     the plan's row as the board holds it now, or as it was when the page opened
  * @param {object}   p.sheet   the tab's own sheets
- * @param {string[]} p.queue   the run's ticks that are still to light: none lights while this page is open
  * @param {Function} p.arrive  the page's ref (sections/PlansTab.jsx)
- * @param {Function} p.onBack  to the board, on the half the plan is in
+ * @param {Function} p.onBack  to the board; or, from a plan that is followed, to its row in Monitoring
  * @param {Function} p.onOpen  opens another plan's page
  */
-export default function GuidedPage({ plans, row, sheet, queue, arrive, onBack, onOpen, reducedMotion }) {
+export default function GuidedPage({ plans, row, sheet, arrive, onBack, onOpen, reducedMotion }) {
   const guide = useGuide();
   const { page } = plans;
   const { view, endOf } = plans.read;
@@ -112,8 +110,6 @@ export default function GuidedPage({ plans, row, sheet, queue, arrive, onBack, o
 
   const { agent, visit } = guide;
   const stock = stockOf(row);
-  // Did the run have something to show that the player has not seen? It goes on, or its last ticks light only where it is drawn.
-  const runs = runIsOn(view.run) || queue.length > 0;
   const first = visit.after !== null && !visit.after.end;
   if (first && page.facts?.following) {
     const other = otherPlanOf(view.rows, page.row.sessionId);
@@ -128,7 +124,7 @@ export default function GuidedPage({ plans, row, sheet, queue, arrive, onBack, o
         other={other === null ? null : stockOf(other)}
         paused={sheet.sheet !== null}
         arrive={arriveFollowed}
-        onWhere={(event) => { change({ after: { ...visit.after, end: true } }); onBack(event); }}
+        onWhere={(event) => { change({ after: { end: true } }); onBack(event); }}
         onOther={() => { change({ after: null }); onOpen(other); }}
         reducedMotion={reducedMotion}
       />
@@ -157,7 +153,7 @@ export default function GuidedPage({ plans, row, sheet, queue, arrive, onBack, o
     if (done && on) {
       followed.current = true;
       guide.mark('over');
-      change({ after: { end: false, done: runs ? null : view.run?.runId ?? null } });
+      change({ after: { end: false } });
     }
     return done;
   };

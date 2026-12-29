@@ -340,8 +340,11 @@ const HUB_PLANS_RUN = ['clock.clearTimer', 'clock.setTimer'];
 const PLANS_FILES = ['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx', 'sections/PlanParts.jsx', 'sections/DirectionBox.jsx', 'sections/RunPanel.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx', 'sections/PlanChart.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx'];
 const PLANS_MODELS = ['plansTabs.js', 'planRunModel.js', 'planBoardModel.js', 'useRunTicks.js', 'planChartModel.js', 'planPlayModel.js'];
 /** The onboarding guide (the go of Dec 24, 2026): its scope, its screens and their parts, and its models. Its marks' one store is the mount guard's. */
-const GUIDE_FILES = ['GuideScope.jsx', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx'];
+const GUIDE_FILES = ['GuideScope.jsx', 'sections/GuidedMonitoring.jsx', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx'];
 const GUIDE_MODELS = ['guideContext.js', 'guideCopy.js', 'guideExamples.js', 'guideModel.js', 'useGuideMarks.js'];
+/** Monitoring in tabs (the go of Dec 27, 2026): its section and what leads there, the open row, its slides and their parts, and its models. Its tour and its replay are on usePlanPlay's clock. */
+const MONITOR_FILES = ['sections/FollowedRows.jsx', 'sections/FollowedShort.jsx', 'sections/MonitoringSection.jsx', 'sections/MonitorCalendar.jsx', 'sections/MonitorDig.jsx', 'sections/MonitorNotes.jsx', 'sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx'];
+const MONITOR_MODELS = ['followedIdea.js', 'monitorCalendarModel.js', 'monitorCopy.js', 'monitorDigModel.js', 'monitorDrawings.js', 'monitorModel.js', 'monitorNotesModel.js', 'monitorPictures.js', 'replayDrawings.js', 'replayModel.js'];
 /**
  * The plan page, session 1's NAMED ADDITION (the go of 23 Dec 2026, answer 6: "usePlanPlay.js with one frame request, one frame cancel and
  * the one effect that stops it on leaving"). The play's clock, and the only file of the page with any.
@@ -371,6 +374,19 @@ describe('the Plans tab: its one read holds exactly the activity it was allowed,
     // Every file of the guide is on one of the two lists.
     const onDisk = readdirSync(HERE, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /(?:^|\/)(?:use)?[Gg]uide\w*\.jsx?$/.test(name) && !name.startsWith('__fixtures__/'));
     expect(onDisk.sort()).toEqual([...GUIDE_FILES, ...GUIDE_MODELS.map((name) => `hub/${name}`)].sort());
+  });
+
+  it('monitoring holds no activity at all: no effect, timer, frame, listener or observer in the open row, its slides, their parts or its models', () => {
+    for (const name of MONITOR_FILES) expect(activityOf(readShell(name), parseJsx), name).toEqual([]);
+    for (const name of MONITOR_MODELS) expect(activityOf(read(name)), name).toEqual([]);
+    // Every file of it is on one of the two lists.
+    const onDisk = readdirSync(HERE, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /(?:^|\/)(?:[Mm]onitor|[Rr]eplay|[Ff]ollowed)\w*\.jsx?$/.test(name) && !name.startsWith('__fixtures__/'));
+    expect(onDisk.sort()).toEqual([...MONITOR_FILES, ...MONITOR_MODELS.map((name) => `hub/${name}`)].sort());
+    // A planted timer, listener or effect is seen in each.
+    for (const snippet of ['setInterval(() => {}, 5000);', 'requestAnimationFrame(() => {});', "window.addEventListener('resize', () => {});", 'useEffect(() => {}, []);']) {
+      for (const name of MONITOR_FILES) expect(activityOf(`${readShell(name)}\n${snippet}\n`, parseJsx), `${name}: ${snippet}`).not.toEqual([]);
+      for (const name of MONITOR_MODELS) expect(activityOf(`${read(name)}\n${snippet}\n`), `${name}: ${snippet}`).not.toEqual([]);
+    }
   });
 
   it('usePlanPlay: one frame request, one frame cancel, and one effect; and that effect does nothing but stop', () => {

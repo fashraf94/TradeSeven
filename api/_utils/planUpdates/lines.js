@@ -5,14 +5,14 @@
 // `update_answered`; an entry needs a summary, and a player may be shown it one day, through the record's own reader).
 // Every other word of the panel is the screens' (the hub's copy, session 3). Pure; nothing here decides anything.
 //
-// DRAFTS, NOT APPROVED. The founder approves every line a player reads, and has not seen these. No route shows an
-// event's summary to a player today, and no entry of these kinds can be written while the plan check is off (there is no
-// update to answer). The folder's guard (planUpdatesImportGuard.test.js) holds LINES_STATUS beside the check's switch:
-// the check cannot be on while this says 'draft'. When the founder approves them, change the words here if they changed
-// and set LINES_STATUS to 'approved', in the same edit.
+// APPROVED, all five as written, by the founder on December 28, 2026. No route shows an event's summary to a player
+// today, and no entry of these kinds can be written while the plan check is off (there is no update to answer). The
+// folder's guard (planUpdatesImportGuard.test.js) holds LINES_STATUS beside the check's switch: the check cannot be on
+// while this says 'draft'. A line that changes is a draft again until the founder approves it: set LINES_STATUS back to
+// 'draft' in the same edit.
 
-/** 'draft' until the founder approves the five lines below (model.js LINES_STATUSES). */
-export const LINES_STATUS = 'draft';
+/** 'approved' for the five lines as they stand below, 'draft' while one of them waits for the founder (model.js LINES_STATUSES). */
+export const LINES_STATUS = 'approved';
 
 /** The mark's line, by the mark. */
 export const MARK_LINES = Object.freeze({

@@ -35,7 +35,7 @@ function Stroke({ d, color, width = 1.5, dash }) {
 }
 
 /** The first `shown` candles and their volume. */
-const Candles = /* @__PURE__ */ memo(function Candles({ chart, shown }) {
+export const Candles = /* @__PURE__ */ memo(function Candles({ chart, shown }) {
   const half = chart.body / 2;
   return chart.candles.slice(0, shown).map((candle) => (
     <g key={candle.x} data-hub-plan-candle={candle.tone}>

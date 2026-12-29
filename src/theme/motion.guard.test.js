@@ -351,6 +351,32 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/sections/GuidePlanSheet.jsx',
   'src/components/CommandCenter/sections/GuidePoints.jsx',
   'src/components/CommandCenter/sections/GuideThought.jsx',
+  // Monitoring as its own section (the go of Dec 28, 2026): its new files, each at zero.
+  'src/components/CommandCenter/sections/FollowedShort.jsx',
+  'src/components/CommandCenter/sections/GuidedMonitoring.jsx',
+  'src/components/CommandCenter/sections/MonitoringSection.jsx',
+  // Monitoring in tabs, the screens (the go of Dec 27, 2026): their new files, each at zero.
+  'src/components/CommandCenter/__fixtures__/monitoringKit.jsx',
+  'src/components/CommandCenter/__fixtures__/monitoringWorlds.js',
+  'src/components/CommandCenter/hub/followedIdea.js',
+  'src/components/CommandCenter/hub/monitorCalendarModel.js',
+  'src/components/CommandCenter/hub/monitorCopy.js',
+  'src/components/CommandCenter/hub/monitorDigModel.js',
+  'src/components/CommandCenter/hub/monitorDrawings.js',
+  'src/components/CommandCenter/hub/monitorModel.js',
+  'src/components/CommandCenter/hub/monitorNotesModel.js',
+  'src/components/CommandCenter/hub/monitorPictures.js',
+  'src/components/CommandCenter/hub/replayDrawings.js',
+  'src/components/CommandCenter/hub/replayModel.js',
+  'src/components/CommandCenter/sections/FollowedRows.jsx',
+  'src/components/CommandCenter/sections/MonitorCalendar.jsx',
+  'src/components/CommandCenter/sections/MonitorDig.jsx',
+  'src/components/CommandCenter/sections/MonitorNotes.jsx',
+  'src/components/CommandCenter/sections/MonitorParts.jsx',
+  'src/components/CommandCenter/sections/MonitorPicture.jsx',
+  'src/components/CommandCenter/sections/MonitorPlan.jsx',
+  'src/components/CommandCenter/sections/MonitorReplay.jsx',
+  'src/components/CommandCenter/sections/Monitoring.jsx',
 ];
 
 /**

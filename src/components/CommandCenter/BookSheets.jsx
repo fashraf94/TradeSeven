@@ -27,7 +27,7 @@ import { IDEA_BOOK_COPY, thesisCapOf } from '../PracticeField/ideaBookCopy';
 import { BOOK_DESK_IDS, WORTH_EXPLORING_LIMIT, bookDeskOf } from './hub/bookTabs';
 import { bandArchetypeOf, bandAgentNameFor, bandAgentNameOf } from './hub/bandModel';
 import { HubBookReadContext, HubPlansContext } from './hub/hubBookRead';
-import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
+import { HUB_COPY as COPY, PLANS_HUB_COPY as PLANS, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { C } from './hub/hubStyle';
 import { HubAgentFormContext } from './HubAgentForm';
 import { KeptParts, Whole } from './BookBand';
@@ -94,7 +94,7 @@ function DeskLine({ desk, lane = true }) {
 
 /**
  * The band's agent half's sheet. `stories` is the story selector's list for a research-admitted player (null outside admission);
- * `onWork` today's "Work an idea"; `onOpenIdeas` the door to the Ideas tab.
+ * `onWork` today's "Work an idea"; `onOpenIdeas` the door to the Ideas tab, or to Plans for a player with the five tabs, who has no Ideas.
  */
 export function BookAgentSheet({ phone = false, sections, actions, stories = null, onWork, onOpenIdeas, onClose, opener, fallbackFocus, reducedMotion }) {
   const view = use(HubBookReadContext)?.read?.book ?? null;
@@ -125,7 +125,7 @@ export function BookAgentSheet({ phone = false, sections, actions, stories = nul
         ) : null}
         <Section label={BOOK.agentSheet.desk} data-hub-book-sheet-section="desk">
           <DeskLine desk={bookDeskOf(view, BOOK_DESK_IDS.agent)} />
-          <Row onPress={onOpenIdeas} style={{ minHeight: 44, padding: '6px 4px' }}><span data-hub-book-sheet-door="ideas" style={{ fontSize: 13.5, fontWeight: 600 }}>{BOOK.agentSheet.openIdeas}</span></Row>
+          <Row onPress={onOpenIdeas} style={{ minHeight: 44, padding: '6px 4px' }}><span data-hub-book-sheet-door="ideas" style={{ fontSize: 13.5, fontWeight: 600 }}>{SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.tab ? PLANS.pilot.openPlans : BOOK.agentSheet.openIdeas}</span></Row>
         </Section>
       </div>
     </HubSheet>

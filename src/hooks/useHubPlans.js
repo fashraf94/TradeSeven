@@ -20,6 +20,8 @@
 //   - The last good answer is kept outside the component too, for the current owner only, so a hub that is opened again draws
 //     the same layout at once and reads behind it. With it is kept that this owner had no book (`noBook`, from the book's own read,
 //     which is not kept when it is a 404), so a pilot player's hub does not start as today's each time it is opened.
+//   - A plan followed after the last good answer was read is not in it. Until the next one comes it says so itself (`followedSince`), so nobody
+//     takes it for "none".
 //   - An answer asked for by a hub that has gone, or for another owner, changes nothing but the 404s above and, for a yes
 //     to the notice or a run's own answers, that owner's kept answer.
 //
@@ -41,6 +43,14 @@
 // "Try again" on its own card asks again. The server's "off" is remembered by uid until the app is loaded again, as its 404 is: from then on
 // no page asks. A plan that has ended has no picture, so none is asked for.
 //
+// A FOLLOWED PLAN'S MONITORING (`monitor`, with `monitoring`, what can be asked of it): the one row that is open, opened by a tap on it. Its
+// panel is read once, from the tap; again only for a Try again, and when a read of the tab shows the plan in a newer revision (a check ran
+// meanwhile) or comes on another market day than the panel's: its days are counted from that one. The player's answers are their taps and
+// nothing else's, one at a time, and each brings the panel back as it is after it; the tab is read again when the plan itself changed. What
+// an answer did is held until the player reads on (`heard`), and a read that was out before the answer changes nothing. Stop reads the panel
+// again just before, for the revision, as above. A press of Check again keeps its id until an answer says what became of it, so the same
+// press is never two requests. The replay is asked for on its own button alone, and kept while the row is open.
+//
 // ACCEPTING THE NOTICE (`accept`) sends the version the player was shown, one request at a time for that sign-in: a hub opened
 // again while it is out follows the same request and never sends a second. When the server takes it, the answer is put on the last
 // good read at once, so a failed read afterwards never shows the note a second time, and then the tab is read again. It starts
@@ -48,12 +58,13 @@
 //
 // It is mounted only behind the form switch's literal (SHARED_RESEARCH_FORM_MODE), so with the switch off no request is made.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
 import { ONBOARDING_GUIDE_ENABLED } from '../config/onboardingGuideFlags';
 import { useAuthIdentity } from '../services/authIdentity';
 import {
-  acceptPlansNotice, advancePlansRun, followPlan, newRequestId, readDirectionPlans, readFollowedPlan, readPlanChart, readPlansRun, readPlanToChoose,
-  runOver, startPlansRun, stopFollowingPlan,
+  acceptPlansNotice, advancePlansRun, answerPlanPanel, followPlan, newRequestId, readDirectionPlans, readFollowedPlan, readPatternReplay, readPlanChart, readPlanPanel, readPlansRun,
+  readPlanToChoose, runOver, startPlansRun, stopFollowingPlan,
 } from '../services/directionPlansService';
 import { createRunLoop, forgetRunLoopForTests } from './hubPlansRun';
 
@@ -79,10 +90,12 @@ const ACCEPTING = /* @__PURE__ */ new Map();
 const STARTING = /* @__PURE__ */ new Map();
 /** The last press whose answer never came, by key: what it asked for, its id, its words, and the run the tab held before it. */
 const UNANSWERED = /* @__PURE__ */ new Map();
+/** The presses of Check again that no answer has settled, by owner, plan and update: each one's id. */
+const ASKED_AGAIN = /* @__PURE__ */ new Map();
 
 /** Tests only: what a fresh load of the app starts with. */
 export function forgetHubPlansForTests() {
-  for (const kept of [NOT_ADMITTED, NO_CHARTS, LAST_GOOD, NO_BOOK, ACCEPTING, STARTING, UNANSWERED]) kept.clear();
+  for (const kept of [NOT_ADMITTED, NO_CHARTS, LAST_GOOD, NO_BOOK, ACCEPTING, STARTING, UNANSWERED, ASKED_AGAIN]) kept.clear();
   forgetRunLoopForTests();
 }
 
@@ -103,6 +116,8 @@ const REAL_CLOCK = /* @__PURE__ */ Object.freeze({
   clearTimer: (id) => clearTimeout(id),
 });
 const inView = () => document.visibilityState !== 'hidden';
+/** The market day in New York, which a followed plan's panel counts its days from. It is compared with itself alone, and never said. */
+const marketDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
 /** The server's yes, put on the last good answer; never on a note of another version, nor on another owner's. */
 function markAccepted(key, version) {
@@ -151,6 +166,18 @@ function chartIs(out) {
 /** What a failed request says: the server's own line when it sent one, and whether the connection was cut. */
 const errorOf = (out) => ({ network: out.network === true, message: out.message ?? null });
 
+/** Is `panel`, asked for on the market day `on`, newer than the one that stands? */
+const isNewer = (panel, on, now) => panel.rev > now.panel.rev || (panel.rev === now.panel.rev && on > now.readOn);
+
+/** Refusals of a panel's read or answer after which the tab itself is not what it was. */
+const PANEL_LOST = ['notice_needed', 'plan_not_found', 'plan_stale'];
+/** Did an answer say what became of a press of Check again? One that was taken is held by the update it was given on, when there is one. */
+function isSettled(out, updateId) {
+  if (!out.ok) return !out.network && !out.unsure && !out.waitMs;
+  const { request } = out.done;
+  return request === 'sent' ? updateId === null || out.panel.update?.answers.includes('check_again') === true : request !== null;
+}
+
 /** Refusals of a start after which the tab's own numbers may have changed, so it is read again. */
 const START_CHANGED = ['run_in_flight', 'daily_limit', 'month_limit', 'research_paused', 'notice_needed'];
 /** Refusals of a run's own request that only a read of the whole tab can explain. */
@@ -166,7 +193,7 @@ function startOf(uid, key) {
  * @param {{ noBook?: boolean|null }} p   what the book's read says now: no book (true), a book (false), or not known (null)
  * An error is `{ network: boolean, message: string|null }`, or null.
  * @returns {{
- *   read: { status: 'idle'|'loading'|'ready'|'off'|'error', view: object|null, error: object|null, endOf: string|null, landed: string[] },
+ *   read: { status: 'idle'|'loading'|'ready'|'off'|'error', view: object|null, error: object|null, endOf: string|null, landed: string[], followedSince?: true },
  *   hadNoBook: boolean,
  *   refresh: () => void,
  *   accept: (version: number) => void,
@@ -177,11 +204,17 @@ function startOf(uid, key) {
  *   draft: { current: { text: string, offer: object|null, from?: object|null, next?: object } }, cleared: number,   the words in the box (with the guide: the
  *           thought they came from too, and what the box has after them), and how often they were taken out of it
  *   board: { current: object|null },   what the player last picked on the board
+ *   arriving: { current: 'page'|'box'|{ row: string }|null },   what Plans or Monitoring gives the focus to when it is drawn next, dropped as it is given:
+ *           the plan's page just asked for, the box, or a followed plan's row
  *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null,
  *           chart: { status: 'loading'|'ready'|'refused'|'error', picture?: object, code?: string }|null }|null,   no chart: it is off, or the plan has ended
  *   openPage: (row: object) => void, retryChart: () => void, closePage: () => void, follow: () => Promise<boolean>, stopFollowing: () => Promise<boolean>,   true once the plan is another thing than it was: its control has gone
+ *   monitor: { id: string, status: 'loading'|'ready'|'error', panel: object|null, readOn: string|null, error: object|null, busy: 'keep'|'again'|'mark'|'stop'|null,
+ *              done: { op: string, request: string|null, allowedFrom: string|null }|null, gone: boolean,   `gone`: the update that was answered is no longer there
+ *              replay: { status: 'loading'|'ready'|'refused'|'error', replay?: object, code?: string }|null }|null,   the followed row that is open
+ *   monitoring: { open: (row: object) => void, arrive: (row: object, ids: string[]) => void, close: () => void, retry: () => void, answer: (p: { op: string, mark?: string }) => Promise<boolean>, heard: () => void, replay: () => void },
  * }}  `endOf`: the run whose end the last read of the whole tab already knew, so its plans are among the rows; `landed`: every plan whose
- *     row a read of the tab has held
+ *     row a read of the tab has held; `followedSince`: a plan was followed after this was read, and its row comes with the next read
  */
 export default function useHubPlans({ noBook = null } = {}) {
   const identity = useAuthIdentity();
@@ -192,6 +225,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   const [starting, setStarting] = useState(NOT_ASKING);
   const [run, setRun] = useState(NO_RUN);
   const [page, setPage] = useState(null);
+  const [monitor, setMonitor] = useState(null);
   const [cleared, setCleared] = useState(0);
   const keyRef = useRef(key);
   keyRef.current = key;
@@ -199,19 +233,29 @@ export default function useHubPlans({ noBook = null } = {}) {
   const hereRef = useRef(false);
   const seqRef = useRef(0);
   const landedRef = useRef(0);
+  // The newest read that was asked for when a plan was followed last: it, and each before it, may be without that plan's row.
+  const followedRef = useRef(0);
   const lastRef = useRef(0);
   const owedRef = useRef(false);
   // The newest read of the tab, by its number, while it is out: a run in flight goes on from it, whatever it says.
   const outRef = useRef(0);
   // The finished plans the newest read of the tab was asked with; `failed`: it did not come, and `at` is when the run had last moved then.
   const askedRef = useRef(NOT_ASKED);
-  // The run's loop, for this owner; whether the app was hidden since it last asked; the words in the box; the board's choices; and the
-  // page that is open.
+  // The run's loop, for this owner; whether the app was hidden since it last asked; the words in the box; the board's choices; what the
+  // tab gives the focus to; the page that is open; and the followed row that is.
   const loopRef = useRef(null);
   const awayRef = useRef(false);
   const draft = useRef(NO_DRAFT);
   const board = useRef(null);
+  const arriving = useRef(null);
   const pageRef = useRef(null);
+  const monitorRef = useRef(null);
+  // How many answers the player sent there: a read asked for before the last of them is older than what it brought.
+  const answersRef = useRef(0);
+  // The market day on which the last answer was refused because the plan is not what was shown, until it is read again: a read asked for that day keeps the line.
+  const staleRef = useRef(null);
+  // The player closed a followed plan's row: until the hub is left, none opens by itself.
+  const closedRef = useRef(false);
 
   const mine = useCallback(() => hereRef.current && keyRef.current === key, [key]);
 
@@ -226,6 +270,43 @@ export default function useHubPlans({ noBook = null } = {}) {
     loopRef.current?.sync(null, loopRef.current.mark());
     setRead((prev) => (prev.key === key && prev.status === 'off' ? prev : { ...IDLE, key, status: 'off' }));
   }, [key]);
+
+  // ── a followed plan's monitoring: what is read of it ───────────────────────
+
+  /** The row that is open changes only by its own answers, as the page does (onPage below). */
+  const watch = useCallback((next) => {
+    monitorRef.current = next;
+    setMonitor(next);
+  }, []);
+  const onMonitor = useCallback((opened) => mine() && monitorRef.current?.opened === opened, [mine]);
+
+  /**
+   * Its panel, for the opening `opened`. A read the player did not ask for (`quiet`) leaves what is shown when it fails, and gives way to an
+   * answer, and to another read that was quicker, unless it brings something newer. With `keeps` the line of a refusal, which is why it was
+   * read, stays beside the new panel, unless the player has read on from it since.
+   */
+  const readMonitor = useCallback(async (opened, id, { quiet = false, keeps = false } = {}) => {
+    const [readOn, answers, stood] = [marketDay(), answersRef.current, monitorRef.current.panel];
+    const out = await readPlanPanel({ planId: id });
+    if (out.off) NOT_ADMITTED.add(uid);
+    if (!onMonitor(opened)) return out;
+    const now = monitorRef.current;
+    const isPassed = out.ok && now.panel !== stood && !isNewer(out.panel, readOn, now);
+    const isLate = quiet && (now.busy || answersRef.current !== answers || isPassed);
+    if (out.off) refused();
+    else if (out.ok && !isLate) {
+      staleRef.current = null;
+      watch({ ...now, status: 'ready', panel: out.panel, readOn, error: keeps ? now.error : null, done: null, gone: keeps && now.gone, replay: null });
+    } else if (!out.ok && !quiet) watch({ ...now, status: 'error', error: errorOf(out) });
+    return out;
+  }, [uid, watch, onMonitor, refused]);
+
+  /** A read of the tab shows the open plan in a newer revision than its panel, or on another day than that was read on: the panel is read again. */
+  const keepUp = useCallback((rows) => {
+    const now = monitorRef.current;
+    const row = now?.key === key && now.status === 'ready' && !now.busy ? rows.find((one) => one.kind === 'followed' && one.planId === now.id) : null;
+    if (row && (row.rev > now.panel.rev || now.readOn !== marketDay())) readMonitor(now.opened, now.id, { quiet: true, keeps: staleRef.current === marketDay() });
+  }, [key, readMonitor]);
 
   /**
    * `returned`: made on coming back to the app, so what it brings is drawn at once and nothing is played (`jump`). `once`: made for a torn
@@ -273,10 +354,12 @@ export default function useHubPlans({ noBook = null } = {}) {
         endOf: runOver(out.view.run) && !torn ? out.view.run.runId : null,
         // One that leaves the list later never goes back into its run.
         landed: [...new Set([...landed, ...idsOf(out.view.rows)])],
+        ...(seq <= followedRef.current ? { followedSince: true } : null),
       };
       LAST_GOOD.clear();
       LAST_GOOD.set(key, next);
       setRead(next);
+      keepUp(next.view.rows);
       if (torn && !once && seq === seqRef.current) readTab({ once: true });
       // A line about the run ("this is the last update we have") goes once the run is over, or is another one.
       const { stopped } = loopRef.current;
@@ -296,7 +379,7 @@ export default function useHubPlans({ noBook = null } = {}) {
       askedRef.current = { ...askedRef.current, failed: true, at: loopRef.current.held()?.movedAt ?? null };
       goOn();
     }
-  }, [key, uid, mine, refused, clearDraft]);
+  }, [key, uid, mine, refused, clearDraft, keepUp]);
 
   /** Has a plan of the run finished whose row the tab does not hold, and was not asked for? After a read that failed, from the run's next move. */
   const owesRow = useCallback((next) => {
@@ -440,6 +523,14 @@ export default function useHubPlans({ noBook = null } = {}) {
 
   const closePage = useCallback(() => turn(null), [turn]);
 
+  /** A plan was followed: the last good answer is older than that, the one kept for the next hub too, and so is every read that is still out. */
+  const markFollowed = useCallback(() => {
+    if (mine()) followedRef.current = seqRef.current;
+    const marked = (kept) => (kept?.key === key && kept.view ? { ...kept, followedSince: true } : kept);
+    if (LAST_GOOD.has(key)) LAST_GOOD.set(key, marked(LAST_GOOD.get(key)));
+    setRead(marked);
+  }, [key, mine]);
+
   /** One tap on the page's own control: `ask` makes its requests, and the page then shows the plan as the server says it is. */
   const act = useCallback(async (busy, ask) => {
     const now = pageRef.current;
@@ -458,10 +549,13 @@ export default function useHubPlans({ noBook = null } = {}) {
       // What it did is the newest line of the plan's own story.
       turn({ ...pageRef.current, busy: null, facts, id: facts.id, kind: facts.kind, error: out.ok ? null : errorOf(out), said: out.ok ? facts.story.at(-1)?.text ?? null : null });
     }
-    // The counts and the rows are the server's, whether or not the page is still open.
-    if (mine() && !out.off && (out.ok || out.page)) load();
+    // The counts and the rows are the server's, whether or not the page is still open. A hub that has gone by then asks for nothing.
+    if (!out.off && (out.ok || out.page)) {
+      if (busy === 'follow' && out.page?.following) markFollowed();
+      if (mine()) load();
+    }
     return changed;
-  }, [uid, turn, onPage, mine, refused, load]);
+  }, [uid, turn, onPage, mine, refused, load, markFollowed]);
 
   const follow = useCallback(() => act('follow', ({ id }) => followPlan({ sessionId: id })), [act]);
 
@@ -470,6 +564,100 @@ export default function useHubPlans({ noBook = null } = {}) {
     const now = await readFollowedPlan({ planId: id });
     return now.ok && now.page.following ? stopFollowingPlan({ planId: id, rev: now.page.rev }) : now;
   }), [act]);
+
+  // ── a followed plan's monitoring: what the player does ─────────────────────
+
+  /** One row at a time: another one takes its place. The tab is read again for a refusal that says it is not what it was. */
+  const openMonitor = useCallback(async (row) => {
+    if (!key || row.kind !== 'followed') return;
+    const opened = {};
+    watch({ key, opened, id: row.planId, status: 'loading', panel: null, readOn: null, error: null, busy: null, done: null, gone: false, replay: null });
+    const out = await readMonitor(opened, row.planId);
+    if (onMonitor(opened) && PANEL_LOST.includes(out.code)) load();
+  }, [key, watch, readMonitor, onMonitor, load]);
+
+  const closeMonitor = useCallback(() => {
+    closedRef.current = true;
+    watch(null);
+  }, [watch]);
+
+  /**
+   * The player arrives at the rows: `row` opens by itself while none is open and the player has closed none. `ids` are all the plans the tab holds:
+   * one that was open and is not among them has left the list, so it is open no more. A plan followed a moment ago is still one to choose there.
+   */
+  const arriveAt = useCallback((row, ids) => {
+    if (monitorRef.current !== null && !ids.includes(monitorRef.current.id)) watch(null);
+    if (monitorRef.current === null && !closedRef.current) openMonitor(row);
+  }, [watch, openMonitor]);
+
+  const retryMonitor = useCallback(() => {
+    const now = monitorRef.current;
+    if (now?.status !== 'error') return;
+    watch({ ...now, status: 'loading', error: null });
+    readMonitor(now.opened, now.id);
+  }, [watch, readMonitor]);
+
+  /** The player read on: what the last answer did, or why it was refused, is said no more. */
+  const heard = useCallback(() => {
+    const now = monitorRef.current;
+    if (now?.status === 'ready' && (now.done !== null || now.error !== null || now.gone)) watch({ ...now, done: null, error: null, gone: false });
+  }, [watch]);
+
+  /** One answer: true when the server took it. Its panel stands in place of the one that was answered, and a refusal keeps that one. */
+  const answerPanel = useCallback(async ({ op, mark }) => {
+    const now = monitorRef.current;
+    if (now?.status !== 'ready' || now.busy) return false;
+    const updateId = now.panel.update?.updateId ?? null;
+    const press = `${key} ${now.id} ${updateId ?? ''}`;
+    const readOn = marketDay();
+    answersRef.current += 1;
+    staleRef.current = null;
+    watch({ ...now, busy: op, done: null, error: null, gone: false });
+    let out;
+    if (op === 'stop') {
+      // As the plan's own page does: the revision to stop is read just before. One that has ended since is shown as it is, and nothing is sent.
+      const read = await readPlanPanel({ planId: now.id });
+      out = read.ok && read.panel.following ? await answerPlanPanel({ op, planId: now.id, updateId, rev: read.panel.rev }) : read;
+    } else {
+      if (op === 'again' && !ASKED_AGAIN.has(press)) ASKED_AGAIN.set(press, newRequestId());
+      out = await answerPlanPanel({ op, planId: now.id, updateId, mark, requestId: ASKED_AGAIN.get(press) });
+      if (op === 'again' && isSettled(out, updateId)) ASKED_AGAIN.delete(press);
+    }
+    if (out.off) NOT_ADMITTED.add(uid);
+    if (onMonitor(now.opened)) {
+      if (out.off) {
+        refused();
+        return false;
+      }
+      const gone = out.code === 'update_not_found';
+      const was = monitorRef.current;
+      const error = out.ok || gone ? null : errorOf(out);
+      watch({ ...was, busy: null, ...(out.panel ? { panel: out.panel, readOn } : null), done: out.done ?? null, gone, error });
+      // Refused because the plan or its update is not what was shown: what it is now, under the line that says so.
+      if (gone || out.code === 'plan_stale') {
+        staleRef.current = marketDay();
+        readMonitor(now.opened, now.id, { quiet: true, keeps: true });
+      }
+    }
+    // The rows and the counts are the server's, whether or not the row is still open.
+    if (mine() && !out.off && (out.ok ? out.panel.rev !== now.panel.rev || out.panel.following !== now.panel.following : PANEL_LOST.includes(out.code))) load();
+    return out.done !== undefined;
+  }, [key, uid, watch, onMonitor, mine, readMonitor, refused, load]);
+
+  const askReplay = useCallback(async () => {
+    const now = monitorRef.current;
+    if (now?.status !== 'ready' || now.panel.pattern?.replay !== true || ['loading', 'ready'].includes(now.replay?.status)) return;
+    const asked = { status: 'loading' };
+    watch({ ...now, replay: asked });
+    const out = await readPatternReplay({ planId: now.id });
+    if (out.off) NOT_ADMITTED.add(uid);
+    // Not over a panel read since: that one's replay is another night's.
+    if (!onMonitor(now.opened) || monitorRef.current.replay !== asked) return;
+    if (out.off) refused();
+    else watch({ ...monitorRef.current, replay: !out.ok ? { status: 'error' } : out.replay ? { status: 'ready', replay: out.replay } : { status: 'refused', code: out.code } });
+  }, [uid, watch, onMonitor, refused]);
+
+  const monitoring = useMemo(() => ({ open: openMonitor, arrive: arriveAt, close: closeMonitor, retry: retryMonitor, answer: answerPanel, heard, replay: askReplay }), [openMonitor, arriveAt, closeMonitor, retryMonitor, answerPanel, heard, askReplay]);
 
   useEffect(() => {
     hereRef.current = true;
@@ -513,7 +701,10 @@ export default function useHubPlans({ noBook = null } = {}) {
     outRef.current = 0;
     draft.current = NO_DRAFT;
     board.current = null;
+    arriving.current = null;
     turn(null);
+    watch(null);
+    closedRef.current = false;
     const gone = () => {
       hereRef.current = false;
       loop.leave();
@@ -553,7 +744,7 @@ export default function useHubPlans({ noBook = null } = {}) {
       window.removeEventListener('focus', again);
       document.removeEventListener('visibilitychange', again);
     };
-  }, [key, uid, load, owesRow, followAccept, followStart, refused, turn]);
+  }, [key, uid, load, owesRow, followAccept, followStart, refused, turn, watch]);
 
   useEffect(() => {
     if (!key || noBook === null) return;
@@ -574,11 +765,14 @@ export default function useHubPlans({ noBook = null } = {}) {
     draft,
     cleared,
     board,
+    arriving,
     page: page?.key === key ? page : null,
     openPage,
     retryChart,
     closePage,
     follow,
     stopFollowing,
+    monitor: monitor?.key === key ? monitor : null,
+    monitoring,
   };
 }

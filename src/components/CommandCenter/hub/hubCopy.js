@@ -889,8 +889,6 @@ export const PLANS_HUB_COPY = Object.freeze({
   }),
   board: Object.freeze({
     toChoose: (n) => (n === null ? 'To choose from' : `To choose from · ${n}`),
-    following: (n) => (n === null ? 'Following' : `Following · ${n}`),
-    which: 'Which plans',
     arrange: 'Arrange by',
     sorts: Object.freeze({ confidence: 'Confidence', span: 'Time span', risk: 'Risk' }),
     confidence: 'Confidence is how much research is behind a plan. It is not the odds of a profit.',
@@ -903,7 +901,6 @@ export const PLANS_HUB_COPY = Object.freeze({
     wrongIf: (line) => `Wrong if ${line}`,
     leaves: (date) => `Leaves this list ${date}`,
     foot: 'Plans you do not follow leave this list after seven days.',
-    noneFollowed: 'You are not following any plans yet.',
     noneToChoose: 'No plans to choose from right now.',
   }),
   page: Object.freeze({

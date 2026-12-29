@@ -15,6 +15,8 @@
 //      (DeskSection's "Ideas the desk passed on"), from the view's `desks[].passed`.
 // The design's saved-observation line ("Saved. Your agent may draft from it at a close.") is not drawn (spec §5). Nothing here reads,
 // measures, waits or listens: the view is the book scope's one read; the door is the shell's section, its actions the shell's.
+// A player with the five tabs has no Ideas (hub/plansTabs.js). 1, 2 and 5 are about finding an idea, so for them they stand under the board on
+// Plans (`BookFinding`); 3 is the Overview's table, whose rows open the same detail, and 4 is the Partnership tab's.
 // Amendment J PH-108: each slot's heading ("Medium-term · XOM · CVX") is drawn in its parts, each kept whole (BookBand.jsx KeptParts).
 
 import React, { useRef, useState } from 'react';
@@ -185,6 +187,17 @@ function Considered({ view }) {
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** The parts about finding an idea alone, for a player with the five tabs (PlansTab.jsx). Its mark is the tab's own: the Retry's focus looks for it. */
+export function BookFinding({ view, door = null, onWork, onExplore, onContinue, onRetryDoor }) {
+  return (
+    <div data-hub-book-ideas="finding" style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
+      <Doors onWork={onWork} onExplore={onExplore} />
+      <BeingWorked door={door} onContinue={onContinue} onRetry={onRetryDoor} />
+      <Considered view={view} />
+    </div>
   );
 }
 

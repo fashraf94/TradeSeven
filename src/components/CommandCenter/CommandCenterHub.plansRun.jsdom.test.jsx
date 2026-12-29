@@ -381,7 +381,7 @@ describe.each(SITES)('the ticks, %s', (site) => {
       for (const id of onBoard) expect(inBox).not.toContain(id);
       if (inBox.length) expect(result()).toBeNull();
       // The server already counts them: the board never says there are none.
-      expect(q('[data-hub-plans-half-empty]')).toBeNull();
+      expect(q('[data-hub-plans-board-empty]')).toBeNull();
       if (places.at(-1) !== onBoard.length) places.push(onBoard.length);
       await act(async () => { await new Promise((r) => { setTimeout(r, 10); }); });
     }
@@ -417,24 +417,24 @@ describe.each(SITES)('the ticks, %s', (site) => {
     expect([moves(), textOf('[data-hub-plans-run-wait]')]).toEqual([false, `${PLANS.run.minutes} ${PLANS.run.stay}`]);
   });
 
-  it('only plans followed until now: their half stays until the first plan of the run lands, and is never empty meanwhile', async () => {
+  it('only plans followed until now: the board says there is none to choose from, until the first plan of the run lands; while its last ticks light it does not say it', async () => {
     f.reduced = false;
     const followed = A.boardFollowing.rows;
     const now = step(1, { forms: at(5, 3, 2) });
     const ask = held(good({ run: now }));
     f.route.on.advance = ask;
     await open(site, { ...A.runThree[0], run: step(0, { forms: at(4, 3, 2) }), rows: followed, counts: { toChoose: 0, following: followed.length, max: 5 } });
-    const mine = rowIds();
-    expect(mine).toHaveLength(followed.length);
+    const board = () => [textOf('[data-hub-plans-board-title]'), textOf('[data-hub-plans-board-empty]'), rowIds()];
+    expect(board()).toEqual(['To choose from · 0', PLANS.board.noneToChoose, []]);
     f.route.on.advance = NEVER;
     f.route.on.list = good({ ...A.runThree[0], run: now, rows: [...followed, A.runDone.rows[0]], counts: { toChoose: 1, following: followed.length, max: 5 } });
     await ask.land();
     const drawn = [];
     for (let i = 0; i < 200 && !rowIds().includes('run-form-1'); i += 1) {
-      drawn.push(JSON.stringify([rowIds(), 'run-form-1' in boxes()]));
+      drawn.push(JSON.stringify([board(), 'run-form-1' in boxes()]));
       await act(async () => { await new Promise((r) => { setTimeout(r, 10); }); });
     }
-    expect([[...new Set(drawn)], rowIds()]).toEqual([[JSON.stringify([mine, true])], ['run-form-1']]);
+    expect([[...new Set(drawn)], board()]).toEqual([[JSON.stringify([['To choose from · 1', null, []], true])], ['To choose from · 1', null, ['run-form-1']]]);
   }, 15000);
 
   it('the tab\'s read is ahead of the run: the row of a plan still in its box is held back until the run says so too', async () => {

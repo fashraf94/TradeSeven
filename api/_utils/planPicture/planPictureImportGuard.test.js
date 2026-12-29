@@ -194,16 +194,19 @@ describe('rules 3 and 5: no rule is copied, and no price is restated here', () =
 describe('dark: one route imports the folder, and the folder is off', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planpicture') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
-  it('outside the folder, only the shared-research route, the update panel\'s door (the switch, and how many steps hold), that panel\'s reader test, the archetype\'s sentence (three format functions; nothing calls it) and the folder\'s own practice run import it, and the route its one function', () => {
+  it('outside the folder, only the shared-research route, the update panel\'s door (the switch, and how many steps hold), that panel\'s reader test, the monitoring screens\' examples, the archetype\'s sentence (three format functions; nothing calls it) and the folder\'s own practice run import it, and the route its one function', () => {
     // Beta task 3.3 (the update panel): its one door imports mode.js, the switch's reader, so the panel offers the way
     // into "Play the pattern" only while the picture is on (the plan thread's ruling of 24 Dec 2026, answer 10); and
     // held.js, which counts the steps that hold from the row the panel already reads (its rulings 7 and 10 of 25 Dec
     // 2026). It loads no reader and no picture of this folder (the row below holds that). The panel reader's own test reads this
     // folder's stored worlds as its fixture and turns the switch in a mock: a test, which nothing the app runs loads.
+    // Monitoring in tabs, the screens (the written go of 27 Dec 2026, ruling 8): the test that makes their examples with the
+    // server's own functions does the same, asks for a replay as the route asks, and holds the screen's rounding to this folder's.
     // Beta task 6.1, session 1 (the archetype's own sentence): its one door takes format.js's three functions (a percent, a
     // size against the close, a ratio), so a number it hands a model is written as this page writes it; its own guard reads
     // steps.js, to hold that its readings are this page's. Pure and dark: no reader, no picture, and nothing the app runs imports it.
-    expect(importersIn(FILES)).toEqual([...SENTENCE, 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js', ROUTE, `${PRACTICE}practice.mjs`]);
+    expect(importersIn(FILES)).toEqual([...SENTENCE, 'api/_utils/planUpdates/monitoringAnswers.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js', ROUTE, `${PRACTICE}practice.mjs`]);
+    expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/monitoringAnswers.test.js')).filter(isTheFolder).sort()).toEqual([`${LIB}__fixtures__/worlds.js`, `${LIB}answer.js`, `${LIB}format.js`]);
     expect(importsOf(FILES.find((f) => f.path === SENTENCE[1])).filter(isTheFolder)).toEqual([`${LIB}format.js`]);
     expect(importsOf(FILES.find((f) => f.path === SENTENCE[0])).filter(isTheFolder)).toEqual([`${LIB}steps.js`]);
     expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/reader.test.js')).filter(isTheFolder)).toEqual([`${LIB}__fixtures__/worlds.js`]);
@@ -235,8 +238,8 @@ describe('dark: one route imports the folder, and the folder is off', () => {
       'api/_utils/companyReports/companyReportsImportGuard.test.js',
       'api/_utils/dailyBars/dailyBarsImportGuard.test.js',
       // beta task 3.3 (the update panel): its one door, which reads this folder's switch, its own guard, which says so,
-      // and its reader's test, whose fixture is this folder's stored worlds
-      'api/_utils/planUpdates/planUpdatesImportGuard.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js',
+      // and its reader's test, whose fixture is this folder's stored worlds; the monitoring screens' examples, made from them too
+      'api/_utils/planUpdates/monitoringAnswers.test.js', 'api/_utils/planUpdates/planUpdatesImportGuard.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js',
       'api/_utils/setupScan/setupScanImportGuard.test.js',
       // the plan page, session 2: the one route that answers with it
       ROUTE,
