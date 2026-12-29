@@ -314,55 +314,61 @@ describe('an answer', () => {
     expect([seen.monitor.error, seen.monitor.panel.check.code, seen.monitor.done]).toEqual([{ network: false, message: 'This plan changed since you opened it.' }, 'strained', null]);
     expect(route.named('list')).toHaveLength(2);
   });
-  // Both are read again after such a refusal: the plan for what it is now, the tab for its row.
-  it.each([['the tab first', true, true], ['the plan first', false, true], ['the tab first, and the plan\'s read fails', true, false]])('the line stands in whichever order the two reads come, and the plan is asked for once: %s', async (_what, isTabFirst, isRead) => {
+  // Both are read again after such a refusal: the plan for what it is now, the tab for its row. A row that comes first has the plan read once more.
+  it.each([
+    ['the plan, then the tab', ['plan', 'tab'], true],
+    ['the tab, then the plan', ['tab', 'plan', 'more'], true],
+    ['the tab, then the plan by the read it asked for', ['tab', 'more', 'plan'], true],
+    ['the plan\'s read fails, then the tab', ['plan', 'tab', 'more'], false],
+    ['the tab, then the plan\'s read fails', ['tab', 'plan', 'more'], false],
+  ])('the line stands beside the plan as it is now, in whichever order those reads come: %s', async (_what, order, isRead) => {
     const rev = ROW.rev + 1;
     const line = { network: false, message: 'This plan changed since you opened it.' };
+    const now = () => good({ panel: { ...WORLDS.strained.panel, rev } });
     await open({ panel: refused(409, { error: 'plan_stale', message: line.message }) });
     await openRow();
-    const [tab, plan] = [held(tabOf('quiet', { rev })), held(isRead ? good({ panel: { ...WORLDS.strained.panel, rev } }) : CUT)];
-    Object.assign(route.on, { list: tab, readPanel: plan });
+    const reads = { tab: held(tabOf('quiet', { rev })), plan: held(isRead ? now() : CUT), more: held(now()) };
+    Object.assign(route.on, { list: reads.tab, readPanel: reads.plan });
     await answer('keep');
     expect([seen.monitor.error, route.named('list').length, route.named('readPanel').length]).toEqual([line, 2, 2]);
-    for (const read of isTabFirst ? [tab, plan] : [plan, tab]) await read.land();
-    expect([seen.monitor.error, seen.monitor.panel.rev, route.named('readPanel').length]).toEqual([line, isRead ? rev : ROW.rev, 2]);
+    route.on.readPanel = reads.more;
+    for (const read of order) await reads[read].land();
+    expect([seen.monitor.error, seen.monitor.panel.rev, route.named('readPanel').length]).toEqual([line, rev, order.length]);
     // A check after that is news again: the panel comes with it, and the line was of the one before.
     Object.assign(route.on, { list: tabOf('quiet', { rev: rev + 1 }), readPanel: good({ panel: { ...WORLDS.quiet.panel, rev: rev + 1 } }) });
     await comeBack();
-    expect([seen.monitor.error, seen.monitor.panel.rev, route.named('readPanel').length]).toEqual([null, rev + 1, 3]);
+    expect([seen.monitor.error, seen.monitor.panel.rev]).toEqual([null, rev + 1]);
   });
-  it('refused twice, and the second read is still out as the first comes: the tab waits for the second', async () => {
+  it('a check comes between the two reads of the plan, and the newer one is here first: the older one changes nothing', async () => {
     const rev = ROW.rev + 1;
     const line = { network: false, message: 'This plan changed since you opened it.' };
     await open({ panel: refused(409, { error: 'plan_stale', message: line.message }) });
     await openRow();
-    const [first, second] = [held(panelOf('quiet')), held(good({ panel: { ...WORLDS.strained.panel, rev } }))];
-    route.on.readPanel = first;
+    const [tab, older, newer] = [held(tabOf('quiet', { rev: rev + 1 })), held(good({ panel: { ...WORLDS.quiet.panel, rev } })), held(good({ panel: { ...WORLDS.strained.panel, rev: rev + 1 } }))];
+    Object.assign(route.on, { list: tab, readPanel: older });
     await answer('keep');
-    route.on.readPanel = second;
-    await answer('keep');
-    await first.land();
-    route.on.list = tabOf('quiet', { rev });
-    await comeBack();
-    expect([seen.monitor.error, seen.monitor.panel.rev, route.named('readPanel').length]).toEqual([line, ROW.rev, 3]);
-    await second.land();
-    expect([seen.monitor.error, seen.monitor.panel.rev, route.named('readPanel').length]).toEqual([line, rev, 3]);
+    route.on.readPanel = newer;
+    await tab.land();
+    await newer.land();
+    const was = seen.monitor;
+    expect([was.panel.rev, was.panel.check.code, was.error]).toEqual([rev + 1, 'strained', line]);
+    await older.land();
+    expect(seen.monitor).toBe(was);
   });
-  it('another plan opened while that read is out is kept up to date as any other', async () => {
-    const [other, rev] = [{ ...ROW, planId: 'plan-2' }, ROW.rev + 1];
-    const both = (of) => good({ ...PLANS_ANSWERS.empty, rows: [ROW, { ...other, rev: of }], counts: { toChoose: 0, following: 2, max: 5 } });
-    await open({ list: both(ROW.rev), panel: refused(404, { error: 'update_not_found' }) });
+  it('pressed again before those reads come, and that press is cut: the first read is too old then, and the tab brings the plan up to date', async () => {
+    const rev = ROW.rev + 1;
+    await open({ panel: refused(409, { error: 'plan_stale', message: 'This plan changed since you opened it.' }) });
     await openRow();
-    const wait = held(panelOf('quiet'));
-    route.on.readPanel = wait;
+    const [tab, plan] = [held(tabOf('quiet', { rev })), held(good({ panel: { ...WORLDS.strained.panel, rev } }))];
+    Object.assign(route.on, { list: tab, readPanel: plan });
     await answer('keep');
-    route.on.readPanel = good({ panel: { ...WORLDS.quiet.panel, planId: 'plan-2' } });
-    await openRow(other);
-    Object.assign(route.on, { list: both(rev), readPanel: good({ panel: { ...WORLDS.quiet.panel, planId: 'plan-2', rev } }) });
-    await comeBack();
-    expect([seen.monitor.id, seen.monitor.panel.rev]).toEqual(['plan-2', rev]);
-    await wait.land();
-    expect([seen.monitor.id, seen.monitor.panel.rev]).toEqual(['plan-2', rev]);
+    Object.assign(route.on, { panel: CUT, readPanel: good({ panel: { ...WORLDS.quiet.panel, rev } }) });
+    await answer('keep');
+    await tab.land();
+    const was = seen.monitor;
+    expect([was.panel.rev, was.panel.check.code, was.error]).toEqual([rev, 'quiet', null]);
+    await plan.land();
+    expect(seen.monitor).toBe(was);
   });
   it('an update that is gone says so, over the plan as it is now; the next answer takes that line away', async () => {
     await open({ panel: refused(404, { error: 'update_not_found' }) });

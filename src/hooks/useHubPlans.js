@@ -249,8 +249,8 @@ export default function useHubPlans({ noBook = null } = {}) {
   const monitorRef = useRef(null);
   // How many answers the player sent there: a read asked for before the last of them is older than what it brought.
   const answersRef = useRef(0);
-  // The read of its panel that a refused answer asked for, while it is out: of which opening.
-  const rereadRef = useRef(null);
+  // The last answer was refused because the plan is not what was shown, and it was not read again since: each read asked for by then keeps that line.
+  const staleRef = useRef(false);
   // The player closed a followed plan's row: until the hub is left, none opens by itself.
   const closedRef = useRef(false);
 
@@ -279,7 +279,8 @@ export default function useHubPlans({ noBook = null } = {}) {
 
   /**
    * Its panel, for the opening `opened`. A read the player did not ask for (`quiet`) leaves what is shown when it fails, and gives way to an
-   * answer. With `keeps` the line of a refusal, which is why it was read, stays beside the new panel, unless the player has read on from it since.
+   * answer, and to a newer panel that came before it. With `keeps` the line of a refusal, which is why it was read, stays beside the new panel,
+   * unless the player has read on from it since.
    */
   const readMonitor = useCallback(async (opened, id, { quiet = false, keeps = false } = {}) => {
     const [readOn, answers] = [marketDay(), answersRef.current];
@@ -287,22 +288,20 @@ export default function useHubPlans({ noBook = null } = {}) {
     if (out.off) NOT_ADMITTED.add(uid);
     if (!onMonitor(opened)) return out;
     const now = monitorRef.current;
-    const isLate = quiet && (now.busy || answersRef.current !== answers);
+    const isLate = quiet && (now.busy || answersRef.current !== answers || out.panel?.rev < now.panel.rev);
     if (out.off) refused();
-    else if (out.ok && !isLate) watch({ ...now, status: 'ready', panel: out.panel, readOn, error: keeps ? now.error : null, done: null, gone: keeps && now.gone, replay: null });
-    else if (!out.ok && !quiet) watch({ ...now, status: 'error', error: errorOf(out) });
+    else if (out.ok && !isLate) {
+      staleRef.current = false;
+      watch({ ...now, status: 'ready', panel: out.panel, readOn, error: keeps ? now.error : null, done: null, gone: keeps && now.gone, replay: null });
+    } else if (!out.ok && !quiet) watch({ ...now, status: 'error', error: errorOf(out) });
     return out;
   }, [uid, watch, onMonitor, refused]);
 
-  /**
-   * A read of the tab shows the open plan in a newer revision than its panel, or on another day than that was read on: the panel is read again.
-   * Not while a refused answer has it read already: that read brings what the plan is now, and a second one would take the refusal's line away.
-   */
+  /** A read of the tab shows the open plan in a newer revision than its panel, or on another day than that was read on: the panel is read again. */
   const keepUp = useCallback((rows) => {
     const now = monitorRef.current;
-    const isDue = now?.key === key && now.status === 'ready' && !now.busy && rereadRef.current?.opened !== now.opened;
-    const row = isDue ? rows.find((one) => one.kind === 'followed' && one.planId === now.id) : null;
-    if (row && (row.rev > now.panel.rev || now.readOn !== marketDay())) readMonitor(now.opened, now.id, { quiet: true });
+    const row = now?.key === key && now.status === 'ready' && !now.busy ? rows.find((one) => one.kind === 'followed' && one.planId === now.id) : null;
+    if (row && (row.rev > now.panel.rev || now.readOn !== marketDay())) readMonitor(now.opened, now.id, { quiet: true, keeps: staleRef.current });
   }, [key, readMonitor]);
 
   /**
@@ -608,6 +607,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     const press = `${key} ${now.id} ${updateId ?? ''}`;
     const readOn = marketDay();
     answersRef.current += 1;
+    staleRef.current = false;
     watch({ ...now, busy: op, done: null, error: null, gone: false });
     let out;
     if (op === 'stop') {
@@ -631,9 +631,8 @@ export default function useHubPlans({ noBook = null } = {}) {
       watch({ ...was, busy: null, ...(out.panel ? { panel: out.panel, readOn } : null), done: out.done ?? null, gone, error });
       // Refused because the plan or its update is not what was shown: what it is now, under the line that says so.
       if (gone || out.code === 'plan_stale') {
-        const reread = { opened: now.opened };
-        rereadRef.current = reread;
-        readMonitor(now.opened, now.id, { quiet: true, keeps: true }).then(() => { if (rereadRef.current === reread) rereadRef.current = null; });
+        staleRef.current = true;
+        readMonitor(now.opened, now.id, { quiet: true, keeps: true });
       }
     }
     // The rows and the counts are the server's, whether or not the row is still open.
