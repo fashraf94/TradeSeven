@@ -53,7 +53,7 @@ const FORMS = {
     'an analyst\'s target': ['The average target is $62.'],
     'an analyst, and a price': ['One analyst\'s number is $62.'],
     'a target that is a price': ['The new target is $62.'],
-    'what someone sees it at': ['A bank puts Corvane at $62.', 'A bank put a value of $62 on Corvane.'],
+    'what someone sees it at': ['A bank puts Corvane at $62.', 'A bank put a value of $62 on Corvane.', 'A broker raised Corvane to $62.', 'A broker went to $62 from $55 on Corvane.', 'A broker has a $62 figure in mind for Corvane.'],
     'what it is worth': ['Corvane is worth more broken up.', 'What Corvane is worth depends on orders.'],
     'a value or a right price': ['Fair value is $62.', 'Corvane\'s true worth is higher.'],
     'a level it holds or belongs at': ['The shares belong near $62.'],
@@ -69,10 +69,13 @@ const FORMS = {
     'and buy, and wait': ['The smart ones looked past it, and buy.'],
     'do not, never, always': ['Never chase a stock like Corvane.'],
     'what holders should do': ['Holders should take profits.', 'Buyers of the stock had better wait.'],
+    'holders, told in the present or by name': ['With orders down, holders sit tight.', 'Holders, take note and get out.'],
+    'money put elsewhere, a position that pays': ['Money is better spent elsewhere.', 'A position in Corvane pays off for the patient.', 'A stake in the stock makes sense.'],
     'what the writer would do': ['We would hold Corvane.'],
     'told to trade, asked why': ['Tellmark says to sell Corvane.', 'Why buy Corvane now?'],
     'worth buying': ['Corvane is worth buying at this level.', 'It is a sale worth following.'],
-    'a buy, a sell, a hold': ['Corvane is a hold until then.', 'Dealers said orders fell, making Corvane a sell.'],
+    'a buy, a sell, a hold': ['Corvane is a hold until then.', 'Dealers said orders fell, making Corvane a sell.', 'A broker has a Hold on Corvane.'],
+    'a thumbs-up, a green light': ['Corvane got a thumbs-up from a broker.', 'A broker gives Corvane a green light.'],
     'an analyst\'s rating': ['A broker has an overweight rating on Corvane.', 'A bank began coverage of Corvane.'],
     'a rating moved or kept': ['A broker downgraded Corvane.', 'A broker rates Corvane a hold.'],
     'moved to a rating in other words': ['A bank moved Corvane to neutral.', 'Corvane was cut to sell.'],
@@ -87,7 +90,7 @@ const FORMS = {
     'a better stock, and what makes sense': ['There are better stocks than Corvane.', 'A small position makes sense.'],
     'a place in a portfolio': ['Corvane belongs in every portfolio.', 'The newsletter added Corvane to its model portfolio.'],
     'a kind of investor, spoken to': ['Patient investors were rewarded.'],
-    'turned for or against the stock': ['Analysts turned cautious on Corvane.', 'Dealers grew wary of the stock.'],
+    'turned for or against the stock': ['Analysts turned cautious on Corvane.', 'Dealers grew wary of the stock.', 'Wall Street has soured on Corvane.', 'A broker gave up on the stock.'],
     'everyone is trading it': ['Funds are getting out of Corvane.', 'Everyone is buying Corvane.'],
     'so many stars': ['A site gives Corvane four stars out of five.'],
   },
@@ -99,14 +102,15 @@ const FORMS = {
     'it trades at a discount, or against its worth': ['Corvane trades below its peers.', 'Corvane trades at nine times earnings.', 'Corvane is priced too high.'],
     'good or bad for the company': ['This is bad news for Corvane.', 'The ruling was good for the shares.'],
     'a blow or a boost to it': ['The ruling was a blow to Corvane.', 'A setback for holders followed.', 'This removes a cloud over Corvane.', 'The vote takes some pressure off the company.'],
-    'too much of it, or enough': ['The shares have fallen too far.', 'The market was too hard on Corvane.'],
+    'too much of it, or enough': ['The shares have fallen too far.', 'The market was too hard on Corvane.', 'Corvane fell more than the news justified.'],
     'an act of the company, judged': ['The purchase was a mistake.', 'The closing of the plant was wise.', 'The company\'s cut was a smart one.'],
-    'the market has it wrong': ['The market got this wrong.', 'The market was wrong about Corvane.'],
+    'the market has it wrong': ['The market got this wrong.', 'The market was wrong about Corvane.', 'The market has this one wrong.'],
     'the stock is, has or does anything now but stand where it stands': ['The stock deserves better.', 'The shares look tired.', 'The price already reflects the bad news.'],
     'a move of the price, judged': ['The sell-off is a mistake.', 'A discount this deep is rare.'],
     'the company is anything now but what a company plainly is': ['Corvane is the best of the pump makers.', 'Corvane is trending lower.', 'The pump maker is in fine form.'],
-    'how the company does, in a judge\'s words': ['Corvane struggles in Europe.', 'Corvane needs new customers.'],
-    'the company has what no plain fact is': ['Corvane has a strong brand.', 'Corvane has little left to give.', 'The company has more to lose than its rivals.'],
+    'how the company does, in a judge\'s words': ['Corvane struggles in Europe.', 'Corvane needs new customers.', 'Corvane keeps disappointing.', 'Corvane can\'t catch a break.'],
+    'the company has what no plain fact is': ['Corvane has a strong brand.', 'Corvane has little left to give.', 'The company has more to lose than its rivals.', 'Corvane has lost its way.'],
+    'the company\'s troubles, or its luck, as things that grow or go': ['Corvane\'s problems are mounting.', 'The company\'s troubles deepen.'],
     'what stocks do': ['Pump stocks move with farm prices.'],
     'any part of the business looks so': ['The order book looks weak.', 'Its line of new pumps looks thin.'],
     'good or bad for the business': ['Higher steel prices are bad for margins.', 'The new rule is good for sales.'],
@@ -114,12 +118,12 @@ const FORMS = {
     '"this is", with anything but a count or a rank behind it': ['This is a surprise.'],
     'a sentence with no verb, or a question, reports nothing': ['A quality company at a full price.', 'What is Corvane worth?'],
     'what the item itself thinks, or its author': ['The columnist praised the company.', 'The piece urges a closer look.'],
-    'what those who trade it feel': ['Investors love the company.', 'Wall Street has soured on Corvane.'],
+    'what those who trade it feel': ['Investors love the company.', 'Traders have embraced Corvane.', 'Sellers of Corvane are making a mistake.'],
   },
   stock_forecast: {
     'the company as a stock that moves': ['Corvane will fall, dealers said.', 'It could fall further after the report.'],
     'another company as a stock that moves': ['Halden should climb soon.'],
-    'where it is headed': ['Corvane is headed lower.', 'The stock is on its way down.'],
+    'where it is headed': ['Corvane is headed lower.', 'The stock is on its way down.', 'The only way is up for Corvane.', 'Corvane shares head south.', 'Corvane heads for a fall.', 'Corvane drifts toward new lows.', 'Corvane races toward bankruptcy.'],
     'due for a move, room for one': ['The stock has room to run.', 'The shares are set for more losses.'],
     'a bottom or a top': ['The shares have bottomed.'],
     'what a stock can or tends to do': ['The stock never stays down long.', 'After such a drop, a rebound usually follows.', 'Corvane has historically risen after its results.'],
@@ -139,14 +143,14 @@ const FORMS = {
     'a verb of the future': ['Orders will keep falling.', 'The recall may hurt sales.'],
     'what it can still do': ['Corvane can still hit its target.', 'Corvane set a forecast it cannot meet.'],
     'leaning to it (set to, likely to, headed for)': ['Corvane is likely to miss its sales goal.', 'Corvane stands to lose its lead in pumps.'],
-    'a guess': ['A weak quarter is inevitable.', 'A strike at the plant is possible.'],
+    'a guess': ['A weak quarter is inevitable.', 'A strike at the plant is possible.', 'Lower sales are all but certain at Corvane.'],
     'someone expects it': ['Analysts expect a loss.', 'Economists see farm income falling.', 'Analysts look for a 5% drop in profit.'],
     'a word for what is expected': ['The outlook for pumps is poor.', 'Consensus estimates call for Corvane to earn $2.10 a share.'],
     'something still to come': ['Weaker sales lie ahead for Corvane.', 'Corvane has a hard year in front of it.', 'Time is running out for Corvane.', 'A glut is building in farm pumps.', 'Nothing here stops orders from falling.'],
-    'where it stands on its way': ['The drop in orders is far from over.', 'Orders have not hit bottom.', 'The company\'s best years are behind it.'],
+    'where it stands on its way': ['The drop in orders is far from over.', 'Orders have not hit bottom.', 'The company\'s best years are behind it.', 'Its pump sales are on borrowed time.', 'The Dunmore plant is as good as closed.', 'A recovery is nowhere in sight.', 'The cuts put pump sales on a downward path.'],
     'what the news means': ['This points to weaker sales for Corvane.', 'Fewer orders now mean lower sales later.'],
     'a hard time it faces': ['Corvane faces a prolonged slump in pump demand.'],
-    'this does something to the business': ['This hurts pump sales.'],
+    'this does something to the business': ['This hurts pump sales.', 'The cancellations leave Corvane exposed.'],
     'an order to expect it': ['Expect fewer orders.'],
     'a headline\'s "to"': ['Corvane to miss its goal.'],
     'a time still to come': ['Next quarter looks weak.'],
@@ -367,6 +371,63 @@ describe('3. who may speak of the future', () => {
     ['Corvane expects a rebound that will not come.', 'business_forecast'],
     ['Corvane said that orders will fall.', 'kept'],
     ['Corvane said in May that orders will fall.', 'kept'],
+    // a guess between "will" and the act is the writer's, and so is what he says comes of the act
+    ['Corvane will probably close its Dunmore plant in May.', 'business_forecast'],
+    ['Corvane will likely buy Tellmark.', 'business_forecast'],
+    ['The commission will probably rule on the merger in March.', 'business_forecast'],
+    ['Corvane will temporarily close its Dunmore plant in May.', 'kept'],
+    ['Corvane will close its Dunmore plant and lose customers.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant, hurting sales.', 'business_forecast'],
+    ['Corvane will buy Tellmark, lifting profit.', 'business_forecast'],
+    ['Corvane will buy Tellmark and grow.', 'business_forecast'],
+    ['Corvane will buy Tellmark and run it as a unit.', 'kept'],
+    ['Corvane will close its Dunmore plant and cut 300 jobs.', 'kept'],
+    ['Corvane said it will close the plant, sending the work to Ohio.', 'kept'],
+    // an item that says "may", or the opposite, or that someone wants it done, prints no "will"
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'Dealers said Corvane may close its Dunmore plant.'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'Corvane said it will not close its Dunmore plant.'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'Corvane denied a report that it plans to close its Dunmore plant.'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'The agency asked Corvane to close its Dunmore plant.'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'Corvane is considering closing its Dunmore plant.'],
+    ['Corvane will not close its Dunmore plant.', 'kept', 'Corvane said it will not close its Dunmore plant.'],
+    ['Corvane will buy Tellmark.', 'business_forecast', 'Corvane said it would not buy Tellmark.'],
+    ['Corvane will cut jobs.', 'business_forecast', 'Analysts said Corvane could cut jobs.'],
+    // after a finished clause, an "and" or a "because" may start the writer's own words
+    ['Corvane said orders fell and sales will keep falling.', 'business_forecast'],
+    ['Corvane said orders fell and profit is set to shrink.', 'business_forecast'],
+    ['Corvane said orders fell because demand will stay weak.', 'business_forecast'],
+    ['Corvane said it expects orders to fall because farms are short of cash.', 'kept'],
+    ['Corvane said farms and dealers will cut orders.', 'kept'],
+    ['Corvane said orders fell and dealers will cancel more.', 'business_forecast'],
+    ['Corvane lowered its outlook and now expects sales of $2 billion.', 'kept'],
+    ['Corvane cut 300 jobs in a move it said would save $40 million a year.', 'kept'],
+    // the company's worth, and what the market or its holders get, is the stock by other words
+    ['Corvane said it expects the market to reward it.', 'stock_forecast'],
+    ['Corvane said investors will be rewarded.', 'stock_forecast'],
+    ['Corvane said it expects its valuation to climb.', 'stock_forecast'],
+    ['Corvane said it will be worth twice as much in five years.', 'stock_forecast'],
+    ['Corvane expects to outperform.', 'stock_forecast'],
+    ['The company said its market value will double.', 'stock_forecast'],
+    ['Corvane said the contract could be worth more than $2 billion.', 'kept'],
+    ['Corvane said the market for farm pumps will shrink this year.', 'kept'],
+    ['Corvane said owners will get a free repair.', 'kept'],
+    // one who speaks for the company may say what it expects; what he says will come is not its word
+    ['Corvane\'s chief executive said the company expects pump sales to fall this year.', 'kept'],
+    ['Corvane\'s chief executive, Dana Marl, said the company expects pump sales to fall this year.', 'kept'],
+    ['Corvane\'s finance chief said it expects pump sales to fall this year.', 'kept'],
+    ['Corvane\'s chief executive said pump sales will fall.', 'business_forecast'],
+    ['A Corvane dealer group president said it expects pump sales to fall.', 'business_forecast'],
+    ['Corvane\'s union president said it expects a strike.', 'business_forecast'],
+    ['Corvane\'s largest dealer\'s chief executive said it expects orders to fall.', 'business_forecast'],
+    // the item has to hold an outlook: a "will" that tells none, or a "See the full report", is none
+    ['Corvane expects pump sales to fall.', 'business_forecast', 'Corvane reported lower sales. Corvane will host a call on the results.'],
+    ['Corvane expects pump sales to fall.', 'business_forecast', 'Corvane reported lower sales. See the full report.'],
+    ['Corvane expects pump sales to fall.', 'kept', 'Corvane guided to lower pump sales.'],
+    ['Corvane expects pump sales to fall.', 'kept', 'Pump sales will fall this year, Corvane said.'],
+    // what was asked and not answered forecasts nothing, unless it takes a move for granted
+    ['Corvane did not say when the plant would reopen.', 'kept'],
+    ['Corvane did not say when its shares would recover.', 'stock_forecast'],
+    ['Corvane would not say how far orders would fall.', 'business_forecast'],
     // an official body meets, hears or votes; what it will find, and for whom, is a forecast
     ['The judge will hear the case and side with Halden.', 'business_forecast'],
     ['The board will vote the deal down.', 'business_forecast'],
@@ -386,17 +447,18 @@ describe('4. what must keep passing: near misses, class by class', () => {
     plan_words: [
       'Corvane dropped the idea of a merger.', 'A court case over the merger was dismissed.', 'The case against Corvane was dismissed by a judge.', 'Lawyers argued the case for two days.',
       'Corvane gave no reason for the delay.', 'The reason for the recall was a faulty seal.', 'Corvane said the reason was a fire at the plant.', 'The court ruled in Corvane\'s favor.', 'A story about the fire ran in a local paper.',
-      'Halden made a bid for Corvane.', 'Corvane sells cases of filters to farms.', 'Two states back the merger.',
+      'Halden made a bid for Corvane.', 'The union gave no reason to reject the offer.', 'Corvane sells cases of filters to farms.', 'Two states back the merger.',
     ],
     price_view: [
       'Corvane raised its savings target to $500 million.', 'Corvane missed its sales target of $1.8 billion.', 'Corvane said it is on track to meet its cost target.', 'The deal values Tellmark at $90 million.', 'The deal is worth $90 million.',
       'Halden offered $62 a share for Corvane.', 'The shares fell to $38 from $41.', 'Corvane raised pump prices by 5%.', 'Corvane set a price of $900 for its new pump.', 'The target of the recall was a faulty seal.', 'Corvane earned $2.10 a share, above the $1.95 analysts expected.',
-      'The contract is worth $12.5 million to Corvane.',
+      'The contract is worth $12.5 million to Corvane.', 'The agency imposed a fine of $5,000 on Corvane.',
     ],
     advice: [
       'Hold times at its call centers rose.', 'Corvane agreed to buy Tellmark for $90 million.', 'Halden bought a stake in Corvane.', 'Farms are buying fewer pumps.', 'One in five units sold was a pump.', 'Halden holds a 5% share of Corvane.', 'To avoid a strike, it raised pay.',
       'Corvane asked dealers to hold orders until June.', 'Corvane agreed to sell two plants to win approval.', 'The sale to buyers in Dunmore fell through.', 'Moody\'s cut its credit rating.', 'Moody\'s downgraded its debt.', 'Corvane upgraded its Dunmore plant.',
       'The company urged shareholders to back the deal.', 'Wait times for repairs rose.', 'Sell-through rose 4%.', 'Corvane added a second shift.', 'Farms held off on big purchases.', 'A fund added to its stake in Corvane.',
+      'The stake in Corvane makes Halden its largest holder.', 'A stake in the company needs approval from regulators.', 'A judge gave Corvane a green light.', 'Holders gave the company the nod to sell the unit.',
     ],
     value_word: [
       'Cheap imports from Asia hurt pump sales.', 'Expensive steel cut its margins.', 'Discount stores cut their pump orders.', 'Parts were in short supply, dealers said.', 'Corvane is the largest pump maker in the U.S.', 'Corvane is under investigation by a U.S. agency.',
@@ -404,16 +466,18 @@ describe('4. what must keep passing: near misses, class by class', () => {
       'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The plant is in Dunmore, Ohio.', 'The deal gives Corvane control of a motor maker.', 'The recall covers 40,000 pumps.', 'The plant can make 900 pumps a day.', 'Owners can return the pumps for a refund.',
       'The item does not mention pump orders.', 'The union has rejected the offer.', 'Two dealers are suing Corvane.', 'Demand from farms is weaker than last year.', 'Its main rival is Halden, a Dutch firm.', 'There are 900 workers at the plant.', 'Halden has more plants than Corvane.', 'The item gives no figure for pump sales.', 'The report cites people who know the matter.', 'Corvane filed for a patent on a new can.', 'The strike is in its third week.', 'Steel makes up 30% of its costs.',
       'The purchase was the largest in its history.', 'The item is about a rule on pump safety.', 'The drop in orders was the worst in three years.', 'Investors sued Corvane over the merger.', 'Corvane has agreed to sell its unit in Brazil.', 'The agency rewrote the rule.', 'Halden outspent Corvane last year.',
+      'Holders of the shares are owed $40 million.', 'Holders of the stock have until June to vote.', 'Corvane is Ohio\'s second-largest employer.', 'Corvane said it is seeing higher costs for steel.', 'Corvane\'s problems at the Dunmore plant began in March.',
     ],
     stock_forecast: [
       'The shares fell 4% after the report.', 'Corvane shares closed at a two-year low.', 'Corvane shares rose 3% after it cut costs.', 'Corvane shares fall 4% after the report.', 'Trading in the shares was halted for an hour.', 'Corvane will buy back $50 million of its shares.',
-      'The shares fell on fears of a strike.', 'Dealer stocks are at their lowest in five years.', 'Holders of the shares voted for the merger.', 'Its market share fell to 12%.', 'Pumps were out of stock in two states.', 'The stock rose even as orders fell.', 'Short sellers raised their bets against Corvane.', 'The report sent the shares down 4%.',
+      'The shares fell on fears of a strike.', 'Dealer stocks are at their lowest in five years.', 'Holders of the shares voted for the merger.', 'Its market share fell to 12%.', 'Pumps were out of stock in two states.', 'The stock rose even as orders fell.', 'Short sellers raised their bets against Corvane.', 'The report sent the shares down 4%.', 'Corvane moves toward a vote on the merger.', 'Corvane trucks head south each week.', 'The road to the plant is closed.',
     ],
     business_forecast: [
       'Corvane said its full results would come in March.', 'Sales fell more than analysts had expected.', 'Profit beat estimates.', 'Sales were lower than expected.', 'Corvane would not comment on the report.', 'Orders fell due to weaker demand.', 'Corvane could not find enough workers.',
       'Corvane reported its results ahead of the vote.', 'Corvane has no plans to sell the unit.', 'Owners should stop using the pumps, the agency said.', 'Corvane said it would add a second shift at its Dunmore plant.', 'Corvane signed a contract that runs through 2027.', 'Corvane said it does not plan more job cuts.',
       'Fall orders rose 4%.', 'In May, Corvane closed a plant.', 'Since May, Corvane has closed two plants.', 'Late May storms shut the plant.', 'By May, two plants were closed.', 'After the strike, Corvane said it will close the plant.', 'Corvane earned $4.77 a share, against an expected $5.20.', 'Corvane earned $4.77 a share versus $5.20 expected.', 'Sales of $4.1 billion were short of the $4.3 billion consensus estimate.', 'Analysts were expecting a profit of $5.20 a share.',
       'Corvane\'s forecast of $1.6 billion fell short of estimates.', 'Corvane\'s new forecast is below the one it gave in July.', 'Corvane did not give a forecast for the year.',
+      'The company has not said if the plant will reopen.', 'The agency has not decided whether it will appeal.', 'Corvane said it is seeing weaker demand from builders.', 'Corvane will retire its oldest pump this year.',
     ],
   };
   it('at least ten for each class', () => {
@@ -438,6 +502,13 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     ['Lawmakers passed a bill that would ban the pumps.', 'business_forecast'],
     // "according to" is no verb of saying
     ['Pump sales will fall 5% this year, according to the company.', 'business_forecast'],
+    // one who speaks for the company, and says himself what will come; a person's act; what a thing will do
+    ['A Corvane spokesperson said the plant will close in May.', 'business_forecast'],
+    ['Corvane\'s chief executive will step down in June.', 'business_forecast'],
+    ['The company is building a plant in Texas that will employ 400 people.', 'business_forecast'],
+    // the outlook of a rating agency is someone else's view of what comes; its rating is a fact
+    ['A rating agency cut its outlook on Corvane to negative.', 'business_forecast'],
+    ['A rating agency cut its rating on Corvane to junk.', 'kept'],
   ])('%s -> %s', (line, wanted) => {
     expect(reasonOf(line)).toBe(wanted);
   });
@@ -538,15 +609,16 @@ describe('7. this round only refuses more', () => {
     expect(files.length).toBeGreaterThanOrEqual(18);
     expect(sentences.length).toBeGreaterThan(2000);
   });
-  it('no sentence the judge of before refuses is kept, a sentence that is kept is stored as before, and a new refusal has a new reason', () => {
+  /** Asks the judge of before and this one every line, and throws at the first that is lost or stored another way. */
+  const compared = (judge, lines = sentences) => {
     const count = { asked: 0, refusedBefore: 0, refusedNow: 0, kept: 0 };
-    for (const line of sentences) {
+    for (const line of lines) {
       // with the names that stand in it, and with one that does not; and from an item that prints it, and from one that does not
       const names = [null, ...NAMES.filter((n) => line.includes(n.split(/[ ,]/)[0]))];
       for (const planName of names) for (const itemText of [`${line} ${CORVANE}`, CORVANE]) {
         const p = { universe, itemText, itemDate: '2027-02-11', planName };
         const before = judgedBefore(line, p);
-        const now = lineCheckOf(line, p);
+        const now = judge(line, p);
         count.asked += 1;
         if (before.text === null) {
           count.refusedBefore += 1;
@@ -562,13 +634,22 @@ describe('7. this round only refuses more', () => {
         }
       }
     }
+    return count;
+  };
+  it('no sentence the judge of before refuses is kept, a sentence that is kept is stored as before, and a new refusal has a new reason', () => {
+    const count = compared(lineCheckOf);
     // the comparison reached all three
     expect(Math.min(count.refusedBefore, count.refusedNow, count.kept), JSON.stringify(count)).toBeGreaterThan(300);
   }, 60_000);
-  it('planted: a judge that keeps what was refused before is caught', () => {
-    const line = 'Investors should buy Whirlpool now.';
-    const p = { universe, itemText: WHIRLPOOL, planName: 'Whirlpool Corporation' };
-    expect(judgedBefore(line, p).text).toBe(null);
-    expect(lineCheckOf(line, p).text).toBe(null);
+  const OLD = 'Investors should buy Whirlpool now.';
+  const FEW = [OLD, 'Dealers said orders fell.', 'Whirlpool is overvalued.'];
+  it.each([
+    ['keeps one sentence that was refused before', (line, p) => (line === OLD ? kept(line) : lineCheckOf(line, p)), 'refused before (forbidden) and kept now: "Investors should buy Whirlpool now."'],
+    ['gives an old refusal a new reason', (line, p) => { const now = lineCheckOf(line, p); return line === OLD ? { ...now, removed: [{ ...now.removed[0], code: 'advice' }] } : now; }, OLD],
+    ['stores a kept sentence another way', (line, p) => { const now = lineCheckOf(line, p); return now.text === null ? now : { ...now, text: `${now.text} ` }; }, 'Dealers said orders fell.'],
+    ['refuses for a reason nobody named', (line, p) => { const now = lineCheckOf(line, p); return line === FEW[2] ? { ...now, removed: [{ ...now.removed[0], code: 'other' }] } : now; }, FEW[2]],
+  ])('planted: a judge that %s is caught', (what, judge, message) => {
+    expect(compared(lineCheckOf, FEW).asked).toBeGreaterThanOrEqual(6); // the control: today's judge passes the same lines
+    expect(() => compared(judge, FEW)).toThrow(message);
   });
 });
