@@ -235,7 +235,7 @@ describe('what this checkout runs on, and the sitting\'s pin', () => {
     expect(text).toContain('first: google/gemma-4-26b-a4b-it (Google); confirmed; reserved at $0.15 in and $0.6 out for a million tokens;');
     expect(text).toContain('second: openai/gpt-6.2-sol (OpenAI); confirmed; reserved at $2 in and $10 out for a million tokens;');
     expect(text).not.toContain('PROPOSED');
-    expect(text).toContain('THE TWO TEXTS: tf1 NOT approved, dv1 NOT approved. A paid run of any kind is refused until both are approved');
+    expect(text).toContain('THE TWO TEXTS: tf1 approved, dv1 approved. A paid run of any kind is refused until both are approved');
     expect(text).toContain('THE CAPS: $5.00 a sitting, $2.00 a practice round. No argument raises one');
     expect(text).toContain('shown in time within 8 seconds; 3 failed calls in a row halt');
     expect(text).not.toMatch(/[A-Za-z]:\\|\/home\/|\/mnt\//);
@@ -296,16 +296,20 @@ describe('refused before anything is spent', () => {
     await refusedWith(args, { ...p.dry, rowsOf: undefined }, 'this is not the dry run\'s made-up prices file');
     expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
   });
-  it('A PAID PRACTICE ROUND IS REFUSED WHILE EITHER TEXT IS NOT APPROVED, and so it is today on the texts as they stand', async () => {
+  it('A PAID RUN IS REFUSED WHILE A TEXT OF IT IS NOT APPROVED; on the texts as they stand in prompt.js, approved 28 Dec 2026, it is not', async () => {
     const p = practiceOf();
     const args = ['practice', '--snapshot', p.prices, '--print', p.print, '--founder-said-go', 'practice-1'];
     await refusedWith(args, { ...p.dry, approvedOf: (family) => family === 'tf1' }, 'the "what it weighs" text is not approved for dv1. A paid run of any kind is refused until it is');
     await refusedWith(args, { ...p.dry, approvedOf: () => false }, 'the "what it weighs" text is not approved for tf1 and dv1. A paid run of any kind is refused until it is');
     await refusedWith(args, { ...p.dry, approvedOf: () => 'yes' }, 'the "what it weighs" text is not approved for tf1 and dv1. A paid run of any kind is refused until it is');
-    await refusedWith(args, { ...p.dry, approvedOf: undefined }, 'the "what it weighs" text is not approved for tf1 and dv1. A paid run of any kind is refused until it is');
     const s = sittingOf();
-    await refusedWith(['sitting', s.file, '--print', s.print, '--founder-said-go', s.go], { ...s.dry, approvedOf: undefined }, 'the "what it weighs" text is not approved for tf1. A paid run of any kind is refused until it is');
+    const sittingArgs = ['sitting', s.file, '--print', s.print, '--founder-said-go', s.go];
+    await refusedWith(sittingArgs, { ...s.dry, approvedOf: (family) => family !== 'tf1' }, 'the "what it weighs" text is not approved for tf1. A paid run of any kind is refused until it is');
     expect([p.t.made.length, p.j.made.length, s.t.made.length, existsSync(p.print), existsSync(s.print), existsSync(`${s.file}.spent`)]).toEqual([0, 0, 0, false, false, false]);
+    // the texts' own word on their approval, with a made-up model and a made-up judge: both kinds of run go their whole way
+    expect((await run(args, { ...p.dry, approvedOf: undefined }, { now: p.t.clock.now })).code).toBe(EXIT.ok);
+    expect((await run(sittingArgs, { ...s.dry, approvedOf: undefined }, { now: s.t.clock.now })).code).toBe(EXIT.ok);
+    expect([p.t.made.length > 0, s.t.made.length > 0]).toEqual([true, true]);
   });
   it('finishing: no print there, a print that is no sitting\'s, a pack with no marker, and a marker that names another print', async () => {
     const s = sittingOf();

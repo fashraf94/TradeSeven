@@ -50,14 +50,15 @@ export const SYSTEM_LINES = Object.freeze([
 ]);
 
 // ════════════════════════════════════════════════════════════════════════════
-// DRAFTS — THE TWO "WHAT IT WEIGHS, IN ORDER" TEXTS. NOT APPROVED.
+// THE TWO "WHAT IT WEIGHS, IN ORDER" TEXTS. APPROVED BY THE FOUNDER.
 //
-// Ruling 7 of the go page (27 Dec 2026): one new short text for each family; no name, no catchphrase, no word of rule 5.
-// The archetype thread reads them, then the founder approves them. They are part of the prompt's version, so they must be
-// settled before the exam pack is built. Until `approved` below is true, no paid run and no live call may use them.
+// THE APPROVAL: the founder, by the plan thread's card, on 28 Dec 2026, 6:05 PM CT: "Yes, both as written". IT COVERS THE
+// WORDS BELOW AND NOTHING ELSE. They are part of the prompt's version, so a changed word is a new version, and one the
+// founder has not approved: `approved` goes back to false with it. A test holds the words and the two versions.
 //
-// THE WORDS BELOW ARE THE ARCHETYPE THREAD'S AND THE PLAN THREAD'S, word for word (session 2, the plan thread's page of
-// 27 Dec 2026, A1): they replace session 1's two drafts. The founder had not approved them when they were set here.
+// Ruling 7 of the go page (27 Dec 2026): one short text for each family; no name, no catchphrase, no word of rule 5. The
+// words are the archetype thread's and the plan thread's, word for word (session 2, the plan thread's page of 27 Dec 2026,
+// A1).
 //
 // The four requirements of the exam's changes (27 Dec 2026), each held by a test:
 //   1  an order of what it weighs; each item names packet fields; no name, no catchphrase, no phrase of code's own lines,
@@ -75,9 +76,9 @@ const FOR_AND_VOICE = Object.freeze([
   'First person, as code\'s line speaks: "I", "my". About the night named in `night.text`, never "today".',
 ]);
 
-export const WHAT_IT_WEIGHS_DRAFTS = Object.freeze({
-  /** False until the founder approves both texts. The exam's runner and the live half must refuse to start while it is. */
-  approved: false,
+export const WHAT_IT_WEIGHS = Object.freeze({
+  /** True since the founder's yes to both texts as they stand here. While it is not, the exam's runner and the live half must refuse to start. */
+  approved: true,
   texts: Object.freeze({
     [TF1_FAMILY]: Object.freeze([
       'WHAT YOU WEIGH, IN THIS ORDER',
@@ -98,26 +99,26 @@ export const WHAT_IT_WEIGHS_DRAFTS = Object.freeze({
   }),
 });
 // ════════════════════════════════════════════════════════════════════════════
-// END OF THE DRAFTS
+// END OF THE TWO TEXTS
 // ════════════════════════════════════════════════════════════════════════════
 
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
-const isExamined = (family) => EXAMINED_FAMILIES.includes(family) && Object.hasOwn(WHAT_IT_WEIGHS_DRAFTS.texts, family);
+const isExamined = (family) => EXAMINED_FAMILIES.includes(family) && Object.hasOwn(WHAT_IT_WEIGHS.texts, family);
 
 /**
  * THE ONE DOOR TO THE TWO TEXTS for whoever runs the exam or the live half (the go for the exam's runner, the plan thread,
  * 27 Dec 2026, ruling 7): a family's "what it weighs" text, line by line, and whether the founder has approved the texts.
- * The block above is renamed when the texts are approved. This function's name and the shape of its answer stay, so the
- * rename touches no caller. Null for a family with no text.
+ * The block above was renamed when the texts were approved. This function's name and the shape of its answer stayed, so
+ * the rename touched no caller. Null for a family with no text.
  * @returns {{ approved: boolean, lines: readonly string[] } | null}
  */
 export function whatItWeighsOf(family) {
-  return isExamined(family) ? Object.freeze({ approved: WHAT_IT_WEIGHS_DRAFTS.approved === true, lines: WHAT_IT_WEIGHS_DRAFTS.texts[family] }) : null;
+  return isExamined(family) ? Object.freeze({ approved: WHAT_IT_WEIGHS.approved === true, lines: WHAT_IT_WEIGHS.texts[family] }) : null;
 }
 
 /** The whole system words for a family: the fixed lines, then its "what it weighs" text. Null for a family with no text. */
 export function systemOf(family) {
-  return isExamined(family) ? [...SYSTEM_LINES, ...WHAT_IT_WEIGHS_DRAFTS.texts[family]].join('\n') : null;
+  return isExamined(family) ? [...SYSTEM_LINES, ...WHAT_IT_WEIGHS.texts[family]].join('\n') : null;
 }
 
 /** The prompt's version for a family, recorded with every answer: the name and the hash of its words. Null for a family with no text. */
