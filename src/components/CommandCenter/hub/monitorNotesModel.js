@@ -4,7 +4,8 @@
 // how many checks ran, what the player did and when the next check is. Every word is hub/monitorCopy.js's. No model writes here.
 //   - A note is one or two sentences: what mattered most, by the week's own code, and the most telling fact beside it.
 //   - How many checks ran is said only when all of them are known. A day without a mark says nothing: a strained plan's quiet check leaves none.
-//   - "No check was due" is said only of a past week in which none was: a check that should have run and did not leaves no mark, and no words are for it.
+//   - Of a past week without a check, "No check was due" is said only when none was, and "No check ran" when one should have. A week that comes with no
+//     code has neither: whether a check ran in it is not known.
 //   - What the player did: null could not be read and is left out, an empty list is nothing. A week whose answers were not all read says so.
 //   - A code this build has no words for (a newer server's) is left out, and what is left is never said to be all: not "nothing", not "none was due".
 //   - "My next check" stands on the current week alone, and so does how far the stock's report is.
@@ -47,15 +48,19 @@ function wasDue({ notes, calendar }, at) {
 
 /** What mattered most in the week, by its code; null for a week of which nothing is known. */
 function mainLineOf(code, { panel, at, stock, isNow }) {
-  if (code === 'no_check') return isNow ? M.notes.noCheckYet : wasDue(panel, at) ? null : M.notes.noCheckDue;
+  if (code === 'no_check') return isNow ? M.notes.noCheckYet : wasDue(panel, at) ? M.notes.noCheckRan : M.notes.noCheckDue;
   return { ended: M.notes.ended, strained: M.notes.against, touched: M.notes.news, picked: M.notes.picked(stock), gap: M.notes.gap, quiet: M.built.untouched }[code] ?? null;
 }
 
-/** The one or two sentences of a week's note, in the order they are read. A report is so many weeks away to the nearest one, and only from seven days on. */
+/**
+ * The one or two sentences of a week's note, in the order they are read. A report in the calendar week after this one is "next week", however many
+ * days that is; any later one is so many weeks away to the nearest one, and only from seven days on.
+ */
 function noteLinesOf({ panel, at, stock, isNow, today }) {
   const { code, numbers, week } = panel.notes.weeks[at];
   const reports = (panel.calendar?.days ?? []).filter((d) => d.kind === 'company' && d.code === 'report').map((d) => d.day);
-  const away = isNow ? calendarDaysBetween(today, reports.find((day) => day >= today)) : null;
+  const next = isNow ? reports.find((day) => day >= today) ?? null : null;
+  const away = calendarDaysBetween(today, next);
   const main = mainLineOf(code, { panel, at, stock, isNow });
   const count = numbers.every && numbers.checks > 0 ? M.notes.checked(numbers.checks) : null;
   const beside = [
@@ -63,7 +68,7 @@ function noteLinesOf({ panel, at, stock, isNow, today }) {
     numbers.gaps > 0 && code !== 'gap' ? M.notes.gap : null,
     code === 'picked' ? openPartsLineOf(panel.parts) : null,
     count,
-    away >= 7 ? M.notes.reportsIn(stock, Math.round(away / 7)) : null,
+    next && weeksFrom(week, next) === 1 ? M.notes.reportsNext(stock) : away >= 7 ? M.notes.reportsIn(stock, Math.round(away / 7)) : null,
   ].find(Boolean) ?? null;
   // The follow comes first and the end last, as they came; a count stands before what the checks found.
   const isLast = code === 'ended' || (beside === count && code !== 'picked');

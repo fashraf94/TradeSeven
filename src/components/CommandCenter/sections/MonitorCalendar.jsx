@@ -65,11 +65,14 @@ function Day({ d, form, places, isChosen, style, onChoose }) {
   const { isPhone } = form;
   const { events, marks, most, only } = d;
   const word = only && places.room ? dayWordOf(only, d.isWeekend ? places.room.weekend : places.room.week) : null;
-  // On a phone the marks stand beside the number; more than have room there, beside today's wider one too, stand under it. Their place, their size
-  // and the day's height are those with every kind on: a kind that is switched off leaves the month, and nothing else in it moves.
-  const isUnder = isPhone && most + (d.isToday && most > 0 ? 1 : 0) > (form.isNarrow ? 1 : 2);
+  // On a phone one mark stands beside the number, and more stand under it: beside two of them a number of two digits touched the chosen day's ring at
+  // 390 px. On the narrowest phones today's one mark stands under its number too, which is wider. Their place, their size and the day's height
+  // are those with every kind on: a kind that is switched off leaves the month, and nothing else in it moves.
+  const isUnder = isPhone && (most > 1 || (form.isNarrow && d.isToday && most > 0));
   const size = word ? 14 : !isPhone ? 15 : most > 2 ? 10 : most > 1 ? 12 : 14;
-  const needs = isUnder ? 17 + size * Math.ceil((most * size) / places.marks) : 0;
+  // As high as the number's line and the marks' lines. Two marks and more keep clear of the chosen day's ring as well, and today's number, which is as
+  // light as that ring, by one pixel more.
+  const needs = isUnder ? 17 + (most > 1 ? (d.isToday ? 4 : 2) : 0) + size * Math.ceil((most * size) / places.marks) : 0;
   const box = {
     position: 'relative', display: 'flex', flexDirection: !isPhone || isUnder ? 'column' : 'row', alignItems: isPhone ? 'center' : 'flex-start', justifyContent: isPhone ? 'center' : 'flex-start', gap: isPhone ? (isUnder ? 0 : 2) : 3,
     minWidth: 0, minHeight: isPhone ? Math.max(28, needs) : 40, padding: isPhone ? 1 : places.room ? '4px 5px' : '4px 6px', borderRadius: 9, overflow: 'hidden', background: groundOf(d), ...style,

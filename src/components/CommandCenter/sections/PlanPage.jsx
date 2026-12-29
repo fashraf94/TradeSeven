@@ -19,6 +19,8 @@
 //   - IT OPENS WITH THE IDEA IN PLAIN WORDS (plain plan ideas, Part A; the go of 27 Dec 2026): one sentence, whole, made here from the row's
 //     facts and the approved words (hub/planBoardModel.js openingOf). What the company sells stands under it, smaller, when the server sent it.
 //   - "Nothing has been bought" is on it always, and beside a level what confidence is not.
+//   - THE WAY BACK says where it leads: to Monitoring from a plan the player follows, to the board from any other. sections/PlansTab.jsx goes there
+//     by the same test of the page's kind.
 // Opened by a tap it takes the focus at its top; closed, the row takes it back (both given by sections/PlansTab.jsx). A control that goes as
 // it is pressed hands the focus to the page, never to the control that comes in its place: Follow becomes Stop, and a stop is for good. The
 // one exception is the step itself: "Keep following" takes the focus as it opens.
@@ -31,7 +33,7 @@ import { rovingIndex } from '../hub/composition';
 import { POINTS } from '../hub/guideModel';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, PHONE_TARGET } from '../hub/hubStyle';
-import { openingOf } from '../hub/planBoardModel';
+import { BOARD_HALVES, openingOf } from '../hub/planBoardModel';
 import { Card, HubButton, HubLink, Icon, Label, LoadingLine, Mono, useHubComposition } from '../HubParts';
 import { Pointed } from './GuidePoints';
 import { EvidenceWords, Unseen, joined, quoted } from './PlanParts';
@@ -297,7 +299,7 @@ export default function PlanPage({ page, row, chart = null, onRetryChart, clock,
       <style data-hub-plan-wide="">{FULL_WIDTH_CSS}</style>
       <div>
         <HubButton kind="ghost" small onPress={onBack} data-hub-plan-back="" style={{ padding: '0 8px 0 0' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon name="chevR" size={15} style={{ transform: 'scaleX(-1)' }} />{PLANS.page.back}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon name="chevR" size={15} style={{ transform: 'scaleX(-1)' }} />{page.kind === BOARD_HALVES.FOLLOWED ? PLANS.page.backToMonitoring : PLANS.page.back}</span>
         </HubButton>
       </div>
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px 28px' }}>

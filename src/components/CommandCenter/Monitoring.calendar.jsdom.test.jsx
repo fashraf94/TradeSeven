@@ -302,7 +302,7 @@ describe('what stands in a day\'s box', () => {
     go('2027-01');
     expect([inBox('2027-01-08'), day('2027-01-08').querySelectorAll('svg').length]).toEqual(['8', 2]);
   });
-  it('on the smallest phones today\'s mark stands under its number, which is wider there, and any other day\'s beside it', () => {
+  it('on the smallest phones today\'s mark stands under its number, which is wider there, and any other day\'s beside it; two stand under it on every phone', () => {
     show('weeks', { width: 292 });
     go('2027-01');
     expect(W.weeks.today).toBe('2027-01-29');
@@ -310,7 +310,7 @@ describe('what stands in a day\'s box', () => {
     row.close();
     show('weeks', { width: 362 });
     go('2027-01');
-    expect(['2027-01-29', '2027-01-25', '2027-01-08'].map((date) => day(date).style.flexDirection)).toEqual(['row', 'row', 'row']);
+    expect(['2027-01-29', '2027-01-25', '2027-01-08'].map((date) => day(date).style.flexDirection)).toEqual(['row', 'row', 'column']);
   });
   it('the letters keep their sizes on the server\'s render too', () => {
     const calendar = calendarOf({ ...W.quiet, agent: agentOf('Atlas') });
@@ -327,14 +327,22 @@ describe('a day on a phone, where the marks of its things need room', () => {
     root.innerHTML = renderToStaticMarkup(<MonitorCalendar month={id} calendar={calendar} shown={{ ...SHOWN, off }} onShown={() => {}} form={formOf(width)} />);
     return [...root.querySelector('[data-hub-calendar-month]').children].slice(7).map((el) => ({ way: el.style.flexDirection, height: Number.parseFloat(el.style.minHeight), marks: [...el.querySelectorAll('svg')].map((svg) => svg.getAttribute('width')) }));
   };
-  /** January with the things of these symbols and kinds moved to the 8th, where the jobs report is. */
-  const crowded = (...moved) => { const { panel } = W.quiet; return calendarOf({ ...W.quiet, agent: agentOf('Atlas'), panel: { ...panel, calendar: { ...panel.calendar, days: panel.calendar.days.map((d) => (moved.includes(d.symbol ?? d.kind) && d.day.startsWith('2027') ? { ...d, day: '2027-01-08' } : d)) } } }); };
-  it('one stands beside the number, more under it, in one line or two; and the day is as high as that', () => {
+  /** A January with the things of these symbols and kinds moved to one day of it. */
+  const movedTo = (day, world, ...moved) => { const { panel } = world; return calendarOf({ ...world, agent: agentOf('Atlas'), panel: { ...panel, calendar: { ...panel.calendar, days: panel.calendar.days.map((d) => (moved.includes(d.symbol ?? d.kind) && d.day.startsWith('2027') ? { ...d, day } : d)) } } }); };
+  /** To the 8th, where the jobs report is. */
+  const crowded = (...moved) => movedTo('2027-01-08', W.quiet, ...moved);
+  /** The open row on phones of 320, 360, 375, 390 and 430 px, on a tablet, and the widest that is drawn as a phone's. */
+  const PHONES = [292, 332, 347, 362, 402, 388, 759];
+  it('one stands beside the number, two and more under it on every phone, in one line or two; and the day is as high as that and the chosen day\'s ring round them', () => {
     const at8 = (width, ...moved) => drawn(width, crowded(...moved), '2027-01')[7];
-    expect(at8(292)).toEqual({ way: 'row', height: 28, marks: ['14'] });
-    expect(at8(292, 'ETN')).toEqual({ way: 'column', height: 29, marks: ['12', '12'] });
-    expect(at8(362, 'ETN')).toEqual({ way: 'row', height: 28, marks: ['12', '12'] });
-    expect([292, 332, 362].map((width) => at8(width, 'ETN', 'plan', 'PWR'))).toEqual([[37, 4], [37, 4], [28, 4]].map(([height, n]) => ({ way: 'column', height, marks: Array(n).fill('10') })));
+    for (const width of PHONES) expect([at8(width), at8(width, 'ETN')], `${width}`).toEqual([{ way: 'row', height: 28, marks: ['14'] }, { way: 'column', height: 31, marks: ['12', '12'] }]);
+    expect([292, 332, 362].map((width) => at8(width, 'ETN', 'plan', 'PWR'))).toEqual([[39, 4], [39, 4], [29, 4]].map(([height, n]) => ({ way: 'column', height, marks: Array(n).fill('10') })));
+  });
+  it('today\'s number is as light as the ring: with two things on it the day has a pixel between them; with one it is as it was', () => {
+    // Eaton reports on that day in this example, and with it the stock.
+    const today = (width, ...moved) => drawn(width, movedTo(W.weeks.today, W.weeks, ...moved), '2027-01')[28];
+    for (const width of PHONES) expect(today(width, 'PWR'), `${width}`).toEqual({ way: 'column', height: 33, marks: ['12', '12'] });
+    expect([292, 332, 347, 362].map((width) => today(width))).toEqual([['column', 31], ['column', 31], ['row', 28], ['row', 28]].map(([way, height]) => ({ way, height, marks: ['14'] })));
   });
   const MONTHS = [
     ...['weeks', 'notes_older'].flatMap((name) => ['2026-12', '2027-01'].map((id) => [name, id, () => calendarOf({ ...W[name], agent: agentOf('Atlas') })])),

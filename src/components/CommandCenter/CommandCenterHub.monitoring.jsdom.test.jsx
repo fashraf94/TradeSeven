@@ -185,6 +185,7 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
       await tap(button('open'));
       expect([tabOn(), page()?.dataset.hubPlanPage, document.activeElement === page()]).toEqual(['Plans', 'followed', true]);
       expect(f.route.named('readPlan').map((call) => call.body.planId)).toEqual([ALDER.planId]);
+      expect(textOf('[data-hub-plan-back]')).toBe('Back to Monitoring');
       await tap('[data-hub-plan-back]');
       expect([page(), tabOn(), document.activeElement === row(ALDER.planId), opened(), asked()]).toEqual([null, 'Monitoring', true, [ALDER.planId], [ALDER.planId]]);
     });
@@ -426,7 +427,7 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
     expect([page(), q('[data-hub-plans-words]') !== null]).toEqual([null, true]);
   });
 
-  it('the page of a plan to choose stays open on Plans', async () => {
+  it('the page of a plan to choose stays open on Plans, and its way back is to the plans', async () => {
     f.route.on.readSession = good(P.free);
     await open(site, { ...A.boardChoose, rows: [...A.boardChoose.rows, TIDEWATER], counts: { ...A.boardChoose.counts, following: 1 } });
     await tap(row('form-northline'));
@@ -435,7 +436,9 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
     // The list is there, with a plan open in it: this is where a followed plan's page closes.
     expect(opened()).toEqual([TIDEWATER.planId]);
     await pick('Plans');
-    expect(page()?.dataset.hubPlanPage).toBe('choose');
+    expect([page()?.dataset.hubPlanPage, textOf('[data-hub-plan-back]')]).toEqual(['choose', 'Back to plans']);
+    await tap('[data-hub-plan-back]');
+    expect([page(), tabOn().split(',')[0], document.activeElement === row('form-northline')]).toEqual([null, 'Plans', true]);
   });
 
   it('the open plan has left the list: as the player comes back another one opens in its place; after the player closed one, none does', async () => {
@@ -482,7 +485,8 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
 
     it('by Back from its page it is the same; then its row is open and has the focus', async () => {
       const list = held(good(NEWS));
-      await follow(list, () => tap('[data-hub-plan-back]'));
+      // Its page led to the plans until it was followed, and leads to Monitoring from then on, also before the list is read again.
+      await follow(list, async () => { expect(textOf('[data-hub-plan-back]')).toBe('Back to Monitoring'); await tap('[data-hub-plan-back]'); });
       expect(says()).toEqual([null, true, false, []]);
       await list.land();
       expect([says(), opened(), document.activeElement === row(NEW)]).toEqual([[null, false, false, [NEW]], [NEW], true]);

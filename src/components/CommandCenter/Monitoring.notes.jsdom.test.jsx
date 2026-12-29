@@ -50,6 +50,21 @@ describe('a week\'s page', () => {
     go('2026-12-21');
     expect([here(), part('2026-12-21', 'sign'), part('2026-12-21', 'did'), part('2026-12-21', 'next')]).toEqual([['2026-12-21'], 'Atlas', 'What you didYou followed the plan on Tuesday.', null]);
   });
+  it('a past week whose check did not run says so, and one in which none was due says that; this week says when the stock reports next week', () => {
+    const { calendar, notes } = W.weeks.panel;
+    const without = (monday, days) => ({ ...W.weeks, panel: { ...W.weeks.panel, notes: { ...notes, weeks: notes.weeks.map((one) => (one.week === monday ? { ...one, days, code: 'no_check', did: [], numbers: { ...one.numbers, checks: 0 } } : one)) } } });
+    // The week before left the plan strained, so the next market day had one due. The follow of Dec 22 has its fifth market day on Dec 30.
+    show(without('2027-01-18', ['closed', null, null, null, null]));
+    go('2027-01-18');
+    expect([here(), part('2027-01-18', 'note'), part('2027-01-18', 'sign')]).toEqual([['2027-01-18'], 'No check ran this week.', 'Atlas']);
+    const [first, second] = notes.weeks;
+    show({ ...W.weeks, panel: { ...W.weeks.panel, notes: { ...notes, weeks: [{ ...first, week: '2026-12-14', days: [null, null, null, null, 'followed'] }, { ...second, week: '2026-12-21', days: [null, null, null, null, 'closed'], code: 'no_check', numbers: { ...second.numbers, checks: 0 } }, ...notes.weeks.slice(1)] } } });
+    go('2026-12-21');
+    expect(part('2026-12-21', 'note')).toBe('No check was due this week.');
+    const { panel } = W.before_on;
+    show({ ...W.before_on, panel: { ...panel, calendar: { ...calendar, days: panel.calendar.days.map((d) => (d.kind === 'company' && d.code === 'report' ? { ...d, day: '2027-01-08' } : d)) } } });
+    expect([here(), part('2026-12-28', 'note')]).toEqual([['2026-12-28'], 'No check yet this week. Quanta Services reports next week.']);
+  });
   it('a day with something on it is read aloud with its date, and an empty one is only drawn', () => {
     show('quiet');
     const days = [...slide('2026-12-28').querySelectorAll('[data-hub-notes-day]')];

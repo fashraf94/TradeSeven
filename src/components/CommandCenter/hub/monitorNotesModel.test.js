@@ -86,15 +86,38 @@ describe('a week\'s note', () => {
     expect(at('2027-02-19', '2026-12-31')).toBe('Nothing touched the idea. I could not read everything.');
     expect(at('2026-12-23', '2026-12-31', {}, '2026-12-21')).toBe(`You picked ${STOCK}. ${STOCK} reports this week.`);
   });
-  it.each([[6, null], [7, '1 week'], [10, '1 week'], [11, '2 weeks'], [17, '2 weeks'], [18, '3 weeks'], [50, '7 weeks'], [53, '8 weeks']])('a report %i days from today: %s', (days, said) => {
-    // From a Monday, so that no report is in its week but the one that is six days away or nearer.
+  /** The note of the week of Dec 28 with a report on a day, as it is read on `today`. */
+  const reportOn = (day, today, { more, week = ['2026-12-28', ['', '', '', '', 'closed'], 'no_check'], over } = {}) => withWeeks([['2026-12-21', ['followed', '', '', '', 'closed'], 'picked'], week], { today, ...over, panel: { ...over?.panel, calendar: { ...W.quiet.panel.calendar, days: [{ day, kind: 'company', code: 'report', ...more }] } } });
+  it.each([
+    [6, 'this week'], [7, 'next week'], [10, 'next week'], [11, 'next week'], [13, 'next week'], [14, 'in 2 weeks'], [17, 'in 2 weeks'], [18, 'in 3 weeks'], [50, 'in 7 weeks'], [53, 'in 8 weeks'],
+  ])('a report %i days from a Monday: %s', (days, said) => {
     const day = new Date(Date.UTC(2026, 11, 28 + days, 12)).toISOString().slice(0, 10);
-    const world = withWeeks([['2026-12-28', ['', '', '', '', 'closed'], 'no_check']], { panel: { calendar: { ...W.quiet.panel.calendar, days: [{ day, kind: 'company', code: 'report' }] } } });
-    expect(noteAt(world, '2026-12-28', '2026-12-28')).toBe(said === null ? `No check yet this week. ${STOCK} reports this week.` : `No check yet this week. ${STOCK} reports in ${said}.`);
+    expect(noteAt(reportOn(day, '2026-12-28'), '2026-12-28')).toBe(`No check yet this week. ${STOCK} reports ${said}.`);
   });
-  it('three days before a report on the next Monday nothing is said of weeks', () => {
-    const world = withWeeks([['2026-12-28', ['', '', '', '', 'closed'], 'no_check']], { panel: { calendar: { ...W.quiet.panel.calendar, days: [{ day: '2027-01-04', kind: 'company', code: 'report' }] } } });
-    expect(noteAt(world, '2026-12-28', '2027-01-01')).toBe('No check yet this week.');
+  it.each([
+    ['six days away, in the next week', 'Tue Dec 29', '2026-12-29', '2027-01-04', 'next week'],
+    ['seven days away, in the next week', 'Mon Dec 28', '2026-12-28', '2027-01-04', 'next week'],
+    ['three days away, over the weekend', 'Fri Jan 1', '2027-01-01', '2027-01-04', 'next week'],
+    ['one day away, from the week\'s Sunday', 'Sun Jan 3', '2027-01-03', '2027-01-04', 'next week'],
+    ['six days away, on the next week\'s Friday', 'Sat Jan 2', '2027-01-02', '2027-01-08', 'next week'],
+    ['in this week', 'Mon Dec 28', '2026-12-28', '2026-12-31', 'this week'],
+    ['two weeks away', 'Mon Dec 28', '2026-12-28', '2027-01-11', 'in 2 weeks'],
+    // The week after the next one is not "next week", also where the days to it round to one week.
+    ['ten days away, in the week after the next', 'Fri Jan 1', '2027-01-01', '2027-01-11', 'in 1 week'],
+    ['eight days away, in the week after the next', 'Sun Jan 3', '2027-01-03', '2027-01-11', 'in 1 week'],
+  ])('a report %s, on %s', (_where, _on, today, day, said) => expect(noteAt(reportOn(day, today), '2026-12-28')).toBe(`No check yet this week. ${STOCK} reports ${said}.`));
+  it('"next week" is said of the stock alone, on the running week alone, and where nothing nearer is to be said', () => {
+    const [today, day] = ['2026-12-29', '2027-01-04'];
+    expect(noteAt(reportOn(day, today, { more: { kind: 'around' } }), '2026-12-28')).toBe('No check yet this week.');
+    // The report is in the week after the page's own, and that page is a past one with room for a second sentence.
+    const past = reportOn('2026-12-30', today);
+    past.panel.notes.weeks[0] = weekOf(['2026-12-21', ['', '', 'check_quiet', '', 'closed'], 'quiet', { numbers: { every: false } }]);
+    expect(['2026-12-21', '2026-12-28'].map((week) => noteAt(past, week))).toEqual(['Nothing touched the idea.', `No check yet this week. ${STOCK} reports this week.`]);
+    // A plan that ended has no week that runs.
+    expect(noteAt(reportOn(day, today, { week: ['2026-12-28', ['ended', '', '', '', 'closed'], 'ended'], over: { panel: { following: false, ended: W.ended_test.panel.ended } } }), '2026-12-28')).toBe('This plan ended.');
+    // How often it checked, and a gap, stand before a report that is still ahead.
+    expect(noteAt(reportOn(day, today, { week: ['2026-12-28', ['check_quiet', '', '', '', 'closed'], 'quiet'] }), '2026-12-28')).toBe('I checked once this week. Nothing touched the idea.');
+    expect(noteAt(reportOn(day, today, { week: ['2026-12-28', ['check_data_gap', '', '', '', 'closed'], 'quiet', { numbers: { every: false } }] }), '2026-12-28')).toBe('Nothing touched the idea. I could not read everything.');
   });
 });
 
@@ -103,26 +126,28 @@ describe('a past week without a check', () => {
   const FOUR = ['2026-12-21', ['', '', '', '', 'closed'], 'no_check'];
   const FIVE = ['2027-01-04', ['', '', '', '', ''], 'no_check'];
   const LATER = ['2027-01-11', ['check_quiet', '', '', '', ''], 'quiet'];
-  const none = 'No check was due this week.';
+  const [none, ran] = ['No check was due this week.', 'No check ran this week.'];
   it.each([
     ['a quiet check on the Friday before a week of four market days', [['2026-12-14', ['', '', '', '', 'check_quiet'], 'quiet'], FOUR], none],
     ['a check that read something, on that Friday', [['2026-12-14', ['', '', '', '', 'check_read_through'], 'touched'], FOUR], none],
     ['the follow on that Friday', [['2026-12-14', ['', '', '', '', 'followed'], 'picked'], FOUR], none],
     ['the follow on the weekend before it, which stands on no day', [['2026-12-14', ['', '', '', '', ''], 'picked'], FOUR], none],
-    // From here on one was due, and it did not run. The app has no words for that, so it says nothing of checks.
-    ['a check on the Thursday before it: the fifth market day was in the week', [['2026-12-14', ['', '', '', 'check_quiet', ''], 'quiet'], FOUR], ''],
-    ['the follow on that Thursday', [['2026-12-14', ['', '', '', 'followed', ''], 'picked'], FOUR], ''],
-    ['a strained plan is checked on the next market day', [['2026-12-14', ['', '', '', '', 'check_strained'], 'strained'], FOUR], ''],
-    ['a quiet check that left it strained too', [['2026-12-14', ['', '', '', 'check_strained', 'check_quiet'], 'strained'], FOUR], ''],
-    ['one that could not read everything too', [['2026-12-14', ['', '', '', '', 'check_data_gap'], 'gap'], FOUR], ''],
-    ['a week of five market days always has one due', [['2026-12-28', ['', '', '', 'check_quiet', 'closed'], 'quiet'], FIVE], ''],
-    ['so has the second of two weeks without one', [['2026-12-14', ['', '', '', '', 'check_quiet'], 'quiet'], FOUR, ['2026-12-28', ['', '', '', '', 'closed'], 'no_check']], ''],
+    // From here on one was due, and it did not run.
+    ['a check on the Thursday before it: the fifth market day was in the week', [['2026-12-14', ['', '', '', 'check_quiet', ''], 'quiet'], FOUR], ran],
+    ['the follow on that Thursday', [['2026-12-14', ['', '', '', 'followed', ''], 'picked'], FOUR], ran],
+    ['a strained plan is checked on the next market day', [['2026-12-14', ['', '', '', '', 'check_strained'], 'strained'], FOUR], ran],
+    ['a quiet check that left it strained too', [['2026-12-14', ['', '', '', 'check_strained', 'check_quiet'], 'strained'], FOUR], ran],
+    ['one that could not read everything too', [['2026-12-14', ['', '', '', '', 'check_data_gap'], 'gap'], FOUR], ran],
+    ['a week of five market days always has one due', [['2026-12-28', ['', '', '', 'check_quiet', 'closed'], 'quiet'], FIVE], ran],
+    // The same week without a code: whether a check ran in it is not known, so nothing is said of one.
+    ['but of a week that comes with no code nothing is said', [['2026-12-28', ['', '', '', 'check_quiet', 'closed'], 'quiet'], [FIVE[0], FIVE[1], null]], ''],
+    ['so has the second of two weeks without one', [['2026-12-14', ['', '', '', '', 'check_quiet'], 'quiet'], FOUR, ['2026-12-28', ['', '', '', '', 'closed'], 'no_check']], ran],
     // A day of a newer server that has no word here may have been a check or not. It hides none that was due, and makes none due.
-    ['a day the app has no word for is not taken for a check', [['2026-12-14', ['check_quiet', '', '', '', ''], 'quiet'], ['2026-12-21', ['a_new_one', '', '', '', 'closed'], 'no_check']], ''],
+    ['a day the app has no word for is not taken for a check', [['2026-12-14', ['check_quiet', '', '', '', ''], 'quiet'], ['2026-12-21', ['a_new_one', '', '', '', 'closed'], 'no_check']], ran],
     ['nor does it make one due', [['2026-12-14', ['', '', '', '', 'check_quiet'], 'quiet'], ['2026-12-21', ['a_new_one', '', '', '', 'closed'], 'no_check']], none],
   ])('%s', (_name, weeks, said) => expect(noteAt(withWeeks([...weeks, LATER]), weeks.at(-1)[0], '2027-01-15')).toBe(said));
   it('a report of the stock, or of a company around it, brings a check on its day', () => {
-    for (const [kind, said] of [['company', `${STOCK} reports this week.`], ['around', '']]) {
+    for (const [kind, said] of [['company', `${ran} ${STOCK} reports this week.`], ['around', ran]]) {
       const world = withWeeks([['2026-12-14', ['', '', '', '', 'check_quiet'], 'quiet'], FOUR, LATER], { panel: { calendar: { ...W.quiet.panel.calendar, days: [{ day: '2026-12-23', kind, code: 'report' }] } } });
       expect(noteAt(world, FOUR[0], '2027-01-15'), kind).toBe(said);
     }
