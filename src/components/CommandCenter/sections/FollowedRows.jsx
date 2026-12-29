@@ -19,7 +19,7 @@ import { C, HAIR, HAIR_2, tint } from '../hub/hubStyle';
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { formOf } from '../hub/monitorDrawings';
 import { followingLineOf, nextCheckOf, rowStateOf } from '../hub/monitorModel';
-import { draftTitledOf, rowIdOf, stockOf, TEST_SHOWS, testLineOf } from '../hub/planBoardModel';
+import { rowIdOf, stockOf, TEST_SHOWS, testLineOf, titledTestOf } from '../hub/planBoardModel';
 import { useHubWidth } from '../hub/useHubWidth';
 import { Icon } from '../HubParts';
 import Monitoring from './Monitoring';
@@ -40,12 +40,13 @@ function Cell({ said = null, isPlain = false, children }) {
 
 /**
  * What would prove the idea wrong, by the one rule of every plan's row (hub/planBoardModel.js testLineOf; plain plan ideas, Part B): the stored test,
- * whole, or its plain clause where that keeps every number and day of it. The draft that rule holds brings a title of its own.
+ * whole, or its plain clause where that keeps every number and day of it. A plain clause that leaves one out brings its own title, "What could
+ * go wrong", shown and read aloud, so it never stands under this column's words alone.
  */
 function RowTest({ row }) {
   const test = testLineOf(row);
   if (test === null) return <Cell />;
-  const titled = test.shows === TEST_SHOWS.TITLED ? draftTitledOf(test.clause) : null;
+  const titled = test.shows === TEST_SHOWS.TITLED ? titledTestOf(test.clause) : null;
   return <Cell said={titled ?? M.rows.wrongIf(test.clause)}><span data-hub-followed-test="">{titled ?? test.clause}</span></Cell>;
 }
 

@@ -8,13 +8,14 @@
 //     the approved line under it, then, small, "What {agent} watches for:" and the exact test as stored. It shows the plain clause in both
 //     cases, since the exact test is under it.
 //   - THE PLANS TAB'S ROW and THE GUIDE'S SHEET: the plain clause after their own "Wrong if" only when it keeps every number and day of the
-//     stored test (case 1). When it leaves one out (case 2) or there is none (case 3) they keep today's line.
+//     stored test (case 1). When it leaves one out (case 2; the founder's yes of Dec 29, 2026) the row says it after "What could go wrong: ", and
+//     the sheet as a sentence with the exact test small under it. When there is none (case 3) they keep today's line.
 //   - THE WHY TAB: the plain question alone, with no small line.
 //   - A refused or missing line, an older plan and the switch off all reach the screens the same way: nothing plain was sent. Each place then
 //     shows today's words, and the card has no "watches for" line.
 // The rows and pages are read by the tab's own service, from what the server's own view sends (plainLines/view.js); nothing here asks the
 // network for anything, and no screen file reads the switch. Every plan, company and line is made up; the lines are filler.
-// The draft for case 2 is drawn in PlanPlainLines.draft.jsdom.test.jsx.
+// Case 2 in each place, its end marks and the agent's name on the sheet: PlanPlainLines.leavesOneOut.jsdom.test.jsx.
 
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -177,11 +178,12 @@ describe.each(LAYOUTS)('the Plans tab\'s row, %s', (layout) => {
     expect(test.textContent).not.toContain(STORED);
   });
 
-  it('case 2, the plain clause leaves one out: today\'s line, because the exact test is not beside it here', () => {
+  it('case 2, the plain clause leaves one out: it stands after the card\'s own title, and never after "Wrong if"', () => {
     showBoard(layout, ...rowsOf({ ...NORTHLINE, plainTest: LEAVES_ONE_OUT.test }));
     const test = testOf(NORTHLINE.sessionId);
-    expect([test.textContent, Object.hasOwn(test.dataset, 'hubPlanPlain')]).toEqual([`Wrong if ${STORED}`, false]);
-    expect(one('[data-hub-plan-row]').textContent).not.toMatch(PLAIN_WORDS);
+    expect([test.textContent, test.dataset.hubPlanPlain]).toEqual([`What could go wrong: ${LINE}`, 'leaves_one_out']);
+    expect(one('[data-hub-plan-row]').textContent).not.toMatch(/Wrong if|watches for/);
+    expect(one('[data-hub-plan-row]').textContent).not.toContain(STORED);
   });
 
   it('case 3, no plain line (refused, missing, an older plan, the switch off): today\'s line, and the row is today\'s row to the letter', () => {
@@ -214,8 +216,9 @@ describe.each(LAYOUTS)('the Plans tab\'s row, %s', (layout) => {
       showFollowed(layout, ...rows);
       // The line as it is shown, and as it is read aloud in its place.
       const lines = all('[data-hub-followed-test]').map((el) => [el.textContent, el.closest('[aria-hidden="true"]').previousElementSibling.textContent]);
-      expect(lines).toEqual(layout === 'phone' ? [] : [LINE, followed.test.line, followed.test.line].map((line) => [line, `Idea wrong: ${line}`]));
-      expect(['p-1', 'p-2', 'p-3'].map((id) => PLAIN_WORDS.test(one(`[data-hub-followed-plan="${id}"]`).textContent))).toEqual([layout === 'desktop', false, false]);
+      const titled = `What could go wrong: ${LINE}`;
+      expect(lines).toEqual(layout === 'phone' ? [] : [[LINE, `Idea wrong: ${LINE}`], [titled, titled], [followed.test.line, `Idea wrong: ${followed.test.line}`]]);
+      expect(['p-1', 'p-2', 'p-3'].map((id) => PLAIN_WORDS.test(one(`[data-hub-followed-plan="${id}"]`).textContent))).toEqual([layout === 'desktop', layout === 'desktop', false]);
     } finally { restore(); }
   });
 
@@ -227,16 +230,20 @@ describe.each(LAYOUTS)('the Plans tab\'s row, %s', (layout) => {
 });
 
 describe.each(LAYOUTS)('the guide\'s sheet, %s', (layout) => {
-  const wrong = () => { const el = one('[data-hub-guide-beside="wrong"]'); return el && [el.querySelector('h3').textContent, el.querySelector(':scope > div > p').textContent]; };
+  /** The row's head, its large line, and the small one under it when there is one. */
+  const wrong = () => { const el = one('[data-hub-guide-beside="wrong"]'); return el && [el.querySelector('h3').textContent, ...all(':scope > div > p', el).map((p) => p.textContent)]; };
 
   it('case 1: the plain clause after the sheet\'s own "Wrong if", with the sheet\'s own full stop', () => {
     showSheet(layout, rowsOf({ ...NORTHLINE, plainTest: KEEPS_ALL.test })[0]);
     expect(wrong()).toEqual([GUIDE.sheet.wrongFirst, `Wrong if ${LINE}.`]);
   });
 
-  it('case 2 and case 3: today\'s line', () => {
+  it('case 2: the plain clause as a sentence, and small under it what the agent watches for: the exact test', () => {
     showSheet(layout, rowsOf({ ...NORTHLINE, plainTest: LEAVES_ONE_OUT.test })[0]);
-    expect(wrong()).toEqual([GUIDE.sheet.wrongFirst, `Wrong if ${STORED}.`]);
+    expect(wrong()).toEqual([GUIDE.sheet.wrongFirst, SENTENCE, `What Astra watches for: ${STORED}`]);
+  });
+
+  it('case 3: today\'s line', () => {
     showSheet(layout, rowsOf(NORTHLINE)[0]);
     expect(wrong()).toEqual([GUIDE.sheet.wrongFirst, `Wrong if ${STORED}.`]);
     expect(document.body.textContent).not.toMatch(PLAIN_WORDS);

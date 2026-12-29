@@ -124,8 +124,14 @@ describe('the plan\'s test in plain words', () => {
     view.unmount();
     expect(htmlOf({ plainTest: PLAIN }).replaceAll(LINE, STORED)).toBe(htmlOf({}));
   });
+  it('it leaves a number or a day out: the plain clause brings its own title, shown and read aloud, in place of the column\'s words, and nothing else of the row changes', () => {
+    const TITLED = `What could go wrong: ${LINE}`;
+    show([{ ...rowOf('quiet'), plainTest: { clause: LINE, case: 'leaves_one_out' } }]);
+    expect([inRow('quiet', 'test'), heard('quiet')[1], row('quiet').textContent.includes(STORED), row('quiet').textContent.includes('Idea wrong')]).toEqual([TITLED, TITLED, false, false]);
+    view.unmount();
+    expect(htmlOf({ plainTest: { clause: LINE, case: 'leaves_one_out' } }).replaceAll(TITLED, STORED)).toBe(htmlOf({}).replace(`Idea wrong: ${STORED}`, STORED));
+  });
   it.each([
-    ['it leaves a number or a day out', { clause: LINE, case: 'leaves_one_out' }],
     ['none was sent', undefined],
     ['none', null],
     ['its case is one this build does not know', { clause: LINE, case: 'a case from a later build' }],
