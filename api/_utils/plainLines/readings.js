@@ -122,7 +122,9 @@ const THE_STOCK = new RegExp([
   // "the close", "its latest close", "its Dec 9 close": a name for a price, never the verb
   `(?:${START}(?:the|its|their|a|latest|last|recent|prior|previous|from|that|this)|\\d|'s) close${AFTER_A_CLOSE}`,
   `${START}closing (?:price|level|value|high|low)${END}`,
-  `${START}clos(?:es|e|ed|ing) (?:(?:at|least|more|than|about|over|some) )*(?:\\$?\\d[\\d.,]*(?:%| percent)? )?(?:below|under|lower|above|higher)${END}`,
+  // the verb, of a price alone: "closes at $34 or lower", "closes 15% or more below". "Closes 2 lower docks" is a place that shuts
+  `${START}clos(?:es|e|ed|ing) (?:(?:at|or|least|more|less|than|about|over|some) )*(?:(?:\\$\\d[\\d.,]*|\\d[\\d.,]*(?:%| percent)) (?:or (?:more |less )?)?)?`
+  + `(?:(?:below|under|above)(?![\\p{L}\\p{N}-])|(?:lower|higher)(?=$|[^\\p{L}\\p{N} -]| (?:than|by|on|at|from|for|in|after|before|within|again|and|or)${END}))`,
 ].join('|'), 'u');
 
 /** Does the stored text of a price test speak of the stock, the shares or the close? */

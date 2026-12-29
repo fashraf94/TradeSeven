@@ -1,0 +1,380 @@
+// api/_utils/plainLines/__fixtures__/lineRows.js
+//
+// Plain plan ideas, words version 2: MADE-UP LINES for the rules the build page of 29 Dec 2026 brought (its section 4, a to
+// j), and the page's own rows (its section 7). Every company, stored line and plain line here is invented: none is a
+// plan's, a player's or a model's, and none is of any exam.
+//
+// Read by readings.test.js (each row through the app's own door) and by oldAndNew.test.js (each through the rules before
+// this build and the rules after it).
+//
+// A ROW OF A MODEL'S LINE: [company, the stored line, the plain line, what the check answers, more]. The answer is
+// 'shown', or the refusal as 'reason/category'. `more`: { kind: 'question' } for a plain question (a plain test when
+// left out), { figure } and { day } for the stored test's own figure and day.
+// A ROW OF A PRICE TEST (h): [company, the stored text, what code answers].
+
+/** The made-up companies. Neither stock list holds one of them. */
+export const COMPANIES = Object.freeze({
+  boats: { symbol: 'QLNB', name: 'Quillon Boats, Inc.' },
+  kettles: { symbol: 'MRBK', name: 'Marrowby Kettles Corp' },
+  lamps: { symbol: 'FNKL', name: 'Fennick Lamps Ltd' },
+  ferries: { symbol: 'ODMF', name: 'Oddmoor Ferries plc' },
+  washers: { symbol: 'WHR', name: 'Whirlpool Corporation' },
+});
+
+/** A price test's own value, as the fill step stores one: code writes its line from this alone. */
+export const PRICE_VALUE = Object.freeze({ percent: 15, direction: 'falls', close: 40, closeDate: '2026-12-09', level: 34 });
+
+const question = { kind: 'question' };
+
+export const ROWS = Object.freeze({
+  // ── (a) the clause is refused above 120 characters; the question stays at 140 ──
+  a: {
+    refused: [
+      ['ferries', 'Oddmoor carries fewer passengers on its northern route.', 'Oddmoor Ferries carries fewer passengers on its northern route and sells fewer cabins on the night boats which sail there', 'too_long/over_120'],
+      ['ferries', 'Oddmoor carries fewer passengers on its northern route.', 'Oddmoor Ferries carries fewer passengers on its northern route, sells fewer cabins on the night boats there, and stops one of the two early boats', 'too_long/over_120'],
+      ['boats', 'Quillon sells fewer small boats to harbour towns.', 'Quillon Boats sells fewer small boats to harbour towns on the west coast, where most of the people who buy them live and work', 'too_long/over_120'],
+      ['boats', 'Quillon loses its ferry contract, or closes the yard.', 'Quillon Boats loses its contract with the harbour board for new ferries, or closes the yard on the river where the ferries are built', 'too_long/over_120'],
+      ['kettles', 'Marrowby\'s kettle sales to hotels fall.', 'Marrowby Kettles sells fewer kettles to the hotels that buy most of them, and the shops that sell the rest of them buy fewer as well', 'too_long/over_120'],
+      ['kettles', 'Marrowby\'s kettle sales to hotels fall.', 'Marrowby Kettles sells fewer kettles to hotels than it did in the same months a year before, and fewer to shops than it did then', 'too_long/over_120'],
+      ['lamps', 'Fennick stops selling its garden lamps.', 'Fennick Lamps stops selling the garden lamps that most of its buyers came for, and sells only the desk lamps that few buyers want', 'too_long/over_120'],
+      ['lamps', 'Fennick stops selling its garden lamps.', 'Fennick Lamps stops selling the garden lamps that most of its own buyers came for, and sells the desk lamps that very few want', 'too_long/over_120'],
+      ['lamps', 'Will Fennick sell more garden lamps?', 'Will the people who buy garden lamps from Fennick Lamps still buy more of them than they did a year before, when shops near them sell others?', 'too_long/over_140', question],
+    ],
+    passes: [
+      ['ferries', 'Oddmoor carries fewer passengers on its northern route.', 'Oddmoor Ferries carries fewer passengers on its northern route and sells fewer cabins on the night boats that sail there', 'shown'],
+      ['ferries', 'Oddmoor carries fewer passengers on its northern route.', 'Oddmoor Ferries carries fewer passengers on its northern route and sells fewer cabins on the night boats there', 'shown'],
+      ['boats', 'Quillon sells fewer small boats to harbour towns.', 'Quillon Boats sells fewer small boats to harbour towns on the west coast, where most of its buyers live', 'shown'],
+      ['boats', 'Quillon loses its ferry contract, or closes the yard.', 'Quillon Boats loses its contract with the harbour board for new ferries, or closes the yard on the river', 'shown'],
+      ['kettles', 'Marrowby\'s kettle sales to hotels fall.', 'Marrowby Kettles sells fewer kettles to the hotels that buy most of them, and shops buy fewer as well', 'shown'],
+      ['kettles', 'Marrowby\'s kettle sales to hotels fall.', 'Marrowby Kettles sells fewer kettles to hotels than it did in the same months a year before', 'shown'],
+      ['lamps', 'Fennick stops selling its garden lamps.', 'Fennick Lamps stops selling the garden lamps that most of its buyers came for in the first place', 'shown'],
+      ['lamps', 'Fennick stops selling its garden lamps.', 'Fennick Lamps stops selling its garden lamps', 'shown'],
+      ['lamps', 'Will Fennick sell more garden lamps?', 'Will the people who buy garden lamps from Fennick Lamps still buy more of them than they did a year before, when shops near them sell fewer?', 'shown', question],
+    ],
+  },
+
+  // ── (b) no event: the model said "none", or the stored test only says when something is due ──
+  b: {
+    refused: [
+      ['boats', 'Quillon ships fewer boats.', 'none', 'no_event/said_none'],
+      ['boats', 'Quillon ships fewer boats.', 'None.', 'no_event/said_none'],
+      ['kettles', 'Marrowby\'s new kettle is not expected before 2028.', 'NONE', 'no_event/said_none'],
+      ['boats', 'Quillon Boats\' new ferry is not expected before 2028.', 'Quillon Boats opens its new ferry late', 'no_event/only_when_due'],
+      ['boats', 'The second yard isn\'t scheduled to open until spring 2028.', 'the second yard opens late', 'no_event/only_when_due'],
+      ['boats', 'No decision on the hull is expected before June.', 'the hull is refused', 'no_event/only_when_due'],
+      ['kettles', 'Approval of the kettle is not expected until the second half of 2027.', 'the kettle is not approved', 'no_event/only_when_due'],
+      ['kettles', 'The glass kettle is not planned to go on sale before mid-2028.', 'the glass kettle comes late', 'no_event/only_when_due'],
+      ['lamps', 'Fennick\'s lamp trial results are not due until at least March 2027.', 'the lamp trial fails', 'no_event/only_when_due'],
+      ['lamps', 'The permit for the lamp works is expected no earlier than 2028.', 'the lamp works get no permit', 'no_event/only_when_due'],
+      ['ferries', 'Deliveries of the new ferries are not expected to begin before its next report.', 'the new ferries come late', 'no_event/only_when_due'],
+      ['ferries', 'The harbour vote is not scheduled before Feb 3, 2027.', 'the harbour vote fails', 'no_event/only_when_due'],
+    ],
+    passes: [
+      // a deadline that passes, and an expectation that changes: the page's two near misses
+      ['boats', 'The agency has not approved Quillon\'s hull by June 30.', 'the agency has not approved the hull by June 30', 'shown'],
+      ['boats', 'The agency\'s decision on the hull is no longer expected by June.', 'the agency puts off its decision on the hull', 'shown'],
+      // someone does something, or something happens
+      ['boats', 'Quillon delays its new ferry until 2028.', 'Quillon Boats delays its new ferry', 'shown'],
+      ['boats', 'Quillon says its new ferry is not expected before 2028.', 'Quillon Boats says its new ferry comes late', 'shown'],
+      ['kettles', 'The glass kettle is not expected before 2028 and sales of the old one fall.', 'Marrowby Kettles sells fewer of its old kettles', 'shown'],
+      ['kettles', 'Orders for kettles are lower than expected before the summer.', 'Marrowby Kettles gets fewer orders than it hoped for', 'shown'],
+      ['lamps', 'Fennick pushes its garden lamp, planned for June, to 2028.', 'Fennick Lamps puts off its garden lamp', 'shown'],
+      ['lamps', 'Fennick\'s works are closed until 2028.', 'the lamp works stay shut', 'shown'],
+      ['ferries', 'The new ferry is not expected before the agency approves its engine.', 'the agency holds back the ferry\'s engine', 'shown'],
+      ['ferries', 'The new ferry is not approved until July.', 'the new ferry gets its approval late', 'shown'],
+      // the word none inside a line is a word
+      ['ferries', 'Oddmoor sells none of its old boats.', 'none of the old boats sell', 'shown'],
+    ],
+  },
+
+  // ── (c) a capital word passes only as the stored line writes it; never the plan's own symbol; the word list after it ──
+  c: {
+    refused: [
+      ['boats', 'QLNB ships fewer boats.', 'QLNB sells fewer boats', 'abbreviation/capitals'],
+      ['boats', 'Quillon (QLNB) ships fewer boats.', 'fewer QLNB boats sell', 'abbreviation/capitals'],
+      ['boats', 'Quillon sells fewer electric ferries.', 'Quillon Boats sells fewer EV ferries', 'abbreviation/capitals'],
+      ['boats', 'Quillon sells fewer EVs.', 'Quillon Boats sells fewer EV ferries', 'abbreviation/capitals'],
+      ['lamps', 'The Fda turns down the lamp.', 'the FDA turns down the lamp', 'abbreviation/capitals'],
+      ['lamps', 'GenAI spending on lamps falls.', 'AI spending on lamps falls', 'abbreviation/capitals'],
+      ['lamps', 'Fennick stops its led lamp line.', 'Fennick Lamps stops making LED lamps', 'abbreviation/capitals'],
+      // the closed word list still refuses its own words, however the stored line writes them
+      ['kettles', 'Marrowby\'s ARPU falls.', 'the ARPU of Marrowby Kettles falls', 'trade_word/list'],
+      ['kettles', 'Marrowby\'s SG&A rises.', 'the SG&A of Marrowby Kettles rises', 'trade_word/list'],
+      ['kettles', 'Marrowby\'s FCF turns negative.', 'the FCF of Marrowby Kettles turns negative', 'trade_word/list'],
+      ['kettles', 'Marrowby sells fewer SKUs.', 'Marrowby Kettles sells fewer SKUs', 'trade_word/list'],
+      ['ferries', 'Does Oddmoor sell more tickets to crews?', 'Does ODMF sell more tickets to crews?', 'abbreviation/capitals', question],
+    ],
+    passes: [
+      ['boats', 'Quillon ends its AI navigation line.', 'Quillon Boats stops making its AI navigation', 'shown'],
+      ['boats', 'Quillon sells fewer EV ferries.', 'Quillon Boats sells fewer EV ferries', 'shown'],
+      ['boats', 'Quillon stops its 5G buoy line.', 'Quillon Boats stops making 5G buoys', 'shown'],
+      ['boats', 'Quillon loses its R&D chief.', 'Quillon Boats loses its R&D chief', 'shown'],
+      ['lamps', 'The FDA turns down the lamp.', 'the FDA turns down the lamp', 'shown'],
+      ['lamps', 'Fennick ends its LED-only line.', 'Fennick Lamps stops making LED lamps', 'shown'],
+      ['kettles', 'Marrowby loses its NATO kettle order.', 'Marrowby Kettles loses its NATO order', 'shown'],
+      ['kettles', 'IT buyers order fewer kettles.', 'IT buyers order fewer kettles', 'shown'],
+      ['ferries', 'Will Oddmoor run more EV ferries?', 'Will Oddmoor Ferries run more EV ferries?', 'shown', question],
+    ],
+  },
+
+  // ── (d) "U.S." ends nothing, and one place has three spellings ──
+  d: {
+    refused: [
+      // the stored line holds none of the three: nothing changes
+      ['boats', 'Quillon ships fewer boats.', 'Quillon Boats sells fewer boats in the U.S.', 'other_company/capital_word'],
+      ['boats', 'Quillon ships fewer boats.', 'Quillon Boats sells fewer boats in the US', 'abbreviation/capitals'],
+      ['boats', 'Quillon ships fewer boats.', 'Quillon Boats sells fewer boats in the United States', 'other_company/listed'],
+      ['kettles', 'The hotels tell us they buy fewer kettles.', 'hotels in the US buy fewer kettles', 'abbreviation/capitals'],
+      ['kettles', 'Marrowby reports sales under US$5 billion.', 'Marrowby Kettles sells less in the U.S.', 'other_company/capital_word'],
+      // a real end is an end, beside the place or without it
+      ['lamps', 'Fennick sells fewer lamps in the U.S.', 'Fennick Lamps sells fewer lamps in the U.S..', 'shape/end_mark'],
+      ['lamps', 'Fennick sells fewer lamps in the U.S.', 'Fennick Lamps sells fewer lamps. The U.S. slows', 'shape/end_mark'],
+      ['lamps', 'Do U.S. sales of lamps grow?', 'Do lamps sell in the U.S.? Do more?', 'shape/more_than_one_sentence', question],
+      ['ferries', 'J. Marl orders fewer ferries.', 'J. Marl orders fewer ferries', 'shape/end_mark'],
+      // another company whose name begins with the place is still another company
+      ['ferries', 'Oddmoor carries fewer passengers in the U.S.', 'United States Steel sends fewer cars by ferry', 'other_company/capital_word'],
+    ],
+    passes: [
+      ['boats', 'Quillon ships fewer boats in the U.S.', 'Quillon Boats sells fewer boats in the U.S.', 'shown'],
+      ['boats', 'Quillon ships fewer boats in the US.', 'Quillon Boats sells fewer boats in the U.S.', 'shown'],
+      ['boats', 'Quillon ships fewer boats in the United States.', 'Quillon Boats sells fewer boats in the US', 'shown'],
+      ['kettles', 'Marrowby sells fewer kettles in the U.S.', 'Marrowby Kettles sells fewer kettles in the United States', 'shown'],
+      ['kettles', 'U.S. sales of kettles fall.', 'U.S. shoppers buy fewer kettles', 'shown'],
+      ['lamps', 'U.S. sales of lamps fall.', 'fewer lamps sell in the U.S. than before', 'shown'],
+      ['lamps', 'Fennick ships fewer US-made lamps.', 'Fennick Lamps sells fewer U.S.-made lamps', 'shown'],
+      ['lamps', 'Do U.S. sales of lamps grow?', 'Do U.S. shoppers still buy more lamps?', 'shown', question],
+      ['lamps', 'Do U.S. sales of lamps grow?', 'Do more lamps sell in the U.S.?', 'shown', question],
+      ['ferries', 'Oddmoor carries fewer passengers in the U.K.', 'Oddmoor Ferries carries fewer passengers in the U.K.', 'shown'],
+    ],
+  },
+
+  // ── (e) "three months" for one quarter, "twelve months" for one year ──
+  e: {
+    refused: [
+      // the stored line counts quarters, or its quarter is a fourth part
+      ['boats', 'Quillon ships fewer boats for two straight quarters.', 'Quillon Boats sells fewer boats for three months', 'number/written_out'],
+      ['boats', 'Quillon ships fewer boats for several quarters.', 'Quillon Boats sells fewer boats for three months', 'number/written_out'],
+      ['boats', 'Quillon ships fewer boats for a second quarter in a row.', 'Quillon Boats sells fewer boats for three months', 'number/written_out'],
+      ['boats', 'Quillon ships fewer boats for three straight quarters.', 'Quillon Boats sells fewer boats for three months', 'number/written_out'],
+      ['kettles', 'Marrowby loses a quarter of its hotels.', 'Marrowby Kettles loses hotels for three months', 'number/written_out'],
+      ['kettles', 'Marrowby\'s kettle sales fall by a quarter.', 'Marrowby Kettles sells fewer kettles for three months', 'number/written_out'],
+      // the stored line speaks of no quarter, or of another stretch
+      ['kettles', 'Marrowby sells fewer kettles in a year.', 'Marrowby Kettles sells fewer kettles for three months', 'number/written_out'],
+      ['lamps', 'Fennick sells fewer lamps for two years.', 'Fennick Lamps sells fewer lamps for twelve months', 'number/written_out'],
+      ['lamps', 'Fennick sells fewer lamps in the half year.', 'Fennick Lamps sells fewer lamps for twelve months', 'number/written_out'],
+      ['lamps', 'Fennick\'s lamp sales fall in the fiscal fourth quarter.', 'Fennick Lamps sells fewer lamps for twelve months', 'number/written_out'],
+      // any other number in words is read as before
+      ['ferries', 'Oddmoor carries fewer passengers in the next quarter.', 'Oddmoor Ferries carries fewer passengers for six months', 'number/written_out'],
+      ['ferries', 'Oddmoor carries fewer passengers in the next quarter.', 'Oddmoor Ferries stops three boats', 'number/written_out'],
+      // the first quarter is no fourth
+      ['ferries', 'Oddmoor carries fewer passengers in the second quarter.', 'Oddmoor Ferries carries fewer passengers in the first three months of the year', 'number/written_out'],
+    ],
+    passes: [
+      ['boats', 'Quillon ships fewer boats in the next quarter.', 'Quillon Boats sells fewer boats for three months', 'shown'],
+      ['boats', 'Quillon ships fewer boats in Q3.', 'Quillon Boats sells fewer boats for three months', 'shown'],
+      ['boats', 'Quillon ships fewer boats in the June quarter.', 'Quillon Boats sells fewer boats for three months', 'shown'],
+      ['kettles', 'Marrowby sells fewer kettles than in the quarter before.', 'Marrowby Kettles sells fewer kettles than in the three months before', 'shown'],
+      ['kettles', 'Marrowby\'s quarterly kettle sales fall.', 'Marrowby Kettles sells fewer kettles for three months', 'shown'],
+      ['kettles', 'Marrowby\'s annual kettle sales fall.', 'Marrowby Kettles sells fewer kettles over twelve months', 'shown'],
+      ['lamps', 'Fennick\'s full-year lamp sales fall.', 'Fennick Lamps sells fewer lamps over twelve months', 'shown'],
+      ['lamps', 'Fennick\'s lamp sales fall in fiscal 2027.', 'Fennick Lamps sells fewer lamps over twelve months', 'shown'],
+      ['ferries', 'Oddmoor carries fewer passengers in the first quarter.', 'Oddmoor Ferries carries fewer passengers in the first three months of the year', 'shown'],
+      ['ferries', 'Do more people sail with Oddmoor in the quarter?', 'Do more people sail with Oddmoor Ferries for three months?', 'shown', question],
+      // a stretch the stored line gives itself
+      ['ferries', 'The dock stays shut for three months, over two quarters.', 'the dock stays shut for three months', 'shown'],
+    ],
+  },
+
+  // ── (f) a part of a whole in words is a number; a place in a row is none ──
+  f: {
+    refused: [
+      ['boats', 'Quillon ships 14% fewer boats.', 'Quillon Boats loses about a seventh of its boat sales', 'number/part_in_words'],
+      ['boats', 'Quillon ships 14% fewer boats.', 'one sixth of its boats stay unsold', 'number/part_in_words'],
+      ['boats', 'Quillon ships 14% fewer boats.', 'Quillon Boats sells a third fewer boats', 'number/part_in_words'],
+      ['kettles', 'Marrowby sells fewer kettles.', 'kettle sales fall by a third', 'number/part_in_words'],
+      ['kettles', 'Marrowby sells fewer kettles.', 'a tenth of its buyers leave', 'number/part_in_words'],
+      // another part than the stored line's: the count is a number of its own already, and so is the part alone
+      ['kettles', 'Marrowby loses a third of its hotels.', 'two thirds of its hotels leave Marrowby Kettles', 'number/written_out'],
+      ['kettles', 'Marrowby loses two thirds of its hotels.', 'a third of its hotels leave Marrowby Kettles', 'number/part_in_words'],
+      ['lamps', 'Fennick opens its third works late.', 'a third of its works open late', 'number/part_in_words'],
+      ['lamps', 'Fennick loses a quarter of its shops.', 'a fifth of its shops leave Fennick Lamps', 'number/part_in_words'],
+      ['lamps', 'Do 14% more lamps sell?', 'Do a seventh more lamps sell?', 'number/part_in_words', question],
+      ['ferries', 'Oddmoor carries fewer passengers.', 'nearly one-third of its cabins stay empty', 'number/part_in_words'],
+      ['ferries', 'Oddmoor carries fewer passengers.', 'every fifth ferry sails late', 'number/part_in_words'],
+      // where the code cannot tell, it refuses
+      ['ferries', 'Oddmoor carries fewer passengers.', 'Oddmoor Ferries sees a third drop in passengers', 'number/part_in_words'],
+    ],
+    passes: [
+      // a place in a row
+      ['boats', 'Quillon opens its third yard late.', 'its third yard opens late', 'shown'],
+      ['boats', 'Quillon adds another yard late.', 'a third yard opens late', 'shown'],
+      ['boats', 'Quillon falls to third in ferry sales.', 'Quillon Boats falls to third in ferry sales', 'shown'],
+      ['kettles', 'Marrowby\'s fourth kettle line opens late.', 'the fourth kettle line opens late', 'shown'],
+      ['kettles', 'A third strike shuts the works.', 'a third strike shuts the works', 'shown'],
+      ['kettles', 'Marrowby loses a third-party supplier.', 'Marrowby Kettles loses a third-party supplier', 'shown'],
+      // the same part, in the stored line's own words or in others
+      ['lamps', 'Fennick loses a third of its shops.', 'Fennick Lamps loses a third of its shops', 'shown'],
+      ['lamps', 'Fennick loses a third of its shops.', 'one third of its shops leave Fennick Lamps', 'shown'],
+      ['lamps', 'Fennick loses two thirds of its shops.', 'two thirds of its shops leave Fennick Lamps', 'shown'],
+      ['ferries', 'Does Oddmoor\'s third ferry sail?', 'Does its third ferry sail?', 'shown', question],
+      ['ferries', 'Oddmoor loses its second dock.', 'Oddmoor Ferries loses its second dock', 'shown'],
+    ],
+  },
+
+  // ── (g) words of time that go stale ──
+  g: {
+    refused: [
+      ['boats', 'Quillon ships fewer boats.', 'Quillon Boats sells fewer boats this year', 'stale_time/moving_stretch'],
+      ['boats', 'Quillon ships fewer boats.', 'Quillon Boats sells fewer boats next year', 'stale_time/moving_stretch'],
+      ['boats', 'Quillon ships fewer boats next year.', 'Quillon Boats sells fewer boats this year', 'stale_time/moving_stretch'],
+      ['kettles', 'Marrowby sells fewer kettles.', 'Marrowby Kettles sells fewer kettles over the next three months', 'stale_time/moving_stretch'],
+      ['kettles', 'Marrowby sells fewer kettles.', 'Marrowby Kettles sells fewer kettles than in the last few years', 'stale_time/moving_stretch'],
+      ['kettles', 'Marrowby sells fewer kettles.', 'Marrowby Kettles sells fewer kettles this holiday season', 'stale_time/moving_stretch'],
+      ['lamps', 'Fennick sells fewer lamps.', 'Fennick Lamps sells fewer lamps in the coming months', 'stale_time/moving_stretch'],
+      ['lamps', 'Fennick sells fewer lamps.', 'Fennick Lamps sells fewer lamps in the current year', 'stale_time/moving_stretch'],
+      ['lamps', 'Fennick sells fewer lamps.', 'Fennick Lamps currently sells fewer lamps', 'stale_time/today'],
+      ['lamps', 'Will more lamps sell?', 'Will Fennick Lamps sell more lamps than it does today?', 'stale_time/today', question],
+      ['ferries', 'Oddmoor carries fewer passengers in the fourth quarter.', 'Oddmoor Ferries carries fewer passengers over the last three months', 'stale_time/moving_stretch'],
+      ['ferries', 'Oddmoor carries fewer passengers in the third quarter.', 'Oddmoor Ferries carries fewer passengers in the last three months of the year', 'stale_time/moving_stretch'],
+      ['ferries', 'Oddmoor carries fewer passengers.', 'Oddmoor Ferries carries fewer passengers than last winter', 'stale_time/moving_stretch'],
+    ],
+    passes: [
+      // what the stored line says in the same words
+      ['boats', 'Quillon ships fewer boats this year.', 'Quillon Boats sells fewer boats this year', 'shown'],
+      ['boats', 'Quillon ships fewer boats over the next three months.', 'Quillon Boats sells fewer boats over the next three months', 'shown'],
+      // the words the page gives
+      ['kettles', 'Marrowby reports fewer kettles.', 'Marrowby Kettles sells fewer kettles at its next report', 'shown'],
+      ['kettles', 'Marrowby reports fewer kettles.', 'Marrowby Kettles sells fewer kettles than in its last report', 'shown'],
+      ['kettles', 'Marrowby sells fewer kettles than a year ago.', 'Marrowby Kettles sells fewer kettles than a year before', 'shown'],
+      ['lamps', 'Fennick sells fewer lamps in the fourth quarter.', 'Fennick Lamps sells fewer lamps in the last three months of its year', 'shown'],
+      ['lamps', 'Fennick sells fewer lamps in the fourth quarter of 2027.', 'Fennick Lamps sells fewer lamps in the last three months of 2027', 'shown'],
+      // "now" speaks of the day the event happens
+      ['lamps', 'Fennick sells fewer lamps.', 'Fennick Lamps now sells fewer lamps', 'shown'],
+      ['lamps', 'Does Fennick sell more lamps?', 'Does Fennick Lamps now sell more lamps?', 'shown', question],
+      // the word without its stretch
+      ['ferries', 'Oddmoor loses its last buyer.', 'Oddmoor Ferries loses its last buyer', 'shown'],
+      ['ferries', 'Oddmoor misses its next launch.', 'Oddmoor Ferries misses its next launch', 'shown'],
+      ['ferries', 'The new engine does not last.', 'the new engine will not last years', 'shown'],
+      ['ferries', 'Ferry prices fall.', 'ferry prices fall', 'shown'],
+    ],
+  },
+
+  // ── (h) a price test whose text is about something else, or names a second event: rows of the price door ──
+  h: {
+    refused: [
+      ['boats', 'Quillon\'s boat sales fall 15%.', 'no_event/not_only_the_stock'],
+      ['boats', 'Quillon\'s share of the ferry market falls 15%.', 'no_event/not_only_the_stock'],
+      ['boats', 'Quillon sells fewer boats, or the stock falls 15%.', 'no_event/not_only_the_stock'],
+      ['kettles', 'Marrowby\'s market share falls 15%.', 'no_event/not_only_the_stock'],
+      ['kettles', 'Marrowby\'s earnings per share fall 15%.', 'no_event/not_only_the_stock'],
+      ['kettles', 'Marrowby\'s stock of unsold kettles grows 15%.', 'no_event/not_only_the_stock'],
+      ['lamps', 'Fennick plans to close its glass works.', 'no_event/not_only_the_stock'],
+      ['lamps', 'The price of glass falls 15%.', 'no_event/not_only_the_stock'],
+      ['lamps', 'The stock falls 15% or the glass contract is lost.', 'no_event/not_only_the_stock'],
+      ['ferries', 'Oddmoor loses a close rival\'s contract.', 'no_event/not_only_the_stock'],
+      ['ferries', 'Oddmoor shares its docks with a rival.', 'no_event/not_only_the_stock'],
+      ['ferries', 'The stock market falls 15%.', 'no_event/not_only_the_stock'],
+      ['ferries', 'Oddmoor closes 2 lower docks.', 'no_event/not_only_the_stock'],
+    ],
+    passes: [
+      ['boats', 'Quillon shares fall 15% from their latest close.', 'shown'],
+      ['boats', 'The stock falls 15% or more.', 'shown'],
+      ['boats', 'The stock drops 15% or lower from the Dec 9 close.', 'shown'],
+      ['kettles', 'Shares of Marrowby fall 15% from the latest close.', 'shown'],
+      ['kettles', 'It closes 15% below its Dec 9 level.', 'shown'],
+      ['kettles', 'It closes 15% or more below its Dec 9 level.', 'shown'],
+      ['kettles', 'MRBK falls 15% from its latest close.', 'shown'],
+      ['lamps', 'The share price falls 15% from here.', 'shown'],
+      ['lamps', 'The stock closes at or below 15% under its Dec 9 close.', 'shown'],
+      ['lamps', 'Fennick falls 15% from its Dec 9 close.', 'shown'],
+      ['ferries', 'Its closing price is 15% lower.', 'shown'],
+      ['ferries', 'The stock is down 15 percent or more.', 'shown'],
+    ],
+  },
+
+  // ── (i) a second event that is dropped ──
+  i: {
+    refused: [
+      ['boats', 'Quillon loses the ferry contract, or closes its river yard.', 'Quillon Boats loses its ferry contract', 'no_event/one_of_two'],
+      ['boats', 'Quillon loses the ferry contract or its engine supplier.', 'Quillon Boats loses its ferry contract', 'no_event/one_of_two'],
+      ['boats', 'Quillon loses the ferry or the tug contract.', 'Quillon Boats loses its ferry contract', 'no_event/one_of_two'],
+      ['kettles', 'Costs rise or kettle sales fall.', 'Marrowby Kettles sells fewer kettles', 'no_event/one_of_two'],
+      ['kettles', 'Marrowby reports higher costs or lower sales.', 'Marrowby Kettles sells less', 'no_event/one_of_two'],
+      ['kettles', 'Marrowby loses 2 hotels or closes its works.', 'Marrowby Kettles loses hotels', 'no_event/one_of_two'],
+      ['lamps', 'Either the glass contract ends or a rival wins it.', 'a rival wins the glass contract', 'no_event/one_of_two'],
+      ['lamps', 'Fennick loses the glass contract, or its sales fall 10% or more.', 'Fennick Lamps loses its glass contract', 'no_event/one_of_two'],
+      ['ferries', 'Oddmoor loses its dock and/or its night boats.', 'Oddmoor Ferries loses its dock', 'no_event/one_of_two'],
+      // an "or" that only widens a figure does not keep the second event
+      ['ferries', 'Oddmoor loses its dock, or stops its night boats.', 'Oddmoor Ferries loses two or more docks', 'no_event/one_of_two'],
+    ],
+    passes: [
+      ['boats', 'Quillon loses the ferry contract, or closes its river yard.', 'Quillon Boats loses its ferry contract or closes its river yard', 'shown'],
+      ['boats', 'Quillon loses the ferry contract or closes its yard.', 'Quillon Boats closes its yard or loses the ferry contract', 'shown'],
+      // one figure or one state, widened
+      ['boats', 'Quillon\'s boat sales fall 20% or more.', 'Quillon Boats sells far fewer boats', 'shown'],
+      ['kettles', 'Marrowby\'s kettle sales are flat or lower.', 'Marrowby Kettles sells no more kettles than before', 'shown'],
+      ['kettles', 'Marrowby sells 1,000 kettles or fewer.', 'Marrowby Kettles sells too few kettles', 'shown'],
+      ['lamps', 'Fennick\'s sales come in at or below $5 billion.', 'Fennick Lamps sells less than it hoped', 'shown'],
+      ['lamps', 'Fennick loses one or two of its shops.', 'Fennick Lamps loses a shop', 'shown'],
+      ['lamps', 'Fennick sells all or part of its works.', 'Fennick Lamps sells its works', 'shown'],
+      ['ferries', 'The dock stays shut for a week or two.', 'the dock stays shut for some time', 'shown'],
+      ['ferries', 'Oddmoor stops two or more ferries.', 'Oddmoor Ferries stops several boats', 'shown'],
+    ],
+  },
+
+  // ── (j) a deadline that loses its day ──
+  j: {
+    refused: [
+      ['boats', 'The agency has not approved Quillon\'s hull by June 30.', 'the agency has not approved the hull', 'number/deadline_without_day'],
+      ['boats', 'The agency has not approved Quillon\'s hull by June 30.', 'the agency still reviews the hull', 'number/deadline_without_day'],
+      ['boats', 'Quillon hasn\'t opened its second yard by 2027-06-30.', 'Quillon Boats still has no second yard', 'number/deadline_without_day', { day: '2027-06-30' }],
+      ['kettles', 'Marrowby does not open its second works by June.', 'Marrowby Kettles does not open its second works', 'number/deadline_without_day'],
+      ['kettles', 'Marrowby fails to win the hotel contract by the end of 2027.', 'Marrowby Kettles fails to win the hotel contract', 'number/deadline_without_day'],
+      ['kettles', 'Marrowby has not opened its second works.', 'the second works are not open', 'number/deadline_without_day', { day: '2027-06-30' }],
+      ['lamps', 'No buyer for the works is found by the end of the year.', 'no buyer for the works is found', 'number/deadline_without_day'],
+      ['lamps', 'Fennick has yet to sign the glass contract by March 15, 2027.', 'Fennick Lamps has yet to sign the glass contract', 'number/deadline_without_day'],
+      ['ferries', 'The dock is still closed by May 1.', 'the dock stays closed', 'number/deadline_without_day'],
+      ['ferries', 'The dock has not reopened by its next report.', 'the dock has not reopened', 'number/deadline_without_day'],
+      // a month is not the day (this build's reading of "keep that day")
+      ['ferries', 'The agency has not approved the ferry by June 30.', 'the agency has not approved the ferry by June', 'number/deadline_without_day'],
+    ],
+    passes: [
+      ['boats', 'The harbour board has not licensed Quillon\'s hull by June 30.', 'the harbour board has not licensed the hull by June 30', 'shown'],
+      ['boats', 'Quillon has not opened its second yard by June 30, 2027.', 'the second yard has not opened by June 30, 2027', 'shown', { day: '2027-06-30' }],
+      // the clause says that it happens, and says it happens late
+      ['boats', 'The agency rejects the hull by June 30.', 'the agency rejects the hull', 'shown'],
+      ['kettles', 'Marrowby has not opened its second works by June 30.', 'the second works open late', 'shown'],
+      ['kettles', 'Marrowby sells fewer kettles by June 30.', 'Marrowby Kettles sells fewer kettles', 'shown'],
+      // a "not" with no time of its own
+      ['kettles', 'Marrowby does not raise its prices by 5%.', 'Marrowby Kettles does not raise its prices', 'shown'],
+      ['lamps', 'Fennick no longer sells garden lamps by June.', 'Fennick Lamps no longer sells garden lamps', 'shown'],
+      ['lamps', 'No buyer for the works is found by the end of the year.', 'no buyer for the works is found by the end of the year', 'shown'],
+      ['ferries', 'The dock has not reopened by its next report.', 'the dock is still shut at its next report', 'shown'],
+      ['ferries', 'Oddmoor does not carry more passengers than the year before.', 'Oddmoor Ferries does not carry more passengers than a year before', 'shown'],
+    ],
+  },
+});
+
+/** The build page's own rows (its section 7), as they stand there: Whirlpool's, and every line made up. */
+export const PAGE_ROWS = Object.freeze([
+  ['Whirlpool cuts its fiscal 2027 sales forecast', 'Whirlpool expects to sell less next year', 'stale_time/moving_stretch'],
+  ['Whirlpool cuts its fiscal 2027 sales forecast', 'Whirlpool lowers its own sales forecast', 'shown'],
+  // "anything" in the page's row: whatever is written
+  ['Whirlpool\'s new line is not expected before 2028', 'Whirlpool delays its new line', 'no_event/only_when_due'],
+  ['Whirlpool ships fewer washers in the next quarter', 'Whirlpool sells fewer washers for three months', 'shown'],
+  ['Whirlpool ships fewer washers than in the quarter before', 'Whirlpool sells fewer washers than in the three months before', 'shown'],
+  ['Whirlpool ships fewer washers for two straight quarters', 'Whirlpool sells fewer washers for three months', 'number/written_out'],
+  ['Whirlpool ships 14% fewer washers', 'Whirlpool loses about a seventh of its washer sales', 'number/part_in_words'],
+  ['Whirlpool opens its third plant late', 'its third plant opens late', 'shown'],
+  ['Whirlpool ends its AI washer line', 'Whirlpool stops making its AI washer', 'shown'],
+  ['Whirlpool ships fewer washers in the U.S.', 'Whirlpool sells fewer washers in the U.S.', 'shown'],
+  ['Whirlpool ships fewer washers in the U.S.', 'Whirlpool sells fewer washers in the United States', 'shown'],
+  ['WHR ships fewer washers', 'WHR sells fewer washers', 'abbreviation/capitals'],
+  ['The agency has not approved Whirlpool\'s filter by June 30', 'the agency has not approved Whirlpool\'s filter', 'number/deadline_without_day'],
+  ['The agency has not approved Whirlpool\'s filter by June 30', 'the agency has not approved Whirlpool\'s filter by June 30', 'shown'],
+  ['Whirlpool loses the hotel contract, or closes its Iowa plant', 'Whirlpool loses its hotel contract', 'no_event/one_of_two'],
+  ['Whirlpool ships fewer washers in the fourth quarter', 'Whirlpool sells fewer washers in the last three months of the year', 'shown'],
+  ['Whirlpool ships fewer washers in the fourth quarter', 'Whirlpool sells fewer washers over the last three months', 'stale_time/moving_stretch'],
+]);
+/** The page's last row: a price test, whose line is code's. */
+export const PAGE_PRICE_ROW = Object.freeze(['Whirlpool\'s washer sales fall, or the stock falls 15%', 'no_event/not_only_the_stock']);
