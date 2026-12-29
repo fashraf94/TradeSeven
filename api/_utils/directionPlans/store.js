@@ -143,7 +143,7 @@ function closeRunsIn(tx, db, closing) {
  * `startedFrom`: where the direction started, already cleaned (startedFrom.js), or null. It is written beside `run`, in
  * the same new session and by the same write, and only when there is one.
  * `offerId`: the id of the offered direction the run was started by, or null for typed words. The route hands only an id
- * its own list of offers holds (run.js runOfferOf). It is written the same way, beside `run`, and only when there is one;
+ * the catalogue holds and may start (run.js runOfferOf). It is written the same way, beside `run`, and only when there is one;
  * the opening of forms copies it to each of the run's plans (fanOut.js), and a finished form's row keeps it (row.js).
  */
 export function runStartOf(db, { uid, sessionId, nowIso, nowMs, startedFrom = null, offerId = null }) {

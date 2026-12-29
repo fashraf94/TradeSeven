@@ -13,7 +13,7 @@
 // id is always what a start by that id uses. `areas` is always empty in this build, and `missing` names it (ruling 7 of
 // 23 Dec 2026).
 
-import { CATALOGUE_VERSION, offeredEntryOf } from './catalogue.js';
+import { CATALOGUE_VERSION, isHeld, offeredEntryOf } from './catalogue.js';
 import { LINES_VERSION } from './lines.js';
 import { MISSING, NIGHT_SCHEMA_VERSION, OFFERED_COUNT, OFFERED_DIRECTIONS_VERSION, STATES } from './model.js';
 import { LIST_VERSION, NOT_TRUSTED_VERSION } from './source.js';
@@ -45,12 +45,16 @@ export function nightDocOf({ night, createdAt, chosen, basis }) {
   };
 }
 
-/** A stored night read back: `{ offered, missing }`, or null when it is not one this code can read whole. */
+/**
+ * A stored night read back: `{ offered, missing }`, or null when it is not one this code can read whole. A night that
+ * holds an entry held since it was stored is not one either, so a held entry is shown from no night: that night then
+ * shows its rotation's three, and storedIdsOf still gives every id it showed, for the night after to step past.
+ */
 export function storedNightOf(night, data) {
   if (!isObject(data) || data.schemaVersion !== NIGHT_SCHEMA_VERSION || data.version !== OFFERED_DIRECTIONS_VERSION || data.night !== night) return null;
   if (!Array.isArray(data.offered) || data.offered.length !== OFFERED_COUNT || !Array.isArray(data.missing) || data.missing.some((m) => typeof m !== 'string')) return null;
   const offered = data.offered.map((o) => offeredOf(night, o));
-  if (offered.some((o) => o === null) || new Set(offered.map((o) => o.id)).size !== offered.length) return null;
+  if (offered.some((o) => o === null || isHeld(o.id)) || new Set(offered.map((o) => o.id)).size !== offered.length) return null;
   return { offered, missing: [...data.missing] };
 }
 

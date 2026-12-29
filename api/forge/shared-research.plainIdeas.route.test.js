@@ -11,8 +11,8 @@
 //   "The invited players' list names `cameFrom` and `sells`, with a test that a pilot player is sent both."
 //   Rule 5 of the build: "An opening never reaches a prompt, a search, a log line or the event record. The model gets the direction's
 //        text as today."
-// The run's list of offers is empty until the catalogue is mounted (run.js RUN_OFFERS), so this file hands the route two made-up
-// offers: every other export of run.js is its own. The harness is the one of shared-research.guideGroundwork.route.test.js: the race
+// The offered directions' switch is off as shipped, so this file hands the route two made-up offers: to a start and to an older row
+// (run.js) and, since the mount of 28 Dec 2026, to the tab's own list (offers.js). Every other export of both is its own. The harness is the one of shared-research.guideGroundwork.route.test.js: the race
 // double with its masked reads; the model, the search and the market reads are fakes. No model call, no vendor call. Every sentence,
 // name and id here is made up.
 
@@ -32,6 +32,11 @@ vi.mock('../_utils/directionPlans/run.js', async (importOriginal) => ({
   ...(await importOriginal()),
   runOfferOf: (id) => (typeof id === 'string' && Object.hasOwn(state.offers, id) ? state.offers[id] : null),
   runOffersOf: () => Object.entries(state.offers).map(([id, text]) => ({ id, text })),
+}));
+// WHY THIS STAND-IN IS NEW (the mount, 28 Dec 2026): the tab's list is tonight's three, read by offers.js, and no longer the run's own list
+vi.mock('../_utils/directionPlans/offers.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  readTabOffers: async () => Object.entries(state.offers).map(([id, text]) => ({ id, text, why: null })),
 }));
 vi.mock('../../src/config/directionPlansFlags.js', () => ({ DIRECTION_PLANS_JOB_ENABLED: false }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
@@ -71,7 +76,7 @@ const { default: handler } = await import('./shared-research.js');
 const { NOTICE_VERSION } = await import('../_utils/invitedPlayers/notice.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { FORM_SCHEMAS, FORM_READ_SCHEMA, FORM_AREA_SCHEMA } = await import('../_utils/sharedResearch/formSchema.js');
-const { RUN_OFFERS } = await import('../_utils/directionPlans/run.js');
+const { offeredDirectionsIsOn } = await import('../_utils/offeredDirections/mode.js');
 
 const NOW_MS = Date.parse('2026-12-17T15:00:00.000Z'); // Thursday, 10:00 AM Eastern
 const NAME = { NVDA: 'Nvidia', AVGO: 'Broadcom', MSFT: 'Microsoft', ETN: 'Eaton', DE: 'Deere', CAT: 'Caterpillar' };
@@ -182,8 +187,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
-it('the run\'s own list is still empty: the offers here are this file\'s, handed to the route', () => {
-  expect(RUN_OFFERS).toEqual({});
+it('the offered directions\' switch is off: the offers here are this file\'s, handed to the route', () => {
+  expect(offeredDirectionsIsOn()).toBe(false);
 });
 
 describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', (_who, uid) => {

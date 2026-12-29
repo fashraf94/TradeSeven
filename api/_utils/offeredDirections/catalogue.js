@@ -1,14 +1,17 @@
 // api/_utils/offeredDirections/catalogue.js
 //
 // Pilot build S2 — THE CATALOGUE, LOOKED UP. Pure. The entries and their words are lines.js's; this file finds one by its
-// id, gives the rotation's order, and says what is wrong with a catalogue (rule 2's plain part, and the rulings' sizes).
+// id, gives the rotation's order, says which entries are on offer, and says what is wrong with a catalogue (rule 2's
+// plain part, and the rulings' sizes) and with the held list (model.js HELD_IDS).
 //
-// offeredTextOf IS THE LOOKUP THE ROUTE USES for a start by an offer's id: it answers over the WHOLE catalogue, whatever
-// was offered tonight, so an id offered on an earlier night still finds its words. It reads nothing.
+// offeredTextOf IS THE LOOKUP A START BY AN OFFER'S ID USES (directionPlans/run.js runOfferOf): it answers over the WHOLE
+// catalogue, whatever was offered tonight, so an id offered on an earlier night still finds its words. It reads nothing.
+// It answers for a held entry too, whose words a plan started before the hold still has: whether an entry may be offered
+// or started is isHeld's to say.
 
 import { createHash } from 'node:crypto';
 import { CATALOGUE, SECTOR_NAMES } from './lines.js';
-import { ROTATION_LANES, ROTATION_SPREAD, ROTATION_STEP, TEXT_MAX } from './model.js';
+import { HELD_IDS, ROTATION_LANES, ROTATION_SPREAD, ROTATION_STEP, TEXT_MAX } from './model.js';
 import { directionTextProblemsOf } from './rule2.js';
 
 const BY_ID = new Map(CATALOGUE.map((e) => [e.id, e]));
@@ -17,6 +20,11 @@ const BY_ID = new Map(CATALOGUE.map((e) => [e.id, e]));
 export const offeredEntryOf = (id) => (typeof id === 'string' && BY_ID.has(id) ? BY_ID.get(id) : null);
 /** An offered direction's words by its id, or null when no entry has that id. */
 export const offeredTextOf = (id) => offeredEntryOf(id)?.text ?? null;
+
+/** Is this entry held (model.js HELD_IDS): in the catalogue, offered on no night, and started by no one? */
+export const isHeld = (id) => HELD_IDS.includes(id);
+/** The entries on offer: the catalogue, in its own order, less the held ones. The chooser takes from these. */
+export const ON_OFFER = Object.freeze(CATALOGUE.filter((e) => !isHeld(e.id)));
 
 /** The sectors, by id, in the order lines.js names them. */
 export const SECTOR_IDS = Object.freeze(Object.keys(SECTOR_NAMES));
@@ -75,5 +83,20 @@ export function catalogueProblemsOf(catalogue = CATALOGUE) {
       if (sharesASector(a, b) || sharesASector(a, c)) out.push(`rotation: a_night_shares_a_sector (${a.id}, ${b.id}, ${c.id})`);
     }
   }
+  return out;
+}
+
+/**
+ * What is wrong with a held list, one line a problem; empty when nothing is. Each held id is an entry of the catalogue,
+ * named once, and every sector still has at least two entries on offer. (The check above stays on the whole catalogue:
+ * the rotation's order is made from all of it, and a slot that lands on a held entry steps on along its lane.)
+ */
+export function heldProblemsOf(held = HELD_IDS, catalogue = CATALOGUE) {
+  const out = [];
+  held.forEach((id, i) => {
+    if (!catalogue.some((e) => e.id === id)) out.push(`${id}: held_unknown`);
+    if (held.indexOf(id) !== i) out.push(`${id}: held_twice`);
+  });
+  for (const s of SECTOR_IDS) if (catalogue.filter((e) => e.sectors.includes(s) && !held.includes(e.id)).length < 2) out.push(`${s}: fewer_than_two_on_offer`);
   return out;
 }

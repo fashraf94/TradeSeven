@@ -44,6 +44,9 @@ import { createHash } from 'node:crypto';
 import { FORM_FIELDS, FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
 import { etDateOf, isStaleRunning, RUNNING_STALE_MS } from '../sharedResearch/session.js';
 import { formStepKindOf, isDirectionForm } from '../sharedResearch/form.js';
+import { isHeld, offeredTextOf } from '../offeredDirections/catalogue.js';
+import { CATALOGUE } from '../offeredDirections/lines.js';
+import { offeredDirectionsIsOn } from '../offeredDirections/mode.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import { finishesAloneOn } from './jobGate.js';
 import { startedFromOf } from './startedFrom.js';
@@ -91,17 +94,23 @@ export const RUN_ENDINGS = Object.freeze([
   ...RUN_STOPS, // it was stopped: the month ran out, or nothing moved it for a week
 ]);
 
-// ── the directions the tab offers ───────────────────────────────────────────
+// ── the offered directions ──────────────────────────────────────────────────
+//
+// THE CATALOGUE IS offeredDirections/'S (the mount, 28 Dec 2026): this file holds no list of its own, and asks it, and its
+// switch, at each call. It loads the catalogue and the switch only, never the folder's reader: many files load this one,
+// and the reader loads the nightly prices. Tonight's three are the tab's (offers.js).
 
 /**
- * The directions the tab offers by id (the contract's `offers`). THE ONE PLACE FOR THE CATALOGUE: it does not exist yet,
- * so every id is unknown and a start with one is refused (ruling 3.12).
+ * The words a start by an offer's id is given, or null for an id that starts nothing: every id while the switch is off,
+ * an id the catalogue does not hold, and a held entry's. Any other entry's id finds its words, on whatever night it was
+ * offered.
  */
-export const RUN_OFFERS = Object.freeze({});
-/** An offer's words, or null for an id the catalogue does not hold. */
-export const runOfferOf = (id) => (typeof id === 'string' && Object.hasOwn(RUN_OFFERS, id) ? RUN_OFFERS[id] : null);
-/** The offers as the tab's read lists them (session 2): each `{ id, text }`. An empty list until the catalogue exists. */
-export const runOffersOf = () => Object.entries(RUN_OFFERS).map(([id, text]) => ({ id, text }));
+export const runOfferOf = (id) => (offeredDirectionsIsOn() && !isHeld(id) ? offeredTextOf(id) : null);
+/**
+ * Every offered direction there is, held ones too, each `{ id, text }`: for an older row alone (row.js cameFromViewOf),
+ * which kept only the words its run began with. Empty while the switch is off.
+ */
+export const runOffersOf = () => (offeredDirectionsIsOn() ? CATALOGUE.map(({ id, text }) => ({ id, text })) : []);
 
 // ── the ids the server makes ────────────────────────────────────────────────
 

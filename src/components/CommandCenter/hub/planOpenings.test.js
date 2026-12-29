@@ -3,7 +3,7 @@
 // THE SENTENCE A PLAN OPENS WITH (plain plan ideas, Part A; the plan thread's go of 27 Dec 2026). The words are the founder's, approved on a
 // card on Dec 27, 2026 ("Yes, use them as written"); this file holds them word for word, by the catalogue's own ids.
 //   - THE THIRTY-SIX: every id of the catalogue has its approved sentence, and no sentence stands under another id. The ids are READ FROM THE
-//     CATALOGUE'S OWN FILE, as text: its folder lets no file under src/ or api/ import it (offeredDirectionsImportGuard.test.js), a test
+//     CATALOGUE'S OWN FILE, as text: its folder names each file that may import it, and no file under src/ is one (offeredDirectionsImportGuard.test.js), a test
 //     included. An id added there with no sentence here turns this file red.
 //   - THE TWO TYPED LINES, with straight quotes ("Straight quotes, like every quoted line on screen today"), and THE CUT ("…" is the end mark
 //     with no full stop after it, inside the quotes. A typed area is cut the same way").

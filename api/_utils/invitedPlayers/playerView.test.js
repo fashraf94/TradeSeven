@@ -149,7 +149,8 @@ describe('a field added later never reaches a player until it is named', () => {
       pilot: '',
       runs: '{usedToday,perDay}',
       directionMax: '',
-      offers: '[{id,text,why}]',
+      // (`footnote`, the offered directions' mount; the plan thread's go of 28 Dec 2026: "Add its field to the invited players' answer list, by name.")
+      offers: '[{id,text,why,footnote}]',
       // (`check`, beta task 3.3, the update panel: a followed row's "last check" state)
       // (`cameFrom` and `sells`, plain plan ideas, Part A; the plan thread's go of 27 Dec 2026: "The invited players' list names `cameFrom` and `sells`")
       rows: `[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,startedFrom{place,thought},cameFrom{kind,offerId},sells,plainTest${PLAIN_TEST},`
@@ -217,7 +218,7 @@ describe('the Plans tab\'s read, through the view', () => {
   const tab = {
     plansTab: true, pilot: true,
     notice: { version: 2, accepted: true, ready: true, title: 'Your work here is yours', paragraphs: ['One.', 'Two.'], button: 'Start' },
-    runs: { usedToday: 1, perDay: 2 }, directionMax: 500, offers: [{ id: 'o-1', text: 'An offered direction.', why: 'Why it is offered.' }],
+    runs: { usedToday: 1, perDay: 2 }, directionMax: 500, offers: [{ id: 'o-1', text: 'An offered direction.', why: 'Why it is offered.', footnote: 'What a word in it means.' }],
     run: {
       runId: 'r-1', direction: 'Data centers are short of power.', startedFrom: { place: 'x', thought: 'A post said the grid is full.' }, state: 'done', startedAt: 'a', endedAt: 'b', movedAt: 'c',
       finishesAlone: false, forms: [], leftOut: [], finished: 0, ending: 'no_company', message: null,

@@ -14,9 +14,9 @@ import { companiesNamedBy, eventWordOf, readFormInput, wordsFailOf } from '../sh
 import { figureOf, formRouteOf } from '../sharedResearch/formRoute.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js';
 import { FORM_AREA_WORDS_MAX } from '../../../src/constants/sharedResearch.js';
-import { CATALOGUE_VERSION, ROTATION_ORDER, SECTOR_IDS, catalogueProblemsOf, offeredEntryOf, offeredTextOf, rotationOrderOf } from './catalogue.js';
+import { CATALOGUE_VERSION, ON_OFFER, ROTATION_ORDER, SECTOR_IDS, catalogueProblemsOf, heldProblemsOf, isHeld, offeredEntryOf, offeredTextOf, rotationOrderOf } from './catalogue.js';
 import { CATALOGUE, SECTOR_NAMES } from './lines.js';
-import { ROTATION_LANES, ROTATION_SPREAD, TEXT_MAX } from './model.js';
+import { HELD_IDS, ROTATION_LANES, ROTATION_SPREAD, TEXT_MAX } from './model.js';
 import { directionTextProblemsOf } from './rule2.js';
 
 const LISTS = [['the game\'s list', gameUniverse], ['the research list', RESEARCH_SESSION_UNIVERSE]];
@@ -188,5 +188,41 @@ describe('what is wrong with a catalogue is said', () => {
   it('the rotation holds every entry once', () => {
     expect([...ROTATION_ORDER].sort()).toEqual(CATALOGUE.map((e) => e.id).sort());
     expect(rotationOrderOf(CATALOGUE)).toEqual(ROTATION_ORDER);
+  });
+});
+
+// The offered directions' mount (the build prompt of 28 Dec 2026, ruling 4): "`streaming-video` is HELD, not removed. Its id, its
+// text and its sector stay in the catalogue ... The held list is one named, frozen list with the reason beside it".
+describe('the held list: 35 on offer, one held', () => {
+  it('streaming-video and no other is held; it is still in the catalogue, with its words and its sector, and its place in the rotation', () => {
+    expect(HELD_IDS).toEqual(['streaming-video']);
+    expect(Object.isFrozen(HELD_IDS)).toBe(true);
+    expect(CATALOGUE.map((e) => e.id).filter(isHeld)).toEqual(['streaming-video']);
+    expect(offeredEntryOf('streaming-video')).toEqual({ id: 'streaming-video', text: offeredTextOf('streaming-video'), sectors: ['XLC'] });
+    expect(ROTATION_ORDER).toContain('streaming-video');
+  });
+  it('the other 35 are on offer, in the catalogue\'s own order, and every sector still has two or more', () => {
+    expect(ON_OFFER).toHaveLength(35);
+    expect(ON_OFFER).toEqual(CATALOGUE.filter((e) => e.id !== 'streaming-video'));
+    expect(Object.isFrozen(ON_OFFER)).toBe(true);
+    expect(Object.fromEntries(SECTOR_IDS.map((s) => [s, ON_OFFER.filter((e) => e.sectors.includes(s)).length])))
+      .toEqual({ XLK: 4, XLV: 3, XLF: 3, XLE: 3, XLY: 4, XLP: 3, XLI: 4, XLB: 3, XLU: 3, XLRE: 3, XLC: 2 });
+    expect(heldProblemsOf()).toEqual([]);
+  });
+  it('the catalogue\'s own check stays on all 36: the 35 handed to it alone would not make a whole rotation', () => {
+    expect(catalogueProblemsOf()).toEqual([]);
+    expect(catalogueProblemsOf(ON_OFFER)).toEqual(['rotation: not_every_entry_once']);
+  });
+  it.each([
+    ['a second entry of Communication Services', ['streaming-video', 'mobile-and-home-internet'], ['XLC: fewer_than_two_on_offer']],
+    ['the other one', ['streaming-video', 'online-ads-and-social-media'], ['XLC: fewer_than_two_on_offer']],
+    ['an id the catalogue does not hold', ['streaming-video', 'streaming-music'], ['streaming-music: held_unknown']],
+    ['an id named twice', ['streaming-video', 'streaming-video'], ['streaming-video: held_twice']],
+  ])('planted, held as well: %s', (_what, held, expected) => {
+    expect(heldProblemsOf(held)).toEqual(expected);
+  });
+  it('any one entry can be held, alone, and of the 35 beside streaming-video only those two cannot', () => {
+    expect(CATALOGUE.map((e) => e.id).filter((id) => heldProblemsOf([id]).length > 0)).toEqual([]);
+    expect(ON_OFFER.map((e) => e.id).filter((id) => heldProblemsOf(['streaming-video', id]).length > 0)).toEqual(['mobile-and-home-internet', 'online-ads-and-social-media']);
   });
 });
