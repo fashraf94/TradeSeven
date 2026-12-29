@@ -178,7 +178,7 @@ const NAMES = 7;
 /** `list` is the names' own box, and `wasOn` whether the player was on one of them when the slide changed: that name may be gone, so the open one takes the focus. */
 function Names({ slides, at, form, onGo, list, wasOn }) {
   const takesFocus = (el) => { if (!el || !wasOn.current) return; wasOn.current = false; el.focus({ preventScroll: true }); };
-  // On the smallest phones a long name leaves the dots no room beside it: all of them then stand under it, the open one lit.
+  // On the smallest phones a long name leaves the dots no room beside it: all of them then stand under it, the open one lit. It has no room of its own at its ends, which would lie over the arrows.
   const isUnder = form.isNarrow;
   const from = Math.max(0, Math.min(at - (NAMES - 1) / 2, slides.length - NAMES));
   const inView = slides.slice(from, from + NAMES);
@@ -199,7 +199,7 @@ function Names({ slides, at, form, onGo, list, wasOn }) {
           return (
             <button
               key={slide.id} ref={i === at ? takesFocus : undefined} type="button" aria-current={i === at ? 'true' : undefined} aria-label={isDot || word !== slide.name ? slide.name : undefined} onClick={() => onGo(i)} data-hub-monitor-name={slide.id}
-              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'relative', border: 'none', borderRadius: 99, display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink3, background: i === at && !form.isPhone ? tint('scrim', 0.1) : 'transparent', minHeight: form.isPhone ? PHONE_TARGET : 36, padding: isDot ? 0 : form.isPhone ? '0 6px' : '0 12px', ...(isDot ? { flex: '1 1 0', minWidth: 16, maxWidth: PHONE_TARGET } : null), ...(isUnder ? place : null) }}
+              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'relative', border: 'none', borderRadius: 99, display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink3, background: i === at && !form.isPhone ? tint('scrim', 0.1) : 'transparent', minHeight: form.isPhone ? PHONE_TARGET : 36, padding: isDot || isUnder ? 0 : form.isPhone ? '0 6px' : '0 12px', ...(isDot ? { flex: '1 1 0', minWidth: 16, maxWidth: PHONE_TARGET } : null), ...(isUnder ? place : null) }}
             >
               {isDot ? <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: tint('scrim', 0.22) }} /> : <Label size={13} weight={600}>{word}</Label>}
               {isUnder && isDot ? <Reach over={0} under={10} /> : null}

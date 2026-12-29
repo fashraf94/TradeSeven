@@ -666,26 +666,32 @@ describe('the price', () => {
     expect(said('price')).toMatch(/through Mon Jan 25.*Checked\./);
   });
   it('marks of checks a few days apart lie over each other: a press means the one it is nearest to, whichever of them takes it, and one by keys its own', () => {
-    const [chart, other] = [{ left: 10, top: 20, width: 292, height: 224 }, { left: 0, top: 0, width: 44, height: 44 }];
+    // As it stands on a phone: half as high again as it is drawn.
+    const [chart, other] = [{ left: 10, top: 20, width: 292, height: 336 }, { left: 0, top: 0, width: 44, height: 44 }];
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function boxOf() { return this.matches('[data-hub-monitor-price]') ? chart : other; });
     const marks = () => all('[data-hub-monitor-slide="price"] [data-hub-monitor-mark]');
     const on = () => marks().filter((el) => el.getAttribute('aria-pressed') === 'true').map((el) => el.dataset.hubMonitorMark);
-    /** The press lands on the mark `taker`, `left` px beside the middle of `mark`. */
-    const tapOn = (taker, mark, left = 0) => act(() => { taker.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 10 + (Number.parseFloat(mark.style.left) / 100) * 292 - left, clientY: 20 + (Number.parseFloat(mark.style.top) / 100) * 224 })); });
-    show('notes_older', { width: 292 });
-    expect(marks()).toHaveLength(14);
-    for (const mark of marks()) for (const taker of [mark, marks().at(-1)]) {
-      tapOn(taker, mark);
-      expect(on()).toEqual([mark.dataset.hubMonitorMark]);
+    /** The middle of a mark on the chart, in px of the screen; and how far a place is from it. */
+    const middleOf = (mark) => [(Number.parseFloat(mark.style.left) / 100) * chart.width, (Number.parseFloat(mark.style.top) / 100) * chart.height];
+    const farOf = (mark, [x, y]) => Math.hypot(middleOf(mark)[0] - x, middleOf(mark)[1] - y);
+    /** The press lands on the mark `taker`, at that place of the chart. */
+    const tapOn = (taker, [x, y]) => act(() => { taker.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: chart.left + x, clientY: chart.top + y })); });
+    for (const [name, many] of [['notes_older', 14], ['weeks', 6]]) {
+      show(name, { width: 292 });
+      expect(marks()).toHaveLength(many);
+      for (const mark of marks()) for (const taker of [mark, marks().at(-1)]) {
+        tapOn(taker, middleOf(mark));
+        expect(on()).toEqual([mark.dataset.hubMonitorMark]);
+        // And all round it, as far as it takes a press: never a mark that is farther from the finger than another.
+        for (const [right, under] of [[21, 0], [-21, 0], [0, 21], [0, -21], [15, 15], [-15, 15], [15, -15], [-15, -15], [8, 0], [-8, 0]]) {
+          const place = [middleOf(mark)[0] + right, middleOf(mark)[1] + under];
+          tapOn(taker, place);
+          expect(farOf(marks().find((el) => el.dataset.hubMonitorMark === on()[0]), place), `${name} ${mark.dataset.hubMonitorMark} ${right} ${under}`).toBeCloseTo(Math.min(...marks().map((one) => farOf(one, place))), 1);
+        }
+      }
+      press(marks()[3]);
+      expect(on()).toEqual([marks()[3].dataset.hubMonitorMark]);
     }
-    press(marks()[3]);
-    expect(on()).toEqual([marks()[3].dataset.hubMonitorMark]);
-    // Two checks a day apart, and the price fell between them: the height tells them apart, not the day under the finger alone.
-    show('weeks', { width: 292 });
-    const [before, after] = ['2027-01-07', '2027-01-08'].map((day) => q(`[data-hub-monitor-slide="price"] [data-hub-monitor-mark="${day}"]`));
-    const apart = ((Number.parseFloat(after.style.left) - Number.parseFloat(before.style.left)) / 100) * 292;
-    tapOn(after, after, apart * 0.7);
-    expect(on()).toEqual(['2027-01-08']);
   });
   it('where the line is too long for its row, no row begins with the dot: it stays with the words before it', () => {
     show('weeks', { width: 332 });
@@ -695,10 +701,14 @@ describe('the price', () => {
   it('a mouse over it says that day without reading each one aloud, and a press stays on it', () => {
     show('weeks');
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ left: 0, top: 0, width: 882, height: 246 }));
-    const move = (x) => act(() => { const event = new MouseEvent('pointermove', { bubbles: true, clientX: x, buttons: 0 }); Object.defineProperty(event, 'pointerType', { value: 'mouse' }); q('[data-hub-monitor-price]').dispatchEvent(event); });
-    move(52);
+    const moved = (x) => { const event = new MouseEvent('pointermove', { bubbles: true, clientX: x, buttons: 0 }); Object.defineProperty(event, 'pointerType', { value: 'mouse' }); q('[data-hub-monitor-price]').dispatchEvent(event); };
+    const pressed = (x) => q('[data-hub-monitor-price]').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x }));
+    act(() => { moved(52); });
     expect([said('price').includes('through Tue Dec 22'), slide('price').querySelector('[data-hub-monitor-said]').getAttribute('aria-live')]).toEqual([true, 'off']);
-    act(() => { q('[data-hub-monitor-price]').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 762 })); });
+    act(() => { pressed(762); });
+    expect([said('price').includes('through Thu Jan 28'), slide('price').querySelector('[data-hub-monitor-said]').getAttribute('aria-live')]).toEqual([true, 'polite']);
+    // Both before anything is drawn anew: the press stays, also on the day that stood there already.
+    act(() => { moved(52); pressed(762); });
     expect([said('price').includes('through Thu Jan 28'), slide('price').querySelector('[data-hub-monitor-said]').getAttribute('aria-live')]).toEqual([true, 'polite']);
   });
   it('no price: the one line that says why, by what was sent', () => {
@@ -736,6 +746,13 @@ describe('what built up', () => {
 });
 
 // ── a finger ────────────────────────────────────────────────────────────────
+
+it('the open slide\'s name has room at its ends, but on the smallest phones, where the longest is wider than its place and that room would lie over the arrows', () => {
+  for (const [width, room] of [[932, '0px 12px'], [772, '0px 12px'], [388, '0px 6px'], [362, '0px 6px'], [332, '0px'], [292, '0px']]) {
+    show('quiet', { width });
+    expect(q('[data-hub-monitor-name][aria-current="true"]').style.padding, `${width}`).toBe(room);
+  }
+});
 
 it('on a phone a word beside the agent, and on the smallest ones a dot under the name, is pressed past its edge too; on a wide row nothing is', () => {
   const reaching = () => all('[data-hub-monitor-reach]').map(({ parentElement: el, ...reach }) => [el.tagName, el.style.position, el.dataset.hubMonitorWord ? 'word' : el.dataset.hubMonitorName ? 'dot' : null]);

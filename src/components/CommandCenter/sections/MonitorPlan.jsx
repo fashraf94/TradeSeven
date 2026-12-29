@@ -319,11 +319,11 @@ function PricePicture({ slide, form, at, onPick }) {
   const { width, height, top, foot, left, right } = places;
   const chosen = places.placeOf(at);
   const colors = { stock: companyColor(), fund: C.ink3 };
-  /** Where on the chart `el` a pointer is, in parts of the way across and down. */
-  const partsOf = (event, el) => { const box = el.getBoundingClientRect(); return [(event.clientX - box.left) / (box.width || 1), (event.clientY - box.top) / (box.height || 1)]; };
-  const under = (event) => places.dayAt(partsOf(event, event.currentTarget)[0]);
+  /** Where on the chart `el` a pointer is, and how large the chart stands, in px of the screen. */
+  const placeOn = (el, event) => { const box = el.getBoundingClientRect(); return { across: event.clientX - box.left, down: event.clientY - box.top, wide: box.width, high: box.height }; };
+  const under = (event) => { const { across, wide } = placeOn(event.currentTarget, event); return places.dayAt(across / (wide || 1)); };
   // The marks of checks a few days apart lie over each other: a press means the one it is nearest to. One by keys has no place, and means its own.
-  const checkOf = (event, own) => (event.detail === 0 ? own : places.checkAt(...partsOf(event, event.currentTarget.parentElement)));
+  const checkOf = (event, own) => (event.detail === 0 ? own : places.checkAt(placeOn(event.currentTarget.parentElement, event)));
   return (
     <div
       data-hub-monitor-price="" style={{ position: 'absolute', inset: 0, touchAction: 'pan-x pan-y' }}
@@ -360,8 +360,10 @@ function PriceSlide({ row, panel, form }) {
   if (!slide.isShown) return <Slide form={form} title={slide.title} least={120} picture={<DayAlone day={followedDayOf(panel)} form={form} />}><Reading form={form} lines={[{ lead: null, text: slide.line }]} /></Slide>;
   const last = slide.series.length - 1;
   const at = Math.min(picked.at ?? last, last);
+  // Against what was picked last, drawn yet or not: a press that comes right after a move of the mouse stays.
+  const pick = (day, isStill) => setPicked((now) => (day === now.at && isStill === now.isStill ? now : { at: day, isStill }));
   return (
-    <Slide form={form} title={slide.title} least={140} picture={<PricePicture slide={slide} form={form} at={at} onPick={(day, isStill) => { if (day !== at || isStill !== picked.isStill) setPicked({ at: day, isStill }); }} />}>
+    <Slide form={form} title={slide.title} least={140} picture={<PricePicture slide={slide} form={form} at={at} onPick={pick} />}>
       <Reading form={form} lines={slide.lineAt(at)} all={[longestOf(slide.series.map((_, i) => slide.lineAt(i)))]} isStill={picked.isStill} />
     </Slide>
   );

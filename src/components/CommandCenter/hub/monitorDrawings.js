@@ -222,9 +222,9 @@ export function pricePlacesOf({ series, stock, symbol, fund, fundName, checks },
     placeOf: (at) => ({ x: x(at), y: isNumber(series[at].stock) ? y(series[at].stock) : null }),
     /** The day nearest to a place, `part` of the way across the box. */
     dayAt: (part) => clamp(Math.round(((part * width - left) / Math.max(1, right - left)) * last), 0, last),
-    /** The day of the check whose mark is nearest to a place, these parts of the way across the box and down it. */
-    checkAt: (across, down) => {
-      const farOf = (mark) => Math.hypot(mark.x - across * width, mark.y - down * height);
+    /** The day of the check whose mark is nearest to a place on the chart as it stands on the screen, `wide` by `high` px: on a phone it is higher there than it is drawn. */
+    checkAt: ({ across, down, wide, high }) => {
+      const farOf = (mark) => Math.hypot((mark.x / width) * wide - across, (mark.y / height) * high - down);
       return marks.reduce((near, mark) => (farOf(mark) < farOf(near) ? mark : near)).at;
     },
   };
