@@ -480,7 +480,7 @@ describe('4. what must keep passing: near misses, class by class', () => {
       'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The plant is in Dunmore, Ohio.', 'The deal gives Corvane control of a motor maker.', 'The recall covers 40,000 pumps.', 'The plant can make 900 pumps a day.', 'Owners can return the pumps for a refund.',
       'The item does not mention pump orders.', 'The union has rejected the offer.', 'Two dealers are suing Corvane.', 'Demand from farms is weaker than last year.', 'Its main rival is Halden, a Dutch firm.', 'There are 900 workers at the plant.', 'Halden has more plants than Corvane.', 'The item gives no figure for pump sales.', 'The report cites people who know the matter.', 'Corvane filed for a patent on a new can.', 'The strike is in its third week.', 'Steel makes up 30% of its costs.',
       'The purchase was the largest in its history.', 'The item is about a rule on pump safety.', 'The drop in orders was the worst in three years.', 'Investors sued Corvane over the merger.', 'Corvane has agreed to sell its unit in Brazil.', 'The agency rewrote the rule.', 'Halden outspent Corvane last year.',
-      'Holders of the shares are owed $40 million.', 'Holders of the stock have until June to vote.', 'Corvane is Ohio\'s second-largest employer.', 'Corvane said it is seeing higher costs for steel.', 'Corvane\'s problems at the Dunmore plant began in March.', 'Corvane has lost its appeal against the fine.', 'Corvane is not certain what caused the fire.', 'Corvane still is the largest pump maker in the U.S.', 'Corvane now has two plants in Ohio.', 'Corvane, the largest pump maker in Ohio, closed a plant.',
+      'Holders of the shares are owed $40 million.', 'Holders of the stock have until June to vote.', 'Corvane is Ohio\'s second-largest employer.', 'Corvane said it is seeing higher costs for steel.', 'Corvane\'s problems at the Dunmore plant began in March.', 'Corvane has lost its appeal against the fine.', 'Corvane is not certain what caused the fire.', 'Corvane still is the largest pump maker in the U.S.', 'Corvane now has two plants in Ohio.', 'Corvane, the largest pump maker in Ohio, closed a plant.', 'Corvane, whose best plant is in Ohio, cut 300 jobs.', 'Corvane, with strong sales in Europe, raised pay.', 'Orders fell 12% at Corvane, the worst drop in three years.',
     ],
     stock_forecast: [
       'The shares fell 4% after the report.', 'Corvane shares closed at a two-year low.', 'Corvane shares rose 3% after it cut costs.', 'Corvane shares fall 4% after the report.', 'Trading in the shares was halted for an hour.', 'Corvane will buy back $50 million of its shares.',
@@ -575,8 +575,17 @@ describe('5. both readings: the plan\'s company by a name that holds a full stop
     expect(reasonOf('A U.S. blow to Corvane followed.')).toBe('value_word');
     expect(reasonOf('Corvane traded at a U.S. discount.')).toBe('value_word');
   });
-  it('what stands between two commas hides nothing', () => {
+  it('what stands between two commas, two dashes or in brackets hides nothing', () => {
     expect(reasonOf('Corvane is, by any measure, cheap.')).toBe('value_word');
+    expect(reasonOf('Corvane is, dealers said, cheap.')).toBe('value_word');
+    expect(reasonOf('Corvane (now cheap) fell again.')).toBe('value_word');
+    expect(reasonOf('Corvane - now cheap - fell again.')).toBe('value_word');
+    expect(reasonOf('Corvane is (by any measure) cheap.')).toBe('value_word');
+    expect(reasonOf('Pump sales, dealers said, will fall this year.')).toBe('business_forecast');
+    expect(reasonOf('Pump sales, the company said, will fall this year.')).toBe('kept');
+    expect(reasonOf('Orders fell, Corvane said, and sales will fall.')).toBe('business_forecast');
+    expect(reasonOf('Corvane (a pump maker) closed a plant.')).toBe('kept');
+    expect(reasonOf('Corvane - a pump maker in Ohio - closed a plant.')).toBe('kept');
     expect(reasonOf('Holders should, after this report, sell.')).toBe('advice');
     expect(reasonOf('The company will, on this news, climb.')).toBe('stock_forecast');
     expect(reasonOf('The shares, after the report, fell 3%.')).toBe('kept');
