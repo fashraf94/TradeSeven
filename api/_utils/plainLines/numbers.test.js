@@ -1935,6 +1935,29 @@ describe('WHERE THE TEXT GIVES AN AMOUNT ANOTHER MONEY, A BARE FIGURE FIELD LETS
     ['the field with "US$"', `${EURO}7 billion`, 'US$7 billion'],
     ['the field with the dollar in words that are kept', `${EURO}7 billion`, '7 billion American dollars'],
     ['letters and the sign', 'HK$7 billion', '$7 billion'],
+    // joined to the figure's front (the reader of these commits, MG-1)
+    ['a code joined to the figure', 'EUR7bn', '7bn'],
+    ['the same, the field as dollars', 'RMB7 billion', '$7 billion'],
+    ['the same, not all in capitals', 'Rmb7 billion', '7 billion'],
+    ['the same, the field without the size', 'CHF7 billion', '$7'],
+    ['the same, one of the evening\'s two', 'CAN7 billion', '$7 billion'],
+    ['the same, and a rate', 'HKD7 billion/year', '$7 billion'],
+    ['the same before a numeral that is no plain digit', `EUR${HALF_SIGN} billion`, `${HALF_SIGN} billion`],
+    ['a mark before the money sign', `~${EURO}7 billion`, '$7 billion'],
+    ['"about" in short before it', `c.${EURO}7bn`, '7bn'],
+    ['a mark before letters and the dollar sign', '~HK$7 billion', '$7 billion'],
+    ['a mark before a code', '~EUR7bn', '7bn'],
+    // a mark at either front does not make it another number
+    ['a mark in the text, the money behind the size', '<7 billion euros', '7 billion'],
+    ['the same, the field as dollars', '~7 billion HKD', '$7 billion'],
+    ['"about" in short in the text, the money behind the size', 'c.7 billion euros', '7 billion'],
+    ['a mark in the field alone', `${EURO}7 billion`, '<7 billion'],
+    ['a mark and a dollar sign in the field alone', '7 billion euros', '~$7 billion'],
+    ['"about" in short in the field alone', '7 billion euros', 'c.7 billion'],
+    ['a mark in both', `~${EURO}7 billion`, '~7 billion'],
+    ['the US dollar\'s own code joined in the field', 'Hong Kong $7 billion', 'USD7 billion'],
+    ['letters that name the number, in both', 'Q7 EUR revenue', 'Q7'],
+    ['a mark before a numeral that is no plain digit', `<${HALF_SIGN} billion euros`, `${HALF_SIGN} billion`],
     ['a code after the size', '$7 billion HKD', '$7 billion'],
     ['a code after the size, of the evening\'s two', '$7 billion CDN', '$7 billion'],
     ['the other of the two', '$7 billion CAN', '$7 billion'],
@@ -1964,6 +1987,8 @@ describe('WHERE THE TEXT GIVES AN AMOUNT ANOTHER MONEY, A BARE FIGURE FIELD LETS
     ['a code and a rate', '7 billion CHF/year', '$7 billion'],
     ['a sign and a rate', `50 ${EURO}/100 kg`, '$50'],
     ['a sign joined to a size', `7 ${EURO}bn`, '7 bn'],
+    ['a size the code does not know, in both', `${EURO}7 mio`, '7 mio'],
+    ['the same, joined to a rate in the text', '7 mio euros/year', '7 mio'],
     ['a code and its millions', '450 CHF\'m', '$450'],
     ['pounds sterling and a rate', '7 billion pounds sterling/year', '7 billion'],
     ['pence and a rate', '50 pence/share', '$50'],
@@ -1994,16 +2019,41 @@ describe('WHERE THE TEXT GIVES AN AMOUNT ANOTHER MONEY, A BARE FIGURE FIELD LETS
     ['a money that begins the next sentence', '$1.2bn. The yen fell', '$1.2bn'],
     ['three small letters that are a code in capitals', 'its $5 cup of tea', '$5'],
     ['a weight', '50 pounds/year', '50'],
+    ['the US dollar\'s own code, joined to the figure', 'USD7 billion', '$7 billion'],
+    ['a mark before the dollar sign', '~$7 billion', '$7 billion'],
+    ['a mark before "US$"', '~US$7 billion', '$7 billion'],
+    ['a short word that is a code of the list too, joined to it', 'Top7', '7'],
+    ['letters that are no code, joined to it', 'Q7', '7'],
+    ['"about" in short, joined to it', 'c.7 billion', '7 billion'],
+    ['letters that name the number in the text, and a money after it', 'Q7 EUR revenue', '7'],
     // a number the text does not give at all, and only the field holds
+    ['a measure the code does not know, beside euros of the same number (MG-2)', `${EURO}7`, '7 kg'],
+    ['the same with a rate', `${EURO}7`, '7 mwh/day'],
+    ['a size the code does not know', `${EURO}7`, '7 mio'],
+    ['letters that name the number in the field alone', 'EUR7', 'Q7'],
+    ['a price for one, beside a size', `${EURO}7 billion`, '$7/share'],
     ['another size than the text\'s euros', `${EURO}5 billion`, '5 million'],
     ['a percent beside euros of the same number', `${EURO}5`, '5%'],
     ['another number', `${EURO}7 billion`, '40'],
     // the field says a money of its own
     ['the text\'s euros without the size', `${EURO}7 billion`, `${EURO}7`],
+    ['the text\'s own code without the size', 'EUR7bn', 'EUR7'],
     ['pence without the rate', '50 pence/share', '50 pence'],
   ])('read as before, so the field\'s amount is let through and the text alone would not let it: %s ("%s" and "%s")', (_name, amount, field) => {
     expect(named(field, T(amount), field)).toBe(null);
     expect(named(field, T(amount))).toBe('digit');
+  });
+  it.each([
+    [`${EURO}7`, '7 kg'], [`${EURO}7`, '7 mwh/day'], [`${EURO}7`, '7 mio'], [`${EURO}7 billion`, '7 million'], ['seven billion euros', 'five billion'],
+  ])('what only the field holds is asked for by the row, as before, though the text gives euros: "%s" and "%s" (MG-2)', (amount, field) => {
+    const held = storedHoldingsOf({ texts: [T(amount), field] });
+    expect(keepsEach(K(amount), held)).toBe(false);
+    expect(keepsEach(`${K(amount)} and ${field}`, held)).toBe(true);
+  });
+  it.each([['<$7 billion', '$7 billion'], ['~7 billion', '7 billion'], ['$7 billion', '~$7 billion']])('a mark the one has and the other not are two for the row where the money is the US dollar or none, as before: "%s" and "%s"', (amount, field) => {
+    const held = storedHoldingsOf({ texts: [T(amount), field] });
+    expect(keepsEach(K(amount), held)).toBe(false);
+    expect(keepsEach(`${K(amount)} and ${field}`, held)).toBe(true);
   });
   // STATED LIMITS: the bare amount still passes the refusal; the row asks for the text's own amount and keeps today's line
   it.each([
@@ -2011,9 +2061,12 @@ describe('WHERE THE TEXT GIVES AN AMOUNT ANOTHER MONEY, A BARE FIGURE FIELD LETS
     ['the text in digits, the field in words: the refusal asks for a number in words by its word alone', '7 billion euros', 'seven billion', 'seven billion', false],
     ['another scale', `${EURO}1.2 billion`, '1,200 million', '$1,200 million', false],
     ['another sign', `-${EURO}5 billion`, '5 billion', '$5 billion', false],
-    ['a sign joined to the text\'s own front', `~${EURO}5 billion`, '5 billion', '$5 billion', false],
     ['a money past a point after the dollar', '$5 bn. HKD', '$5 bn', '$5bn', false],
+    ['a money past a point, with more joined to it (MG-4)', '7 bn. EUR/year', '7bn', '$7bn', false],
+    ['a code joined to the figure\'s end, where letters are as often a thing, "a $5 cup" (MG-3)', '50CHF', '50', '$50', false],
     ['a money that is on no list, in the unit as written', '50p', '50', '$50', false],
+    ['the same, joined to the figure', 'Rs50', '50', '$50', false],
+    ['the same in three capitals (MG-3)', '50 GBX', '50', '$50', false],
     // and one of the reading itself, with a field or without: "in" and a code with more joined to it is not read
     ['"in" and a code with a rate: the text\'s own reading holds no other money, and the row shows it', '$7 billion in HKD/year', '$7 billion', '$7 billion', true],
   ])('a stated limit: %s ("%s" and "%s")', (_name, amount, field, written, keeps) => {

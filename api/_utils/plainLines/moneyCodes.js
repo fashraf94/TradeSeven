@@ -18,9 +18,9 @@
 //   MORE_MONEY_CODES   five the exam's owner adds, which the news writes and List One does not hold: RMB (the yuan), CNH
 //                      (the yuan as it is traded outside China), NTD (the New Taiwan dollar), and CDN and CAN (the Canadian
 //                      dollar, whose code in List One is CAD).
-// THREE CODES HERE ARE SHORT WORDS TOO, and numbers.js reads no short word as money: "ALL" and "TOP" of List One are read
-// nowhere, as before. "CAN" IS READ wherever "CDN" is, because the exam's owner added it by name (saysNothing); only in
-// three capitals: "can" and "Can" are words. WHAT THE TWO COST: where they are no money ("$5 billion CDN revenue" of a
+// THREE CODES HERE ARE ON numbers.js's LIST OF SHORT WORDS THAT SAY NOTHING (NO_UNIT_WORDS), and no word of that list is
+// read as money: "ALL" and "TOP" of List One are read nowhere, as before. "CAN" IS READ wherever "CDN" is, because the
+// exam's owner added it by name (saysNothing); only in three capitals: "can" and "Can" are words. WHAT THE TWO COST: where they are no money ("$5 billion CDN revenue" of a
 // company that delivers content, "$5 billion CAN bus chips") the plain line falls back to today's words.
 //
 // moneyCodes.test.js holds the list's size and its hash. A change here changes what `number` refuses and which case the
