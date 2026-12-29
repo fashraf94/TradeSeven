@@ -10,11 +10,18 @@
 // stand-in and nothing leaves the machine.
 //
 // WHAT IT READS. Only the records folders the founder types when it stops to ask (never a parent, never a sibling),
-// and in each only the files that end in .json. Of a record it reads its case id, its run and its stored form.
+// and in each only the files that end in .json. Of a record it reads its case id, its run and its stored form. A form
+// of an older sitting is read as the app would read it today: one stored before a sentence was read as an idea, an area
+// or a company holds no such reading, and goes out with the route word `area` (directionPlans/row.js cameFromOf).
+//
+// THE SETTING IS TYPED (the build page of 29 Dec 2026, section 6): `both`, or `question` for the plain question alone,
+// as an argument or when the tool stops to ask. It has no default, the app's own switch is never read here, and the
+// screen and both files say which one ran.
 //
 // WHAT IT CALLS. api/_utils/plainLines/call.js runPlainCall, the app's own: the same prompt, the same 6 seconds, ONE
 // attempt, the same checks (plainLinesFrom) and the same stored record (lines.js plainLinesOf). A `price` test's line
-// is written by code, at no cost; its form still gets the one call that writes its question, as in the app.
+// is written by code, at no cost; its form still gets the one call that writes its question, as in the app. With
+// `question` it is the call the app makes under that setting: the question alone, for every kind of test.
 //
 // THE MONEY. A cap in dollars, never more than $2. Before every call the tool asks whether the cap still holds if this
 // call costs the most a call can (the app's own set-aside); if not it stops, and the forms left are printed as not
@@ -49,6 +56,7 @@ import { holdsANumber, withoutNames } from '../../api/_utils/plainLines/numbers.
 import { PLAIN_END, PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION, PLAIN_SYSTEM_BOTH, PLAIN_SYSTEM_QUESTION, PLAIN_WORDS_VERSION } from '../../api/_utils/plainLines/prompt.js';
 import { TRADE_WORDS } from '../../api/_utils/plainLines/tradeWords.js';
 import { ROW_CASES, plainViewOf } from '../../api/_utils/plainLines/view.js';
+import { withoutAnswersEnd } from '../../api/_utils/plainLines/tail.js';
 
 /** The cap is never more than this many dollars (the go's section 4). */
 export const CAP_USD_MOST = 2;
@@ -61,16 +69,25 @@ export const DRY_PREFIX = 'DRY-RUN.';
 export const KEY_NAME = 'CLAUDE_API_KEY';
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const KINDS = Object.freeze(['price', 'date', 'figure', 'news']);
+/** THE TWO SETTINGS OF A PASS, by the app's own words for them (gate.js), each with what it writes. */
+export const SETTINGS = Object.freeze({
+  both: 'both lines, the plain test and the plain question',
+  question: 'the plain question alone: no plain test is asked for, and code writes none',
+});
+/** The setting that was typed, with quote marks around it dropped, or null: a word this tool does not know, or none, is no setting. */
+export const settingOf = (typed) => { const word = String(typed ?? '').trim().replace(/^['"`]+|['"`]+$/g, '').toLowerCase(); return Object.hasOwn(SETTINGS, word) ? word : null; };
+/** A shown plain test is long over this many characters: the counts page says how many of the model's are. */
+export const LONG_TEST = 90;
 /** Why a form was not run: the cap would not hold one more call. The tool's own word, never stored by the app. */
 export const CAP_REACHED = 'cap_reached';
 /** Why a form has no lines in the print: the tool itself failed on it. The pass goes on with the next form. */
 export const TOOL_ERROR = 'tool_error';
 /** The last line of the exam owner's file. A file that does not end with it is of a pass that stopped early. */
 export const END_LINE = 'END OF THE PASS';
-/** The files that hold the call's rules: its words, its checks, its money codes, its numbers, its tail, its word list, its lines, its views. */
-export const RULE_FILES = Object.freeze(['call.js', 'checks.js', 'lines.js', 'moneyCodes.js', 'numbers.js', 'prompt.js', 'tail.js', 'tradeWords.js', 'view.js']);
+/** The files that hold the call's rules: its words, its checks, its money codes, its numbers, its readings, its tail, its word list, its lines, its views. */
+export const RULE_FILES = Object.freeze(['call.js', 'checks.js', 'lines.js', 'moneyCodes.js', 'numbers.js', 'prompt.js', 'readings.js', 'tail.js', 'tradeWords.js', 'view.js']);
 /**
- * The files those nine load from OUTSIDE their own folder, by their path in the repository: the question's length and
+ * The files those ten load from OUTSIDE their own folder, by their path in the repository: the question's length and
  * the test's kinds, the company's short name, the reading of a company's name and the honesty words, the two company
  * lists, the route word, the model's name and the set-aside. A change to one of them can change a check, so they are
  * pinned too, by a hash of their own. heldOutPass.test.js reads this list from the rule files' own import lines.
@@ -254,12 +271,16 @@ const TOOL_FAILED_AFTER = Object.freeze({
  * @param {object} a
  * @param {Array} a.forms  readRecords(...).forms, of every folder
  * @param {number} a.capUsd
+ * @param {'both'|'question'} a.setting  which lines the pass writes. It has no default: a pass with none does not start
  * @param {Set<string>} [a.marked]  symbols whose forms are marked and counted apart
  * @param {Function} [a.turn]  the model adapter; left out, the app's own (a real call)
  * @returns {Promise<{ rows: Array, spentUsd: number, stoppedAtCap: boolean, stoppedEarly: null | { after: number, error: string } }>}
  *   `stoppedEarly.after`: how many forms `onRow` took before it failed (the last of `rows` is the one it failed on)
  */
-export async function passOver({ forms, capUsd, marked = new Set(), turn = undefined, now = Date.now, onRow = () => {} }) {
+export async function passOver({ forms, capUsd, setting, marked = new Set(), turn = undefined, now = Date.now, onRow = () => {} }) {
+  if (!Object.hasOwn(SETTINGS, setting)) throw new Error('plain lines: a pass needs its setting, both or question');
+  // the app's own argument for it (gate.js plainTestsOn): is a plain test wanted?
+  const tests = setting === 'both';
   const most = mostOneCallUsd();
   const rows = [];
   let spentUsd = 0;
@@ -275,7 +296,7 @@ export async function passOver({ forms, capUsd, marked = new Set(), turn = undef
     try {
       input = item.state === 'complete' ? plainInputOf(item.form, { offerId: item.offerId }) : null;
       if (input === null) {
-        row = { ...item, input: null, record: null, view: null, marked: isMarked, notRun: item.state === 'complete' ? 'no_plain_input' : 'not_complete' };
+        row = { ...item, setting, input: null, record: null, view: null, marked: isMarked, notRun: item.state === 'complete' ? 'no_plain_input' : 'not_complete' };
       } else {
         const startedAt = new Date(now()).toISOString();
         if (stoppedAtCap || spentUsd + most > capUsd) {
@@ -284,20 +305,20 @@ export async function passOver({ forms, capUsd, marked = new Set(), turn = undef
         } else {
           // the app's own call: its prompt, its 6 seconds, one attempt
           calling = true;
-          outcome = await runPlainCall({ input, budgetMs: PLAIN_CALL_MS, ...(turn ? { turn } : {}), now });
+          outcome = await runPlainCall({ input, tests, budgetMs: PLAIN_CALL_MS, ...(turn ? { turn } : {}), now });
           if (outcome.call.made) spentUsd += Number.isFinite(outcome.call.costUsd) ? outcome.call.costUsd : most;
         }
-        const lines = plainLinesFrom({ input, outcome });
+        const lines = plainLinesFrom({ input, tests, outcome });
         const record = plainLinesOf({ form: item.form, input, test: lines.test, testBy: lines.testBy, question: lines.question, call: outcome.call, wordsVersion: PLAIN_WORDS_VERSION, startedAt, at: new Date(now()).toISOString() });
-        const view = plainViewOf({ plainLines: record, wrongIf: item.form.fields.wrongIf, question: item.form.fields.question });
-        row = { ...item, input, record, view, marked: isMarked, notRun: outcome.call.why === CAP_REACHED ? CAP_REACHED : null };
+        const view = plainViewOf({ plainLines: record, wrongIf: item.form.fields.wrongIf, question: item.form.fields.question, tests });
+        row = { ...item, setting, input, record, view, marked: isMarked, notRun: outcome.call.why === CAP_REACHED ? CAP_REACHED : null };
       }
     } catch (err) {
       // the tool failed on this one form: it is printed as that and the pass goes on. A call that may have been made
       // and whose cost was never counted is counted at the most a call can cost; a call that had answered was counted
       // above, and what it cost and what the model wrote are kept with the row (paidOf).
       if (calling && outcome === null) spentUsd += most;
-      row = { ...item, input, record: null, view: null, marked: isMarked, notRun: TOOL_ERROR, error: nameOf(err), paid: paidOf({ calling, outcome }) };
+      row = { ...item, setting, input, record: null, view: null, marked: isMarked, notRun: TOOL_ERROR, error: nameOf(err), paid: paidOf({ calling, outcome }) };
     }
     rows.push(row);
     // when the print cannot be added to, the pass stops and no further call is made; the money so far is answered
@@ -315,8 +336,21 @@ export async function passOver({ forms, capUsd, marked = new Set(), turn = undef
 const add = (bag, key, n = 1) => { bag[key] = (bag[key] ?? 0) + n; };
 const shownBag = (bag) => Object.entries(bag).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} ${v}`).join('; ') || 'none';
 const outcomeOf = (line) => (line.shown !== null ? 'shown' : line.refused?.reason === 'missing' ? `missing (${line.refused.category ?? 'no reason'})` : `refused: ${line.refused?.reason ?? 'unknown'}`);
-/** What the row and the guide's sheet would show for a form: the plain clause, or today's line and why. */
-const rowShowsOf = (view) => (view?.test?.case === ROW_CASES.KEEPS_ALL ? 'the plain clause' : view?.test?.case === ROW_CASES.LEAVES_ONE_OUT ? 'today\'s line (the plain clause leaves a number or a day out)' : 'today\'s line (no plain line)');
+/**
+ * What the row and the guide's sheet would show for a form: the plain clause after "Wrong if"; the plain clause under
+ * the card's title, when it leaves a number or a day out (the founder's yes of 29 Dec 2026); or today's line and why.
+ */
+const rowShowsOf = (view) => (view?.test?.case === ROW_CASES.KEEPS_ALL ? 'the plain clause, after "Wrong if"'
+  : view?.test?.case === ROW_CASES.LEAVES_ONE_OUT ? 'the plain clause, under "What could go wrong" (it leaves a number or a day out)'
+    : 'today\'s line (no plain line)');
+/** A plain test that nobody was asked for: this pass is over the question alone. It is no line of anybody's, and no refusal. */
+const notAskedFor = (line) => line.refused?.category === 'question_alone';
+/**
+ * How long a line of the model's is, in characters, AS THE APP'S CHECK MEASURES IT: the end of the answer that is
+ * dropped before the checks, and the plain spaces at either end, are no part of it. (A line over 1,000 characters is
+ * stored cut at 1,000, and measures that.)
+ */
+const lengthOf = (written) => [...withoutAnswersEnd(written).text.replace(/^ +| +$/g, '')].length;
 
 /** Every count the pass reports, for one set of rows. Holds numbers and the tool's own fixed labels, nothing else. */
 export function countsOf(rows) {
@@ -324,6 +358,7 @@ export function countsOf(rows) {
     records: rows.length, byState: {}, getPlainLines: 0, notRun: {}, toolFailedAfterCall: {}, blockNotBuilt: 0, blockNoted: 0, capStoppedByKind: {}, byKind: {}, bySitting: {},
     calls: 0, callFailed: {}, timeouts: 0, noCall: {}, costKnown: 0, costKnownUsd: 0, costUnknown: 0, elapsedMs: [],
     testBy: {}, test: {}, testByKind: {}, testRefusedCategory: {}, testTrimmed: {}, question: {}, questionByKind: {}, questionRefusedCategory: {}, questionTrimmed: {},
+    codeTest: {}, modelTest: {}, modelShown: 0, modelShownLong: 0, modelLengths: [], modelSaidNone: 0, noEvent: 0, noEventCategory: {}, staleTest: 0, staleQuestion: 0,
     testHoldsNumber: {}, questionHoldsNumber: {}, rowShows: {}, rowShowsByKind: {},
   };
   for (const row of rows) {
@@ -369,11 +404,22 @@ export function countsOf(rows) {
     } else {
       add(c.noCall, call.why ?? 'no reason');
     }
-    add(c.testBy, test.by);
+    add(c.testBy, notAskedFor(test) ? 'nobody (the question alone)' : test.by);
     add(c.test, outcomeOf(test));
     add(c.testByKind, `${kind}: ${outcomeOf(test)}`);
     if (test.refused && test.refused.reason !== 'missing' && test.refused.category) add(c.testRefusedCategory, `${test.refused.reason}: ${test.refused.category}`);
     if (test.trimmed) add(c.testTrimmed, test.trimmed);
+    // CODE'S LINES AND THE MODEL'S, APART: a price test's line is code's, always of one form, and only the model's say
+    // how well the words work. A length is of a line the model wrote as a warning: its one word "none" is not one
+    if (!notAskedFor(test)) add(test.by === 'code' ? c.codeTest : c.modelTest, outcomeOf(test));
+    if (test.by === 'model') {
+      if (test.shown !== null) { c.modelShown += 1; if ([...test.shown].length > LONG_TEST) c.modelShownLong += 1; }
+      if (test.refused?.category === 'said_none') c.modelSaidNone += 1;
+      else if (typeof test.written === 'string') c.modelLengths.push(lengthOf(test.written));
+    }
+    if (test.refused?.reason === 'no_event') { c.noEvent += 1; add(c.noEventCategory, test.refused.category ?? 'no category'); }
+    if (test.refused?.reason === 'stale_time') c.staleTest += 1;
+    if (question.refused?.reason === 'stale_time') c.staleQuestion += 1;
     add(c.question, outcomeOf(question));
     add(c.questionByKind, `${kind}: ${outcomeOf(question)}`);
     if (question.refused && question.refused.reason !== 'missing' && question.refused.category) add(c.questionRefusedCategory, `${question.refused.reason}: ${question.refused.category}`);
@@ -387,10 +433,10 @@ export function countsOf(rows) {
   return c;
 }
 
-function spreadOf(xs) {
+function spreadOf(xs, [least, middle, most] = ['least', 'middle', 'most']) {
   if (xs.length === 0) return 'none';
   const s = [...xs].sort((a, b) => a - b);
-  return `least ${s[0]}; middle ${s[Math.floor(s.length / 2)]}; most ${s.at(-1)}`;
+  return `${least} ${s[0]}; ${middle} ${s[Math.floor(s.length / 2)]}; ${most} ${s.at(-1)}`;
 }
 
 function countLines(c, label) {
@@ -411,6 +457,12 @@ function countLines(c, label) {
     `- the plain test, whose line it is to write (a line that was not kept or not built is counted here too: the next line says how each one ended): ${shownBag(c.testBy)}`,
     `- the plain test: ${shownBag(c.test)}`,
     `- the plain test, by kind: ${shownBag(c.testByKind)}`,
+    `- the plain test, code's lines alone (tests of kind price): ${shownBag(c.codeTest)}`,
+    `- the plain test, the model's lines alone (every other kind): ${shownBag(c.modelTest)}`,
+    `- shown plain tests the model wrote that are over ${LONG_TEST} characters: ${c.modelShownLong}, out of the ${c.modelShown} of the model's that are shown`,
+    `- the length, in characters, of the plain tests the model wrote, shown and refused, as the check measures it (its answer "none" is no such line and is not measured: ${c.modelSaidNone}): ${spreadOf(c.modelLengths, ['shortest', 'middle', 'longest'])}; measured: ${c.modelLengths.length}`,
+    `- plain tests refused as no event (no_event): ${c.noEvent}; by category: ${shownBag(c.noEventCategory)}`,
+    `- lines refused for words of time that go stale (stale_time): plain tests ${c.staleTest}; plain questions ${c.staleQuestion}`,
     `- the plain test's refusals, by reason and category: ${shownBag(c.testRefusedCategory)}`,
     `- the plain test, a tail dropped before the checks, by category: ${shownBag(c.testTrimmed)}`,
     `- the plain question: ${shownBag(c.question)}`,
@@ -425,6 +477,8 @@ function countLines(c, label) {
   ];
 }
 
+/** Which setting ran, for the screen and for both files. */
+const settingLineOf = (setting) => `the setting of this pass, as it was typed: ${setting} (${SETTINGS[setting] ?? 'a setting this tool does not know'}); the app's own switch is not read`;
 /** The head both files open with: what ran, what was pinned, and the money. Numbers and fixed words only. */
 const moneyOf = ({ spentUsd, stoppedAtCap }) => `counted against the cap: ${usd(spentUsd)}; stopped at the cap: ${stoppedAtCap ? 'YES, the forms left were not run' : 'no'}`;
 /**
@@ -433,12 +487,13 @@ const moneyOf = ({ spentUsd, stoppedAtCap }) => `counted against the cap: ${usd(
  * page (the sixth review): no page reads a rule file again after the calls, so a file that can no longer be read by
  * then costs no page, and each page says the pins the screen said before the go.
  */
-function headOf({ dry, at, folders, capUsd, spentUsd = undefined, stoppedAtCap = false, markedCount, pins = pinsOf() }) {
+function headOf({ dry, at, folders, capUsd, setting, spentUsd = undefined, stoppedAtCap = false, markedCount, pins = pinsOf() }) {
   const p = pins;
   return [
     dry ? '**DRY RUN ON MADE-UP FORMS. No model was called and nothing here is a result.**' : '**The held-out pass. One pass only: a change to the prompt or the rules after it spends the held-out side.**',
     '',
     `- when: ${at}`,
+    `- ${settingLineOf(setting)}`,
     `- words version: ${p.wordsVersion}; model: ${p.model}; the call's time: ${p.callMs} milliseconds, ${p.attempts} attempt`,
     `- the call's words, by a short hash: both lines ${p.systemBoth}, the question alone ${p.systemQuestion}; its answer's shape: both lines ${p.schemaBoth}, the question alone ${p.schemaQuestion}; the closed word list: ${p.tradeWords}`,
     `- the ${RULE_FILES.length} rule files (${RULE_FILES.join(', ')}), by one short hash over their text: ${p.rules}`,
@@ -467,7 +522,7 @@ export function countsPageOf({ rows, stoppedEarly = null, printClosed = true, ..
     ...countLines(countsOf(rows), 'Every form'),
     ...countLines(countsOf(rows.filter((r) => !r.marked)), 'Forms of the symbols that were not marked'),
     ...countLines(countsOf(markedRows), 'Forms of the marked symbols, counted apart'),
-    `Refusals in total, by reason, the test and the question together: ${shownBag(refusalsOf(rows))}`,
+    `Refusals in total, by reason, ${head.setting === 'question' ? 'the plain question alone (no plain test was asked for)' : 'the test and the question together'}: ${shownBag(refusalsOf(rows))}`,
     '',
   ].join('\n');
 }
@@ -497,10 +552,13 @@ export function uncountedPageOf({ rows, error, stoppedEarly = null, printClosed 
   ].join('\n');
 }
 
-/** Refusals in total, by reason's code, over both lines. A form the cap never ran was not refused: it is not in them. */
+/**
+ * Refusals in total, by reason's code, over both lines. A form the cap never ran was not refused, and neither was a
+ * plain test that nobody was asked for (a pass over the question alone): they are not in them.
+ */
 export function refusalsOf(rows) {
   const bag = Object.fromEntries(REFUSALS.map((r) => [r, 0]));
-  for (const row of rows) for (const line of row.record && row.notRun !== CAP_REACHED ? [row.record.test, row.record.question] : []) if (line.refused) add(bag, line.refused.reason);
+  for (const row of rows) for (const line of row.record && row.notRun !== CAP_REACHED ? [row.record.test, row.record.question] : []) if (line.refused && !notAskedFor(line)) add(bag, line.refused.reason);
   return bag;
 }
 
@@ -532,11 +590,15 @@ export function unseenOf(v) {
  * test of kind `price` whose line code could not build (no close day, a name that ends in "'s") is still code's to
  * write, and its header says that no line was built. The counts put it with code's too, under "whose line it is to
  * write" (a form the cap never ran is in none of those counts, whoever its line belongs to).
+ * TWO MORE THAT NOBODY WROTE (words version 2): a price test whose stored words are not about the stock alone, for which
+ * code writes no line on purpose; and any test in a pass over the question alone, where nobody is asked for one.
  */
 const writerOf = (line, called) => {
+  if (notAskedFor(line)) return 'NOT ASKED FOR (this pass is over the plain question alone: the model is not asked for a plain test, and code writes none)';
   if (line.by === 'code') {
-    return typeof line.shown === 'string'
-      ? 'written by CODE (no model, no cost)'
+    if (typeof line.shown === 'string') return 'written by CODE (no model, no cost)';
+    return line.refused?.reason === 'no_event'
+      ? 'NO LINE WRITTEN (a test of kind price is CODE\'s to write, and code writes none where the stored test is not about the stock alone: no model, no cost)'
       : 'NO LINE BUILT (a test of kind price is CODE\'s to write, and code could not build this one: no model, no cost)';
   }
   if (!called) return 'NOT WRITTEN (no call was made for this form: the model was not asked)';
@@ -620,6 +682,8 @@ function callLineOf(row) {
  * a price test with no close day code could have built no line.
  */
 const PRICE_TEST_NOT_ASKED = '- the plain test: not asked of the model (a test of kind price is CODE\'s to write, at no cost); the tool failed on this form, and no line was kept for it';
+/** The same line in a pass over the question alone, for every kind of test. */
+const TEST_NOT_ASKED_FOR = '- the plain test: not asked for (this pass is over the plain question alone)';
 /** The kind of a form's stored test: from what the call is given, or, when the form was never read into that, from the stored form. */
 const testKindOf = (row) => row.input?.test?.check ?? row.form?.fields?.wrongIf?.check ?? null;
 function toolErrorPartsOf(row) {
@@ -627,16 +691,17 @@ function toolErrorPartsOf(row) {
   const failed = `the tool failed on it (${row.error})`;
   const what = 'what happened to this form';
   const stored = ['the stored items', () => storedLinesOf(row)];
-  const priceTest = testKindOf(row) === 'price' ? [['the plain test', () => [PRICE_TEST_NOT_ASKED]]] : [];
-  if (paid === null) return [[what, () => [`- no plain lines for this form: ${failed}; no call was made for it`]], stored, ...priceTest];
-  if (paid.how === 'unknown') return [[what, () => [`- no plain lines for this form: ${failed}; a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost`]], stored, ...priceTest];
+  const notAsked = row.setting === 'question' ? TEST_NOT_ASKED_FOR : testKindOf(row) === 'price' ? PRICE_TEST_NOT_ASKED : null;
+  const test = notAsked === null ? [] : [['the plain test', () => [notAsked]]];
+  if (paid === null) return [[what, () => [`- no plain lines for this form: ${failed}; no call was made for it`]], stored, ...test];
+  if (paid.how === 'unknown') return [[what, () => [`- no plain lines for this form: ${failed}; a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost`]], stored, ...test];
   const call = ['the call', () => [paidCallLineOf(paid.call)]];
-  if (paid.how === 'ended') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had ended with no answer (${paid.call.failed}). The call is counted; nothing the model wrote reached the tool`]], stored, ...priceTest, call];
-  if (paid.how === 'not_whole') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had answered with an answer that was not whole. The call is counted; no line was taken from that answer`]], stored, ...priceTest, call];
+  if (paid.how === 'ended') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had ended with no answer (${paid.call.failed}). The call is counted; nothing the model wrote reached the tool`]], stored, ...test, call];
+  if (paid.how === 'not_whole') return [[what, () => [`- no plain lines for this form: ${failed} AFTER its call had answered with an answer that was not whole. The call is counted; no line was taken from that answer`]], stored, ...test, call];
   return [
     [what, () => [`- no checked plain lines for this form: ${failed} AFTER its call had answered. The call is counted; what the model wrote is below as it came, UNCHECKED, and is in none of the counts of lines`]],
     stored,
-    ...(priceTest.length > 0 ? priceTest : [['the plain test', () => [`- the plain test, as the model wrote it, unchecked: ${verbatim(paid.written.test)}`]]]),
+    ...(test.length > 0 ? test : [['the plain test', () => [`- the plain test, as the model wrote it, unchecked: ${verbatim(paid.written.test)}`]]]),
     ['the plain question', () => [`- the plain question, as the model wrote it, unchecked: ${verbatim(paid.written.question)}`]],
     call,
   ];
@@ -786,7 +851,7 @@ export function dryTurnOf() {
 // ── the run ──────────────────────────────────────────────────────────────────
 
 function argsOf(argv) {
-  const out = { dry: false, out: null, cap: CAP_USD_MOST, records: [], marked: null, unknown: [] };
+  const out = { dry: false, out: null, cap: CAP_USD_MOST, records: [], marked: null, setting: null, unknown: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--dry-run') out.dry = true;
@@ -794,6 +859,7 @@ function argsOf(argv) {
     else if (a === '--cap') out.cap = Number(argv[++i]);
     else if (a === '--records') out.records.push(argv[++i] ?? '');
     else if (a === '--marked') out.marked = argv[++i] ?? '';
+    else if (a === '--setting') out.setting = argv[++i] ?? '';
     else out.unknown.push(a);
   }
   return out;
@@ -867,12 +933,14 @@ function lineReaderOf(io) {
 }
 const CLOSED = 'the terminal was closed before the go: no call was made and no file was written';
 
+const NOT_A_SETTING = 'the setting must be typed as both (the plain test and the plain question) or question (the plain question alone)';
+
 export const USAGE = [
   'The held-out pass of the plain lines. Run by the founder, once, at a terminal:',
-  '  node scripts/plain-lines/held-out-pass.mjs --out <a folder outside the repository> [--cap <dollars, at most 2>]',
-  'It stops to ask for the records folders, for the symbols to mark, and for the typed word of the go.',
+  '  node scripts/plain-lines/held-out-pass.mjs --out <a folder outside the repository> [--setting <both or question>] [--cap <dollars, at most 2>]',
+  'It stops to ask for the setting when none was given (both: the plain test and the plain question; question: the plain question alone), for the records folders, for the symbols to mark, and for the typed word of the go.',
   'The dry run on made-up forms (the build\'s test runs it; it calls no model):',
-  '  --dry-run --records <a folder of made-up records under the temp folder> --out <a folder outside the repository>',
+  '  --dry-run --setting <both or question> --records <a folder of made-up records under the temp folder> --out <a folder outside the repository>',
 ].join('\n');
 
 /**
@@ -902,6 +970,9 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
   if (!Number.isFinite(a.cap) || a.cap <= 0 || a.cap > CAP_USD_MOST) return refuse(`the cap must be more than 0 and at most $${CAP_USD_MOST}`);
   // a cap under the most one call can cost would let no call be made at all
   if (a.cap < mostOneCallUsd()) return refuse(`the cap is less than the most one call can cost (${usd(mostOneCallUsd())}): no call could be made under it`);
+  // the setting has no default, and the app's own switch is never read in its place
+  let setting = settingOf(a.setting);
+  if (a.setting !== null && setting === null) return refuse(NOT_A_SETTING);
   const names = { print: `${a.dry ? DRY_PREFIX : ''}${PRINT_NAME}`, counts: `${a.dry ? DRY_PREFIX : ''}${COUNTS_NAME}` };
   for (const name of Object.values(names)) if (fs.existsSync(path.join(a.out, name))) return refuse(`${name} is already in that folder: one pass only, and no file is written over`);
 
@@ -921,6 +992,7 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
     if (begun === true) say('A line begun before this question was shown, and not ended, was thrown away.');
   };
   if (a.dry) {
+    if (setting === null) return refuse(`a dry run needs --setting: ${NOT_A_SETTING}`);
     if (a.records.length === 0) return refuse('a dry run needs --records, a folder of made-up records');
     for (const folder of a.records) if (!text(folder) || !path.isAbsolute(folder) || !isInside(folder, tmpdir, fs)) return refuse('a dry run reads made-up records from under the temp folder, and from nowhere else');
     folders = a.records;
@@ -931,6 +1003,13 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
     if (io.isTTY !== true) return refuse('a real pass is started by the founder at a terminal: nothing can type the go for them');
     if (!text(env[KEY_NAME])) return refuse(`${KEY_NAME} is not set in the environment`);
     reader = lineReaderOf(io);
+    if (setting === null) {
+      await dropTypedAhead();
+      const typed = await reader.ask('Which lines does this pass write? Type both (the plain test and the plain question) or question (the plain question alone): ');
+      if (typed === null) { close(); return refuse(CLOSED); }
+      setting = settingOf(typed);
+      if (setting === null) { close(); return refuse(NOT_A_SETTING); }
+    }
     folders = [];
     say('Type the full path of a held-out records folder, then Enter. One folder a line; several lines pasted at once are read as several folders. An empty line ends the list.');
     for (;;) {
@@ -974,7 +1053,9 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
     close();
     return refuse(`the rule files could not be read for their pins (${nameOf(err)}): no call was made and no file was written`);
   }
-  // before the go, the screen says what the go buys, in numbers: each folder by its place in the list, never by a name
+  // before the go, the screen says which setting runs and what the go buys, in numbers: each folder by its place in the
+  // list, never by a name
+  say(`${settingLineOf(setting).replace(/^t/, 'T')}.`);
   read.forEach((r, i) => say(`records folder ${i + 1}: files that end in .json ${r.files}; read as a record ${r.forms.length}; not read as a record ${r.unreadable}; forms that get plain lines ${r.forms.filter(getsLines).length}.`));
   say(`Folders ${read.length}; records ${forms.length}; forms that get plain lines ${toCall}; files not read as a record ${read.reduce((n, r) => n + r.unreadable, 0)}.`);
   say(`Words version ${PLAIN_WORDS_VERSION}. Each call: ${PLAIN_CALL_MS} milliseconds, ${PLAIN_CALL_ATTEMPTS} attempt. Up to ${toCall} calls, at most ${usd(most)} each; the cap is ${usd(a.cap)}${toCall * most > a.cap ? `, which the most a call can cost reaches after ${Math.floor(a.cap / most)} calls: the tool stops there if calls cost that much` : ''}.`);
@@ -991,7 +1072,7 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
   close();
 
   // THE EXAM OWNER'S FILE IS OPENED BEFORE THE FIRST CALL: a folder that cannot be made or written in costs nothing
-  const head = { dry: a.dry, at: new Date(now()).toISOString(), folders: read, capUsd: a.cap, markedSymbols: symbols.marked.size, pins };
+  const head = { dry: a.dry, at: new Date(now()).toISOString(), folders: read, capUsd: a.cap, setting, markedSymbols: symbols.marked.size, pins };
   const printPath = path.join(a.out, names.print);
   try {
     fs.mkdirSync(a.out, { recursive: true });
@@ -1002,7 +1083,7 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
 
   // each form is added to the file as it finishes, so a pass that is stopped keeps what it paid for
   const pass = await passOver({
-    forms, capUsd: a.cap, marked: symbols.marked, now,
+    forms, capUsd: a.cap, setting, marked: symbols.marked, now,
     turn: a.dry ? dryTurnOf() : turn,
     onRow: (row, n, of) => {
       // a block that cannot be BUILT is a fault of the tool on one form: a note stands in its place and the pass goes

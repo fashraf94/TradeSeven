@@ -5,6 +5,8 @@
 //   - THE DRY RUN, end to end, here and nowhere else: made-up records in a temp folder, the tool's own stand-in for the
 //     model, the two files written outside the repository. The script file itself is never executed by the build.
 //   - what the exam owner's file holds for each form, and that the counts page and the screen hold numbers only;
+//   - the setting is typed, both lines or the question alone, and which one ran is on the screen and in both files;
+//   - an older sitting's forms, of 11 Dec 2026, are read and run as the app would read them today;
 //   - the cap of $2, the same 6 seconds and one attempt as the app, and timeouts counted;
 //   - who can start a real pass: a person at a terminal, with the key set, typing the folders and the go;
 //   - the exam owner's file is opened before the first call and written form by form, so a folder that cannot be
@@ -29,14 +31,14 @@ vi.mock('../../api/_utils/sharedResearch/modelTurn.js', async (importOriginal) =
 }));
 
 import {
-  CAP_REACHED, CAP_USD_MOST, COUNTS_NAME, DRY_PREFIX, END_LINE, GO_WORD, KEY_NAME, PRINT_NAME, REPO_ROOT, RULE_FILES, RULE_LOADS, TOOL_ERROR, TYPED_AHEAD_SETTLE_MS, canBeAFolder, countsOf,
-  dryTurnOf, formBlockOf, inACheckout, isInside, loadsHashOf, main as mainOf, mostOneCallUsd, passOver, pinsOf, readRecords, realOf, refusalsOf, rulesHashOf, sittingOf, symbolsOf, unbuiltBlockOf, uncountedClosingOf, uncountedPageOf, unseenOf,
+  CAP_REACHED, CAP_USD_MOST, COUNTS_NAME, DRY_PREFIX, END_LINE, GO_WORD, KEY_NAME, LONG_TEST, PRINT_NAME, REPO_ROOT, RULE_FILES, RULE_LOADS, SETTINGS, TOOL_ERROR, TYPED_AHEAD_SETTLE_MS, USAGE, canBeAFolder, countsOf,
+  countsPageOf, dryTurnOf, formBlockOf, inACheckout, isInside, loadsHashOf, main as mainOf, mostOneCallUsd, passOver as passOverOf, pinsOf, readRecords, realOf, refusalsOf, rulesHashOf, settingOf, sittingOf, symbolsOf, unbuiltBlockOf, uncountedClosingOf, uncountedPageOf, unseenOf,
 } from './heldOutPass.js';
 import { PLAIN_CALL_ATTEMPTS, PLAIN_CALL_MS, plainReservationOf } from '../../api/_utils/plainLines/call.js';
 import { REFUSALS } from '../../api/_utils/plainLines/checks.js';
 import { plainInputOf } from '../../api/_utils/plainLines/lines.js';
 import { PLAIN_END, PLAIN_OUTPUT_TOKENS, PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION, PLAIN_SYSTEM_BOTH, PLAIN_SYSTEM_QUESTION, PLAIN_WORDS_VERSION, plainRequestOf } from '../../api/_utils/plainLines/prompt.js';
-import { STORED_QUESTION, STORED_TESTS, TYPED_WORDS, formOf } from '../../api/_utils/plainLines/__fixtures__/forms.js';
+import { STORED_QUESTION, STORED_TESTS, TYPED_WORDS, formOf, formOfDecember11 } from '../../api/_utils/plainLines/__fixtures__/forms.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const NOW = Date.parse('2026-12-28T15:00:00.000Z');
@@ -45,7 +47,14 @@ const NOW = Date.parse('2026-12-28T15:00:00.000Z');
  * wait a moment only (long enough for a line written a turn of the loop earlier to arrive); a row may hand its own.
  */
 const quickly = () => new Promise((resolve) => { setTimeout(resolve, 15); });
-const main = (a) => mainOf({ settle: quickly, ...a });
+/**
+ * The tool, with its setting given. The setting has no default, so a run that says nothing of it is a run over both
+ * lines here, typed as an argument; a row about the setting itself hands its own, or starts `bareMain`.
+ */
+const bareMain = (a) => mainOf({ settle: quickly, ...a });
+const main = (a) => bareMain({ ...a, argv: a.argv.includes('--setting') ? a.argv : ['--setting', 'both', ...a.argv] });
+/** The same for the pass itself, called on its own: over both lines, unless a row hands its setting. */
+const passOver = (a) => passOverOf({ setting: 'both', ...a });
 const made = [];
 const tempDir = (name) => { const dir = mkdtempSync(path.join(os.tmpdir(), `plain-lines-${name}-`)); made.push(dir); return dir; };
 afterAll(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
@@ -172,14 +181,14 @@ const codeAloneOf = (src) => {
 describe('the numbers the pass is held to', () => {
   it('the cap is $2 at the most, and the most one call can cost is the app\'s own set-aside', () => {
     expect(CAP_USD_MOST).toBe(2);
-    expect(mostOneCallUsd()).toBe(0.02676);
+    expect(mostOneCallUsd()).toBe(0.027995);
     const { model } = plainReservationOf();
-    expect([model.maxInputTokens, model.maxOutputTokens, model.attempts]).toEqual([9904, PLAIN_OUTPUT_TOKENS, 1]);
+    expect([model.maxInputTokens, model.maxOutputTokens, model.attempts]).toEqual([10398, PLAIN_OUTPUT_TOKENS, 1]);
   });
 
   it('the same 6 seconds and one attempt as the app, and the words version that is pinned', () => {
     expect(pinsOf()).toMatchObject({ wordsVersion: PLAIN_WORDS_VERSION, callMs: 6000, attempts: 1 });
-    expect([PLAIN_CALL_MS, PLAIN_CALL_ATTEMPTS, PLAIN_WORDS_VERSION]).toEqual([6000, 1, 1]);
+    expect([PLAIN_CALL_MS, PLAIN_CALL_ATTEMPTS, PLAIN_WORDS_VERSION]).toEqual([6000, 1, 2]);
     for (const hash of ['systemBoth', 'systemQuestion', 'schemaBoth', 'schemaQuestion', 'tradeWords']) expect(pinsOf()[hash]).toMatch(/^[0-9a-f]{12}$/);
   });
 });
@@ -256,7 +265,7 @@ describe('THE DRY RUN ON MADE-UP FORMS, end to end', () => {
     expect(price).toContain('- the plain test, written by CODE (no model, no cost):\n  - as written: (none)\n  - a tail dropped before the checks: no\n  - refused: no\n  - shown: Zentrobe Sheds\'s stock falls 20% from its Dec 21 close\n  - the shown line holds a number or a day (the company\'s own name aside): yes');
     expect(price).toContain('- its figure or day: price: falls 20% from the close of 2026-12-21');
     // the call: elapsed time, timeout, cost, and the words version
-    expect(figure).toMatch(/- the call: made; failed: no; timeout: no; elapsed: 5 ms of 6000 ms; cost: \$0\.002200; tokens in 900, out 40\n- words version: 1\n/);
+    expect(figure).toMatch(/- the call: made; failed: no; timeout: no; elapsed: 5 ms of 6000 ms; cost: \$0\.002200; tokens in 900, out 40\n- words version: 2\n/);
     expect(price).toContain('- the call: made; failed: timeout; timeout: YES; elapsed: 6000 ms of 6000 ms; cost: (not known); tokens in (not known), out (not known)');
     // its call was cut off: the model was asked and no line was kept, and the line says that (the sixth review)
     expect(price).toContain(`- the plain question, ${NO_LINE_KEPT}:\n  - as written: (none)\n  - a tail dropped before the checks: no\n  - refused: YES, missing (timeout)`);
@@ -269,8 +278,9 @@ describe('THE DRY RUN ON MADE-UP FORMS, end to end', () => {
     }
     expect(modelLines).toBeGreaterThan(5);
     // what the row and the guide's sheet would show
-    expect(figure).toContain('- the Plans tab\'s row and the guide\'s sheet would show: today\'s line (the plain clause leaves a number or a day out)');
-    expect(price).toContain('- the Plans tab\'s row and the guide\'s sheet would show: the plain clause');
+    expect(figure).toContain('- the Plans tab\'s row and the guide\'s sheet would show: the plain clause, under "What could go wrong" (it leaves a number or a day out)\n');
+    expect(price).toContain('- the Plans tab\'s row and the guide\'s sheet would show: the plain clause, after "Wrong if"\n');
+    expect(date).toContain('- the Plans tab\'s row and the guide\'s sheet would show: today\'s line (no plain line)\n');
     // forms that get no plain lines are in the print too, with why
     expect(open).toContain('- no plain lines for this form: its stored form is not complete (state: open)');
     expect(noTest).toContain('- no plain lines for this form: it holds no chosen company, no filled test of a known kind or no filled question');
@@ -331,13 +341,13 @@ describe('THE DRY RUN ON MADE-UP FORMS, end to end', () => {
     expect(all).toContain('- the plain question: missing (bad_answer) 1; missing (timeout) 1; refused: shape 1; shown 3');
     expect(all).toContain('- the plain question, a tail dropped before the checks, by category: closers 1');
     expect(all).toContain('- shown plain tests that hold a number or a day, by kind: figure: holds none 1; news: holds none 1; price: holds a number or a day 1');
-    expect(all).toContain('- what the Plans tab\'s row and the guide\'s sheet would show: the plain clause 2; today\'s line (no plain line) 3; today\'s line (the plain clause leaves a number or a day out) 1');
+    expect(all).toContain('- what the Plans tab\'s row and the guide\'s sheet would show: the plain clause, after "Wrong if" 2; the plain clause, under "What could go wrong" (it leaves a number or a day out) 1; today\'s line (no plain line) 3');
     expect(unmarked).toContain('- forms that get plain lines (complete, with a company, a filled test of a known kind and a filled question): 5');
     expect(marked).toContain('- forms that get plain lines (complete, with a company, a filled test of a known kind and a filled question): 1');
     expect(page).toContain('- symbols typed to be marked and counted apart: 1');
-    expect(page).toMatch(/Refusals in total, by reason, the test and the question together: abbreviation 0; missing 3; number 1; other_company 0; shape 1; speaks_of_player 0; too_long 0; trade_word 1/);
+    expect(page).toMatch(/Refusals in total, by reason, the test and the question together: abbreviation 0; missing 3; no_event 0; number 1; other_company 0; shape 1; speaks_of_player 0; stale_time 0; too_long 0; trade_word 1/);
     // counted against the cap: five known costs and one call at the most a call can cost
-    expect(page).toContain('- the cap: $2.000000; the most one call can cost: $0.026760; counted against the cap: $0.037760; stopped at the cap: no');
+    expect(page).toContain('- the cap: $2.000000; the most one call can cost: $0.027995; counted against the cap: $0.038995; stopped at the cap: no');
   });
 
   it('a dry run reads made-up records from under the temp folder and from nowhere else', async () => {
@@ -473,7 +483,7 @@ describe('A REAL-SHAPED PASS, with the model stood in for: what the founder\'s r
     // before the go, the screen says what the go buys, in numbers
     const before = screen.slice(0, screen.indexOf('This is the one pass'));
     expect(before).toContain('Folders 2; records 16; forms that get plain lines 12; files not read as a record 4.');
-    expect(before).toContain('Words version 1. Each call: 6000 milliseconds, 1 attempt. Up to 12 calls, at most $0.026760 each; the cap is $2.000000.');
+    expect(before).toContain('Words version 2. Each call: 6000 milliseconds, 1 attempt. Up to 12 calls, at most $0.027995 each; the cap is $2.000000.');
     // one call for each form that gets plain lines, a price form's included (its question), and none for the two that get none
     expect(model.calls).toHaveLength(12);
     // the files are the real names, with no dry-run mark
@@ -538,7 +548,7 @@ describe('THE CAP', () => {
   it('a call that was cut off is counted at the most one call can cost, and counted as a timeout', async () => {
     const model = standIn(cutOff);
     const { rows, spentUsd } = await passOver({ forms: formsOf(), capUsd: 2, turn: model.turn, now: () => NOW });
-    expect(spentUsd).toBe(Math.round(6 * 0.02676 * 1e6) / 1e6);
+    expect(spentUsd).toBe(Math.round(6 * 0.027995 * 1e6) / 1e6);
     const c = countsOf(rows);
     expect([c.calls, c.timeouts, c.costUnknown, c.callFailed]).toEqual([6, 6, 6, { timeout: 6 }]);
   });
@@ -547,7 +557,7 @@ describe('THE CAP', () => {
     const model = standIn(cutOff);
     // room for two calls at the most one can cost, not for three
     const { rows, spentUsd, stoppedAtCap } = await passOver({ forms: formsOf(), capUsd: 0.06, turn: model.turn, now: () => NOW });
-    expect([model.calls.length, spentUsd, stoppedAtCap]).toEqual([2, 0.05352, true]);
+    expect([model.calls.length, spentUsd, stoppedAtCap]).toEqual([2, 0.05599, true]);
     const ran = rows.filter((r) => r.record !== null);
     expect(ran.map((r) => r.notRun)).toEqual([null, null, CAP_REACHED, CAP_REACHED, CAP_REACHED, CAP_REACHED]);
     expect(ran.slice(2).every((r) => r.record.call.made === false && r.record.call.why === CAP_REACHED)).toBe(true);
@@ -567,11 +577,11 @@ describe('THE CAP', () => {
 
   it('with known costs the cap still looks at the most a call can cost, not at what calls have cost so far', async () => {
     const model = standIn(good);
-    // each call costs $0.0025; the cap leaves room for one more call at its most only while under $0.02324 is spent
+    // each call costs $0.0025; the cap leaves room for one more call at its most only while under $0.022005 is spent
     const { spentUsd, stoppedAtCap } = await passOver({ forms: formsOf(), capUsd: 0.05, turn: model.turn, now: () => NOW });
     expect([model.calls.length, spentUsd, stoppedAtCap]).toEqual([6, 0.015, false]);
     const tight = standIn(good);
-    const stopped = await passOver({ forms: formsOf(), capUsd: 0.03, turn: tight.turn, now: () => NOW });
+    const stopped = await passOver({ forms: formsOf(), capUsd: 0.031, turn: tight.turn, now: () => NOW });
     expect([tight.calls.length, stopped.spentUsd, stopped.stoppedAtCap]).toEqual([2, 0.005, true]);
   });
 
@@ -579,21 +589,21 @@ describe('THE CAP', () => {
     const folder = sittingAt(root, 'made-up-sitting');
     const t = terminal([folder, '', '', 'no']);
     await main({ argv: ['--out', out, '--cap', '0.1'], env: KEY, io: t.io, now: () => NOW, turn: standIn(good).turn });
-    expect(t.screen()).toContain('Up to 6 calls, at most $0.026760 each; the cap is $0.100000, which the most a call can cost reaches after 3 calls: the tool stops there if calls cost that much.');
+    expect(t.screen()).toContain('Up to 6 calls, at most $0.027995 each; the cap is $0.100000, which the most a call can cost reaches after 3 calls: the tool stops there if calls cost that much.');
   });
 
   it('A CAP UNDER THE MOST ONE CALL CAN COST is refused before anything is asked: no call could ever be made under it', async () => {
-    for (const cap of ['0.02', '0.02675', '0.000001']) {
+    for (const cap of ['0.02', '0.027994', '0.000001']) {
       const t = terminal([sittingAt(root, 'made-up-sitting'), '', '', GO_WORD]);
       const model = standIn(good);
       const done = await main({ argv: ['--out', out, '--cap', cap], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
-      expect([done.code, done.refused, t.asked, model.calls.length], cap).toEqual([2, 'the cap is less than the most one call can cost ($0.026760): no call could be made under it', [], 0]);
+      expect([done.code, done.refused, t.asked, model.calls.length], cap).toEqual([2, 'the cap is less than the most one call can cost ($0.027995): no call could be made under it', [], 0]);
       expect(readdirSync(out)).toEqual([]);
     }
     // the most one call can cost is itself a cap that holds one call, and one only
     const t = terminal([sittingAt(root, 'made-up-sitting'), '', '', GO_WORD]);
     const model = standIn(good);
-    const done = await main({ argv: ['--out', out, '--cap', '0.02676'], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
+    const done = await main({ argv: ['--out', out, '--cap', '0.027995'], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
     expect(done).toMatchObject({ code: 0, stoppedAtCap: true, spentUsd: 0.0025 });
     expect(model.calls).toHaveLength(1);
   });
@@ -601,7 +611,10 @@ describe('THE CAP', () => {
   it('refusals in total are counted over both lines, every reason named', () => {
     const line = (reason) => ({ refused: reason ? { reason, category: null } : null });
     const rows = [{ record: { test: line('number'), question: line(null) } }, { record: { test: line('missing'), question: line('missing') } }, { record: null }];
-    expect(refusalsOf(rows)).toEqual({ missing: 2, shape: 0, too_long: 0, speaks_of_player: 0, abbreviation: 0, other_company: 0, number: 1, trade_word: 0 });
+    expect(refusalsOf(rows)).toEqual({ missing: 2, no_event: 0, shape: 0, too_long: 0, speaks_of_player: 0, abbreviation: 0, other_company: 0, stale_time: 0, number: 1, trade_word: 0 });
+    // a plain test that nobody was asked for is no refusal; the question of the same form is counted as any other
+    const alone = { refused: { reason: 'missing', category: 'question_alone' } };
+    expect(refusalsOf([{ record: { test: alone, question: line('number') } }, { record: { test: alone, question: line(null) } }])).toMatchObject({ missing: 0, number: 1 });
   });
 });
 
@@ -660,7 +673,11 @@ describe('the tool\'s own files', () => {
       'node:crypto', 'node:fs', 'node:os', 'node:path', 'node:readline', 'node:url',
       '../../api/_utils/sharedResearch/modelTurn.js', '../../api/_utils/plainLines/call.js', '../../api/_utils/plainLines/checks.js', '../../api/_utils/plainLines/lines.js',
       '../../api/_utils/plainLines/numbers.js', '../../api/_utils/plainLines/prompt.js', '../../api/_utils/plainLines/tradeWords.js', '../../api/_utils/plainLines/view.js',
+      '../../api/_utils/plainLines/tail.js',
     ]);
+    // THE APP'S OWN SWITCH IS NOT READ: neither its file nor the gate is loaded, and its name stands nowhere in the code
+    expect(loads.filter((name) => /gate|flags/i.test(name))).toEqual([]);
+    expect(codeAloneOf(core)).not.toMatch(/PLAIN_LINES_MODE|plainTestsOn|plainQuestionsOn/);
     // no load is called, with or without a gap or a comment before the bracket (the fourth review)
     expect(codeAloneOf(core)).not.toMatch(/\bimport\s*\(|\brequire\s*\(/);
     // and the check sees one behind a comment that is joined to it on both sides (the sixth review)
@@ -893,7 +910,7 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
     // at the first call: the opening alone. It says what the cap is, and not yet what was spent
     expect(seen[0]).toContain('**The held-out pass. One pass only');
     expect(seen[0]).toContain(HEAD_SENTENCE);
-    expect(seen[0]).toContain('- the cap: $2.000000; the most one call can cost: $0.026760\n');
+    expect(seen[0]).toContain('- the cap: $2.000000; the most one call can cost: $0.027995\n');
     seen.forEach((page, i) => {
       expect(formsIn(page), `at call ${i + 1}`).toBe(i);
       expect(page.endsWith(`${END_LINE}\n`)).toBe(false);
@@ -1106,7 +1123,7 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       expect(pass.rows[1]).toMatchObject({ notRun: TOOL_ERROR, record: null, paid: { how: 'unknown', call: null, written: null } });
       // the model was not asked for that form: the failure came before
       expect(model.calls).toHaveLength(5);
-      expect(pass.spentUsd).toBe(Math.round((5 * 0.0025 + 0.02676) * 1e6) / 1e6);
+      expect(pass.spentUsd).toBe(Math.round((5 * 0.0025 + 0.027995) * 1e6) / 1e6);
       expect(countsOf(pass.rows)).toMatchObject({ calls: 6, costKnown: 5, costUnknown: 1, toolFailedAfterCall: { 'the call did not answer here': 1 } });
     });
 
@@ -1149,7 +1166,7 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       expect(model.calls).toHaveLength(6);
       expect(pass.rows[1]).toMatchObject({ notRun: TOOL_ERROR, record: null, paid: { how: 'ended', call: { made: true, failed, timedOut, costUsd: null }, written: null } });
       // the money: its cost is not known, so it is counted at the most a call can cost
-      expect(pass.spentUsd).toBe(Math.round((5 * 0.0025 + 0.02676) * 1e6) / 1e6);
+      expect(pass.spentUsd).toBe(Math.round((5 * 0.0025 + 0.027995) * 1e6) / 1e6);
       const c = countsOf(pass.rows);
       expect(c).toMatchObject({ calls: 6, timeouts: timedOut ? 1 : 0, callFailed: { [failed]: 1 }, costKnown: 5, costUnknown: 1 });
       expect(c.toolFailedAfterCall).toEqual({ 'the call had ended with no answer (cut off or failed)': 1 });
@@ -1442,7 +1459,7 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
     it('A FORM THE CAP NEVER RAN says its lines were NOT WRITTEN, never that the model wrote them; a price test is still code\'s (the fifth review)', async () => {
       const model = standIn(good);
       // the cap lets two calls through: from the third form on, none is run
-      const pass = await passOver({ forms: formsOf(), capUsd: 0.03, turn: model.turn, now: () => NOW });
+      const pass = await passOver({ forms: formsOf(), capUsd: 0.031, turn: model.turn, now: () => NOW });
       expect(model.calls).toHaveLength(2);
       expect(pass.rows.map((r) => r.notRun)).toEqual([null, null, CAP_REACHED, CAP_REACHED, CAP_REACHED, CAP_REACHED, 'not_complete', 'no_plain_input']);
       const NOT_WRITTEN = 'NOT WRITTEN (no call was made for this form: the model was not asked)';
@@ -1698,10 +1715,10 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       });
 
       it('the two stand-ins hold the money, numbers and fixed words, and nothing else', () => {
-        const head = { dry: false, at: '2026-12-28T15:00:00.000Z', folders: [{ files: 3, unreadable: 1 }], capUsd: 2, markedSymbols: 1, spentUsd: 0.5, stoppedAtCap: true };
+        const head = { dry: false, at: '2026-12-28T15:00:00.000Z', folders: [{ files: 3, unreadable: 1 }], capUsd: 2, setting: 'both', markedSymbols: 1, spentUsd: 0.5, stoppedAtCap: true };
         expect(uncountedClosingOf({ rows: [1, 2], spentUsd: 0.5, stoppedAtCap: true, error: 'TypeError' })).toBe(`## The money\n\n- counted against the cap: $0.500000; stopped at the cap: YES, the forms left were not run\n\n${UNCOUNTED(2).replace('RangeError', 'TypeError')}\n\n${END_LINE}\n`);
         const page = uncountedPageOf({ rows: [1, 2], error: 'TypeError', ...head });
-        expect(page).toContain('- the cap: $2.000000; the most one call can cost: $0.026760; counted against the cap: $0.500000; stopped at the cap: YES, the forms left were not run\n');
+        expect(page).toContain('- the cap: $2.000000; the most one call can cost: $0.027995; counted against the cap: $0.500000; stopped at the cap: YES, the forms left were not run\n');
         expect(page.split('\n').filter((l) => l.startsWith('**'))).toEqual(['**The held-out pass. One pass only: a change to the prompt or the rules after it spends the held-out side.**', UNCOUNTED(2).replace('RangeError', 'TypeError')]);
         // THE WHOLE PAGE, LINE FOR LINE (the sixth review): with made-up pins nothing on it moves, so a line more is seen
         const PINS = { wordsVersion: 7, model: 'a-made-up-model', systemBoth: 'aaaaaaaaaaaa', systemQuestion: 'bbbbbbbbbbbb', schemaBoth: 'cccccccccccc', schemaQuestion: 'dddddddddddd', tradeWords: 'eeeeeeeeeeee', rules: 'ffffffffffff', loads: '000000000000', callMs: 6000, attempts: 1 };
@@ -1711,12 +1728,13 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
           '**The held-out pass. One pass only: a change to the prompt or the rules after it spends the held-out side.**',
           '',
           '- when: 2026-12-28T15:00:00.000Z',
+          '- the setting of this pass, as it was typed: both (both lines, the plain test and the plain question); the app\'s own switch is not read',
           '- words version: 7; model: a-made-up-model; the call\'s time: 6000 milliseconds, 1 attempt',
           '- the call\'s words, by a short hash: both lines aaaaaaaaaaaa, the question alone bbbbbbbbbbbb; its answer\'s shape: both lines cccccccccccc, the question alone dddddddddddd; the closed word list: eeeeeeeeeeee',
           `- the ${RULE_FILES.length} rule files (${RULE_FILES.join(', ')}), by one short hash over their text: ffffffffffff`,
           `- the ${RULE_LOADS.length} files those load from outside their folder (${RULE_LOADS.join(', ')}), by one short hash over their text: 000000000000. What these load in turn (the stock lists' data among it) is pinned by no hash: the commit the pass ran on is its pin`,
           '- records folders read: 1; files that end in .json: 3; files that could not be read as a record: 1',
-          '- the cap: $2.000000; the most one call can cost: $0.026760; counted against the cap: $0.500000; stopped at the cap: YES, the forms left were not run',
+          '- the cap: $2.000000; the most one call can cost: $0.027995; counted against the cap: $0.500000; stopped at the cap: YES, the forms left were not run',
           '- symbols typed to be marked and counted apart: 1',
           '',
           UNCOUNTED(2).replace('RangeError', 'TypeError'),
@@ -1906,14 +1924,14 @@ describe('THE FOLDERS, THE SYMBOLS AND THE GO, as they are typed (the review of 
     expect(readdirSync(out)).toEqual([]);
   });
 
-  it('the wait before lines typed ahead are thrown away: 400 milliseconds in a real run, taken before each of the two questions that follow a read or a paste', () => {
+  it('the wait before lines typed ahead are thrown away: 400 milliseconds in a real run, taken before the setting\'s question and before each of the two questions that follow a read or a paste', () => {
     expect(TYPED_AHEAD_SETTLE_MS).toBe(400);
     const code = readFileSync(path.join(HERE, 'heldOutPass.js'), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
     expect(code).toContain('settle = () => new Promise((resolve) => { setTimeout(resolve, TYPED_AHEAD_SETTLE_MS); })');
     expect(code).toContain('const dropTypedAhead = async () => {\n    await settle();\n    const { lines, begun } = reader.drop();');
     // each use is awaited: an unawaited one would throw the lines away after the question was already asked
-    expect(code.match(/dropTypedAhead\(\)/g)).toHaveLength(2);
-    expect(code.match(/await dropTypedAhead\(\);/g)).toHaveLength(2);
+    expect(code.match(/dropTypedAhead\(\)/g)).toHaveLength(3);
+    expect(code.match(/await dropTypedAhead\(\);/g)).toHaveLength(3);
   });
 
   it('A GO BEGUN AHEAD OF ITS QUESTION AND NOT ENDED IS NOT THE GO: it is thrown away, so one Enter after the question sends nothing (the third review)', async () => {
@@ -2029,25 +2047,25 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
     const model = standIn(cutOff);
     const t = terminal([sittingAt(root, 'made-up-sitting'), '', '', GO_WORD]);
     const done = await main({ argv: ['--out', out, '--cap', '0.06'], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
-    expect(done).toMatchObject({ code: 0, stoppedAtCap: true, spentUsd: 0.05352 });
+    expect(done).toMatchObject({ code: 0, stoppedAtCap: true, spentUsd: 0.05599 });
     expect(model.calls).toHaveLength(2);
     const counts = readFileSync(path.join(out, COUNTS_NAME), 'utf8');
-    expect(counts).toContain('- the cap: $0.060000; the most one call can cost: $0.026760; counted against the cap: $0.053520; stopped at the cap: YES, the forms left were not run');
+    expect(counts).toContain('- the cap: $0.060000; the most one call can cost: $0.027995; counted against the cap: $0.055990; stopped at the cap: YES, the forms left were not run');
     // FORMS THE CAP NEVER RAN ARE NO REFUSALS: the two forms that ran lost both lines to the cut-off (four refusals), and the four that did not run add none
     expect(counts).toContain('- forms the cap never ran, by kind (they are in none of the counts of calls, lines, numbers and rows below): figure 1; news 2; price 1');
-    expect(counts).toContain('Refusals in total, by reason, the test and the question together: abbreviation 0; missing 4; number 0;');
+    expect(counts).toContain('Refusals in total, by reason, the test and the question together: abbreviation 0; missing 4; no_event 0; number 0;');
     expect(counts).toContain('- what the Plans tab\'s row and the guide\'s sheet would show: today\'s line (no plain line) 2\n');
     expect(readFileSync(path.join(out, PRINT_NAME), 'utf8')).toContain('## Refusals in total, by reason\n\n- missing: 4\n');
   });
 
   it('forms the cap never ran are counted apart, in the kinds and in nothing else', async () => {
-    const { rows } = await passOver({ forms: formsOf(), capUsd: 0.03, turn: standIn(good).turn, now: () => NOW });
+    const { rows } = await passOver({ forms: formsOf(), capUsd: 0.031, turn: standIn(good).turn, now: () => NOW });
     const c = countsOf(rows);
     expect(c.notRun).toEqual({ no_plain_input: 1, not_complete: 1, [CAP_REACHED]: 4 });
     expect(c.capStoppedByKind).toEqual({ news: 2, price: 1, figure: 1 });
     expect(c.byKind).toEqual({ figure: 2, date: 1, news: 2, price: 1 });
     expect([c.calls, c.noCall, c.test, c.question, c.testBy]).toEqual([2, {}, { shown: 2 }, { shown: 2 }, { model: 2 }]);
-    expect(c.rowShows).toEqual({ 'today\'s line (the plain clause leaves a number or a day out)': 2 });
+    expect(c.rowShows).toEqual({ 'the plain clause, under "What could go wrong" (it leaves a number or a day out)': 2 });
     expect(Object.values(refusalsOf(rows)).every((n) => n === 0)).toBe(true);
   });
 
@@ -2110,7 +2128,7 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
   });
 
   it('THE PINS COVER THE RULE FILES: one short hash over their text, the same on every machine, moved by a change to any one of them', () => {
-    expect(RULE_FILES).toEqual(['call.js', 'checks.js', 'lines.js', 'moneyCodes.js', 'numbers.js', 'prompt.js', 'tail.js', 'tradeWords.js', 'view.js']);
+    expect(RULE_FILES).toEqual(['call.js', 'checks.js', 'lines.js', 'moneyCodes.js', 'numbers.js', 'prompt.js', 'readings.js', 'tail.js', 'tradeWords.js', 'view.js']);
     for (const name of RULE_FILES) expect(existsSync(path.join(REPO_ROOT, 'api', '_utils', 'plainLines', name)), name).toBe(true);
     expect(pinsOf().rules).toMatch(/^[0-9a-f]{12}$/);
     expect(pinsOf().rules).toBe(rulesHashOf());
@@ -2173,7 +2191,7 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
       }
     }
     // counted exactly: a load this row stopped reading would move the number
-    expect(loads).toBe(24);
+    expect(loads).toBe(27);
     expect([...outside].sort()).toEqual([...RULE_LOADS]);
     expect(RULE_LOADS).toHaveLength(8);
     for (const name of RULE_LOADS) expect(existsSync(path.join(REPO_ROOT, ...name.split('/'))), name).toBe(true);
@@ -2195,11 +2213,290 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
   it('both files say the two hashes in their head, and what no hash pins', async () => {
     const t = terminal([], { isTTY: false });
     await main({ argv: ['--dry-run', '--records', sittingAt(root, 'made-up-sitting'), '--out', out], env: {}, io: t.io, now: () => NOW });
-    const line = `- the 9 rule files (call.js, checks.js, lines.js, moneyCodes.js, numbers.js, prompt.js, tail.js, tradeWords.js, view.js), by one short hash over their text: ${pinsOf().rules}\n`;
+    const line = `- the 10 rule files (call.js, checks.js, lines.js, moneyCodes.js, numbers.js, prompt.js, readings.js, tail.js, tradeWords.js, view.js), by one short hash over their text: ${pinsOf().rules}\n`;
     const loaded = `- the 8 files those load from outside their folder (${RULE_LOADS.join(', ')}), by one short hash over their text: ${pinsOf().loads}. What these load in turn (the stock lists' data among it) is pinned by no hash: the commit the pass ran on is its pin\n`;
     for (const name of [PRINT_NAME, COUNTS_NAME]) {
       expect(readFileSync(path.join(out, `${DRY_PREFIX}${name}`), 'utf8')).toContain(line);
       expect(readFileSync(path.join(out, `${DRY_PREFIX}${name}`), 'utf8')).toContain(loaded);
     }
+  });
+});
+
+describe('THE SETTING IS TYPED: BOTH LINES, OR THE QUESTION ALONE (the build page of 29 Dec 2026, section 6)', () => {
+  const folderOf = () => sittingAt(root, 'made-up-sitting');
+  const QUESTION = 'Which lines does this pass write? Type both (the plain test and the plain question) or question (the plain question alone): ';
+  const NOT_A_SETTING = 'the setting must be typed as both (the plain test and the plain question) or question (the plain question alone)';
+  const SAID = {
+    both: 'he setting of this pass, as it was typed: both (both lines, the plain test and the plain question); the app\'s own switch is not read',
+    question: 'he setting of this pass, as it was typed: question (the plain question alone: no plain test is asked for, and code writes none); the app\'s own switch is not read',
+  };
+  const other = { both: 'question', question: 'both' };
+  /** The tool as the founder starts it: with nothing said for them about the setting. */
+  const start = async ({ argv = [], answers = [], isTTY = true, answerOf = good, at = out } = {}) => {
+    const model = standIn(answerOf);
+    const t = terminal(answers, { isTTY });
+    const done = await bareMain({ argv: ['--out', at, ...argv], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
+    return { done, model, screen: t.screen(), asked: t.asked, left: t.left };
+  };
+  const pagesIn = (folder, dry = '') => [PRINT_NAME, COUNTS_NAME].map((name) => readFileSync(path.join(folder, `${dry}${name}`), 'utf8'));
+
+  it('the two settings, and what is read as one: the word alone, in any case, with quote marks around it or none', () => {
+    expect(Object.keys(SETTINGS)).toEqual(['both', 'question']);
+    expect(['both', ' Both ', 'BOTH', '"both"', '`both`', 'question', 'Question', '\'question\''].map(settingOf)).toEqual(['both', 'both', 'both', 'both', 'both', 'question', 'question', 'question']);
+    // the app's own third word, a true or false, a word near one of the two, and nothing at all are no setting
+    expect([null, undefined, '', '   ', 'off', 'on', 'true', true, 'both lines', 'questions', 'both, question', 'test', 'constructor', 'toString'].map(settingOf)).toEqual(Array(14).fill(null));
+  });
+
+  it.each(['both', 'question'])('TYPED AT THE STOP, %s: the first thing the tool asks. Which one ran is on the screen before the go, and in both files', async (setting) => {
+    const { done, asked, left, screen } = await start({ answers: [setting, folderOf(), '', '', GO_WORD] });
+    expect([done.code, left]).toEqual([0, []]);
+    expect([asked[0], asked.length]).toEqual([QUESTION, 5]);
+    const before = screen.slice(0, screen.indexOf('This is the one pass'));
+    expect(before).toContain(`T${SAID[setting]}.\n`);
+    for (const page of pagesIn(out)) expect(page).toContain(`\n- t${SAID[setting]}\n`);
+    for (const said of [screen, ...pagesIn(out)]) expect(said).not.toContain(SAID[other[setting]]);
+  });
+
+  it.each(['both', 'question'])('TYPED AS AN ARGUMENT, %s: the question is not asked, and the same is said in the same places; a dry run says it too', async (setting) => {
+    const { done, asked, screen } = await start({ argv: ['--setting', setting], answers: [folderOf(), '', '', GO_WORD] });
+    expect([done.code, asked.length, asked.some((q) => q.startsWith('Which lines'))]).toEqual([0, 4, false]);
+    expect(screen.slice(0, screen.indexOf('This is the one pass'))).toContain(`T${SAID[setting]}.\n`);
+    for (const page of pagesIn(out)) expect(page).toContain(`\n- t${SAID[setting]}\n`);
+    const dryOut = tempDir('dry-setting');
+    const dry = await start({ argv: ['--dry-run', '--records', folderOf(), '--setting', setting], isTTY: false, at: dryOut });
+    expect([dry.done.code, dry.asked, dry.model.calls.length]).toEqual([0, [], 0]);
+    expect(dry.screen).toContain(`T${SAID[setting]}.\n`);
+    for (const page of pagesIn(dryOut, DRY_PREFIX)) expect(page).toContain(`\n- t${SAID[setting]}\n`);
+  });
+
+  it.each(['', '   ', 'off', 'on', 'true', 'both lines', 'questions'])('"%s" IS NO SETTING: refused at the stop and as an argument, before a folder is asked for. No call, no file', async (typed) => {
+    // more answers wait: were the refusal skipped, the run would go on to the folders and this row is red
+    const atTheStop = await start({ answers: [typed, folderOf(), '', '', GO_WORD] });
+    expect([atTheStop.done.code, atTheStop.done.refused, atTheStop.asked, atTheStop.model.calls.length]).toEqual([2, NOT_A_SETTING, [QUESTION], 0]);
+    const asArgument = await start({ argv: ['--setting', typed], answers: [folderOf(), '', '', GO_WORD] });
+    expect([asArgument.done.code, asArgument.done.refused, asArgument.asked, asArgument.model.calls.length]).toEqual([2, NOT_A_SETTING, [], 0]);
+    const dry = await start({ argv: ['--dry-run', '--records', folderOf(), '--setting', typed], isTTY: false });
+    expect([dry.done.code, dry.done.refused]).toEqual([2, NOT_A_SETTING]);
+    expect(readdirSync(out)).toEqual([]);
+  });
+
+  it('it has NO DEFAULT: --setting with nothing after it is refused, a dry run without it is refused, and a terminal closed at the question ends the run', async () => {
+    expect((await start({ argv: ['--setting'], answers: [folderOf(), '', '', GO_WORD] })).done).toEqual({ code: 2, refused: NOT_A_SETTING });
+    const dry = await start({ argv: ['--dry-run', '--records', folderOf()], isTTY: false });
+    expect(dry.done).toEqual({ code: 2, refused: `a dry run needs --setting: ${NOT_A_SETTING}` });
+    const t = terminalBy([['Which lines', (input) => input.end()]]);
+    const model = standIn(good);
+    const closed = await bareMain({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
+    expect([closed.code, closed.refused, model.calls.length]).toEqual([2, 'the terminal was closed before the go: no call was made and no file was written', 0]);
+    expect(readdirSync(out)).toEqual([]);
+    // how it is typed is said wherever the tool says how it is used
+    expect(USAGE.match(/--setting <both or question>/g)).toHaveLength(2);
+    expect(dry.screen).toContain(USAGE);
+  });
+
+  it('A WORD TYPED BEFORE THE QUESTION WAS SHOWN IS NOT THE SETTING: it is thrown away, the screen says so, and the answer typed after it is taken', async () => {
+    const t = terminalBy([['Which lines', 'question\n'], ['records folder 1: ', `${folderOf()}\n\n`], ['Symbols to mark', '\n'], ['This is the one pass', `${GO_WORD}\n`]]);
+    t.input.write('both\n');
+    const model = standIn(good);
+    const done = await bareMain({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
+    expect(done.code).toBe(0);
+    expect(t.screen().indexOf('Lines typed before this question was shown, and not read: 1.')).toBeLessThan(t.screen().indexOf('Which lines does this pass write?'));
+    expect(t.screen()).toContain(`T${SAID.question}.\n`);
+    expect(model.calls.every((c) => c.system === PLAIN_SYSTEM_QUESTION)).toBe(true);
+  });
+
+  it('THE PASS ITSELF TAKES NO OTHER WORD: with no setting, or one it does not know, it stops before any call', async () => {
+    const forms = readRecords(folderOf()).forms;
+    for (const setting of [undefined, null, 'off', 'BOTH', true, 'constructor']) {
+      const model = standIn(good);
+      await expect(passOverOf({ forms, capUsd: 2, setting, turn: model.turn, now: () => NOW }), String(setting)).rejects.toThrow('a pass needs its setting, both or question');
+      expect(model.calls).toHaveLength(0);
+    }
+  });
+
+  it('WITH question EACH CALL IS THE ONE THE APP MAKES UNDER THAT SETTING: the question alone, for every kind of test. No stored test is sent, and no plain test is in either file', async () => {
+    const folder = folderOf();
+    const { model } = await start({ argv: ['--setting', 'question'], answers: [folder, '', '', GO_WORD] });
+    const forms = readRecords(folder).forms.filter((f) => f.state === 'complete' && plainInputOf(f.form) !== null);
+    expect(model.calls).toHaveLength(forms.length);
+    expect(new Set(forms.map((f) => f.form.fields.wrongIf.check))).toEqual(new Set(['figure', 'date', 'news', 'price']));
+    forms.forEach((f, i) => {
+      const input = plainInputOf(f.form);
+      const request = plainRequestOf({ tests: false, company: input.company.short, route: input.route, test: input.test, question: input.question.text });
+      const asked = model.calls[i];
+      expect([asked.kind, asked.system, asked.user, asked.schema, asked.maxOutputTokens, asked.deadlineAt]).toEqual(['step', PLAIN_SYSTEM_QUESTION, request.user, PLAIN_SCHEMA_QUESTION, PLAIN_OUTPUT_TOKENS, NOW]);
+      expect(asked.user).not.toContain(input.test.text);
+    });
+    const [print, counts] = pagesIn(out);
+    const blocks = print.split(/^## \d+\. /m).slice(1, 9).filter((b) => b.includes('- the call: '));
+    expect(blocks).toHaveLength(6);
+    for (const block of blocks) {
+      expect(block).toContain('- the plain test, NOT ASKED FOR (this pass is over the plain question alone: the model is not asked for a plain test, and code writes none):\n  - as written: (none)\n  - a tail dropped before the checks: no\n  - refused: YES, missing (question_alone)\n  - shown: (nothing: today\'s words stay)');
+      expect(block).toContain('- the Plans tab\'s row and the guide\'s sheet would show: today\'s line (no plain line)\n');
+      expect(block).toContain('  - shown: Does the lantern still burn through the night?');
+    }
+    // code's own line for a price test is not there either
+    for (const never of ['written by CODE', 'stock falls 20% from its']) expect(print).not.toContain(never);
+    const [all] = counts.split(/^### /m).slice(1);
+    expect(all).toContain('- the plain test, whose line it is to write (a line that was not kept or not built is counted here too: the next line says how each one ended): nobody (the question alone) 6\n- the plain test: missing (question_alone) 6\n');
+    expect(all).toContain('- the plain test, code\'s lines alone (tests of kind price): none\n- the plain test, the model\'s lines alone (every other kind): none\n');
+    expect(all).toContain('- the plain question: shown 6\n');
+    expect(all).toContain('- what the Plans tab\'s row and the guide\'s sheet would show: today\'s line (no plain line) 6\n');
+    // a plain test nobody was asked for is no refusal: every one of the ten is 0 here, and the label says of what
+    expect(counts).toContain('Refusals in total, by reason, the plain question alone (no plain test was asked for): abbreviation 0; missing 0; no_event 0; number 0; other_company 0; shape 0; speaks_of_player 0; stale_time 0; too_long 0; trade_word 0\n');
+    expect(print).toContain('## Refusals in total, by reason\n\n- missing: 0\n');
+  });
+
+  it('A FORM THE TOOL FAILS ON in a pass over the question alone: no plain test was asked for, for a test of any kind and in every ending', async () => {
+    const failingAt = (nth) => { let reads = 0; return () => { reads += 1; if (reads === nth) throw new TypeError('a made-up failure'); return NOW; }; };
+    const kinds = ['figure', 'date', 'news', 'price'];
+    for (const kind of kinds) {
+      const forms = [{ sitting: 'made-up/run-1', caseId: 'zq-01', run: 1, state: 'complete', form: formOf({ kind }), offerId: null }];
+      const seen = new Set();
+      for (let nth = 1; nth <= 4; nth += 1) {
+        const { rows } = await passOver({ forms, capUsd: 2, setting: 'question', turn: standIn(good).turn, now: failingAt(nth) });
+        if (rows[0].notRun !== TOOL_ERROR) continue;
+        const block = formBlockOf(rows[0], 1).join('\n');
+        seen.add(rows[0].paid?.how ?? 'no call');
+        expect(block, `${kind}, read ${nth}`).toContain('- the plain test: not asked for (this pass is over the plain question alone)');
+        expect(block, `${kind}, read ${nth}`).not.toMatch(/CODE's to write|the plain test, as the model wrote it/);
+      }
+      // before its call, once it was started, and after a whole answer had come
+      expect([...seen].sort(), kind).toEqual(['answered', 'no call', 'unknown']);
+    }
+  });
+});
+
+describe('WHAT THE COUNTS PAGE COUNTS OF VERSION 2 OF THE WORDS (the build page of 29 Dec 2026, section 6)', () => {
+  const clauseOf = (length) => { const line = `Zentrobe Sheds sells fewer sheds to ${'the small builders of old barns and '.repeat(5)}`.slice(0, length - 1); return `${line.replace(/ $/, 'x')}y`; };
+  const newsForm = (over = {}) => {
+    const base = formOf({ kind: 'news' });
+    return { ...base, fields: { ...base.fields, wrongIf: { ...base.fields.wrongIf, ...over } } };
+  };
+  const priceForm = (text) => {
+    const base = formOf({ kind: 'price' });
+    return { ...base, fields: { ...base.fields, wrongIf: { ...base.fields.wrongIf, ...(text ? { text } : {}) } } };
+  };
+  const NIGHT = 'Does Zentrobe Sheds still light its lanterns?';
+  // each: the form, what the model writes for the test, and for the question (left out: a line that passes)
+  const FORMS = [
+    ['code writes it', priceForm(), null],
+    ['a price test whose words are about sales', priceForm('Zentrobe Sheds sells fewer sheds.'), null],
+    ['90 characters', newsForm(), clauseOf(90)],
+    ['91 characters', newsForm(), clauseOf(91)],
+    ['a dropped tail is no part of the length', newsForm(), 'Zentrobe Sheds sells fewer sheds")'],
+    ['the one word none', newsForm(), 'None.'],
+    ['a stored test that only says when something is due', newsForm({ text: 'Zentrobe Sheds\'s new line is not expected before 2028.' }), 'Zentrobe Sheds has no new line'],
+    ['one of two events', newsForm({ text: 'Zentrobe Sheds loses the Harrowgate contract, or closes its second yard.' }), 'Zentrobe Sheds loses its contract'],
+    ['words that go stale, in both lines', newsForm(), 'Zentrobe Sheds sells fewer sheds this year', 'Does Zentrobe Sheds sell more sheds today?'],
+    ['over the limit', newsForm(), clauseOf(121)],
+  ];
+  const passOf = async () => {
+    let at = -1;
+    const answers = FORMS.map(([, , plainTest, plainQuestion = NIGHT]) => ({ plainTest, plainQuestion }));
+    const turn = async ({ schema }) => {
+      at += 1;
+      const { plainTest, plainQuestion } = answers[at];
+      return { ok: true, usage, model: 'a-made-up-model', elapsedMs: 100, costUsd: 0.002, output: { ...(Object.hasOwn(schema.properties, 'plainTest') ? { plainTest } : {}), plainQuestion, end: PLAIN_END } };
+    };
+    const forms = FORMS.map(([, form], i) => ({ sitting: 'made-up/run-1', caseId: `zw-${String(i + 1).padStart(2, '0')}`, run: 1, state: 'complete', form, offerId: null }));
+    return passOver({ forms, capUsd: 2, turn, now: () => NOW });
+  };
+
+  it('code\'s lines apart from the model\'s; the model\'s shown over 90 characters; the lengths it wrote; no_event by category; stale_time in each line', async () => {
+    expect([clauseOf(90).length, clauseOf(91).length, clauseOf(121).length, LONG_TEST]).toEqual([90, 91, 121, 90]);
+    const { rows } = await passOf();
+    expect(rows.map((r) => [r.record.test.by, r.record.test.shown !== null, r.record.test.refused?.category ?? null])).toEqual([
+      ['code', true, null], ['code', false, 'not_only_the_stock'], ['model', true, null], ['model', true, null], ['model', true, null],
+      ['model', false, 'said_none'], ['model', false, 'only_when_due'], ['model', false, 'one_of_two'], ['model', false, 'moving_stretch'], ['model', false, 'over_120'],
+    ]);
+    const c = countsOf(rows);
+    expect(c.codeTest).toEqual({ shown: 1, 'refused: no_event': 1 });
+    expect(c.modelTest).toEqual({ shown: 3, 'refused: no_event': 3, 'refused: stale_time': 1, 'refused: too_long': 1 });
+    // code's two and the model's eight are all the tests there are
+    expect(c.test).toEqual({ shown: 4, 'refused: no_event': 4, 'refused: stale_time': 1, 'refused: too_long': 1 });
+    // 91 is over 90 and 90 is not; code's own line is in neither number
+    expect([c.modelShownLong, c.modelShown]).toEqual([1, 3]);
+    // the word "none" is not a warning the model wrote; a refused line's length counts as much as a shown one's
+    expect([...c.modelLengths].sort((a, b) => a - b)).toEqual(['Zentrobe Sheds has no new line'.length, 'Zentrobe Sheds sells fewer sheds'.length, 'Zentrobe Sheds loses its contract'.length, 'Zentrobe Sheds sells fewer sheds this year'.length, 90, 91, 121]);
+    expect(c.modelSaidNone).toBe(1);
+    expect([c.noEvent, c.noEventCategory]).toEqual([4, { not_only_the_stock: 1, said_none: 1, only_when_due: 1, one_of_two: 1 }]);
+    expect([c.staleTest, c.staleQuestion]).toEqual([1, 1]);
+    // whose question it is does not move them: the price forms' calls wrote a question only
+    expect(c.question).toEqual({ shown: 9, 'refused: stale_time': 1 });
+  });
+
+  it('the page says each as a number and holds none of the lines', async () => {
+    const { rows, spentUsd, stoppedAtCap } = await passOf();
+    const page = countsPageOf({ rows, dry: true, at: '2026-12-30T15:00:00.000Z', folders: [{ files: 10, unreadable: 0 }], capUsd: 2, setting: 'both', markedSymbols: 0, spentUsd, stoppedAtCap });
+    expect(page).toContain([
+      '- the plain test, code\'s lines alone (tests of kind price): refused: no_event 1; shown 1',
+      '- the plain test, the model\'s lines alone (every other kind): refused: no_event 3; refused: stale_time 1; refused: too_long 1; shown 3',
+      '- shown plain tests the model wrote that are over 90 characters: 1, out of the 3 of the model\'s that are shown',
+      '- the length, in characters, of the plain tests the model wrote, shown and refused, as the check measures it (its answer "none" is no such line and is not measured: 1): shortest 30; middle 42; longest 121; measured: 7',
+      '- plain tests refused as no event (no_event): 4; by category: not_only_the_stock 1; one_of_two 1; only_when_due 1; said_none 1',
+      '- lines refused for words of time that go stale (stale_time): plain tests 1; plain questions 1',
+      '',
+    ].join('\n'));
+    for (const words of ['Zentrobe', 'Harrowgate', 'lantern', 'barns', 'new line']) expect(page).not.toContain(words);
+    // with nothing to measure it says so and does not fail
+    const none = countsPageOf({ rows: [], dry: true, at: 'x', folders: [], capUsd: 2, setting: 'both', markedSymbols: 0, spentUsd: 0, stoppedAtCap: false });
+    expect(none).toContain('is not measured: 0): none; measured: 0\n');
+  });
+});
+
+describe('AN OLDER SITTING: forms the form step stored on 11 Dec 2026 (the build page of 29 Dec 2026, section 6)', () => {
+  /** A made-up record as the sittings of that day kept one: the session and its record stored, and the form once more at its end. */
+  const recordThen = (caseId, run, form) => ({ caseId, run, runMode: 'live', mode: 'form', stored: { session: { sessionId: `s-${caseId}`, form, exchanges: [] }, record: { findings: [] } }, final: { form } });
+  const olderSittingAt = () => {
+    const folder = path.join(root, 'made-up-older-sitting', 'run-20261211', 'records');
+    mkdirSync(folder, { recursive: true });
+    ['figure', 'date', 'news', 'price'].forEach((kind, i) => writeFileSync(path.join(folder, `zo0${i + 1}-r1.json`), JSON.stringify(recordThen(`zo-0${i + 1}`, 1, formOfDecember11({ kind })))));
+    writeFileSync(path.join(folder, 'zo05-r1.json'), JSON.stringify(recordThen('zo-05', 1, formOfDecember11({ kind: 'news', read: 'ticker' }))));
+    writeFileSync(path.join(folder, 'zo06-r1.json'), JSON.stringify(recordThen('zo-06', 1, formOfDecember11({ kind: 'news', over: { state: 'running' } }))));
+    return folder;
+  };
+
+  it('such a form holds no reading of the typed sentence, and is read all the same: the company, the kind, the stored lines, and the route word `area`', () => {
+    expect([Object.hasOwn(formOfDecember11(), 'route'), Object.hasOwn(formOf(), 'route')]).toEqual([false, true]);
+    const { forms, files, unreadable } = readRecords(olderSittingAt());
+    expect([files, unreadable, forms.map((f) => f.state)]).toEqual([6, 0, ['complete', 'complete', 'complete', 'complete', 'complete', 'running']]);
+    const inputs = forms.slice(0, 5).map((f) => plainInputOf(f.form, { offerId: f.offerId }));
+    expect(inputs.map((i) => [i.company.symbol, i.route, i.test.check, i.test.figure, i.test.day])).toEqual([
+      ['ZNTB', 'area', 'figure', '1,121 sheds', null], ['ZNTB', 'area', 'date', null, '2027-06-30'], ['ZNTB', 'area', 'news', null, null], ['ZNTB', 'area', 'price', null, null],
+      // a typed stock was the player's own pick then as now
+      ['ZNTB', 'company', 'news', null, null],
+    ]);
+    // the same stored lines give the same input today, but for the route word a later form keeps
+    expect(inputs[2]).toEqual({ ...plainInputOf(formOf({ kind: 'news' })), route: 'area' });
+  });
+
+  it.each([['both', 4], ['question', 0]])('THE DRY RUN READS IT, with %s: every whole form gets its call, and nothing else of the form is sent or written', async (setting, plainTests) => {
+    const folder = olderSittingAt();
+    const t = terminal([], { isTTY: false });
+    const done = await main({ argv: ['--dry-run', '--records', folder, '--out', out, '--setting', setting], env: {}, io: t.io, now: () => NOW });
+    expect(done).toMatchObject({ code: 0, rows: 6, stoppedAtCap: false });
+    const print = readFileSync(path.join(out, `${DRY_PREFIX}${PRINT_NAME}`), 'utf8');
+    const counts = readFileSync(path.join(out, `${DRY_PREFIX}${COUNTS_NAME}`), 'utf8');
+    expect(counts).toContain('- records read: 6; by the form\'s state: complete 5; running 1\n- forms that get plain lines (complete, with a company, a filled test of a known kind and a filled question): 5\n');
+    expect(counts).toContain('- stored tests by kind: date 1; figure 1; news 2; price 1\n');
+    expect(print.match(/^- the route word sent: area$/gm)).toHaveLength(4);
+    expect(print.match(/^- the route word sent: company$/gm)).toHaveLength(1);
+    // the round's fourth answer is cut off: with both lines, the figure, the date, the news and code's own line are there
+    expect(print.match(/^- the plain test, (?:written by the model|written by CODE \(no model, no cost\)):$/gm)?.length ?? 0).toBe(plainTests);
+    for (const never of ['XYZZY', TYPED_WORDS, 'example.test']) for (const page of [print, counts, t.screen()]) expect(page, never).not.toContain(never);
+  });
+
+  it('A REAL-SHAPED PASS over it sends what the app would send for such a form, and nothing the player typed', async () => {
+    const folder = olderSittingAt();
+    const model = standIn(good);
+    const t = terminal([folder, '', '', GO_WORD]);
+    const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn });
+    expect(done.code).toBe(0);
+    expect(model.calls.map((c) => /^Where the plan came from: (\w+)$/m.exec(c.user)[1])).toEqual(['area', 'area', 'area', 'area', 'company']);
+    readRecords(folder).forms.slice(0, 5).forEach((f, i) => {
+      expect(model.calls[i].user).toBe(plainRequestOf({ tests: true, ...requestPartsOf(plainInputOf(f.form)) }).user);
+      for (const never of [TYPED_WORDS, 'XYZZY', 'example.test']) expect(`${model.calls[i].system}\n${model.calls[i].user}`).not.toContain(never);
+    });
   });
 });
