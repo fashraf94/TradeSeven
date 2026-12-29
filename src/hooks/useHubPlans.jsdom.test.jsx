@@ -1361,6 +1361,31 @@ describe('one plan\'s page', () => {
       expect([seen.page, seen.read.followedSince]).toEqual([null, true]);
     });
 
+    it('also when the hub was closed before the answer came: the next one knows it, and asks as every hub does', async () => {
+      await open(CHOOSE);
+      await answerTo('session', { ok: true, page: facts() });
+      act(() => { seen.follow(); });
+      roots[0].unmount();
+      await answerTo('follow', { ok: true, page: plan() });
+      expect(r.reads).toHaveLength(1);
+      mountProbe();
+      expect([seen.read.status, seen.read.followedSince, r.reads.length]).toEqual(['ready', true, 2]);
+      await land(1, WITH_IT);
+      expect(seen.read.followedSince).toBeUndefined();
+    });
+
+    it('nothing of that for the next owner, whose read was out as the answer came', async () => {
+      await open(CHOOSE);
+      await answerTo('session', { ok: true, page: facts() });
+      act(() => { seen.follow(); });
+      r.identity = who('uid-B');
+      roots[0].rerender();
+      await answerTo('follow', { ok: true, page: plan() });
+      expect(r.reads).toHaveLength(2);
+      await land(1, NOT_YET);
+      expect([seen.read.status, seen.read.followedSince]).toEqual(['ready', undefined]);
+    });
+
     it('nothing of that after a follow of a plan that was stopped in the meantime: it is not among those followed', async () => {
       await follows({ ok: true, page: plan({ following: false }) });
       expect([seen.page.facts.following, seen.read.followedSince, r.reads.length]).toEqual([false, undefined, 2]);

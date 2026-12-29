@@ -249,6 +249,8 @@ export default function useHubPlans({ noBook = null } = {}) {
   const monitorRef = useRef(null);
   // How many answers the player sent there: a read asked for before the last of them is older than what it brought.
   const answersRef = useRef(0);
+  // The read of its panel that a refused answer asked for, while it is out: of which opening.
+  const rereadRef = useRef(null);
   // The player closed a followed plan's row: until the hub is left, none opens by itself.
   const closedRef = useRef(false);
 
@@ -292,10 +294,14 @@ export default function useHubPlans({ noBook = null } = {}) {
     return out;
   }, [uid, watch, onMonitor, refused]);
 
-  /** A read of the tab shows the open plan in a newer revision than its panel, or on another day than that was read on: the panel is read again. */
+  /**
+   * A read of the tab shows the open plan in a newer revision than its panel, or on another day than that was read on: the panel is read again.
+   * Not while a refused answer has it read already: that read brings what the plan is now, and a second one would take the refusal's line away.
+   */
   const keepUp = useCallback((rows) => {
     const now = monitorRef.current;
-    const row = now?.key === key && now.status === 'ready' && !now.busy ? rows.find((one) => one.kind === 'followed' && one.planId === now.id) : null;
+    const isDue = now?.key === key && now.status === 'ready' && !now.busy && rereadRef.current?.opened !== now.opened;
+    const row = isDue ? rows.find((one) => one.kind === 'followed' && one.planId === now.id) : null;
     if (row && (row.rev > now.panel.rev || now.readOn !== marketDay())) readMonitor(now.opened, now.id, { quiet: true });
   }, [key, readMonitor]);
 
@@ -514,13 +520,13 @@ export default function useHubPlans({ noBook = null } = {}) {
 
   const closePage = useCallback(() => turn(null), [turn]);
 
-  /** A plan was followed: the last good answer is older than that, and so is every read that is still out. */
+  /** A plan was followed: the last good answer is older than that, the one kept for the next hub too, and so is every read that is still out. */
   const markFollowed = useCallback(() => {
-    followedRef.current = seqRef.current;
+    if (mine()) followedRef.current = seqRef.current;
     const marked = (kept) => (kept?.key === key && kept.view ? { ...kept, followedSince: true } : kept);
     if (LAST_GOOD.has(key)) LAST_GOOD.set(key, marked(LAST_GOOD.get(key)));
     setRead(marked);
-  }, [key]);
+  }, [key, mine]);
 
   /** One tap on the page's own control: `ask` makes its requests, and the page then shows the plan as the server says it is. */
   const act = useCallback(async (busy, ask) => {
@@ -540,10 +546,10 @@ export default function useHubPlans({ noBook = null } = {}) {
       // What it did is the newest line of the plan's own story.
       turn({ ...pageRef.current, busy: null, facts, id: facts.id, kind: facts.kind, error: out.ok ? null : errorOf(out), said: out.ok ? facts.story.at(-1)?.text ?? null : null });
     }
-    // The counts and the rows are the server's, whether or not the page is still open.
-    if (mine() && !out.off && (out.ok || out.page)) {
+    // The counts and the rows are the server's, whether or not the page is still open. A hub that has gone by then asks for nothing.
+    if (!out.off && (out.ok || out.page)) {
       if (busy === 'follow' && out.page?.following) markFollowed();
-      load();
+      if (mine()) load();
     }
     return changed;
   }, [uid, turn, onPage, mine, refused, load, markFollowed]);
@@ -624,7 +630,11 @@ export default function useHubPlans({ noBook = null } = {}) {
       const error = out.ok || gone ? null : errorOf(out);
       watch({ ...was, busy: null, ...(out.panel ? { panel: out.panel, readOn } : null), done: out.done ?? null, gone, error });
       // Refused because the plan or its update is not what was shown: what it is now, under the line that says so.
-      if (gone || out.code === 'plan_stale') readMonitor(now.opened, now.id, { quiet: true, keeps: true });
+      if (gone || out.code === 'plan_stale') {
+        const reread = { opened: now.opened };
+        rereadRef.current = reread;
+        readMonitor(now.opened, now.id, { quiet: true, keeps: true }).then(() => { if (rereadRef.current === reread) rereadRef.current = null; });
+      }
     }
     // The rows and the counts are the server's, whether or not the row is still open.
     if (mine() && !out.off && (out.ok ? out.panel.rev !== now.panel.rev || out.panel.following !== now.panel.following : PANEL_LOST.includes(out.code))) load();
