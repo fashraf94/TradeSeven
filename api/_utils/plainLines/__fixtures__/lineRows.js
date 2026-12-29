@@ -208,6 +208,8 @@ export const ROWS = Object.freeze({
       // a place in a row
       ['boats', 'Quillon opens its third yard late.', 'its third yard opens late', 'shown'],
       ['boats', 'Quillon adds another yard late.', 'a third yard opens late', 'shown'],
+      ['kettles', 'Marrowby opens its third factory late.', 'its third factory opens late', 'shown'],
+      ['kettles', 'Marrowby opens one more plant late.', 'a third plant opens late', 'shown'],
       ['boats', 'Quillon falls to third in ferry sales.', 'Quillon Boats falls to third in ferry sales', 'shown'],
       ['kettles', 'Marrowby\'s fourth kettle line opens late.', 'the fourth kettle line opens late', 'shown'],
       ['kettles', 'A third strike shuts the works.', 'a third strike shuts the works', 'shown'],
