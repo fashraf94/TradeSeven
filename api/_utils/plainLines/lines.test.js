@@ -106,7 +106,7 @@ describe('the hashes of the stored lines', () => {
 });
 
 describe('THE PRICE TEST\'S LINE, by code: the approved words, as a clause', () => {
-  const input = (value, company = ZENTROBE) => ({ company: companyOf(company), test: { check: 'price', text: 'unused', value } });
+  const input = (value, company = ZENTROBE) => ({ company: companyOf(company), test: { check: 'price', text: 'The stock moves as far as the plan said.', value } });
   it('the day is the month and the day, with no weekday and no year', () => {
     expect(closeDayWordsOf('2026-12-21')).toBe('Dec 21');
     expect(closeDayWordsOf('2027-01-04')).toBe('Jan 4');
@@ -547,7 +547,7 @@ describe('THE ROW\'S CASE IS STORED WITH THE LINE, worked out where the company\
   it('a screen is sent the stored case, and "keeps all" only for a line that says so itself', () => {
     const form = formOf({ kind: 'news' });
     const record = recordOf(form);
-    const view = (plainLines) => plainViewOf({ plainLines, wrongIf: form.fields.wrongIf, question: form.fields.question }).test.case;
+    const view = (plainLines) => plainViewOf({ plainLines, wrongIf: form.fields.wrongIf, question: form.fields.question, tests: true }).test.case;
     expect(view(record)).toBe('keeps_all');
     for (const keeps of [false, null, undefined, 'true', 1, {}]) expect(view({ ...record, test: { ...record.test, keeps } }), JSON.stringify(keeps)).toBe('leaves_one_out');
     const { keeps: _keeps, ...older } = record.test;
@@ -556,9 +556,9 @@ describe('THE ROW\'S CASE IS STORED WITH THE LINE, worked out where the company\
   it('a followed plan keeps the case with the line, and its page is sent the same', () => {
     const news = formOf({ kind: 'news' });
     const figure = formOf({ kind: 'figure' });
-    const viewOf = (form) => plainViewOf({ plainLines: followedCopyOf(recordOf(form), form), wrongIf: form.fields.wrongIf, question: form.fields.question });
-    expect(followedCopyOf(recordOf(news), news).test.keeps).toBe(true);
-    expect(followedCopyOf(recordOf(figure), figure).test.keeps).toBe(false);
+    const viewOf = (form) => plainViewOf({ plainLines: followedCopyOf(recordOf(form), form, { tests: true }), wrongIf: form.fields.wrongIf, question: form.fields.question, tests: true });
+    expect(followedCopyOf(recordOf(news), news, { tests: true }).test.keeps).toBe(true);
+    expect(followedCopyOf(recordOf(figure), figure, { tests: true }).test.keeps).toBe(false);
     expect(viewOf(news).test).toEqual({ clause: LINE, case: 'keeps_all' });
     expect(viewOf(figure).test).toEqual({ clause: LINE, case: 'leaves_one_out' });
   });
@@ -567,7 +567,7 @@ describe('THE ROW\'S CASE IS STORED WITH THE LINE, worked out where the company\
 describe('WHAT A SCREEN IS SENT: a line only while the hash it was written from is the stored line\'s', () => {
   const form = formOf({ kind: 'news' });
   const record = recordOf(form);
-  const view = (plainLines, f = form) => plainViewOf({ plainLines, wrongIf: f.fields.wrongIf, question: f.fields.question });
+  const view = (plainLines, f = form) => plainViewOf({ plainLines, wrongIf: f.fields.wrongIf, question: f.fields.question, tests: true });
   it('both lines shown', () => {
     expect(view(record)).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED } });
   });
@@ -603,9 +603,9 @@ describe('WHAT A SCREEN IS SENT: a line only while the hash it was written from 
     expect(view({ ...record, schema: 'plain-lines/2' })).toBeNull();
     const { schema: _schema, ...unnamed } = record;
     expect(view(unnamed)).toBeNull();
-    expect(view({ ...followedCopyOf(record, form), schema: 'plain-lines/2' })).toBeNull();
+    expect(view({ ...followedCopyOf(record, form, { tests: true }), schema: 'plain-lines/2' })).toBeNull();
     // the shape this build writes is sent
-    expect(view(followedCopyOf(record, form))).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED } });
+    expect(view(followedCopyOf(record, form, { tests: true }))).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED } });
   });
   it('nothing for a stored line that is not filled, whatever the record says', () => {
     const empty = { ...form, fields: { ...form.fields, wrongIf: { state: 'not_verified', text: null, check: null, value: null }, question: { state: 'not_verified', text: null } } };
@@ -617,8 +617,8 @@ describe('WHAT A SCREEN IS SENT: a line only while the hash it was written from 
     expect(view({ ...record, question: marked(record.question) })).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: null });
     expect(view({ ...record, test: marked(record.test), question: marked(record.question) })).toBeNull();
     // and a followed plan is handed neither
-    expect(followedCopyOf({ ...record, test: marked(record.test), question: marked(record.question) }, form)).toBeNull();
-    expect(followedCopyOf({ ...record, test: marked(record.test) }, form)).toMatchObject({ test: { shown: null, hash: null }, question: { shown: ASKED } });
+    expect(followedCopyOf({ ...record, test: marked(record.test), question: marked(record.question) }, form, { tests: true })).toBeNull();
+    expect(followedCopyOf({ ...record, test: marked(record.test) }, form, { tests: true })).toMatchObject({ test: { shown: null, hash: null }, question: { shown: ASKED } });
     // any mark at all counts, not only a whole one
     for (const refused of [{}, 'number', true, 0, '']) expect(view({ ...record, test: { ...record.test, refused } }).test, JSON.stringify(refused)).toBeNull();
   });
@@ -632,35 +632,35 @@ describe('WHAT A FOLLOWED PLAN KEEPS: the two shown lines with their hashes', ()
   const form = formOf({ kind: 'news' });
   it('both shown', () => {
     const record = recordOf(form);
-    expect(followedCopyOf(record, form)).toEqual({
+    expect(followedCopyOf(record, form, { tests: true })).toEqual({
       schema: 'plain-lines/1', wordsVersion: 1,
       test: { shown: LINE, hash: testHashOf(form.fields.wrongIf), keeps: true },
       question: { shown: ASKED, hash: questionHashOf(form.fields.question) },
     });
   });
   it('keeps no line as written, no reason, no cost and no route word', () => {
-    const copy = followedCopyOf(recordOf(form, { test: { written: `${LINE}"}`, trimmed: 'closers', refused: null, shown: LINE } }), form);
+    const copy = followedCopyOf(recordOf(form, { test: { written: `${LINE}"}`, trimmed: 'closers', refused: null, shown: LINE } }), form, { tests: true });
     expect(Object.keys(copy).sort()).toEqual(['question', 'schema', 'test', 'wordsVersion']);
     expect(Object.keys(copy.test).sort()).toEqual(['hash', 'keeps', 'shown']);
     expect(Object.keys(copy.question).sort()).toEqual(['hash', 'shown']);
     expect(JSON.stringify(copy)).not.toMatch(/closers|written|refused|costUsd|route/);
   });
   it('a refused line is kept as none; both refused: no copy at all', () => {
-    const one = followedCopyOf(recordOf(form, { test: refused('x.', 'shape', 'end_mark') }), form);
+    const one = followedCopyOf(recordOf(form, { test: refused('x.', 'shape', 'end_mark') }), form, { tests: true });
     expect(one.test).toEqual({ shown: null, hash: null, keeps: null });
     expect(one.question.shown).toBe(ASKED);
-    expect(followedCopyOf(recordOf(form, { test: refused('x.', 'shape', 'end_mark'), question: refused('x', 'shape', 'no_question_mark') }), form)).toBeNull();
+    expect(followedCopyOf(recordOf(form, { test: refused('x.', 'shape', 'end_mark'), question: refused('x', 'shape', 'no_question_mark') }), form, { tests: true })).toBeNull();
   });
   it('a line whose stored line changed since is not copied', () => {
     const changed = { ...form, fields: { ...form.fields, wrongIf: { ...form.fields.wrongIf, text: 'Zentrobe Sheds stops selling sheds to anyone.' } } };
-    expect(followedCopyOf(recordOf(form), changed).test).toEqual({ shown: null, hash: null, keeps: null });
+    expect(followedCopyOf(recordOf(form), changed, { tests: true }).test).toEqual({ shown: null, hash: null, keeps: null });
   });
   it('no record, no copy', () => {
-    expect(followedCopyOf(undefined, form)).toBeNull();
-    expect(followedCopyOf({ schema: 'other' }, form)).toBeNull();
+    expect(followedCopyOf(undefined, form, { tests: true })).toBeNull();
+    expect(followedCopyOf({ schema: 'other' }, form, { tests: true })).toBeNull();
   });
   it('the copy is read by a screen as the record is', () => {
-    const copy = followedCopyOf(recordOf(form), form);
-    expect(plainViewOf({ plainLines: copy, wrongIf: form.fields.wrongIf, question: form.fields.question })).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED } });
+    const copy = followedCopyOf(recordOf(form), form, { tests: true });
+    expect(plainViewOf({ plainLines: copy, wrongIf: form.fields.wrongIf, question: form.fields.question, tests: true })).toEqual({ test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED } });
   });
 });

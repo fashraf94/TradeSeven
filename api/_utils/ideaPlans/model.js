@@ -43,7 +43,7 @@ import { formViewOf, labelOf, isCalendarDay, searchedUrlsOf, publishedDayOf } fr
 import { etDateOf } from '../sharedResearch/session.js';
 import { currentFindingsOf } from '../researchRecords/model.js';
 import { FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
-import { plainLinesFlagOn } from '../plainLines/gate.js';
+import { plainQuestionsOn, plainTestsOn } from '../plainLines/gate.js';
 import { followedCopyOf } from '../plainLines/view.js';
 import {
   PLAN_WORDS_VERSION, startedCheckWordsOf, startedLineOf, stoppedLineOf,
@@ -161,9 +161,10 @@ export function planOf({ session, record, userId, nowIso }) {
   const { choice } = form;
   const nc = form.fields.nextCheck;
   // plain plan ideas, Part B (dark): the two plain lines that may be shown, with the hashes of the stored lines they
-  // were written from, copied when the plan is followed (plainLines/view.js followedCopyOf). The switch off, or no line
-  // to show: the plan holds no such field and is exactly as before. The research copy below is untouched either way.
-  const plainLines = plainLinesFlagOn() ? followedCopyOf(session.plainLines, form) : null;
+  // were written from, copied when the plan is followed (plainLines/view.js followedCopyOf); with the switch at
+  // 'question', the question alone, and the plan keeps today's test. The switch off, or no line to show: the plan holds
+  // no such field and is exactly as before. The research copy below is untouched either way.
+  const plainLines = plainQuestionsOn() ? followedCopyOf(session.plainLines, form, { tests: plainTestsOn() }) : null;
   const plan = {
     schema: PLAN_SCHEMA_ID,
     planId: session.sessionId,

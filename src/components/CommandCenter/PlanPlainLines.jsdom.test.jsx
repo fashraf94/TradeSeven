@@ -60,7 +60,7 @@ function sentFor(kind, { test = shown(LINE), question = shown(ASKED) } = {}) {
     call: { made: true, why: null, failed: null, timedOut: false, model: 'a-made-up-model', inputTokens: 1, outputTokens: 1, costUsd: 0.000012, elapsedMs: 1, budgetMs: 6000 },
     wordsVersion: 1, startedAt: AT, at: AT,
   });
-  return plainViewOf({ plainLines, wrongIf: form.fields.wrongIf, question: form.fields.question });
+  return plainViewOf({ plainLines, wrongIf: form.fields.wrongIf, question: form.fields.question, tests: true });
 }
 /** A test that holds no number is kept whole by any clause (case 1); one that holds a number the filler leaves out is case 2. */
 const KEEPS_ALL = sentFor('news');
@@ -78,7 +78,7 @@ function sentForPrice({ question = shown(ASKED) } = {}) {
     call: { made: true, why: null, failed: null, timedOut: false, model: 'a-made-up-model', inputTokens: 1, outputTokens: 1, costUsd: 0.000012, elapsedMs: 1, budgetMs: 6000 },
     wordsVersion: 1, startedAt: AT, at: AT,
   });
-  return plainViewOf({ plainLines, wrongIf: form.fields.wrongIf, question: form.fields.question });
+  return plainViewOf({ plainLines, wrongIf: form.fields.wrongIf, question: form.fields.question, tests: true });
 }
 const PRICE = sentForPrice();
 const PRICE_ALONE = sentForPrice({ question: missing() });

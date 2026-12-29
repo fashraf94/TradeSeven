@@ -11,7 +11,7 @@
 // the line on what the check looks at stays. Pure: no clock, no store, no network.
 
 import { ahead } from './row.js';
-import { plainLinesFlagOn } from '../plainLines/gate.js';
+import { plainQuestionsOn, plainTestsOn } from '../plainLines/gate.js';
 import { plainViewOf } from '../plainLines/view.js';
 
 const passed = (date, todayEt) => typeof date === 'string' && ahead(date, todayEt) === null;
@@ -39,17 +39,18 @@ const NOT_SENT = Object.freeze(['archetype', 'plainLines']);
  * archetype it was followed with stays here: every answer that holds a plan whole comes through this function.
  * Plain plan ideas, Part B (dark): the plan's copy of its plain lines stays here too, always. With the plain lines'
  * switch on, the page is sent `plain` beside the research: each line only while it was written from the plan's stored
- * test or question as it is now (plainLines/view.js plainViewOf). The switch off, an older plan, a refused or missing
- * line: no `plain`, and a plan that holds neither field is answered as the same object as before.
+ * test or question as it is now (plainLines/view.js plainViewOf), and the plain test only with the switch at 'both'. The
+ * switch off, an older plan, a refused or missing line: no `plain`, and a plan that holds neither field is answered as
+ * the same object as before.
  */
 export function pagePlanOf(plan, todayEt) {
   const nextCheck = saidOf(plan?.nextCheck, todayEt);
   const research = pageFormOf(plan?.research, todayEt);
   const said = nextCheck === plan?.nextCheck && research === plan?.research ? plan : { ...plan, nextCheck, research };
   const sent = said && NOT_SENT.some((name) => Object.hasOwn(said, name)) ? Object.fromEntries(Object.entries(said).filter(([name]) => !NOT_SENT.includes(name))) : said;
-  if (!sent || !plainLinesFlagOn()) return sent;
+  if (!sent || !plainQuestionsOn()) return sent;
   // read from the plan as stored: the check day the page leaves out is no part of the test or the question
-  const plain = plainViewOf({ plainLines: plan.plainLines, wrongIf: plan.research?.fields?.wrongIf, question: plan.research?.fields?.question });
+  const plain = plainViewOf({ plainLines: plan.plainLines, wrongIf: plan.research?.fields?.wrongIf, question: plan.research?.fields?.question, tests: plainTestsOn() });
   return plain ? { ...sent, plain } : sent;
 }
 

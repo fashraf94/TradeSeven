@@ -43,7 +43,8 @@
 // reservation that was never made changes nothing. If the closing fails too, the ledger's own sweep closes it at its
 // maximum ten minutes on.
 //
-// The switch (gate.js plainLinesFlagOn) is the CALLER's to read: the route reaches this only with it on.
+// The switch (gate.js) is the CALLER's to read: the route reaches this only with plain questions on, and says in `tests`
+// whether plain tests are on too. Without them the call asks for the question alone and no plain test is written.
 //
 // A failure is logged by its name and code only: never a line, a stored test, a question or a player's id.
 
@@ -103,12 +104,13 @@ async function boundedWrite(inTurn, work, { byMs, now }) {
  * @param {string} a.attempt  that step's attempt (lastStep.startedAt), which names the ledger id
  * @param {number} a.t0  the request's own start, in milliseconds
  * @param {object} a.session  the session as recordStep left it
+ * @param {boolean} a.tests  are plain tests on (gate.js plainTestsOn)? Anything but true asks for the question alone
  * @param {Function} [a.inTurn]  the request's turnstile for its transactions
  * @param {{ reservePlainLines: Function, recordPlainLines: Function }} a.store  sharedResearch/store.js's two writers
  * @param {Function} [a.turn]  the model adapter (default: the research form's own)
  * @returns {Promise<null | { state: 'kept'|'not_kept'|'failed', plainLines?: object }>}  null: not a form that gets plain lines
  */
-export async function runPlainStage({ db, uid, sessionId, stepId, attempt, t0, session, inTurn = alone, store, turn = undefined, now = Date.now }) {
+export async function runPlainStage({ db, uid, sessionId, stepId, attempt, t0, session, tests, inTurn = alone, store, turn = undefined, now = Date.now }) {
   const stageBy = t0 + PLAIN_STAGE_BY_MS;
   const write = (work, byMs = stageBy) => boundedWrite(inTurn, work, { byMs, now });
   let opId = null;
@@ -149,11 +151,11 @@ export async function runPlainStage({ db, uid, sessionId, stepId, attempt, t0, s
       } else {
         // the reservation took time: the call gets what is left now
         const budgetMs = callBudgetOf({ t0, nowMs: now() });
-        outcome = budgetMs === 0 ? noCallOf('no_time') : await runPlainCall({ input, budgetMs, ...(turn ? { turn } : {}), now });
+        outcome = budgetMs === 0 ? noCallOf('no_time') : await runPlainCall({ input, tests, budgetMs, ...(turn ? { turn } : {}), now });
       }
     }
 
-    const lines = plainLinesFrom({ input, outcome });
+    const lines = plainLinesFrom({ input, tests, outcome });
     const at = new Date(now()).toISOString();
     const plainLines = plainLinesOf({ form, input, test: lines.test, testBy: lines.testBy, question: lines.question, call: outcome.call, wordsVersion: PLAIN_WORDS_VERSION, startedAt, at });
     const close = reserved ? plainCloseOf(outcome) : null;

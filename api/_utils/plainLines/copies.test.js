@@ -1,13 +1,16 @@
 // api/_utils/plainLines/copies.test.js
 //
-// Plain plan ideas, Part B: WHERE A PLAIN LINE TRAVELS, with the switch ON and with it OFF (the switch is a double
-// here, so every row runs in both states whatever the shipped value is; plainLines.dark.test.js holds the shipped one):
+// Plain plan ideas, Part B: WHERE A PLAIN LINE TRAVELS, at each of the switch's three settings (the switch is a double
+// here, so every row runs whatever the shipped value is; plainLines.dark.test.js holds the shipped one). "SWITCH ON" is
+// 'both'; the rows of 'question', the question alone, name it:
 //   - the Plans tab's read (directionPlans/tab.js): a row is handed its plain test only with the switch on, only while
 //     the line was written from the stored test as it is now, with its case; with the switch off the store is asked
 //     for exactly the fields it has always been asked for, and the rows are byte for byte;
 //   - a followed plan (ideaPlans/model.js planOf): the two shown lines are copied with their hashes; the research copy
 //     is the same with and without;
 //   - the plan's page (directionPlans/pageCheckDay.js pagePlanOf): the stored copy is never sent; `plain` is;
+//   - AT 'question' NO PLAIN TEST TRAVELS ANYWHERE, also one that was stored while both lines were on: not to a row, not to
+//     the page, not to a followed plan. The question does;
 //   - THE PLAN CHECK READS WHAT IT READS TODAY (the build prompt's rule 4): what the nightly check is told of a plan is
 //     the same with the plain lines stored and without, and no file of the check names them.
 // Made-up forms; the lines are filler about kettles and lanterns.
@@ -17,11 +20,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const flag = vi.hoisted(() => ({ on: false }));
-vi.mock('../../../src/config/plainLinesFlags.js', () => ({ get PLAIN_LINES_ENABLED() { return flag.on; } }));
+const flag = vi.hoisted(() => ({ mode: 'off' }));
+vi.mock('../../../src/config/plainLinesFlags.js', () => ({ get PLAIN_LINES_MODE() { return flag.mode; } }));
 
-import { plainLinesFlagOn } from './gate.js';
-import { PLAIN_LINES_SCHEMA, ROW_CASES, plainInputOf, plainLinesOf, followedCopyOf, testHashOf, questionHashOf } from './lines.js';
+import { plainQuestionsOn, plainTestsOn } from './gate.js';
+import { missingLineOf } from './checks.js';
+import { PLAIN_LINES_SCHEMA, ROW_CASES, plainInputOf, plainLinesOf, followedCopyOf, testHashOf, questionHashOf, writtenFor } from './lines.js';
 import { STORED_QUESTION, STORED_TESTS, formOf } from './__fixtures__/forms.js';
 import { ROW_FIELDS, PLAN_FIELDS, ROW_FIELDS_PLAIN, PLAN_FIELDS_PLAIN, readPlansTab } from '../directionPlans/tab.js';
 import { pagePlanOf } from '../directionPlans/pageCheckDay.js';
@@ -48,17 +52,13 @@ const recordOf = (form, { test = shown(LINE), question = shown(ASKED) } = {}) =>
   form, input: plainInputOf(form), test, testBy: form.fields.wrongIf.check === 'price' ? 'code' : 'model', question, call: CALL, wordsVersion: 1, startedAt: AT, at: AT,
 });
 
-beforeEach(() => { flag.on = false; });
+beforeEach(() => { flag.mode = 'off'; });
 
 describe('the switch\'s double: the gate reads it at call time', () => {
-  it('off, on, off again, with no module reloaded', () => {
-    expect(plainLinesFlagOn()).toBe(false);
-    flag.on = true;
-    expect(plainLinesFlagOn()).toBe(true);
-    flag.on = 'true';
-    expect(plainLinesFlagOn()).toBe(false);
-    flag.on = false;
-    expect(plainLinesFlagOn()).toBe(false);
+  it('off, both, the question alone, a word it does not know, off again, with no module reloaded', () => {
+    const answers = [];
+    for (const mode of ['off', 'both', 'question', 'true', 'off']) { flag.mode = mode; answers.push([mode, plainQuestionsOn(), plainTestsOn()]); }
+    expect(answers).toEqual([['off', false, false], ['both', true, true], ['question', true, false], ['true', false, false], ['off', false, false]]);
   });
 });
 
@@ -90,7 +90,7 @@ describe('THE PLANS TAB\'S READ: a row\'s plain test', () => {
     'sharedResearchSessions/s-theirs': session('s-theirs', news, { userId: 'u9', plainLines: recordOf(news) }),
     // followed plans: the plan's own copy of the two lines and of the stored test
     'sharedResearchSessions/s-followed': session('s-followed', followedForm, { plainLines: recordOf(followedForm) }),
-    'ideaPlans/s-followed': planDoc('s-followed', { plainLines: followedCopyOf(recordOf(followedForm), followedForm), research: { fields: { wrongIf: followedForm.fields.wrongIf, heavy: 'x'.repeat(50) } } }),
+    'ideaPlans/s-followed': planDoc('s-followed', { plainLines: followedCopyOf(recordOf(followedForm), followedForm, { tests: true }), research: { fields: { wrongIf: followedForm.fields.wrongIf, heavy: 'x'.repeat(50) } } }),
     'sharedResearchSessions/s-followed-old': session('s-followed-old', followedForm, { plainLines: recordOf(followedForm) }),
     'ideaPlans/s-followed-old': planDoc('s-followed-old', { createdAt: '2026-12-21T15:00:00.000Z', research: { fields: { wrongIf: followedForm.fields.wrongIf } } }),
   });
@@ -118,7 +118,7 @@ describe('THE PLANS TAB\'S READ: a row\'s plain test', () => {
     expect(masked.costs.flatMap((c) => c.fields ?? []).filter((f) => /plain|research|form\.fields/.test(f))).toEqual([]);
   });
   it('SWITCH ON: the store is asked for the lines and the stored test beside the same fields, and for nothing else', async () => {
-    flag.on = true;
+    flag.mode = 'both';
     const { masked } = await read();
     expect(asked(masked, 'sharedResearchSessions').filter((f) => f.includes('planRow') && f.includes('plainLines'))).toEqual([[...ROW_FIELDS, 'plainLines', 'form.fields.wrongIf']]);
     expect(asked(masked, 'ideaPlans')).toEqual([[...PLAN_FIELDS, 'plainLines', 'research.fields.wrongIf']]);
@@ -126,7 +126,7 @@ describe('THE PLANS TAB\'S READ: a row\'s plain test', () => {
     for (const c of masked.costs) for (const heavy of ['exchanges', 'research', 'known', 'findings', 'form.fields']) if (Array.isArray(c.fields) && c.fields.includes('planRow')) expect(c.fields).not.toContain(heavy);
   });
   it('SWITCH ON: each row is handed its plain test with its case, or nothing', async () => {
-    flag.on = true;
+    flag.mode = 'both';
     const { byId } = await read();
     expect(byId['s-keeps'].plainTest).toEqual({ clause: LINE, case: ROW_CASES.KEEPS_ALL });
     // the stored figure test holds a number and a day; the clause holds neither
@@ -141,7 +141,7 @@ describe('THE PLANS TAB\'S READ: a row\'s plain test', () => {
     expect(Object.hasOwn(byId['s-followed-old'], 'plainTest')).toBe(false);
   });
   it('SWITCH ON: a row holds a clause and a case and nothing else of the record: no line as written, no reason, no hash, no cost', async () => {
-    flag.on = true;
+    flag.mode = 'both';
     const { out } = await read();
     for (const r of out.rows.filter((x) => x.plainTest)) expect(Object.keys(r.plainTest)).toEqual(['clause', 'case']);
     const text = JSON.stringify(out);
@@ -150,7 +150,7 @@ describe('THE PLANS TAB\'S READ: a row\'s plain test', () => {
   });
   it('ON and OFF: take the plain test away and every row, and the whole answer, is the same', async () => {
     const off = (await read()).out;
-    flag.on = true;
+    flag.mode = 'both';
     const on = (await read()).out;
     const bare = on.rows.map((r) => { const { plainTest: _plainTest, ...rest } = r; return rest; });
     expect(bare).toEqual(off.rows);
@@ -159,14 +159,25 @@ describe('THE PLANS TAB\'S READ: a row\'s plain test', () => {
   it('ON and OFF: the rule the route hands in is given the plan as the light read has always given it', async () => {
     const seen = { off: [], on: [] };
     await read({ checkOf: (plan, o) => { seen.off.push([plan, o]); return { code: 'quiet' }; } });
-    flag.on = true;
+    flag.mode = 'both';
     await read({ checkOf: (plan, o) => { seen.on.push([plan, o]); return { code: 'quiet' }; } });
     expect(seen.on).toEqual(seen.off);
     expect(seen.on.length).toBe(2);
     for (const [plan] of seen.on) for (const never of ['plainLines', 'research', 'known']) expect(Object.hasOwn(plan, never), never).toBe(false);
   });
+  it('THE QUESTION ALONE: the store holds plain tests from a time both were on, and the tab is byte for byte the tab with the switch off: it asks for no plain field and hands no row a plain test', async () => {
+    const off = await read();
+    flag.mode = 'question';
+    const alone = await read();
+    expect(JSON.stringify(alone.out)).toBe(JSON.stringify(off.out));
+    expect(alone.out.rows.filter((r) => Object.hasOwn(r, 'plainTest'))).toEqual([]);
+    expect(alone.masked.costs.map((c) => [c.path, c.fields ?? null])).toEqual(off.masked.costs.map((c) => [c.path, c.fields ?? null]));
+    // the same store, at 'both', does hand them: the row above is not empty for another reason
+    flag.mode = 'both';
+    expect((await read()).out.rows.filter((r) => Object.hasOwn(r, 'plainTest')).length).toBe(4);
+  });
   it('the stored question is no part of a row: the tab asks for no question and sends none', async () => {
-    flag.on = true;
+    flag.mode = 'both';
     const { out } = await read();
     expect(JSON.stringify(out)).not.toContain('lantern');
     expect(JSON.stringify(out)).not.toContain(STORED_QUESTION.text);
@@ -193,7 +204,7 @@ describe('A FOLLOWED PLAN keeps the two shown lines, with the hashes of the stor
     expect(JSON.stringify(plain)).not.toContain('kettle');
   });
   it('SWITCH ON: the two shown lines and their hashes, the shape\'s name and the words version; nothing else of the record', () => {
-    flag.on = true;
+    flag.mode = 'both';
     const { plan } = build(sessionOf({ plainLines: lines() }));
     expect(plan.plainLines).toEqual({
       schema: PLAIN_LINES_SCHEMA, wordsVersion: 1,
@@ -203,7 +214,7 @@ describe('A FOLLOWED PLAN keeps the two shown lines, with the hashes of the stor
   });
   it('SWITCH ON: everything else of the plan, its copy of the research first, is byte for byte the plan without the lines', () => {
     const off = build(sessionOf()).plan;
-    flag.on = true;
+    flag.mode = 'both';
     const { plainLines: _plainLines, ...rest } = build(sessionOf({ plainLines: lines() })).plan;
     expect(JSON.stringify(rest)).toBe(JSON.stringify(off));
     expect(rest.research).toEqual(off.research);
@@ -215,23 +226,40 @@ describe('A FOLLOWED PLAN keeps the two shown lines, with the hashes of the stor
     ['a field that is no record', 'lines'],
     ['a record of another shape', { schema: 'plain-lines/0', test: { shown: LINE, hash: 'x' }, question: { shown: ASKED, hash: 'y' } }],
   ])('SWITCH ON, %s: the plan holds no such field', (_name, plainLines) => {
-    flag.on = true;
+    flag.mode = 'both';
     const { plan } = build(sessionOf(plainLines === undefined ? {} : { plainLines }));
     expect(Object.hasOwn(plan, 'plainLines')).toBe(false);
     expect(plan).toEqual(build(sessionOf()).plan);
   });
   it('SWITCH ON: one line shown and the other refused: the shown one is kept, the other is null with no hash', () => {
-    flag.on = true;
+    flag.mode = 'both';
     const { plan } = build(sessionOf({ plainLines: lines({ question: refused('Is it 40?') }) }));
     expect(plan.plainLines.test).toEqual({ shown: LINE, hash: testHashOf(made.form.fields.wrongIf), keeps: false });
     expect(plan.plainLines.question).toEqual({ shown: null, hash: null });
   });
 
+  it('THE QUESTION ALONE: a plan followed now keeps the question and no plain test, though its session holds one from a time both were on', () => {
+    flag.mode = 'question';
+    const { plan } = build(sessionOf({ plainLines: lines() }));
+    expect(plan.plainLines).toEqual({ schema: PLAIN_LINES_SCHEMA, wordsVersion: 1, test: { shown: null, hash: null, keeps: null }, question: { shown: ASKED, hash: questionHashOf(made.form.fields.question) } });
+    expect(JSON.stringify(plan)).not.toContain('kettle');
+    // with the question refused there is nothing to keep, whatever the session holds of the test
+    expect(Object.hasOwn(build(sessionOf({ plainLines: lines({ question: refused('Is it 40?') }) })).plan, 'plainLines')).toBe(false);
+  });
+  it('a plan made with the question alone keeps today\'s test after both are turned on: its session holds no plain test, and its lines are never written again', () => {
+    flag.mode = 'both';
+    const alone = lines({ test: missingLineOf('question_alone') });
+    const { plan } = build(sessionOf({ plainLines: alone }));
+    expect(plan.plainLines.test).toEqual({ shown: null, hash: null, keeps: null });
+    expect(pagePlanOf(plan, '2026-12-17').plain).toEqual({ test: null, question: { line: ASKED } });
+    expect(writtenFor(alone, made.form)).toBe(true);
+  });
+
   describe('THE PLAN\'S PAGE (pagePlanOf): the stored copy is never sent; `plain` is, with the switch on', () => {
-    const followed = () => { flag.on = true; const { plan } = build(sessionOf({ plainLines: lines() })); flag.on = false; return plan; };
+    const followed = () => { flag.mode = 'both'; const { plan } = build(sessionOf({ plainLines: lines() })); flag.mode = 'off'; return plan; };
     it('the hashes survive the plan\'s own copy of the research: a plan followed with lines shows both on its page', () => {
       const plan = followed();
-      flag.on = true;
+      flag.mode = 'both';
       const page = pagePlanOf(plan, '2026-12-17');
       expect(page.plain).toEqual({ test: { clause: LINE, case: ROW_CASES.LEAVES_ONE_OUT }, question: { line: ASKED } });
       expect(Object.hasOwn(page, 'plainLines')).toBe(false);
@@ -245,17 +273,28 @@ describe('A FOLLOWED PLAN keeps the two shown lines, with the hashes of the stor
       expect(page).toEqual(pagePlanOf(build(sessionOf()).plan, '2026-12-17'));
       expect(JSON.stringify(page)).not.toContain('kettle');
     });
+    it('THE QUESTION ALONE: a plan followed with both lines is sent its question and no plain test; the stored copy still holds it', () => {
+      const plan = followed();
+      expect(plan.plainLines.test.shown).toBe(LINE);
+      flag.mode = 'question';
+      const page = pagePlanOf(plan, '2026-12-17');
+      expect(page.plain).toEqual({ test: null, question: { line: ASKED } });
+      expect(JSON.stringify(page)).not.toContain('kettle');
+      const { plain: _plain, ...rest } = page;
+      flag.mode = 'off';
+      expect(JSON.stringify(rest)).toBe(JSON.stringify(pagePlanOf(plan, '2026-12-17')));
+    });
     it('SWITCH ON: take `plain` away and the page is the page with the switch off', () => {
       const plan = followed();
       const off = pagePlanOf(plan, '2026-12-17');
-      flag.on = true;
+      flag.mode = 'both';
       const { plain: _plain, ...rest } = pagePlanOf(plan, '2026-12-17');
       expect(JSON.stringify(rest)).toBe(JSON.stringify(off));
     });
     it('a plan with no copy and nothing else to leave out (an older plan): the same object, switch on or off', () => {
       const plan = { planId: 'p', research: { fields: { wrongIf: STORED_TESTS.news, question: STORED_QUESTION } }, nextCheck: null };
       expect(pagePlanOf(plan, TODAY)).toBe(plan);
-      flag.on = true;
+      flag.mode = 'both';
       expect(pagePlanOf(plan, TODAY)).toBe(plan);
       for (const none of [null, undefined]) expect(pagePlanOf(none, TODAY)).toBe(none);
     });
@@ -268,7 +307,7 @@ describe('A FOLLOWED PLAN keeps the two shown lines, with the hashes of the stor
       ['the plan holds no research', (p) => { const { research: _research, ...rest } = p; return rest; }, undefined],
     ])('SWITCH ON, %s: a line is sent only while its hash is the stored line\'s', (_name, change, plain) => {
       const plan = change(followed());
-      flag.on = true;
+      flag.mode = 'both';
       const page = pagePlanOf(plan, '2026-12-17');
       expect(page.plain).toEqual(plain);
       expect(Object.hasOwn(page, 'plain')).toBe(plain !== undefined);
@@ -286,8 +325,8 @@ describe('THE PLAN CHECK READS WHAT IT READS TODAY (rule 4: stored fields are un
   const told = (p) => planBlockOf({ plan: p, counted: [{ symbol: 'ZNTB', as: 'stock' }], wokenBy: ['check_date'], sinceDay: '2027-02-08', first: false, moves: null });
   it.each(Object.keys(STORED_TESTS))('a %s test: what the check is told of the plan is the same with the plain lines on the plan and without', (kind) => {
     const form = formOf({ kind });
-    const copy = followedCopyOf(recordOf(form), form);
-    expect(copy).not.toBeNull();
+    const copy = followedCopyOf(recordOf(form), form, { tests: true });
+    expect(copy.test.shown).not.toBeNull();
     const without = told(plan(STORED_TESTS[kind]));
     expect(told(plan(STORED_TESTS[kind], { plainLines: copy }))).toBe(without);
     expect(told(plan(STORED_TESTS[kind], { plainLines: copy, plain: { test: { clause: LINE }, question: { line: ASKED } } }))).toBe(without);

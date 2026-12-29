@@ -1,0 +1,418 @@
+// api/_utils/plainLines/readings.js
+//
+// Plain plan ideas, words version 2: WHAT CODE READS IN A LINE BESIDE ITS NUMBERS (the build page of 29 Dec 2026,
+// section 4). numbers.js reads figures, days, units and money, and nothing here changes how it does. These are small
+// readings by closed lists of words, each under the page's own letter. checks.js refuses by them; lines.js asks two of
+// them about the stored text of a price test, and one about the row.
+//
+//   onlySaysWhenDue       (b) does a stored test only say that something is not expected, due, planned or scheduled before
+//                         or until a time? Then it names no event. IN DOUBT IT IS AN EVENT: a line that says anything
+//                         more, or whose time is not made of the time words listed here, is not caught. A deadline that
+//                         passes ("has not approved it by June 30") and an expectation that changes ("is no longer
+//                         expected by June") are events.
+//   speaksOfTheStock      (h) does the stored text of a price test speak of the stock, the shares or the close? A market
+//                         share, a figure per share, goods in stock and a plant that closes are none of them.
+//   namesTwoEvents        (h and i) does a line join two things with "or"? EVERY "or" counts but those that only widen
+//                         one figure or one state ("20% or more", "flat or lower", "at or below", "one or two").
+//   losesItsDeadline      (j) the stored test says something has not happened by a time; the clause says it has not
+//                         happened and gives no such time, so it is true on the plan's first day. The time is asked for
+//                         as exactly as the stored line gives it: "by June" does not keep June 30.
+//   holdsUnitedStates, withoutUnitedStates, withoutInitialPoints
+//                         (d) "U.S.", "US" and "United States" are one place; the points of a run of single capitals, each
+//                         with its point, end no sentence.
+//   withoutStretches, miscountsStretch
+//                         (e) "three months" where the stored line speaks of one quarter, and "twelve months" where it
+//                         speaks of one year, are no number of the plain line's own. Where the stored line COUNTS quarters or
+//                         years, neither passes, whatever numbers it holds.
+//   strayPartOf, keepsParts
+//                         (f) a part of a whole in words ("a seventh", "one third", "a third fewer") is a number. A place
+//                         in a row is none ("its third plant", "a third plant"). WHERE THE CODE CANNOT TELL, IT IS A PART.
+//   staleTimeOf           (g) words of time that are true only on the day they are written.
+//
+// EVERY LINE IS READ WITHOUT THE COMPANY'S OWN NAME: the caller takes it out first (numbers.js withoutNames), so a word
+// of the name is no word of the line. Pure: reads its arguments.
+
+import { MONTH_NAMES, NUMBER_WORDS, WEEKDAY_NAMES, numbersIn } from './numbers.js';
+
+const textOf = (v) => (typeof v === 'string' ? v : '');
+const START = '(?<![\\p{L}\\p{N}])';
+const END = '(?![\\p{L}\\p{N}])';
+/** One pattern for whole words, given as alternatives. */
+const words = (alternatives, flags = 'u') => new RegExp(`${START}(?:${alternatives})${END}`, flags);
+const COUNT_WORDS = NUMBER_WORDS.filter((w) => w !== 'half' && w !== 'twice' && w !== 'double' && w !== 'triple').join('|');
+const MONTHS = MONTH_NAMES.flat().map((m) => m.toLowerCase());
+const SEASONS = 'spring|summer|autumn|fall|winter';
+
+// ── (d) one place, three spellings ───────────────────────────────────────────
+
+/** What stands in a text where the place stood: a plain word no rule refuses. */
+const PLACE_WORD = 'thisplace';
+const UNITED_STATES = 'U\\.S\\.|US|United\\s+States';
+/** The place in a stored line. "US$5" and "5 billion US dollars" are money, and speak of no place. */
+const PLACE_HELD = new RegExp(`(?<![\\p{L}\\p{N}.])(?:${UNITED_STATES})${END}(?!\\s*\\$|\\s+dollars?${END})`, 'u');
+const PLACE_WRITTEN = new RegExp(`(?<![\\p{L}\\p{N}.])(?:${UNITED_STATES})${END}`, 'gu');
+
+/**
+ * Does a stored line name the United States, in one of the three spellings? As written: "us" is no place. `company` is the
+ * plan's own: where its name holds the place ("US Foods Holding Corp."), a part of that name ("US Foods") names none.
+ */
+export function holdsUnitedStates(text, company) {
+  const named = new RegExp(PLACE_HELD, 'u').test(company?.whole ?? '');
+  return [...textOf(text).matchAll(new RegExp(PLACE_HELD, 'gu'))].some((m) => {
+    const next = /^\s+([\p{L}\p{N}]+)/u.exec(m.input.slice(m.index + m[0].length));
+    return !(named && next !== null && company.words.has(next[1].toLowerCase()));
+  });
+}
+/** A line with each of the three spellings taken out. */
+export const withoutUnitedStates = (text) => textOf(text).replace(PLACE_WRITTEN, PLACE_WORD);
+/** A line in which a run of single capitals, each with its point ("U.S."), stands without its points. */
+export const withoutInitialPoints = (text) => textOf(text).replace(/(?<![\p{L}\p{N}.])(?:\p{Lu}\.){2,}(?![\p{L}\p{N}])/gu, (run) => run.replaceAll('.', ''));
+
+/** A line's wording alone: small letters, plain apostrophes and hyphens, one space between words. */
+const wordingOf = (text) => withoutInitialPoints(text).replace(/[\u2018\u2019]/g, '\'').replace(/[\u2010\u2011]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
+/** The same with a joining hyphen read as a space: "full-year" is "full year". */
+const openWordingOf = (text) => wordingOf(text).replace(/-/g, ' ').replace(/ +/g, ' ');
+
+// ── (b) a line that only says when something is due ──────────────────────────
+
+const DUE = 'expected|due|planned|scheduled|anticipated|slated|set';
+const BY_WHEN = '(?:before|until|till|(?:any )?(?:earlier|sooner) than)';
+const NOT_DUE = new RegExp(`^(?<what>.+?) (?:(?:is|are|was|were)(?: not|n't)|(?:has|have)(?: not|n't) been)(?: yet| currently)? (?:${DUE})(?<todo> to .+?)? ${BY_WHEN} (?<when>.+)$`, 'u');
+const NONE_DUE = new RegExp(`^(?:no|none|nothing)(?<what> .+?)? (?:is|are|was|were)(?: yet| currently)? (?:${DUE})(?<todo> to .+?)? ${BY_WHEN} (?<when>.+)$`, 'u');
+const DUE_NO_SOONER = new RegExp(`^(?<what>.+?) (?:is|are|was|were) (?:${DUE})(?<todo> to .+?)? (?:no (?:earlier|sooner) than|not (?:before|until|till)) (?<when>.+)$`, 'u');
+/** A word or a mark that may carry a second thing said: someone says it, something else happens, a reason is given. */
+const SAYS_MORE = /[,;:!?]|\.(?!\d)|(?<![\p{L}\p{N}])(?:and|or|but|that|which|who|if|when|while|because|as|so|after|since|says?|said|announces|announced|confirms|confirmed|warns|warned|tells|told|admits|admitted|reveals|revealed)(?![\p{L}\p{N}])/u;
+const TIME_WORDS = new Set([
+  'the', 'a', 'an', 'at', 'of', 'in', 'on', 'or', 'its', 'one', 'least', 'earliest', 'end', 'start', 'beginning', 'middle', 'close', 'early', 'late', 'later',
+  'mid', 'about', 'around', 'some', 'time', 'sometime', 'next', 'this', 'following', 'coming', 'year', 'years', 'month', 'months', 'week', 'weeks', 'day',
+  'days', 'half', 'quarter', 'quarters', 'fiscal', 'calendar', 'first', 'second', 'third', 'fourth', 'final', 'last', 'season', 'holiday', 'holidays',
+  'christmas', 'new', 'report', 'results', 'after', 's', ...SEASONS.split('|'), ...MONTHS, ...WEEKDAY_NAMES, ...NUMBER_WORDS,
+]);
+const isTimeWord = (w) => TIME_WORDS.has(w) || /^\d/.test(w) || /^(?:q[1-4]|h[12]|fy)\d*$/.test(w);
+
+/** Does this stored test only say that something is not expected, due, planned or scheduled before or until a time? */
+export function onlySaysWhenDue(text) {
+  const line = wordingOf(text).replace(/[.!]+$/, '');
+  const said = NOT_DUE.exec(line) ?? NONE_DUE.exec(line) ?? DUE_NO_SOONER.exec(line);
+  if (said === null) return false;
+  const { what, todo, when } = said.groups;
+  if (SAYS_MORE.test(`${what ?? ''} ${todo ?? ''}`)) return false;
+  return when.split(/[\s,/'-]+/).filter(Boolean).every(isTimeWord);
+}
+
+// ── (h) does a price test's text speak of the stock? ─────────────────────────
+
+/** Words that hold "stock", "share" or "close" and speak of something else. They are taken out before the text is read. */
+const NOT_THE_STOCK = new RegExp([
+  // a part of a market, and a figure for one share
+  `${START}(?:market|wallet) shares?${END}`, `${START}per share${END}`, `${START}shares? of (?:the |its |their )?(?:[\\p{L}]+ )?(?:market|business|sales|spending)${END}`,
+  // to share something
+  `${START}shares? (?:its|their|a|an|the|with)${END}`,
+  // goods kept to sell
+  `${START}(?:out of|in|unsold|excess|spare|more|less) stocks?${END}`, `${START}stocks? (?:of|up|levels?|outs?|rooms?)${END}`,
+  // where all stocks are traded
+  `${START}stock (?:markets?|exchanges?|index|indexes|lists?)${END}`,
+  // the closing of a place, and the end of something
+  `${START}the close of (?!trading|business|the day|day|the session|the market)`, `${START}to a close${END}`,
+].join('|'), 'gu');
+/** What may follow "close" when it is a price: the line's end, a mark, or one of these. Before any other word it is "a close rival" or "close its plant". */
+const AFTER_A_CLOSE = '(?=$|[^\\p{L}\\p{N} ]| (?:on|of|in|by|for|and|or|from|after|before|at|below|above|within|when|as|is|was|falls|drops|sinks|comes|slides)(?![\\p{L}\\p{N}]))';
+const THE_STOCK = new RegExp([
+  `${START}stocks?${END}`, `${START}shares${END}`, `${START}share prices?${END}`,
+  // "the close", "its latest close", "its Dec 9 close": a name for a price, never the verb
+  `(?:${START}(?:the|its|their|a|latest|last|recent|prior|previous|from|that|this)|\\d|'s) close${AFTER_A_CLOSE}`,
+  `${START}closing (?:price|level|value|high|low)${END}`,
+  `${START}clos(?:es|e|ed|ing) (?:(?:at|least|more|than|about|over|some) )*(?:\\$?\\d[\\d.,]*(?:%| percent)? )?(?:below|under|lower|above|higher)${END}`,
+].join('|'), 'u');
+
+/** Does the stored text of a price test speak of the stock, the shares or the close? */
+export const speaksOfTheStock = (text) => THE_STOCK.test(wordingOf(text).replace(NOT_THE_STOCK, ' '));
+
+// ── (h and i) two things joined by "or" ──────────────────────────────────────
+
+const OR = words('or', 'gu');
+/** What a line says right before an "or" that only widens a figure: the figure itself, or the figure and what it counts. */
+const FIGURE_RIGHT_BEFORE = new RegExp(`(?:\\d[\\p{L}%+]{0,3}|${START}(?:one|${COUNT_WORDS}|percent|per cent|points?|dollars?|cents?|${MONTHS.join('|')}))$`, 'u');
+const FIGURE_NEAR_BEFORE = new RegExp(`(?:\\d|${START}(?:one|${COUNT_WORDS}))\\S*(?: \\S+){0,3}$`, 'u');
+const BEGINS_WITH_FIGURE = new RegExp(`^(?:\\p{Sc}?\\d|q[1-4]|(?:one|${COUNT_WORDS}|${MONTHS.join('|')})${END})`, 'u');
+const MORE_OR_LESS = /^(?:more|less|fewer)(?![\p{L}\p{N}])/u;
+const ANY_COMPARED = /^(?:more|less|fewer|lower|higher|greater|better|worse|larger|smaller|bigger|longer|shorter|later|earlier|sooner|above|below|under|over|beyond)(?![\p{L}\p{N}])(?<rest>.*)$/u;
+/** What may follow such a word when it stands alone: the line's end, a mark, or a word that begins no thing of its own. */
+const STANDS_ALONE = /^(?:$|\s*[,.;:]| (?:than|from|in|by|for|over|at|on|after|before|during|within|of|to|as|when|while|if|and|since|compared|versus|below|above|under)(?![\p{L}\p{N}]))/u;
+const FLAT = '(?:flat|unchanged|steady|level|stable|the same|zero|negative)';
+const LOWER = '(?:lower|down|falling|declining|shrinking|weaker|smaller|slower|worse|less|fewer|negative|below)';
+/** Pairs that say one thing: [what stands before the "or", what stands after it]. */
+const ONE_THING = Object.freeze([
+  [new RegExp(`${START}${FLAT}$`, 'u'), new RegExp(`^${LOWER}${END}`, 'u')],
+  [new RegExp(`${START}${LOWER}$`, 'u'), new RegExp(`^${FLAT}${END}`, 'u')],
+  [/(?<![\p{L}\p{N}])(?:at|to|on|in|by|near|around)$/u, /^(?:below|above|before|after|under|over|near|past|around|beyond)(?![\p{L}\p{N}])/u],
+  [/(?<![\p{L}\p{N}])more$/u, /^less(?![\p{L}\p{N}])/u],
+  [/(?<![\p{L}\p{N}])sooner$/u, /^later(?![\p{L}\p{N}])/u],
+  [/(?<![\p{L}\p{N}])whether(?![\p{L}\p{N}])/u, /^not(?![\p{L}\p{N}])/u],
+  [/(?<![\p{L}\p{N}])(?:all|any|some|part|most|whole)$/u, /^(?:all|some|part|most|in part)(?![\p{L}\p{N}])/u],
+  [/(?<![\p{L}\p{N}])(?:day|week|month|year)$/u, /^(?:two|so|more)(?![\p{L}\p{N}])/u],
+  [/./u, /^so(?![\p{L}\p{N}])/u],
+]);
+
+/** Does this "or" only widen one figure or one state, and so name no second event? */
+function widensOneThing(before, after) {
+  if (ONE_THING.some(([ahead, behind]) => ahead.test(before) && behind.test(after))) return true;
+  if (FIGURE_RIGHT_BEFORE.test(before) && (MORE_OR_LESS.test(after) || BEGINS_WITH_FIGURE.test(after))) return true;
+  const compared = ANY_COMPARED.exec(after);
+  return compared !== null && FIGURE_NEAR_BEFORE.test(before) && STANDS_ALONE.test(compared.groups.rest);
+}
+
+/** Does this line join two events, or two things one event is about, with "or"? */
+export function namesTwoEvents(text) {
+  const line = openWordingOf(text);
+  return [...line.matchAll(OR)].some((m) => !widensOneThing(line.slice(0, m.index).trimEnd(), line.slice(m.index + 2).trimStart()));
+}
+
+// ── (j) a deadline that loses its day ────────────────────────────────────────
+
+const NOT_HAPPENED = /(?<![\p{L}\p{N}])(?:not|never|no(?! longer)|none|nothing|nobody|without|cannot|fails?|failed|failing|unable|yet|still|stays?|remains?|awaits?|waits?|waiting|lacks?|pending|missing)(?![\p{L}\p{N}])|n't(?![\p{L}\p{N}])/iu;
+/** "Has not", said of a time that is written in the stored test's own day alone. */
+const HAS_NOT_YET = /(?<![\p{L}\p{N}])(?:(?:has|have|had) (?:still )?(?:not|no)|(?:has|have|had)n't|yet to|not yet|still not)(?![\p{L}\p{N}])/iu;
+const A_TIME = [
+  '\\d{4}-\\d{2}-\\d{2}', '(?:19|20)\\d\\d', `\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTHS.join('|')})`, `(?:${MONTHS.join('|')})`, WEEKDAY_NAMES.join('|'), SEASONS,
+  '(?:early|late|mid)', '(?:year|month|week|season)(?:[\\s-]+end)?', '(?:end|start|beginning|middle|close)',
+  '(?:first|second|third|fourth|final|last|next|this|that|coming|following)\\s+(?:half|quarter|day|week|month)',
+  'q[1-4]', 'h[12]', 'christmas', 'holidays?', 'deadline', `(?:\\d+|one|a|an|${COUNT_WORDS})\\s+(?:days?|weeks?|months?|years?)`, '(?:\\p{L}+\\s+)?(?:report|results)',
+].join('|');
+const BY_A_TIME = new RegExp(`${START}(?:by|before|until|till|within|no\\s+later\\s+than)\\s+(?:about\\s+|around\\s+)?(?:(?:the|its|their|this|next|that)\\s+)*(?:${A_TIME})${END}`, 'giu');
+/** A time said in words alone, in the clause. */
+const TIME_SAID = words(`years?|months?|weeks?|days?|seasons?|${SEASONS}|reports?|results|deadline|christmas|holidays?`, 'iu');
+const holdsYear = (n) => n.figures.some((f) => f.year);
+
+/** How exactly the stored test gives the time something has not happened by: 'day', 'month', 'year' or 'words'; null when it gives none. */
+function deadlineOf({ text, day = null }) {
+  const line = textOf(text);
+  const not = NOT_HAPPENED.exec(line);
+  if (not === null) return null;
+  const by = [...line.matchAll(BY_A_TIME)].find((m) => m.index > not.index);
+  if (by === undefined) return day !== null && HAS_NOT_YET.test(line) ? 'day' : null;
+  // the time as it is written: from the word that begins it to the next comma, semicolon or joining word
+  const said = numbersIn(line.slice(by.index).split(/[;]|,(?!\s*(?:19|20)\d\d)|\s(?:and|or|but|which)\s/iu)[0]);
+  if (said.days.length > 0) return 'day';
+  if (said.months.length > 0) return 'month';
+  return holdsYear(said) ? 'year' : 'words';
+}
+
+/** Does the clause say that something has not happened, and leave out the time the stored test gives it? */
+export function losesItsDeadline(clause, { text, day = null }) {
+  if (!NOT_HAPPENED.test(clause)) return false;
+  const exact = deadlineOf({ text, day });
+  if (exact === null) return false;
+  const said = numbersIn(clause);
+  if (exact === 'day') return said.days.length === 0;
+  if (exact === 'month') return said.months.length === 0;
+  if (exact === 'year') return !holdsYear(said);
+  return !TIME_SAID.test(clause) && said.months.length === 0 && !holdsYear(said);
+}
+
+// ── (e) one quarter is three months, one year is twelve ──────────────────────
+
+const ORDER_OF = Object.freeze({ first: 1, opening: 1, second: 2, third: 3, fourth: 4, final: 4, closing: 4, last: 4 });
+const YEAR_AFTER_OF = '(?:(?:the|its|their|this|last|next|that|each) )?(?:(?:fiscal|calendar|financial|business|full) )*(?:year|(?:19|20)\\d\\d|fy ?\\d+|fiscal)';
+const COUNTS_QUARTERS = new RegExp([
+  `${START}quarters${END}`, `${START}in a row${END}`, `${START}quarter (?:running|after quarter|by quarter)${END}`,
+  `${START}(?:each|every|several|few|many|multiple|both|some|${COUNT_WORDS}) (?:[\\p{L}]+ )?quarter${END}`,
+  `${START}(?:straight|consecutive|successive|back to back) (?:[\\p{L}]+ )?quarter${END}`,
+  `${START}(?:q[1-4]|[1-4]q)\\S* ?(?:and|or|to|through|,|/|&) ?(?:the |in )?(?:q[1-4]|[1-4]q)`,
+  `${START}(?:first|second|third|fourth) ?(?:and|or|to|through|,|/|&) ?(?:the |in the )?(?:first|second|third|fourth) (?:fiscal )?quarter${END}`,
+].join('|'), 'u');
+const QUARTER_BY_NUMBER = new RegExp(`${START}(?:q([1-4])(?!\\d(?!\\d))|([1-4])q)`, 'gu');
+const QUARTER_BY_NAME = new RegExp(`${START}(first|second|third|fourth|final) (?:fiscal |calendar |financial )?quarter${END}(?! (?:since|that|ever|without|in (?!(?:19|20)\\d\\d|fiscal|the )|of (?!${YEAR_AFTER_OF})))`, 'gu');
+const LAST_OF_A_YEAR = new RegExp(`${START}last quarter of ${YEAR_AFTER_OF}`, 'u');
+
+/** Does a stored line speak of a single quarter of a year? A count of quarters is none, and so is a fourth part ("a quarter of its shops"). */
+function speaksOfOneQuarter(stored) {
+  if (COUNTS_QUARTERS.test(stored)) return false;
+  if (stored.search(QUARTER_BY_NUMBER) >= 0) return true;
+  return [...stored.matchAll(new RegExp(`${START}quarter(ly)?${END}`, 'gu'))].some((m) => {
+    if (m[1] !== undefined) return true;
+    const before = stored.slice(0, m.index).trimEnd();
+    const after = stored.slice(m.index + m[0].length);
+    if (/^ of /.test(after) && !new RegExp(`^ of ${YEAR_AFTER_OF}`, 'u').test(after)) return false;
+    if (/^ (?:points?|percent|miles?|hours?|inch|pounds?|tons?)(?![\p{L}\p{N}])/u.test(after)) return false;
+    if (!/(?:^| )(?:a|one|another)$/.test(before)) return true;
+    // "a quarter" is a fourth part unless a word beside it says it is a time
+    return /(?:^| )(?:in|for|during|within|after) (?:a|one|another)$/.test(before) || /^ (?:earlier|ago|before|later|prior)(?![\p{L}\p{N}])/u.test(after);
+  });
+}
+
+/** The quarters of a year a stored line names by their place: 1 to 4. */
+function quartersNamed(stored) {
+  const named = new Set([...stored.matchAll(QUARTER_BY_NUMBER)].map((m) => Number(m[1] ?? m[2])));
+  for (const m of stored.matchAll(QUARTER_BY_NAME)) named.add(ORDER_OF[m[1]]);
+  if (LAST_OF_A_YEAR.test(stored)) named.add(4);
+  return named;
+}
+
+/** Words that hold "year" or "fiscal" and speak of less than a year. They are taken out before the line is read. */
+const PART_OF_A_YEAR = new RegExp([
+  `${START}(?:half|halves|quarter|end|start|beginning|middle|rest|part|parts|remainder|months?|weeks?|days?|close|turn|time) of (?:(?:the|its|their|this|last|next|that|a|each|every) )?(?:(?:fiscal|calendar|financial|business|full) )*year${END}`,
+  `${START}(?:half|mid|part|new) year${END}`, `${START}year (?:end|to date)${END}`, `${START}year's (?:first|second|third|fourth|last|final)${END}`,
+  `${START}fiscal (?=(?:first|second|third|fourth|q[1-4]|quarter|half))`, `(?<=(?:first|second|third|fourth) )fiscal (?=quarter)`,
+].join('|'), 'gu');
+const COUNTS_YEARS = new RegExp([
+  `${START}years${END}`, `${START}in a row${END}`, `${START}year (?:after|by) year${END}`, `${START}multi ?year${END}`,
+  `${START}(?:each|every|several|few|many|multiple|both|straight|consecutive|successive|\\d{1,2}|${COUNT_WORDS}) year${END}`,
+  '(?:19|20)\\d\\d (?:and|or|to|through) (?:fiscal )?(?:19|20)\\d\\d',
+].join('|'), 'u');
+const ONE_YEAR = words('year|yearly|annual|annually|fiscal');
+const speaksOfOneYear = (stored) => !COUNTS_YEARS.test(stored) && ONE_YEAR.test(stored.replace(PART_OF_A_YEAR, ' '));
+
+const STRETCH = /(?<![\p{L}\p{N}\u2010\u2011-])(?:(first|opening|second|third|fourth|final|closing|last)([\s\u2010\u2011-]+))?(three|twelve)(?=[\s\u2010\u2011-]+months?(?![\p{L}\p{N}]))/giu;
+
+/**
+ * The plain line without the number of an allowed stretch: "three months" where the stored line speaks of one quarter,
+ * "twelve months" where it speaks of one year. "The first three months" only for a first quarter, and so for each place.
+ * @param {string} line  the plain line
+ * @param {string} storedText  the stored line's words
+ */
+export function withoutStretches(line, storedText) {
+  const stored = openWordingOf(storedText);
+  return textOf(line).replace(STRETCH, (written, place, gap, count) => {
+    const allowed = count.toLowerCase() === 'twelve'
+      ? speaksOfOneYear(stored)
+      : speaksOfOneQuarter(stored) && (place === undefined || quartersNamed(stored).has(ORDER_OF[place.toLowerCase()]));
+    return allowed ? `${place ?? ''}${gap ?? ''}some` : written;
+  });
+}
+
+/**
+ * Does the plain line say "three months" where the stored line COUNTS quarters ("three straight quarters" are nine months),
+ * or "twelve months" where it counts years, and the stored line does not say that stretch itself? The number rule alone
+ * would let it by, because the stored line holds a "three".
+ */
+export function miscountsStretch(line, storedText) {
+  const stored = openWordingOf(storedText);
+  return [...openWordingOf(line).matchAll(new RegExp(`${START}(three|3|twelve|12) months?${END}`, 'gu'))].some(([, count]) => {
+    const three = count === 'three' || count === '3';
+    if (new RegExp(`${START}(?:${three ? 'three|3' : 'twelve|12'}) months?${END}`, 'u').test(stored)) return false;
+    return (three ? COUNTS_QUARTERS : COUNTS_YEARS).test(stored);
+  });
+}
+
+// ── (g) words of time that go stale ──────────────────────────────────────────
+
+/** One word that may stand between the two: any but an article, a word that points or counts all, a preposition, a joining word and a few verbs. */
+const BETWEEN = '(?!(?:a|an|the|its|their|his|her|our|your|my|all|each|every|any|no|of|in|on|at|by|for|from|to|until|till|through|over|under|within|since|before|after|during|than|as|and|or|but|not|is|was|are|were|means|meant|takes|took|lasts|lasted|costs|cost|needs|adds) )[\\p{L}\\p{N}\'&]+(?:-[\\p{L}\\p{N}\'&]+)*';
+const HOW_MANY = `(?:(?:\\d+|one|${COUNT_WORDS})(?:[ -]+(?:or|to|and)[ -]+(?:\\d+|one|${COUNT_WORDS}))?|few|couple of)`;
+const STALE = new RegExp(
+  `${START}(?<which>this|last|next|past|coming|current)[ -]+(?<between>(?:${HOW_MANY}[ -]+)?(?:${BETWEEN}[ -]+)?)(?<time>years?|months?|weeks?|seasons?|springs?|summers?|autumns?|winters?)${END}`
+  + `|${START}(?:this|last|next|past|coming)[ -]+fall${END}(?! (?:in|of|from|to)${END})`,
+  'gu',
+);
+/** Words after which "last" is the verb ("will last ten years"). */
+const TO_LAST = /(?:^| )(?:not|to|will|can|could|would|should|may|might|must|cannot|\S+n't|\S+'ll)$/u;
+const RIGHT_NOW = words('today|currently');
+/** "Its next full-year report", "its last three-month report": the stretch a report is about. */
+const OF_A_REPORT = /^(?:full|half|three|six|nine|twelve)[ -]+$/;
+const REPORT_NEXT = /^[ -](?:reports?|results)(?![\p{L}\p{N}])/u;
+const OF_THE_YEAR = /^ of (?:(?:the|its)(?: own)?(?: (?:calendar|business|financial|trading))? year|(?:19|20)\d\d)(?![\p{L}\p{N}])/u;
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The first word of time in a plain line that goes stale, as its category, or null: `moving_stretch` (this, last, next,
+ * past, coming or current before a year, month, week or season) or `today` (today, currently). What the stored line says
+ * in the same words passes; so does a report of such a stretch ("its next full-year report"); and "the last three months
+ * of the year" where the stored line names a fourth quarter. "Now" is not read: it speaks of the day the event happens.
+ */
+export function staleTimeOf(text, storedText) {
+  const line = wordingOf(text);
+  const stored = openWordingOf(storedText);
+  const saidThere = (phrase) => new RegExp(`${START}${escapeRe(phrase.replace(/-/g, ' '))}${END}`, 'u').test(stored);
+  for (const m of line.matchAll(STALE)) {
+    const { which = '', between = '', time = '' } = m.groups;
+    const after = line.slice(m.index + m[0].length);
+    if (which === 'last' && (between !== '' || time.endsWith('s')) && TO_LAST.test(line.slice(0, m.index).trimEnd())) continue;
+    if (OF_A_REPORT.test(between) && REPORT_NEXT.test(after)) continue;
+    if (/^last three months$/.test(m[0]) && OF_THE_YEAR.test(after) && quartersNamed(stored).has(4)) continue;
+    if (saidThere(m[0])) continue;
+    return 'moving_stretch';
+  }
+  const now = RIGHT_NOW.exec(line);
+  return now !== null && !saidThere(now[0]) ? 'today' : null;
+}
+
+// ── (f) a part of a whole, in words ──────────────────────────────────────────
+
+/** What a part is called, and how many make the whole. "Half" is a number in words already (numbers.js); "second" is never a part. */
+const PART_OF = new Map([
+  ['third', 3], ['fourth', 4], ['fifth', 5], ['sixth', 6], ['seventh', 7], ['eighth', 8], ['ninth', 9], ['tenth', 10], ['eleventh', 11], ['twelfth', 12],
+  ['thirteenth', 13], ['fourteenth', 14], ['fifteenth', 15], ['sixteenth', 16], ['seventeenth', 17], ['eighteenth', 18], ['nineteenth', 19],
+  ['twentieth', 20], ['thirtieth', 30], ['fortieth', 40], ['fiftieth', 50], ['hundredth', 100], ['thousandth', 1000], ['millionth', 1e6],
+]);
+/** What is counted in a row: after "a third", one of these says a place and no part. A drop, a cut or a stake may be either, and is not here. */
+const COUNTED = new Set([
+  'plant', 'factory', 'mill', 'mine', 'yard', 'site', 'store', 'shop', 'warehouse', 'office', 'branch', 'building', 'home', 'hotel', 'hospital', 'clinic', 'school',
+  'restaurant', 'airport', 'terminal', 'port', 'ship', 'plane', 'jet', 'train', 'truck', 'car', 'engine', 'rocket', 'satellite', 'reactor', 'well', 'rig', 'field',
+  'line', 'product', 'model', 'version', 'generation', 'brand', 'drug', 'medicine', 'vaccine', 'shot', 'dose', 'trial', 'test', 'study', 'phase', 'stage', 'round',
+  'step', 'attempt', 'try', 'launch', 'flight', 'delay', 'recall', 'strike', 'outage', 'fire', 'crash', 'accident', 'breach', 'leak', 'fine', 'lawsuit', 'case',
+  'hearing', 'vote', 'bid', 'offer', 'deal', 'contract', 'order', 'customer', 'client', 'buyer', 'supplier', 'partner', 'rival', 'owner', 'investor', 'lender', 'bank',
+  'country', 'state', 'city', 'town', 'market', 'region', 'team', 'unit', 'group', 'chief', 'boss', 'leader', 'year', 'month', 'week', 'day', 'season', 'summer',
+  'winter', 'time', 'place', 'spot', 'party', 'person', 'game', 'film', 'movie', 'show', 'book', 'album', 'report', 'update', 'review', 'warning', 'notice', 'loan',
+  'straight', 'consecutive', 'successive', 'new', 'big', 'major', 'large', 'small', 'separate',
+]);
+/** A word that makes what follows a part, whatever stands after it: "one third", "every third". */
+const PART_SAID_BEFORE = new Set(['one', 'every']);
+/** A word after which it is a part, unless what follows is counted in a row: "a third", "another third", "the last third". */
+const PART_OR_PLACE_AFTER = new Set(['a', 'an', 'another', 'full', 'good', 'mere', 'further', 'extra', 'whole', 'entire', 'top', 'bottom', 'upper', 'lower', 'middle', 'first', 'second', 'last', 'final', 'other', 'remaining']);
+const COUNT_VALUES = new Map(['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'].map((w, i) => [w, i]));
+const WORDS_THAT_COMPARE = words('of|fewer|less|more|lower|higher|smaller|larger|bigger|cheaper|slower|faster|shorter|longer|below|above|off|as');
+/** "Two quarters of its fiscal year" is a count of quarters, and no part of a whole. */
+const OF_A_YEAR = new RegExp(`^${YEAR_AFTER_OF}${END}`, 'u');
+
+/**
+ * The parts of a whole a line says in words, each with how many of them ("two thirds" is 2 of 3). `sure`: only what is
+ * certainly a part (a stored line's own); else everything that is not certainly a place in a row (a plain line's).
+ * `heldWords`: the stored line, where the plain line may repeat its own words ("a third wave").
+ */
+function partsIn(text, { sure, heldWords = '' }) {
+  const tokens = [...openWordingOf(text).matchAll(/[\p{L}\p{N}]+(?:'\p{L}+)?|[^\s\p{L}\p{N}]/gu)].map((m) => m[0]);
+  const found = [];
+  tokens.forEach((token, i) => {
+    const before = tokens[i - 1] ?? '';
+    const after = tokens[i + 1] ?? '';
+    const several = token.endsWith('s') && PART_OF.has(token.slice(0, -1)) ? PART_OF.get(token.slice(0, -1)) : token === 'quarters' ? 4 : null;
+    if (several !== null) {
+      // "thirds" is a part always; "quarters" only in a stored line, with a count and "of" what is no year
+      const count = COUNT_VALUES.get(before) ?? (/^\d+$/.test(before) ? Number(before) : null);
+      if (token !== 'quarters' || (sure && count !== null && after === 'of' && !OF_A_YEAR.test(tokens.slice(i + 2, i + 6).join(' ')))) found.push({ of: several, count });
+      return;
+    }
+    const of = token === 'quarter' && sure ? 4 : PART_OF.get(token);
+    if (of === undefined || after === 'party' || after === 'parties') return;
+    const part = { of, count: 1 };
+    const certain = after === '' || /^[^\p{L}\p{N}]$/u.test(after) || WORDS_THAT_COMPARE.test(after);
+    if (token === 'quarter') {
+      const time = after === 'of' && OF_A_YEAR.test(tokens.slice(i + 2, i + 6).join(' '));
+      if ((before === 'a' || before === 'one') && !time && (WORDS_THAT_COMPARE.test(after) || tokens[i - 2] === 'by')) found.push(part);
+      return;
+    }
+    if (PART_SAID_BEFORE.has(before)) { found.push(part); return; }
+    if (PART_OR_PLACE_AFTER.has(before)) {
+      const place = COUNTED.has(after) || (after !== '' && words(`${escapeRe(token)} ${escapeRe(after)}`).test(heldWords) && !WORDS_THAT_COMPARE.test(after));
+      if (sure ? certain : !place) found.push(part);
+      return;
+    }
+    // "its third plant", "the third plant", "falls to third": a place. With "of" after it, a part, or the code cannot tell
+    if (after === 'of' && !(sure && before === 'the')) found.push(part);
+  });
+  return found;
+}
+const samePart = (a, b) => a.of === b.of && a.count === b.count;
+
+/** The first part of a whole the plain line says in words and the stored line does not, or null. */
+export function strayPartOf(line, storedText) {
+  const held = partsIn(storedText, { sure: true });
+  return partsIn(line, { sure: false, heldWords: openWordingOf(storedText) }).find((p) => !held.some((h) => samePart(h, p))) ?? null;
+}
+
+/** Does the plain line keep each part of a whole the stored line says in words? A part is a number, for the row as for the refusal. */
+export function keepsParts(line, storedText) {
+  const wrote = partsIn(line, { sure: false, heldWords: openWordingOf(storedText) });
+  return partsIn(storedText, { sure: true }).every((h) => wrote.some((p) => samePart(h, p)));
+}

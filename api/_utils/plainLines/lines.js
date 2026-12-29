@@ -11,7 +11,10 @@
 //                    price level, a close, or the sentence a plan opens with.
 //   priceClauseOf    the plain test of a `price` test, written by CODE with the approved fixed words, as a clause that
 //                    follows "Wrong if" (no full stop is stored): "{company}'s stock falls {percent}% from its {date}
-//                    close", `{date}` the month and the day with no weekday ("Dec 21").
+//                    close", `{date}` the month and the day with no weekday ("Dec 21"). It is written from the stored
+//                    value alone, so it is not shown over a stored TEXT that is about something else: one that does not
+//                    speak of the stock, the shares or the close, or that names a second event with "or" (the build page
+//                    of 29 Dec 2026, section 4 h). A player would read two different warnings, one above the other.
 //   plainLinesOf     the record stored beside the form on its session, at `session.plainLines`, never inside the form:
 //                    for the test and for the question, the line as the model wrote it, what the trim dropped, whether
 //                    it was refused and why, the line shown, and the hash of the stored line it was written from; the
@@ -28,18 +31,21 @@
 //                    failed (a call that gave no answer): 'timeout', 'model_error', 'bad_answer'. costUsd: the call's own.
 //   test           { by, written, trimmed, refused, shown, hash, keeps }
 //   question       { by, written, trimmed, refused, shown, hash }
-//                    by: 'code' (a price test's line) or 'model'. written: the line as the model wrote it (null for
-//                    code's line or none). trimmed: the category of the answer's end that was dropped, or null
-//                    (tail.js). refused: null, or { reason, category } (checks.js REFUSALS). shown: the line a screen
-//                    may show, or null. hash: of the stored test or question the line was written from (view.js).
-//                    keeps (the test only): does the shown clause keep every number and day of the stored test (true
-//                    or false; null when no line is shown)? The Plans tab's row and the guide's sheet show the clause
-//                    only when it does (view.js rowCaseOf).
+//                    by: 'code' (a price test's line) or 'model': whose line it is, or would be. written: the line as the
+//                    model wrote it (null for code's line or none). trimmed: the category of the answer's end that was
+//                    dropped, or null (tail.js). refused: null, or { reason, category } (checks.js REFUSALS). A plain
+//                    test that was not asked for (the switch at 'question') is `missing`, `question_alone`: no failure.
+//                    shown: the line a screen may show, or null. hash: of the stored test or question the line was
+//                    written from (view.js). keeps (the test only): does the shown clause keep every number, every day
+//                    and every part of a whole of the stored test (true or false; null when no line is shown)? It says
+//                    which words lead the clause on the Plans tab's row and in the guide's sheet (view.js, THE THREE
+//                    CASES).
 
 import { FORM_WRONG_IF_CHECKS, FORM_PRICE_DIRECTIONS, FORM_PRICE_MOVE_PERCENTS } from '../../../src/constants/sharedResearch.js';
 import { cameFromOf } from '../directionPlans/row.js';
 import { ROUTE_WORDS, companyOf } from './checks.js';
-import { MONTH_NAMES, dayOf } from './numbers.js';
+import { MONTH_NAMES, dayOf, withoutNames } from './numbers.js';
+import { keepsParts, namesTwoEvents, speaksOfTheStock, withoutStretches } from './readings.js';
 import { PLAIN_LINES_SCHEMA, ROW_CASES, rowCaseOf, testHashOf, questionHashOf } from './view.js';
 
 // what is shown, and the record by its shape: view.js's, handed on so the plain lines have one door for the server's callers
@@ -95,8 +101,9 @@ export function closeDayWordsOf(day) {
 }
 
 /**
- * The plain test of a `price` test, as a clause (no full stop), or why code cannot write it.
- * @returns {{ clause: string } | { why: 'not_a_price_test'|'no_percent'|'no_direction'|'no_close_day'|'name_ends_in_s_mark' }}
+ * The plain test of a `price` test, as a clause (no full stop), or why there is none: code cannot write it (the line is
+ * `missing`), or the stored text is about more than the price (`reason: 'no_event'`).
+ * @returns {{ clause: string } | { why: 'not_a_price_test'|'no_percent'|'no_direction'|'no_close_day'|'name_ends_in_s_mark' } | { reason: 'no_event', why: 'not_only_the_stock' }}
  */
 export function priceClauseOf({ company, test }) {
   if (test.check !== 'price') return { why: 'not_a_price_test' };
@@ -107,6 +114,8 @@ export function priceClauseOf({ company, test }) {
   if (day === null) return { why: 'no_close_day' };
   // the approved words are "{company}'s stock ...": a name that already ends in "'s" has no approved form (the build's report)
   if (!company.short || /['\u2019]s$/i.test(company.short)) return { why: 'name_ends_in_s_mark' };
+  const text = withoutNames(test.text, company.written);
+  if (!speaksOfTheStock(text) || namesTwoEvents(text)) return { reason: 'no_event', why: 'not_only_the_stock' };
   return { clause: `${company.short}'s stock ${v.direction} ${v.percent}% from its ${day} close` };
 }
 
@@ -126,6 +135,16 @@ const storedLineOf = (by, checked, hash) => ({
 });
 
 /**
+ * Does the shown clause keep every number, day and part of a whole of the stored test? An allowed "three months" for one
+ * quarter is no number of the clause's own, so it keeps none of the stored test's: a stored "three plants" stays dropped.
+ */
+function keepsAllOf(clause, wrongIf, names) {
+  const stored = [wrongIf.text, wrongIf.value?.figure].filter(hasText).map((t) => withoutNames(t, names)).join(' ; ');
+  const own = withoutStretches(withoutNames(clause, names), stored);
+  return rowCaseOf(own, wrongIf, names) === ROW_CASES.KEEPS_ALL && keepsParts(own, stored);
+}
+
+/**
  * The record stored at `session.plainLines`.
  * @param {object} a
  * @param {object} a.form  the stored form the lines were written from
@@ -140,7 +159,7 @@ export function plainLinesOf({ form, input, test, testBy, question, call, wordsV
   if (!ROUTE_WORDS.includes(input.route)) throw new TypeError('plainLines: a route word that is not one of the three');
   const testLine = storedLineOf(testBy, test, testHashOf(form.fields.wrongIf));
   // the row's case, worked out here, where the company's own name is known (a figure in the name is no number of the test)
-  const keeps = testLine.shown === null ? null : rowCaseOf(testLine.shown, form.fields.wrongIf, input.company.written) === ROW_CASES.KEEPS_ALL;
+  const keeps = testLine.shown === null ? null : keepsAllOf(testLine.shown, form.fields.wrongIf, input.company.written);
   return {
     schema: PLAIN_LINES_SCHEMA,
     wordsVersion,

@@ -33,7 +33,7 @@ const sentFor = (kind, { test = shown(LINE), question = shown(ASKED) } = {}) => 
     call: { made: true, why: null, failed: null, timedOut: false, model: 'a-made-up-model', inputTokens: 1, outputTokens: 1, costUsd: 0.000012, elapsedMs: 1, budgetMs: 6000 },
     wordsVersion: 1, startedAt: AT, at: AT,
   });
-  return plainViewOf({ plainLines, wrongIf: form.fields.wrongIf, question: form.fields.question });
+  return plainViewOf({ plainLines, wrongIf: form.fields.wrongIf, question: form.fields.question, tests: true });
 };
 const [NORTHLINE] = PLANS_ANSWERS.boardChoose.rows;
 const rowsRead = (...rows) => plansViewOf({ ...PLANS_ANSWERS.empty, rows, counts: { toChoose: rows.length, following: 0, max: 5 } }).rows;
@@ -49,7 +49,7 @@ it('the closed list of cases is the server\'s own two that carry a clause, no mo
 
 it('this client reads no switch: it names none, and loads no file of the switches', () => {
   const source = readFileSync(fileURLToPath(new URL('./directionPlansService.js', import.meta.url)), 'utf8');
-  expect(source).not.toMatch(/plainLinesFlags|PLAIN_LINES_ENABLED|plainLinesFlagOn/);
+  expect(source).not.toMatch(/plainLinesFlags|PLAIN_LINES_|plainQuestionsOn|plainTestsOn|plainLinesFlagOn/);
   expect([...source.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]).filter((from) => /config\//.test(from))).toEqual([]);
 });
 

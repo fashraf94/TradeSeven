@@ -2,13 +2,16 @@
 //
 // Plain plan ideas, Part B, AT THE ROUTE: the second small call after a research form finishes, on the atomic in-memory
 // double run under the server SDK's rule that no read follows a write in a transaction, with the model, the search and
-// the market reads as seams (no network). The plain lines' switch is a double, so both states run whatever ships.
+// the market reads as seams (no network). The plain lines' switch is a double, so its three settings run whatever ships.
 // What is held:
 //   - SWITCH OFF: the finishing step makes the fill step's one call and no other, sets nothing more aside, stores no
 //     `plainLines`, and no answer holds a plain line;
-//   - SWITCH ON: THE FORM IS STORED COMPLETE BEFORE THE CALL STARTS (the model double looks into the store at the moment
+//   - SWITCH ON (both lines): THE FORM IS STORED COMPLETE BEFORE THE CALL STARTS (the model double looks into the store at the moment
 //     it is called); the call is made with its own reservation open and the fill step's already settled; it is sent the
 //     plain lines' own words and never the fill step's; afterwards its money is settled and the lines are beside the form;
+//   - THE QUESTION ALONE (the switch's middle setting, the build page of 29 Dec 2026, section 5): the call asks for the
+//     question alone for every kind of test, no plain test is written by the model or by code, the record says why, and no
+//     answer sends a plain test, also not one stored while both lines were on;
 //   - THE FILL STEP IS BYTE FOR BYTE: its request, the form it stores and the step's own answer are the same with the
 //     switch on and off;
 //   - A FAILURE NEVER FAILS A FORM: the call cut off, throwing or answering badly, or no time left for it, and the step
@@ -23,9 +26,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFirestore.js';
 
 const state = vi.hoisted(() => ({
-  plain: false, mode: 'on', user: { uid: 'u1' }, db: null, env: null, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], txs: [], logs: [], waited: [],
+  plain: 'off', mode: 'on', user: { uid: 'u1' }, db: null, env: null, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], txs: [], logs: [], waited: [],
 }));
-vi.mock('../../src/config/plainLinesFlags.js', () => ({ get PLAIN_LINES_ENABLED() { return state.plain; } }));
+vi.mock('../../src/config/plainLinesFlags.js', () => ({ get PLAIN_LINES_MODE() { return state.plain; } }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
   get SHARED_RESEARCH_MODE() { return state.mode; }, // 'on', but for the invited player's rows: they are let in only at 'allowlist'
@@ -158,7 +161,7 @@ async function linesOf(fn) {
 }
 function fresh() {
   const env = makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/COST': { ticker: 'COST', name: 'Costco Wholesale Corp', sector: 'Consumer Staples' } });
-  Object.assign(state, { plain: false, mode: 'on', user: { uid: UID }, env, db: strictDb(env.db), turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], txs: [], logs: [], waited: [] });
+  Object.assign(state, { plain: 'off', mode: 'on', user: { uid: UID }, env, db: strictDb(env.db), turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], txs: [], logs: [], waited: [] });
 }
 const open = async () => (await post({ action: 'form', op: 'open', requestId: 'req-1', text: 'COST' })).body.session.sessionId;
 /** Open a ticker form and take its one finishing step. `plain`: what the second call answers (queued after the fill's). */
@@ -202,10 +205,10 @@ describe('SWITCH OFF: today\'s step, and nothing more', () => {
     expect(Object.hasOwn(back.body, 'plain')).toBe(false);
   });
   it('lines stored earlier (the switch was on, then off again): no answer sends them', async () => {
-    state.plain = true;
+    state.plain = 'both';
     const { id } = await finish({ plain: QUESTION_ONLY() });
     expect(sessionOf(id).plainLines.question.shown).toBe(ASKED);
-    state.plain = false;
+    state.plain = 'off';
     const back = await get({ sessionId: id });
     expect(Object.hasOwn(back.body, 'plain')).toBe(false);
     expect(JSON.stringify(back.body)).not.toContain('lantern');
@@ -221,7 +224,7 @@ describe('SWITCH OFF: today\'s step, and nothing more', () => {
 });
 
 describe('SWITCH ON: one second call, after the form is stored complete, under its own reservation', () => {
-  beforeEach(() => { state.plain = true; });
+  beforeEach(() => { state.plain = 'both'; });
 
   it('THE FORM IS STORED COMPLETE BEFORE THE CALL STARTS, with the fill step\'s money settled and the call\'s own set aside', async () => {
     const { id, r } = await finish({ plain: QUESTION_ONLY() });
@@ -314,14 +317,106 @@ describe('SWITCH ON: one second call, after the form is stored complete, under i
   });
 });
 
+describe('THE QUESTION ALONE: no plain test is asked for, written, or sent', () => {
+  beforeEach(() => { state.plain = 'question'; });
+  /** Every answer a plain test could ride in: the form read back, the tab, the plan followed, the plan read, the tab again. */
+  async function answersOf(id) {
+    const back = await get({ sessionId: id });
+    const board = await tab();
+    const saved = await post({ action: 'plan', op: 'save', sessionId: id });
+    const read = await post({ action: 'plan', op: 'read', planId: id });
+    const after = await tab();
+    for (const r of [back, board, saved, read, after]) expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    return { back: back.body, choose: board.body.rows.find((x) => x.sessionId === id), saved: saved.body.plan, read: read.body.plan, followed: after.body.rows.find((x) => x.planId === id || x.sessionId === id) };
+  }
+  const ALONE = { test: null, question: { line: ASKED } };
+
+  it.each([
+    ['a price test, whose line code would write', PRICE_TEST, 'code'],
+    ['a news test, whose line the model would write', NEWS_TEST, 'model'],
+  ])('%s: one call for the question alone, and the record says why the plan has no plain test', async (_name, wrongIf, by) => {
+    const { id, r } = await finish({ wrongIf, plain: QUESTION_ONLY() });
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(state.turns).toHaveLength(2);
+    const [, plain] = state.turns;
+    expect(plain.system).toBe(PLAIN_SYSTEM_QUESTION);
+    expect(plain.schema).toEqual(PLAIN_SCHEMA_QUESTION);
+    expect(plain.user).toBe(`Company: Costco Wholesale\nWhere the plan came from: company\nStored question: ${QUESTION}`);
+    expect(plain.user).not.toContain(sessionOf(id).form.fields.wrongIf.text);
+    const { plainLines, form } = sessionOf(id);
+    expect(plainLines.call).toMatchObject({ made: true, failed: null, costUsd: 0.003028 });
+    expect(plainLines.test).toEqual({ by, written: null, trimmed: null, refused: { reason: 'missing', category: 'question_alone' }, shown: null, hash: testHashOf(form.fields.wrongIf), keeps: null });
+    expect(plainLines.question).toMatchObject({ by: 'model', shown: ASKED, refused: null });
+    expect(opsOf().map((op) => [op.purpose, op.state]).sort()).toEqual([['form_fill', 'settled'], ['plain_lines', 'settled']]);
+    const sent = await answersOf(id);
+    expect([sent.back.plain, sent.saved.plain, sent.read.plain]).toEqual([ALONE, ALONE, ALONE]);
+    expect([Object.hasOwn(sent.choose, 'plainTest'), Object.hasOwn(sent.followed, 'plainTest')]).toEqual([false, false]);
+    // today's exact test is still what each place is sent
+    expect([sent.back.form.fields.wrongIf.text, sent.read.research.fields.wrongIf.text]).toEqual([form.fields.wrongIf.text, form.fields.wrongIf.text]);
+  });
+  it('a plain test the model writes though none was asked for is not kept, not even as written', async () => {
+    const { id } = await finish({ wrongIf: NEWS_TEST, plain: BOTH() });
+    expect(sessionOf(id).plainLines.test).toMatchObject({ written: null, shown: null, refused: { reason: 'missing', category: 'question_alone' } });
+    expect(JSON.stringify(sessionOf(id))).not.toContain('kettle');
+  });
+  it.each([
+    ['code\'s own line for a price test', PRICE_TEST, () => QUESTION_ONLY(), 'stock falls 15% from its'],
+    ['the model\'s line for a news test', NEWS_TEST, () => BOTH(), 'kettle'],
+  ])('A PLAN WHOSE PLAIN TEST WAS STORED WHILE BOTH LINES WERE ON: no answer sends it, and following the plan copies none: %s', async (_name, wrongIf, plain, words) => {
+    state.plain = 'both';
+    const { id } = await finish({ wrongIf, plain: plain() });
+    expect(sessionOf(id).plainLines.test.shown).toContain(words);
+    state.plain = 'question';
+    const sent = await answersOf(id);
+    expect([sent.back.plain, sent.saved.plain, sent.read.plain]).toEqual([ALONE, ALONE, ALONE]);
+    expect([sent.choose.kind, Object.hasOwn(sent.choose, 'plainTest'), sent.followed.kind, Object.hasOwn(sent.followed, 'plainTest')]).toEqual(['choose', false, 'followed', false]);
+    expect(JSON.stringify(sent)).not.toContain(words);
+    expect(JSON.stringify(state.env.doc(`ideaPlans/${id}`).plainLines)).not.toContain(words);
+  });
+  it('A PLAN FOLLOWED WHILE BOTH LINES WERE ON keeps its stored copy, and neither its page nor its row is sent the plain test', async () => {
+    state.plain = 'both';
+    const { id } = await finish({ wrongIf: NEWS_TEST, plain: BOTH() });
+    expect((await answersOf(id)).followed).toMatchObject({ kind: 'followed', plainTest: { clause: LINE, case: 'keeps_all' } });
+    state.plain = 'question';
+    const read = await post({ action: 'plan', op: 'read', planId: id });
+    expect(read.body.plan.plain).toEqual(ALONE);
+    const row = (await tab()).body.rows.find((x) => x.planId === id || x.sessionId === id);
+    expect([row.kind, Object.hasOwn(row, 'plainTest')]).toEqual(['followed', false]);
+    expect(JSON.stringify([read.body, row])).not.toContain('kettle');
+    // the copy in the store is as it was: turning the plain tests on again shows it again
+    expect(state.env.doc(`ideaPlans/${id}`).plainLines.test.shown).toBe(LINE);
+    state.plain = 'both';
+    expect((await post({ action: 'plan', op: 'read', planId: id })).body.plan.plain.test).toEqual({ clause: LINE, case: 'keeps_all' });
+  });
+  it('a plan made with the question alone keeps today\'s test after both lines are turned on: nothing is written again', async () => {
+    const { id } = await finish({ wrongIf: NEWS_TEST, plain: QUESTION_ONLY() });
+    state.plain = 'both';
+    const sent = await answersOf(id);
+    expect([sent.back.plain, sent.saved.plain, sent.read.plain]).toEqual([ALONE, ALONE, ALONE]);
+    expect([Object.hasOwn(sent.choose, 'plainTest'), Object.hasOwn(sent.followed, 'plainTest')]).toEqual([false, false]);
+    expect(state.turns).toHaveLength(2);
+  });
+});
+
+describe('A SETTING THE CODE DOES NOT KNOW is the switch off: no call, nothing stored, nothing sent', () => {
+  it.each([[true], ['on'], ['BOTH'], ['tests'], [null], [undefined]])('the setting %j', async (odd) => {
+    state.plain = odd;
+    const { id, r } = await finish();
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(state.turns).toHaveLength(1);
+    expect(Object.hasOwn(sessionOf(id), 'plainLines')).toBe(false);
+    expect(Object.hasOwn((await get({ sessionId: id })).body, 'plain')).toBe(false);
+  });
+});
+
 describe('THE FILL STEP IS BYTE FOR BYTE with the switch on and off', () => {
-  it('its request, the form it stores and the step\'s own answer are the same; the session differs by the one new field', async () => {
+  it.each(['both', 'question'])('its request, the form it stores and the step\'s own answer are the same; the session differs by the one new field: %s', async (setting) => {
     const off = await finish();
     const offTurn = state.turns[0];
     const offAnswer = off.r.body;
     const offSession = sessionOf(off.id);
     fresh();
-    state.plain = true;
+    state.plain = setting;
     const on = await finish({ plain: QUESTION_ONLY() });
     const onTurn = state.turns[0];
     for (const part of ['kind', 'system', 'schema', 'maxOutputTokens']) expect(onTurn[part], part).toEqual(offTurn[part]);
@@ -336,7 +431,7 @@ describe('THE FILL STEP IS BYTE FOR BYTE with the switch on and off', () => {
 });
 
 describe('A FAILURE OF THE CALL NEVER FAILS A FORM', () => {
-  beforeEach(() => { state.plain = true; });
+  beforeEach(() => { state.plain = 'both'; });
   const expectFinished = (id, r) => {
     expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
     expect(r.body.form).toMatchObject({ state: 'complete', next: 'done' });
@@ -390,7 +485,7 @@ describe('A FAILURE OF THE CALL NEVER FAILS A FORM', () => {
 });
 
 describe('WHERE A PLAIN LINE GOES, AND WHERE IT NEVER GOES', () => {
-  beforeEach(() => { state.plain = true; });
+  beforeEach(() => { state.plain = 'both'; });
   it('the Plans tab\'s row carries the plain test with its case; the followed plan keeps the two shown lines and its page is sent `plain`, never the stored copy', async () => {
     const { id } = await finish({ wrongIf: NEWS_TEST, plain: BOTH() });
     const board = await tab();
@@ -425,9 +520,9 @@ describe('WHERE A PLAIN LINE GOES, AND WHERE IT NEVER GOES', () => {
   it('the console holds no plain line, no stored test and no question, whatever the call did', async () => {
     const { lines } = await linesOf(async () => {
       await finish({ wrongIf: NEWS_TEST, plain: BOTH() });
-      fresh(); state.plain = true;
+      fresh(); state.plain = 'both';
       await finish({ wrongIf: NEWS_TEST, plain: plainOk({ plainTest: 'the kettle boils 40 times a day', plainQuestion: 'No mark', end: 'done' }) });
-      fresh(); state.plain = true;
+      fresh(); state.plain = 'both';
       await finish({ wrongIf: NEWS_TEST, plain: () => { throw new Error(LINE); } });
     });
     const said = lines.map(([, text]) => text).join('\n');
@@ -445,7 +540,7 @@ describe('AN INVITED PLAYER is sent the plain lines where the founder is, and no
       'agents/agent-2': { ...AGENT, ownerId: INVITED }, 'peerRankings/COST': { ticker: 'COST', name: 'Costco Wholesale Corp', sector: 'Consumer Staples' },
       [`playerNotices/${INVITED}`]: { userId: INVITED, version: NOTICE_VERSION, acceptedAt: NOW },
     });
-    Object.assign(state, { plain: true, mode: 'allowlist', user: { uid: INVITED }, env, db: strictDb(env.db) });
+    Object.assign(state, { plain: 'both', mode: 'allowlist', user: { uid: INVITED }, env, db: strictDb(env.db) });
   });
   afterEach(() => { vi.unstubAllEnvs(); });
   /** Every answer a plan's plain lines could ride in, as this player is sent them: the form read back, the tab, the plan followed, the plan read, the tab again. */
@@ -484,10 +579,21 @@ describe('AN INVITED PLAYER is sent the plain lines where the founder is, and no
     expect(JSON.stringify(sent)).not.toMatch(/kettle|40 times/);
     expect(JSON.stringify(sent)).not.toMatch(RECORD_WORDS);
   });
+  it('THE QUESTION ALONE, with both lines stored: every answer holds the question and none the plain test', async () => {
+    const { id } = await finish({ wrongIf: NEWS_TEST, plain: BOTH() });
+    expect(sessionOf(id).plainLines.test.shown).toBe(LINE);
+    state.plain = 'question';
+    const sent = await answers(id);
+    const alone = { test: null, question: { line: ASKED } };
+    expect([sent.back.plain, sent.saved.plain, sent.read.plain]).toEqual([alone, alone, alone]);
+    expect([Object.hasOwn(sent.choose, 'plainTest'), Object.hasOwn(sent.followed, 'plainTest')]).toEqual([false, false]);
+    expect(JSON.stringify(sent)).not.toMatch(/kettle/);
+    expect(JSON.stringify(sent)).not.toMatch(RECORD_WORDS);
+  });
   it('SWITCH OFF again, with the lines stored: no answer names a plain line', async () => {
     const { id } = await finish({ wrongIf: NEWS_TEST, plain: BOTH() });
     expect(sessionOf(id).plainLines.test.shown).toBe(LINE);
-    state.plain = false;
+    state.plain = 'off';
     expect(JSON.stringify(await answers(id))).not.toMatch(/kettle|lantern|"plain"|plainTest|plainLines/);
   });
 });

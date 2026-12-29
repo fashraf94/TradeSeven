@@ -72,11 +72,11 @@ describe('THE MONEY: what the call sets aside', () => {
     const { model } = plainReservationOf();
     const price = MODEL_PRICES[model.id];
     const most = (model.maxInputTokens * price.inputPerMTok + model.maxOutputTokens * price.outputPerMTok) / 1e6;
-    expect(model.maxInputTokens).toBe(9904);
-    expect(most).toBeCloseTo(0.021808, 6);
+    expect(model.maxInputTokens).toBe(10398);
+    expect(most).toBeCloseTo(0.022796, 6);
     // the ledger's own maximum (every input token as a 5-minute cache write, 1.25 times the base rate): what is set
     // aside, and what a call whose usage is not known is charged (writers.test.js holds it on the ledger itself)
-    expect((model.maxInputTokens * price.inputPerMTok * 1.25 + model.maxOutputTokens * price.outputPerMTok) / 1e6).toBeCloseTo(0.02676, 6);
+    expect((model.maxInputTokens * price.inputPerMTok * 1.25 + model.maxOutputTokens * price.outputPerMTok) / 1e6).toBeCloseTo(0.027995, 6);
   });
   it('the larger answer shape is the one the set-aside counts', () => {
     expect(utf8BytesOf(JSON.stringify(PLAIN_SCHEMA_BOTH))).toBeGreaterThan(utf8BytesOf(JSON.stringify(PLAIN_SCHEMA_QUESTION)));
@@ -84,10 +84,13 @@ describe('THE MONEY: what the call sets aside', () => {
   it('the largest request the stored fields allow fits under the bound the set-aside is sized on', () => {
     // a stored test at its longest (200 characters), a long figure, a question at its longest, a long name
     const request = plainRequestOf({
+      tests: true,
       company: 'Z'.repeat(80), route: 'company',
       test: { check: 'figure', text: 'x'.repeat(200), figure: '9'.repeat(120), day: null },
       question: `${'q'.repeat(INVESTIGATION_QUESTION_MAX - 1)}?`,
     });
+    expect(PLAIN_REQUEST_MAX_BYTES).toBe(7000);
+    expect(utf8BytesOf(request.system) + utf8BytesOf(request.user)).toBe(6917);
     expect(utf8BytesOf(request.system) + utf8BytesOf(request.user)).toBeLessThanOrEqual(PLAIN_REQUEST_MAX_BYTES);
     expect(utf8BytesOf(PLAIN_SYSTEM_BOTH)).toBeGreaterThan(utf8BytesOf(PLAIN_SYSTEM_QUESTION));
   });
@@ -114,9 +117,9 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
   it('sends the request of the form\'s stored fields to the fill step\'s model, capped in what it may write', async () => {
     const input = inputOf({ kind: 'figure' });
     const { turn, sent } = turnOf(okOf({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }));
-    const out = await runPlainCall({ input, budgetMs: 6000, turn });
+    const out = await runPlainCall({ tests: true, input, budgetMs: 6000, turn });
     expect(sent).toHaveLength(1);
-    const request = plainRequestOf({ company: input.company.short, route: input.route, test: input.test, question: input.question.text });
+    const request = plainRequestOf({ tests: true, company: input.company.short, route: input.route, test: input.test, question: input.question.text });
     expect(sent[0]).toMatchObject({ kind: 'step', system: request.system, user: request.user, schema: request.schema, maxOutputTokens: PLAIN_OUTPUT_TOKENS });
     expect(Object.keys(sent[0]).sort()).toEqual(['deadlineAt', 'kind', 'maxOutputTokens', 'schema', 'signal', 'system', 'user']);
     expect(out).toEqual({
@@ -129,7 +132,7 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
     for (const kind of ['figure', 'date', 'news', 'price']) {
       for (const route of ['idea', 'direction', 'one_company']) {
         const { turn, sent } = turnOf(okOf({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }));
-        await runPlainCall({ input: inputOf({ kind, route }), budgetMs: 6000, turn });
+        await runPlainCall({ tests: true, input: inputOf({ kind, route }), budgetMs: 6000, turn });
         const all = JSON.stringify({ system: sent[0].system, user: sent[0].user, schema: sent[0].schema });
         expect(all, `${kind}/${route}`).not.toContain('XYZZY');
         expect(all).not.toContain(TYPED_WORDS);
@@ -139,7 +142,7 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
   it('ONE ATTEMPT: the adapter is handed a deadline that leaves no room for its retry', async () => {
     const { turn, sent } = turnOf(okOf({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }));
     const before = Date.now();
-    await runPlainCall({ input: inputOf(), budgetMs: 6000, turn });
+    await runPlainCall({ tests: true, input: inputOf(), budgetMs: 6000, turn });
     // the adapter retries only while deadlineAt - now >= RETRY_MIN_REMAINING_MS
     expect(sent[0].deadlineAt - before).toBeLessThan(RETRY_MIN_REMAINING_MS);
     expect(sent[0].deadlineAt).toBeLessThanOrEqual(Date.now());
@@ -147,7 +150,7 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
   it('ONE ATTEMPT, through the real adapter: a transport error is not tried again', async () => {
     const create = vi.fn(async () => { const err = new Error('socket hang up'); err.code = 'ECONNRESET'; throw err; });
     const turn = (args) => runTurn({ ...args, create });
-    const out = await runPlainCall({ input: inputOf(), budgetMs: 6000, turn });
+    const out = await runPlainCall({ tests: true, input: inputOf(), budgetMs: 6000, turn });
     expect(create).toHaveBeenCalledTimes(1);
     expect(out.call).toMatchObject({ made: true, failed: 'model_error', timedOut: false, costUsd: null });
     expect(out.output).toBeNull();
@@ -156,7 +159,7 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
   it('under 2.5 seconds: no call is made', async () => {
     for (const budgetMs of [0, 2499, -5, undefined, Number.NaN]) {
       const { turn, sent } = turnOf(okOf({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }));
-      const out = await runPlainCall({ input: inputOf(), budgetMs, turn });
+      const out = await runPlainCall({ tests: true, input: inputOf(), budgetMs, turn });
       expect(sent).toHaveLength(0);
       expect(out).toEqual(noCallOf('no_time', 0));
       expect(out.call.made).toBe(false);
@@ -168,7 +171,7 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
       const turn = ({ signal }) => new Promise((resolve) => {
         signal.addEventListener('abort', () => resolve({ ok: false, reason: 'aborted', usage: null, model: MODELS.step, attempts: 1, elapsedMs: 2500, costUsd: null, stopReason: null }));
       });
-      const running = runPlainCall({ input: inputOf(), budgetMs: 2500, turn });
+      const running = runPlainCall({ tests: true, input: inputOf(), budgetMs: 2500, turn });
       await vi.advanceTimersByTimeAsync(2499);
       let settled = false;
       running.then(() => { settled = true; });
@@ -189,7 +192,7 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
     vi.useFakeTimers();
     try {
       const { turn } = turnOf(okOf({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }));
-      await runPlainCall({ input: inputOf(), budgetMs: 6000, turn });
+      await runPlainCall({ tests: true, input: inputOf(), budgetMs: 6000, turn });
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -206,20 +209,20 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
     ['the answer is nothing', okOf(null), 'bad_answer'],
     ['the adapter answers nothing', undefined, 'bad_answer'],
   ])('a failure is told, and no line is taken: %s', async (_name, answer, failed) => {
-    const out = await runPlainCall({ input: inputOf(), budgetMs: 6000, turn: turnOf(answer).turn });
+    const out = await runPlainCall({ tests: true, input: inputOf(), budgetMs: 6000, turn: turnOf(answer).turn });
     expect(out.call.made).toBe(true);
     expect(out.call.failed).toBe(failed);
     expect(out.call.timedOut).toBe(false);
     expect(out.output).toBeNull();
   });
   it('a failed call that was billed keeps its usage, so it is settled at what it cost', async () => {
-    const out = await runPlainCall({ input: inputOf(), budgetMs: 6000, turn: turnOf({ ok: false, reason: 'output_cut_off', usage: { input: 1200, output: 200 }, model: MODELS.step, elapsedMs: 900, costUsd: 0.0044 }).turn });
+    const out = await runPlainCall({ tests: true, input: inputOf(), budgetMs: 6000, turn: turnOf({ ok: false, reason: 'output_cut_off', usage: { input: 1200, output: 200 }, model: MODELS.step, elapsedMs: 900, costUsd: 0.0044 }).turn });
     expect(out.usage).toEqual({ input: 1200, output: 200 });
     expect(out.call).toMatchObject({ inputTokens: 1200, outputTokens: 200, costUsd: 0.0044 });
     expect(plainCloseOf(out)).toEqual({ close: 'settle', attempts: [{ inputTokens: 1200, outputTokens: 200 }], searches: [] });
   });
   it('an adapter that throws does not throw here', async () => {
-    const out = await runPlainCall({ input: inputOf(), budgetMs: 6000, turn: async () => { throw new Error('boom'); } });
+    const out = await runPlainCall({ tests: true, input: inputOf(), budgetMs: 6000, turn: async () => { throw new Error('boom'); } });
     expect(out.call).toMatchObject({ made: true, failed: 'model_error', timedOut: false });
     expect(out.output).toBeNull();
     expect(plainCloseOf(out)).toEqual({ close: 'settle', attempts: [null], searches: [] });
@@ -228,14 +231,14 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
     const input = inputOf({ kind: 'figure' });
     const big = { ...input, test: { ...input.test, figure: '9'.repeat(PLAIN_REQUEST_MAX_BYTES) } };
     const { turn, sent } = turnOf(okOf({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }));
-    const out = await runPlainCall({ input: big, budgetMs: 6000, turn });
+    const out = await runPlainCall({ tests: true, input: big, budgetMs: 6000, turn });
     expect(sent).toHaveLength(0);
     expect(out).toEqual(noCallOf('request_too_large', 6000));
     expect(plainCloseOf(out)).toEqual({ close: 'release' });
   });
   it('a price test: the question alone is asked for', async () => {
     const { turn, sent } = turnOf(okOf({ plainQuestion: ASKED, end: 'done' }));
-    const out = await runPlainCall({ input: inputOf({ kind: 'price' }), budgetMs: 6000, turn });
+    const out = await runPlainCall({ tests: true, input: inputOf({ kind: 'price' }), budgetMs: 6000, turn });
     expect(sent[0].schema).toBe(PLAIN_SCHEMA_QUESTION);
     expect(sent[0].system).toBe(PLAIN_SYSTEM_QUESTION);
     expect(out.output).toEqual({ plainQuestion: ASKED, end: 'done' });
@@ -245,7 +248,7 @@ describe('runPlainCall: once, under its clock, and it never throws', () => {
 describe('THE TWO LINES, each refused apart', () => {
   const made = (output) => ({ call: { made: true, why: null, failed: null }, usage: { input: 1, output: 1 }, output });
   it('both pass', () => {
-    const lines = plainLinesFrom({ input: inputOf({ kind: 'news' }), outcome: made({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }) });
+    const lines = plainLinesFrom({ tests: true, input: inputOf({ kind: 'news' }), outcome: made({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }) });
     expect(lines).toEqual({
       test: { written: LINE, trimmed: null, refused: null, shown: LINE },
       testBy: 'model',
@@ -253,33 +256,33 @@ describe('THE TWO LINES, each refused apart', () => {
     });
   });
   it('a refused test does not refuse the question', () => {
-    const lines = plainLinesFrom({ input: inputOf({ kind: 'news' }), outcome: made({ plainTest: `${LINE}.`, plainQuestion: ASKED, end: 'done' }) });
+    const lines = plainLinesFrom({ tests: true, input: inputOf({ kind: 'news' }), outcome: made({ plainTest: `${LINE}.`, plainQuestion: ASKED, end: 'done' }) });
     expect(lines.test.refused).toEqual({ reason: 'shape', category: 'end_mark' });
     expect(lines.test.shown).toBeNull();
     expect(lines.question).toEqual({ written: ASKED, trimmed: null, refused: null, shown: ASKED });
   });
   it('a refused question does not refuse the test', () => {
-    const lines = plainLinesFrom({ input: inputOf({ kind: 'news' }), outcome: made({ plainTest: LINE, plainQuestion: 'Does the lantern still burn', end: 'done' }) });
+    const lines = plainLinesFrom({ tests: true, input: inputOf({ kind: 'news' }), outcome: made({ plainTest: LINE, plainQuestion: 'Does the lantern still burn', end: 'done' }) });
     expect(lines.question.refused).toEqual({ reason: 'shape', category: 'no_question_mark' });
     expect(lines.test).toEqual({ written: LINE, trimmed: null, refused: null, shown: LINE });
   });
   it('a line the answer left out is missing, alone', () => {
-    const lines = plainLinesFrom({ input: inputOf({ kind: 'news' }), outcome: made({ plainQuestion: ASKED, end: 'done' }) });
+    const lines = plainLinesFrom({ tests: true, input: inputOf({ kind: 'news' }), outcome: made({ plainQuestion: ASKED, end: 'done' }) });
     expect(lines.test.refused).toEqual({ reason: 'missing', category: 'left_out' });
     expect(lines.question.shown).toBe(ASKED);
   });
   it('each line is read against its own stored line: a number of the stored test is refused in the question', () => {
     // the made-up figure test holds 1,121; the made-up question does not
-    const lines = plainLinesFrom({ input: inputOf({ kind: 'figure' }), outcome: made({ plainTest: 'the kettle holds fewer than 1,121 cups', plainQuestion: 'Does the lantern hold 1,121 cups?', end: 'done' }) });
+    const lines = plainLinesFrom({ tests: true, input: inputOf({ kind: 'figure' }), outcome: made({ plainTest: 'the kettle holds fewer than 1,121 cups', plainQuestion: 'Does the lantern hold 1,121 cups?', end: 'done' }) });
     expect(lines.test.refused).toBeNull();
     expect(lines.question.refused).toEqual({ reason: 'number', category: 'digit' });
   });
   it('a date test\'s own day may stand in its plain test', () => {
-    const lines = plainLinesFrom({ input: inputOf({ kind: 'date' }), outcome: made({ plainTest: 'the lantern is not lit by June 30', plainQuestion: ASKED, end: 'done' }) });
+    const lines = plainLinesFrom({ tests: true, input: inputOf({ kind: 'date' }), outcome: made({ plainTest: 'the lantern is not lit by June 30', plainQuestion: ASKED, end: 'done' }) });
     expect(lines.test.refused).toBeNull();
   });
   it('the end of the model\'s own answer is dropped per line, and counted', () => {
-    const lines = plainLinesFrom({ input: inputOf({ kind: 'news' }), outcome: made({ plainTest: `${LINE}"`, plainQuestion: `${ASKED}"\n}`, end: 'done' }) });
+    const lines = plainLinesFrom({ tests: true, input: inputOf({ kind: 'news' }), outcome: made({ plainTest: `${LINE}"`, plainQuestion: `${ASKED}"\n}`, end: 'done' }) });
     expect(lines.test).toEqual({ written: `${LINE}"`, trimmed: 'closers', refused: null, shown: LINE });
     expect(lines.question).toEqual({ written: `${ASKED}"\n}`, trimmed: 'closers', refused: null, shown: ASKED });
   });
@@ -290,7 +293,7 @@ describe('THE TWO LINES, each refused apart', () => {
     ['a model error', { call: { made: true, failed: 'model_error' }, usage: null, output: null }, 'model_error'],
     ['a bad answer', { call: { made: true, failed: 'bad_answer' }, usage: null, output: null }, 'bad_answer'],
   ])('no answer, both lines missing, with why: %s', (_name, outcome, category) => {
-    const lines = plainLinesFrom({ input: inputOf({ kind: 'figure' }), outcome });
+    const lines = plainLinesFrom({ tests: true, input: inputOf({ kind: 'figure' }), outcome });
     const missing = { written: null, trimmed: null, refused: { reason: 'missing', category }, shown: null };
     expect(lines).toEqual({ test: missing, testBy: 'model', question: missing });
   });
@@ -299,19 +302,19 @@ describe('THE TWO LINES, each refused apart', () => {
     const { clause } = priceClauseOf(input);
     const byCode = { written: null, trimmed: null, refused: null, shown: clause };
     // the call answered
-    expect(plainLinesFrom({ input, outcome: made({ plainQuestion: ASKED, end: 'done' }) })).toEqual({ test: byCode, testBy: 'code', question: { written: ASKED, trimmed: null, refused: null, shown: ASKED } });
+    expect(plainLinesFrom({ tests: true, input, outcome: made({ plainQuestion: ASKED, end: 'done' }) })).toEqual({ test: byCode, testBy: 'code', question: { written: ASKED, trimmed: null, refused: null, shown: ASKED } });
     // no call at all: the price line is still there, at no cost
-    const none = plainLinesFrom({ input, outcome: noCallOf('no_time') });
+    const none = plainLinesFrom({ tests: true, input, outcome: noCallOf('no_time') });
     expect(none.test).toEqual(byCode);
     expect(none.testBy).toBe('code');
     expect(none.question.refused).toEqual({ reason: 'missing', category: 'no_time' });
     // a model that writes a test all the same is not heard
-    expect(plainLinesFrom({ input, outcome: made({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }) }).test).toEqual(byCode);
+    expect(plainLinesFrom({ tests: true, input, outcome: made({ plainTest: LINE, plainQuestion: ASKED, end: 'done' }) }).test).toEqual(byCode);
   });
   it('a price test whose line code cannot write is missing, with why', () => {
     const form = formOf({ kind: 'price' });
     form.fields.wrongIf.value = { ...form.fields.wrongIf.value, closeDate: null };
-    const lines = plainLinesFrom({ input: plainInputOf(form), outcome: made({ plainQuestion: ASKED, end: 'done' }) });
+    const lines = plainLinesFrom({ tests: true, input: plainInputOf(form), outcome: made({ plainQuestion: ASKED, end: 'done' }) });
     expect(lines.test).toEqual({ written: null, trimmed: null, refused: { reason: 'missing', category: 'no_close_day' }, shown: null });
     expect(lines.testBy).toBe('code');
   });

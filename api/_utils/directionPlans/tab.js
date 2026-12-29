@@ -38,7 +38,7 @@ import { isRunOrigin, isRunFormOf, runStandingOf, ranEmpty, runViewOf } from './
 import { runStartAskOf } from './money.js';
 import { ROW_KEEP_DAYS, isPlanRow, chooseRowOf, followedRowOf, rowLeavesMsOf, planLeavesMsOf } from './row.js';
 import { RUN_DAY_USED, RUN_MONTH_START, TAB_PAUSED, TAB_PAUSED_TODAY } from './lines.js';
-import { plainLinesFlagOn } from '../plainLines/gate.js';
+import { plainTestsOn } from '../plainLines/gate.js';
 import { plainViewOf } from '../plainLines/view.js';
 
 /**
@@ -191,13 +191,14 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = []
   const nowIso = new Date(nowMs).toISOString();
   const todayEt = etDateOf(nowIso);
   const days = daysBack(todayEt, TAB_DAYS);
-  // plain plan ideas, Part B (dark): the switch is read once for the whole read. Off: the lists below are the ones the
-  // tab has always asked for, and no row is handed a plain test.
-  const plainOn = plainLinesFlagOn();
+  // plain plan ideas, Part B (dark): the switch is read once for the whole read. A row shows the plain test and never the
+  // question, so the tab asks for plain fields only while plain TESTS are on. Off, or the question alone: the lists below
+  // are the ones the tab has always asked for, and no row is handed a plain test.
+  const plainOn = plainTestsOn();
   const rowFields = plainOn ? [...ROW_FIELDS, ...ROW_FIELDS_PLAIN] : ROW_FIELDS;
   const planFields = plainOn ? [...PLAN_FIELDS, ...PLAN_FIELDS_PLAIN] : PLAN_FIELDS;
   /** A row's plain test: the clause and its case, only while it was written from the stored test as it is now. */
-  const plainTestOf = (plainLines, wrongIf) => (plainOn ? plainViewOf({ plainLines, wrongIf, question: null })?.test ?? null : null);
+  const plainTestOf = (plainLines, wrongIf) => (plainOn ? plainViewOf({ plainLines, wrongIf, question: null, tests: plainOn })?.test ?? null : null);
 
   const [playerSnap, appSnap, room, rowSessions, planSnap, runSessions, offered] = await Promise.all([
     quotaRefOf(db, uid).get(),

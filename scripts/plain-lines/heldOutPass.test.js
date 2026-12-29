@@ -494,7 +494,7 @@ describe('A REAL-SHAPED PASS, with the model stood in for: what the founder\'s r
     expect(model.calls).toHaveLength(forms.length);
     forms.forEach((f, i) => {
       const input = plainInputOf(f.form);
-      const request = plainRequestOf({ company: input.company.short, route: input.route, test: input.test, question: input.question.text });
+      const request = plainRequestOf({ tests: true, company: input.company.short, route: input.route, test: input.test, question: input.question.text });
       const asked = model.calls[i];
       expect([asked.kind, asked.system, asked.user, asked.schema, asked.maxOutputTokens]).toEqual(['step', request.system, request.user, request.schema, PLAIN_OUTPUT_TOKENS]);
       expect(asked.system).toBe(input.test.check === 'price' ? PLAIN_SYSTEM_QUESTION : PLAIN_SYSTEM_BOTH);
@@ -2064,7 +2064,7 @@ describe('WHAT THE CALLS AND THE COUNTS ARE HELD TO (the review of 28 Dec 2026)'
     // the same typed sentence: with the offer's id the plan came from an area, without it from the player's own idea
     expect(model.calls.map((c) => /^Where the plan came from: (\w+)$/m.exec(c.user)[1])).toEqual(['area', 'idea']);
     expect(rows.map((r) => r.record.route)).toEqual(['area', 'idea']);
-    expect(model.calls[0].user).toBe(plainRequestOf({ ...requestPartsOf(plainInputOf(form, { offerId: 'a-made-up-offer XYZZY-OFFER' })) }).user);
+    expect(model.calls[0].user).toBe(plainRequestOf({ tests: true, ...requestPartsOf(plainInputOf(form, { offerId: 'a-made-up-offer XYZZY-OFFER' })) }).user);
     // the id itself is never sent
     expect(`${model.calls[0].system}\n${model.calls[0].user}`).not.toContain('XYZZY');
   });

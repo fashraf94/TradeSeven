@@ -77,8 +77,6 @@ const FLAG_SOURCE_MODULES = [
   'src/config/directionPlansFlags.js',
   // The onboarding guide (Dec 24, 2026): its switch, a module of its own (its header says why).
   'src/config/onboardingGuideFlags.js',
-  // Plain plan ideas, Part B (Dec 27, 2026): the plain lines' switch, a module of its own (its header says why).
-  'src/config/plainLinesFlags.js',
 ];
 
 // ── Deliberately-dark flags (founder ruling 2026-08-10: keep the loud tripwire) ─
@@ -569,8 +567,20 @@ const DARK_BY_DESIGN = {
     'The check on a followed plan (beta task 3.2, build record docs/audits/20261223_PLAN_CHECK_SESSION2_BUILD.md): with it off the nightly job answers skipped before it takes a Firestore handle or makes a request. A check sets a player\'s money aside, may make up to two paid model steps, and changes a plan; Gate B (the paid sitting, session 3) has not been read. It turns on in its own pull request, after the wake job is on, the rules are deployed and the founder says so. The flip sets the literal to true with its paragraph in planCheckFlags.js, moves planCheckFlags.test.js and plan-check.dark.test.js, and drops this entry, in ONE commit (BUILD_RULES §2).',
   DIRECTION_PLANS_JOB_ENABLED:
     'The job that finishes a run after the app closes (plans from a direction, session 3, build record docs/audits/20261223_DIRECTION_PLANS_SESSION3_BUILD.md): with it off the job answers skipped before it takes a Firestore handle, and every run answers finishesAlone false, so the Plans tab asks the player to stay. Its steps are paid research taken with nobody watching: the founder turns it on, in a pull request of its own, which drops this entry in the same commit.',
-  PLAIN_LINES_ENABLED:
-    'The plain warning sign and the plain question (plain plan ideas, Part B, build record docs/audits/20261227_PLAIN_PLAN_LINES_BUILD.md): with it off no second model call is made after a research form finishes, nothing is set aside or stored, no answer carries a plain line, and every screen shows today\'s words. The call spends a player\'s money and a player reads what it writes; the exam\'s owner has not read its lines. It turns on in its own pull request, after the held-out pass and the directions exam, on the founder\'s word, which drops this entry in the same commit.',
+  // PLAIN_LINES_MODE intentionally ABSENT, and it must stay absent: the switch of
+  // the plain warning sign and the plain question (plain plan ideas, Part B, build
+  // record docs/audits/20261227_PLAIN_PLAN_LINES_BUILD.md) is a STRING TRI-STATE
+  // ('off' | 'question' | 'both') in its own module, src/config/plainLinesFlags.js,
+  // so buildFlagMap never sees it and the integrity test below would fail the key
+  // outright. Noted HERE so a flip is loud in the place a reader looks for the dark
+  // runway; plainLinesFlags.test.js asserts both halves.
+  //   Runway: 'off' ships dark: no second model call after a research form
+  //   finishes, nothing set aside or stored, no answer carries a plain line, every
+  //   screen shows today's words. 'question' (the question alone, no plain test
+  //   anywhere) or 'both' is the founder's own PR, after the exam of the words'
+  //   version 2, never a build PR; it moves the pin rows in plainLinesFlags.test.js
+  //   and plainLines.dark.test.js in the same commit (BUILD_RULES §2). Rollback:
+  //   back to 'off' with its pin rows.
   // SETUP_SCAN_ENABLED intentionally ABSENT: the setup scan's nightly job flipped
   // true in task 5.2's own pull request (the plan thread's prompt of 22 Dec 2026,
   // after #1212, #1214 and #1215 merged, the indexes were deployed and the nightly

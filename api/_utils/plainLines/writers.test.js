@@ -123,7 +123,7 @@ describe('reservePlainLines: the call\'s money is set aside, in one transaction,
     const month = monthOf(db);
     expect(month.lines[PLAIN_SPEND_LINE].reservations).toBe(1);
     expect(Number(month.reservedUsd ?? month.lines[PLAIN_SPEND_LINE].reservedUsd)).toBeCloseTo(MOST, 6);
-    expect(MOST).toBeCloseTo(0.02676, 6);
+    expect(MOST).toBeCloseTo(0.027995, 6);
   });
   it.each([
     ['another player\'s session', { [SESSION]: sessionOf({ userId: 'u2' }) }],
@@ -277,7 +277,7 @@ describe('THE STAGE on the real writers and the real ledger, end to end', () => 
   const okOf = (output) => ({ ok: true, output, usage: USAGE, model: MODELS.step, attempts: 1, elapsedMs: 1500, costUsd: 0.003028 });
   const stage = (db, { turn, nowMs = Date.parse(NOW), session = docOf(db, SESSION) }) => {
     let t = nowMs;
-    return runPlainStage({ db, uid: UID, sessionId: S, stepId: STEP, attempt: NOW, t0: T0, session, store: { reservePlainLines, recordPlainLines }, turn, now: () => { t += 1; return t; } });
+    return runPlainStage({ tests: true, db, uid: UID, sessionId: S, stepId: STEP, attempt: NOW, t0: T0, session, store: { reservePlainLines, recordPlainLines }, turn, now: () => { t += 1; return t; } });
   };
   it('a finished form: two transactions; the lines are stored beside the form; the month is charged the call\'s real cost', async () => {
     const db = dbOf();
@@ -357,6 +357,7 @@ describe('THE STAGE on the real writers and the real ledger, end to end', () => 
     let t = Date.parse(NOW);
     const lost = async (...args) => { await reservePlainLines(...args); throw Object.assign(new Error('the answer was lost'), { name: 'FirestoreError', code: 4 }); };
     const { out, lines } = await quiet(() => runPlainStage({
+      tests: true,
       db, uid: UID, sessionId: S, stepId: STEP, attempt: NOW, t0: T0, session: before, store: { reservePlainLines: lost, recordPlainLines }, turn, now: () => { t += 1; return t; },
     }));
     expect(out).toEqual({ state: 'failed' });
@@ -377,6 +378,7 @@ describe('THE STAGE on the real writers and the real ledger, end to end', () => 
     let t = Date.parse(NOW);
     const never = async () => { throw Object.assign(new Error('never sent'), { name: 'FirestoreError', code: 14 }); };
     const { out, lines } = await quiet(() => runPlainStage({
+      tests: true,
       db, uid: UID, sessionId: S, stepId: STEP, attempt: NOW, t0: T0, session: docOf(db, SESSION), store: { reservePlainLines: never, recordPlainLines }, turn, now: () => { t += 1; return t; },
     }));
     expect(out).toEqual({ state: 'failed' });

@@ -1,7 +1,7 @@
 // api/_utils/plainLines/view.js
 //
 // Plain plan ideas, Part B: WHAT IS SHOWN of a plan's plain lines (the build prompt's B6 and B7; the go of 27 Dec 2026,
-// sections 1 and 4). The stored record's shape by name, the hashes of the stored lines, the three cases of the row and
+// sections 1 and 4; the build page of 29 Dec 2026, sections 5 and 8b). The stored record's shape by name, the hashes of the stored lines, the three cases of the row and
 // the guide's sheet, what a screen is sent, and what a followed plan keeps. Pure, and LIGHT on purpose: it imports the
 // number rules and nothing else, so the tab's read, the plan's page, the plan's builder and the player's copy can read
 // it without loading the checks, the company lists or the prompt.
@@ -10,12 +10,13 @@
 // followed copy the same). A refused or missing line, no record at all (an older plan), a stored line that changed
 // since: nothing is sent for that line, and the screen keeps today's words. The record itself is never sent.
 //
-// THE THREE CASES OF THE ROW AND THE GUIDE'S SHEET (the go's section 1), named ROW_CASES:
-//   keeps_all        the plain clause keeps every number and every day of the stored test (or the test holds none): it
-//                    is shown after "Wrong if";
-//   leaves_one_out   the plain clause leaves a number or a day out: today's line is shown, because the exact test is not
-//                    beside it there;
-//   no_plain_line    no plain line (refused, missing, the switch off, an older plan): today's line.
+// THE THREE CASES OF THE ROW AND THE GUIDE'S SHEET (the go's section 1, and the founder's yes of 29 Dec 2026 to the second),
+// named ROW_CASES:
+//   keeps_all        the plain clause keeps every number, every day and every part of a whole of the stored test (or the test
+//                    holds none): it is shown after "Wrong if";
+//   leaves_one_out   the plain clause leaves one out: the row shows it after "What could go wrong:", and the guide's sheet as
+//                    a sentence, with the exact test in small text under it;
+//   no_plain_line    no plain line (refused, missing, the switch at 'off' or at 'question', an older plan): today's line.
 // The card "What could go wrong" shows the plain clause in the first two cases, with the exact test in small text under it.
 // "Keeps each one" compares values, not spelling (numbers.js keepsEach).
 // THE CASE IS WORKED OUT ONCE, when the line is stored (lines.js plainLinesOf, by rowCaseOf here), because that is where
@@ -23,7 +24,8 @@
 // (true or false), on the record and on a plan's followed copy, and it holds for as long as the line's hash does: the
 // hash is of the stored test the case was worked out from. A line that does not say `keeps: true` is "leaves one out".
 //
-// The switch is the caller's to read (gate.js plainLinesFlagOn): nothing here reads it.
+// THE SWITCH IS THE CALLER'S TO READ (gate.js): nothing here reads it. `tests` says whether plain tests are on, and anything
+// but true sends and copies NO plain test, also one that was stored while both lines were on.
 
 import { createHash } from 'node:crypto';
 import { keepsEach, storedHoldingsOf, withoutNames } from './numbers.js';
@@ -55,7 +57,10 @@ export const questionHashOf = (question) => hashOf({ text: question?.text ?? nul
 /** Is this a stored record of the plain lines, by its shape? */
 export const isPlainLines = (v) => isObject(v) && v.schema === PLAIN_LINES_SCHEMA && isObject(v.test) && isObject(v.question);
 
-/** Were the plain lines already written from the stored test and question as they are now? Then they are never written again. */
+/**
+ * Were the plain lines already written from the stored test and question as they are now? Then they are never written again.
+ * That holds for a plan made with the question alone too: it keeps today's test after both lines are turned on.
+ */
 export function writtenFor(plainLines, form) {
   return isPlainLines(plainLines)
     && plainLines.test.hash === testHashOf(form?.fields?.wrongIf)
@@ -100,13 +105,13 @@ const caseOf = (line) => (line.keeps === true ? ROW_CASES.KEEPS_ALL : ROW_CASES.
  * What a screen is sent of a plan's plain lines, or null when there is nothing to send. `plainLines`: the session's
  * record, or a plan's followed copy (the same two lines), OF THE SHAPE THIS BUILD WRITES: a record of another shape
  * sends nothing. `wrongIf` and `question`: the stored test and the stored question AS THEY ARE NOW (the form's, or the
- * plan's copy of its research).
+ * plan's copy of its research). `tests`: are plain tests on (gate.js plainTestsOn)? Anything but true sends none.
  * @returns {null | { test: null|{ clause: string, case: 'keeps_all'|'leaves_one_out' }, question: null|{ line: string } }}
  */
-export function plainViewOf({ plainLines, wrongIf, question }) {
+export function plainViewOf({ plainLines, wrongIf, question, tests }) {
   if (!isPlainLines(plainLines)) return null;
   const filled = (f) => isObject(f) && f.state === 'filled' && hasText(f.text);
-  const clause = filled(wrongIf) ? shownOf(plainLines.test, testHashOf(wrongIf)) : null;
+  const clause = tests === true && filled(wrongIf) ? shownOf(plainLines.test, testHashOf(wrongIf)) : null;
   const asked = filled(question) ? shownOf(plainLines.question, questionHashOf(question)) : null;
   if (clause === null && asked === null) return null;
   return {
@@ -117,12 +122,13 @@ export function plainViewOf({ plainLines, wrongIf, question }) {
 
 /**
  * What a plan keeps of the plain lines when it is followed: the two shown lines with their hashes, whether the test's
- * line keeps every number and day, and the words version; null when neither line is shown. The lines as written, the
- * reasons and the cost stay on the session.
+ * line keeps every number, day and part of a whole, and the words version; null when neither line is shown. The lines as
+ * written, the reasons and the cost stay on the session. `tests`: are plain tests on (gate.js plainTestsOn)? Anything but
+ * true copies the question alone.
  */
-export function followedCopyOf(plainLines, form) {
+export function followedCopyOf(plainLines, form, { tests } = {}) {
   if (!isPlainLines(plainLines)) return null;
-  const test = shownOf(plainLines.test, testHashOf(form?.fields?.wrongIf));
+  const test = tests === true ? shownOf(plainLines.test, testHashOf(form?.fields?.wrongIf)) : null;
   const question = shownOf(plainLines.question, questionHashOf(form?.fields?.question));
   if (test === null && question === null) return null;
   return {
