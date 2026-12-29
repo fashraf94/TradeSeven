@@ -2,7 +2,7 @@
 
 **Date:** 27 to 29 Dec 2026. **Branch:** `claude/monitoring-tabs-screens`, draft pull request 1257, on Hold. **Main taken in, in session 2:** `35955c146`, `c8a6f6575` (Plain plan ideas, Part B), `dafdea312`, `37c143621` and `954dec2b9` (the offered directions' mount). The review record is `20261228_MONITORING_TABS_SCREENS_REVIEW.md`.
 
-"The prompt" is the build prompt of 27 Dec, "the first go" and "the second go" the plan thread's written goes of 27 Dec, 4:19 PM CT, and 28 Dec, 12:07 PM CT. "The addition" is its page of 28 Dec, 6:03 PM CT, on Plain plan ideas, Part B. "The handover" is `20261225_MONITORING_TABS_FOR_THE_SCREENS.md`, the server half's page. Lines are those of `*(filled in after the run)*`, the commit every check in section 7 ran on, filled in by a script. What came after it are the results in the two records.
+"The prompt" is the build prompt of 27 Dec, "the first go" and "the second go" the plan thread's written goes of 27 Dec, 4:19 PM CT, and 28 Dec, 12:07 PM CT. "The addition" is its page of 28 Dec, 6:03 PM CT, on Plain plan ideas, Part B. "The handover" is `20261225_MONITORING_TABS_FOR_THE_SCREENS.md`, the server half's page. Lines are those of `9d4a1a247`, filled in by a script. The checks in section 7 ran on it, but for those that name another commit. What came after it are the results in the two records.
 
 ## 1. What it is
 
@@ -92,18 +92,18 @@ The merge had one conflict, in one line of `hubCopy.guard.test.js`; both sides' 
 
 | Check | Result |
 |---|---|
-| The full suite, once, in WSL (Node 20, 8 workers, `TZ=UTC`), on `*(filled in after the run)*` | *(filled in after the run)* |
-| The emulator suite (`npm run test:rules`), in WSL | *(filled in after the run)* |
-| The lint gate, whole repository | *(filled in after the run)* |
-| `vite build` on its own, on Windows | *(filled in after the run)* |
-| The app with the form switch off, against main `954dec2b9`, both built in WSL | *(filled in after the run)* |
-| Planted bugs | *(filled in after the run)* |
+| The full suite, once, in WSL (Node 20, 8 workers, `TZ=UTC`), on `9d4a1a247` | Exit 0. Test Files 2,179 passed, 16 skipped (2,195). Tests 67,758 passed, 231 skipped (67,989). 671 s. The skipped ones need a browser with a test page of its own, a database, or are switched off in their own file; none of those files is changed here |
+| The emulator suite (`npm run test:rules`), in WSL | Exit 0. 68 files, 1,115 tests, all pass |
+| The lint gate, whole repository | Exit 0 |
+| `vite build` on its own, on Windows | Exit 0, in 36 s, 129 files |
+| The app with the form switch off, against main `954dec2b9`, both built in WSL | 129 files each. 128 have the same text once the codes in the file names are set aside, every script and the stylesheet among them. The other one is the source map of the hub's chunk: it holds the source text of six files this branch changed |
+| Planted bugs | 416 on `9295a6a46`, the final code: all seen, none by a time limit alone. With nothing planted, 3,536 tests in 30 files pass |
 | Every example, tab, slide and press at six widths, in the PC's own font and in Inter | On `9295a6a46`: 37,705 looks in each font. Nothing at 388, 772 and 932 px. From 292 to 362 px the one cut that an approved card allows: two names at the Calendar's foot |
 | The closed rows and the Overview's short rows in the real hub, six windows, both fonts, 74 examples | 1,776 lists, no fault. Read at `fee9e47ea`; the rows' HTML is the same since |
 | What a screen reader is told, from Edge's own accessibility tree, 79 states at 390 and at 1440 | 5,024 buttons and pictures. Two have no name: main's own small desk marks on a book player's Overview |
 | The pictures against the approved drawings, drawn anew and compared point by point | 13,958,997 points, none differs |
 | An unknown code in the place of each of the 232 codes of the server's answers, one at a time | Nothing untrue is said, and nothing breaks |
-| Trial merges with main and each open draft | *(filled in after the run)* |
+| Trial merges with main and each open draft | Clean with main (`954dec2b9`, already in) and with 1094, 1070 and 980. No file is changed by both, but for `package-lock.json` in 980, which main changed since |
 
 **The sizes, both fonts:**
 

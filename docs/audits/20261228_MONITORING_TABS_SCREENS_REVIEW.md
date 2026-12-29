@@ -231,7 +231,7 @@ In the browser I clicked 4,080 times all round the marks, at six widths in both 
 
 ## 5. Planted bugs
 
-Two lists, 416 bugs: 114 of session 1 and 302 of session 2, one for each rule that a test is said to hold. A script puts one bug into the module as it is loaded, so the working tree is not touched, runs the tests named for it, and says which went red. A run with nothing planted goes first, so that a red test is the bug's doing. *(filled in after the run)*
+Two lists, 416 bugs: 114 of session 1 and 302 of session 2, one for each rule that a test is said to hold. A script puts one bug into the module as it is loaded, so the working tree is not touched, runs the tests named for it, and says which went red. A run with nothing planted goes first, so that a red test is the bug's doing. On the final code every bug was planted once more: all 416 are seen, and with nothing planted all 3,536 tests of those files pass.
 
 An earlier run over the whole of session 2's list found five that were not seen. Four were rules that no test held any more, three of them since a later mend, and one bug ran against the wrong test file. None was a fault of the app. `3e6ac0214` holds the four rows for them, and `a07bb568d` one for the sixth round's mend. The bugs of round 7's mends came last: ten, for the price marks, the press on the chart, the newest day and the longest name.
 
@@ -254,7 +254,7 @@ The five points that the later rounds left (FS-note, CF2-5, GS1, GS3, M4) have t
 
 ## 7. The limits of this review
 
-- No reader looked at the app in a browser: they may not start one. Sizes and pictures were measured and looked at by the builder (build record, section 6).
+- No reader looked at the app in a browser: they may not start one. Sizes and pictures were measured and looked at by the builder (build record, section 7).
 - No real screen reader, no phone, no Safari and no Firefox.
-- The readers saw no main build. That comparison is the builder's (build record, section 6).
+- The readers saw no main build. That comparison is the builder's (build record, section 7).
 - jsdom lets a hidden part take the focus and a browser does not. Three findings on the focus (MK1, MK2, MK8) rest on an emulation of the browser's rule, and so do the tests that hold their fixes.
