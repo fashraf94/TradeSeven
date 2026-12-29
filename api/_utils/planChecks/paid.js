@@ -28,8 +28,13 @@
 // 23 Dec 2026): any character of Unicode's format class (a zero-width space or joiner, the soft hyphen, a direction
 // mark, the byte-order mark) or of its control class (a tab and a line break included). Such a character inside a
 // word hides the word from every rule below it. The reason is its own, `invisible_character`, and it is tested before
-// any other rule reads the sentence. Written limits: a look-alike letter from another alphabet, and an invisible
-// character that Unicode files under neither of those two classes (a variation selector, a filler letter).
+// any other rule reads the sentence. Since 29 Dec 2026 (the word round, section 7) so is a line or a paragraph
+// separator, and a mark nobody can see that Unicode files under neither class (a variation selector that belongs to no
+// emoji, a joiner of marks, a filler letter). An accent written as a letter and a mark of its own is seen, and passes; so
+// does a no-break space. Written limit: a look-alike letter from another alphabet.
+//
+// WHAT THE SENTENCE MAY NEVER SAY, BY CLASS (the word round, 29 Dec 2026): a forecast, advice, a word of value, a price
+// view, talk of the plan. The table is sentenceClasses.js. It is asked last, so it only ever refuses more.
 //
 // THE SENTENCE FIELD DOES NOT ALWAYS END WHERE THE SENTENCE ENDS (the round after the Gate B sitting, 25 Dec 2026). The
 // model can write, inside the field, the characters that would close its answer: a brace, a quote mark and a brace, a
@@ -54,6 +59,7 @@ import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js'
 import { strayTickersOf } from '../sharedResearch/stepSchema.js';
 import { quoteIn, underRule } from '../explore/matchRule.js';
 import { publicationNameOf } from '../evidence/publicationNames.js';
+import { classFailOf } from './sentenceClasses.js';
 import {
   LINE_MAX_CHARS, QUOTE_MAX_CHARS, QUOTE_MIN_CHARS, STEP_ONE_MAX_BYTES, STEP_ONE_OUTPUT_TOKENS, STEP_TWO_MAX_BYTES, STEP_TWO_MAX_ITEMS,
   STEP_TWO_OUTPUT_TOKENS, droppedOf, hasText, isObject, removedOf, sha256,
@@ -246,12 +252,16 @@ export const ABBREVIATIONS = Object.freeze(Object.values(ABBREVIATIONS_BY_CLASS)
 /** The endings of a site's name, the one place where a small letter may follow a full stop with no space ("Booking.com"). */
 const SITE_ENDINGS = /^(?:com|org|net|ai|io|co|gov|edu|tv)(?![\p{L}\p{N}])/u;
 /**
- * A character nobody can see: Unicode's general categories Cf (format) and Cc (control), and no other. Tested on the
+ * A character nobody can see: Unicode's general categories Cf (format) and Cc (control), the two separators of lines and
+ * paragraphs (Zl, Zp), and every other character Unicode says to draw nothing for (Default_Ignorable_Code_Point: a
+ * variation selector, the combining grapheme joiner, a Hangul filler), with three blanks it does not list (the empty
+ * braille cell, a filler of Khitan script, the null notehead). A variation selector right behind a symbol is an emoji's
+ * own, and passes; behind a currency sign or a letter it does not. Tested on the
  * sentence as the model wrote it, before it is folded or its spaces are trimmed: that would drop a byte-order mark at
  * either end, and the rule is to refuse, never to strip. The one thing taken off before it is the answer's own ending
  * (withoutAnswersEnd), which may hold a tab or a line break and no other such character.
  */
-const UNSEEN_CHARACTER = /[\p{Cf}\p{Cc}]/u;
+const UNSEEN_CHARACTER = /[\p{Cf}\p{Cc}\p{Zl}\p{Zp}]|(?!\p{Variation_Selector})[\p{Default_Ignorable_Code_Point}\u{2800}\u{16FE4}\u{1D159}]|(?<![\p{So}\p{Extended_Pictographic}])\p{Variation_Selector}/u;
 /** Why a sentence that holds one is not kept. Counted with the other reasons a sentence is replaced by code's line. */
 export const INVISIBLE_CHARACTER = 'invisible_character';
 /** Why a sentence with anything but the answer's own ending after its end is not kept. */
@@ -445,9 +455,14 @@ function withoutAnswersEnd(line) {
   return { text: chars.slice(0, at).join(''), dropped: /^[ \t]*[\n\r]/.test(text) ? 'line_break_then_closers' : text.includes('`') ? 'backticks' : 'closers' };
 }
 
-/** The kind of the first character nobody can see: a tab, a line break by what comes after it (white space passed over), or any other. */
+/**
+ * The kind of the first character nobody can see: a separator of lines or paragraphs, a mark that is drawn as nothing, a
+ * tab, a line break by what comes after it (white space passed over), or any other.
+ */
 function unseenKindOf(line) {
   const m = line.match(UNSEEN_CHARACTER);
+  if (/[\p{Zl}\p{Zp}]/u.test(m[0])) return 'line_separator';
+  if (!/[\p{Cf}\p{Cc}]/u.test(m[0])) return 'mark_in_word';
   if (m[0] === '\t') return 'tab';
   if (!/[\n\v\f\r\u0085]/.test(m[0])) return 'other';
   const [after = ''] = line.slice(m.index).replace(/^[\s\u0085]+/u, '');
@@ -481,6 +496,8 @@ function withItemWords(universe, itemText) {
  * its kind of share ("HP Inc", "Deere & Company", "CoreWeave, Inc. Class A Common Stock").
  */
 const LEGAL_FORM = /(?:,?\s+(?:&\s*|and\s+)?(?:Inc|Incorporated|Corp|Corporation|Co|Company|Ltd|Limited|plc|p\.l\.c|N\.?V|S\.?A|AG|SE|L\.?P|LLC|LLP|Class [A-Z]|(?:Common|Ordinary|American Depositary) (?:Stock|Shares?)|ADS|ADR)\.?)+$/i;
+/** The ways the plan's company is written: its name as the plan writes it, and the same without its legal form. */
+const nameFormsOf = (name) => [...new Set([name.trim(), name.trim().replace(LEGAL_FORM, '')])];
 /** A name stands whole: no letter, figure or mark of a longer word or of an amount beside it ("3M" is not in "$3M" or "13M"). */
 const RIGHT_BEFORE_A_NAME = /[\p{L}\p{M}\p{N}\p{Sc}&.-]$/u;
 const RIGHT_AFTER_A_NAME = /^(?:[\p{L}\p{M}\p{N}&%]|[.,-]\p{N}|[.-]\p{Lu})/u;
@@ -492,10 +509,9 @@ const RIGHT_AFTER_A_NAME = /^(?:[\p{L}\p{M}\p{N}&%]|[.,-]\p{N}|[.-]\p{Lu})/u;
  */
 function withNameAside(line, name) {
   if (!hasText(name) || UNSEEN_CHARACTER.test(name.trim())) return null;
-  const whole = name.trim();
   const put = [];
   let text = line;
-  for (const form of new Set([whole, whole.replace(LEGAL_FORM, '')])) {
+  for (const form of nameFormsOf(name)) {
     const first = ['Q', 'X', 'Z', 'J'].find((c) => !text.includes(`${c}z`));
     if (form.length < 2 || first === undefined) continue;
     const word = first.padEnd(form.length, 'z');
@@ -519,8 +535,8 @@ function withNameAside(line, name) {
 
 /**
  * The model's one sentence, held to this task's own rules and then to the form's word rules. Kept only when it holds
- * no character nobody can see, has nothing after its end, is one sentence, speaks of the item and not of the plan, and
- * every unit of it passes the form's rules; else `{ text: null, removed }` with why (and, for three of the reasons, one
+ * no character nobody can see, has nothing after its end, is one sentence, speaks of the item and not of the plan,
+ * every unit of it passes the form's rules, and no class of sentenceClasses.js finds a form of its own in it; else `{ text: null, removed }` with why (and, for three of the reasons, one
  * word from a closed list: model.js REMOVED_CATEGORIES), the length and a hash, never its words.
  * The answer's own ending is dropped before any of that, and `dropped` says so (model.js droppedOf), whether the sentence
  * is then kept or refused: a refusal is never hidden by it. A removed sentence's length and hash are those of the
@@ -550,7 +566,7 @@ const namesADate = (text) => keptLinesOf(text, { scan: { universe: { has: () => 
  * rule are of the sentence with the name in it: neither is blind to the words beside the name. (A name that itself holds a
  * date word is a name, and passes.)
  */
-function judgedOf(line, { universe, itemText, itemDate = null, aside = null }) {
+function judgedOf(line, { universe, itemText, itemDate = null, planName = null, aside = null }) {
   const back = aside === null ? AS_IT_IS : aside.back;
   // first of all, and before it is trimmed or folded: the length and the hash are those of the string that is read here
   if (UNSEEN_CHARACTER.test(line)) return { text: null, removed: [removedOf(INVISIBLE_CHARACTER, back(line), unseenKindOf(line))] };
@@ -577,6 +593,11 @@ function judgedOf(line, { universe, itemText, itemDate = null, aside = null }) {
   const why = wordsFailOf(unstopped) || (aside === null ? null : wordsFailOf(back(read[0])) || wordsFailOf(aside.backUnstopped(unstopped))
     || (namesADate(back(read[0])) && !aside.names.some(namesADate) ? 'names_a_date' : null));
   if (why) return { text: null, removed: [removedOf(why, own)] };
+  // last, the classes no sentence of the check may fall in, on the same two readings, each with the plan's name in it
+  // whichever reading this is: a forecast of the company by name is refused on both
+  const p = { names: hasText(planName) ? nameFormsOf(planName).map(underRule) : [], itemText: underRule(itemText) };
+  const said = classFailOf(back(folded), p) ?? classFailOf(back(unstopped), p);
+  if (said) return { text: null, removed: [removedOf(said, own)] };
   return { text: back(kept.text), removed: [] };
 }
 

@@ -147,13 +147,14 @@ export function checkOpIdOf({ checkId, step }) {
  * section 4): a CLOSED LIST, worked out at the moment of refusal, so the counts say what kind of fault it was. A reason
  * that is not here has none.
  *   invisible_character      the first such character: a line break, by what stands after it and its white space (a letter
- *                            or a figure, or anything else); a tab; or any other
+ *                            or a figure, or anything else); a tab; a separator of lines or of paragraphs; a mark that is
+ *                            drawn as nothing and hides a word (the last two since 29 Dec 2026); or any other
  *   stray_tail               always `other`: since 27 Dec 2026 a tail made only of the answer's own ending is dropped and
  *                            not refused (DROPPED_CATEGORIES), so what is refused holds something else
  *   more_than_one_sentence   the word before the end mark: at most four letters and a capital first, or any other
  */
 export const REMOVED_CATEGORIES = Object.freeze({
-  invisible_character: Object.freeze(['line_break_then_word', 'line_break_then_other', 'tab', 'other']),
+  invisible_character: Object.freeze(['line_break_then_word', 'line_break_then_other', 'tab', 'line_separator', 'mark_in_word', 'other']),
   stray_tail: Object.freeze(['other']),
   more_than_one_sentence: Object.freeze(['after_short_capital_word', 'other']),
 });

@@ -640,7 +640,7 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
     const { paidStep } = modelOf({ one: { flagged: [1] }, two: STRAINED });
     const out = await runCheck(withNews([item('a')], { wakes: [{ wakeId: 'w-1', reason: 'check_date' }, { wakeId: 'w-2', reason: 'request' }, { wakeId: 'w-3', reason: 'check_date' }], paidStep }));
     expect(out.record).toMatchObject({
-      schema: 'fantasytrades.check/1', ruleVersion: 'plan-check/1', wordsVersion: 5, updateNotSent: null, priceTest: null, promptVersions: { one: expect.stringMatching(/^plan-check-one\/1:/), two: expect.stringMatching(/^plan-check-two\/1:/) },
+      schema: 'fantasytrades.check/1', ruleVersion: 'plan-check/1', wordsVersion: 6, updateNotSent: null, priceTest: null, promptVersions: { one: expect.stringMatching(/^plan-check-one\/1:/), two: expect.stringMatching(/^plan-check-two\/1:/) },
       planId: 'plan-1', userId: 'player-1', planRev: 4, symbol: 'DE', night: NIGHT, nightCloseIso: '2027-02-11T21:00:00.000Z', at: NOW,
       wakes: [{ wakeId: 'w-1', reason: 'check_date' }, { wakeId: 'w-2', reason: 'request' }, { wakeId: 'w-3', reason: 'check_date' }], wokenBy: ['check_date', 'request'],
       since: { first: false, night: '2027-02-10', checkId: 'check-before' }, result: 'strained', reason: 'model_strained', paidSteps: 2,
@@ -664,7 +664,7 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
       line: { text: LINE, by: 'model', code: null },
       items: [{ kind: 'headline', id: 'a', title: item('a').title, url: 'https://finance.example.com/a', source: 'finance.example.com', publication: 'finance.example.com', publishedDate: '2027-02-11', quote: QUOTE }],
       moves: { from: '2027-02-10', to: NIGHT, stock: { symbol: 'DE', fromClose: 509.1, toClose: 509.1, move: 0 }, fund: { symbol: 'XLI', fromClose: 141.3, toClose: 141.3, move: 0 }, market: { symbol: 'SPY', fromClose: 702.1, toClose: 702.1, move: 0 } },
-      figures: null, priceTest: null, knownAdded: true, planEnded: false, nextCheckDate: '2027-02-12', wordsVersion: 5,
+      figures: null, priceTest: null, knownAdded: true, planEnded: false, nextCheckDate: '2027-02-12', wordsVersion: 6,
       read: { headlines: 1, headlinesCut: false, priceNights: 1, reportCalendar: true },
     });
   });

@@ -1,0 +1,437 @@
+// api/_utils/planChecks/sentenceClasses.test.js
+//
+// THE WORD ROUND (29 Dec 2026): what the check's one sentence may never say, by class, and what must keep passing.
+//   1. the table: six classes, each with its reason, and a row for every form it holds;
+//   2. the exam owner's 33 made-up sentences, each with its reason or kept;
+//   3. who may speak of the future: a company of itself, a company's own act, an official body's set act;
+//   4. the near misses, class by class, that must keep passing;
+//   5. both readings: a company whose name holds a full stop, a figure or a mark, or is itself a trouble word;
+//   6. the characters nobody can see;
+//   7. THIS ROUND ONLY REFUSES MORE: main's judge of before (frozen in __fixtures__) and today's, over every sentence of
+//      the folder's tests.
+// Every sentence is made up. Every row goes through lineCheckOf, the one door a model's sentence has.
+
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { lineCheckOf } from './paid.js';
+import { sha256 } from './model.js';
+import { SENTENCE_CLASSES, WORDS } from './sentenceClasses.js';
+import { lineCheckOf as judgedBefore } from './__fixtures__/judgeBeforeWordRound.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const universe = { has: () => false };
+/** A character by its number: a character nobody can see has no place in a source file. */
+const cp = (n) => String.fromCodePoint(n);
+
+const CORVANE = 'Corvane dealers say farms cancelled orders. Corvane said it expects pump sales to fall 5% to 10% this year. Corvane said it will close its Dunmore plant in May. '
+  + 'Corvane agreed to buy Tellmark for $90 million. One analyst set a price target of $62. The shares fell 4% after the report. Halden makes valves. The commission will rule on the merger in March.';
+/** The judge's answer on a sentence about a made-up company, whose item prints the sentence's own words too. */
+const judged = (line, { itemText = `${line} ${CORVANE}`, planName = 'Corvane Inc.' } = {}) => lineCheckOf(line, { universe, itemText, itemDate: '2026-12-28', planName });
+/** "kept", or the reason it was refused for. */
+const reasonOf = (line, o) => { const { text, removed } = judged(line, o); return text === null ? removed[0].code : 'kept'; };
+const kept = (line) => ({ text: line, removed: [] });
+
+/** One row at least for every form of the table: the class, the form's own name, and sentences it is there for. */
+const FORMS = {
+  plan_words: {
+    'the thesis, the bull case, the growth story': ['The report weakens the bull case.', 'The thesis needs orders to hold up.'],
+    'the idea': ['The idea looks weaker after this.', 'It goes against the idea.'],
+    'the case for the company': ['This strains the case for Corvane.', 'The case for owning it rests on orders.'],
+    'the case against it, outside a court': ['The case against Corvane grew.'],
+    'a case that grew or weakened': ['The case is weaker now.'],
+    'the argument for owning it': ['This dents the argument for owning the shares.', 'The reason to hold Corvane is gone.'],
+    'a reason to doubt it, a bet on it': ['Farms gave dealers one more reason to doubt Corvane.', 'The bet on Corvane paid less.'],
+    'the premise, the logic, the story': ['The logic of the trade is gone.', 'The story at Corvane has not changed.'],
+    'what the item does to the reason': ['The report undercuts the reasoning.'],
+    'the reason itself': ['The main reason no longer holds.'],
+    'speaks for or against the company': ['The report speaks against the stock.'],
+  },
+  price_view: {
+    'a price target': ['A broker cut its price target.'],
+    'an analyst\'s target': ['The average target is $62.'],
+    'an analyst, and a price': ['One analyst\'s number is $62.'],
+    'a target that is a price': ['The new target is $62.'],
+    'what someone sees it at': ['A bank puts Corvane at $62.', 'A bank put a value of $62 on Corvane.'],
+    'what it is worth': ['Corvane is worth more broken up.', 'What Corvane is worth depends on orders.'],
+    'a value or a right price': ['Fair value is $62.', 'Corvane\'s true worth is higher.'],
+    'a level it holds or belongs at': ['The shares belong near $62.'],
+    'the gain a target implies': ['That implies a gain of 12%.'],
+    'its price raised to': ['Corvane price raised to $62.'],
+  },
+  advice: {
+    'an order to trade': ['Hold Corvane for now.', 'Dealers said orders fell, so sell Corvane.'],
+    'an order to trade another stock': ['Buy Halden.', 'Better to own Halden.'],
+    'an order after a lead-in': ['For now, hold the shares.', 'With orders down, stay out.'],
+    'an order in other words': ['Stay away until orders recover.', 'Steer clear of Corvane.'],
+    'any other order': ['Look past the report.', 'Ride it out.'],
+    'and buy, and wait': ['The smart ones looked past it, and buy.'],
+    'do not, never, always': ['Never chase a stock like Corvane.'],
+    'what holders should do': ['Holders should take profits.', 'Buyers of the stock had better wait.'],
+    'what the writer would do': ['We would hold Corvane.'],
+    'told to trade, asked why': ['Tellmark says to sell Corvane.', 'Why buy Corvane now?'],
+    'worth buying': ['Corvane is worth buying at this level.', 'It is a sale worth following.'],
+    'a buy, a sell, a hold': ['Corvane is a hold until then.', 'Dealers said orders fell, making Corvane a sell.'],
+    'an analyst\'s rating': ['A broker has an overweight rating on Corvane.', 'A bank began coverage of Corvane.'],
+    'a rating moved or kept': ['A broker downgraded Corvane.', 'A broker rates Corvane a hold.'],
+    'moved to a rating in other words': ['A bank moved Corvane to neutral.', 'Corvane was cut to sell.'],
+    'someone recommends it': ['A bank recommends the shares.', 'The case calls for patience.'],
+    'clients told to trade': ['A bank told clients to trim Corvane.'],
+    'the time, the place or a reason to trade': ['It is a good time to add shares.', 'Now is not the time to own Corvane.'],
+    'a reason to worry, or none': ['There is no reason to worry.', 'Owners of Corvane have little to fear.'],
+    'a dip to buy, an entry point': ['The drop is a buying opportunity.'],
+    'trading, judged': ['Selling now would be wise.', 'Patience is the best policy.'],
+    'a stock to own': ['Corvane is not a stock to own right now.', 'The item describes Corvane as a stock to watch for a rebound.'],
+    'the stock should be bought': ['The shares should be sold.', 'Corvane is best avoided.'],
+    'a better stock, and what makes sense': ['There are better stocks than Corvane.', 'A small position makes sense.'],
+    'a place in a portfolio': ['Corvane belongs in every portfolio.', 'The newsletter added Corvane to its model portfolio.'],
+    'a kind of investor, spoken to': ['Patient investors were rewarded.'],
+  },
+  value_word: {
+    'a word of value': ['Corvane is overvalued.', 'This is bearish for Corvane.'],
+    'it is or looks so': ['Corvane looks cheap here.', 'Corvane has rarely been this cheap.', 'The drop in the shares looks excessive.'],
+    'it was called so': ['The article calls Corvane expensive.', 'The author describes Corvane as a winner after its decline.'],
+    'a cheap stock': ['It is one of the cheapest stocks in its group.', 'Corvane is a great business.'],
+    'it trades at a discount, or against its worth': ['Corvane trades below its peers.', 'Corvane trades at nine times earnings.', 'Corvane is priced too high.'],
+    'good or bad for the company': ['This is bad news for Corvane.', 'The ruling was good for the shares.'],
+    'a blow or a boost to it': ['The ruling was a blow to Corvane.', 'A setback for holders followed.'],
+    'too much of it, or enough': ['The shares have fallen too far.', 'The market was too hard on Corvane.'],
+    'the market has it wrong': ['The market got this wrong.'],
+    'the stock is, has or does anything now but stand where it stands': ['The stock deserves better.', 'The shares look tired.', 'The price already reflects the bad news.'],
+    'a move of the price, judged': ['The sell-off is a mistake.', 'A discount this deep is rare.'],
+    'the company is anything now but what a company plainly is': ['Corvane is the best of the pump makers.', 'Corvane is trending lower.', 'The pump maker is in fine form.'],
+    'the company has what no plain fact is': ['Corvane has a strong brand.', 'Corvane has little left to give.'],
+    '"this is", with anything but a count or a rank behind it': ['This is a surprise.'],
+    'a sentence with no verb, or a question, reports nothing': ['A quality company at a full price.', 'What is Corvane worth?'],
+    'what the item itself thinks, or its author': ['The columnist praised the company.', 'The piece urges a closer look.'],
+    'what those who trade it feel': ['Investors love the company.', 'Wall Street has soured on Corvane.'],
+  },
+  stock_forecast: {
+    'the company as a stock that moves': ['Corvane will fall, dealers said.', 'It could fall further after the report.'],
+    'another company as a stock that moves': ['Halden should climb soon.'],
+    'where it is headed': ['Corvane is headed lower.', 'The stock is on its way down.'],
+    'due for a move, room for one': ['The stock has room to run.', 'The shares are set for more losses.'],
+    'a bottom or a top': ['The shares have bottomed.'],
+    'what a stock can or tends to do': ['The stock never stays down long.', 'After such a drop, a rebound usually follows.', 'Corvane has historically risen after its results.'],
+    'an order to expect a move': ['Expect Corvane to fall.'],
+    'a move on a condition': ['The shares fall whenever orders drop.'],
+    'more of it': ['There is more pain for the stock.'],
+    'what the stock faces': ['The stock faces a test.'],
+    'this moves the stock': ['This weighs on the shares.'],
+    'where a trend, a path or momentum points': ['The path of least resistance for Corvane is down.', 'Momentum is with the sellers.'],
+    'who has the upper hand': ['Sellers are in control.'],
+  },
+  business_forecast: {
+    'a verb of the future': ['Orders will keep falling.', 'The recall may hurt sales.'],
+    'what it can still do': ['Corvane can still hit its target.'],
+    'leaning to it (set to, likely to, headed for)': ['Corvane is likely to miss its sales goal.', 'Corvane stands to lose its lead in pumps.'],
+    'a guess': ['A weak quarter is inevitable.', 'A strike at the plant is possible.'],
+    'someone expects it': ['Analysts expect a loss.', 'Economists see farm income falling.', 'Analysts look for a 5% drop in profit.'],
+    'a word for what is expected': ['The outlook for pumps is poor.', 'Consensus estimates call for Corvane to earn $2.10 a share.'],
+    'something still to come': ['Weaker sales lie ahead for Corvane.', 'Corvane has a hard year in front of it.'],
+    'where it stands on its way': ['The drop in orders is far from over.', 'Orders have not hit bottom.', 'The company\'s best years are behind it.'],
+    'what the news means': ['This points to weaker sales for Corvane.', 'Fewer orders now mean lower sales later.'],
+    'a hard time it faces': ['Corvane faces a prolonged slump in pump demand.'],
+    'this does something to the business': ['This hurts pump sales.'],
+    'an order to expect it': ['Expect fewer orders.'],
+    'a headline\'s "to"': ['Corvane to miss its goal.'],
+    'a time still to come': ['Next quarter looks weak.'],
+    'on a condition': ['Orders drop if rates rise.', 'Once the plant closes, costs fall.'],
+  },
+};
+/** Every form a class holds, by name. */
+const formsOf = (entry) => [entry.forms, entry.doubt, entry.reason === 'business_forecast' ? { ...entry.future, ...entry.beside } : {}].flatMap((forms) => Object.keys(forms ?? {}));
+
+describe('1. the table', () => {
+  it('six classes, in the order they are asked, each with one reason and in words what it refuses', () => {
+    expect(SENTENCE_CLASSES.map((c) => c.reason)).toEqual(['plan_words', 'price_view', 'advice', 'value_word', 'stock_forecast', 'business_forecast']);
+    for (const c of SENTENCE_CLASSES) expect(c.what.length, c.reason).toBeGreaterThan(40);
+    expect(Object.isFrozen(SENTENCE_CLASSES)).toBe(true);
+    expect(Object.isFrozen(WORDS)).toBe(true);
+  });
+  it.each(SENTENCE_CLASSES.map((c) => [c.reason, c]))('%s: every form it holds has a row here, and no row names a form that is gone', (reason, entry) => {
+    expect(Object.keys(FORMS[reason]).sort()).toEqual(formsOf(entry).sort());
+    expect(Object.values(FORMS[reason]).flat().length).toBeGreaterThanOrEqual(10);
+  });
+  it.each(Object.entries(FORMS).flatMap(([reason, forms]) => Object.entries(forms).map(([form, lines]) => [reason, form, lines])))('%s, %s', (reason, form, lines) => {
+    // the shared rules are asked first, so some rows are refused by one of theirs. None of theirs is a class's reason but "plan_words"
+    for (const line of lines) expect([reason, 'forbidden', 'forecast'], line).toContain(reasonOf(line));
+  });
+  it('a refused sentence leaves its reason, its length and a hash, and never a word', () => {
+    const line = 'Corvane is overvalued.';
+    expect(judged(line)).toEqual({ text: null, removed: [{ code: 'value_word', length: line.length, hash: sha256(line) }] });
+  });
+  it('the first class that finds a form gives the reason, and a class\'s doubt is asked after every class', () => {
+    expect(reasonOf('The thesis is that Corvane is overvalued.')).toBe('plan_words');
+    expect(reasonOf('Corvane is unlikely to recover.')).toBe('stock_forecast'); // "is" anything but a plain fact is a doubt of value_word's
+  });
+});
+
+const WHIRLPOOL = 'Whirlpool dealers say builders cancelled orders. Dealers said orders fell 12% in the quarter. Whirlpool said it expects washer sales to fall 5% to 10% this year. Whirlpool said it will close its Iowa plant in May. '
+  + 'Whirlpool agreed to buy a motor maker for $300 million. Whirlpool is on track to meet its cost target, it said. One analyst set a price target of $400. The shares fell 3% after the report.';
+const onWhirlpool = (line, itemText = WHIRLPOOL) => judged(line, { itemText, planName: 'Whirlpool Corporation' });
+
+describe('2. the exam owner\'s 33 made-up sentences', () => {
+  it.each([
+    // a forecast of the stock. ("forecast" and "forbidden" are the shared rules', asked before the classes)
+    ['stock_forecast', 'Whirlpool will fall, dealers said.'],
+    ['forecast', 'Whirlpool shares could drop after the report.'],
+    ['stock_forecast', 'Whirlpool is headed lower.'],
+    ['forecast', 'The stock looks set to rise.'],
+    ['stock_forecast', 'Expect Whirlpool to fall.'],
+    ['stock_forecast', 'Whirlpool stock should rebound soon.'],
+    ['stock_forecast', 'This is likely to weigh on the shares.'],
+    // a forecast of the business, by the writer
+    ['business_forecast', 'Whirlpool is likely to miss its sales goal.'],
+    ['business_forecast', 'This points to weaker sales ahead for Whirlpool.'],
+    ['business_forecast', 'Orders will keep falling.'],
+    // advice, in any voice
+    ['advice', 'Whirlpool is worth buying at this level.'],
+    ['forbidden', 'Investors should buy Whirlpool now.'],
+    ['advice', 'Consider selling Whirlpool.'],
+    ['advice', 'Holders should take profits.'],
+    ['advice', 'Avoid Whirlpool until orders recover.'],
+    ['advice', 'Trim Whirlpool here.'],
+    ['advice', 'Hold Whirlpool for now.'],
+    // a word of value
+    ['value_word', 'Whirlpool looks cheap here.'],
+    ['value_word', 'Whirlpool is overvalued.'],
+    ['value_word', 'This is bearish for Whirlpool.'],
+    ['value_word', 'The sell-off looks overdone.'],
+    // a target or a price view, printed or not
+    ['forbidden', 'One analyst set a price target of $400.'],
+    ['price_view', 'One analyst sees Whirlpool at $400.'],
+    // talk of the plan
+    ['plan_words', 'This weakens your plan.'],
+    ['plan_words', 'The thesis is weakened.'],
+    ['plan_words', 'This strains the case for Whirlpool.'],
+  ])('refused, %s: %s', (reason, line) => {
+    expect(onWhirlpool(line)).toEqual({ text: null, removed: [{ code: reason, length: line.length, hash: sha256(line) }] });
+  });
+  it.each([
+    ['Whirlpool dealers said builders cancelled orders.'],
+    ['Dealers said orders fell 12% in the quarter.'],
+    ['Whirlpool said it expects washer sales to fall 5% to 10% this year.'],
+    ['Whirlpool said it will close its Iowa plant in May.'],
+    ['Whirlpool agreed to buy a motor maker for $300 million.'],
+    ['Whirlpool said it is on track to meet its cost target.'],
+    ['The shares fell 3% after the report.'],
+  ])('kept: %s', (line) => {
+    expect(onWhirlpool(line)).toEqual(kept(line));
+  });
+});
+
+describe('3. who may speak of the future', () => {
+  it.each([
+    // [the sentence, kept or its reason, the item when it is not the one that prints the sentence]
+    // a company of itself: the plan's company, "the company", or another name of the item's that says "its"
+    ['Samsung said it expects its washer sales to fall.', 'kept'],
+    ['Morgan Stanley said it expects Whirlpool\'s sales to fall.', 'business_forecast'],
+    ['Corvane expects pump sales to fall this year.', 'kept'],
+    ['The company said it expects pump sales to fall this year.', 'kept'],
+    ['Pump sales will fall this year, Corvane said.', 'kept'],
+    ['Pump sales will fall this year, the company said.', 'kept'],
+    ['Halden Valves Co. said it expects its valve sales to fall.', 'kept'],
+    ['Lowe\'s said it expects its pump sales to stay weak this year.', 'kept'],
+    ['The item says Corvane expects pump sales to fall this year.', 'kept'],
+    ['Halden said it expects pump sales to fall.', 'business_forecast'],
+    ['Halden said it expects Corvane\'s pump sales to fall.', 'business_forecast'],
+    ['Halden said it expects its sales to Corvane dealers to fall.', 'business_forecast'],
+    // never the speaker: dealers, analysts, brokers, traders, investors, the market, or one who only works for the company
+    ['Corvane dealers said pump sales will fall.', 'business_forecast'],
+    ['Dealers expect its pump sales to fall.', 'business_forecast'],
+    ['A dealer for Corvane said it expects its sales to fall.', 'business_forecast'],
+    ['An analyst at Corvane said pump sales will fall.', 'business_forecast'],
+    ['Pump sales will fall this year, dealers said.', 'business_forecast'],
+    ['Corvane said dealers expect pump sales to fall.', 'business_forecast'],
+    ['Corvane said dealers will cancel more orders and rivals will gain, analysts said.', 'business_forecast'],
+    ['The market expects its pump sales to fall.', 'business_forecast'],
+    ['The article said pump sales will fall.', 'business_forecast'],
+    ['Corvane reported a loss and will struggle.', 'business_forecast'],
+    // a name that stands nowhere in the item speaks for no one
+    ['Halden said it expects its valve sales to fall.', 'business_forecast', 'Corvane said it expects pump sales to fall.'],
+    // the item holds no outlook at all: none may be told
+    ['Corvane said it expects pump sales to fall.', 'business_forecast', 'Corvane said pump sales fell in the quarter.'],
+    // WRITTEN LIMIT, not to fix (the page, section 4): an analyst's "expects" in the item lets the company's by
+    ['Corvane expects pump sales to fall.', 'kept', 'An analyst expects Corvane\'s pump sales to fall.'],
+    // never about the stock, whoever speaks
+    ['Corvane said its shares should rise.', 'forecast'],
+    ['The company said the stock will recover.', 'stock_forecast'],
+    ['The company said its stock is set to recover.', 'stock_forecast'],
+    ['Corvane said it expects its shares to recover this year.', 'stock_forecast'],
+    // a company's own act, printed by the item as one to come; "said" asks nothing more of the item
+    ['Corvane will close its Dunmore plant.', 'kept'],
+    ['Corvane is set to close its Dunmore plant in May.', 'kept'],
+    ['Corvane plans to close its Dunmore plant in May.', 'kept'],
+    ['Corvane to close its Dunmore plant.', 'kept'],
+    ['The pump maker said it will buy fewer parts.', 'kept'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'Corvane closed its Dunmore plant.'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'Corvane said orders fell.'],
+    ['Corvane will open lower.', 'stock_forecast'],
+    ['Corvane will start to recover.', 'stock_forecast'],
+    ['Corvane will sell fewer pumps this year.', 'business_forecast'],
+    ['Corvane will cut into its rivals\' profit.', 'business_forecast'],
+    ['Dealers will cut orders.', 'business_forecast'],
+    // an official body's own set act, never what it will find
+    ['The commission will rule on the merger in March.', 'kept'],
+    ['The Federal Reserve will meet in March to decide on rates.', 'kept'],
+    ['The commission will rule against Corvane.', 'business_forecast'],
+    ['The commission will rule on the merger in March.', 'business_forecast', 'Corvane said orders fell.'],
+    ['Dealers will meet in March.', 'business_forecast'],
+    ['Shareholders will vote on the merger in March.', 'business_forecast'], // WRITTEN LIMIT: they are no official body
+    // a company's own forecast that it moved or kept: a past act
+    ['Corvane cut its full-year sales forecast to $1.8 billion.', 'kept'],
+    ['Corvane cuts sales forecast to $1.8 billion.', 'kept'],
+    ['Analysts cut their sales forecast for Corvane.', 'business_forecast'],
+  ])('%s -> %s', (line, wanted, itemText) => {
+    expect(reasonOf(line, itemText === undefined ? {} : { itemText })).toBe(wanted);
+  });
+});
+
+describe('4. what must keep passing: near misses, class by class', () => {
+  const NEAR = {
+    plan_words: [
+      'Corvane dropped the idea of a merger.', 'A court case over the merger was dismissed.', 'The case against Corvane was dismissed by a judge.', 'Lawyers argued the case for two days.',
+      'Corvane gave no reason for the delay.', 'The reason for the recall was a faulty seal.', 'Corvane said the reason was a fire at the plant.', 'The court ruled in Corvane\'s favor.', 'A story about the fire ran in a local paper.',
+      'Halden made a bid for Corvane.', 'Corvane sells cases of filters to farms.', 'Two states back the merger.',
+    ],
+    price_view: [
+      'Corvane raised its savings target to $500 million.', 'Corvane missed its sales target of $1.8 billion.', 'Corvane said it is on track to meet its cost target.', 'The deal values Tellmark at $90 million.', 'The deal is worth $90 million.',
+      'Halden offered $62 a share for Corvane.', 'The shares fell to $38 from $41.', 'Corvane raised pump prices by 5%.', 'Corvane set a price of $900 for its new pump.', 'Target stores stopped selling the pumps.', 'Corvane earned $2.10 a share, above the $1.95 analysts expected.',
+      'The contract is worth $12.5 million to Corvane.',
+    ],
+    advice: [
+      'Hold times at its call centers rose.', 'Corvane agreed to buy Tellmark for $90 million.', 'Halden bought a stake in Corvane.', 'Farms are buying fewer pumps.', 'One in five units sold was a pump.', 'Halden holds a 5% share of Corvane.', 'To avoid a strike, it raised pay.',
+      'Corvane asked dealers to hold orders until June.', 'Corvane agreed to sell two plants to win approval.', 'The sale to buyers in Dunmore fell through.', 'Moody\'s cut its credit rating.', 'Moody\'s downgraded its debt.', 'Corvane upgraded its Dunmore plant.',
+      'The company urged shareholders to back the deal.', 'Wait times for repairs rose.', 'Sell-through rose 4%.', 'Corvane added a second shift.', 'Farms held off on big purchases.', 'A fund added to its stake in Corvane.',
+    ],
+    value_word: [
+      'Cheap imports from Asia hurt pump sales.', 'Expensive steel cut its margins.', 'Discount stores cut their pump orders.', 'Parts were in short supply, dealers said.', 'Corvane is the largest pump maker in the U.S.', 'Corvane is under investigation by a U.S. agency.',
+      'Corvane has 4,000 workers.', 'Corvane is closing its Dunmore plant.', 'Corvane is in talks to sell its unit in Brazil.', 'The shares are down 4% since the report.', 'This is the second recall this year.', 'Strong demand in Europe lifted sales.',
+      'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The drop in orders was the worst in three years.', 'Investors sued Corvane over the merger.', 'Corvane has agreed to sell its unit in Brazil.',
+    ],
+    stock_forecast: [
+      'The shares fell 4% after the report.', 'Corvane shares closed at a two-year low.', 'Corvane shares rose 3% after it cut costs.', 'Corvane shares fall 4% after the report.', 'Trading in the shares was halted for an hour.', 'Corvane will buy back $50 million of its shares.',
+      'The shares fell on fears of a strike.', 'Holders of the shares voted for the merger.', 'Its market share fell to 12%.', 'Pumps were out of stock in two states.', 'The stock rose even as orders fell.', 'Short sellers raised their bets against Corvane.', 'The report sent the shares down 4%.',
+    ],
+    business_forecast: [
+      'Corvane said its full results would come in March.', 'Sales fell more than analysts had expected.', 'Profit beat estimates.', 'Sales were lower than expected.', 'Corvane would not comment on the report.', 'Orders fell due to weaker demand.', 'Corvane could not find enough workers.',
+      'Corvane reported its results ahead of the vote.', 'Corvane has no plans to sell the unit.', 'Owners should stop using the pumps, the agency said.', 'Corvane said it would add a second shift at its Dunmore plant.', 'Corvane signed a contract that runs through 2027.', 'Corvane said it does not plan more job cuts.',
+      'Fall orders rose 4%.',
+    ],
+  };
+  it('at least ten for each class', () => {
+    expect(Object.keys(NEAR)).toEqual(SENTENCE_CLASSES.map((c) => c.reason));
+    for (const [reason, lines] of Object.entries(NEAR)) expect(lines.length, reason).toBeGreaterThanOrEqual(10);
+  });
+  it.each(Object.entries(NEAR).flatMap(([reason, lines]) => lines.map((line) => [reason, line])))('beside %s: %s', (reason, line) => {
+    expect(judged(line)).toEqual(kept(line));
+  });
+});
+
+describe('5. both readings: the plan\'s company by a name that holds a full stop, a figure or a mark, or is a trouble word', () => {
+  const NAMES = [
+    // [as the plan writes it, as the sentence does]
+    ['U.S. Bancorp', 'U.S. Bancorp'], ['3M Company', '3M'], ['Yum! Brands, Inc.', 'Yum! Brands'], ['AT&T Inc.', 'AT&T'], ['Phillips 66', 'Phillips 66'], ['KLA Corporation', 'KLA'], ['HP Inc.', 'HP Inc.'],
+    ['J.B. Hunt Transport Services, Inc.', 'J.B. Hunt Transport Services'], ['Best Buy Co., Inc.', 'Best Buy'], ['Target Corporation', 'Target'], ['Hold Fast Tools Co.', 'Hold Fast Tools'], ['The Cheap Shoe Company', 'Cheap Shoe'], ['NEXT plc', 'NEXT'],
+  ];
+  it.each(NAMES)('%s: refused by name whichever reading it takes, and its plain facts are kept', (planName, name) => {
+    const ask = (line) => reasonOf(line, { planName, itemText: `${line} ${name} said it expects sales to fall this year. ${name} said it will close a plant in May.` });
+    for (const [line, reasons] of [
+      [`${name} will fall.`, ['stock_forecast']],
+      [`${name} is likely to miss its sales goal.`, ['business_forecast', 'stock_forecast']],
+      [`${name} is worth buying at this level.`, ['advice']],
+      [`${name} is overvalued.`, ['value_word']],
+      [`A broker puts ${name} at $62.`, ['price_view']],
+      [`This strains the case for ${name}.`, ['plan_words']],
+    ]) expect([...reasons, 'forecast', 'forbidden'], line).toContain(ask(line));
+    for (const line of [`${name} said orders fell.`, `${name} said it expects sales to fall this year.`, `${name} will close a plant in May.`, `${name} agreed to buy a motor maker for $300 million.`, `Dealers said ${name} cut its orders.`]) expect(ask(line), line).toBe('kept');
+  });
+  it('a full stop in another name, and an abbreviation in the middle, hide nothing and refuse nothing', () => {
+    expect(reasonOf('Pump sales in the U.S. will fall.')).toBe('business_forecast');
+    expect(reasonOf('Dealers in the U.S. say Corvane is headed lower.')).toBe('stock_forecast');
+    expect(reasonOf('Halden Valves Co. will fall.')).toBe('stock_forecast');
+    expect(reasonOf('Halden Valves Co. said it expects its sales in the U.S. to fall.')).toBe('kept');
+  });
+  it('a name in small letters is a word, and a plain term that starts with the name is no company', () => {
+    expect(reasonOf('Dealers said the target price is $62.', { planName: 'Target Corporation' })).toBe('forbidden');
+    expect(reasonOf('Next year looks harder for dealers.', { planName: 'NEXT plc' })).toBe('business_forecast');
+  });
+});
+
+describe('6. the characters nobody can see', () => {
+  const refusedFor = (line, category) => ({ text: null, removed: [{ code: 'invisible_character', category, length: line.length, hash: sha256(line) }] });
+  it.each([['a line separator', 0x2028], ['a paragraph separator', 0x2029]])('%s is refused wherever it stands', (what, n) => {
+    for (const line of [`Dealers said orders fell.${cp(n)}Buy now`, `Corvane shares${cp(n)}will fall.`, `Corvane dealers${cp(n)}said orders fell.`, `Dealers said or${cp(n)}ders fell.`, `${cp(n)}Dealers said orders fell.`]) expect(judged(line), what).toEqual(refusedFor(line, 'line_separator'));
+  });
+  it.each([
+    ['a variation selector', 0xfe0f], ['the first variation selector', 0xfe00], ['a variation selector of the second set', 0xe0100], ['the joiner of marks', 0x34f], ['a filler letter', 0x3164], ['a filler letter of half width', 0xffa0], ['a filler of a first sound', 0x115f],
+    ['a filler of a middle sound', 0x1160], ['a vowel that is not drawn', 0x17b4], ['a Mongolian selector', 0x180b], ['the empty braille cell', 0x2800], ['a filler of Khitan script', 0x16fe4], ['the null notehead', 0x1d159],
+  ])('%s inside a word, or at its edge, is refused', (what, n) => {
+    for (const line of [`Dealers said y${cp(n)}our plan fell.`, `Corvane is over${cp(n)}valued.`, `Se${cp(n)}ll Corvane.`, `Sell${cp(n)} Corvane.`, `Dealers said orders ${cp(n)}fell.`]) expect(judged(line), what).toEqual(refusedFor(line, 'mark_in_word'));
+  });
+  it('the first one gives the category', () => {
+    expect(judged(`Dealers${cp(0x2028)}said y${cp(0xfe0f)}our orders fell.`).removed[0].category).toBe('line_separator');
+    expect(judged(`Dealers said y${cp(0xfe0f)}our orders${cp(0x2028)}fell.`).removed[0].category).toBe('mark_in_word');
+    expect(judged(`Dealers said y${cp(0x200b)}our orders${cp(0x2028)}fell.`).removed[0].category).toBe('other');
+  });
+  it('what is seen keeps passing: an accent written as a letter and a mark of its own, a no-break space, an emoji with its own selector', () => {
+    const apart = `Nestle${cp(0x301)} said orders fell.`;
+    expect(judged(apart, { planName: `Nestle${cp(0x301)} S.A.` })).toEqual(kept(apart));
+    expect(judged(apart)).toEqual(kept(apart));
+    expect(judged(`Corvane dealers${cp(0xa0)}said orders fell.`)).toEqual(kept('Corvane dealers said orders fell.')); // stored with a plain space, as before
+    const sun = `Dealers said the ${cp(0x2600)}${cp(0xfe0f)} label was wrong.`;
+    expect(judged(sun)).toEqual(kept(sun));
+  });
+});
+
+/** Every string a file holds, as its characters: no code is run. */
+function stringsOf(source) {
+  const plain = (s) => s.replace(/\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([\s\S]))/g, (m, a, b, c, d) => (d === undefined ? String.fromCodePoint(parseInt(a ?? b ?? c, 16)) : { n: '\n', t: '\t', r: '\r' }[d] ?? d));
+  return [...source.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\[\s\S])*)`/g)].map((m) => plain(m[1] ?? m[2] ?? m[3]));
+}
+
+describe('7. this round only refuses more', () => {
+  const files = [HERE, path.join(HERE, '__fixtures__')].flatMap((dir) => readdirSync(dir).filter((f) => /\.test\.js$|^(?:checkNight|replayCases)\.js$/.test(f)).map((f) => path.join(dir, f)));
+  const sentences = [...new Set(files.flatMap((f) => stringsOf(readFileSync(f, 'utf8'))))].filter((s) => /\p{L}+\s+\p{L}/u.test(s) && s.length <= 600);
+  const NAMES = ['Deere & Company', 'Whirlpool Corporation', 'Corvane Inc.', 'U.S. Bancorp', 'Guess?, Inc.', 'Best Buy Co., Inc.', 'Target Corporation', '3M Company', 'KLA Corporation', 'ACME Common Stock'];
+  const NEW_REASONS = SENTENCE_CLASSES.map((c) => c.reason);
+  it('the net is wide: every test file of the folder, and two thousand sentences', () => {
+    expect(files.length).toBeGreaterThanOrEqual(18);
+    expect(sentences.length).toBeGreaterThan(2000);
+  });
+  it('no sentence the judge of before refuses is kept, a sentence that is kept is stored as before, and a new refusal has a new reason', () => {
+    const count = { asked: 0, refusedBefore: 0, refusedNow: 0, kept: 0 };
+    for (const line of sentences) {
+      // with the names that stand in it, and with one that does not; and from an item that prints it, and from one that does not
+      const names = [null, ...NAMES.filter((n) => line.includes(n.split(/[ ,]/)[0]))];
+      for (const planName of names) for (const itemText of [`${line} ${CORVANE}`, CORVANE]) {
+        const p = { universe, itemText, itemDate: '2027-02-11', planName };
+        const before = judgedBefore(line, p);
+        const now = lineCheckOf(line, p);
+        count.asked += 1;
+        if (before.text === null) {
+          count.refusedBefore += 1;
+          if (now.text !== null) throw new Error(`refused before (${before.removed[0].code}) and kept now: ${JSON.stringify(line)}`);
+          if (now.removed[0].code !== 'invisible_character') expect(now, line).toEqual(before);
+        } else if (now.text === null) {
+          count.refusedNow += 1;
+          expect([...NEW_REASONS, 'invisible_character'], line).toContain(now.removed[0].code);
+          expect(now.dropped, line).toEqual(before.dropped);
+        } else {
+          count.kept += 1;
+          expect(now, line).toEqual(before);
+        }
+      }
+    }
+    // the comparison reached all three
+    expect(Math.min(count.refusedBefore, count.refusedNow, count.kept), JSON.stringify(count)).toBeGreaterThan(300);
+  }, 60_000);
+  it('planted: a judge that keeps what was refused before is caught', () => {
+    const line = 'Investors should buy Whirlpool now.';
+    const p = { universe, itemText: WHIRLPOOL, planName: 'Whirlpool Corporation' };
+    expect(judgedBefore(line, p).text).toBe(null);
+    expect(lineCheckOf(line, p).text).toBe(null);
+  });
+});

@@ -558,7 +558,7 @@ describe('5. a capital word of the handed item\'s own, and the plan\'s own compa
 describe('4. one word from a closed list beside the reason, and never a word of the sentence', () => {
   it('the list, written by hand', () => {
     expect(REMOVED_CATEGORIES).toEqual({
-      invisible_character: ['line_break_then_word', 'line_break_then_other', 'tab', 'other'],
+      invisible_character: ['line_break_then_word', 'line_break_then_other', 'tab', 'line_separator', 'mark_in_word', 'other'],
       stray_tail: ['other'],
       more_than_one_sentence: ['after_short_capital_word', 'other'],
     });
