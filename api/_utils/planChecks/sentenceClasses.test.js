@@ -90,6 +90,7 @@ const FORMS = {
     'a better stock, and what makes sense': ['There are better stocks than Corvane.', 'A small position makes sense.'],
     'a place in a portfolio': ['Corvane belongs in every portfolio.', 'The newsletter added Corvane to its model portfolio.'],
     'a kind of investor, spoken to': ['Patient investors were rewarded.'],
+    'stands by it': ['Halden backs Corvane.', 'Halden is sticking with the stock.'],
     'turned for or against the stock': ['Analysts turned cautious on Corvane.', 'Dealers grew wary of the stock.', 'Wall Street has soured on Corvane.', 'A broker gave up on the stock.'],
     'everyone is trading it': ['Funds are getting out of Corvane.', 'Everyone is buying Corvane.'],
     'so many stars': ['A site gives Corvane four stars out of five.'],
@@ -451,6 +452,75 @@ describe('3. who may speak of the future', () => {
     ['Dealers May Cut Orders.', 'business_forecast'],
     ['Analysts were expecting orders to fall.', 'business_forecast'],
     ['Profit is on course to miss expectations.', 'business_forecast'],
+    // a question ends at the "and" behind its verb: what follows is told, not asked
+    ['Corvane did not say when the plant would reopen and sales will fall.', 'business_forecast'],
+    ['Corvane has not said whether it will sell the unit, but profit will drop.', 'business_forecast'],
+    ['Corvane did not say if the plant and the depot will reopen.', 'kept'],
+    ['Corvane would not say when output will resume.', 'kept'],
+    ['Corvane would not comment on when the plant will reopen.', 'kept'],
+    // what hangs on an allowed act is asked for on its own: the item has to print it
+    ['Corvane will close its Dunmore plant and drop its valve line.', 'kept', 'Corvane said it will close its Dunmore plant in May and stop making valves.'],
+    ['Corvane will close its Dunmore plant and drop its valve line.', 'business_forecast', 'Corvane said it will close its Dunmore plant in May.'],
+    ['Corvane will buy Tellmark, gaining a plant in Ohio.', 'kept', 'Corvane agreed to buy Tellmark. The deal gives it a plant in Ohio.'],
+    ['Corvane will buy Tellmark and pay $90 million in cash.', 'kept', 'Corvane agreed to buy Tellmark for $90 million in cash.'],
+    ['Corvane will hire 40 engineers and welders.', 'kept', 'Corvane plans to hire 40 engineers and welders in Ohio.'],
+    ['Corvane will close its Dunmore plant to save $20 million a year.', 'kept', 'Corvane said it will close its Dunmore plant in May. That will save $20 million a year.'],
+    ['Corvane will close its Dunmore plant to win back dealers.', 'business_forecast', 'Corvane said it will close its Dunmore plant in May.'],
+    ['Corvane said it will close its Dunmore plant and save $20 million a year.', 'kept', 'Corvane will close its Dunmore plant in May. It will save $20 million a year.'],
+    ['Corvane said it will close its Dunmore plant and save money.', 'kept', 'Corvane said it will close its Dunmore plant in May.'], // the page's letter: the company's own word, and the item holds an outlook
+    ['Corvane will close its Dunmore plant and save money.', 'business_forecast', 'Corvane said it will close its Dunmore plant in May.'],
+    ['Corvane will close its Dunmore plant as orders fall.', 'kept'],
+    // and a result of the business only inside the company's own word, printed or not
+    ['Corvane will close its Dunmore plant and save millions.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant and never recover.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant, freeing cash.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant, sparing its margins.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant, driving dealers away.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant, pushing up costs.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant and fall behind.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant and margins benefit.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant; profit suffers.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant to the benefit of profit.', 'business_forecast'],
+    ['Corvane will close its Dunmore plant, a blow to profit.', 'value_word'],
+    ['Corvane will close its Dunmore plant, which saves millions.', 'business_forecast'],
+    ['Corvane will close its loss-making valve unit.', 'kept'],
+    ['Corvane will close its sales office in Ohio.', 'kept'],
+    ['Corvane said it expects sales to fall 5% this year, blaming weak demand.', 'kept'],
+    // the second half of what a company said: with a verb of its own it is the writer's, unless the item looks ahead to it too
+    ['Corvane said costs remain high and profit will drop.', 'business_forecast'],
+    ['Corvane said orders keep slowing and sales will sink.', 'business_forecast'],
+    ['Corvane said it expects sales to fall as profit will collapse.', 'business_forecast', 'Corvane said it expects sales to fall this year.'],
+    ['Corvane said it expects sales to fall and margins will narrow.', 'kept', 'Corvane expects sales to fall this year. Its margins will narrow, it said.'],
+    ['Corvane said it expects sales to fall and margins will narrow.', 'business_forecast', 'Corvane said it expects sales to fall this year.'],
+    ['Corvane said the cut and the move will save $20 million a year.', 'kept'],
+    ['Corvane said it will close the plant because it expects sales to fall.', 'kept'],
+    ['Corvane said it will close the plant after Halden cut its orders, and it expects pump sales to fall.', 'kept'],
+    ['With orders down it plans to close its Dunmore plant, Corvane said.', 'kept'],
+    ['The company expects pump sales to fall, Corvane\'s chief said.', 'kept'],
+    ['Corvane, which makes pumps in Ohio, said it expects sales to fall.', 'kept'],
+    ['Halden closed its Texas plant and its costs will fall, it said.', 'kept'],
+    ['When Corvane said it will close a plant, sales will drop.', 'business_forecast'],
+    // a guess is a guess by any adverb
+    ...['reportedly', 'allegedly', 'plausibly', 'arguably', 'predictably', 'ultimately'].map((word) => [`Corvane will ${word} close its Dunmore plant.`, 'business_forecast']),
+    ['Corvane will also close its Dunmore plant.', 'kept'],
+    // how the item prints the act: many ways are a plan …
+    ...['Corvane signed a letter of intent to close its Dunmore plant.', 'Corvane filed notice with the state to close its Dunmore plant.', 'Corvane has begun the process to close its Dunmore plant.', 'Corvane won board backing to close its Dunmore plant.', 'Corvane is closing its Dunmore plant.', 'The Dunmore plant, which Corvane will close in May, employs 400.',
+      'Corvane declined to give a figure but will close its Dunmore plant.', 'Corvane did not find a buyer, so it will close its Dunmore plant.', 'Corvane, whose sales could fall, will close its Dunmore plant.', 'Corvane scrapped its bonus and will close its Dunmore plant.', 'Pump Maker Corvane to Close Dunmore Plant', 'Corvane Inc. said it will close its Dunmore plant.']
+      .map((item) => ['Corvane will close its Dunmore plant.', 'kept', item]),
+    // … and more are none: a guess, a rumor, an old plan, a condition, a plan of someone else's
+    ...['Corvane is unlikely to close its Dunmore plant.', 'Corvane is reluctant to close its Dunmore plant.', 'It is unclear whether Corvane will close its Dunmore plant.', 'It is too early to say if Corvane will close its Dunmore plant.', 'Dealers predicted Corvane will close its Dunmore plant.', 'Corvane is expected to close its Dunmore plant.', 'Workers fear Corvane will close its Dunmore plant.',
+      'There is speculation that Corvane will close its Dunmore plant.', 'Corvane will close its Dunmore plant only if orders fall again.', 'Corvane once planned to close its Dunmore plant.', 'Corvane planned to close its Dunmore plant but changed course.', 'Corvane rejected a report that it will close its Dunmore plant.', 'Corvane will close its Dunmore plant, a rival claimed.', 'Halden will close its Dunmore plant.', 'Halden said it will close its Dunmore plant.', 'Corvane was close to a plan to close its Dunmore plant in 2019.']
+      .map((item) => ['Corvane will close its Dunmore plant.', 'business_forecast', item]),
+    ['Corvane will close its Dunmore plant if orders fall again.', 'kept', 'Corvane will close its Dunmore plant if orders fall again.'],
+    // one who used to speak for the company speaks for no one, and "its" needs a company before it
+    ['Corvane\'s former chief executive said the company expects pump sales to fall.', 'business_forecast'],
+    ['A former chief executive of Corvane said the company expects pump sales to fall.', 'business_forecast'],
+    ['Its chief executive said the company expects pump sales to fall.', 'business_forecast'],
+    ['Halden\'s valve sales fell, and its chief executive said it expects them to fall again.', 'kept'],
+    // a company's word on its own market is about the market it sells in; an entry in its books is no price
+    ['Corvane said it expects the market to recover next year.', 'kept'],
+    ['Corvane said it expects the stock market to recover next year.', 'stock_forecast'],
+    ['Corvane said it expects to record a valuation allowance of $40 million.', 'kept'],
   ])('%s -> %s', (line, wanted, itemText) => {
     expect(reasonOf(line, itemText === undefined ? {} : { itemText })).toBe(wanted);
   });
@@ -473,6 +543,7 @@ describe('4. what must keep passing: near misses, class by class', () => {
       'Corvane asked dealers to hold orders until June.', 'Corvane agreed to sell two plants to win approval.', 'The sale to buyers in Dunmore fell through.', 'Moody\'s cut its credit rating.', 'Moody\'s downgraded its debt.', 'Corvane upgraded its Dunmore plant.',
       'The company urged shareholders to back the deal.', 'Wait times for repairs rose.', 'Sell-through rose 4%.', 'Corvane added a second shift.', 'Farms held off on big purchases.', 'A fund added to its stake in Corvane.',
       'The stake in Corvane makes Halden its largest holder.', 'A stake in the company needs approval from regulators.', 'A judge gave Corvane a green light.', 'Holders gave the company the nod to sell the unit.',
+      'The agency placed a clinical hold on the trial.', 'Union members are worried about the company\'s pension plan.', 'The bank backs Corvane\'s bid for Tellmark.', 'The union stands by Corvane workers.', 'Owners are holding on to old pumps.', 'The dealer gave Corvane good marks for service.',
     ],
     value_word: [
       'Cheap imports from Asia hurt pump sales.', 'Expensive steel cut its margins.', 'Discount stores cut their pump orders.', 'Parts were in short supply, dealers said.', 'Corvane is the largest pump maker in the U.S.', 'Corvane is under investigation by a U.S. agency.',
@@ -481,10 +552,12 @@ describe('4. what must keep passing: near misses, class by class', () => {
       'The item does not mention pump orders.', 'The union has rejected the offer.', 'Two dealers are suing Corvane.', 'Demand from farms is weaker than last year.', 'Its main rival is Halden, a Dutch firm.', 'There are 900 workers at the plant.', 'Halden has more plants than Corvane.', 'The item gives no figure for pump sales.', 'The report cites people who know the matter.', 'Corvane filed for a patent on a new can.', 'The strike is in its third week.', 'Steel makes up 30% of its costs.',
       'The purchase was the largest in its history.', 'The item is about a rule on pump safety.', 'The drop in orders was the worst in three years.', 'Investors sued Corvane over the merger.', 'Corvane has agreed to sell its unit in Brazil.', 'The agency rewrote the rule.', 'Halden outspent Corvane last year.',
       'Holders of the shares are owed $40 million.', 'Holders of the stock have until June to vote.', 'Corvane is Ohio\'s second-largest employer.', 'Corvane said it is seeing higher costs for steel.', 'Corvane\'s problems at the Dunmore plant began in March.', 'Corvane has lost its appeal against the fine.', 'Corvane is not certain what caused the fire.', 'Corvane still is the largest pump maker in the U.S.', 'Corvane now has two plants in Ohio.', 'Corvane, the largest pump maker in Ohio, closed a plant.', 'Corvane, whose best plant is in Ohio, cut 300 jobs.', 'Corvane, with strong sales in Europe, raised pay.', 'Orders fell 12% at Corvane, the worst drop in three years.',
+      'The company has a long-term supply agreement with Halden.', 'Corvane has a big plant in Ohio.', 'Corvane said it has seen its steel costs rise 8%.', 'Corvane\'s stock has been added to the S&P 500.', 'Corvane\'s shares remain suspended in London.', 'Corvane\'s shares remain in the S&P 500.', 'Corvane said its turnaround is on track.', 'Corvane keeps winning Army contracts.', 'Corvane keeps delivering pumps to Halden.',
     ],
     stock_forecast: [
       'The shares fell 4% after the report.', 'Corvane shares closed at a two-year low.', 'Corvane shares rose 3% after it cut costs.', 'Corvane shares fall 4% after the report.', 'Trading in the shares was halted for an hour.', 'Corvane will buy back $50 million of its shares.',
       'The shares fell on fears of a strike.', 'Dealer stocks are at their lowest in five years.', 'Holders of the shares voted for the merger.', 'Its market share fell to 12%.', 'Pumps were out of stock in two states.', 'The stock rose even as orders fell.', 'Short sellers raised their bets against Corvane.', 'The report sent the shares down 4%.', 'Corvane moves toward a vote on the merger.', 'Corvane trucks head south each week.', 'The road to the plant is closed.', 'Corvane heads up a group of pump makers.', 'The balance of the payment is due to the bank.', 'Water pressure is low at the plant.',
+      'Corvane\'s shares have been moved to another exchange.',
     ],
     business_forecast: [
       'Corvane said its full results would come in March.', 'Sales fell more than analysts had expected.', 'Profit beat estimates.', 'Sales were lower than expected.', 'Corvane would not comment on the report.', 'Orders fell due to weaker demand.', 'Corvane could not find enough workers.',
@@ -492,6 +565,7 @@ describe('4. what must keep passing: near misses, class by class', () => {
       'Fall orders rose 4%.', 'In May, Corvane closed a plant.', 'Since May, Corvane has closed two plants.', 'Late May storms shut the plant.', 'By May, two plants were closed.', 'After the strike, Corvane said it will close the plant.', 'Corvane earned $4.77 a share, against an expected $5.20.', 'Corvane earned $4.77 a share versus $5.20 expected.', 'Sales of $4.1 billion were short of the $4.3 billion consensus estimate.', 'Analysts were expecting a profit of $5.20 a share.',
       'Corvane\'s forecast of $1.6 billion fell short of estimates.', 'Corvane\'s new forecast is below the one it gave in July.', 'Corvane did not give a forecast for the year.',
       'The company has not said if the plant will reopen.', 'The agency has not decided whether it will appeal.', 'Corvane said it is seeing weaker demand from builders.', 'Corvane will retire its oldest pump this year.', 'Costs rose after a steep climb in steel prices.', 'Corvane is certain the leak came from a supplier.', 'The new plant is to the south of the old one.',
+      'Corvane stands by its forecast.', 'Corvane closed the plant for good in June.', 'Crews are working for good wages.',
     ],
   };
   it('at least ten for each class', () => {
