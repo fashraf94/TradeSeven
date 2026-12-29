@@ -166,6 +166,9 @@ function chartIs(out) {
 /** What a failed request says: the server's own line when it sent one, and whether the connection was cut. */
 const errorOf = (out) => ({ network: out.network === true, message: out.message ?? null });
 
+/** Is `panel`, asked for on the market day `on`, newer than the one that stands? */
+const isNewer = (panel, on, now) => panel.rev > now.panel.rev || (panel.rev === now.panel.rev && on > now.readOn);
+
 /** Refusals of a panel's read or answer after which the tab itself is not what it was. */
 const PANEL_LOST = ['notice_needed', 'plan_not_found', 'plan_stale'];
 /** Did an answer say what became of a press of Check again? One that was taken is held by the update it was given on, when there is one. */
@@ -279,16 +282,17 @@ export default function useHubPlans({ noBook = null } = {}) {
 
   /**
    * Its panel, for the opening `opened`. A read the player did not ask for (`quiet`) leaves what is shown when it fails, and gives way to an
-   * answer, and to a newer panel that came before it. With `keeps` the line of a refusal, which is why it was read, stays beside the new panel,
-   * unless the player has read on from it since.
+   * answer, and to another read that was quicker, unless it brings something newer. With `keeps` the line of a refusal, which is why it was
+   * read, stays beside the new panel, unless the player has read on from it since.
    */
   const readMonitor = useCallback(async (opened, id, { quiet = false, keeps = false } = {}) => {
-    const [readOn, answers] = [marketDay(), answersRef.current];
+    const [readOn, answers, stood] = [marketDay(), answersRef.current, monitorRef.current.panel];
     const out = await readPlanPanel({ planId: id });
     if (out.off) NOT_ADMITTED.add(uid);
     if (!onMonitor(opened)) return out;
     const now = monitorRef.current;
-    const isLate = quiet && (now.busy || answersRef.current !== answers || out.panel?.rev < now.panel.rev);
+    const isPassed = out.ok && now.panel !== stood && !isNewer(out.panel, readOn, now);
+    const isLate = quiet && (now.busy || answersRef.current !== answers || isPassed);
     if (out.off) refused();
     else if (out.ok && !isLate) {
       staleRef.current = null;

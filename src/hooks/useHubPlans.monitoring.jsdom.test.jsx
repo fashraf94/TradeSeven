@@ -396,6 +396,50 @@ describe('an answer', () => {
     await older.land();
     expect(seen.monitor).toBe(was);
   });
+  it('the second of the two reads brings the plan as it stands already: the replay the player opened in between stays open', async () => {
+    const rev = ROW.rev + 1;
+    const now = () => good({ panel: { ...WORLDS.quiet.panel, rev } });
+    await open({ panel: refused(409, { error: 'plan_stale', message: 'This plan changed since you opened it.' }) });
+    await openRow();
+    const [tab, plan, more] = [held(tabOf('quiet', { rev })), held(now()), held(now())];
+    Object.assign(route.on, { list: tab, readPanel: plan });
+    await answer('keep');
+    route.on.readPanel = more;
+    await tab.land();
+    await plan.land();
+    await press('replay');
+    const was = seen.monitor;
+    expect([was.panel.rev, was.replay.status, route.named('readPanel').length]).toEqual([rev, 'ready', 3]);
+    await more.land();
+    expect(seen.monitor).toBe(was);
+  });
+  it('one of the two reads was asked for on the day before: the one of today counts, whichever comes first', async () => {
+    const rev = ROW.rev + 1;
+    const line = { network: false, message: 'This plan changed since you opened it.' };
+    for (const isOldFirst of [true, false]) {
+      vi.setSystemTime(Date.UTC(2026, 11, 31, 15, 0));
+      const hub = await open({ panel: refused(409, { error: 'plan_stale', message: line.message }) });
+      await openRow();
+      const [older, newer] = [0, 1].map(() => held(good({ panel: { ...WORLDS.quiet.panel, rev } })));
+      route.on.readPanel = older;
+      await answer('keep');
+      vi.setSystemTime(Date.UTC(2027, 0, 4, 15, 0));
+      Object.assign(route.on, { list: tabOf('quiet', { rev }), readPanel: newer });
+      await comeBack();
+      expect([seen.monitor.panel.rev, seen.monitor.readOn, seen.monitor.error]).toEqual([ROW.rev, '2026-12-31', line]);
+      for (const read of isOldFirst ? [older, newer] : [newer, older]) await read.land();
+      expect([isOldFirst, seen.monitor.panel.rev, seen.monitor.readOn, seen.monitor.error]).toEqual([isOldFirst, rev, '2027-01-04', null]);
+      hub.unmount();
+      forgetHubPlansForTests();
+    }
+  });
+  it('its update is gone and the plan is in the same revision: what is read again stands all the same', async () => {
+    await open({ panel: refused(404, { error: 'update_not_found' }) });
+    await openRow();
+    route.on.readPanel = good({ panel: { ...WORLDS.strained.panel, rev: ROW.rev } });
+    await answer('keep');
+    expect([seen.monitor.gone, seen.monitor.panel.rev, seen.monitor.panel.check.code]).toEqual([true, ROW.rev, 'strained']);
+  });
   it('pressed again before those reads come, and that press is cut: the first read is too old then, and the tab brings the plan up to date', async () => {
     const rev = ROW.rev + 1;
     await open({ panel: refused(409, { error: 'plan_stale', message: 'This plan changed since you opened it.' }) });
