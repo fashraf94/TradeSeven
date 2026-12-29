@@ -105,7 +105,7 @@ The merge had one conflict, in one line of `hubCopy.guard.test.js`; both sides' 
 | What a screen reader is told, from Edge's own accessibility tree, 79 states at 390 and at 1440 | 5,024 buttons and pictures. Two have no name: main's own small desk marks on a book player's Overview |
 | The pictures against the approved drawings, drawn anew and compared point by point | 13,958,997 points, none differs. Compared at `02b1c3406`; the drawings' file is the same since |
 | An unknown code in the place of each of the 232 codes of the server's answers, one at a time | Nothing untrue is said, and nothing breaks |
-| Trial merges with main and each open draft | Clean with main (`954dec2b9`, already in) and with 1094, 1070 and 980. No file is changed by both, but for `package-lock.json` in 980, which main changed since |
+| Trial merges with main and each open draft | Clean with main (`954dec2b9`, already in) and with 1264, 1094, 1070 and 980, tried at 2:00 AM CT on Dec 29 with the list of open drafts from GitHub. No file is changed by both, but for `package-lock.json` in 980, which main changed since. On the tree merged with 1264, the newest, the tests that walk the repository pass: 126 files, 8,397 tests |
 
 **The sizes, both fonts:**
 
