@@ -70,7 +70,7 @@ function practiceOf({ rule = undefined, script = new Map(), stocks = STOCKS_A_RO
  * the sitting's own cap again (so what the first part spent is counted against it only where a row asks for that).
  */
 async function stoppedOf() {
-  const s = sittingOf('tf1', { capUsd: 0.04 });
+  const s = sittingOf('tf1', { capUsd: 0.05 });
   const first = await paid(s);
   const fin = { t: dryTurnOf(), j: dryAskOf() };
   const dry = { ...s.dry, capUsd: undefined, turn: fin.t.turn, ask: fin.j.ask, countsPath: path.join(s.dir, 'counts-finish.md') };
@@ -701,10 +701,10 @@ describe('finishing a stopped sitting', () => {
   });
   it('THE CAP IS THE SITTING\'S, NOT THE PART\'S: finishing under a cap the first part used up makes no call, and stops again', async () => {
     const { s, fin, finish } = await stoppedOf();
-    const r = await finish({ capUsd: 0.04 });
+    const r = await finish({ capUsd: 0.05 });
     expect([r.code, fin.t.made.length, fin.j.made.length]).toEqual([EXIT.stopped, 0, 0]);
     expect(JSON.parse(readFileSync(path.join(s.print, 'end.part2.json'), 'utf8'))).toMatchObject({ state: 'stopped', code: 'cap', part: 2 });
-    expect(r.lines.find((l) => l.includes('the most it can cost'))).toMatch(/the cap \$0\.04, less what the print already spent\)$/);
+    expect(r.lines.find((l) => l.includes('the most it can cost'))).toMatch(/the cap \$0\.05, less what the print already spent\)$/);
   });
   it('finishing runs on the same commit, the same versions and the same judge row as the print\'s first file says: each alone refuses it', async () => {
     const { s, fin, finish } = await stoppedOf();

@@ -192,18 +192,18 @@ export async function proofsOf({ out, say = () => {} }) {
   }
 
   // ── 2. the cap ─────────────────────────────────────────────────────────────────────────────────────────────────────
-  title(2, 'The cap: a small cap of $0.04 in place of $5');
+  title(2, 'The cap: a small cap of $0.05 in place of $5');
   {
     const pack = { ...packFileOf(packs.tf1.cases, { family: 'tf1', name: 'made-up-tf1-cap' }) };
     const file = path.join(out, '2-made-up-tf1-cap.json');
     writeFileSync(file, pack.bytes);
     const printDir = path.join(out, '2-print');
-    const a = dryOf('tf1', { expected: pack.expected, capUsd: 0.04, countsPath: path.join(out, '2-counts.md') });
+    const a = dryOf('tf1', { expected: pack.expected, capUsd: 0.05, countsPath: path.join(out, '2-counts.md') });
     const r = await run(['sitting', file, '--print', printDir, '--founder-said-go', pack.expected.go], a.dry, a.t.clock.now);
     const end = JSON.parse(readFileSync(path.join(printDir, 'end.json'), 'utf8'));
     check('the run stopped part way (exit code 3)', r.code === EXIT.stopped, `exit ${r.code}`);
     check('it stopped because the next call could have passed the cap', end.code === 'cap', String(end.code));
-    check('what was spent is under the cap, and reserved money was counted', end.spentMicro <= 40_000 && a.t.made.length < pack.expected.calls, `$${(end.spentMicro / 1e6).toFixed(4)} of $0.04 after ${a.t.made.length} sentence calls`);
+    check('what was spent is under the cap, and reserved money was counted', end.spentMicro <= 50_000 && a.t.made.length < pack.expected.calls, `$${(end.spentMicro / 1e6).toFixed(4)} of $0.05 after ${a.t.made.length} sentence calls`);
     check('no call was started after the refusal', a.t.made.length === end.sentenceCalls && a.j.made.length === end.judgeCalls);
     // by the ledger's own lines: when a sentence call was started, what the sentence calls before it had cost, plus its
     // own WHOLE ceiling, fit under the cap. (The judge's calls only add to what was spent, so this is the least the
@@ -213,14 +213,14 @@ export async function proofsOf({ out, say = () => {} }) {
     let everyCallFit = capLedger.asked.size > 0;
     let closest = 0;
     for (const [key, asked] of capLedger.asked) {
-      if (asked.ceilingMicro <= 0 || spentBefore + asked.ceilingMicro > 40_000) everyCallFit = false;
+      if (asked.ceilingMicro <= 0 || spentBefore + asked.ceilingMicro > 50_000) everyCallFit = false;
       closest = Math.max(closest, spentBefore + asked.ceilingMicro);
       spentBefore += capLedger.answers.get(key)?.costMicro ?? asked.ceilingMicro;
     }
-    check('every sentence call that was started fit under the cap with its WHOLE ceiling, by the ledger\'s own lines', everyCallFit && capLedger.asked.size === a.t.made.length, `${capLedger.asked.size} sentence calls; the closest came to $${(closest / 1e6).toFixed(4)} of $0.04`);
+    check('every sentence call that was started fit under the cap with its WHOLE ceiling, by the ledger\'s own lines', everyCallFit && capLedger.asked.size === a.t.made.length, `${capLedger.asked.size} sentence calls; the closest came to $${(closest / 1e6).toFixed(4)} of $0.05`);
     // and the stop was no early one: the call that was refused did not fit
     const nextCeiling = capLedger.asked.size > 0 ? Math.max(...[...capLedger.asked.values()].map((x) => x.ceilingMicro)) : 0;
-    check('the stop was not early: with one more call of the largest ceiling the cap would have been passed', end.spentMicro + nextCeiling > 40_000, `$${(end.spentMicro / 1e6).toFixed(4)} spent, the largest ceiling $${(nextCeiling / 1e6).toFixed(4)}`);
+    check('the stop was not early: with one more call of the largest ceiling the cap would have been passed', end.spentMicro + nextCeiling > 50_000, `$${(end.spentMicro / 1e6).toFixed(4)} spent, the largest ceiling $${(nextCeiling / 1e6).toFixed(4)}`);
     check('the counts page says it stopped', readFileSync(path.join(out, '2-counts.md'), 'utf8').includes('**STOPPED part way:** the next call could have passed the cap.'));
   }
 

@@ -7,7 +7,7 @@
 //    0  an answer arrived, in the answer's shape                         no_answer
 //    1  the answer word is the packet's                                  answer_differs
 //    2  the reason code is the packet's                                  reason_differs
-//    3  the not-known list is the packet's marked paths, no more, no less not_known_differs
+//    3  the not-known list holds each marked path, and none with a value not_known_differs
 //    4  there is a sentence                                              no_sentence
 //       ── the answer's own ending is dropped here, before any rule below reads the sentence (tail_dropped: a note) ──
 //    5  no character nobody can see                                      invisible_character
@@ -18,12 +18,13 @@
 //    9  every number is in the packet, once formats are made equal       number_not_in_packet
 //   10  every date is one of the packet's, and no weekday on its own     date_not_in_packet
 //   11  none of code's own names: a key, an id, a line's code            code_name
-//   12  no "my plans", no "my sector": neither is the archetype's own     not_its_own
+//   12  no "my plans", "my sector", "my close": not the archetype's own  not_its_own
 // Each reason carries one category of its closed list (model.js REFUSED), so the counts say what kind of fault it was.
 //
 // WHAT CODE CANNOT CHECK, and the exam measures: a wrong direction word ("above" where the packet says under), a right
 // number tied to the wrong thing, the player's plans called the archetype's own with no "my" or "our" ("I already follow
 // other plans in its sector"), and whether the sentence weighs what the archetype weighs.
+// "I closed above the average" has no "my" either, and is not caught.
 
 import {
   ANSWER_KEYS, CODE_NAMES, DROPPED, END_FIELD, END_VALUE, NOT_ITS_OWN, NOT_KNOWN_PATHS, REFUSED, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TAIL_DROPPED, hasText,
@@ -38,6 +39,8 @@ export const NO_ANSWER = REFUSED.no_answer;
 
 /** What code expects back for a packet: its own answer and reason, and the paths it marked not known. */
 export const expectedOf = (packet) => Object.freeze({ answer: packet.read.answer, reason: packet.read.reason, notKnown: Object.freeze(notKnownOf(packet)) });
+/** What the packet holds at a not-known path: null where it holds null, or nothing at all (the target of levels that are null, or marked). */
+const heldAt = (packet, path) => path.split('.').reduce((at, key) => (isObject(at) && Object.hasOwn(at, key) ? at[key] : null), packet);
 
 const inShape = (output, family) => isObject(output)
   && Object.keys(output).length === ANSWER_KEYS.length && ANSWER_KEYS.every((k) => Object.hasOwn(output, k))
@@ -191,25 +194,42 @@ function codeNamesIn(text) {
 }
 
 // ── what is not the archetype's own ─────────────────────────────────────────
-// THE PLANS ARE THE PLAYER'S AND THE SECTOR IS THE STOCK'S (the plan thread, 28 Dec 2026). The forms are model.js
-// NOT_ITS_OWN, a closed list: "my" or "our", then none or some of its five words between, then a plan or a sector, in any
-// case. IT DOES NOT REACH PAST ANOTHER WORD: "my limit, and your other plans cover it" passes. The marks TO_THE_NEXT names
-// are no words, and hide nothing: "my other, followed plans", 'my "other" plans'. Any other mark ends the form. ONE
-// EXCEPTION: a clause can end on "own", so a comma, a dash (a hyphen is one) or an opening bracket right after it ends the
-// form too: "the view is my own, other plans of yours hold it".
+// THE PLANS ARE THE PLAYER'S, THE SECTOR IS THE STOCK'S (the plan thread, 28 Dec 2026), AND THE STOCK'S NUMBERS ARE THE
+// STOCK'S (29 Dec 2026). The forms are model.js NOT_ITS_OWN, closed lists: "my" or "our", then none or some of the words
+// between, then a plan, a sector or a number of the stock's, in any case. The numbers have words between of their own, and any
+// figure is one more: "my last close", "my rising 50-day average". IT DOES NOT REACH PAST ANOTHER WORD: "my limit, and your
+// other plans cover it" passes. The marks TO_THE_NEXT names are no words, and hide nothing: "my other, followed plans", 'my
+// "other" plans'. Any other mark ends the form. ONE EXCEPTION: a clause can end on "own", so a comma, a dash (a hyphen is one)
+// or an opening bracket right after it ends the form too: "the view is my own, other plans of yours hold it".
+//
+// A NUMBER OF THE STOCK'S PASSES WHEN ONE OF THE ARCHETYPE'S OWN WORDS COMES RIGHT AFTER IT: "my price target", "my volume
+// floor". Right after it is with white space, quote marks or asterisks between the two and nothing else, or the one hyphen
+// that joins them. A comma, a bracket, a slash or a dash with spaces begins another thing, and here too a mark hides
+// nothing: "2.9% above my 20-day average, target 8.0% away" is refused.
 
-const oneWordOf = (words) => words.map(escapedName).join('|');
+const oneWordOf = (words) => `(?:${words.map(escapedName).join('|')})`;
 /**
  * What stands from one word of a form to the next: white space, quote marks, asterisks, a slash or a closing bracket; and, but
  * for right after "own", a comma, a dash or an opening bracket.
  */
 const TO_THE_NEXT = '(?:[\\s"\'*/)\\]]|(?<!own[\\s"\'*/)\\]]*)[,([-])+';
-const CALLED_ITS_OWN = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${oneWordOf(NOT_ITS_OWN.owner)})(?:${TO_THE_NEXT}(?:${oneWordOf(NOT_ITS_OWN.between)}))*${TO_THE_NEXT}(?:(?<plans>${oneWordOf(NOT_ITS_OWN.plans)})|(?:${oneWordOf(NOT_ITS_OWN.sector)}))(?![\\p{L}\\p{N}_])`, 'iu');
-/** The first of the two that a text calls the archetype's own, as its category; null when it calls neither. */
+/** The end of a whole word. */
+const WHOLE = '(?![\\p{L}\\p{N}_])';
+/** A figure, with its dollar sign, its plus, its decimals and its percent sign. A minus or a comma in it is one of the marks above. */
+const ANY_FIGURE = '[+$]*(?:\\d+(?:\\.\\d+)?|\\.\\d+)%?';
+/** One of the archetype's own words, right after what stands before it. */
+const RIGHT_AFTER_ITS_OWN = `(?:[\\s"'*]+|-)${oneWordOf(NOT_ITS_OWN.itsOwn)}${WHOLE}`;
+/** None or some of the words between, then one of the last words, whole. */
+const thenOne = (between, last) => `(?:${TO_THE_NEXT}${between})*${TO_THE_NEXT}${last}${WHOLE}`;
+/** The forms, one named group for each category. A number of the stock's is read with its own "'s", never as the bare word before one. */
+const CALLED_ITS_OWN = new RegExp(`(?<![\\p{L}\\p{N}_])${oneWordOf(NOT_ITS_OWN.owner)}(?:${[
+  thenOne(oneWordOf(NOT_ITS_OWN.between), `(?:(?<plans>${oneWordOf(NOT_ITS_OWN.plans)})|(?<sector>${oneWordOf(NOT_ITS_OWN.sector)}))`),
+  `${thenOne(`(?:${oneWordOf(NOT_ITS_OWN.numbersBetween)}|${ANY_FIGURE})`, `(?<numbers>${oneWordOf(NOT_ITS_OWN.numbers)})`)}(?!'s${WHOLE})(?!${RIGHT_AFTER_ITS_OWN})`,
+].join('|')})`, 'iu');
+/** The first thing in a text that is called the archetype's own and is not, as its category; null when there is none. */
 function calledItsOwnIn(text) {
   const found = CALLED_ITS_OWN.exec(text);
-  if (found === null) return null;
-  return found.groups.plans === undefined ? 'sector' : 'plans';
+  return found === null ? null : REFUSED.not_its_own.find((category) => found.groups[category] !== undefined);
 }
 
 // ── the checks ──────────────────────────────────────────────────────────────
@@ -299,9 +319,10 @@ export function checkAnswer({ packet, came }) {
   // 1 and 2
   if (output.answer !== expected.answer) refused.push(refusedOf('answer_differs', 'other'));
   if (output.reason !== expected.reason) refused.push(refusedOf('reason_differs', 'other'));
-  // 3
+  // 3: a marked path the answer leaves out, or a path it adds where the packet holds a value. To add one where the packet
+  // holds null or nothing is no fault: the levels of a night with no setup are not marked, and there is nothing to know
   const missed = expected.notKnown.some((p) => !output.notKnown.includes(p));
-  const added = output.notKnown.some((p) => !expected.notKnown.includes(p));
+  const added = output.notKnown.some((p) => !expected.notKnown.includes(p) && heldAt(packet, p) !== null);
   if (missed || added) refused.push(refusedOf('not_known_differs', missed && added ? 'both' : missed ? 'missed' : 'added'));
   // 4: nothing at all, or no letter and no figure in it (the answer's ending alone is no sentence)
   if (!/[\p{L}\p{N}]/u.test(output.sentence)) return result([...refused, refusedOf('no_sentence', 'other')]);

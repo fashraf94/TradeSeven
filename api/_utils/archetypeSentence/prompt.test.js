@@ -93,16 +93,18 @@ describe('the system words', () => {
     const refusedAt = (n) => checkAnswer({ packet, came: { output: { ...want, notKnown: [...want.notKnown], sentence: `${Array.from({ length: n }, () => 'held').join(' ')}.`, end: 'end_of_answer' } } }).refused.map((r) => `${r.code}/${r.category}`);
     expect([22, 23, 30, 31].map(refusedAt)).toEqual([[], [], [], ['too_long/words']]);
   });
-  it('THE LINES OF 28 DEC 2026, word for word as the plan thread wrote them, each once and in its place', () => {
+  it('THE LINES OF 28 AND 29 DEC 2026, word for word as the plan thread wrote them, each once and in its place', () => {
     const section = (title) => { const at = SYSTEM_LINES.indexOf(title); const end = SYSTEM_LINES.findIndex((line, i) => i > at && /^[A-Z ]+$/.test(line)); return SYSTEM_LINES.slice(at + 1, end === -1 ? undefined : end); };
     const [packet, answer, sentence] = ['THE PACKET', 'YOUR ANSWER', 'THE SENTENCE'].map(section);
     const startingWith = (lines, start) => lines.filter((line) => line.startsWith(start));
     expect(startingWith(packet, '- `closeAgainst`')).toEqual(['- `closeAgainst`: where the close stands against a reading. `side` is above, under or at, and `percent` is how far, as a percent of that reading.']);
     expect(startingWith(packet, '- `cover`')).toEqual(['- `cover`: where the packet holds it, `sectorCovered` says whether the player\'s other followed plans already sit in this stock\'s sector. Those plans are the player\'s and the sector is the stock\'s: write "your other plans" and "its sector", never "my plans" and never "my sector".']);
-    expect(startingWith(answer, '- `notKnown`')).toEqual(['- `notKnown`: as above. Check all three paths before you answer, `plan.nextCheck` too.']);
-    expect(sentence.slice(0, 5)).toEqual([
+    expect(startingWith(packet, '- `readings`')).toEqual(['- `readings`: the night\'s numbers. Each has a `name`, the words the page uses for it, and a `text`, the number as the page writes it. They are the stock\'s numbers: write "its close" and "its 50-day average", never "my close" and never "my average". Only "my limit" is yours among them. The stop, the target and the next check are yours too.']);
+    expect(startingWith(answer, '- `notKnown`')).toEqual(['- `notKnown`: the marked paths and no other. Check all three before you answer, `plan.nextCheck` too. A `levels` that is null is not marked: leave it out.']);
+    expect(sentence.slice(0, 6)).toEqual([
       '- Short beats complete. Say two facts at most and write three numbers at most, and let the rest of the packet go: the player has code\'s line right beside your sentence.',
       '- Leave the night\'s date out: the sentence is about that night without saying so. Write another date only when it is one of your two facts.',
+      '- "I" and "my" are for your own view, your limit, your stop and your target, never for the stock\'s numbers: write "its close" and "the 50-day average".',
       '- For a gap between the close and a reading, write the percent or the two prices, never both.',
       '- Do not repeat code\'s line and do not reword it. The player has just read it.',
       '- Every fact is the packet\'s. Say what a fact is, never how much it matters or what follows from it, and give no cause for a move: the one verdict is `read.answer`, and it is code\'s. Write every number exactly as the packet writes it: never round one, never work out a new one, and never write a number as a word ("twice", "doubled", "a third") unless the packet does.',
@@ -113,6 +115,24 @@ describe('the system words', () => {
     const want = expectedOf(packet);
     const refusedFor = (words) => checkAnswer({ packet, came: { output: { ...want, notKnown: [...want.notKnown], sentence: `What I weigh is ${words} here.`, end: 'end_of_answer' } } }).refused.map((r) => `${r.code}/${r.category}`);
     expect(['my plans', 'my sector', 'your other plans', 'its sector'].map(refusedFor)).toEqual([['not_its_own/plans'], ['not_its_own/sector'], [], []]);
+  });
+  it('the forms the two lines of 29 Dec 2026 forbid are refused, and every form they ask for or call its own passes, in both families', () => {
+    for (const on of ['T1', 'D1']) {
+      const packet = packetOf(inputFor(on)).packet;
+      const want = expectedOf(packet);
+      const refusedFor = (words) => checkAnswer({ packet, came: { output: { ...want, notKnown: [...want.notKnown], sentence: `What I weigh is ${words} here.`, end: 'end_of_answer' } } }).refused.map((r) => `${r.code}/${r.category}`);
+      for (const words of ['my close', 'my average']) expect(refusedFor(words), `${on}: ${words}`).toEqual(['not_its_own/numbers']);
+      for (const words of ['its close', 'its 50-day average', 'the 50-day average', 'my limit', 'my stop', 'my target', 'my next check', 'my own view']) expect(refusedFor(words), `${on}: ${words}`).toEqual([]);
+    }
+  });
+  it('a `levels` that is null is not marked, as the `notKnown` line says: no packet marks one, and an answer that lists it all the same is not refused for it', () => {
+    const nulls = FAMILIES.flatMap((family) => packetsOf(family)).filter((p) => p.levels === null);
+    expect(nulls.length).toBeGreaterThan(20);
+    for (const packet of nulls) {
+      const want = expectedOf(packet);
+      expect(want.notKnown.filter((path) => path.startsWith('levels')), packet.read.code).toEqual([]);
+      expect(checkAnswer({ packet, came: { output: { ...want, notKnown: [...want.notKnown, 'levels'], sentence: 'The close alone does not settle it for me.', end: 'end_of_answer' } } }).refused, packet.read.code).toEqual([]);
+    }
   });
   it('they name every word of rule 5 and every word for a day only a clock can place, as the checks hold them', () => {
     const all = SYSTEM_LINES.join('\n');
@@ -277,7 +297,7 @@ describe('the two "what it weighs" texts: approved by the founder, and the four 
 
 // The founder's yes of 28 Dec 2026 covers the words that stood in prompt.js that day and no other. The two hashes are of the
 // lines on main at c8a6f6575, the commit before the approval: a script made them from git's own copy, not from this checkout.
-// The change of 28 Dec 2026 moved the fixed lines, and so both prompt versions, and not one character of these.
+// The changes of 28 and 29 Dec 2026 moved the fixed lines, and so both prompt versions, and not one character of these.
 describe('the approval covers these words and no other', () => {
   it.each([
     [TF1_FAMILY, '52e414b0d8c67a62a0aef5ec01dc33379e03864d0fb01992048475dc0e46d3d4'],
@@ -297,9 +317,10 @@ describe('the version: the prompt\'s name and the hash of the family\'s whole wo
     // session 1's were 3391f72b166e and b86f51e0c268. Session 2 changed the two texts and three fixed lines (A1, A2, A4):
     // dab06ab439de and 39319cae8acb. The go for the exam's runner (27 Dec 2026) added two words to the line of rule 5:
     // 14d5d2be8f3c and 02cc8d130bc7, the two that practice round 1 asked with. The change of 28 Dec 2026 changed five
-    // fixed lines and added three
-    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:359555c697f2');
-    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:fdee664659ed');
+    // fixed lines and added three: 359555c697f2 and fdee664659ed, the two that practice round 2 asked with. The change of
+    // 29 Dec 2026 changed two fixed lines and added one
+    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:37212a14843c');
+    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:c8970251306f');
   });
   it('the two families\' versions differ, and each is the same every time', () => {
     expect(promptVersionOf(TF1_FAMILY)).not.toBe(promptVersionOf(DV1_FAMILY));

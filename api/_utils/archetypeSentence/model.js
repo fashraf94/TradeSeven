@@ -33,8 +33,12 @@ export const PACKET_VERSION = 'archetype-sentence-packet/2';
  *   /4 (the plan thread, 28 Dec 2026): a sentence that calls the player's plans or the stock's sector the archetype's own
  *      is refused, under a reason of its own (`not_its_own`). In practice round 1 all five sentences on a covered sector
  *      did.
+ *   /5 (the plan thread, 29 Dec 2026): a path the answer adds to its not-known list is refused only where the packet holds
+ *      a value there; and a sentence that calls one of the stock's numbers the archetype's own ("my close") is refused,
+ *      under a category of its own (`not_its_own/numbers`). In practice round 2, 8 of 44 answers were refused for naming
+ *      levels that the packet holds as null, and 7 of the 35 sentences shown called a number of the stock's "my".
  */
-export const CHECKS_VERSION = 'archetype-sentence-checks/4';
+export const CHECKS_VERSION = 'archetype-sentence-checks/5';
 
 /**
  * THE EXAMINED FAMILIES, a closed list of its own (the plan thread, 27 Dec 2026): NOT "every family the read registers".
@@ -236,15 +240,29 @@ export const CODE_NAMES = Object.freeze({
 // ── what is not the archetype's own ─────────────────────────────────────────
 
 /**
- * THE FORMS THAT CALL THE PLAYER'S PLANS OR THE STOCK'S SECTOR THE ARCHETYPE'S OWN, a closed list (the plan thread, 28 Dec
- * 2026): one word of `owner`, then none or some of `between` and no other word, then one word of `plans` or of `sector`.
- * In any case. What is said without "my" or "our" is on no list: it is the exam's judge that reads for it.
+ * THE FORMS THAT CALL THE PLAYER'S PLANS, THE STOCK'S SECTOR OR ONE OF THE STOCK'S NUMBERS THE ARCHETYPE'S OWN, closed lists
+ * (the plan thread, 28 and 29 Dec 2026). In any case:
+ *   plans, sector   one word of `owner`, then none or some of `between` and no other word, then one word of `plans` or of
+ *                   `sector`
+ *   numbers         one word of `owner`, then none or some of `numbersBetween` or any figure ("20", "$97.55") and no other
+ *                   word, then one word of `numbers`. IT PASSES when one word of `itsOwn`, the archetype's own, comes right
+ *                   after that: "my price target", "my volume floor"
+ * What is said without "my" or "our" is on no list and passes: that is left to the exam.
  */
 export const NOT_ITS_OWN = Object.freeze({
   owner: Object.freeze(['my', 'our']),
   between: Object.freeze(['own', 'other', 'followed', 'existing', 'current']),
   plans: Object.freeze(['plan', 'plans', 'plan\'s', 'plans\'']),
   sector: Object.freeze(['sector', 'sectors', 'sector\'s']),
+  numbersBetween: Object.freeze([
+    'own', 'other', 'followed', 'existing', 'current', 'last', 'latest', 'previous', 'prior', 'recent', 'closing', 'moving', 'simple', 'rising', 'falling', 'flat', 'lowest', 'highest',
+    'short', 'long', 'shorter', 'longer', 'slow', 'fast', 'daily', 'nightly', 'usual', 'breakout', 'day', 'days', 'session', 'sessions', 'three', 'five', 'ten', 'twenty', 'fifty',
+  ]),
+  numbers: Object.freeze([
+    'close', 'closes', 'close\'s', 'price', 'prices', 'price\'s', 'average', 'averages', 'average\'s', 'high', 'highs', 'high\'s', 'low', 'lows', 'low\'s',
+    'volume', 'volumes', 'volume\'s', 'move', 'moves', 'move\'s',
+  ]),
+  itsOwn: Object.freeze(['limit', 'rule', 'floor', 'bar', 'stop', 'target', 'setup', 'check', 'minimum', 'need', 'needs', 'test']),
 });
 
 // ── why a sentence is not shown ─────────────────────────────────────────────
@@ -253,7 +271,7 @@ export const NOT_ITS_OWN = Object.freeze({
  * The reasons a sentence is refused and, for each, its categories: closed lists, counted by category. They are the first
  * look's section I, with `stray_tail` beside them: what stands after a sentence's end and is not the answer's own ending.
  * Session 2 (the plan thread, 27 Dec 2026) added `weekday_alone` to the date reason, and the reason `code_name`. The
- * change of 28 Dec 2026 added the reason `not_its_own`.
+ * change of 28 Dec 2026 added the reason `not_its_own`, and the change of 29 Dec 2026 its category `numbers`.
  */
 export const REFUSED = Object.freeze({
   no_answer: Object.freeze(['deadline', 'model_error', 'model_refusal', 'output_cut_off', 'unparseable_output']),
@@ -269,7 +287,7 @@ export const REFUSED = Object.freeze({
   number_not_in_packet: Object.freeze(['rounded', 'in_words', 'other']),
   date_not_in_packet: Object.freeze(['relative_word', 'wrong_weekday', 'weekday_alone', 'other']),
   code_name: Object.freeze(['underscore', 'backtick', 'line_code', 'key_or_id']),
-  not_its_own: Object.freeze(['plans', 'sector']),
+  not_its_own: Object.freeze(['plans', 'sector', 'numbers']),
 });
 /**
  * What is noted and NOT refused: the answer's own ending stood after the sentence and was dropped before any check
