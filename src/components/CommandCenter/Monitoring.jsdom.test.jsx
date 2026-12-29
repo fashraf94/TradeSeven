@@ -665,6 +665,20 @@ describe('the price', () => {
     press('[data-hub-monitor-slide="price"] [data-hub-monitor-mark="2027-01-25"]');
     expect(said('price')).toMatch(/through Mon Jan 25.*Checked\./);
   });
+  it('a new day comes while the slide is open: the line goes on with it, also after a press on the newest day or a mouse that left the chart there, and an earlier day stays', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ left: 0, top: 0, width: 882, height: 246 }));
+    const { panel } = W.weeks;
+    const before = { ...W.weeks, panel: { ...panel, price: { ...panel.price, series: panel.price.series.slice(0, -1) } } };
+    const sent = (type, x) => act(() => { const event = new MouseEvent(type, { bubbles: true, clientX: x, buttons: 0 }); if (type === 'pointermove') Object.defineProperty(event, 'pointerType', { value: 'mouse' }); q('[data-hub-monitor-price]').dispatchEvent(event); });
+    const day = () => said('price').match(/through (\w+ \w+ \d+)/)[1];
+    for (const [does, then, after] of [[() => {}, 'Wed Jan 27', 'Thu Jan 28'], [() => sent('click', 762), 'Wed Jan 27', 'Thu Jan 28'], [() => sent('pointermove', 762), 'Wed Jan 27', 'Thu Jan 28'], [() => sent('click', 52), 'Tue Dec 22', 'Tue Dec 22']]) {
+      row.show(before);
+      does();
+      expect(day()).toBe(then);
+      row.again(W.weeks);
+      expect(day()).toBe(after);
+    }
+  });
   it('marks of checks a few days apart lie over each other: a press means the one it is nearest to, whichever of them takes it, and one by keys its own', () => {
     // As it stands on a phone: half as high again as it is drawn.
     const [chart, other] = [{ left: 10, top: 20, width: 292, height: 336 }, { left: 0, top: 0, width: 44, height: 44 }];

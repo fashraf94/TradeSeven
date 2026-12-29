@@ -360,8 +360,8 @@ function PriceSlide({ row, panel, form }) {
   if (!slide.isShown) return <Slide form={form} title={slide.title} least={120} picture={<DayAlone day={followedDayOf(panel)} form={form} />}><Reading form={form} lines={[{ lead: null, text: slide.line }]} /></Slide>;
   const last = slide.series.length - 1;
   const at = Math.min(picked.at ?? last, last);
-  // Against what was picked last, drawn yet or not: a press that comes right after a move of the mouse stays.
-  const pick = (day, isStill) => setPicked((now) => (day === now.at && isStill === now.isStill ? now : { at: day, isStill }));
+  // Against what was picked last, drawn yet or not: a press that comes right after a move of the mouse stays. The newest day is no pick: the line goes on with the days to come.
+  const pick = (day, isStill) => setPicked((now) => { const to = day === last ? null : day; return to === now.at && isStill === now.isStill ? now : { at: to, isStill }; });
   return (
     <Slide form={form} title={slide.title} least={140} picture={<PricePicture slide={slide} form={form} at={at} onPick={pick} />}>
       <Reading form={form} lines={slide.lineAt(at)} all={[longestOf(slide.series.map((_, i) => slide.lineAt(i)))]} isStill={picked.isStill} />
