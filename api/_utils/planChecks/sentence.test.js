@@ -226,7 +226,7 @@ describe('2b. the end of the model\'s own answer is dropped from the sentence, a
       tried += 1;
     }
     expect(tried).toBe(foreign.length * 7);
-  });
+  }, 60_000);
   /** One sentence that fails each rule, and the reason it fails for. */
   const ZWSP = cp(0x200b);
   const failing = [

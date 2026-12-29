@@ -9,9 +9,12 @@
 //
 // THE RULE OF DOUBT. Code's own line stands in for every refused sentence, so a doubtful form is refused.
 //   the future     every form of the future that the lists know (FUTURE, BESIDE) is refused, whatever it is said of, unless
-//                  one of four excuses covers it (excusesOf): a company's own stated outlook, a company's own act, an
-//                  official body's set act, and a company's own forecast that it moved or kept. No excuse is asked where the
-//                  same part speaks of the stock, of what the company is worth or of what its holders get.
+//                  an excuse covers it (excusesOf). Four are the round's own: a company's own stated outlook, a company's
+//                  own act, an official body's set act, and a company's own forecast that it moved or kept. Three more are
+//                  set things that forecast no sales, orders or profit, and pass only when the item prints them: a change
+//                  of people in a job, what is arranged ("will be based in Tulsa"), and the terms of a deal, a recall, a
+//                  layoff or a grant (TERMS). No excuse is asked where the same part speaks of the stock, of what the
+//                  company is worth or of what its holders get.
 //   the present    what the stock, the company, the market or "this" IS, LOOKS or HAS today is refused unless it is one of
 //                  the plain facts written here (`doubt`). What they did passes, and so does a comment on anything else.
 // No list of words is whole. What is known to be shown, and which facts are known to be refused, stands in the tests
@@ -30,7 +33,7 @@ const ASIDE = ' setaside ';
 const listOf = (...lists) => lists.join(', ').split(', ');
 const any = (...lists) => `(?:${listOf(...lists).sort((a, b) => b.length - a.length).join('|')})`;
 /** The "-ing" of each verb of a list, as part of a form: "close" finds "closing", "cut" finds "cutting". */
-const ingOf = (...lists) => `(?:${listOf(...lists).map((v) => v.replace(/^\w+/, (w) => `${w.replace(/e$/, '')}\\w?ing`)).join('|')})`;
+const ingOf = (...lists) => `(?:${listOf(...lists).map((v) => v.replace(/^\w+/, (w) => { const s = w.replace(/e$/, ''); return `${s}${s.at(-1)}?ing`; })).join('|')})`;
 /** Each verb of a list, and the same with an "s": "close" finds "closes", "lay off" finds "lays off". */
 const sOf = (...lists) => `(?:${listOf(...lists).map((v) => v.replace(/^\w+/, (w) => (/(?:s|sh|ch|x)$/.test(w) ? `${w}(?:es)?` : `${w}s?`))).join('|')})`;
 /** A form, blind to capitals. Never put \p{Lu} in one: blind to capitals, it is any letter. */
@@ -58,6 +61,8 @@ export const WORDS = Object.freeze({
   say: 'said, says, say, warned, warns',
   sayThat: 'told, announced, announces, confirmed, confirms, stated, states, noted, notes, added, adds, disclosed, reported, reports, reiterated, repeated, cautioned, signaled, signalled, indicated, indicates, explained, acknowledged, admitted, wrote, revealed, reaffirmed, pledged, promised, promises, vowed, vows, insisted, maintained',
   expect: 'expects, expect, expected, expecting, forecasts, forecast, forecasting, predicts, predict, predicted, projects, project, projected, anticipates, anticipate, anticipated, sees, see, foresees, foresee, estimates, estimate, estimated, reckons, reckon, plans, plan, planned, planning, aims, aim, aimed, intends, intend, intended, hopes, hope, hoped, targets, guides, guided, believes, believe, thinks, think, fears, fear, bets, bet, doubts, doubt',
+  /** The same as something one is doing: "X is expecting" is X's word, "X is expected" is no one's. */
+  expecting: 'expecting, forecasting, projecting, predicting, anticipating, estimating, targeting, guiding, planning, aiming, hoping, intending',
   /** The item itself, as the one that says: it only passes on what someone else says, so it is no speaker. */
   paper: 'item, article, story, report, piece, filing, release, statement, headline, notice, letter, document, post, news',
   /** Never a company speaking of itself, though a capital letter starts the sentence. */
@@ -66,13 +71,25 @@ export const WORDS = Object.freeze({
   maker: 'maker, manufacturer, retailer, group, firm, carrier, airline, bank, lender, chain, producer, operator, automaker, carmaker, drugmaker, chipmaker, grocer, miner, insurer, developer, giant',
   /** A company's own acts, by kind: without "said", the item has to print an act of the same kind as one to come. */
   acts: Object.freeze([
-    'close, shut, shut down, shutter, idle, mothball', 'open, reopen, start, begin, restart, resume', 'build, construct, expand, add, enlarge, extend, invest, spend', 'buy, acquire, purchase, take over',
-    'sell, divest, spin off, offload, auction, list, lease, license', 'cut, reduce, lay off, trim, eliminate, lower, slash, dismiss, drop', 'hire, recruit, appoint, name, employ', 'launch, introduce, release, roll out, unveil, bring out, offer',
-    'stop, end, halt, suspend, pause, discontinue, phase out, withdraw, cancel, exit, leave, scrap, retire, remove', 'pay, repay, settle, refund, reimburse, compensate, buy back, repurchase, return', 'recall, replace, repair, fix, update, upgrade, rebuild, convert',
-    'raise, increase, lift', 'move, shift, relocate, transfer, combine, merge, split', 'report, publish, file, host, hold', 'appeal, fight, contest, sue, challenge', 'make, produce, supply, ship, deliver, test', 'delay, postpone, keep, review, borrow, sign, join',
+    'close, shut, shut down, shutter, idle, mothball', 'open, reopen, start, begin, restart, resume, break ground on', 'open, add', 'build, construct, expand, add, enlarge, extend, invest, spend',
+    'buy, acquire, purchase, take over, take control of', 'sell, divest, spin off, offload, auction, list, lease, license, rent, separate',
+    'cut, reduce, lay off, trim, eliminate, lower, slash, dismiss, drop, let go, furlough', 'hire, recruit, appoint, name, employ, train, add', 'launch, introduce, release, roll out, unveil, bring out, offer, relaunch, put(?= [^,;]{1,50} on sale(?:[.,;!?]|$| (?:in|from|on|at|for|next|this|by|and|later|early)\\b))',
+    'stop, end, halt, suspend, pause, discontinue, phase out, withdraw, cancel, exit, leave, scrap, retire, remove, terminate, wind down, abandon, pull out of', 'pay, repay, settle, refund, reimburse, compensate, buy back, repurchase, return, redeem',
+    'give, donate, contribute, award, grant, provide', 'recall, replace, repair, fix, update, upgrade, rebuild, convert, renovate, remodel, refurbish, redesign, modernize, overhaul, inspect, clean up, modify',
+    'raise, increase, lift', 'move, shift, relocate, transfer, combine, merge, split, consolidate, integrate, reorganize, restructure, switch, rename, rebrand', 'report, publish, file, host, hold, present, disclose, announce', 'restate, revise, amend, correct',
+    'appeal, fight, contest, sue, challenge, defend, oppose, go to court, respond to', 'make, produce, supply, ship, deliver, test, manufacture, assemble, mine, drill, pump, refine, generate, export, import, distribute', 'develop, design, engineer, create',
+    'delay, postpone, put off, push back, hold off on, defer, slow(?= (?:[\\w-]+ ){0,3}(?:production|output|work|construction|hiring|spending|deliveries)\\b)', 'keep, retain, maintain', 'review, study, examine, assess, evaluate, consider, explore, investigate, audit',
+    'borrow, refinance, issue', 'sign, ratify, adopt, approve', 'join, partner with, team up with, work with, cooperate with', 'form, set up, establish, create', 'send, submit, provide, hand over, notify, contact, inform, mail', 'run, operate, manage', 'use, deploy, install, adopt',
+    'seek, ask, apply, request, petition', 'pass on, pass along, charge, bill', 'allow, permit, require, ban, bar, limit, cap, restrict', 'receive, collect, accept, take delivery of', 'finish, complete, wrap up', 'comply with', 'lend, finance, fund, guarantee', 'plead, testify',
+    'write off, write down, take a charge, take a one-time charge, take a pretax charge, take a write-down, book a charge, book a one-time charge, book a pretax charge, record a charge, record a one-time charge, record a pretax charge',
   ]),
   /** What an act is done to only in a figure of speech: "close the gap", "raise the bar", "repair its image". */
-  figures: 'gap, streak, slump, slide, skid, rout, lead, pace, patience, way, eyebrows, concerns, stakes, door, bar, mood, chapter, image, reputation, headlines, problems, woes, troubles, crown, edge, advantage, footing, fortunes, fate, feet, nerve, trust, confidence, faith, hopes, odds, tide, storm, corner, corners, waves, history, sense, ends meet, mistakes, figure, balance, itself, themselves, ground, momentum, pain, misery, needle, steam, gloom, head(?! office), ball, roof, low, lows, top, leader, blow, grip, its price, damage',
+  figures: 'gap, streak, slump, slide, skid, rout, lead, pace, patience, way, eyebrows, concerns, stakes, door, bar, mood, chapter, image, reputation, headlines, problems, woes, troubles, crown, edge, advantage, footing, fortunes, fate, feet, nerve, trust, confidence, faith, hopes, odds, tide, storm, corner, corners, waves, history, sense, ends meet, mistake, mistakes, moat, goodwill, decline, descent, obituary, grave, heat, luck, wheels, heels, tail, figure, balance, itself, themselves, ground, momentum, pain, misery, needle, steam, gloom, head(?! office), ball, roof, low, lows, top, leader, blow, grip, its price, damage, comeback, turnaround, recovery, rebound, rally, collapse, downfall, defeat, boost, jolt, welcome, shock, beating, dust, promise, promises, moment, dream, dreams, act, mess',
+  /** The job someone holds, and what people do in one. */
+  job: 'chief, CEO, CFO, COO, president, chairman, chairwoman, chair, director, directors, treasurer, officer, executive, head, adviser, advisor, founder, successor, controller, counsel',
+  jobChange: 'succeed, succeeds, succeeding, replace, replaces, replaced, replacing, take over, takes over, taking over, took over, become, becomes, becoming, join, joins, joined, joining, step down, steps down, stepping down, stepped down, step aside, retire, retires, retired, retiring, resign, resigns, resigned, leave, leaves, leaving, depart, departs, departing, stay on, stays on, staying on, serve, serves, serving, name, named, appoint, appointed, elect, elected, hire, hired, promote, promoted, picked, chose, chosen, tapped, successor, start, starts, starting, return, returns, returning',
+  /** What is arranged to be done with a thing: "will be called", "will be based in". Never what befalls it: "will be hurt", "will be squeezed". */
+  arranged: 'called, named, renamed, known, based, headquartered, led, run, headed, overseen, managed, listed, owned, held, paid, made, built, assembled, done, added, moved, sold, bought, acquired, taken over, taken private, offered, closed, shut, opened, reopened, merged, combined, replaced, succeeded, used, delivered, shipped, supplied, produced, installed, repaired, refunded, notified, phased out, retired, converted, transferred, financed, funded, heard, published, laid off, eliminated, suspended, removed, withdrawn, discontinued, demolished, released, recalled',
   body: 'court, judge, jury, agency, regulator, regulators, commission, commissioners, committee, board, panel, tribunal, council, ministry, minister, department, government, authority, watchdog, bureau, administration, senate, house, congress, parliament, lawmakers, senators, president, governor, central bank, federal reserve, fed',
   bodyAct: 'rule, decide, vote, hear, meet',
   bodyActNoun: 'ruling, decision, vote, hearing, meeting',
@@ -96,7 +113,7 @@ export const WORDS = Object.freeze({
   companyIs: 'based, under investigation, under review, under contract, under scrutiny, under a, under an, under the, under new, under orders, in talks, in court, in default, in dispute, in a dispute, in a lawsuit, in a legal, in a court, in compliance, in breach, in violation, in receivership, in bankruptcy, in negotiations, in discussions, in contact, in the process, in the middle of, in its, on track, on course, on schedule, on pace, on strike, on notice, on trial, on the list, at fault, at odds, at work, at issue, among, part of, due, set, about, able, unable, open, closed, owed, known, built, held, sold, bought, made, run, led, hit, cut, paid, shut, put, left, sued, short of, short on, behind the, behind on, ahead of, up, down, subject, responsible, party, eligible, bankrupt, insolvent, private, public, profitable, unprofitable, exempt, free of, free to, willing, ready, likely, unlikely, to, aware, certain, sure, absent, back in, back at, without, still in, home to, close to, near, one of, out of parts, out of stock, out of cash, out of money, out of time',
   aThing: 'maker, manufacturer, supplier, seller, retailer, producer, provider, owner, operator, customer, client, member, defendant, plaintiff, party, unit, subsidiary, sponsor, partner, distributor, bidder, buyer, holder, shareholder, employer, lender, parent, subject, target of',
   /** What a company plainly is doing, beside its acts: "is suing Haier", "is looking into the fires". */
-  atWork: 'suing, seeing, investigating, probing, looking into, looking at, looking for, considering, weighing, exploring, studying, working on, working with, working to, talking, negotiating, seeking, asking, using, operating, training, spending, trying, developing, designing, helping, urging, telling, blaming, disputing, issuing, meeting, taking, putting, losing customers, losing sales, losing orders, losing money, losing workers, losing market share, facing',
+  atWork: 'being (?=(?:acquired|bought by(?! (?:[\\w-]+ ){0,3}(?:funds?|investors?|traders?|holders?|buyers?|hunters?|insiders?|shoppers)\\b)|taken (?:over|private)|sold to|sued|investigated|probed|audited|fined|split|merged|renamed|moved|delisted|liquidated|wound down)\\b), clearing (?!the (?:way|path|decks?|air|bar|hurdles?)), installing, modernizing, reorganizing, restructuring, consolidating, integrating, separating, relocating, winding down, scaling back, updating, revising, auditing, checking, inspecting, notifying, contacting, informing, warning, storing, stockpiling, importing, exporting, renting, financing, refinancing, funding, issuing, redeeming, distributing, promoting, interviewing, billing, crediting, cooperating, complying, denying, partnering, teaming up, marketing, advertising, sponsoring, disclosing, restricting, expecting, forecasting, projecting, predicting, anticipating, estimating, targeting, guiding, planning, aiming, hoping, intending, preparing, suing, seeing, investigating, probing, looking into, looking at, looking for, considering, weighing, exploring, studying, working on, working with, working to, talking, negotiating, seeking, asking, using, operating, training, spending, trying, developing, designing, helping, urging, telling, blaming, disputing, issuing, meeting, taking, putting, losing customers, losing sales, losing orders, losing money, losing workers, losing market share, facing',
   /** What a company does well or badly, after "is": "is struggling", "is losing ground". */
   doing: 'getting, doing, feeling, sinking, slipping, fading, falling, rising, climbing, recovering, rebounding, struggling, flying, soaring, improving, performing, shining, stumbling, floundering, thriving, booming, surging, crumbling, bleeding, drowning, treading, punching, firing on, cruising, coasting, crushing, lagging, trailing, outperforming, underperforming, turning around, turning the, turning it, showing signs, showing strength, showing weakness, showing cracks, running low, running hot, running on, losing ground, losing steam, losing its, losing the, losing a, winning the, winning a, catching up, playing catch-up, playing catch up, fighting for, losing momentum, gaining ground, gaining momentum, gaining steam, paying off, sitting pretty, standing tall, hanging on, hanging in, holding up, holding its own, digging, trading below, trading above, trading for, trading like',
   // --- the plan
@@ -112,6 +129,14 @@ export const WORDS = Object.freeze({
   author: 'author, authors, columnist, writer, newsletter, editorial, commentator, blogger, column, blog, contributor',
   /** What only an opinion does: the item argues, a note recommends. */
   opines: 'argues, argue, suggests, suggest, believes, believe, thinks, think, recommends, recommend, advises, advise, urges, urge, warns, warn, calls, call, picks, favors, favours, favor, prefers, prefer, considers, consider, views, view, likes, like, dislikes, questions, doubts, doubt, contends, contend, concludes, conclude, reckons, reckon, cautions, caution, touts, tout, praises, criticizes, makes the case, make the case, sees, see, expects, expect, predicts, predict, values, rates',
+  /** What a company has: sales, a debt, a dividend. "Sales at X will fall" is told of the sales, and never of the stock. */
+  figure: 'sales, revenue, revenues, profit, profits, earnings, income, loss, losses, margin, margins, volume, volumes, orders, bookings, backlog, demand, growth, traffic, turnover, cost, costs, expenses, spending, debt, output, production, shipments, deliveries, exports, imports, prices, inventory, inventories, results, dividend',
+  /** What else it has, and what happens to it. None of all this can say anything: behind "X's sales fell" or "a fire at X" an "it" is X. */
+  thing: 'plant, plants, factory, factories, mill, mills, refinery, refineries, mine, mines, warehouse, warehouses, depot, depots, site, sites, store, stores, shops, restaurants, hotels, branches, office, offices, website, app, network, pipeline, pipelines, line, lines, drug, drugs, vaccine, product, products, device, devices, pump, pumps, car, cars, truck, trucks, jet, jets, plane, planes, train, trains, ship, ships, homes, software, service, services, system, systems, patent, patents, records, data, loan, loans, deposits, assets, trial, trials, study, recall, recalls, purchase, takeover, acquisition, merger, deal, deals, bid, offer, contract, contracts, lawsuit, lawsuits, case, claims, appeal, project, projects, launch, expansion, board, breach, hack, attack, outage, fire, blast, explosion, accident, crash, leak, spill, flood, storm, hurricane, strike, walkout, stoppage, shutdown, closure, closing, shortage, shortages, delay, delays, tariff, tariffs, fine, penalty, verdict, ruling, judgment, settlement, approval, probe, investigation, talks, negotiations, layoffs, cuts, jobs, workforce, pay, wages',
+  /** People no "it" stands for, besides the crowd: they are many, or a person. */
+  people: 'regulators, inspectors, lawmakers, prosecutors, lawyers, judges, senators, employees, staff, managers, engineers, scientists, researchers, drivers, pilots, nurses, doctors, patients, members, passengers, residents, voters, parents, users, police, hackers, thieves, protesters, activists, creditors, lenders, contractors, distributors, grocers, airlines, cities, states, countries, judge, jury, jurors, chief, president, chairman, chairwoman, chair, executive, officer, founder, treasurer, director, manager',
+  /** One who can say something, told as one: behind "a bank cut its rating" an "it" may be the bank. A court is none: it rules, and the company speaks. */
+  one: 'dealer, analyst, broker, brokerage, trader, investor, holder, shareholder, builder, supplier, customer, client, shopper, consumer, economist, strategist, critic, union, fund, owner, buyer, seller, rival, competitor, peer, partner, parent, unit, division, arm, subsidiary, business, agency, regulator, government, ministry, watchdog, commission, committee, council, city, state, county, country, landlord, tenant, contractor, distributor, wholesaler, creditor, startup, start-up, think tank, institute, association, lobby, team, consultancy, consultant, adviser, advisor, researcher, publisher, broadcaster, newspaper, magazine, paper, blog, column, report, article, note, survey, poll, index, forecast',
   /** Verbs that tell how it goes on for someone, besides those of a move or a result: "stay squeezed", "regain lost trust". Asked only of what stands beside an act. */
   goesOn: 'stay, remain, keep, look, seem, sound, leave, return, walk, end, stand, find, enjoy, pick, scoop, take, make, regain, reclaim, retain, rebuild, repair, attract, grab, seize, snap, capture, poach, chase, claw, earn, reap, wind, flock, shun, avoid, abandon, desert, defect, endure, absorb, inherit, languish, wither, limp, reel, bleed, brace, scramble, rejoice, cheer, pounce, flee, revolt, strike, relax, rest, prevail, buy, sell, drive, push, pull, put, set, let, cut, spread, lift, fade, fill, extend, raise, sag, sputter, follow, bring, give, send, hand, lead, draw, pay',
   /** Verbs of the past that do not end in "ed". */
@@ -153,15 +178,15 @@ const CREDIT = rx('\\b(?:credit|debt|bonds?|notes|junk|Moody\'s|S&P|Fitch|DBRS|b
 
 const FUTURE = Object.freeze({
   'a verb of the future': each(`\\b${any(WORDS.modal)}\\b|\\b\\w+'ll\\b`),
-  'what it can still do': each(`\\b(?:can|cannot|can't|can not) (?:(?:still|yet|only|now|easily|hardly|even|[a-z]+ly) )*(?:${any(WORDS.move)}|get (?:worse|better|any)|recover|improve|grow|shrink|last|continue|win back|miss|beat|turn|(?:reach|hit|meet|make) (?:its|the|that|this) (?:[\\w-]+ )?(?:targets?|goals?|forecasts?|guidance|numbers?))\\b|(?<=\\b(?:targets?|goals?|forecasts?|guidance) (?:that )?(?:it|they|${CO}) )(?:can|cannot|can't|can not) (?:meet|hit|reach|make|keep)\\b`),
+  'what it can still do': each(`\\b(?:can|cannot|can't|can not) (?:(?:still|yet|only|now|easily|hardly|even|[a-z]+ly) )*(?:${any(WORDS.move)}|get (?:worse|better|any)|recover|improve|grow|shrink|last|continue|win back|miss|beat|turn|be (?:lost|hurt|hit|squeezed|dented)|(?:reach|hit|meet|make) (?:its|the|that|this) (?:[\\w-]+ )?(?:targets?|goals?|forecasts?|guidance|numbers?))\\b|(?<=\\b(?:targets?|goals?|forecasts?|guidance) (?:that )?(?:it|they|${CO}) )(?:can|cannot|can't|can not) (?:meet|hit|reach|make|keep)\\b`),
   'leaning to it (set to, likely to, headed for)': each(`\\b${any(WORDS.leaning)} to\\b(?! [\\d$])|\\b(?:poised|set|headed|heading|due|primed|ripe|destined|bound|on track|on course|on pace|in line|in|ready) for (?:(?:a|an)\\b(?! (?:vote|hearing|trial|meeting|review|launch|release|opening|closing|sale))|(?:another|more|further|new|weaker|stronger|lower|higher|worse|better|growth|trouble|disappointment|failure|success|[$\\d]|(?:its|their|the) (?:[\\w-]+ )?(?:worst|best|weakest|strongest|slowest|fastest|biggest|smallest|lowest|highest|sharpest|steepest|longest|first))\\b)|\\b(?:is|are) to (?=\\w)(?!(?:the|a|an|its|their|this|that)\\b)|\\b(?:headed|heading|going) (?:up|down|higher|lower|south|north|nowhere|towards?)\\b|\\byet to (?=${any(WORDS.move)}\\b|find|hit|reach|see|turn|improve|feel|face|show|play|sink|run its|catch|work|pay off|end|ease|slow)`),
   'a guess': each(`\\b${any(WORDS.guess)}\\b|\\bodds (?:of|are|that|favou?r)\\b|\\bchances? (?:of|that|is|are)\\b|\\b(?:possible|potential) ${any(WORDS.moveNoun)}\\b|\\b(?:cannot|can't|can not|could not|couldn't|not) (?:be )?rul(?:e|ed) out\\b|\\b(?:out of the question|anyone's guess|remains? to be seen|time will tell|no guarantee)\\b|\\btoo (?:early|soon) to (?:say|tell|know|call|judge)\\b|\\bno signs? (?:of|that) (?:(?:a|an|any|the) )?(?:\\w+ )?(?:recover\\w*|rebound|turnaround|improve\\w*|relief|let-?up|slow\\w*|eas\\w*|end|bottom|chang\\w*)\\b|\\b(?:is|are|remains?|looks?|seems?) (?:still |now |also |quite |very )*(?:possible|probable|plausible|conceivable|in play|on the table)\\b|\\b(?:little|no|some|much|every|any) (?:hope|chance|prospect|likelihood|way) (?:of|that|to)\\b|\\b(?:all but|almost|nearly|virtually|near|is|are|looks?|seems?|appears?|remains?) (?:certain|assured|guaranteed)(?=[.,;!?]|$| (?:at|for|in|this|by|now|after|if|as|on)\\b)`),
-  'someone expects it': each(`\\b(?:expects?|expecting|expected|predicts?|predicting|predicted|anticipates?|anticipating|anticipated|foresees?|envisions?|reckons?|forecasting|projected|sees|intends?|intended)\\b|\\bprojects? (?=(?:a|an|its|sales|orders|profit|revenue|demand|earnings|growth|weaker|lower|higher|stronger|fewer|more)\\b)|\\bestimates? (?=(?:a|an|that|sales|orders|profits?|revenue|demand|earnings|growth|next|full-year|annual)\\b)|\\btargets? (?=(?:sales|growth|profits?|revenue|savings)\\b|[\\d$])|\\bsee (?=(?:(?:a|an|the|no|some) )?(?:[\\w-]+ )?${any(WORDS.moveNoun, 'more, less, fewer, weaker, lower, higher, stronger, slower, further, weak, strong, slow, soft, trouble')}\\b|(?:demand|sales|orders|profit|prices|costs|${CO})\\b)|\\b(?:analysts|economists|dealers|traders|investors|brokers|builders|bulls|bears|strategists|some|many|most|others|they|we) (?:[a-z]+ly |still |now |also |don't |do not )*see\\b|\\blook(?:s|ing)? for (?=(?:(?:a|an) )?(?:\\d|more|further|less|fewer|weak|low|high|slow|strong|drop|fall|rise|rebound|recovery|decline|gain)\\w*)|\\b(?:plans?|planned|planning|aims?|aimed|aiming|hopes?|hoped|hoping|wants?|wanted|seeks?|vows?|promises?|prepares?|preparing) to\\b|\\bplan(?:s|ning)? (?=(?:a|an|more|fewer|less|new|further)\\b|\\d)|\\b(?:hopes?|hoping) (?:for|that)\\b|\\b(?:bets?|betting) (?:on|that|the)\\b|\\bdoubts? (?:that|the|it|its|whether|${CO})\\b|\\b(?:brac(?:es?|ed|ing)|prepar(?:es?|ing)|calls?|calling) for (?=(?:(?:a|an) )?(?:weak|slow|drop|fall|tough|hard|long|lean|more|further|weaker|lower|another|worse|higher|slower)\\w*\\b)|\\b(?:fears?|worr(?:y|ies)|warn(?:s|ed|ing)?(?: of| about)?) (?=(?:a (?:weak|slow|drop|fall|deep|long|hard|tough|further|loss|slump)\\w*|more|further|another|weaker|lower|deeper|worse|slower|fewer|falling|the worst)\\b)`),
+  'someone expects it': each(`\\b(?:expects?|expecting|expected|predicts?|predicting|predicted|anticipates?|anticipating|anticipated|foresees?|envisions?|reckons?|forecasting|projected|sees|intends?|intended|intending|(?<=\\b(?:is|are|was|were|been)(?: (?:now|still|also))? )(?:projecting|estimating|guiding (?:for|to|towards?)|targeting (?=[\\d$]|(?:(?:an?|the|its) )?(?:[\\w-]+ )?(?:sales|growth|profits?|revenue|savings|earnings|margins?|costs?|returns?|volumes?|orders|output|increase|rise|gain|cut|drop)\\b)))\\b|\\bprojects? (?=(?:a|an|its|sales|orders|profit|revenue|demand|earnings|growth|weaker|lower|higher|stronger|fewer|more)\\b)|\\bestimates? (?=(?:a|an|that|sales|orders|profits?|revenue|demand|earnings|growth|next|full-year|annual)\\b)|\\btargets? (?=(?:sales|growth|profits?|revenue|savings)\\b|[\\d$])|\\bsee (?=(?:(?:a|an|the|no|some) )?(?:[\\w-]+ )?${any(WORDS.moveNoun, 'more, less, fewer, weaker, lower, higher, stronger, slower, further, weak, strong, slow, soft, trouble')}\\b|(?:demand|sales|orders|profit|prices|costs|${CO})\\b)|\\b(?:analysts|economists|dealers|traders|investors|brokers|builders|bulls|bears|strategists|some|many|most|others|they|we) (?:[a-z]+ly |still |now |also |don't |do not )*see\\b|\\blook(?:s|ing)? for (?=(?:(?:a|an) )?(?:\\d|more|further|less|fewer|weak|low|high|slow|strong|drop|fall|rise|rebound|recovery|decline|gain)\\w*)|\\b(?:plans?|planned|planning|aims?|aimed|aiming|hopes?|hoped|hoping|wants?|wanted|seeks?|vows?|promises?|prepares?|preparing) to\\b|\\bplan(?:s|ning)? (?=(?:a|an|more|fewer|less|new|further)\\b|\\d)|\\b(?:hopes?|hoping) (?:for|that)\\b|\\b(?:is|are|was|were) (?:now |still )?(?:counting|banking) on\\b|\\b(?:bets?|betting) (?:on|that|the)\\b|\\bdoubts? (?:that|the|it|its|whether|${CO})\\b|\\b(?:brac(?:es?|ed|ing)|prepar(?:es?|ing)|calls?|calling) for (?=(?:(?:a|an) )?(?:weak|slow|drop|fall|tough|hard|long|lean|more|further|weaker|lower|another|worse|higher|slower)\\w*\\b)|\\b(?:fears?|worr(?:y|ies)|warn(?:s|ed|ing)?(?: of| about)?) (?=(?:a (?:weak|slow|drop|fall|deep|long|hard|tough|further|loss|slump)\\w*|more|further|another|weaker|lower|deeper|worse|slower|fewer|falling|the worst)\\b)`),
   'a word for what is expected': each(`\\b${any(WORDS.outlook, 'consensus')}\\b|\\b(?:analysts?'?|average|street|profit|earnings|sales|revenue) estimates?\\b|\\bestimates (?:call|are|show|point|put|range)\\b|\\bcall(?:s|ed|ing)? for (?:${CO}|it|them|the company|sales|orders|profit|earnings|revenue) to\\b`),
   'something still to come': each('\\b(?:more|yet|still|weeks|months|years|quarters|season|worse|better|worst|best|cuts|declines|gains|losses|orders|cancellations) to come\\b|\\bin store\\b|\\bon the horizon\\b|\\bin the (?:cards|offing)\\b|\\bto follow(?=[.,;!?]|$| (?:in|by|later|soon|next)\\b)|\\baround the corner\\b|\\bon (?:the|its|their) way (?:up|down|out|back|lower|higher|to (?:a|new|lower|higher))\\b|\\b(?:is|are) on (?:the|its|their) way\\b(?! to (?:work|the|court))|\\b(?:is|are|was|were|\'s|not|n\'t) (?:coming|next|near|nearing|looming|brewing|at hand|in sight)\\b(?! to)|\\bcomes? next\\b|\\bloom(?:s|ing)?\\b|\\b(?:lie|lies|lay|lying) in wait\\b|\\bahead\\b|\\bin front of (?:it|them)\\b|\\bfrom here\\b|\\bgoing forward\\b|\\bdown the road\\b|\\bbefore long\\b|\\bsooner or later\\b|\\bmatter of time\\b|\\bfurther to (?:fall|go|rise|run|climb|drop|slide)\\b|\\b(?:a|some|long) way to (?:go|fall|run)\\b|\\broom (?:to (?:run|fall|grow|climb|rise|drop|improve|recover|move)|for (?:more|further|another|growth))\\b|\\b(?:upside|downside)\\b|\\bturning point\\b|\\b(?:time|patience|luck) is running (?:out|short)\\b|\\b(?:glut|storm|shortage|squeeze|slowdown|crisis|recession) is (?:building|brewing|forming|gathering|coming)\\b|\\b(?:years|months|quarters|room) to run\\b|\\b(?:stops?|keeps?|prevents?|saves?|halts?) (?:[\\w\'-]+ ){1,4}from (?:falling|rising|dropping|sliding|sinking|slipping|shrinking|growing|recovering|declining|weakening|climbing|getting worse|getting better)\\b|\\b(?:the|its|their|a|any|no|in) future\\b'),
   'where it stands on its way': each('\\b(?:only|just) (?:the (?:start|beginning)|starting|beginning|getting started|begun)\\b|\\b(?:not|n\'t|yet to|has|have)(?: yet| already| now| finally)? (?:hit|reached?|found|find|seen|see) (?:(?:a|the|its|their|rock) )?(?:bottom|lows?|floor|trough|peak)\\b|\\bbottom(?:ed|ing) out\\b|\\b(?:has|have) (?:now |already |finally )?(?:bottomed|peaked)\\b|\\bturn(?:s|ed|ing)? (?:the|a) (?:corner|page)\\b|\\b(?:best|better|worst|worse|bad|brighter|darker|good|tough|hard) (?:days|years|times)\\b|\\b(?:far from|not|n\'t|nowhere near|nearly|almost) (?:over|done|finished)\\b|\\bworst\\b[^,;]{0,15}\\b(?:over|behind|past|to come)\\b|\\bno (?:end|let-?up|relief|recovery|rebound|turnaround)\\b|\\bno (?:quick|easy|simple|real|clear|fast|early|obvious) (?:fix|answer|way|cure|recovery|turnaround|rebound|relief|solution|end)\\b|\\b(?:days|growth|boom|slump|slowdown|downturn|cycle|good times|bad times|party|worst|best) (?:is|are|\'s) (?:now |already |almost |nearly |all but |not )?(?:over|numbered|gone|finished|behind|past|done)\\b|\\bhere to stay\\b|\\bfirst of many\\b|\\bout of the woods\\b|\\b(?:recovery|rebound|turnaround|comeback|upturn|downturn|slump|slowdown)\\b[^,;]{0,20}\\b(?:has|have|is|are) (?:\\w+ly |now |already |finally |just |still )?(?:begun|started|under ?way|here|arrived|taken hold|stalled|coming|real|over|done|finished|intact|at hand|on)\\b|\\bon the (?:ropes|brink|verge|cusp|mend)\\b|\\bshort-lived\\b|\\bborrowed time\\b|\\bnowhere in sight\\b|\\b(?:downward|upward|downhill|uphill|slippery|bumpy|rocky) (?:path|track|slope|spiral|trajectory|course|climb|road)\\b|\\b(?:long|steep|hard) (?:road|climb|path|way) (?:back|ahead|out)\\b|\\bas good as (?:closed|done|gone|over|dead|lost|won|finished|sold)\\b|\\bforegone conclusion\\b|\\bdone deal\\b|\\b(?:runs?|running) out of (?:road|steam|gas|runway|room|rope|puff|excuses)\\b|\\b(?:on|living on) fumes\\b|\\bon (?:its|their) last legs\\b|\\bon life support\\b|\\bcircling the drain\\b|\\bstall(?:s|ing)? out\\b|\\b(?:(?:is|are|\'s|\'re) (?:[a-z]+ly |now |all )*\\w+ing|dr(?:y|ies)|fades?|dies?|ends?|stops?|slows?|falls?|drops?|slides?|shrinks?|weakens?|stalls?|collapses?|vanish(?:es)?|disappears?)\\b[^,;]{0,25}\\bfor good\\b(?=[.,;!?]|$| (?:this|now|in|as|after|if|and|but|at)\\b)'),
-  'what the news means': each('\\bpoint(?:s|ing)? to(?:wards?)?\\b|\\bsignals? (?:that|a|an|more|trouble|weak\\w*|low\\w*|further|slow\\w*|another|pain|less|fewer|the)\\b|\\bsignall?ing\\b|\\bsuggest(?:s|ing)?\\b|\\bimpl(?:y|ies|ying)\\b|\\bmean(?:s|ing)?\\b|\\bbod(?:es?|ing)\\b|\\bspell(?:s|ing)? \\w+|\\bforeshadow\\w*|\\bherald(?:s|ing)?\\b|\\bportend\\w*|\\bhint(?:s|ing)? (?:at|of|that)\\b|\\bsets? (?:the (?:stage|tone)\\b|(?:[\\w\']+ ){0,3}up (?:a|an|more|another|for)\\b)|\\bpav(?:es?|ing) the way\\b|\\bopens? the (?:door|way)\\b|\\bclears? the (?:way|path|decks?)\\b|\\bleads? to\\b|\\btranslates? (?:in)?to\\b|\\brais(?:es?|ing) (?:the |new |more )?(?:odds|risks?|chances?|prospects?|questions?|doubts?|specter|spectre|fears?|concerns?|worries)\\b|\\b(?:signs?|taste|glimpse|hint) (?:of|that|for)\\b|\\bomens?\\b|\\bharbinger\\b|(?:^|, |\\bthis is )(?:more |further |fresh |clear )?(?:proof|evidence) (?:that|of)\\b|\\brecipe for\\b|\\bred flags?\\b|\\bwarning signs?\\b|\\bcasts? (?:a |some |new )?(?:doubts?|shadow|cloud|pall)\\b|\\bmak(?:es?|ing) it (?:harder|easier|more|less|tougher|likely|likelier)\\b|\\b(?:harder|tougher|easier|difficult|impossible|hard) to (?:reach|meet|hit|achieve|sustain|justify|defend|see|recover)\\b|\\b(?:at risk(?! of (?:fire|fires|injury|burns?|shock|overheating|catching))|in doubt|in jeopardy|in danger|under threat|out of reach|in question)\\b|\\bthreaten(?:s|ing)?\\b|\\bthreats? to\\b|\\bjeopardi[sz]\\w*|\\brisks? (?:losing|missing|falling|a|an|further|more|another)\\b|\\brisks? of (?=(?:a (?:drop|fall|loss|slump|slowdown|decline|miss)|more|further|losing|missing|weaker|lower|another|falling)\\b)'),
-  'a hard time it faces': each('\\bfac(?:es?|ing) (?=(?:more|further|another|weaker|lower|tougher|slower|headwinds|trouble|pressure|new pressure|an? (?:(?:very|much|long|new) )?(?:tough|hard|weak|rough|difficult|slow|long|steep|bleak|lean|challenging|uncertain|drop|fall|decline|slump|squeeze|slowdown|test)\\w*)\\b|(?:[\\w\'-]+ ){0,3}(?:slump|drop|fall|decline|slowdown|squeeze|downturn|headwinds?|trouble|pressures?|uncertainty|challenges?|climb|road|future|season|year|quarter|stretch|wait|choice|outlook|demand|risks?|problems?|crunch|reckoning)\\b)|\\b(?:is|are|\'s|\'re) in for\\b|\\b(?:tough|hard|rough|difficult|weak|bleak) (?:road|year|times|stretch|months|season) for\\b'),
+  'what the news means': each('\\bpoint(?:s|ing)? to(?:wards?)?\\b|\\bsignals? (?:that|a|an|more|trouble|weak\\w*|low\\w*|further|slow\\w*|another|pain|less|fewer|the)\\b|\\bsignall?ing\\b|\\bsuggest(?:s|ing)?\\b|\\bimpl(?:y|ies|ying)\\b|\\bmean(?:s|ing)?\\b|\\bbod(?:es?|ing)\\b|\\bspell(?:s|ing)? \\w+|\\bforeshadow\\w*|\\bherald(?:s|ing)?\\b|\\bportend\\w*|\\bhint(?:s|ing)? (?:at|of|that)\\b|\\bsets? (?:the (?:stage|tone)\\b|(?:[\\w\']+ ){0,3}up (?:a|an|more|another|for)\\b)|\\bpav(?:es?|ing) the way\\b|\\bopens? the (?:door|way)\\b|\\bclear(?:s|ing)? the (?:way|path|decks?)\\b|\\bleads? to\\b|\\btranslates? (?:in)?to\\b|\\brais(?:es?|ing) (?:the |new |more )?(?:odds|risks?|chances?|prospects?|questions?|doubts?|specter|spectre|fears?|concerns?|worries)\\b|\\b(?:signs?|taste|glimpse|hint) (?:of|that|for)\\b|\\bomens?\\b|\\bharbinger\\b|(?:^|, |\\bthis is )(?:more |further |fresh |clear )?(?:proof|evidence) (?:that|of)\\b|\\brecipe for\\b|\\bred flags?\\b|\\bwarning signs?\\b|\\bcasts? (?:a |some |new )?(?:doubts?|shadow|cloud|pall)\\b|\\bmak(?:es?|ing) it (?:harder|easier|more|less|tougher|likely|likelier)\\b|\\b(?:harder|tougher|easier|difficult|impossible|hard) to (?:reach|meet|hit|achieve|sustain|justify|defend|see|recover)\\b|\\b(?:at risk(?! of (?:fire|fires|injury|burns?|shock|overheating|catching))|in doubt|in jeopardy|in danger|under threat|out of reach|in question)\\b|\\bthreaten(?:s|ing)?\\b|\\bthreats? to\\b|\\bjeopardi[sz]\\w*|\\brisks? (?:losing|missing|falling|a|an|further|more|another)\\b|\\brisks? of (?=(?:a (?:drop|fall|loss|slump|slowdown|decline|miss)|more|further|losing|missing|weaker|lower|another|falling)\\b)'),
+  'a hard time it faces': each('\\bfac(?:es?|ing) (?=(?:more|further|another|weaker|lower|tougher|slower|headwinds|trouble|pressure|new pressure|an? (?:(?:very|much|long|new) )?(?:tough|hard|weak|rough|difficult|slow|long|steep|bleak|lean|challenging|uncertain|drop|fall|decline|slump|squeeze|slowdown|test)\\w*)\\b|(?:an? )?(?:[\\w-]+ )?loss(?:es)? (?:of|in) (?:sales|orders|customers|dealers|business|share|ground|trust|momentum)\\b|(?:[\\w\'-]+ ){0,3}(?:slump|drop|fall|decline|slowdown|squeeze|downturn|headwinds?|trouble|pressures?|uncertainty|challenges?|climb|road|future|season|year|quarter|stretch|wait|choice|outlook|demand|risks?|problems?|crunch|reckoning)\\b)|\\b(?:is|are|\'s|\'re) in for\\b|\\b(?:tough|hard|rough|difficult|weak|bleak) (?:road|year|times|stretch|months|season) for\\b'),
   'this does something to the business': each(`(?:^|\\b(?:and|but|so|as) )(?:this|that|these|those|it all|all (?:of )?this|which|such (?:a )?\\w+|the (?:news|report|move|result|development|item|update|announcement))(?: \\w+ly| also| only| now| further)* (?:saves?|frees?|spares?|pads?|hurts?|harms?|hits?|helps?|boosts?|lifts?|dents?|dims?|clouds?|weighs?|pressures?|squeezes?|strains?|erodes?|undermines?|eats? into|adds? (?:to|pressure)|worsens?|improves?|favou?rs?|matters?|drags?|sours?|leaves? ${COMPANY}|changes? (?:little|nothing|everything|the)|puts? (?:${COMPANY}|pressure))\\b|\\b(?:leaves?|puts?|keeps?|makes?|gets?|sets?) ${COMPANY} (?:behind|back|ahead|in|on|at|under|out|up|well|with (?![\\d$])|without|exposed|short|open|vulnerable|trailing|weaker|stronger|less|more|better|worse|look|one)\\b|\\bbuys? ${COMPANY} (?:some |more |a little )?time\\b|\\bholds? ${COMPANY} back\\b|\\bgives? ${COMPANY} (?:years|room|time|cover|hope|more|less|breathing|some|an edge|the edge|a (?:boost|lift|leg|chance|shot|way|foothold|lead|cushion|reason|hand|fresh|new|clear|big))\\b`),
   'an order to expect it': each(`^(?:do not |don't |never )?(?:expect|look for|look to see|brace for|watch for|watch (?=(?:${CO}|the|this|as|out)\\b)|prepare for|get ready for|be ready for|count on|bet on|mark|imagine)\\b`),
   'a headline\'s "to"': each(`(?<=^(?:(?!\\w+ed\\b)[\\w&'-]+ )?(?:${COMPANY}|${any(WORDS.crowd, 'shares, stock, sales, orders, profit, profits, revenue, earnings, demand, output, margins, costs, prices, imports, plant, unit, jobs')}) )to ${any(WORDS.move, WORDS.result, ...WORDS.acts)}\\b`),
@@ -185,10 +210,14 @@ const NO_FUTURE = Object.freeze({
   'what was expected, beside what came': each('\\b(?:than|as|what)\\b(?: (?!to\\b)[\\w\']+){0,4} (?:expected|forecast|forecasted|predicted|projected|anticipated|feared|planned|hoped|estimated|guided)\\b(?! to\\b)|\\b(?:above|below|over|under|short of|ahead of|beat|beating|missed|missing|topped|topping)\\b[^,;]{0,40}\\bexpected\\b(?! to\\b)|\\bhad (?:been )?(?:expected|forecast|predicted|projected|hoped|planned|feared|anticipated|aimed|intended)\\b(?: to\\b)?|\\b(?:beat|beats|beating|topped|tops|topping|missed|misses|missing|met|meets|matched|matches|exceeded|exceeds|surpassed|trailed|lagged|above|below|under|ahead of|short of|in line with|shy of|against|versus|vs[._]?|compared with|compared to)(?: (?!and\\b|but\\b|to\\b)[\\w$.%\'-]+){0,6} (?:expectations?|forecasts?|estimates?|projections?|guidance|outlook|consensus(?: estimates?)?)\\b|\\b(?:against|versus|vs[._]?|compared with|compared to)\\b[^,;]{0,40}\\b(?:expected|forecast|projected|estimated)\\b(?! to\\b)|\\b(?:was|were) (?:expecting|anticipating|forecasting|predicting|projecting|looking for)\\b(?=[^,;]*\\d)(?![^,;]*\\bto\\b)'),
   'because of': each(`\\bdue to (?!${any('be, expire, finish, arrive, go, come, take, get, lose, miss', WORDS.bodyAct, WORDS.move, ...WORDS.acts)}\\b)`),
   'before, and on with it': each('\\bahead of\\b|\\b(?:went|go|goes|going|gone|press(?:ed|es)?|push(?:ed|es)?|moved?|forged?|pull(?:ed)?) ahead\\b'),
-  'no answer': each(`\\b(?:would|could|will) not (?:comment|discuss|confirm|disclose|elaborate|identify|say|give|provide)\\b(?:(?: on| about)? ${ASKED})?|\\b(?:did not|didn't|does not|doesn't|has not|hasn't|have not|had not|would not|could not|declined to|refused to|yet to)(?: yet| immediately| also)? (?:say|said|disclosed?|specif(?:y|ied)|explain(?:ed)?|decided?|reveal(?:ed)?|announced?|confirm(?:ed)?|know) ${ASKED}`),
+  'no answer': each(`\\b(?:would|could|will) not (?:comment|discuss|confirm|disclose|elaborate|identify|say|give|provide)\\b(?:(?: on| about)? ${ASKED})?|\\b(?:did not|didn't|does not|doesn't|has not|hasn't|have not|had not|would not|could not|declined to|refused to|yet to)(?: yet| immediately| also)? (?:say|said|disclosed?|specif(?:y|ied)|explain(?:ed)?|decided?|reveal(?:ed)?|announced?|confirm(?:ed)?|know)(?: yet)? ${ASKED}|\\b(?:cannot|can't|can not|could not|couldn't|is unable to|was unable to) (?:yet )?(?:say|tell|estimate|determine|know)(?: yet)? ${ASKED}`),
   'what was not possible': each(`\\b(?:could not|couldn't|could no longer|could only) (?!(?:${any(WORDS.move)}|get (?:worse|better|any)|hold|last|be (?:worse|better|clearer)|improve|come at)\\b)`),
   'what users are told in a recall': TOLD_IN_A_RECALL,
-  'a plan as a thing': each('\\b(?:announced|announces|unveiled|dropped|scrapped|shelved|delayed|cancelled|canceled|abandoned|halted|outlined|approved|rejected|revised|filed|postponed|detailed|confirmed)(?: [\\w-]+){0,3} plans? (?:to|for)\\b|(?:\'s|s\'|\\bits|\\btheir|\\bthe|\\ba|\\bany|\\bno) (?:[\\w-]+ )?plans? to\\b|\\b(?:aim|goal|target|purpose|point) is to\\b'),
+  'what an order threatens': each('\\bor (?:face|pay|risk) (?:[\\w$.,-]+ ){0,4}(?:fines?|penalt(?:y|ies)|charges|sanctions|lawsuits?|suits?)\\b'),
+  'what may go wrong with a thing that is recalled': each('(?<=\\b(?:recall|defect|fault|stopped selling)[^.;]*)\\b(?:because|as|since|that|which|when|whose|where|after) [^,;]{1,60}?\\b(?:may|might|can|could) (?:(?:[a-z]+ly|also|not) )*(?:open|fail|overheat|catch fire|leak|break|crack|come (?:loose|off|apart)|detach|stall|shut (?:off|down)|burn|shock|choke|injure|cause (?:a |an )?(?:fires?|crash(?:es)?|injur\\w+|burns?|shocks?|accidents?)|lose (?:power|control)|short|explode|burst|fall (?:off|out)|spill|roll|loosen|separate|ignite|melt|rupture|jam|stick|cut out|tip over)\\b'),
+  // "the closure plans to" are a thing; "the airline plans to" tells what an airline plans
+  'a plan as a thing': each(`\\b(?:announced|announces|unveiled|dropped|scrapped|shelved|delayed|cancelled|canceled|abandoned|halted|outlined|approved|rejected|revised|filed|postponed|detailed|confirmed)(?: [\\w-]+){0,3} plans? (?:to|for)\\b|(?:'s|s'|\\bits|\\btheir|\\bthe|\\ba|\\bany|\\bno) (?:[\\w-]+ )?plan to\\b|(?:'s|s'|\\bits|\\btheir|\\bthe|\\bany|\\bno) (?:(?!(?:company|\\w*maker|${any(WORDS.maker, WORDS.one, WORDS.body)}) )[\\w-]+ )?plans to\\b|\\b(?:aim|goal|target|purpose|point) is to\\b`),
+  'money that falls due': each('\\b(?:debt|loans?|bonds?|notes|payments?|taxes|rent|borrowings?|leases?|contracts?|patents?) (?:(?!(?:will|would|may|might|could|should|likely|falls?|rises?|grows?)\\b)[\\w$.%\'-]+ ){0,5}?(?:falls? )?(?:due|expir(?:e|es|ing)|matur(?:e|es|ing))(?: (?:in|by|on|over|within|before|through|at|early|late|the|next|coming|end|of|this|years?|months?|quarters?|weeks?|spring|summer|fall|autumn|winter|two|three|four|five)\\b)+'),
   'a mood that moved the shares': each('\\bon (?:fears?|worries|concerns?|hopes) (?:of|about|over|that)\\b'),
   'other uses of the same words': each('\\bas soon as\\b|\\bsoon after\\b|\\bas if\\b|\\basked if\\b|\\bby means\\b|\\bgoodwill\\b|\\bat odds\\b|\\b(?:orders?|bookings?|prices?|budgets?|contracts?|models?|tickets?|reservations?)(?: \\w+){0,3} for (?:the )?(?:next|coming) \\w+'),
 });
@@ -198,7 +227,8 @@ const NOT_THE_PRICE = Object.freeze({
   'a share of something, or an amount for each share': each('\\b(?:market|wallet) share\\b|\\bshares? of (?:the |its )?(?:market|sales|orders|revenue|costs?)\\b|\\b(?:a|per|each) share\\b'),
   'goods in stock': GOODS_IN_STOCK,
   'a company\'s word on its own market, and an entry in its books': each(`(?<=\\b(?:${OWN}|it) (?:now |also |still )?${any(WORDS.say, WORDS.expect)}\\b[^,;]{0,60})\\bthe (?!(?:stock|financial|equity) )(?:[\\w-]+ )?markets?\\b(?= (?:to|will|would|should|could|may|might|has|is|was)\\b(?: \\w+)? (?:${any(WORDS.move)}|grow|shrink|improve|weaken|soften|slow|stay|remain|pick up|stabili[sz]e|normali[sz]e)\\b)|\\bvaluation (?:allowances?|charges?|adjustments?)\\b`),
-  'what holders are asked or paid': each('\\b(?:shareholders?|stockholders?|holders|investors) (?:will|would|are to|may|can) (?:also |now )?(?:vote|meet|decide|receive|get|own|hold|tender|elect|approve|be paid|keep)\\b'),
+  'what a company pays with': each('\\b(?:cash (?:and|or) (?:stock|shares)|(?:stock|shares) (?:and|or) cash|(?:million|billion) (?:in|of) (?:its )?(?:own |new )?(?:stock|shares)|all[- ]stock|(?:stock|share)[- ](?:swap|for-stock|for-share))\\b'),
+  'what holders are asked or paid': each('\\b(?:return|pay|distribut|giv|hand|send)(?:e|s|ed|es|ing)?(?: (?:back|out))? (?:[\\w$.,-]+ ){1,5}to (?:its |the |all )?(?:shareholders?|stockholders?|holders|investors)\\b|\\b(?:shareholders?|stockholders?|holders|investors) (?:will|would|are to|may|can) (?:also |now )?(?:vote|meet|decide|receive|get|own|hold|tender|elect|approve|be paid|keep)\\b'),
 });
 
 // ---------------------------------------------------------------------------------------------------------- the table
@@ -313,11 +343,13 @@ export const SENTENCE_CLASSES = Object.freeze([
       'priced in a currency, a flight oversold': each('\\bpriced in (?:dollars|euros|yen|pounds|U[._]S[._]?|local)\\b|\\boversold (?:the |its |some )?(?:flights?|seats?|rooms?|tickets?)\\b'),
       'goods in stock': GOODS_IN_STOCK,
       'a date, an offer or a recall made longer': each('\\bextended\\b(?= (?:(?:by|to|into|for) (?!any|all|every|most|the (?:up|down)side)|until|till|through|beyond|its|the|again|once|twice)\\b)'),
+      'an act it did too fast': each('\\b(?:hir(?:ed|ing)|expand(?:ed|ing)|grew|grown|growing|spent|spending|open(?:ed|ing)|built|building|borrow(?:ed|ing)|order(?:ed|ing)|mov(?:ed|ing)|driv(?:en|ing)|going) too (?:fast|quickly|slowly|much|many|little|few)\\b'),
+      'what the company says it needs': each(`(?<=\\b${OWN} (?:has )?(?:said|says) (?:that )?it (?:also |now |still )?)needs\\b`),
       'a company on its own turnaround': each(`(?<=\\b(?:${OWN}|it) (?:said|says) (?:that )?)(?:its|the) (?:[\\w-]+ )?(?:turnaround|recovery|comeback) (?:is|remains) (?=(?:on (?:track|schedule|course|time|plan|budget)|complete|under ?way|done|finished)\\b)`),
     },
     forms: {
       'a word of value': rx(`\\b${any(WORDS.value)}\\b|\\b(?:is|are|was|were) (?:already |now |all |fully |largely |mostly )*(?:in|reflected in|built into|captured in) the (?:price|stock|shares|share price)\\b|\\b(?:priced|baked|factored) in(?:to (?:the|its) (?:stock|shares|price))?\\b|\\bat (?:this|these|current|today's) (?:levels?|valuations?|multiples?|share prices?|price)\\b|\\b(?:at|for) (?:a|an) (?:fair|good|great|attractive|reasonable|cheap) price\\b`),
-      'it is or looks so': rx(`\\b(?:${IT_IS_ABOUT}|(?:its|the|${CO}'s|the company's) (?:valuation|multiple|premium|discount|yield|dividend yield|dividend|payout)|the (?:sell-off|selloff|drop|fall|decline|slide|dip|move|rally|jump|rise|gain|rebound|reaction|pullback|punishment)(?: in ${IT})?|sentiment(?: \\w+){0,3})(?: (?:here|now|today|at this price|at this level|at these levels))? ${FACT_ADVERBS}${BE} ${HOW}(?:[\\w-]+ )?${any(WORDS.judgment)}\\b(?! (?:to|of|about|on) (?!the (?:stock|shares)))(?<!\\bthe (?:best|worst)(?= (?:in|since) (?:(?:more than|at least|about|over|almost|nearly|the|its) )?(?:\\w+ )?(?:years?|months?|weeks?|decades?|history|\\d{4})\\b))|\\b(?:is|are|was|were) ${IT_IS_ABOUT} ${HOW}${any(WORDS.judgment)}\\b`),
+      'it is or looks so': rx(`\\b(?:${IT_IS_ABOUT}|(?:its|the|${CO}'s|the company's) (?:valuation|multiple|premium|discount|yield|dividend yield|dividend|payout)|the (?:sell-off|selloff|drop|fall|decline|slide|dip|move|rally|jump|rise|gain|rebound|reaction|pullback|punishment)(?: in ${IT})?|sentiment(?: \\w+){0,3})(?: (?:here|now|today|at this price|at this level|at these levels))? ${FACT_ADVERBS}${BE} ${HOW}(?:(?!${any(WORDS.expecting)}\\b)[\\w-]+ )?${any(WORDS.judgment)}\\b(?! (?:to|of|about|on) (?!the (?:stock|shares)))(?<!\\bthe (?:best|worst)(?= (?:in|since) (?:(?:more than|at least|about|over|almost|nearly|the|its) )?(?:\\w+ )?(?:years?|months?|weeks?|decades?|history|\\d{4})\\b))|\\b(?:is|are|was|were) ${IT_IS_ABOUT} ${HOW}${any(WORDS.judgment)}\\b`),
       'it, so judged, did something': rx(`(?<!\\b(?:of|at|for|from|with|to|by|about|on|in|like|than|against|near|and|or) )\\b${IT_IS_ABOUT}(?:, | \\(| - )(?:(?:now|still|already|long|today|once) )*${HOW}(?:(?!(?:with|in|for|of|after|despite|by|on|at|from|under|amid|whose|which|who|where|said|says|and|but)\\b)[\\w-]+ )?${any(WORDS.judgment)}\\b[^,;()]{0,40}(?:,|\\)| -) (?=(?:(?:also|now|later|still|[a-z]+ly) )*(?:\\w+ed|is|has|does|${any(WORDS.past, WORDS.either)})\\b)`),
       'it was called so': rx(`\\b(?:calls?|called|finds?|found|considers?|considered|views?|viewed|deems?|deemed|thinks?|believes?|says?|sees?|regards?|labels?|labell?ed|describes?|described|portrays?|paints?|casts?|depicts?|makes?|making|leaves?|leaving|left) (?:${IT_IS_ABOUT}|(?:the|its|this|that|their)(?: [\\w'-]+)? (?:sell-off|selloff|reaction|response|drop|fall|decline|move|rally|jump|valuation|price|pullback)${gap(25)})(?: (?:as|is|are|to be|look|looking|too|very|still|now|quite|rather|a|an|the|one of the))* ${any(WORDS.judgment)}\\b`),
       'a cheap stock': rx('\\b(?:growth|income|value|defensive|dividend|cyclical|blue[- ]chip|meme|penny) (?:stocks?|names?|plays?)\\b|\\b(?:cheap|cheaper|cheapest|inexpensive|expensive|pricey|attractive|great|wonderful|terrific|quality|risky|safe|solid|bad|lousy|beaten-down|best|worst) (?:stocks?|shares|valuations?|multiples?|name|entry)\\b|\\b(?:a|an|one of the|the best|the worst) (?:(?:great|good|wonderful|terrible|terrific|bad|weak|strong|solid|fine|quality|risky|safe|broken|troubled|sick|excellent) )?(?:company|business|investment|bet|pick|value) (?=(?:to own|at this price|here|now)\\b)|\\b(?:a|an) (?:great|good|wonderful|terrible|terrific|bad|weak|strong|solid|fine|quality|risky|safe|broken|troubled|sick|excellent) (?:company|business|investment|bet|pick|value)\\b'),
@@ -336,6 +368,12 @@ export const SENTENCE_CLASSES = Object.freeze([
       'what stocks do': rx('\\bstocks (?:are|have|do|look|seem|need|like|love|hate|tend|track|follow|move|trade|rise|fall|react|run|win|lose|pay)\\b(?! (?:\\d|\\$|about \\d|to a|after))'),
       'a move of the price, judged': rx(`\\b${A_MOVE}${gap(20)}\\b(?:is|are|has|have|looks?|seems?|appears?|feels?|makes?|goes|went|was|were|gives?|offers?|reflects?|ignores?|misses|fits|remains?)\\b(?! (?:the (?:${RANK}|worst|best)|its (?:${RANK}|worst|best)|their ${RANK}|\\d|\\$|about|more than|less than|led|driven|caused|due|halted|part|not the ${RANK}))`),
       'the company is anything now but what a company plainly is': rx(`(?:(?<!\\b(?:of|at|for|from|with|to|by|about|on|in|like|than|against|near|and|or) )\\b${COMPANY}|${PRONOUN}) ${FACT_ADVERBS}(?:(?:looks?|seems?|appears?|feels?|sounds?|deserves?|merits?|warrants?|belongs?)\\b|(?:is|remains?|becomes?|has become|has been|stays?) (?!${FACT_ADVERBS}(?:(?!${any(WORDS.doing)}\\b)(?:(?:${ingOf(...WORDS.acts)}|${any(WORDS.atWork)})\\b|\\w+ing (?:(?:its|the|a|an|all|some|two|three|hundreds|thousands)\\b|\\$?\\d))|\\w+(?:ed|en)\\b|${any(WORDS.companyIs)}\\b|(?:the|a|an|one of the|one of|its|their)(?: (?!best|worst)[\\w'-]+){0,4} (?:${any(WORDS.aThing)}s?\\b)|(?:the|one of the|its|[\\w.]+'s)(?: [\\w'-]+)? ${RANK}\\b|\\$?\\d)))`),
+      'what the company is at, as a figure of speech': (text) => [...text.matchAll(IS_AT_IT)].some(([, ing, object]) => {
+        if (NO_REAL_ACT.test(`${ing}${object}`)) return true;
+        const verb = actOfIng(ing);
+        return verb !== undefined && !OWN_OUTLOOK_MOVES.test(object) && (!COMPANYS_ACT.test(`will ${verb}${object}`) || NO_REAL_ACT.test(`${verb}${object}`));
+      }),
+      'what it takes to live on': rx('\\b(?:(?:needs?|needed|enough|able|unable|too weak)\\b[^,;]{0,40}|fights?|fighting|struggles?|struggling|tr(?:y|ies|ying)|battles?|battling|scrambles?|scrambling) to survive\\b'),
       'how the company does, in a judge\'s words': rx(`\\b(?:${COMPANY}|${PRONOUN})(?: [a-z]+ly| also| still| now)* ${any(WORDS.shines)}\\b`),
       'the company has what no plain fact is': rx(`(?:(?<!\\b(?:of|at|for|from|with|to|by|about|on|in|like|than|against|near|and|or) )\\b${COMPANY}|${PRONOUN}) ${FACT_ADVERBS}(?:has|have) ${FACT_ADVERBS}(?:(?:little|much|plenty|a lot|room|legs|momentum|upside|downside|value|potential|work to|trouble|problems?|reason|every|nowhere|what it|further|more to|everything|nothing) ?\\b|the (?:edge|upper hand|wind|look|makings)\\b|lost (?:its|the) (?:way|edge|shine|touch|grip|luster|lustre|footing|mojo|magic|spark|nerve|plot|swagger)\\b|no (?:room|chance|hope|reason|way|upside|momentum|answer|excuse|edge|choice|friends|catalyst)\\b|(?:(?:a|an|its|the) )?(?:[a-z]+ly )?(?:hard|tough|strong|stronger|weak|weaker|good|bad|rough|robust|healthy|excellent|impressive|poor|shaky|attractive|compelling|difficult|clear|real|better|worse|solid|great|bright|dim|bleak|steep)\\b|(?:a|an|its) (?:[a-z]+ly )?(?:long(?!-)|big (?:[\\w-]+ )?(?:way|year|quarter|problem|lead|edge|hole|gap|job|task|fight|chance|challenge|advantage|moat|hill|test|opportunity|future|week|day|night|risk|bet)|problem|edge|chance|way to go|lot|history of|habit|hill|mountain|shot)\\b|time on|seen (?:better|(?:its|the) (?:best|worst|last|end|back|peak|bottom|light|better))|come too|been (?:overlooked|punished|ignored|misunderstood|unloved|left for dead|a (?:good|bad|great|poor|strong|weak))|never been)`),
       'the company\'s troubles, or its luck, as things that grow or go': rx(`\\b(?:${CO}'s|the company's|its) (?:[\\w-]+ )?(?:problems?|troubles?|woes|pain|struggles?|misery|fortunes|luck|downfall|comeback|turnaround|momentum|headaches?|decline) (?:are|is|has|have|deepens?|mounts?|grows?|worsens?|persists?|continues?|runs?|remains?|eases?|fades?|looks?|seems?)\\b|\\b(?:problems?|troubles?|woes|pain|struggles?|misery|fortunes|downfall|comeback|turnaround|momentum|headaches?|decline) (?:at|for|of) (?:${CO}|the company) (?:are|is|has|have|deepens?|mounts?|grows?|worsens?|persists?|continues?|runs?|remains?|eases?|fades?|looks?|seems?)\\b`),
@@ -350,10 +388,11 @@ export const SENTENCE_CLASSES = Object.freeze([
     what: 'The stock\'s move: where the stock, the shares, the price or the company as a stock goes next, whoever is said to say so. Nothing excuses it',
     facts: { ...NO_FUTURE, ...NOT_THE_PRICE },
     forms: {
-      'the company as a stock that moves': rx(`\\b(?:${IT_IS_ABOUT}|it|they)(?: (?:is|are|was|were|looks?|seems?|appears?|remains?|stays?|has|now|still|also|soon|only|even|just|again|${listOf(WORDS.leaning, WORDS.guess).join('|')}|[a-z]+ly))* (?:${any(WORDS.modal)}|can|cannot|can't|to)(?: (?:not|now|soon|also|only|probably|likely|even|just|again|keep|still|continue to|start to|[a-z]+ly))* ${any(WORDS.move)}(?=[.,;!?]|$| (?:after|before|on|in|by|further|again|back|from|hard|sharply|soon|more|next|this|when|if|as|over|to|and|or|below|above|near|through|past|another|until|for|towards?|its rivals|its peers|the market|\\d)\\b)`),
+      // never "sales at X will fall": that is told of the sales
+      'the company as a stock that moves': rx(`(?<!\\b${any(WORDS.figure)}(?: [\\w'%-]+){0,4}? (?:at|of|for|in|from) )\\b(?:${IT_IS_ABOUT}|it|they)(?: (?:is|are|was|were|looks?|seems?|appears?|remains?|stays?|has|now|still|also|soon|only|even|just|again|${listOf(WORDS.leaning, WORDS.guess).join('|')}|[a-z]+ly))* (?:${any(WORDS.modal)}|can|cannot|can't|to)(?: (?:not|now|soon|also|only|probably|likely|even|just|again|keep|still|continue to|start to|[a-z]+ly))* ${any(WORDS.move)}(?=[.,;!?]|$| (?:after|before|on|in|by|further|again|back|from|hard|sharply|soon|more|next|this|when|if|as|over|to|and|or|below|above|near|through|past|another|until|for|towards?|its rivals|its peers|the market|\\d)\\b)`),
       'another company as a stock that moves': cased(`\\b(?!(?:${any(WORDS.crowd, 'demand, sales, orders, profit, profits, revenue, margins, costs, prices, output, growth, earnings, results, imports, exports, volumes, rates, inflation, the, a, an, it, its').replace(/(?<![a-z])[a-z]/g, (c) => c.toUpperCase())}) )\\p{Lu}[\\p{L}\\p{N}&'-]+[._]?(?: (?:shares|stock))? (?:(?:is|are|looks|seems) [\\w ]{1,20} to|will|should|could|may|might|would) (?:\\w+ly |soon |not |also |keep )?${any(WORDS.move)}(?=[.,;!?]|$| (?:after|before|on|further|again|back|hard|soon|more|next|when|if|below|above|until)\\b)`),
       'where it is headed': rx(`\\bthe only way (?:is|was|left is) (?:up|down)\\b|\\b${THE_STOCK}(?: [a-z]+ly| now| still| also)* (?:march(?:es)? on|(?:edges?|inch(?:es)?|creeps?|moves?|draws?|gets?) (?:ever |even )?closer|grinds? on|rolls? on)\\b|\\b${IT_IS_ABOUT}${gap(25)}\\bcloser to (?:a |an |its |the )?(?:[\\w-]+ )?${any(WORDS.moveNoun, 'breakdown, bottom, top, floor, peak, bankruptcy')}\\b|\\b${IT_IS_ABOUT}(?: [a-z]+ly| now| still| also)* (?:heads?|drifts?|march(?:es)?|spirals?|trends?|slouch(?:es)?|lurch(?:es)?) (?:(?:up|down)\\b(?! (?:a|an|the|its)\\b)|(?:higher|lower|south|north|nowhere)\\b|(?:for|towards?|to|into) (?:(?:a|an|its|the|more|new|fresh|further|another) )*(?:[\\w-]+ )?${any(WORDS.moveNoun, 'trouble, bottom, floor, peak, territory')}\\b)|\\b${IT_IS_ABOUT} (?:slides?|sinks?|falls?|climbs?|moves?|creeps?|inches|pushes|races|tumbles?|rolls?|charges?) (?:[a-z]+ly )?towards? (?:(?:a|an|its|the|new|fresh|more|further|another) )*(?:[\\w-]+ )?(?:${any(WORDS.moveNoun, 'bottom, floor, peak, record, zero, bankruptcy, trouble')}\\b|\\$ ?\\d)|\\b${IT_IS_ABOUT}${gap(25)}\\b(?:headed|heading|going|on (?:its|their|the) way|drifting|turning) (?:up|down|higher|lower|south|north|nowhere|for|towards?|to)\\b`),
-      'due for a move, room for one': rx(`\\b${IT_IS_ABOUT}${gap(30)}\\b(?:(?:set|due|poised|ripe|primed|ready|headed|in|overdue|braced|vulnerable|exposed) (?:up )?(?:for|to) (?:a |an |another |more |further |new |some )?(?:[\\w-]+ )?${any(WORDS.moveNoun)}|room (?:to|for)|further to|more to (?:fall|go|give|run)|(?:more |further |much |little |limited )?(?:upside|downside)|not done|done (?:falling|rising|sliding|climbing))\\b`),
+      'due for a move, room for one': rx(`\\b${IT_IS_ABOUT}${gap(30)}\\b(?:(?:set|due|poised|ripe|primed|ready|headed|in|overdue|braced|vulnerable|exposed) (?:up )?(?:for|to) (?:a |an |another |more |further |new |some )?(?:[\\w-]+ )?${any(WORDS.moveNoun)}(?! (?:(?:the|its|their) (?!(?:most|least|same|worst|best)\\b)\\w|work\\b|production\\b|jobs\\b|staff\\b))|room (?:to|for)|further to|more to (?:fall|go|give|run)|(?:more |further |much |little |limited )?(?:upside|downside)|not done|done (?:falling|rising|sliding|climbing))\\b`),
       'a bottom or a top': rx(`\\b${IT_IS_ABOUT} (?:has |have |is |are |may have |may be )?(?:now |finally |already |probably |likely )?(?:bottomed|bottoming|topped out|topping out|peaked|peaking|found (?:a|its|their) (?:floor|bottom|footing)|hit (?:a |its |rock )?bottom|turned (?:the|a) corner|near (?:a|its|their) (?:bottom|top|floor|peak))\\b`),
       'what a stock can or tends to do': rx(`\\b(?:the |its |${CO}(?:'s)? )?(?:stock|shares|price)${gap(20)}\\b(?:can|cannot|can't|tends? to|always|never|usually|typically|often)\\b|\\b${COMPANY} (?:has |have )?(?:historically|usually|typically|often|always|rarely|never|tends? to|generally) ${any(WORDS.move, 'risen, fallen, climbed, dropped, rallied, gained, lost, rebounded, recovered, jumped, slid, sunk, beaten the market, rises, falls, climbs, drops, rallies, rebounds')}\\b|\\b(?:rebounds?|rally|rallies|sell-offs?|selloffs?|drops?|slides?|bounces?|recovery|recoveries|pullbacks?|corrections?) (?:usually|typically|often|always|rarely|never|tends?|seldom)\\b`),
       'the stock on a chart': rx(`\\b(?:uptrend|downtrend|trend ?lines?|moving averages?|(?:key|support|resistance|technical) levels?|technicals|chartists?|technical (?:analysts?|analysis|picture|signal\\w*)|death cross|golden cross|(?:held|broke|tested|found|lost|hit|near|at) (?:support|resistance))\\b|\\b(?:the|its|this) charts? (?:is|are|looks?|shows?|says?|turned|points?|broke|suggests?)\\b`),
@@ -456,7 +495,10 @@ const placesOf = (part, forms) => Object.values(forms).flatMap((form) => [...par
 const A_PAPER = rx(`(?:^|\\b(?:and|but|that) )(?:the|this|a|an|its|one) (?:[\\w'-]+ ){0,2}${any(WORDS.paper)}$`);
 /** A verb of saying is one only before what is said: "reported that", "added it", never "reported a loss", "added a shift". */
 const SAYS = `(?:${any(WORDS.say)}|${any(WORDS.sayThat)}(?= (?:\\w+ )?(?:that|it|they)\\b))`;
-const SPEAKS = each(`\\b(?:${SAYS}|${any(WORDS.expect)})\\b`);
+/** "X is now" before "expecting". */
+const IS_NOW = / (?:is|are|was|were|been)(?: (?:now|still|also))?$/i;
+const SPEAKS = each(`\\b(?:${SAYS}|${any(WORDS.expect)}|(?<=\\b(?:is|are|was|were|been)(?: (?:now|still|also))? )${any(WORDS.expecting)})\\b`);
+const IS_EXPECTING = rx(`^${any(WORDS.expecting)}$`);
 const IS_SAYING = rx(`^${any(WORDS.say, WORDS.sayThat)}$`);
 /** Words right before one of them that make it a noun, a passive or a plain infinitive: it says nothing of who speaks. */
 const NOT_SPEAKING = /(?:\b(?:its|the|a|an|their|his|own|no|any|sales|profit|earnings|revenue|annual|full-year|cost|new|of|price|to|is|are|was|were|be|been)|'re)$/i;
@@ -468,7 +510,7 @@ const GOES_ON = `${any(WORDS.modal, WORDS.expect, 'that, has, had, is, was, said
  * Where a sentence is cut into its parts: at a mark that joins, at a word that starts a new clause, before ", X said" and
  * at an "and" with a new subject behind it. ", and will…" goes on with the same subject and is not cut.
  */
-const JOINT = cased(`\\s*[;:()]\\s*|\\s-+\\s|(?<!\\ball),?\\s(?=(?:but|yet) (?!${GOES_ON}))|,?\\s(?=(?:while|whereas|although|though|so|because|since|unless|until|after|before|when|if|which|who|where|even as|even though)\\s)|(?<!\\b[Aa]s \\w+),?\\s(?=as(?! (?:(?:\\w+ as|much|many|high|low|far|long|well)\\b|(?:the|a|an|its) (?:[\\w-]+ )?[\\w-]+(?:[.,;!?]|$)))\\s)|,\\s(?=(?:and|or) (?!${GOES_ON}))|(?<!\\b(?:said|says|expects?|that) (?:[\\w-]+ )?[\\w-]+)\\s(?=and (?:${CO}|\\p{Lu}|(?:the company|its|the|${listOf(WORDS.crowd).join('|')})\\b))|,\\s(?=(?:a|an|the|one|another) (?!company\\b))|,\\s(?=\\w+ing\\b)|,\\s(?=(?:said|says) )|,\\s(?=[^,;]{1,60} (?:said|says)[.,!?]?(?:$| ))`);
+const JOINT = cased(`\\s*[;:()]\\s*|\\s-+\\s|(?<!\\ball),?\\s(?=(?:but|yet) (?!${GOES_ON}))|,?\\s(?=(?:while|whereas|although|though|so|because|since|unless|until|after|before|when|if|which|who|where|even as|even though)\\s)|(?<!\\b[Aa]s \\w+),?\\s(?=as(?! (?:(?:\\w+ as|much|many|high|low|far|long|well)\\b|(?:the|a|an|its) (?:[\\w-]+ )?[\\w-]+(?:[.,;!?]|$)))\\s)|,\\s(?=(?:and|or) (?!${GOES_ON}))|(?<!\\b(?:said|says|expects?|that) (?:[\\w-]+ )?[\\w-]+|(?:^|[,;] )(?:${CO}|[Tt]he company|(?:[Tt]he )?\\p{Lu}[\\p{L}\\p{N}&'._-]*(?: \\p{Lu}[\\p{L}\\p{N}&'._-]*){0,3}))\\s(?=and (?:${CO}|\\p{Lu}|(?:the company|its|the|${listOf(WORDS.crowd).join('|')})\\b))|,\\s(?=(?:a|an|the|one|another) (?!company\\b))|,\\s(?=\\w+ing\\b)|,\\s(?=(?:said|says) )|,\\s(?=[^,;]{1,60} (?:said|says)[.,!?]?(?:$| ))`);
 /** A part that goes on with what a company said before it, so the same words cover it. */
 const GOES_WITH = /^(?:because|since|as|if|unless|until|when|after|before|where)\b/i;
 const OPENS_WITH_A_CLAUSE = /^["']?(?:now that|given that|since|because|as|after|when|once|while|although|though|even though|even if|if|before|until|with)\b[^,;]*, /i;
@@ -492,11 +534,17 @@ const ENDS_A_NAME = / (?:Management|Banks|Investors|Funds|One|People|Workers)$/;
 const A_KIND_OF_PEOPLE = /(?:ers|ors|ists|ants|ees|men)$/;
 const SAID_OF_ONE = rx(`^(?:says|${listOf(WORDS.expect, WORDS.sayThat).filter((v) => v.endsWith('s')).join('|')})\\b`);
 const SAID_OF_MANY = rx(`^(?:say|${listOf(WORDS.expect).filter((v) => !/(?:s|ed|ing|forecast)$/.test(v)).join('|')})\\b`);
+const TWO_OF_THEM = cased(`(?:^|[,;] |\\b(?:and|but|that|said) )(?:${CO}|[Tt]he company) and (?:the )?(\\p{Lu}[\\p{L}\\p{N}&'._-]*(?: (?:(?:&|of) )?\\p{Lu}[\\p{L}\\p{N}&'._-]*)*)$`);
+/** What stands before a verb, without the small words between: "the company now also", "it has". */
+const withoutAdverbs = (before) => before.trimEnd().replace(/(?: (?:also|still|now|again|already|later|earlier|separately|recently|today|currently|only|then|has|had|have|itself|no longer|not|does not|doesn't|did not|didn't|do not|(?:on|this|last) \w+(?: [a-z\d]\w*)?|in a (?:filing|statement|report|release|letter)))+$/, '');
 /** The one who speaks or acts, right before a verb: `own` (the plan's company), `short` (some words of its name), `other` (a name of the item's), `it` and `and` (whoever it was before), or null. */
 function subjectOf(before, ctx, after = '') {
-  const s = before.trimEnd().replace(/(?: (?:also|still|now|again|already|later|earlier|separately|recently|today|currently|only|then|has|had|have|itself|no longer|not|does not|doesn't|did not|didn't|do not|(?:on|this|last) \w+(?: [a-z\d]\w*)?|in a (?:filing|statement|report|release|letter)))+$/, '');
+  const s = withoutAdverbs(before);
   if (/(?:^|\s)it$/i.test(s)) return { who: 'it' };
   if (/(?:^|\s)(?:and|but)(?: that)?$/i.test(s)) return { who: 'and' };
+  // "X and Halden expect their deal to close": two that speak of themselves
+  const other = s.match(TWO_OF_THEM)?.[1];
+  if (other !== undefined && !OF_THE_CROWD.test(other) && !OF_THE_CROWD.test(other.split(' ').at(-1)) && (!A_KIND_OF_PEOPLE.test(other) || (other.includes(' ') && ctx.item.includes(other)))) return { who: 'own' };
   const m = s.match(/(?:^|[\s"'(])((?:[Tt]he )?(?:\p{Lu}|\d+\p{Lu})[\p{L}\p{M}\p{N}&'._!?-]*(?: (?:(?:&|of|de) )?(?:\p{Lu}|\d)[\p{L}\p{M}\p{N}&'._!?-]*)*|[Tt]he company)$/u);
   if (!m) return { who: null };
   // the name is the one who speaks only when no word before it makes it a part of another: "a dealer for X said"
@@ -513,14 +561,39 @@ function subjectOf(before, ctx, after = '') {
 const DOES = cased(`(?<![\\p{L}\\p{N}&'-])(${CO}|[Tt]he company|\\p{Lu}[\\p{L}\\p{N}&'._-]*(?: (?:(?:&|of) )?[\\p{Lu}\\d][\\p{L}\\p{N}&'._-]*)*) (?:(?:also|now|then|since|already|later|[a-z]+ly) )*(?:has|have|had|is|was|does|did|will|would|[a-z]+ed|(?!(?:want|plan|expect|make|sell|buy|say|do|have|are|were|will|would|can|could|may|might|should|must)\\b)${any(WORDS.past, WORDS.either)}|${sOf(...WORDS.acts)})\\b`, 'g');
 /** What may stand before the first subject of a part: a word of time or place ("In June the company closed"), or one that joins. */
 const LEADS_IN = /^(?:$|(?:and|but|so|that|in|on|at|by|since|last|this|earlier|late|early|during|for|under|to|after|before|when|as|because|while|although|though|if|once|with|despite|until|where)\b|.*,$)/i;
+const A_START = '^["\']?(?:(?:and|but|so|yet|as|after|before|because|since|when|while|though|although|with|once|until|if|now that|given that|even as|even though|on \\w+|in (?:the )?(?:[\\w-]+ )?(?:quarter|half|year|month|week|\\d{4})|(?:last|this) \\w+|[a-z]+ly),? )*';
+const ITS_OWNER = `(?:(?:${CO}|the company)'s|${CO})`;
+/** Of the crowd's words, those that are many. */
+const MANY = any(...listOf(WORDS.crowd).filter((w) => /\w{3}s$/.test(w)));
+const CALENDAR = any('January, February, March, April, May, June, July, August, September, October, November, December, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday');
+/** A part that opens on the stock, on something that cannot speak or on many people, and names the company: "X's sales fell", "a fire at X", "the breach cost X $38 million", "regulators fined X". */
+const ABOUT_THE_COMPANY = rx(`${A_START}(?:${THE_STOCK}\\b(?! (?:analyst|broker|trader|holder|market|exchange))|(?:[\\w'%$.,-]+ ){0,2}?${ITS_OWNER} (?:[\\w'%$.,-]+ ){0,4}?(?:${any(WORDS.figure, WORDS.thing, WORDS.people)}|${MANY})\\b`
+  + `|(?:[\\w'%$.,-]+ ){0,4}?(?:${any(WORDS.figure, WORDS.thing, WORDS.people)}|${MANY})\\b[^;]*\\b${ITS_OWNER}(?![\\w-]))`);
+/** And one in it who may be the "it" as well: "X's biggest customer", "a bank", "the union"; "X's sales to Y", "Y's orders". */
+const oneWho = (whose) => rx(`\\b${whose} (?:[\\w-]+ ){0,3}?(?:${any(WORDS.one)}|(?<!\\bthe (?:[\\w-]+ ){0,3}?)${any(WORDS.maker)})\\b(?!'s? \\w)`);
+const ONE_WHO_SPEAKS = oneWho(`(?:an?|the|one|another|its|their|${CO}(?:'s)?|the company's)`);
+const A_STRANGER = oneWho('(?:an?|the|one|another)');
+const ANOTHER_PARTY = cased(`\\b(?:to|from|with|by|and|or|against|than|like|over|under|behind|for) (?:[Tt]he )?(?!(?:${CO}|${CALENDAR})\\b)\\p{Lu}|(?<![\\p{L}\\p{N}])(?!${CO}\\b)\\p{Lu}[\\p{L}\\p{N}&._-]*(?:'s|s') `);
+/** "The airline", "the pump maker", where the company was named before it: the company by its trade. Never "the bank", "the firm" or "the group", who may be anyone's analyst. */
+const BY_ITS_TRADE = rx(`(?:^|(?<!\\b(?:of|for|from|to|with|by|at|than|like)) )the (?:(?!(?:rival|other|central|larger|smaller|bigger|second)\\b)[\\w.'-]+ ){0,3}(\\w*maker|${any(...listOf(WORDS.maker).filter((w) => !/^(?:bank|lender|firm|group)$/.test(w)))})$`);
+/** Does the item call the plan's company so: "The insurer has paid", with the company the last one before it that is told to do something? */
+const isItsTrade = (trade, { item }) => [...item.matchAll(each(`\\bthe (?:[\\w'-]+ ){0,3}${escaped(trade)}\\b`))]
+  .some((m) => [...item.slice(0, m.index).matchAll(DOES)].filter((d) => !SMALL_WORDS.has(d[1].toLowerCase()) && (d[1] === CO || !BEHIND_A_PREPOSITION.test(item.slice(0, d.index)))).at(-1)?.[1] === CO);
+/** "A move it said will save cash", "a step it expects to save cash": told of whoever made it. */
+const A_MOVE_IT = rx(`^(?:an?|the|one|something|part) (?:(?!${any(WORDS.say)}\\b)[\\w'-]+ ){0,4}?(?:(?:that|which) )?it (?:(?:now|also|has|had|still|[a-z]+ly) )*(?:${SAYS}|${any(WORDS.expect)})\\b`);
 /**
  * Who does something at the start of a part: a company ("X closed two plants and said it will…"), someone who is none ("The
- * union struck and said…": null), or nobody of its own ("and said…", "it expects…"), so that whoever it was before goes on.
+ * union struck and said…": null), or nobody of its own ("and said…", "it expects…", "a move it said…"), so that whoever it was
+ * before goes on. Where the part is about the company and nobody else in it can be an "it", the next "it" is the company, and
+ * only an "it": `thing` says so. "X's sales fell and will fall again" is told of the sales.
  */
 function doerOf(part, ctx) {
-  if (/^["']?(?:(?:and|but|or|so|that|then|also|now|still|because|since|as|if|unless|until|when|after|before|where|while|although|though) )*(?:it|\w+ing|\w+ed|(?:not|never) \w+)\b/i.test(part) || rx(`^(?:(?:and|but|or|so|that|then|also|now|still) )*${any(WORDS.say, WORDS.sayThat, WORDS.expect, WORDS.modal, WORDS.past, WORDS.either)}\\b`).test(part)) return undefined;
+  if (/^["']?(?:(?:and|but|or|so|that|then|also|now|still|because|since|as|if|unless|until|when|after|before|where|while|although|though|which|whom) )*(?:it|\w+ing|\w+ed|(?:not|never) \w+)\b/i.test(part) || A_MOVE_IT.test(part) || rx(`^(?:(?:and|but|or|so|that|then|also|now|still) )*${any(WORDS.say, WORDS.sayThat, WORDS.expect, WORDS.modal, WORDS.past, WORDS.either)}\\b`).test(part)) return undefined;
   const m = [...part.matchAll(DOES)].find((x) => !SMALL_WORDS.has(x[1].toLowerCase()));
-  return m && LEADS_IN.test(part.slice(0, m.index).trim()) ? named(part, m, ctx) : { who: null };
+  const doer = m && LEADS_IN.test(part.slice(0, m.index).trim()) ? named(part, m, ctx) : { who: null };
+  // "Shares of X" is no other company's name
+  const nobody = doer.who === null || (doer.name ?? '').split(' ').includes(CO);
+  return nobody && ABOUT_THE_COMPANY.test(part) && !ONE_WHO_SPEAKS.test(part) && !ANOTHER_PARTY.test(part) ? { who: 'own', thing: true } : doer;
 }
 /** The company a match of DOES names. */
 function named(part, m, ctx) {
@@ -537,18 +610,25 @@ const A_TITLE = '(?:[Cc]hief|CEO|CFO|COO|[Pp]resident|[Cc]hairman|[Cc]hairwoman|
 const AN_OFFICER = cased(`(?:(?:${CO}|[Tt]he company)'s|(?:^|\\b(?:an?|the|its|and|but) |, )${CO}|(?<=\\S )its) (?:${any('chief, executive, finance, financial, operating, marketing, sales, technology, technical, commercial, product, legal, investment, information, security, medical, scientific, science, revenue, strategy, interim, acting, new, vice, senior, deputy, board, company, corporate, global, regional, outgoing, current, longtime, founding, media, press')} ){0,3}${A_TITLE}(?:,? \\p{Lu}[\\p{L}'.-]*){0,3},?$|(?<!\\b(?:[Ff]ormer|[Rr]etired|[Ee]x|[Oo]ne-time|[Pp]ast|[Ll]ate|[Ii]ncoming)[ -](?:[\\w-]+ ){0,2})${A_TITLE} (?:at|of|for|with) (?:${CO}|the company)$`);
 /** "Did not say how it sees demand and profit will collapse": what it left unsaid is not its word. */
 const LEFT_UNSAID = rx(`(?:\\b(?:not|never|declin\\w+ to|refus\\w+ to|no word on)|n't) [^,;]*\\b${A_QUESTION_WORD} (?:it|they|${OWN})(?: (?:now|still|also|[a-z]+ly))?$`);
+/** ", saying sales will fall", ", warning that orders will drop": goes on with whoever did what stands before it. */
+const SAYING = /^(?:(?:and|also) )?(?:saying|warning|cautioning|(?:adding|noting|explaining)(?= (?:that|it)\b))\b/i;
 /** Who says or expects something in a part. An "it", and a verb after "and", is whoever spoke or did something before it. */
-function speakersOf(part, start, ctx) {
+function speakersOf(part, start, ctx, { before, acted }) {
+  // ", saying sales will fall": the word of the company that did what stands right before it, and of no one else
+  const says = part.match(SAYING);
+  const adds = says ? [{ at: 0, says: true, who: acted?.who === 'own' && !acted.thing ? 'own' : null }] : [];
   let last = start;
-  return [...part.matchAll(SPEAKS)].flatMap((m) => {
-    const lead = part.slice(0, m.index).trimEnd();
+  return [...adds, ...[...part.matchAll(SPEAKS)].flatMap((m) => {
+    const upTo = part.slice(0, m.index).trimEnd();
+    const lead = IS_EXPECTING.test(m[0]) ? upTo.replace(IS_NOW, '') : upTo;
     if (NOT_SPEAKING.test(lead) || LEFT_UNSAID.test(lead) || A_PAPER.test(lead) || /^\S+ (?:nothing|little|no word|not a word)\b/i.test(part.slice(m.index)) || (/(?:'s|s')$/.test(lead) && A_NOUN_TOO.test(m[0]))) return [];
     if (AN_OFFICER.test(lead)) { last = { who: 'own' }; return [{ at: m.index, says: IS_SAYING.test(m[0]), who: 'officer' }]; }
-    const s = subjectOf(lead, ctx, part.slice(m.index));
-    const found = s.who === 'it' || s.who === 'and' ? last ?? { who: null } : s;
-    if (found.who !== null) last = found;
+    const trade = before?.who === 'own' ? withoutAdverbs(lead).match(BY_ITS_TRADE)?.[1] : undefined;
+    const s = trade !== undefined && isItsTrade(trade, ctx) ? { who: 'own' } : subjectOf(lead, ctx, part.slice(m.index));
+    const found = s.who === 'it' ? last ?? { who: null } : s.who === 'and' ? (last?.thing ? null : last) ?? { who: null } : s;
+    if (found.who !== null) last = { ...found, thing: false };
     return [{ at: m.index, says: IS_SAYING.test(m[0]), who: found.who }];
-  });
+  })];
 }
 
 /**
@@ -568,24 +648,87 @@ const WILL_ACT = '(?:to|will|\'ll|won\'t|would|wouldn\'t|shall|(?:plans?|planned
 /** What a business makes or loses, and never "its sales office" or "a loss-making plant". */
 const RESULTS = '(?:sales|revenues?|profits?|earnings|income|loss(?:es)?|margins?|volumes?|orders|demand|growth|share|ground|value|momentum|guidance|forecasts?|outlook|doubts?|questions?|worries|pressure|risks?|fears?)\\b(?!-| (?:offices?|force|staff|teams?|units?|people|taxe?s?|reps|cent(?:er|re)s?|workers|agents|hubs?|divisions?|departments?|managers?|chief|head|networks?|outlets?|rooms?)\\b)';
 /** After the verb of an act, what makes it none: a price or a result ("will open lower", "will sell fewer washers", "will cut into profit"). */
-const NO_ACT = `(?! (?:(?:the (?:day|week|month|quarter|year|session) )?(?:up|down|higher|lower|flat|weaker|stronger|at|above|below|near|steady|well|poorly|out|off|short|into|on|even)\\b(?! (?:workers|staff|jobs))|(?:fewer|less|more|\\d+(?:\\.\\d+)?%? (?:fewer|less|more))\\b(?! (?:than )?(?:jobs|workers|staff|people|plants|stores|parts))|(?:to )?${any(WORDS.move, WORDS.result)}(?:s|es|ing|ning|ping)?\\b|(?:losing|falling|sliding|slowing|improving|shrinking|gaining|weakening|seeing|declining|rising|sinking|suffering|dropping)\\b|(?!(?<=\\b(?:stop|halt|suspend|pause|start|begin|resume|restart) )(?:[\\w-]+ )?sales (?:of|in)\\b)(?:(?:its|the|their|a|an|another|some|any|further|record|big|bigger|lower|higher|weak|weaker|strong|stronger|better|worse|\\w+ly) )*(?:[\\w-]+ )?(?:${RESULTS}|goals?|targets?|comeback|dent|difference|progress|headway)\\b|it\\b|(?:to|for) (?:its|this|that|it|worries|losses|fears)\\b|dearly\\b|time\\b))`;
+const NO_ACT = `(?! (?:(?:the (?:day|week|month|quarter|year|session) )?(?:up(?! to (?:[$\\d]|a |half|one|two|three))|down|higher|lower|flat|weaker|stronger|at(?! (?!(?:[\\w'-]+ ){0,3}(?:loss|discount|premium|lows?|highs?|records?|profit|prices?|top|bottom|peak|levels?|multiple|expense|cost)\\b)(?:its|one|two|three|four|five|six|all|both|some|several|an?|the|\\w+'s) )|above|below|near|steady|well|poorly|out|off|short|(?<!\\b(?:split|merge|combine|convert|expand) )into|on|even)\\b(?! (?:workers|staff|jobs))|(?:fewer|less|more|\\d+(?:\\.\\d+)?%? (?:fewer|less|more))\\b(?! (?:than )?(?:jobs|workers|staff|people|plants|stores|parts|data|information|details|documents|papers|evidence|tests|time))|(?:to )?${any(WORDS.move, WORDS.result)}(?:s|es|ing|ning|ping)?\\b|(?:losing|falling|sliding|slowing|improving|shrinking|gaining|weakening|seeing|declining|rising|sinking|suffering|dropping)\\b|(?!(?<=\\b(?:stop|halt|suspend|pause|start|begin|resume|restart) )(?:[\\w-]+ )?sales (?:of|in)\\b)(?:(?:its|the|their|a|an|another|some|any|further|record|big|bigger|lower|higher|weak|weaker|strong|stronger|better|worse|\\w+ly) )*(?:[\\w-]+ )?(?:${RESULTS}|goals?|targets?|comeback|dent|difference|progress|headway)\\b|it\\b|(?:to|for) (?:its|this|that|it|worries|losses|fears)\\b|dearly\\b|time\\b))`;
 /** And what makes it a figure of speech, or a judgment: "close the gap", "end the year lower", "make dealers unhappy". Read on the verb and all that follows it. */
-const NO_REAL_ACT = rx(`^(?:\\w+(?: (?:down|out|up|over|off|back|in))?(?: (?:to|into|on|from))? (?:(?:the|a|an|its|their|any|this|another) )?(?:[\\w-]+ )?${any(WORDS.figures)}\\b|[^,;]{1,40} as (?:the|a|an|its) (?:[\\w-]+ )?(?:leader|winner|loser|king|favou?rite|top|best|number one)\\b`
-  + `|(?:close|end|start|begin|open)(?: out)? (?:the|a|its|this|another)(?: [\\w-]+)? (?:year|quarter|month|week|day|session|season|decade)\\b`
-  + `|[\\w ]+? (?:(?:the|a|an|its|another) )?(?:strong|weak|poor|good|bad|better|worse|great|terrible|awful|disappointing|dismal|stellar|robust|tough|rough) \\w+`
+const NO_REAL_ACT = rx(`^(?!defend(?:ing)? itself (?:in court|against (?:the|a|an) (?:[\\w-]+ )?(?:suits?|lawsuits?|claims?|charges?))\\b)(?:\\w+(?: (?:down|out|up|over|off|back|in))?(?: (?:to|into|on|from))? (?:(?:the|a|an|its|their|any|this|another) )?(?:[\\w-]+ )?${any(WORDS.figures)}\\b|[^,;]{1,40} as (?:the|a|an|its) (?:[\\w-]+ )?(?:leader|winner|loser|king|favou?rite|top|best|number one)\\b`
+  + `|(?:close|end|start|begin|open|finish|complete)(?: out)? (?:the|a|its|this|another)(?: [\\w-]+)? (?:year|quarter|month|week|day|session|season|decade)\\b`
+  + `|[\\w ]+? (?:(?:the|a|an|its|another) )?(?:strong|weak|poor|good|bad|better|worse|great|terrible|awful|disappointing|dismal|stellar|robust|tough|rough|losing|winning|failing|sinking|risky|foolish|wise|smart|bold) \\w+`
   + `|[^,;]* (?:to the (?:benefit|detriment|relief|delight|dismay|joy|satisfaction|credit) of|at the (?:expense|cost) of)\\b`
-  + `|hold (?:the line|its own|firm|sway)\\b|pay (?:the|a|an) (?:[\\w-]+ )?price\\b|fight (?:to|on|back|for (?:its|survival|life|share))\\b|deliver (?:for|on)\\b|make (?:money|its mark|a mark)\\b`
+  + `|hold (?:the line|its own|firm|sway)\\b|pay (?:the|a|an) (?:[\\w-]+ )?price\\b|fight (?:to|on|back|for (?:its|survival|life|share))\\b|deliver(?: (?:for|on|again|as|well|soon|next|this|in time)\\b|[.,;!?]|$)|make (?:money|its mark|a mark)\\b|finish(?:ing)? (?:first|second|third|last|ahead|behind|strong|weak)\\b|lend (?:support|itself|weight|strength|hope|credence)\\b|form (?:a|the) (?:[\\w-]+ )?(?:base|bottom|floor|top)\\b|respond(?! to\\b)|respond to [^,;]{1,40} with\\b`
+  + `|give [\\w' -]{1,30}? (?:hope|reasons?|cause|pause|comfort|something|nothing|a (?:headache|scare|lift|lesson|chance|shot))\\b|pass(?:ing)? (?:its|the|all|other) (?:[\\w-]+ )?(?:rivals?|peers?|competitors?|peak|best|worst|test)\\b`
   + `|(?:leave|make) (?:its |the )?(?:${any(WORDS.crowd)}|it|them)\\b|add (?:[\\w-]+ )?(?:customers|clients|users|subscribers|buyers|value)\\b|join the (?:losers|winners|ranks)\\b`
   + `|move (?:past|beyond|closer|away|ahead|fast|slowly|quickly|(?:the )?markets?)\\b|\\w+ (?:wide|deep|deeper|big|small)\\b(?! \\w)|cut deeper\\b|leave [^,;]{1,40} behind\\b|challenge [^,;]{1,40} for\\b|drop (?:behind|into|to (?:${RANK}|last))\\b|settle (?:into|for (?![$\\d]))|return to (?:form|normal|growth|favou?r|health|life|profitability|the black|its (?:best|old|former|peak))\\b)`);
+
+const A_JOB = any(WORDS.job);
+/**
+ * What someone does in a job, by the verb and what may stand behind it: "will step down in June", "will succeed her", "will
+ * become its finance chief", "will leave at the end of the year". Never "will leave it weaker" or "will lead it out of trouble".
+ */
+const IN_A_JOB = [
+  [/^(?:step (?:down|aside)|retire|resign|depart)\b/i, /^(?! \w+(?:ing|er)\b)/],
+  [/^(?:leave|join|rejoin)\b/i, rx(`^(?:[.,;!?]|$| (?:${OWN}|(?:its|the|${CO}'s|the company's) (?:[\\w-]+ )?(?:board|job|post|role)|in|on|at|after|by|for|when|once|as|this|next|later|early|from)(?![\\w']| [^,;]*\\b(?:weaker|stronger|short|behind|exposed|worse|better)\\b))`)],
+  [/^(?:succeed|replace)\b/i, cased(`^ (?:him|her|them|(?:its|the|${CO}'s|the company's) (?:[\\w-]+ ){0,3}${A_JOB}\\b|(?!${CO}\\b)\\p{Lu}[\\p{L}.-]+(?![\\p{L}'-]))`)],
+  [/^(?:take over|start|begin|return)\b/i, /^(?:[.,;!?]|$| (?:as|from|in|on|at|after|when|once|next|this|later|the (?:job|role|post)|work)\b)/i],
+  [/^(?:stay on|serve)\b/i, /^$/],
+  [/^(?:become|be|stay on|stay|remain|serve|continue)\b/i, rx(`^ (?:(?!${any(WORDS.judgment)}\\b)[\\w'-]+ ){0,5}?${A_JOB}\\b|^ (?:until|through|in the (?:job|role|post))\\b`)],
+  [/^(?:lead|run|oversee|head|manage)\b/i, rx(`^ (?:${OWN}|(?:its|the|${CO}'s|an?|both) [^,;]{1,50}?\\b(?:units?|division|business|businesses|team|operations|company|search|group|arm|office|plants?))\\b(?![^,;]*\\b(?:to|into|out|back|through|towards?|past|up|down)\\b)`)],
+];
+const GIVES_A_JOB = rx(`^(?:replace|name|appoint|hire|elect|promote) (?:its|an?|the|${CO}'s) (?:[\\w-]+ ){0,3}${A_JOB}\\b`);
+/** Someone who holds a job, by the job: "its finance chief", "the new chief executive". */
+const A_JOB_HOLDER = rx(`(?:^|\\b(?:and|but|that|said|says) )(?:its|the|a|their)(?: (?:new|next|current|outgoing|interim|longtime|acting))? (?:[\\w-]+ ){0,2}${A_JOB}$`);
+const A_FULL_NAME = cased('(?:^|[\\s"\'(])(\\p{Lu}[\\p{L}\'.-]*(?: \\p{Lu}[\\p{L}\'.-]*){0,3}),?$');
+const JOB_CHANGE = rx(`\\b${any(WORDS.jobChange)}\\b`);
+const HAS_A_JOB = rx(`\\b(?:${A_JOB}|(?:its|the|${CO}'s|company's) board)\\b`);
+const A_CROWD = rx(`^${any(WORDS.crowd, WORDS.people)}$`);
+/** Is this someone who holds a job or gets one: by the job, or a name the item sets beside a job? "Who" is whoever stands before it. */
+function isInAJob(lead, { sentence, sentences }) {
+  const one = /(?:^|\s)who$/i.test(lead) ? sentence.slice(0, Math.max(0, sentence.search(/,? who\b/i))) : lead;
+  if (AN_OFFICER.test(one) || A_JOB_HOLDER.test(one)) return true;
+  const whole = one.match(A_FULL_NAME)?.[1] ?? CO;
+  const name = whole.split(' ').at(-1);
+  return name !== CO && !A_CROWD.test(whole) && sentences.some((s, i) => JOB_CHANGE.test(s.text) && s.text.includes(name) && HAS_A_JOB.test(`${sentences[i - 1]?.text ?? ''} ${s.text}`));
+}
+/**
+ * What is set by a deal, a recall or a grant, and is no forecast: "holders will receive 0.4 share for each", "dealers will replace
+ * the board at no cost", "will get $90 million in tax breaks". The item has to print it, and what hangs on it.
+ */
+const TERMS = Object.freeze({
+  'what is done for the users of a thing': each(`\\b(?:dealers|technicians|mechanics|service centers|repair shops) (?:will|can|would) (?:also |then )?(?:inspect|check|fix|repair|replace|update|correct|install|reprogram|tighten|adjust|remove|refund)\\b(?! (?:${CO}|it|them|the company|its (?!(?:own )?(?:part|door|valve|board)))\\b)(?=[^.;]*\\b(?:recall\\w*|free|no (?:extra )?(?:cost|charge)|without charge)\\b)`
+    + '|\\b(?:owners?|customers?|consumers?|users?|drivers?|patients?|passengers|members|people)(?: (?:of|with|whose|who) [^,;]{1,50}?)? (?:will|can|may) (?:also |then )?(?:(?:get|receive|be (?:given|offered|sent)|ask for|choose|claim|request) (?:(?:an?|their|the|either|new|free|full|partial|cash|store|gift|written|repair|safety) ){0,3}(?:refunds?|repairs?|replacements?|credits?|vouchers?|letters?|notices?|money back|kits?|parts?)|be (?:notified|told|contacted))\\b'),
+  'what a deal gives its holders': each(`\\b(?:shareholders?|stockholders?|holders|investors|owners) (?:will|would|are to) (?:also |each )?(?:receive|get|own|hold|be paid)(?= (?:about |roughly |nearly |up to |a total of |a combined )?(?:\\$?\\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|half (?=an?\\b|of the (?:combined|merged|new)\\b)|an? (?:share|third|quarter|half|majority|stake)|cash|shares|stock)\\b))(?! [^,;]*\\b(?:more|less|fewer|higher|lower|${any(WORDS.judgment)})\\b)`),
+  'money that is due': each('\\b(?:will|would) (?:also |then )?(?:get|receive|be paid|collect) (?:about |up to |roughly |nearly |more than |at least |a )?\\$\\d[\\d.,]*(?: (?:million|billion|trillion))?(?= (?:a (?:share|year|month)|per share|for (?:its|the|each|every)|from (?:the (?:sale|deal|state|settlement|government)|its)|in (?:cash|stock|tax (?:breaks|credits)|grants?|aid|subsidies|damages|insurance|compensation|fees|rent|royalties))\\b)'),
+  'who votes, and on what': each('\\b(?:shareholders?|stockholders?|holders|investors|members|workers|unions?|lenders|creditors) (?:will|are (?:due |set |scheduled )?to|would) (?:also |then )?vote (?:on|in|at|by|next|this)\\b(?![^,;]*\\b(?:feet|wallets?|down|against|for|favou?r|no|yes)\\b)'),
+  'who loses a job': each('\\b(?:workers|employees|people|staff|jobs|positions|roles) (?:will|would) (?:also )?(?:lose their jobs|be (?:cut|eliminated|laid off|let go|affected))\\b'),
+  'what a new rate costs a home': each('\\b(?:homes?|households?|customers?|famil(?:y|ies)|residents?|bills?|users?) (?:will|would) (?:also )?(?:pay|rise by|go up by|increase by) (?:about |up to |roughly |nearly |an average of )?\\$\\d[\\d.,]*(?: more)?(?: an?| per| each| every)? (?:month|year)\\b'),
+  'what a deal lets it do until then': each('\\b(?:may|can) (?:still |also )?(?:look for|seek|solicit|consider|shop for|talk to|weigh|accept) (?:(?:an?|the|other|better|rival|higher|competing|another) )+(?:offers?|bids?|buyers?|bidders?|suitors?|deals?)\\b'),
+  'how many a site will employ': each('\\b(?:that|which|and) (?:will|would) (?:also |then )?employ (?:about |up to |nearly |roughly |more than |at least |as many as |an? )?[\\d,]+\\b'),
+});
+/** What is arranged: "will be called Halden Mills", "will be based in Tulsa", "will be added to the index". Never "will be sold off", "will be run down". */
+const IS_ARRANGED = rx(`^${WILL_ACT}${BETWEEN} be (${any(WORDS.arranged)})\\b(?! (?:off|down|out|back|up|into|worse|better|less|more|lower|higher|hostage|accountable|short|at a)\\b)`);
+/** The item tells that the company itself is bought: "agreed to buy THECO for $62 a share", "the company will be taken private". */
+const IS_BOUGHT = rx(`\\b(?:buy|buying|buys|bought|acquire|acquiring|acquires|acquired|purchase|purchased|take|taking|taken) (?:${COMPANY})\\b(?!')|\\b${COMPANY}\\b(?!')[^.;]{0,40}\\bbe(?:ing)? (?:bought|acquired|sold|taken (?:over|private))\\b|\\b(?:purchase|takeover|buyout|acquisition) of ${COMPANY}\\b(?!')`);
+const A_CAPITAL = cased('^ (?:as )?(?:the )?["\']?\\p{Lu}');
+/** What is not arranged but befalls: a figure of the business, the stock, a crowd. */
+const NOT_ARRANGED = rx(`\\b(?:${any(WORDS.figure, WORDS.crowd)}|stock|shares|price)$`);
+
+const SOME_MORE = rx('\\b(?:fewer|less|more|further|additional|another|extra|cut\\w*|reduc\\w*|lay\\w* off|laid off|layoffs)\\b');
 const COMPANYS_ACT = rx(`^${WILL_ACT}${BETWEEN} (${any(...WORDS.acts)})\\b${NO_ACT}`);
-const BODYS_ACT = rx(`^(?:will|(?:is|are) (?:due |set |scheduled )?to|plans? to)${BETWEEN} (${any(WORDS.bodyAct)})\\b(?! (?:against|for|in favou?r|that|down|to)\\b)(?<!\\bmeet(?! (?:in|on|to|with|next|again|later|this|at|for|twice|early|late|\\d)\\b|[.,;!?]|$))(?![^,;]*\\b(?:(?<!\\b(?:case|cases|suit|lawsuit|claims?|charges?|complaint|appeal) )against|in favou?r of|down|through|fate|future|side with|sides? with)\\b)(?![^,;]* and (?:\\w+ly |then |also )?(?:side|find|block|approve|reject|fine|back|clear|throw|dismiss|order|punish|allow|ban|let|give|force|strike|uphold|overturn)\\b)`);
-const A_BODY = cased(`(?:^|\\b(?:[Tt]he|[Aa]n?|[Ii]ts|\\p{Lu}[\\p{L}._'-]*) (?:[\\p{L}._'-]+ ){0,4})(?:${any(WORDS.body)}|${any(...listOf(WORDS.body).map((b) => b.replace(/\b./g, (c) => c.toUpperCase())))})(?: (?:of|on|for) (?:the )?[\\p{L}._'-]+(?: \\p{Lu}[\\p{L}._'-]*)*)?$|(?:^|\\s)(?:[Tt]he )?\\p{Lu}{2,6}$`);
+const BODYS_ACT = rx(`^(?:will|(?:is|are) (?:due |set |scheduled )?to|plans? to)${BETWEEN} (${any(WORDS.bodyAct)})\\b(?! (?:against|for|in favou?r|that|down|to)\\b)(?<!\\bmeet(?! (?:in|on|to|with|next|again|later|this|at|for|twice|early|late|\\d)\\b|[.,;!?]|$))(?![^,;]*\\bin (?:its|the|\\w+'s|(?:the )?[\\w.-]+(?: [\\w.-]+)?'s) favou?r\\b)(?![^,;]*\\b(?:(?<!\\b(?:arguments?|objections?|challenges?|cases?|suits?|lawsuits?|claims?|charges?|complaints?|appeals?|verdicts?|judgments?|rulings?|fines?|orders?|motions?|petitions?|penalt(?:y|ies)|awards?|decisions?|trial) )against|in favou?r of|down|through|fate|future|side with|sides? with)\\b)(?![^,;]* and (?:\\w+ly |then |also )?(?:side|find|block|approve|reject|fine|back|clear|throw|dismiss|order|punish|allow|ban|let|give|force|strike|uphold|overturn)\\b)`);
+const A_BODY = cased(`(?:^|\\b(?:and|but|while|as|that) )(?:[\\p{L}._'-]+ ){0,2}(?:regulators|lawmakers|commissioners|senators)$|(?:^|\\b(?:[Tt]he|[Aa]n?|[Ii]ts|\\p{Lu}[\\p{L}._'-]*) (?:[\\p{L}._'-]+ ){0,4})(?:${any(WORDS.body)}|${any(...listOf(WORDS.body).map((b) => b.replace(/\b./g, (c) => c.toUpperCase())))})(?: (?:of|on|for) (?:the )?[\\p{L}._'-]+(?: \\p{Lu}[\\p{L}._'-]*)*)?$|(?:^|\\s)(?:[Tt]he )?\\p{Lu}{2,6}$`);
 const A_MAKER = rx(`\\bthe (?:[\\w.'-]+ ){0,3}${any(WORDS.maker)} ${any(WORDS.say)}\\b`);
 /** A company's own forecast, moved or kept: "cut its full-year sales forecast", and set beside what was expected: "its forecast came in below estimates". */
-const FORECAST_MOVED = rx(`\\b(?:cut|cuts|cutting|lowered|lowers|lowering|raised|raises|raising|lifted|lifts|lifting|trimmed|trims|reduced|reduces|slashed|boosted|increased|narrowed|widened|withdrew|withdraws|withdrawn|pulled|scrapped|suspended|dropped|kept|keeps|held|maintained|reaffirmed|reiterated|repeated|confirmed|backed|left|updated|revised|changed|gave|gives|issued|issues|set|sets|published|stuck to|sticks to|sticking to|stood by|stands by|standing by|(?:did not|didn't|has not|does not|declined to|refused to) (?:give|provide|offer|issue|update|change|repeat|publish|share))(?: \\w+ly)?(?: (?:its|the|a|an|no|any|${CO}'s|the company's)(?: own)?)?(?: [\\w-]+){0,4} ${any(WORDS.outlook)}$`);
+const FORECAST_MOVED = rx(`\\b(?:(?<=\\b(?:led|prompted|caused|forced|pushed|drove|allowed|helped) ${OWN} to )(?:lower|raise|lift|trim|reduce|slash|narrow|widen|withdraw|pull|scrap|suspend|update|revise)|cut|cuts|cutting|lowered|lowers|lowering|raised|raises|raising|lifted|lifts|lifting|trimmed|trims|reduced|reduces|slashed|boosted|increased|narrowed|widened|withdrew|withdraws|withdrawn|pulled|scrapped|suspended|dropped|kept|keeps|held|maintained|reaffirmed|reiterated|repeated|confirmed|backed|left|updated|revised|changed|gave|gives|issued|issues|set|sets|published|stuck to|sticks to|sticking to|stood by|stands by|standing by|(?:did not|didn't|has not|does not|declined to|refused to) (?:give|provide|offer|issue|update|change|repeat|publish|share))(?: \\w+ly)?(?: (?:its|the|a|an|no|any|${CO}'s|the company's)(?: own)?)?(?: [\\w-]+){0,4} ${any(WORDS.outlook)}$`);
 const OWN_FORECAST = rx(`\\b(?:its|${CO}'s|the company's)(?: [\\w-]+){0,4} ${any(WORDS.outlook)}$`);
 /** "… of $16 billion for the year came in below estimates" (set aside), "… is below the one it gave in July". */
 const BESIDE_ANOTHER = /^(?: of \$?\d[\d.,]*%?(?: (?:million|billion|trillion))?(?: a share)?)?(?: for [\w' -]{1,30}?)?(?:(?: \w+){0,3} setaside\b| (?:is|was|came in|stands|stood) (?:above|below|higher than|lower than|up from|down from|unchanged from|in line with|the same as) (?:the one|its|that|what|last|an? (?:earlier|previous|prior)|the (?:earlier|previous|prior|last)|\$?\d))/i;
+/** "is making", "has been making": what the company is at, and what follows it. */
+const IS_AT_IT = each(`(?:(?<!\\b(?:of|at|for|from|with|to|by|about|on|in|like|than|against|near|and|or) )\\b${COMPANY}|${PRONOUN}) ${FACT_ADVERBS}(?:is|has been) ${FACT_ADVERBS}(\\w+ing)\\b([^,;]*)`);
+const ACTS_BY_ING = [...new Set(WORDS.acts.flatMap((kind) => listOf(kind)))].map((v) => [v, rx(`^${ingOf(v)}$`)]);
+const actOfIng = (ing) => ACTS_BY_ING.find(([, form]) => form.test(ing))?.[0];
+/** "is cutting its sales forecast", "is spending more on data centers": plain, though a "will" with the same words behind it is asked about more. */
+const OWN_OUTLOOK_MOVES = rx(`^ (?:(?:its|the|a|an) )?(?:[\\w-]+ ){0,4}${any(WORDS.outlook)}\\b|^ (?:more|less) (?:on|for) `);
+const IS_DOING = each('\\b(?:is|are) (?:(?:also|now|still|already) )*(\\w+ing)\\b');
+const ITS_BOARD = rx(`(?:^|\\b(?:and|but|that|said|says|while) )(?:its|the|${CO}'s|the company's) board(?: of directors)?$`);
 const FOR_THE_COMPANY = rx(`^ (?:for|on|of) ${COMPANY}\\b`);
 const NAMES_THE_COMPANY = rx(`\\b${COMPANY}\\b`);
 const SOMEONE_ELSE = rx(`\\b(?:${any(WORDS.crowd)}|analyst|broker|brokerage)\\b`);
@@ -601,13 +744,13 @@ const stemOf = (word) => {
 };
 const stemsOf = (...lists) => new Set(listOf(...lists).filter((w) => !w.includes(' ')).map(stemOf));
 /** Words that share a kind: acts of one kind, words for the same thing, a way up, a way down. */
-const KINDS = [...WORDS.acts.map((l) => stemsOf(l)), ...SAME_THING.map((l) => stemsOf(l.join(', '))),
+const KINDS = [...WORDS.acts.map((l) => stemsOf(l)), ...SAME_THING.map((l) => stemsOf(l.join(', '))), stemsOf('join, add, include'), stemsOf('base, headquarter, headquarters'), stemsOf('call, name, rename, know'),
   stemsOf('fall, drop, slide, sink, slip, tumble, plunge, decline, dip, shrink, weaken, soften, lower, narrow, slow, worsen'), stemsOf('rise, climb, jump, grow, increase, widen, recover, rebound, improve, gain, strengthen')];
 /** A word as its stem and its kinds, so that two words can be held against each other. */
 const kindsOf = (word) => { const stem = stemOf(word); return [stem, ...KINDS.flatMap((kind, i) => (kind.has(stem) ? [i] : []))]; };
 /** The words of a text that name something: no small word, no adverb. */
 const SAYS_LITTLE = new Set([...[...SMALL_WORDS].filter((w) => !/^(?:cuts?|shares|stock|looks?)$/.test(w)), ...wordsOf('they, them, their, he, she, his, her, we, our, you, your, there, here, be, been, being, own, all, some, any, more, less, much, many, other, others, new, very, just, per, such, out, back, away, again, setaside', WORDS.period, 'day, days')]);
-const keyWords = (text) => (text.match(/[\p{L}\p{N}][\p{L}\p{N}&'._-]*/gu) ?? []).map((w) => w.toLowerCase().replace(/(?:'s|[.'_-])+$/, '')).filter((w) => w !== '' && !SAYS_LITTLE.has(w) && !/(?<!supp|rep|app|fami|assemb|ita|ju|f)ly$/.test(w));
+const keyWords = (text) => (text.replace(/_/g, '.').match(/[\p{L}\p{N}][\p{L}\p{N}&'._-]*/gu) ?? []).map((w) => w.toLowerCase().replace(/(?:'s|[.'_-])+$/, '')).filter((w) => w !== '' && !SAYS_LITTLE.has(w) && !/(?<!supp|rep|app|fami|assemb|ita|ju|f)ly$/.test(w));
 /** Where a sentence of the item ends: never behind "Inc.", "Mr." or an initial. */
 const SENTENCE_END = cased(`(?<!\\b(?:${LEGAL_WORD}|Bros|Mr|Mrs|Ms|Dr|St|No|vs|\\p{Lu}))[.;!?]+["')]*(?: |$)`);
 const IN_THE_PAST = wordsOf(WORDS.past);
@@ -642,7 +785,8 @@ function printsToo(tail, sentences, before, ahead) {
   const last = words.findLast((w) => !kindsOf(w).some((k) => named.has(k)));
   if (last === undefined) return true;
   const enough = words.length + (OF_ITS_OWN.test(tail) ? 1 : 0);
-  return sentences.some((s) => standsIn(last)(s) && (!ahead || standsAhead(words[0])(s)) && words.filter((w) => standsIn(w)(s)).length * 2 >= enough);
+  // one word alone has to be the same one: "and leave" is not printed by "stop using"
+  return sentences.some((s) => (words.length === 1 ? s.holds.has(stemOf(last)) : standsIn(last)(s)) && (!ahead || standsAhead(words[0])(s)) && words.filter((w) => standsIn(w)(s)).length * 2 >= enough);
 }
 const LEADS_ON = /^(?:(?:and|then|but|or|to|also|so|which|thus|thereby|still|even|further|never|not|(?!(?:supp|app|rep)ly\b)[a-z]+ly)\b,? ?)+/i;
 /** A verb that can only tell what is so or was so; and one that may be no verb at all: "battered dealers", "lost ground". */
@@ -714,10 +858,10 @@ function tailsLoose(verb, object, ctx, said) {
   });
 }
 /** A later part that only goes on: ", freeing cash", ", and lose customers"; never ", including two in Ohio". */
-const GOES_ON_WITH_IT = /^(?:(?:and|thus|thereby|further|also|even|then|but|[a-z]+ly) )*(?!(?:including|excluding|according|following|starting|beginning|citing|pending|regarding|concerning|barring|saying|noting|blaming|reflecting|depending|considering|nothing|everything|something|anything|morning|evening|spring|during|adding (?:that|it))\b)\w+ing\b/i;
+const GOES_ON_WITH_IT = /^(?:(?:and|thus|thereby|further|also|even|then|but|[a-z]+ly) )*(?!(?:including|excluding|according|following|starting|beginning|citing|pending|regarding|concerning|barring|saying|warning|cautioning|noting|explaining|blaming|reflecting|depending|considering|nothing|everything|something|anything|morning|evening|spring|during|adding (?:that|it))\b)\w+ing\b/i;
 
 /** The words that name what an act is done to, each with the words for the same thing; small words and what stands after a comma name nothing. */
-const thingsOf = (object) => (object.split(/[,;]/)[0].match(/[\p{L}\p{N}][\p{L}\p{N}&'._-]*/gu) ?? []).map((w) => w.toLowerCase().replace(/[.']+$|'s$/g, ''))
+const thingsOf = (object) => (object.replace(/_/g, '.').split(/[,;]/)[0].match(/[\p{L}\p{N}][\p{L}\p{N}&'._-]*/gu) ?? []).map((w) => w.toLowerCase().replace(/[.']+$|'s$/g, ''))
   .filter((w) => !SMALL_WORDS.has(w)).map((w) => w.replace(/(?<=\w{3})s$/, ''))
   .map((w) => SAME_THING.find((l) => l.some((x) => x.replace(/s$/, '') === w)) ?? [w]);
 /** Where a clause of the item starts. "That", "whether" and "if" start none: what stands before them governs. */
@@ -769,7 +913,9 @@ function overIt(clause, isTo) {
  */
 function itemPrints(verb, ctx, { object = '', form = '', doer = null } = {}) {
   const { item, sentence } = ctx;
-  const verbs = listOf(WORDS.acts.find((kind) => listOf(kind).includes(verb.toLowerCase())) ?? verb);
+  // "will pay $6 billion for a rival" is printed by "agreed to buy a rival for $6 billion"
+  const kinds = WORDS.acts.filter((kind) => listOf(kind).includes(verb.toLowerCase()));
+  const verbs = listOf(verb, ...kinds, ...(/^pay$/i.test(verb) && /\bfor\b/i.test(object) ? ['buy, acquire, purchase'] : []));
   const things = thingsOf(object);
   const near = (at) => item.slice(Math.max(0, at - 160), at + 240);
   const asPlanned = (m) => {
@@ -793,6 +939,8 @@ function itemPrints(verb, ctx, { object = '', form = '', doer = null } = {}) {
     const by = s.who === 'it' || s.who === 'and' ? whoseIt([clause, head], ctx) : s;
     const isOwn = (one) => one.who === 'own' || one.who === 'short' || (one.name ?? '').split(' ').includes(CO);
     // nobody right before it: whoever the sentence names up to here ("Y's board backed a plan to close"), when that is no one but others
+    // "X and Halden agreed to develop a chip": the other one's act as well
+    if (!isOwn(doer) && doer.name !== undefined && TOGETHER.test(isTo && its >= 0 ? before.slice(0, its).trimEnd() : before)) return before.includes(doer.name);
     if (by.who === null) {
       const names = [...head.matchAll(A_NAME)].filter((x) => !BEHIND_A_PREPOSITION.test(head.slice(0, x.index))).map((x) => x[0].replace(/'s$/, '')).filter((n) => !SMALL_WORDS.has(n.toLowerCase()) && usedAsAName(n, item));
       return !isOwn(doer) || names.length === 0 || names.some((n) => n.split(' ').includes(CO) || /^the company$/i.test(n) || ctx.isOwn(n));
@@ -800,8 +948,38 @@ function itemPrints(verb, ctx, { object = '', form = '', doer = null } = {}) {
     return isOwn(by) ? isOwn(doer) : !isOwn(doer) && (doer.name === undefined || by.name.includes(doer.name) || doer.name.includes(by.name));
   };
   const A_PLAN = '\\b(?:plan|plans|planned|planning|proposed|announced|agreed|is|are|considering|considers)\\b';
-  return [...item.matchAll(each(`\\b(?:will|'ll|won't|would|to|shall)${BETWEEN} (?:${verbs.join('|')})\\b|${A_PLAN}(?:(?!${A_PLAN})[^.;]){0,40}\\b${ingOf(...verbs)}\\b`))].filter(asPlanned)
+  // "will hold output flat and return cash" prints a "will return" too
+  // "wants to raise its rates" is printed by "asked the state to let it raise its rates"
+  const asked = A_WISH.test(form) ? `\\b(?:let|allow|permit)(?:s|ting|ing)? (?:it|${COMPANY}) (?:to )?(?:${verbs.join('|')})\\b|` : '';
+  return [...item.matchAll(each(`${asked}\\b(?:will|'ll|won't|would|to|shall)\\b(?:${BETWEEN}|(?:(?!\\b${any(WORDS.say)}\\b)(?:[^.;:]|(?<=\\b[a-z])\\.)){1,90}?(?:,|,? and|,? or)(?: (?:also|then|later|instead))?) (?:${verbs.join('|')})\\b|${A_PLAN}(?:(?!${A_PLAN})[^.;]){0,40}\\b${ingOf(...verbs)}\\b`))].filter(asPlanned)
     .some((m) => things.length === 0 || things.some((same) => cased(`(?<![\\p{L}\\p{N}])(?:${same.map((w) => escaped(w)).join('|')})`, 'i').test(near(m.index))));
+}
+const TOGETHER = cased(`(?:^|[\\s"'(])(?:${CO}|[Tt]he company) and (?:the )?\\p{Lu}[\\p{L}\\p{N}&'._ -]*$`);
+/** An act the item tells in other words: of the thing it is done to ("goes on sale", "payable"), or as a thing ("a $4 billion buyback"). By kind of act. */
+const TOLD_OTHERWISE = [
+  ['sell, launch, introduce, release, roll out, bring out, offer, ship, deliver, unveil, put', '\\b(?:go|goes|going|be|put) on sale\\b|\\b(?:will|to) (?:be (?:sold|available|released|launched|offered)|debut|arrive|ship|hit (?:stores|shelves))\\b|\\bavailable (?:in|from|on|at|starting|by|next)\\b'],
+  ['pay', '\\bdividend\\b(?=[^;]{0,80}\\bpayable\\b)|\\b(?:declared|approved|announced|raised|increased|lifted|boosted|kept|held|set)\\b[^.;]{0,40}\\bdividend\\b'],
+  ['buy back, repurchase, return', '\\b(?:buybacks?|(?:share|stock) repurchases?|repurchase (?:plan|program))\\b'],
+  ['send, submit, provide, hand over', '\\b(?:letters?|notices?|checks|payments) (?:will )?(?:goe?s? out|be (?:sent|mailed))\\b'],
+  ['close, shut, shut down, shutter, idle, mothball', '\\b(?:planned|coming|announced) (?:closure|closing|shutdown)\\b|\\b(?:closure|closing|shutdown) (?:is (?:set|due|planned)|will|comes|takes)\\b'],
+  ['cut, lay off, eliminate, dismiss, reduce, trim', '\\b(?:planned|announced|coming) (?:layoffs|job cuts|cuts)\\b|\\b(?:layoffs|job cuts|cuts) (?:are (?:set|due|planned)|will|start|begin|come)\\b'],
+  ['cut, reduce, trim, lower, slow', '\\b(?:will|to|plans to) (?:slow|cut|reduce|trim|lower)\\b[^.;]{0,40}\\b(?:production|output|spending|hiring|construction)\\b'],
+  ['split', '\\b\\d+-for-\\d+\\b'],
+  ['launch, introduce, release, roll out, bring out, open, start, deliver, ship, build', '\\b(?:delay|postpone|push|move|put)(?:s|ed|d|ing)?\\b(?: (?:back|off))?[^.;]{0,50}\\b(?:to|until|till) (?:(?:early|late|the|next) )?(?:\\d{4}|spring|summer|fall|autumn|winter|January|February|March|April|May|June|July|August|September|October|November|December|(?:first|second|third|fourth) (?:quarter|half))\\b'],
+  ['give, offer, provide, refund, pay', '\\b(?:can|may|will) (?:choose|get|receive|ask for|claim)\\b[^.;]{0,25}\\b(?:refunds?|credits?|replacements?|repairs?|vouchers?)\\b'],
+  ['spin off, separate', '\\bspin-?offs?\\b'],
+  ['join, replace', '\\b(?:will|to) be added to\\b'],
+];
+/** Does the item tell the act that way, near a word of what it is done to, and as no other company's? One it finished, stopped or dropped is none to come. */
+function itemTellsOtherwise(verb, object, ctx) {
+  const things = thingsOf(object);
+  return TOLD_OTHERWISE.filter(([kind]) => listOf(kind).includes(verb.toLowerCase())).some(([, form]) => [...ctx.item.matchAll(each(form))].some((m) => {
+    const head = ctx.item.slice(0, m.index).split(SENTENCE_END).at(-1);
+    const by = whoseIt([head.split(NEW_CLAUSE).at(-1), head], ctx);
+    if (TURNED.test(`${head}${m[0]}`) || /\b(?:complet|finish|end|suspend|halt|paus|dropp|stopp|scrapp|cancel)\w*(?: [\w$.,'-]+){0,5} ?$/i.test(head) || (by.who === 'other' && !by.name.split(' ').includes(CO))) return false;
+    const near = ctx.item.slice(Math.max(0, m.index - 160), m.index + 240);
+    return things.length === 0 || things.some((same) => cased(`(?<![\\p{L}\\p{N}])(?:${same.map((w) => escaped(w)).join('|')})`, 'i').test(near));
+  }));
 }
 const itemPrintsTheBodys = (verb, ctx, form) => itemPrints(verb, ctx, { form })
   || rx(`\\b${listOf(WORDS.bodyActNoun)[listOf(WORDS.bodyAct).indexOf(verb.toLowerCase())]}s?\\b[^.;]{0,40}\\b(?:due|set|scheduled|planned|expected|in|on|by|for|next)\\b`).test(ctx.item);
@@ -818,6 +996,11 @@ const itemPrintsTheBodys = (verb, ctx, form) => itemPrints(verb, ctx, { form })
  *                   ("… and save millions", "… to lift profit") is asked for on its own: hangsLoose
  *   set act         an official body will rule, decide, vote, hear or meet, and the item prints it
  *   own forecast    a company moved or kept its own
+ * And what is set, forecasts no figure of the business, and stands in the item too:
+ *   in a job        someone will leave, start, become, lead or be replaced in a job the item names (isInAJob)
+ *   planned         a plan told as a thing: "plans a stock split in June"
+ *   arranged        an act told by what it is done to: "will be based in Tulsa", "will be added to the index"
+ *   set term        what a deal, a recall, a layoff or a grant gives or costs someone, by a closed list of its own (TERMS)
  */
 function excusesOf(part, { speakers, start, attributed, covered }, ctx) {
   const foreign = speakers.some((s) => s.who === null);
@@ -838,7 +1021,10 @@ function excusesOf(part, { speakers, start, attributed, covered }, ctx) {
       if (and === null) return true;
       const [, told, rest] = and;
       if (placesOf(told, FUTURE).length > 0) return rest === '' ? s.says : printsAhead(rest, part.slice(end), ctx);
-      return rest !== '' && !HOLDS_A_VERB.test(told); // "said farms and dealers will cut orders"
+      const verb = told.search(HOLDS_A_VERB);
+      if (rest !== '') return verb < 0; // "said farms and dealers will cut orders"
+      // "said the breach cost $38 million and will cost another $15 million": only when the item looks ahead to that too
+      return s.says && verb > 0 && keyWords(told.slice(0, verb)).some((word) => printsAhead(word, part.slice(end), ctx));
     });
   };
   /** Where the words of a place start: "is set to close" starts at its "is". */
@@ -855,19 +1041,77 @@ function excusesOf(part, { speakers, start, attributed, covered }, ctx) {
     const s = subjectOf(lead, ctx);
     const said = speakers.findLast((x) => x.at < at && x.says);
     if (tailsLoose(verb, object, ctx, Boolean(said?.who) || Boolean(attributed?.who))) return false;
-    if (s.who === 'it' && said) return said.who !== null || A_MAKER.test(part);
-    const doer = s.who === 'it' ? start : s.who === 'and' ? own.at(-1) ?? start : s;
+    if (s.who === 'it' && said && (said.who !== null || A_MAKER.test(part))) return true;
+    // where the sentence does not say who "it" is, and for "the retailer will", the item does: it has to print the act, and as the company's
+    const it = start?.who ? start : { who: 'own' };
+    const doer = s.who === 'it' ? it : s.who === 'and' ? own.at(-1) ?? (start?.thing ? null : start) : BY_ITS_TRADE.test(withoutAdverbs(lead)) || ITS_BOARD.test(withoutAdverbs(lead)) ? { who: 'own' } : s;
     if (!doer?.who || (doer.who === 'other' && doer.name !== undefined && !usedAsAName(doer.name, ctx.item))) return false;
-    return itemPrints(verb, ctx, { object, form: part.slice(at, at + m[0].length), doer });
+    const form = part.slice(at, at + m[0].length);
+    // "will employ fewer people" is not printed by "will employ 900 people"
+    if (/^ (?:fewer|less|more)\b/i.test(object) && !SOME_MORE.test(ctx.item)) return false;
+    if (itemPrints(verb, ctx, { object, form, doer })) return true;
+    // "will start selling a pump" is printed by "will sell" and by "goes on sale" too
+    const begun = /^(?:start|begin|resume|restart)$/i.test(verb) ? object.match(/^ (\w+ing)\b/)?.[1] : undefined;
+    const does = begun ? actOfIng(begun) : verb;
+    if (does === undefined || TURNED.test(form) || !(doer.who === 'own' || doer.who === 'short')) return false;
+    const told = `${does}${begun ? object.slice(begun.length + 1) : object}`;
+    if (begun && (!COMPANYS_ACT.test(`will ${told}`) || NO_REAL_ACT.test(told))) return false;
+    return (begun !== undefined && itemPrints(does, ctx, { object, form, doer })) || itemTellsOtherwise(does, object, ctx);
+  };
+  // "is opening 620 stores next year" is asked as "will open 620 stores next year"
+  const underWay = ({ at }) => {
+    const m = [...part.slice(0, at).matchAll(IS_DOING)].at(-1);
+    const does = m && actOfIng(m[1]);
+    return Boolean(does) && excusesOf(`${part.slice(0, m.index)}will ${does}${part.slice(m.index + m[0].length)}`, { speakers, start, attributed, covered }, ctx)({ at: m.index, end: m.index + 4 });
   };
   const setAct = ({ at: found }) => {
     const at = startOf(found);
     const m = part.slice(at).match(BODYS_ACT);
-    return m !== null && A_BODY.test(part.slice(0, at).trimEnd()) && itemPrintsTheBodys(m[1], ctx, m[0]);
+    const lead = part.slice(0, at).trimEnd();
+    // "The agency accepted the filing and will decide in June": whoever did the first
+    const body = / and$/i.test(lead) ? lead.slice(0, Math.max(0, lead.search(HOLDS_A_VERB))).trimEnd() : lead;
+    return m !== null && A_BODY.test(body) && itemPrintsTheBodys(m[1], ctx, m[0]);
   };
+  // a change of people, when the item tells of one too
+  const inAJob = ({ at: found }) => {
+    const at = startOf(found);
+    const m = part.slice(at).match(rx(`^${WILL_ACT}${BETWEEN} `));
+    const does = m && part.slice(at + m[0].length);
+    if (m === null || !ctx.sentences.some((s) => JOB_CHANGE.test(s.text) && HAS_A_JOB.test(s.text))) return false;
+    // "… and recover", "… and take the growth with her"
+    if (tailsLoose(does.split(' ')[0], does.slice(does.search(/ |$/)), ctx, false)) return false;
+    // "will replace its finance chief" is the company's
+    if (GIVES_A_JOB.test(does)) return ['own', 'it', 'and', 'short'].includes(subjectOf(part.slice(0, at), ctx).who) || isInAJob(withoutAdverbs(part.slice(0, at)), ctx);
+    return IN_A_JOB.some(([verb, behind]) => verb.test(does) && behind.test(does.replace(verb, ''))) && isInAJob(withoutAdverbs(part.slice(0, at)), ctx);
+  };
+  // "plans a stock split in June", "plans 300 more layoffs": a plan as a thing, when the item prints it as one to come
+  const planned = ({ at, end }) => /^plan(?:s|ning)?\b(?! to\b)/i.test(part.slice(at)) && own.some((s) => s.at === at && ofItself(s.who, part.slice(at)))
+    && !A_RESULT.test(part.slice(end)) && printsToo(part.slice(end).trim(), ctx.sentences, '', true);
+  // what will be done with a thing, when the item tells of it too: by the same verb, and of the same thing
+  const arranged = ({ at: found }) => {
+    const at = startOf(found);
+    const m = part.slice(at).match(IS_ARRANGED);
+    const lead = withoutAdverbs(part.slice(0, at));
+    if (!m || NOT_ARRANGED.test(lead)) return false;
+    const behind = part.slice(at + m[0].length);
+    // "will be called a winner"; and a company the item sells is not one it buys
+    if (/^(?:called|named|renamed|known)$/i.test(m[1]) && !A_CAPITAL.test(behind)) return false;
+    const named = keyWords(behind).slice(0, 4);
+    if (/^(?:bought|acquired|taken|sold|replaced|succeeded)\b/i.test(m[1]) && subjectOf(part.slice(0, at), ctx).who !== null) {
+      return IS_BOUGHT.test(ctx.item) && /^ (?:by|for|in)\b/i.test(behind) && ctx.sentences.some((s) => named.some((word) => standsIn(word)(s)));
+    }
+    const of = named.length > 0 ? named : keyWords(lead).slice(-1);
+    return ctx.sentences.some((s) => LOOKS_AHEAD.test(s.text) && standsIn(m[1].split(' ')[0])(s) && of.some((word) => standsIn(word)(s)));
+  };
+  const setTerm = ({ at, end }) => Object.values(TERMS).some((form) => [...part.matchAll(form)].some((m) => {
+    if (at < m.index || end > m.index + m[0].length) return false;
+    const behind = part.slice(m.index + m[0].length);
+    const words = keyWords(`${m[0]}${behind.split(/[,;]/)[0]}`);
+    return ctx.sentences.some((s) => words.filter((w) => s.holds.has(stemOf(w))).length >= 2) && !tailsLoose(m[0], behind, ctx, false);
+  }));
   const forecastMoved = ({ end }) => (FORECAST_MOVED.test(part.slice(0, end)) || OWN_FORECAST.test(part.slice(0, end)) && BESIDE_ANOTHER.test(part.slice(end)))
     && !SOMEONE_ELSE.test(part.slice(0, end)) && !FOR_THE_COMPANY.test(part.slice(end));
-  return (place, aside = false) => outlook(place, aside) || act(place) || setAct(place) || forecastMoved(place);
+  return (place, aside = false) => outlook(place, aside) || act(place) || (aside && underWay(place)) || setAct(place) || inAJob(place) || planned(place) || arranged(place) || setTerm(place) || forecastMoved(place);
 }
 
 /** Does the item look ahead to this too: the same subject, and a verb of its kind, in a sentence that tells what will come? `before` ends at the form of the future, `after` starts behind it. */
@@ -879,7 +1123,7 @@ function printsAhead(before, after, { sentences }) {
 }
 /** What a company said is a clause of its own when it holds a verb ("orders fell", "costs remain high"); without one it is half of a subject ("farms and dealers will", "the cut and the move will"). */
 const HOLDS_A_VERB = rx(`(?<!\\b(?:the|a|an|its|this|that|any|further|another|more|deep|new|big|price|job|pay|tax|rate|cost|staff) )\\b(?:\\w+ed|${any(WORDS.past, WORDS.either)}|is|has|does|remains?|stays?|keeps?|continues?|persists?|lingers?|${sOf(WORDS.move, WORDS.result)})\\b`);
-const APPOSITION = cased(`(${CO}|[Tt]he company|${A_TITLE}|\\p{Lu}[\\p{L}\\p{N}&'._-]*), ([^,]{1,80}), (?=(?:(?:also|now|then|later|[a-z]+ly) )?(?:${SAYS}|${any(WORDS.expect)}|will|has|had|is|was|[a-z]+ed|${any(WORDS.past, WORDS.either)})\\b)`, 'g');
+const APPOSITION = cased(`(${CO}|[Tt]he company|${A_TITLE}|\\p{Lu}[\\p{L}\\p{N}&'._-]*), ([^,]{1,80}), (?=(?:(?:also|now|then|later|still|again|already|no longer|[a-z]+ly) )?(?:${SAYS}|${any(WORDS.expect)}|will|has|had|is|was|[a-z]+ed|${any(WORDS.past, WORDS.either)})\\b)`, 'g');
 const ENDS_IN_SAYING = rx(`\\b${any(WORDS.say)}$`);
 /** A part that only says when or why: who does something in it is not whom the next "it" stands for. */
 const A_SIDE_CLAUSE = /^(?:because|since|as|if|unless|until|when|after|before|where|while|although|though|which|who|that)\b/i;
@@ -894,25 +1138,33 @@ function futureUnexcused(text, entry, about) {
   parts.forEach((p, i) => {
     const by = p.part.match(BY_WHOM);
     if (!by || i === 0) return;
-    const s = AN_OFFICER.test(by[1] ?? by[2]) ? { who: 'officer' } : subjectOf(by[1] ?? by[2], ctx);
+    const whom = by[1] ?? by[2];
+    const trade = text.includes(CO) ? whom.match(BY_ITS_TRADE)?.[1] : undefined;
+    const s = AN_OFFICER.test(whom) ? { who: 'officer' } : trade !== undefined && isItsTrade(trade, ctx) ? { who: 'own' } : subjectOf(whom, ctx);
     p.speaker = s.who === 'it' ? doerOf(parts[0].part, ctx) ?? { who: null } : { who: s.who === 'and' ? null : s.who };
     for (let k = i - 1; k >= 0 && !parts[k].speaker; k -= 1) parts[k].attributed = p.speaker;
   });
   let before = null; // the last company that spoke or did something, whom an "it" stands for
+  let acted = null; // who did what the last part tells, whom a ", saying" goes on with
   let covered = false; // the part before was a company's own word on the future
   let saidBefore = false; // it said something, of the future or not
   let excusedBefore = false;
   let futureBefore = null; // the part a later one hangs on: ", freeing cash"
   let read = 0;
-  for (const { part, attributed = null } of parts) {
+  for (const [i, { part, attributed = null }] of parts.entries()) {
     const at = told.indexOf(part, read);
     const behindAMark = /[;:(]|\s-+\s/.test(told.slice(read, at));
     read = at + part.length;
     const doer = doerOf(part, ctx);
-    if (doer?.who && !A_SIDE_CLAUSE.test(part)) before = doer;
+    const aside = A_SIDE_CLAUSE.test(part);
+    // what opens the sentence names the next "it" too: "after X closed a plant, it said"
+    if (doer?.who && (!aside || i === 0)) before = doer;
+    // "…, a rival said, and it expects": that "it" may be the rival
+    else if (doer?.who === null && (aside ? before?.thing && A_STRANGER.test(part) : ONE_WHO_SPEAKS.test(part))) before = { who: null };
     // "With orders down it plans to close a plant, X said": the "it" of what a company said is that company
     const start = attributed?.who && attributed.who !== 'officer' ? attributed : doer ?? before;
-    const speakers = speakersOf(part, start, ctx);
+    const speakers = speakersOf(part, start, ctx, { before, acted });
+    if (doer !== undefined) acted = doer;
     const excused = excusesOf(part, { speakers, start, attributed, covered }, ctx);
     const places = placesOf(part, entry.future);
     const good = places.filter(excused);
@@ -933,7 +1185,7 @@ function futureUnexcused(text, entry, about) {
 }
 
 /** Does any of these forms stand in the sentence? */
-const finds = (forms, text, view) => Object.values(forms).some((held) => (held instanceof RegExp ? held.test(text) : held.form.test(text) && !held.unless.test(view)));
+const finds = (forms, text, view) => Object.values(forms).some((held) => (typeof held === 'function' ? held(text) : held instanceof RegExp ? held.test(text) : held.form.test(text) && !held.unless.test(view)));
 /** "Corvane is, by any measure, cheap", "is (by any measure) cheap": the same without what stands between the marks. */
 const AN_ASIDE = / \([^()]{0,60}\)| - [^-,;]{1,40} -(?= )|, (?:by|on|in|at|to|for|with|from|even|after|before|despite|without|frankly|clearly|surely|simply|however|though|of course|as (?:ever|always|expected|usual)|if anything|all told|all in all|again|today|now|once more|like)\b[^,;]{0,40},(?= )/gi;
 /** "Pump sales, the company said, will fall" says the same as "Pump sales will fall, the company said", when one clause goes on behind it. */
@@ -948,14 +1200,15 @@ function refuses(entry, view, ctx) {
 }
 
 /** A "will" that tells a result: "will fall", "would cost", "will be lower". "Will host a call" tells none. */
-const WILL_BE = rx(`\\b${any(WORDS.modal)}${BETWEEN} (?:${any(WORDS.move, 'miss, beat, lose, gain, grow, shrink, weaken, soften, slow, improve, suffer, struggle, recover, narrow, widen, ease, cool, worsen, hurt, hit, reach, stay, remain, keep, continue, total, cost, save, exceed, average, post')}|be (?:lower|higher|weaker|stronger|slower|flat|down|up|below|above|about|around|less|more|better|worse|hurt|hit|helped|under|over|\\$|\\d))\\b`);
+const WILL_BE = rx(`\\b${any(WORDS.modal)}${BETWEEN} (?:${any(WORDS.move, 'miss, beat, lose, gain, grow, shrink, weaken, soften, slow, improve, suffer, struggle, recover, narrow, widen, ease, cool, worsen, hurt, hit, reach, stay, remain, keep, continue, total, cost, save, exceed, average, post')}|be (?:back|ready|complete|completed|finished|done|at full|lower|higher|weaker|stronger|slower|flat|down|up|below|above|about|around|less|more|better|worse|hurt|hit|helped|under|over|\\$|\\d))\\b`);
 /** A word of the outlook lists. "See" at the start of a sentence sends the reader somewhere. */
-const AN_OUTLOOK = rx(`(?<!(?:^|[.!?:;)] ?)["'(]?(?=see\\b))\\b${any(WORDS.expect, WORDS.outlook, 'on track, likely, going to, set to, due to, about to')}\\b`);
+const AN_OUTLOOK = rx(`(?<!(?:^|[.!?:;)] ?)["'(]?(?=see\\b))\\b${any(WORDS.expect, WORDS.outlook, 'on track, likely, going to, set to, due to, about to')}\\b|(?<!\\bprice )\\btarget\\b`
+  + `|\\b${any(WORDS.modal)}${BETWEEN} (?:lift|boost|raise|add to|help|hurt|cut|reduce|lower|trim|squeeze|dent|erase|wipe out|push (?:up|down))\\b[^.;]{0,40}\\b(?:margins?|earnings|profits?|sales|revenue|costs|expenses|income|growth|results)\\b`);
 /** Does the item hold an outlook of its own: a word of those lists, a "will" that tells a result, or the same "will" as the sentence? */
 function holdsAnOutlook(item, view) {
   const told = without(item, NO_FUTURE);
   return AN_OUTLOOK.test(told) || WILL_BE.test(told)
-    || [...view.matchAll(each(`\\b${any(WORDS.modal)}${BETWEEN} (\\w+)`))].some((m) => rx(`\\b${any(WORDS.modal)}${BETWEEN} ${escaped(m[1])}\\b`).test(told));
+    || [...view.matchAll(each(`\\b(?:${any(WORDS.modal)}|to)${BETWEEN} ((?:be|have|get|take|make|keep|stay|remain) \\w+|\\w+)`))].some((m) => rx(`\\b(?:${any(WORDS.modal)}|(?:plans?|intends?|set|due) to)${BETWEEN} ${escaped(m[1])}\\b`).test(told));
 }
 /**
  * Why this sentence may not be shown, or null. Asked after the shared rules, of the sentence as it will be stored
