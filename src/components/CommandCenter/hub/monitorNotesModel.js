@@ -4,8 +4,8 @@
 // how many checks ran, what the player did and when the next check is. Every word is hub/monitorCopy.js's. No model writes here.
 //   - A note is one or two sentences: what mattered most, by the week's own code, and the most telling fact beside it.
 //   - How many checks ran is said only when all of them are known. A day without a mark says nothing: a strained plan's quiet check leaves none.
-//   - Of a past week without a check, "No check was due" is said only when none was; of any other "No check ran", which is true of it whatever the
-//     reason. A week that comes with no code has neither: whether a check ran in it is not known.
+//   - Of a past week without a check, "No check was due" is said only when none was by the days that were sent; of any other "No check ran", which is
+//     true of it whatever the reason. A week that comes with no code has neither: whether a check ran in it is not known.
 //   - What the player did: null could not be read and is left out, an empty list is nothing. A week whose answers were not all read says so.
 //   - A code this build has no words for (a newer server's) is left out, and what is left is never said to be all: not "nothing", not "none was due".
 //   - "My next check" stands on the current week alone, and so does how far the stock's report is.
