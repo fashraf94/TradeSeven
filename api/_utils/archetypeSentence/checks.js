@@ -193,9 +193,10 @@ function codeNamesIn(text) {
 // ── what is not the archetype's own ─────────────────────────────────────────
 // THE PLANS ARE THE PLAYER'S AND THE SECTOR IS THE STOCK'S (the plan thread, 28 Dec 2026). The forms are model.js
 // NOT_ITS_OWN, a closed list: "my" or "our", then none or some of its five words between, then a plan or a sector, in any
-// case. IT DOES NOT REACH PAST ANOTHER WORD: "my limit, and your other plans cover it" passes. A mark is no word, so one
-// inside the phrase hides nothing: "my other, followed plans", 'my "other" plans'. ONE EXCEPTION: a clause can end on "own",
-// so a comma, a dash or an opening bracket right after it ends the form: "the view is my own, other plans of yours hold it".
+// case. IT DOES NOT REACH PAST ANOTHER WORD: "my limit, and your other plans cover it" passes. The marks TO_THE_NEXT names
+// are no words, and hide nothing: "my other, followed plans", 'my "other" plans'. Any other mark ends the form. ONE
+// EXCEPTION: a clause can end on "own", so a comma, a dash (a hyphen is one) or an opening bracket right after it ends the
+// form too: "the view is my own, other plans of yours hold it".
 
 const oneWordOf = (words) => words.map(escapedName).join('|');
 /**
