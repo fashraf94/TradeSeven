@@ -18,13 +18,15 @@
 //    9  every number is in the packet, once formats are made equal       number_not_in_packet
 //   10  every date is one of the packet's, and no weekday on its own     date_not_in_packet
 //   11  none of code's own names: a key, an id, a line's code            code_name
+//   12  no "my plans", no "my sector": neither is the archetype's own     not_its_own
 // Each reason carries one category of its closed list (model.js REFUSED), so the counts say what kind of fault it was.
 //
 // WHAT CODE CANNOT CHECK, and the exam measures: a wrong direction word ("above" where the packet says under), a right
-// number tied to the wrong thing, and whether the sentence weighs what the archetype weighs.
+// number tied to the wrong thing, the player's plans called the archetype's own with no "my" or "our" ("I already follow
+// other plans in its sector"), and whether the sentence weighs what the archetype weighs.
 
 import {
-  ANSWER_KEYS, CODE_NAMES, DROPPED, END_FIELD, END_VALUE, NOT_KNOWN_PATHS, REFUSED, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TAIL_DROPPED, hasText,
+  ANSWER_KEYS, CODE_NAMES, DROPPED, END_FIELD, END_VALUE, NOT_ITS_OWN, NOT_KNOWN_PATHS, REFUSED, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TAIL_DROPPED, hasText,
   isObject, reasonsOf, refusedOf,
 } from './model.js';
 import { notKnownOf } from './packet.js';
@@ -188,6 +190,21 @@ function codeNamesIn(text) {
     .sort((a, b) => a.index - b.index);
 }
 
+// ── what is not the archetype's own ─────────────────────────────────────────
+// THE PLANS ARE THE PLAYER'S AND THE SECTOR IS THE STOCK'S (the plan thread, 28 Dec 2026). The forms are model.js
+// NOT_ITS_OWN, a closed list: "my" or "our", then none or some of its five words between, then a plan or a sector, in any
+// case, with white space or a hyphen from one word to the next. IT DOES NOT REACH PAST ANOTHER WORD, OR PAST A COMMA: "my
+// limit, and your other plans cover it" and "at the limit that is my own, other plans sit in its sector" pass.
+
+const oneWordOf = (words) => words.map(escapedName).join('|');
+const CALLED_ITS_OWN = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${oneWordOf(NOT_ITS_OWN.owner)})(?:[\\s-]+(?:${oneWordOf(NOT_ITS_OWN.between)}))*[\\s-]+(?:(?<plans>${oneWordOf(NOT_ITS_OWN.plans)})|(?:${oneWordOf(NOT_ITS_OWN.sector)}))(?![\\p{L}\\p{N}_])`, 'iu');
+/** The first of the two that a text calls the archetype's own, as its category; null when it calls neither. */
+function calledItsOwnIn(text) {
+  const found = CALLED_ITS_OWN.exec(text);
+  if (found === null) return null;
+  return found.groups.plans === undefined ? 'sector' : 'plans';
+}
+
 // ── the checks ──────────────────────────────────────────────────────────────
 
 /** The rules on the sentence itself, on what is left once the answer's own ending is off. Every fault, in the checks' order. */
@@ -206,7 +223,7 @@ function sentenceFaultsOf(text, packet) {
   const tooMany = shown.split(/\s+/u).filter(Boolean).length > SENTENCE_MAX_WORDS;
   const tooWide = [...shown].length > SENTENCE_MAX_CHARS;
   if (tooMany || tooWide) faults.push(refusedOf('too_long', tooMany && tooWide ? 'both' : tooMany ? 'words' : 'characters'));
-  // 8 to 10: on the sentence folded, so an unusual hyphen, quote mark or space hides nothing
+  // 8 to 12: on the sentence folded, so an unusual hyphen, quote mark or space hides nothing
   const plain = folded(text);
   const banned = bannedIn(plain);
   if (banned !== null) faults.push(refusedOf('banned_word', banned.category));
@@ -241,6 +258,9 @@ function sentenceFaultsOf(text, packet) {
   if (wrong.length > 0) faults.push(refusedOf('date_not_in_packet', wrong[0].category));
   // 11: the first of code's own names
   if (named.length > 0) faults.push(refusedOf('code_name', named[0].category));
+  // 12
+  const calledItsOwn = calledItsOwnIn(plain);
+  if (calledItsOwn !== null) faults.push(refusedOf('not_its_own', calledItsOwn));
   return faults;
 }
 

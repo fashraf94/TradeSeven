@@ -40,7 +40,7 @@ describe('1. the replay: the same plain values give the same packet', () => {
 
   it('the pullback\'s packet, whole, written by hand: the Trend Follower\'s', () => {
     expect(packetFor('T1')).toEqual({
-      packet: 'archetype-sentence-packet/1',
+      packet: 'archetype-sentence-packet/2',
       family: 'tf1',
       night: { date: '2026-12-21', text: 'Mon Dec 21' },
       read: {
@@ -64,10 +64,10 @@ describe('1. the replay: the same plain values give the same packet', () => {
         volume_floor: { name: 'a breakout needs at least, times its usual', text: '1.5' },
       },
       closeAgainst: {
-        sma20: { side: 'above', percent: '2.8' },
-        sma50: { side: 'above', percent: '7.3' },
-        high20: { side: 'under', percent: '8.0' },
-        extension_limit: { side: 'under', percent: '3.2' },
+        sma20: { side: 'above', percent: '2.9' },
+        sma50: { side: 'above', percent: '7.9' },
+        high20: { side: 'under', percent: '7.4' },
+        extension_limit: { side: 'under', percent: '3.1' },
       },
       levels: { stop: '$96.75', target: '$108.40', stopSize: '3.6', targetSize: '8.0', targetOverStop: '2.1', targetCloser: false },
       plan: { followed: { date: '2026-12-02', text: 'Wed Dec 2' }, nextCheck: { date: '2027-01-05', text: 'Tue Jan 5', sessions: 9 } },
@@ -76,7 +76,7 @@ describe('1. the replay: the same plain values give the same packet', () => {
 
   it('the first close back above, whole, written by hand: the Diversifier\'s, with the sector\'s name written "its sector"', () => {
     expect(packetFor('D1')).toEqual({
-      packet: 'archetype-sentence-packet/1',
+      packet: 'archetype-sentence-packet/2',
       family: 'dv1',
       night: { date: '2026-12-21', text: 'Mon Dec 21' },
       read: {
@@ -93,7 +93,7 @@ describe('1. the replay: the same plain values give the same packet', () => {
         stock_move_20: { name: 'it moved, over 20 sessions', text: '+3.51%' },
         sector_move_20: { name: 'its sector fund moved, over 20 sessions', text: '+0.20%' },
       },
-      closeAgainst: { sma50: { side: 'above', percent: '2.3' }, high20: { side: 'under', percent: '6.9' } },
+      closeAgainst: { sma50: { side: 'above', percent: '2.4' }, high20: { side: 'under', percent: '6.4' } },
       levels: { stop: '$91.65', target: '$104.00', stopSize: '5.8', targetSize: '6.9', targetOverStop: '1.1', targetCloser: false },
       cover: { sectorCovered: false },
       plan: { followed: { date: '2026-12-02', text: 'Wed Dec 2' }, nextCheck: { date: '2027-01-05', text: 'Tue Jan 5', sessions: 9 } },
@@ -189,7 +189,7 @@ const isBoolean = (v) => typeof v === 'boolean';
 /** Every path a packet of a family may hold, written by hand, each with what its leaf must be. `*` stands for one place in a list. */
 function pathsOf(family) {
   const paths = {
-    packet: oneOf('archetype-sentence-packet/1'),
+    packet: oneOf('archetype-sentence-packet/2'),
     family: oneOf(family),
     'night.date': matching(ISO),
     'night.text': matching(DAY_TEXT),
@@ -461,9 +461,11 @@ describe('5. why no packet is built: a closed list, and no packet means no call'
 // ── 6. the gaps, the levels, the count of sessions ──────────────────────────
 
 describe('6. the gaps, the levels and the count of sessions', () => {
-  it('where the close stands against each reading, by hand', () => {
+  it('where the close stands against each reading, by hand: how far is a percent OF THE READING', () => {
     // the pullback: 100.40 against 97.55, 93.05, 108.40 and 103.6628
-    expect(packetFor('T1').closeAgainst).toEqual({ sma20: { side: 'above', percent: '2.8' }, sma50: { side: 'above', percent: '7.3' }, high20: { side: 'under', percent: '8.0' }, extension_limit: { side: 'under', percent: '3.2' } });
+    expect(packetFor('T1').closeAgainst).toEqual({ sma20: { side: 'above', percent: '2.9' }, sma50: { side: 'above', percent: '7.9' }, high20: { side: 'under', percent: '7.4' }, extension_limit: { side: 'under', percent: '3.1' } });
+    // its target is its 20-session high: one gap, 7.4 percent of the high here and 8.0 percent of the close among the levels
+    expect([packetFor('T1').readings.high20.text, packetFor('T1').levels.target, packetFor('T1').levels.targetSize]).toEqual(['$108.40', '$108.40', '8.0']);
     // above the limit: 106.00 against 104.30
     expect(packetFor('T6').closeAgainst.extension_limit).toEqual({ side: 'above', percent: '1.6' });
     // flat: exactly at both averages
@@ -474,16 +476,27 @@ describe('6. the gaps, the levels and the count of sessions', () => {
   });
   it('a gap that reads 0.0 at one decimal is written with two; one that two decimals cannot say is left out, and nothing else changes', () => {
     const near = (value) => { const row = structuredClone(MADE_UP_ROWS.T4); row.readings['tf1/sma20'] = { value }; return packetOf({ ...inputFor('T4'), row }).packet; };
+    // the plan thread's own example (28 Dec 2026): 100.40 against 97.60 is 2.9 percent of the average, and 2.8 of the close
+    expect(near(97.6).closeAgainst.sma20).toEqual({ side: 'above', percent: '2.9' });
     // 100.40 against 100.37: 0.0299 percent
     expect(near(100.37).closeAgainst.sma20).toEqual({ side: 'above', percent: '0.03' });
     // 100.40 against 100.4004: both read $100.40, and the gap is too small to say
     const tiny = near(100.4004);
     expect(tiny.readings.sma20.text).toBe('$100.40');
     expect(Object.keys(tiny.closeAgainst)).toEqual(['sma50', 'high20', 'extension_limit']);
-    // decimals that a subtraction in floating point leaves untidy: 4.77 against 2.2 is 53.9 percent of the close
+    // decimals that a subtraction in floating point leaves untidy: 4.77 against 2.2 is 116.8 percent of the average
     const row = structuredClone(MADE_UP_ROWS.T4);
     Object.assign(row.readings, { 'tf1/close': { value: 4.77 }, 'tf1/sma20': { value: 2.2 } });
-    expect(packetOf({ ...inputFor('T4'), row }).packet.closeAgainst.sma20).toEqual({ side: 'above', percent: '53.9' });
+    expect(packetOf({ ...inputFor('T4'), row }).packet.closeAgainst.sma20).toEqual({ side: 'above', percent: '116.8' });
+  });
+  it('NO GAP UNDER A READING REACHES 100 PERCENT, on any packet the made-up rows can build: a price above zero is never the whole of a reading under it', () => {
+    const under = CASES.flatMap((c) => Object.entries(built(c).packet.closeAgainst).filter(([, gap]) => gap.side === 'under').map(([key, gap]) => ({ of: `${c.label} ${key}`, percent: Number(gap.percent) })));
+    // 20 on the Trend Follower's rows and 18 on the Diversifier's, counted by hand
+    expect(under).toHaveLength(38);
+    expect(under.filter(({ percent }) => !(percent > 0 && percent < 100))).toEqual([]);
+    // the two rows whose close is far under a reading: a percent of the close wrote these three 333.0, 696.8 and 107.7
+    const [t9, d8] = [packetFor('T9').closeAgainst, packetFor('D8').closeAgainst];
+    expect([t9.high20, t9.extension_limit, d8.high20]).toEqual([{ side: 'under', percent: '76.9' }, { side: 'under', percent: '87.5' }, { side: 'under', percent: '51.9' }]);
   });
   it('the levels: each size is the row\'s own stored distance over its own close, and a target that is not known takes its sizes with it', () => {
     expect(packetFor('T1').levels).toEqual({ stop: '$96.75', target: '$108.40', stopSize: '3.6', targetSize: '8.0', targetOverStop: '2.1', targetCloser: false });

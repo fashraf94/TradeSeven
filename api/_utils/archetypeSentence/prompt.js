@@ -11,7 +11,7 @@
 
 import { createHash } from 'node:crypto';
 import {
-  ANSWER_KEYS, DV1_FAMILY, END_FIELD, END_VALUE, EXAMINED_FAMILIES, NOT_KNOWN_PATHS, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY, frozen,
+  ANSWER_KEYS, DV1_FAMILY, END_FIELD, END_VALUE, EXAMINED_FAMILIES, NOT_KNOWN_PATHS, SENTENCE_ANSWERS, SENTENCE_ASK_WORDS, SENTENCE_MAX_CHARS, TF1_FAMILY, frozen,
   reasonsOf,
 } from './model.js';
 
@@ -27,19 +27,22 @@ export const SYSTEM_LINES = Object.freeze([
   '- `night`: the night the numbers are of. Every date comes as `date` and as `text`. Write a date as its `text`.',
   '- `read`: code\'s answer. `answer` and `reason` are its verdict, `code` is the number of its line, `line` is the line the player reads, and `checks` are the stored checks behind it, each one holding or not.',
   '- `readings`: the night\'s numbers. Each has a `name`, the words the page uses for it, and a `text`, the number as the page writes it.',
-  '- `closeAgainst`: where the close stands against a reading. `side` is above, under or at, and `percent` is how far, as a percent of the close.',
+  '- `closeAgainst`: where the close stands against a reading. `side` is above, under or at, and `percent` is how far, as a percent of that reading.',
   '- `levels`: the stop and the target of a setup, each one\'s size as a percent of the close (`stopSize`, `targetSize`), and the target\'s distance over the stop\'s (`targetOverStop`, in times; `targetCloser` is true when the target is the closer of the two). It is null unless `read.answer` is found.',
-  '- `cover`: where the packet holds it, `sectorCovered` says whether the player\'s other followed plans already sit in this stock\'s sector.',
+  '- `cover`: where the packet holds it, `sectorCovered` says whether the player\'s other followed plans already sit in this stock\'s sector. Those plans are the player\'s and the sector is the stock\'s: write "your other plans" and "its sector", never "my plans" and never "my sector".',
   '- `plan`: the day the plan was followed (`followed`), and its next check (`nextCheck`) with the number of market sessions from the night to it (`sessions`), where that is known.',
   'A value written {"notKnown": "..."} is not known. Put its path in `notKnown` and say nothing about it. The paths are `levels`, `levels.target` and `plan.nextCheck`. When nothing is marked, `notKnown` is empty.',
   'YOUR ANSWER',
   '- `answer` and `reason`: exactly the packet\'s `read.answer` and `read.reason`. You do not judge the stock again.',
-  '- `notKnown`: as above.',
-  `- \`sentence\`: ONE sentence in plain words, at most ${SENTENCE_MAX_WORDS} words and ${SENTENCE_MAX_CHARS} characters.`,
+  '- `notKnown`: as above. Check all three paths before you answer, `plan.nextCheck` too.',
+  `- \`sentence\`: ONE sentence in plain words, at most ${SENTENCE_ASK_WORDS} words and ${SENTENCE_MAX_CHARS} characters.`,
   `- \`${END_FIELD}\`: always "${END_VALUE}".`,
   'THE SENTENCE',
+  '- Short beats complete. Say two facts at most and write three numbers at most, and let the rest of the packet go: the player has code\'s line right beside your sentence.',
+  '- Leave the night\'s date out: the sentence is about that night without saying so. Write another date only when it is one of your two facts.',
+  '- For a gap between the close and a reading, write the percent or the two prices, never both.',
   '- Do not repeat code\'s line and do not reword it. The player has just read it.',
-  '- Every fact is the packet\'s. Write every number exactly as the packet writes it: never round one, never work out a new one, and never write a number as a word ("twice", "doubled", "a third") unless the packet does.',
+  '- Every fact is the packet\'s. Say what a fact is, never how much it matters or what follows from it, and give no cause for a move: the one verdict is `read.answer`, and it is code\'s. Write every number exactly as the packet writes it: never round one, never work out a new one, and never write a number as a word ("twice", "doubled", "a third") unless the packet does.',
   '- Call a reading by the words of its `name` (for example "20-day average"), never by a short form of your own.',
   '- Never write a key, an id or a line\'s code from the packet (`sma20`, `regime_stack`, `T1`): they are code\'s names, not words.',
   '- Write no date that is not in the packet, and write a date whole, as its `text`: never a weekday, a month or a day of the month on its own.',
@@ -63,7 +66,7 @@ export const SYSTEM_LINES = Object.freeze([
 // The four requirements of the exam's changes (27 Dec 2026), each held by a test:
 //   1  an order of what it weighs; each item names packet fields; no name, no catchphrase, no phrase of code's own lines,
 //      none of rule 5's words
-//   2  it weighs only what packet /1 holds
+//   2  it weighs only what packet /2 holds
 //   3  it says what the sentence is for: the fact that most supports code's answer, and the fact that most cuts against
 //      it where there is one
 //   4  it fixes the voice: first person, as code's lines speak, about the named day, never "today"
@@ -140,7 +143,7 @@ export function schemaOf(family) {
       answer: { type: 'string', enum: [...SENTENCE_ANSWERS], description: 'Exactly the packet\'s read.answer.' },
       reason: { type: 'string', enum: reasonsOf(family), description: 'Exactly the packet\'s read.reason.' },
       notKnown: { type: 'array', items: { type: 'string', enum: Object.values(NOT_KNOWN_PATHS) }, description: 'The paths the packet marks not known. Empty when it marks none.' },
-      sentence: { type: 'string', description: `One sentence, at most ${SENTENCE_MAX_WORDS} words and ${SENTENCE_MAX_CHARS} characters.` },
+      sentence: { type: 'string', description: `One sentence, at most ${SENTENCE_ASK_WORDS} words and ${SENTENCE_MAX_CHARS} characters.` },
       [END_FIELD]: { type: 'string', enum: [END_VALUE], description: 'Always this one value.' },
     },
     required: [...ANSWER_KEYS],

@@ -3,11 +3,11 @@
 // Beta task 6.1, session 1 — THE FACT PACKET, built by one pure function from plain values: no clock, no store, no
 // network. The same values give the same packet, so an exam case and a night of production are built alike.
 //
-// PACKET /1 HOLDS THE READ AND THE PLAN'S OWN DATES, AND NOTHING ELSE (the plan thread, 27 Dec 2026):
+// PACKET /2 HOLDS THE READ AND THE PLAN'S OWN DATES, AND NOTHING ELSE (the plan thread, 27 Dec 2026):
 //   the read      code's answer for the player's archetype, its reason, its fixed line and the row's stored checks
 //   readings      the night's numbers, each with the page's own name for it
-//   closeAgainst  where the close stands against a reading, as a percent of the close
-//   levels        the stop and the target of a found setup, and each one's size
+//   closeAgainst  where the close stands against a reading, as a percent of that reading
+//   levels        the stop and the target of a found setup, and each one's size as a percent of the close
 //   cover         the Diversifier's: whether the player's other followed plans already sit in the stock's sector
 //   plan          the day the plan was followed and its next check, from the plan's own document
 // NOTHING OF THE FACT SHEET: not the plan's health, not a move against the sector fund or the market fund from it, not
@@ -53,15 +53,18 @@ function readOne(key, spec, { row, said }) {
 }
 
 /**
- * Where the close stands against one reading, and how far, as a percent of the close: the plan page's own size
- * function (sizeText, through source.js), used the way the page's replay uses it. Exactly at it is `0.0`. Null for a
- * distance the page's function cannot say: that gap is then left out.
+ * Where the close stands against one reading, and how far, as a percent OF THAT READING: the plan page's own size
+ * function (sizeText, through source.js). Exactly at it is `0.0`. Null for a distance the page's function cannot say: that
+ * gap is then left out.
+ *
+ * A stop's and a target's size are distances from the close, and stay percents of it (levelsOf). So where the target is the
+ * 20-session high the packet holds two percents for one gap, one of the close and one of the high, and both are true.
  */
 function againstOf(close, value) {
   const [c, v] = [unitsOf(close, 8), unitsOf(value, 8)];
   if (c === null || v === null) return null;
   if (c === v) return { side: SIDES.at, percent: '0.0' };
-  const percent = sizeText(Math.abs(value - close), close);
+  const percent = sizeText(Math.abs(value - close), value);
   return percent === null ? null : { side: c > v ? SIDES.above : SIDES.under, percent };
 }
 
