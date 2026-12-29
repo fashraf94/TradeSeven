@@ -305,6 +305,10 @@ describe('3. who may speak of the future', () => {
     ['Corvane cut its full-year sales forecast to $1.8 billion.', 'kept'],
     ['Corvane cuts sales forecast to $1.8 billion.', 'kept'],
     ['Analysts cut their sales forecast for Corvane.', 'business_forecast'],
+    ['Halden\'s forecast of $5.20 was above estimates.', 'business_forecast'],
+    ['Corvane\'s outlook is grim.', 'business_forecast'],
+    ['Analysts were expecting orders to fall.', 'business_forecast'],
+    ['Profit is on course to miss expectations.', 'business_forecast'],
   ])('%s -> %s', (line, wanted, itemText) => {
     expect(reasonOf(line, itemText === undefined ? {} : { itemText })).toBe(wanted);
   });
@@ -331,7 +335,7 @@ describe('4. what must keep passing: near misses, class by class', () => {
       'Cheap imports from Asia hurt pump sales.', 'Expensive steel cut its margins.', 'Discount stores cut their pump orders.', 'Parts were in short supply, dealers said.', 'Corvane is the largest pump maker in the U.S.', 'Corvane is under investigation by a U.S. agency.',
       'Corvane has 4,000 workers.', 'Corvane is closing its Dunmore plant.', 'Corvane is in talks to sell its unit in Brazil.', 'The shares are down 4% since the report.', 'This is the second recall this year.', 'Strong demand in Europe lifted sales.',
       'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The plant is in Dunmore, Ohio.', 'The deal gives Corvane control of a motor maker.', 'The recall covers 40,000 pumps.', 'The plant can make 900 pumps a day.', 'Owners can return the pumps for a refund.',
-      'The item does not mention pump orders.', 'The union has rejected the offer.', 'Two dealers are suing Corvane.', 'Demand from farms is weaker than last year.', 'Its main rival is Halden, a Dutch firm.', 'There are 900 workers at the plant.', 'Halden has more plants than Corvane.', 'The strike is in its third week.', 'Steel makes up 30% of its costs.',
+      'The item does not mention pump orders.', 'The union has rejected the offer.', 'Two dealers are suing Corvane.', 'Demand from farms is weaker than last year.', 'Its main rival is Halden, a Dutch firm.', 'There are 900 workers at the plant.', 'Halden has more plants than Corvane.', 'The item gives no figure for pump sales.', 'The report cites people who know the matter.', 'Corvane filed for a patent on a new can.', 'The strike is in its third week.', 'Steel makes up 30% of its costs.',
       'The purchase was the largest in its history.', 'The item is about a rule on pump safety.', 'The drop in orders was the worst in three years.', 'Investors sued Corvane over the merger.', 'Corvane has agreed to sell its unit in Brazil.',
     ],
     stock_forecast: [
@@ -341,7 +345,8 @@ describe('4. what must keep passing: near misses, class by class', () => {
     business_forecast: [
       'Corvane said its full results would come in March.', 'Sales fell more than analysts had expected.', 'Profit beat estimates.', 'Sales were lower than expected.', 'Corvane would not comment on the report.', 'Orders fell due to weaker demand.', 'Corvane could not find enough workers.',
       'Corvane reported its results ahead of the vote.', 'Corvane has no plans to sell the unit.', 'Owners should stop using the pumps, the agency said.', 'Corvane said it would add a second shift at its Dunmore plant.', 'Corvane signed a contract that runs through 2027.', 'Corvane said it does not plan more job cuts.',
-      'Fall orders rose 4%.',
+      'Fall orders rose 4%.', 'Corvane earned $4.77 a share, against an expected $5.20.', 'Corvane earned $4.77 a share versus $5.20 expected.', 'Sales of $4.1 billion were short of the $4.3 billion consensus estimate.', 'Analysts were expecting a profit of $5.20 a share.',
+      'Corvane\'s forecast of $1.6 billion fell short of estimates.', 'Corvane\'s new forecast is below the one it gave in July.', 'Corvane did not give a forecast for the year.',
     ],
   };
   it('at least ten for each class', () => {
