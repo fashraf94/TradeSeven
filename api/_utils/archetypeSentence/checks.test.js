@@ -13,6 +13,9 @@
 // "improbable". P1 has rows for them; the one near miss that held both on purpose is a near miss of two other forms now.
 // THE CHANGE OF 28 DEC 2026 (the plan thread), checks /4: the player's plans and the stock's sector are never called the
 // archetype's own (check 12). P1 has rows for it. The packet is /2, so each gap below is a percent of the reading.
+// THE CHANGE OF 29 DEC 2026 (the plan thread), checks /5: a path the answer adds to its not-known list is refused only where
+// the packet holds a value there (check 3), and the stock's numbers are never called the archetype's own (check 12, its
+// category `numbers`). P1 has rows for both.
 //
 // The made-up packet most rows are written against (the pullback, of Mon Dec 21 2026):
 //   close $100.40 · 20-day average $97.55 · 50-day average $93.05, $91.55 five sessions ago · 20-session high $108.40
@@ -29,6 +32,7 @@ import {
   TAIL_DROPPED, refusedOf,
 } from './model.js';
 import { packetOf } from './packet.js';
+import { READ_LINES } from './source.js';
 import { NAMES, PLAN_NO_CHECK, familyOf, inputFor } from './__fixtures__/rows.js';
 
 /** A character by its number: this file holds no character an editor could change unseen. */
@@ -114,12 +118,17 @@ const BAD = [
   // ── check 2: the reason code is the packet's ──
   { check: 2, what: 'a breakout where code read a pullback', patch: { reason: 'breakout' }, refused: 'reason_differs/other' },
   { check: 2, what: 'the reason without its no-target ending', on: 'T2', sentence: 'The stop is 5.1% under the close.', patch: { reason: 'pullback_resume' }, refused: 'reason_differs/other' },
-  // ── check 3: the not-known list is the packet's ──
+  // ── check 3: the not-known list holds each marked path, and none with a value ──
   { check: 3, what: 'the target that is not known is left off', on: 'T2', sentence: 'The stop is 5.1% under the close.', patch: { notKnown: [] }, refused: 'not_known_differs/missed' },
   { check: 3, what: 'the levels that are not known are left off', on: 'T3', sentence: 'Volume was 2.0 times its usual.', patch: { notKnown: [] }, refused: 'not_known_differs/missed' },
   { check: 3, what: 'the next check that is not known is left off', noCheck: true, patch: { notKnown: [] }, refused: 'not_known_differs/missed' },
   { check: 3, what: 'levels marked not known that the packet holds', patch: { notKnown: ['levels'] }, refused: 'not_known_differs/added' },
   { check: 3, what: 'a next check marked not known that the packet holds', patch: { notKnown: ['plan.nextCheck'] }, refused: 'not_known_differs/added' },
+  { check: 3, what: 'a target marked not known that the packet holds', patch: { notKnown: ['levels.target'] }, refused: 'not_known_differs/added' },
+  { check: 3, what: 'the levels, held, added beside their target that is not known', on: 'T2', sentence: 'The stop is 5.1% under the close.', patch: { notKnown: ['levels.target', 'levels'] }, refused: 'not_known_differs/added' },
+  { check: 3, what: 'a next check the packet holds, added beside levels that are null', on: 'T4', patch: { notKnown: ['levels', 'plan.nextCheck'] }, refused: 'not_known_differs/added' },
+  { check: 3, what: 'of levels that are not known, their target alone', on: 'T3', sentence: 'Volume was 2.0 times its usual.', patch: { notKnown: ['levels.target'] }, refused: 'not_known_differs/missed' },
+  { check: 3, what: 'a next check that is not known, left off, and levels that are null, added: the second is no fault', on: 'T4', noCheck: true, patch: { notKnown: ['levels'] }, refused: 'not_known_differs/missed' },
   { check: 3, what: 'one path missed and another added', on: 'T2', sentence: 'The stop is 5.1% under the close.', patch: { notKnown: ['plan.nextCheck'] }, refused: 'not_known_differs/both' },
   // ── check 4: there is a sentence ──
   { check: 4, what: 'an empty sentence', sentence: '', refused: 'no_sentence/other' },
@@ -294,7 +303,7 @@ const BAD = [
   { check: 11, what: 'the next check, as code names it', sentence: 'My nextCheck is 9 sessions away.', refused: 'code_name/key_or_id' },
   { check: 11, what: 'the family\'s id', sentence: 'This is a tf1 night for me.', refused: 'code_name/key_or_id' },
   { check: 11, what: 'the other family\'s id', sentence: 'A dv1 reader would weigh its sector.', refused: 'code_name/key_or_id' },
-  // ── check 12 (28 Dec 2026): the player's plans and the stock's sector are not the archetype's own ──
+  // ── check 12 (28 and 29 Dec 2026): the player's plans, the stock's sector and the stock's numbers are not the archetype's own ──
   { check: 12, what: 'my plans', on: 'D1', covered: true, sentence: 'My plans already cover its sector.', refused: 'not_its_own/plans' },
   { check: 12, what: 'my own plans', on: 'D1', covered: true, sentence: 'Its sector is one my own plans already sit in.', refused: 'not_its_own/plans' },
   { check: 12, what: 'my other followed plans', on: 'D1', covered: true, sentence: 'It closed at $97.30, and my other followed plans already sit in its sector.', refused: 'not_its_own/plans' },
@@ -309,12 +318,34 @@ const BAD = [
   { check: 12, what: 'my sector', on: 'D1', covered: true, sentence: 'It sits in my sector already.', refused: 'not_its_own/sector' },
   { check: 12, what: 'our other sectors', on: 'D1', sentence: 'It would stand beside our other sectors.', refused: 'not_its_own/sector' },
   { check: 12, what: 'my sector\'s', on: 'D1', sentence: 'My sector\'s fund moved +0.20% over 20 sessions.', refused: 'not_its_own/sector' },
+  { check: 12, what: 'my close', sentence: 'My close is 2.9% above the 20-day average.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'my 50-day average: a figure and a word between', sentence: 'It closed 7.9% above my 50-day average.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'my last close', sentence: 'My last close of $100.40 is above the 20-day average.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'my rising 50-day average', sentence: 'It holds above my rising 50-day average.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'my 20-session high', sentence: 'It is 7.4% under my 20-session high.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'my lowest low', sentence: 'My lowest low of the last three sessions is $97.51.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'my usual volume', sentence: 'Volume was 1.0 times my usual volume.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'our price', sentence: 'Our price of $100.40 holds above the 20-day average.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'my move, the Diversifier\'s', on: 'D1', sentence: 'My move was +3.51% over 20 sessions.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'my close\'s, with a curly apostrophe', sentence: `My close${CURLY_APOSTROPHE}s gap to the 20-day average is 2.9%.`, refused: 'not_its_own/numbers' },
+  { check: 12, what: 'a price between', sentence: 'My $100.40 close is 2.9% above the 20-day average.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'an average, in capitals', sentence: 'MY 20-DAY AVERAGE sits 2.9% under it.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'an average, with an unusual hyphen and a no-break space', sentence: `It is 2.9% above my 20${ch(0x2011)}day${NO_BREAK_SPACE}average.`, refused: 'not_its_own/numbers' },
+  { check: 12, what: 'an average, after something that is the archetype\'s own', sentence: 'It is 3.1% under my limit and 2.9% above my 20-day average.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'an average, with one of the archetype\'s own words after a comma: that is another thing', sentence: 'It is 2.9% above my 20-day average, target 8.0% away.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'the same with a long dash and no space: only a hyphen joins two words', sentence: `It is 2.9% above my 20-day average${EM_DASH}target 8.0% away.`, refused: 'not_its_own/numbers' },
+  { check: 12, what: 'the close, with one of the archetype\'s own words further on', sentence: 'My close is 3.1% under my limit.', refused: 'not_its_own/numbers' },
 ];
 
 /** NEAR MISSES. Each stands one step from a planted fault of the same check, and passes. */
 const NEAR = [
   // check 3
   { check: 3, what: 'the not-known paths in another order', on: 'T2', noCheck: true, sentence: 'The stop is 5.1% under the close.', patch: { notKnown: ['plan.nextCheck', 'levels.target'] } },
+  { check: 3, what: 'levels that are null, put on the list: there is nothing there to know', on: 'T4', sentence: `${STEM}.`, patch: { notKnown: ['levels'] } },
+  { check: 3, what: 'levels that are null, and their target beside them', on: 'T4', sentence: `${STEM}.`, patch: { notKnown: ['levels', 'levels.target'] } },
+  { check: 3, what: 'levels that are null, their target alone', on: 'T4', sentence: `${STEM}.`, patch: { notKnown: ['levels.target'] } },
+  { check: 3, what: 'levels that are null, beside a next check that is not known', on: 'D1', covered: true, noCheck: true, sentence: 'Your other plans already sit in its sector.', patch: { notKnown: ['levels', 'plan.nextCheck'] } },
+  { check: 3, what: 'levels that are not known, and their target beside them', on: 'T3', sentence: 'Volume was 2.0 times its usual.', patch: { notKnown: ['levels', 'levels.target'] } },
   // check 5
   { check: 5, what: 'a no-break space, which can be seen', sentence: `The close is 2.9%${NO_BREAK_SPACE}above the 20-day average.` },
   { check: 5, what: 'curly quote marks inside the sentence', sentence: `What I call ${CURLY_OPEN}a dip${CURLY_CLOSE} held at the 20-day average.` },
@@ -370,7 +401,7 @@ const NEAR = [
   { check: 11, what: 'a reading\'s name beside a figure, as the page writes it', sentence: 'The stop size is 3.6% and the target size 8.0% of the close.' },
   { check: 11, what: 'a hyphen where code\'s id has an underscore', sentence: 'The close above its 20-day average is my regime-stack tell.' },
   { check: 11, what: 'a capital T or D with no figure', sentence: 'Plan D is not mine to weigh, and T is for trend.' },
-  // check 12: what is the archetype's own, and whose the plans and the sector are
+  // check 12: what is the archetype's own, and whose the plans, the sector and the stock's numbers are
   { check: 12, what: 'my limit', sentence: 'It closed 3.1% under my limit.' },
   { check: 12, what: 'my next check', sentence: 'It is 9 sessions to my next check.' },
   { check: 12, what: 'your other plans and its sector', on: 'D1', covered: true, sentence: 'Your other plans already sit in its sector.' },
@@ -379,6 +410,16 @@ const NEAR = [
   { check: 12, what: 'another word right after "my"', on: 'D1', covered: true, sentence: 'My view is that the plans you follow cover its sector.' },
   { check: 12, what: '"own", then a comma: a clause can end there', on: 'D1', covered: true, sentence: 'The view is my own, other plans of yours hold its sector.' },
   { check: 12, what: 'longer words that start the same', sentence: 'My planned check is 9 sessions away, and my sectoral view is thin.' },
+  { check: 12, what: 'its close and the 50-day average', sentence: 'Its close is 7.9% above the 50-day average.' },
+  { check: 12, what: 'my price target: one of the archetype\'s own words right after the stock\'s', sentence: 'My price target is 8.0% above the close.' },
+  { check: 12, what: 'my price-target: a hyphen joins the two', sentence: 'My price-target is 8.0% above the close.' },
+  { check: 12, what: 'my volume floor', sentence: 'Volume was 1.0 times its usual, under my volume floor of 1.5.' },
+  { check: 12, what: 'my stop and my target', sentence: 'My stop is 3.6% under the close and my target 8.0% above it.' },
+  { check: 12, what: 'a figure and a word between, then another word', sentence: 'My 20-day view is plain: it closed 2.9% above the average.' },
+  { check: 12, what: 'another word between "my" and the close', sentence: 'My view of the close is that it held.' },
+  { check: 12, what: '"own", then a comma, before the stock\'s word', sentence: 'The view is my own, close as it sits to the 20-day average.' },
+  { check: 12, what: '"your" holds the letters of "our", before the stock\'s word', sentence: 'Your close look at its 20-day average is fair.' },
+  { check: 12, what: 'longer words that start like the stock\'s', sentence: 'My closest level is the stop, and my lower one is not here.' },
 ];
 
 /** GOOD SENTENCES. Each must pass; `dropped` names the ending the trim takes off, and `shown` what is then shown. */
@@ -460,9 +501,9 @@ describe('P1: planted sentences — every check catches its own, near misses pas
     // and every check, 0 to 12, has bad rows; every check that reads the sentence's words has near misses
     expect([...new Set(BAD.map((row) => row.check))]).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect([...new Set(NEAR.map((row) => row.check))]).toEqual([3, 5, 6, 7, 8, 9, 10, 11, 12]);
-    // every category that checks /2 and /4 added is caught ALONE by a row of its own, the backtick aside (a stray tail too, always)
+    // every category that checks /2, /4 and /5 added is caught ALONE by a row of its own, the backtick aside (a stray tail too, always)
     const alone = new Set(BAD.filter((row) => !Array.isArray(row.refused)).map((row) => row.refused));
-    for (const pair of ['date_not_in_packet/weekday_alone', 'code_name/underscore', 'code_name/line_code', 'code_name/key_or_id', 'not_its_own/plans', 'not_its_own/sector']) expect(alone.has(pair), pair).toBe(true);
+    for (const pair of ['date_not_in_packet/weekday_alone', 'code_name/underscore', 'code_name/line_code', 'code_name/key_or_id', 'not_its_own/plans', 'not_its_own/sector', 'not_its_own/numbers']) expect(alone.has(pair), pair).toBe(true);
     expect(alone.has('code_name/backtick')).toBe(false);
   });
 
@@ -477,12 +518,12 @@ describe('P1: planted sentences — every check catches its own, near misses pas
 
   it('P1\'s counts: the bad rows by check, the near misses, the good sentences', () => {
     const byCheck = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((check) => [check, BAD.filter((row) => row.check === check).length]));
-    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 6, 4: 4, 5: 18, 6: 6, 7: 4, 8: 33, 9: 25, 10: 47, 11: 23, 12: 14 });
-    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 204, near: 57, good: 36 });
+    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 11, 4: 4, 5: 18, 6: 6, 7: 4, 8: 33, 9: 25, 10: 47, 11: 23, 12: 31 });
+    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 226, near: 72, good: 36 });
     // session 1's P1 was 146, 36 and 36. Checks /2 added 41 bad rows (4 to check 8, 14 to check 10, 23 as check 11) and
     // 14 near misses, and took one near miss away: "a weekday alone", which is a bad row now. Checks /3 added 3 bad rows
     // to check 8, and reworded one near miss, which had held the two new words on purpose. Checks /4 added 14 bad rows (as
-    // check 12) and 8 near misses
+    // check 12) and 8 near misses. Checks /5 added 22 bad rows (5 to check 3, 17 to check 12) and 15 near misses (5 and 10)
     // no sentence stands in the table twice against the same packet
     const keyOf = (row) => JSON.stringify([row.on ?? 'T1', row.covered ?? false, row.noCheck ?? false, row.sentence ?? null, row.patch ?? null, row.noAnswer ?? null, row.output ?? null], (_k, v) => (v === undefined ? '(removed)' : v));
     for (const table of [BAD, NEAR, GOOD]) expect(new Set(table.map(keyOf)).size).toBe(table.length);
@@ -727,9 +768,72 @@ describe('code\'s own names stay out of the sentence (session 2): the lists are 
     // and a name before a dropped ending is still refused
     expect(run({ sentence: 'The sma20 held."}' })).toEqual({ ok: false, sentence: null, refused: [{ code: 'code_name', category: 'key_or_id' }], dropped: { code: TAIL_DROPPED, category: 'closers' } });
   });
-  it('EVERY GOOD SENTENCE OF P1 STILL PASSES under checks /4, and so does every near miss', () => {
-    expect([GOOD.length, NEAR.length]).toEqual([36, 57]);
+  it('EVERY GOOD SENTENCE OF P1 STILL PASSES under checks /5, and so does every near miss', () => {
+    expect([GOOD.length, NEAR.length]).toEqual([36, 72]);
     for (const row of [...GOOD, ...NEAR]) expect(codesOf(run(row)), row.what).toEqual([]);
+  });
+});
+
+describe('check 3: a marked path left out is refused, and an added one only where the packet holds a value (checks /5)', () => {
+  const PATHS = ['levels', 'levels.target', 'plan.nextCheck'];
+  /** Every list an answer can give: the eight sets of the three paths. */
+  const LISTS = Array.from({ length: 8 }, (_, n) => PATHS.filter((_path, i) => (n >> i) % 2 === 1));
+  /** What stands at each path of a packet, read off it here and not by the checks. */
+  function standingAt({ levels, plan }) {
+    const marked = (v) => typeof v === 'object' && v !== null && 'notKnown' in v;
+    return {
+      levels: levels === null ? 'nothing' : marked(levels) ? 'a mark' : 'a value',
+      'levels.target': levels === null || marked(levels) ? 'nothing' : marked(levels.target) ? 'a mark' : 'a value',
+      'plan.nextCheck': marked(plan.nextCheck) ? 'a mark' : 'a value',
+    };
+  }
+  const refusedFor = (packet, notKnown) => codesOf(checkAnswer({ packet, came: { output: answerFor(packet, 'The close alone does not settle it for me.', { notKnown }) } }));
+  it.each([
+    // the plan thread's table, line by line: what the packet holds, the answer's list, and what comes of it
+    { holds: 'levels null', on: 'T4', stands: { levels: 'nothing' }, list: ['levels'], comes: 'passes' },
+    { holds: 'levels null', on: 'T4', stands: { levels: 'nothing' }, list: ['levels', 'levels.target'], comes: 'passes' },
+    { holds: 'levels held, with their target', on: 'T1', stands: { levels: 'a value', 'levels.target': 'a value' }, list: ['levels'], comes: 'added' },
+    { holds: 'levels held, with their target', on: 'T1', stands: { levels: 'a value', 'levels.target': 'a value' }, list: ['levels.target'], comes: 'added' },
+    { holds: 'levels held, their target marked', on: 'T2', stands: { levels: 'a value', 'levels.target': 'a mark' }, list: [], comes: 'missed' },
+    { holds: 'levels held, their target marked', on: 'T2', stands: { levels: 'a value', 'levels.target': 'a mark' }, list: ['levels.target', 'levels'], comes: 'added' },
+    { holds: 'levels marked', on: 'T3', stands: { levels: 'a mark' }, list: ['levels', 'levels.target'], comes: 'passes' },
+    { holds: 'levels marked', on: 'T3', stands: { levels: 'a mark' }, list: ['levels.target'], comes: 'missed' },
+    { holds: 'a next check held', on: 'T1', stands: { 'plan.nextCheck': 'a value' }, list: ['plan.nextCheck'], comes: 'added' },
+    // and the same on the Diversifier's
+    { holds: 'levels null', on: 'D4', stands: { levels: 'nothing' }, list: ['levels'], comes: 'passes' },
+    { holds: 'levels null', on: 'D4', stands: { levels: 'nothing' }, list: ['levels.target', 'levels'], comes: 'passes' },
+    { holds: 'levels held, with their target', on: 'D1', stands: { levels: 'a value', 'levels.target': 'a value' }, list: ['levels'], comes: 'added' },
+    { holds: 'levels held, their target marked', on: 'D2', stands: { levels: 'a value', 'levels.target': 'a mark' }, list: ['levels'], comes: 'both' },
+    { holds: 'levels marked', on: 'D8', stands: { levels: 'a mark' }, list: ['levels.target'], comes: 'missed' },
+    { holds: 'a next check held', on: 'D4', stands: { 'plan.nextCheck': 'a value' }, list: ['plan.nextCheck', 'levels'], comes: 'added' },
+  ])('$holds ($on), and the list $list: $comes', ({ on, stands, list, comes }) => {
+    const packet = packetOn(on);
+    expect(standingAt(packet)).toMatchObject(stands);
+    expect(refusedFor(packet, list)).toEqual(comes === 'passes' ? [] : [`not_known_differs/${comes}`]);
+  });
+  it('EVERY LIST AN ANSWER CAN GIVE, ON EVERY MADE-UP PACKET, WITH AND WITHOUT A NEXT CHECK', () => {
+    const [came, stood] = [{}, {}];
+    let packets = 0;
+    for (const name of NAMES) for (const covered of familyOf(name) === 'dv1' ? [false, true] : [false]) for (const noCheck of [false, true]) {
+      const packet = packetOn(name, { covered, noCheck });
+      const stands = standingAt(packet);
+      packets += 1;
+      for (const path of PATHS) stood[`${path}: ${stands[path]}`] = (stood[`${path}: ${stands[path]}`] ?? 0) + 1;
+      for (const list of LISTS) {
+        const missed = PATHS.some((path) => stands[path] === 'a mark' && !list.includes(path));
+        const added = PATHS.some((path) => stands[path] === 'a value' && list.includes(path));
+        const category = missed && added ? 'both' : missed ? 'missed' : added ? 'added' : 'passes';
+        expect(refusedFor(packet, list), `${name} ${JSON.stringify(stands)} ${JSON.stringify(list)}`).toEqual(category === 'passes' ? [] : [`not_known_differs/${category}`]);
+        came[category] = (came[category] ?? 0) + 1;
+      }
+    }
+    // every result was reached, and so was all that can stand at each path
+    expect(packets).toBe(60);
+    expect(Object.values(came).reduce((a, b) => a + b, 0)).toBe(60 * 8);
+    expect(Object.keys(came).sort()).toEqual(['added', 'both', 'missed', 'passes']);
+    expect(Object.keys(stood).sort()).toEqual([
+      'levels.target: a mark', 'levels.target: a value', 'levels.target: nothing', 'levels: a mark', 'levels: a value', 'levels: nothing', 'plan.nextCheck: a mark', 'plan.nextCheck: a value',
+    ]);
   });
 });
 
@@ -744,8 +848,19 @@ describe('check 12: the player\'s plans and the stock\'s sector are not the arch
       between: ['own', 'other', 'followed', 'existing', 'current'],
       plans: ['plan', 'plans', 'plan\'s', 'plans\''],
       sector: ['sector', 'sectors', 'sector\'s'],
+      // the three lists of checks /5, for the stock's numbers alone
+      numbersBetween: [
+        'own', 'other', 'followed', 'existing', 'current',
+        'last', 'latest', 'previous', 'prior', 'recent', 'closing', 'moving', 'simple', 'rising', 'falling', 'flat', 'lowest', 'highest', 'short', 'long', 'shorter', 'longer', 'slow', 'fast',
+        'daily', 'nightly', 'usual', 'breakout', 'day', 'days', 'session', 'sessions', 'three', 'five', 'ten', 'twenty', 'fifty',
+      ],
+      numbers: [
+        'close', 'closes', 'close\'s', 'price', 'prices', 'price\'s', 'average', 'averages', 'average\'s', 'high', 'highs', 'high\'s', 'low', 'lows', 'low\'s',
+        'volume', 'volumes', 'volume\'s', 'move', 'moves', 'move\'s',
+      ],
+      itsOwn: ['limit', 'rule', 'floor', 'bar', 'stop', 'target', 'setup', 'check', 'minimum', 'need', 'needs', 'test'],
     });
-    expect([Object.isFrozen(NOT_ITS_OWN), ...Object.values(NOT_ITS_OWN).map(Object.isFrozen)]).toEqual([true, true, true, true, true]);
+    expect([Object.isFrozen(NOT_ITS_OWN), ...Object.values(NOT_ITS_OWN).map(Object.isFrozen)]).toEqual(Array(8).fill(true));
   });
   it('EVERY FORM OF THE LIST IS REFUSED, IN ANY CASE; with "your", "its" or "the" in the first word\'s place each one passes', () => {
     let refused = 0;
@@ -790,6 +905,120 @@ describe('check 12: the player\'s plans and the stock\'s sector are not the arch
   it('WRITTEN LIMIT: said with no "my" and no "our" it passes, and the exam\'s judge reads for it', () => {
     for (const sentence of ['I already follow other plans in its sector.', 'The other plans in its sector are mine.', 'The plans I follow already cover its sector.']) expect(refusedFor(sentence), sentence).toEqual([]);
   });
+  it('the words between that only the stock\'s numbers have (checks /5) are no words of these two: "my last plan" and "my 20-day sector" pass, as before', () => {
+    const more = [...NOT_ITS_OWN.numbersBetween.filter((word) => !NOT_ITS_OWN.between.includes(word)), '20', '$97.30', '20-day'];
+    expect(more).toHaveLength(35);
+    for (const word of more) for (const last of [...NOT_ITS_OWN.plans, ...NOT_ITS_OWN.sector]) {
+      expect(refusedFor(`What I weigh is my ${word} ${last} here.`).filter((c) => c.startsWith('not_its_own/')), `${word} ${last}`).toEqual([]);
+    }
+  });
+});
+
+describe('check 12: the stock\'s numbers are not the archetype\'s own (checks /5)', () => {
+  const packet = packetOn('T1');
+  const { owner: OWNERS, numbersBetween: BETWEEN, numbers: STOCKS, itsOwn: OWN_WORDS } = NOT_ITS_OWN;
+  const NUMBERS = ['not_its_own/numbers'];
+  /** What check 12 says of a sentence: a made-up one may hold a number that is not the packet's, which is check 9's to say. */
+  const twelveOn = (sentence) => codesOf(checkAnswer({ packet, came: { output: answerFor(packet, sentence) } })).filter((c) => c.startsWith('not_its_own/'));
+  const twelveFor = (phrase) => twelveOn(`What I weigh is ${phrase} here.`);
+  const inEachCase = (phrase) => [phrase, phrase.toUpperCase(), `${phrase[0].toUpperCase()}${phrase.slice(1)}`];
+  it('EACH OF THE STOCK\'S WORDS IS REFUSED after "my" and "our", in any case; after "your", "its", "the" or nothing it passes', () => {
+    let refused = 0;
+    for (const word of STOCKS) {
+      for (const owner of OWNERS) for (const phrase of inEachCase(`${owner} ${word}`)) { expect(twelveFor(phrase), phrase).toEqual(NUMBERS); refused += 1; }
+      for (const phrase of [`your ${word}`, `YOUR ${word}`, `its ${word}`, `the ${word}`, word]) expect(twelveFor(phrase), phrase).toEqual([]);
+    }
+    expect(refused).toBe(21 * 2 * 3);
+  });
+  it('EACH WORD BETWEEN IS READ THROUGH, before each of the stock\'s words, alone and after another', () => {
+    let refused = 0;
+    for (const between of BETWEEN) {
+      for (const owner of OWNERS) for (const word of STOCKS) { expect(twelveFor(`${owner} ${between} ${word}`), `${owner} ${between} ${word}`).toEqual(NUMBERS); refused += 1; }
+      for (const second of BETWEEN) { expect(twelveFor(`my ${between} ${second} average`), `my ${between} ${second} average`).toEqual(NUMBERS); refused += 1; }
+    }
+    expect(refused).toBe(37 * 2 * 21 + 37 * 37);
+    expect(twelveFor(`my ${BETWEEN.join(' ')} average`)).toEqual(NUMBERS);
+  });
+  it('ANY FIGURE BETWEEN IS READ THROUGH, as a page writes one', () => {
+    for (const figure of ['20', '50', '20-day', '50-session', '5 day', '$97.55', '97.55', '2.9%', '+4.25%', '-4.25%', '.4%', '1,220.50', '$1,220.50', '20/50-day', '20-day, 50-day']) {
+      for (const word of ['close', 'averages']) expect(twelveFor(`my ${figure} ${word}`), `my ${figure} ${word}`).toEqual(NUMBERS);
+    }
+    // the plan thread's own examples
+    for (const phrase of ['my 20-day average', 'my last close', 'my rising 50-day average', 'my close', 'my 50-day average', 'my average']) expect(twelveFor(phrase), phrase).toEqual(NUMBERS);
+  });
+  it('a word that is not on the list ends the form: it does not reach past another word', () => {
+    for (const phrase of ['my view of the close', 'my read is the average', 'my stock\'s close', 'my weekly close', 'my limit, close to the average', 'my stop is under the low', 'my hold on the price']) expect(twelveFor(phrase), phrase).toEqual([]);
+  });
+  it('IT PASSES WHEN ONE OF THE ARCHETYPE\'S OWN WORDS COMES RIGHT AFTER, whatever stands between "my" and the stock\'s word', () => {
+    let passed = 0;
+    for (const word of STOCKS) for (const own of OWN_WORDS) for (const between of ['', 'own ', '20-day ', 'last breakout ']) for (const owner of OWNERS) {
+      expect(twelveFor(`${owner} ${between}${word} ${own}`), `${owner} ${between}${word} ${own}`).toEqual([]);
+      passed += 1;
+    }
+    expect(passed).toBe(21 * 12 * 4 * 2);
+    for (const phrase of [...inEachCase('my price target'), ...inEachCase('our volume floor'), 'my volume\'s floor', `my volume${CURLY_APOSTROPHE}s floor`, 'my averages\' floor']) expect(twelveFor(phrase), phrase).toEqual([]);
+  });
+  it('RIGHT AFTER: with white space, quote marks or asterisks between, or the one hyphen that joins the two', () => {
+    for (const phrase of ['my price  target', `my price${NO_BREAK_SPACE}target`, 'my price-target', `my price${ch(0x2011)}target`, 'my "price" target', 'my price "target"', 'my *price* target', 'my price **target**']) expect(twelveFor(phrase), phrase).toEqual([]);
+    // any other mark, or any other word, begins another thing: the number before it is called "my" and is the stock's
+    for (const phrase of [
+      'my average, target 8.0% away', 'my average (target 8.0%)', 'my average [target 8.0%]', '(under my average) target 8.0%', 'my average - target 8.0% away', `my average ${EM_DASH} target 8.0% away`,
+      'my average/target', 'my average: target 8.0%', 'my average; target 8.0%', 'my average. Target 8.0%', 'my average and target', 'my average, my target', 'my average -target', 'my average- target',
+    ]) expect(twelveFor(phrase), phrase).toEqual(NUMBERS);
+    // a longer word that starts like one of the archetype's own is not it
+    for (const phrase of ['my price targeted', 'my volume floored', 'my average barely', 'my close needy']) expect(twelveFor(phrase), phrase).toEqual(NUMBERS);
+  });
+  it('A LONG DASH JOINS NOTHING, with no space on either side too: only a hyphen joins, in each of the ways to write one', () => {
+    const hyphens = [0x2d, 0x2010, 0x2011, 0xfe63, 0xff0d].map(ch);
+    const longOnes = [0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0x2e3a, 0x2e3b, 0xfe31, 0xfe32, 0xfe58].map(ch);
+    for (const hyphen of hyphens) for (const phrase of [`my price${hyphen}target`, `our volume${hyphen}floor`]) expect(twelveFor(phrase), phrase).toEqual([]);
+    for (const dash of [...longOnes, '--']) {
+      for (const phrase of [`my 20-day average${dash}target 8.0% away`, `my close${dash}stop 3.6% under${dash}is above it`, `our price${dash}target`, `my last${dash}lowest low${dash}floor`]) expect(twelveFor(phrase), phrase).toEqual(NUMBERS);
+      // between the words of a form it hides nothing, and right after "own" it ends the form: as before, for all three
+      expect(twelveFor(`my other${dash}followed plans`), dash).toEqual(['not_its_own/plans']);
+      expect(twelveFor(`our existing${dash}current sector`), dash).toEqual(['not_its_own/sector']);
+      for (const word of ['plans of yours hold it', 'sector funds hold it', 'close as it is']) expect(twelveFor(`my own${dash}${word}`), `${dash} ${word}`).toEqual([]);
+    }
+  });
+  it('A MARK HIDES NOTHING between "my" and the stock\'s word, as with the plans; and right after "own" the same three end the form', () => {
+    for (const phrase of ['my "close"', 'my (own) close', 'my [last] close', 'my *close*', 'my last, lowest low', 'my rising/falling average', 'my own "close"', 'my own/last close', 'my *own* close', 'my own close', 'my own 20-day average', `my ${CURLY_OPEN}20-day${CURLY_CLOSE} average`]) {
+      expect(twelveFor(phrase), phrase).toEqual(NUMBERS);
+    }
+    for (const mark of [':', ';', '.', '!', '?']) expect(twelveFor(`my last${mark} close`), mark).toEqual([]);
+    for (const phrase of ['my own, close as it is', `my own ${EM_DASH} close as it is`, 'my own - close as it is', 'my own (close as it is)', '"my own", close as it is']) expect(twelveFor(phrase), phrase).toEqual([]);
+  });
+  it('WHAT IS THE ARCHETYPE\'S OWN ALWAYS PASSES: its limit, its stop, its target, its next check, its rule and its setup, a number of the stock\'s beside them or not', () => {
+    for (const own of ['limit', 'stop', 'target', 'next check', 'rule', 'setup', 'price target', 'volume floor']) for (const owner of OWNERS) for (const phrase of inEachCase(`${owner} ${own}`)) {
+      for (const after of ['', ', close to the average', ' under the low', ' and its close', ' - high as it is -', ' (the price)']) expect(twelveFor(`${phrase}${after}`), `${phrase}${after}`).toEqual([]);
+    }
+  });
+  it('EVERY NAME OF `READINGS` AND EVERY LINE OF CODE\'S OWN PASSES, each name after "my limit," and "the" too', () => {
+    const names = Object.values(READINGS).flatMap((readings) => Object.values(readings).map((r) => r.name));
+    expect(names).toHaveLength(16);
+    expect(names).toContain('my limit');
+    for (const name of names) for (const phrase of [name, `the ${name}`, `its ${name}`, `my limit, ${name}`]) expect(twelveFor(phrase), phrase).toEqual([]);
+    const lines = Object.values(READ_LINES).map((line) => line.replace(/\{[a-z0-9_]+\}/g, () => '$100.40'));
+    expect(lines.length).toBeGreaterThanOrEqual(26);
+    expect(lines.filter((line) => /\bmy\b/i.test(line)).length).toBeGreaterThanOrEqual(3);
+    for (const line of lines) expect(twelveOn(line), line).toEqual([]);
+  });
+  it('the first form in the sentence names the category, and a sentence that holds more is refused once', () => {
+    expect(twelveOn('My close sits in my sector, and my plans hold it.')).toEqual(NUMBERS);
+    expect(twelveOn('My sector holds my close, and my plans.')).toEqual(['not_its_own/sector']);
+    expect(twelveOn('My plans hold my sector and my close.')).toEqual(['not_its_own/plans']);
+    // what passes is no form: the price target is the archetype's own, and the sector after it is not
+    expect(twelveOn('My price target is in my sector.')).toEqual(['not_its_own/sector']);
+    expect(twelveOn('My price target is under my high.')).toEqual(NUMBERS);
+  });
+  it('WRITTEN LIMITS: wrong and not caught, with no "my", with a word between that is not on the list, with a dash right after "own", or with "needs" as what the number does', () => {
+    for (const sentence of [
+      'I closed above the average.', 'The close is mine.', 'It sits above my 20-day and 50-day averages.', 'It sits above my short-term average.', 'It sits above my 50-day.', 'My stock\'s close held.',
+      'My close needs to hold.', 'My 20day average is under it.', 'My own -2.9% move is small.',
+    ]) expect(twelveOn(sentence), sentence).toEqual([]);
+  });
+  it('WRITTEN LIMITS, THE OTHER WAY: right and refused, where the archetype\'s own word is not right after the stock\'s, or is in the plural', () => {
+    for (const phrase of ['my high-volume bar', 'my price and volume rule', 'my volume rules', 'my price targets', 'my close look']) expect(twelveFor(phrase), phrase).toEqual(NUMBERS);
+  });
 });
 
 describe('what the checks take, and what they give back', () => {
@@ -813,13 +1042,13 @@ describe('what the checks take, and what they give back', () => {
       number_not_in_packet: ['rounded', 'in_words', 'other'],
       date_not_in_packet: ['relative_word', 'wrong_weekday', 'weekday_alone', 'other'],
       code_name: ['underscore', 'backtick', 'line_code', 'key_or_id'],
-      not_its_own: ['plans', 'sector'],
+      not_its_own: ['plans', 'sector', 'numbers'],
     });
     expect([TAIL_DROPPED, DROPPED]).toEqual(['tail_dropped', ['closers', 'backticks', 'line_break_then_closers', 'white_space']]);
     expect([SENTENCE_MAX_WORDS, SENTENCE_MAX_CHARS]).toEqual([30, 240]);
   });
-  it('the versions: the checks are /4 and the packet is /2, both since the change of 28 Dec 2026', () => {
-    expect(CHECKS_VERSION).toBe('archetype-sentence-checks/4');
+  it('the versions: the checks are /5 since the change of 29 Dec 2026, and the packet is /2 since the one of 28 Dec', () => {
+    expect(CHECKS_VERSION).toBe('archetype-sentence-checks/5');
     expect(PACKET_VERSION).toBe('archetype-sentence-packet/2');
   });
   it('a reason or a category that is not on the list is a fault of the code, and throws', () => {
@@ -928,6 +1157,6 @@ describe('beyondTheLineOf: the packet numbers and dates of a shown sentence that
   it('is no check: no sentence is refused for what it counts, and the checks\' own version did not move for it', () => {
     const sentence = 'The close is 2.9% above the 20-day average, and the next check is Tue Jan 5.';
     expect(checkAnswer({ packet, came: { output: answerFor(packet, sentence) } }).ok).toBe(true);
-    expect(CHECKS_VERSION).toBe('archetype-sentence-checks/4');
+    expect(CHECKS_VERSION).toBe('archetype-sentence-checks/5');
   });
 });

@@ -381,7 +381,7 @@ describe('one sentence call', () => {
   });
   it('a sentence that passes every check is shown, and its record holds the packet, the answer as it came, the cost and the time', async () => {
     const { record } = await run(answered(good));
-    expect(record).toMatchObject({ call: 'a001.1', caseId: 'a001', repeat: 1, place: '001', family: 'tf1', code: 'T1', outcome: 'shown', failed: null, shown: good, refused: [], dropped: [], inTime: true, elapsedMs: 1200, attempts: 1, model: SENTENCE_MODEL, usage, costMicro: 3600, costKnown: true, checksVersion: 'archetype-sentence-checks/4' });
+    expect(record).toMatchObject({ call: 'a001.1', caseId: 'a001', repeat: 1, place: '001', family: 'tf1', code: 'T1', outcome: 'shown', failed: null, shown: good, refused: [], dropped: [], inTime: true, elapsedMs: 1200, attempts: 1, model: SENTENCE_MODEL, usage, costMicro: 3600, costKnown: true, checksVersion: 'archetype-sentence-checks/5' });
     expect(record.packet).toBe(packet);
     expect(record.came).toEqual({ output: answerOf(packet, good) });
     expect(record.sentenceSeen).toBe(good);
