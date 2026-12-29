@@ -750,6 +750,7 @@ describe('number: a number or a day only when the stored line holds it', () => {
   const BARE_DOLLARS_THERE = { text: 'Zentrobe Sheds\' price in Hong Kong falls below $50.', figure: '$50', day: null };
   const CDN_AFTER = { text: 'Zentrobe Sheds sells below $5 billion CDN.', figure: '$5 billion CDN', day: null };
   const CAN_AFTER = { text: 'Zentrobe Sheds sells below $5 billion CAN.', figure: '$5 billion CAN', day: null };
+  const EUROS_AND_A_BARE_FIELD = { text: 'Zentrobe Sheds sells below 7 billion euros.', figure: '7 billion', day: null };
   const CAN_THE_VERB = { text: 'Zentrobe Sheds\' shares at $50 can not hold.', figure: null, day: null };
   it.each([
     ['stored euros/year after a size, written as dollars (LR-1)', EUROS_A_YEAR, 'the kettle brings in less than $1.2 billion a year', 'number/digit'],
@@ -780,8 +781,18 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['a stored "$5 billion CAN", written "$5 billion"', CAN_AFTER, 'the kettle brings in less than $5 billion', 'number/digit'],
     ['a stored "$5 billion CAN", written without the number', CAN_AFTER, 'the kettle brings in less than before', 'shown'],
     ['the verb "can" after the amount: the bare dollar is the stored one', CAN_THE_VERB, 'the kettle costs $50', 'shown'],
-    ['a stated limit: the figure field says it bare, so the bare dollar is let through here; the row keeps today\'s line, the card shows the clause (MF-3)', { ...HONG_KONG, figure: '$50' }, 'the kettle costs under $50', 'shown'],
-    ['the same for any other money, as before: euros in the text, the field bare, written as dollars (MF-3)', { text: `Zentrobe Sheds' price falls below ${EURO}50.`, figure: '50', day: null }, 'the kettle costs under $50', 'shown'],
+    // the exam owner's answer of that evening to MF-3: where the test's own words give the amount another money, the
+    // figure field's bare amount lets nothing through. An amount in US dollars, or one only the field holds: as before
+    ['Hong Kong dollars in the text, a bare "$50" in the field, written "$50" (MF-3)', { ...HONG_KONG, figure: '$50' }, 'the kettle costs under $50', 'number/digit'],
+    ['the same, written with its words', { ...HONG_KONG, figure: '$50' }, 'the kettle costs under Hong Kong $50', 'shown'],
+    ['a euro sign in the text, the field bare, written as dollars (MF-3)', { text: `Zentrobe Sheds' price falls below ${EURO}50.`, figure: '50', day: null }, 'the kettle costs under $50', 'number/digit'],
+    ['euros in words in the text, the field bare, written as dollars', EUROS_AND_A_BARE_FIELD, 'the kettle brings in less than $7 billion', 'number/digit'],
+    ['the same, written with no money', EUROS_AND_A_BARE_FIELD, 'the kettle sells fewer than 7 billion lanterns', 'number/digit'],
+    ['the same, written as euros', EUROS_AND_A_BARE_FIELD, `the kettle brings in less than ${EURO}7 billion`, 'shown'],
+    ['the same, written without the number', EUROS_AND_A_BARE_FIELD, 'the kettle brings in less than before', 'shown'],
+    ['a stored "$5 billion CDN" with "$5 billion" in the field, written "$5 billion": both answers of that evening', { ...CDN_AFTER, figure: '$5 billion' }, 'the kettle brings in less than $5 billion', 'number/digit'],
+    ['US dollars in the text, the field without the size, written as the field has it: as before', { text: 'Zentrobe Sheds sells below $7 billion.', figure: '$7', day: null }, 'the kettle costs under $7', 'shown'],
+    ['no number in the text, the field alone holds it: as before', { text: 'Zentrobe Sheds sells fewer sheds.', figure: '7 billion', day: null }, 'the kettle brings in less than $7 billion', 'shown'],
   ])('no word in the place of a unit or of money is dropped: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
