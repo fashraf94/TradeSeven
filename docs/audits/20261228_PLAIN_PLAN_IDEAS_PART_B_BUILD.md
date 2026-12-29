@@ -17,7 +17,7 @@ Marks: **V** = verified by the test, run or script named beside it. **A** = assu
 | Lint gate, production build, rules suite | Exit code 0 each, on the final head (section 12) |
 | Review | Twelve rounds, 32 fresh readers, 205 findings, 201 confirmed and 4 refuted by fresh checkers. The twelfth read the last commits: 6 findings, 6 confirmed, 0 refuted. Two were graded HIGH, because a wrong amount of money can be read. Both are what the letters say, so both are left as built and put to the exam's owner. |
 | Planted bugs | For the first stop, 469: 459 caught outright; of the other 10, five were test gaps (closed and caught), four change nothing a test could see, one is caught by its row never finishing. For the last commits, 88 new ones, all caught, and the 260 earlier ones of the five rule files that still fit were run again on the final code: 258 caught; the other two are the two already shown to change nothing (section 11). |
-| What waits | The founder's merge. After it: the held-out pass, once, on a run page of its own and the founder's typed go; and the monitoring screens' draft (pull request 1257), which merges second and carries both meeting points (section 12.2). **Three questions for the exam's owner are new and open (section 13.4). They do not hold up the merge, because the switch is off. They must be settled before the held-out pass, because the rules freeze there.** |
+| What waits | The founder's merge. After it: the held-out pass, once, on a run page of its own and the founder's typed go; and the monitoring screens' draft (pull request 1257), which merges second and carries both meeting points (section 12.2). **Three questions for the exam's owner are new and open (section 13.4). They do not hold up the merge, because the switch is off. They must be settled before the held-out pass, because the rules freeze there.** Since then this is merged, and all three were answered that evening: section 17. |
 
 ### 1.1 The commits made from the page of Dec 28
 
@@ -150,7 +150,7 @@ The directions-3 harness keeps everything it knows of the plain wording in one c
 | Section 3 (d): the closed list, one file, with a test | `api/_utils/plainLines/tradeWords.js` | `api/_utils/plainLines/tradeWords.js:101`, `api/_utils/plainLines/tradeWords.js:27`; V `api/_utils/plainLines/tradeWords.test.js:22` |
 | Section 4, B9: the tool, 6 seconds, one attempt, $2 cap, never run by the build | Section 8 | `scripts/plain-lines/heldOutPass.js:54`, `scripts/plain-lines/heldOutPass.js:56` |
 | Section 5a, answers 5 and 7 | The first commit of the branch, `0c3a97265` | 36 rows that fail on main's code |
-| The page of Dec 28, Part 2, B1: a closed list of money codes after a dollar amount with a size | One file, 181 codes, its size and its hash held by a test | `api/_utils/plainLines/moneyCodes.js:26`, `api/_utils/plainLines/numbers.js:874`; V `api/_utils/plainLines/moneyCodes.test.js:15` |
+| The page of Dec 28, Part 2, B1: a closed list of money codes after a dollar amount with a size | One file, 181 codes (183 since that evening: section 17), its size and its hash held by a test | `api/_utils/plainLines/moneyCodes.js:26`, `api/_utils/plainLines/numbers.js:874`; V `api/_utils/plainLines/moneyCodes.test.js:15` |
 | B3: thirteen to nineteen | Added to the closed list; "one", "third" and the fraction words stay off it | `api/_utils/plainLines/numbers.js:254` |
 | B5: a closed list of words that say whose dollar it is, right before a dollar sign | The ruling's seven, and what the build added (section 7) | `api/_utils/plainLines/numbers.js:445` |
 
@@ -230,12 +230,12 @@ The company's own name passes every rule whatever marks it holds: it is taken ou
 - Both compare values, never spelling: a stored 1.90 and a written $1.90 are the same; 1,121 is 1121; a stored day and the same day written as month and day are the same.
 - A figure is one number with everything that makes it that number: its value, its sign, its unit, what is joined to its front, and its money when that is not the dollar.
 - What the code knows it names one way however it is spelled. What it does not know it keeps as written, and such a figure is the same only as one written the same way. So an unknown spelling in such a place can make a good line fall back to today's words, and lets no wrong one through. **What the rule leaves unread on purpose is the other way round: there two different amounts can count as the same. The first list of stated limits below names those places and says since when each is so. The file's head names most of the older ones under WHAT IS NOT READ.**
-- **Which dollar is part of the figure (Dec 28, rule changes 1 and 5).** After a dollar figure whose size or unit is already read, three capitals are money when they are on the closed list (`api/_utils/plainLines/moneyCodes.js:26`: ISO 4217's list one as published on Sept 17, 2026, 178 codes, and RMB, CNH and NTD) and are what is measured when they are not: "$5 billion HKD" stays apart from "$5 billion", and "$1.2 billion ARR" is $1.2 billion. Right before a dollar sign, the words of a second closed list (`api/_utils/plainLines/numbers.js:445`) are read as written: Hong Kong, Canadian, Australian, New Zealand, Singapore, Taiwan, New Taiwan; **added by the build:** the letters HK, NZ, NT and CDN, and three capitals of the money-code list but the US dollar's own ("CAD $50 million"). They are held as "50 Hong Kong dollars" is. **Two codes of the list are read as money in neither place, as before: ALL and TOP** (Albania's money and Tonga's) are everyday words in capitals. Tests hold that no other code but USD is passed over (`api/_utils/plainLines/numbers.test.js:1729`, `api/_utils/plainLines/numbers.test.js:1811`). What that addition costs is in the second list below: a code before the sign, and a ticker that is a money code too.
+- **Which dollar is part of the figure (Dec 28, rule changes 1 and 5).** After a dollar figure whose size or unit is already read, three capitals are money when they are on the closed list (`api/_utils/plainLines/moneyCodes.js:26`: ISO 4217's list one as published on Sept 17, 2026, 178 codes, and RMB, CNH and NTD; CDN and CAN too since that evening, section 17) and are what is measured when they are not: "$5 billion HKD" stays apart from "$5 billion", and "$1.2 billion ARR" is $1.2 billion. Right before a dollar sign, the words of a second closed list (`api/_utils/plainLines/numbers.js:445`) are read as written: Hong Kong, Canadian, Australian, New Zealand, Singapore, Taiwan, New Taiwan; **added by the build:** the letters HK, NZ, NT and CDN, and three capitals of the money-code list but the US dollar's own ("CAD $50 million"). They are held as "50 Hong Kong dollars" is. **Two codes of the list are read as money in neither place, as before: ALL and TOP** (Albania's money and Tonga's) are everyday words in capitals. Tests hold that no other code but USD is passed over (`api/_utils/plainLines/numbers.test.js:1729`, `api/_utils/plainLines/numbers.test.js:1811`). What that addition costs is in the second list below: a code before the sign, and a ticker that is a money code too.
 - Numbers in words are the go's closed list with thirteen to nineteen, added on Dec 28 (`api/_utils/plainLines/numbers.js:254`). A month counts only when written with a capital. A day of the week counts too (the build's addition, for "a number or a day").
 - The refusal reads a number in words by the word alone, to the go's letter. The row's rule reads it with what is written against it.
 - The stored test's figure field often says a number of the text again in another reading. That is one number: the refusal allows either reading, the row asks for it once, as the text writes it (`api/_utils/plainLines/numbers.js:1197`).
 
-**Stated limits that can let a wrong amount of money be read.** Each needs a stored test in another money than the US dollar, and a plain clause that keeps its figure and leaves the money out. Each was run through the app's own check and row on the final code, and on the code of the first stop for the last column. The shaping side holds none of them (section 9). **The first stop's record listed five limits, and rightly said that none of those five lets a wrong line through. It did not say that the places below can, and it should have.** The first row is question 2 of section 13.4, the second is question 1, and the rest are question 3.
+**Stated limits that can let a wrong amount of money be read.** Each needs a stored test in another money than the US dollar, and a plain clause that keeps its figure and leaves the money out. Each was run through the app's own check and row on the final code, and on the code of the first stop for the last column. The shaping side holds none of them (section 9). **The first stop's record listed five limits, and rightly said that none of those five lets a wrong line through. It did not say that the places below can, and it should have.** The first row is question 2 of section 13.4, the second is question 1, and the rest are question 3. **Since that evening the first two rows are closed and the rest are accepted as built (section 17).**
 
 | The stored test says | A plain clause with | Row and sheet | The card "What could go wrong" | Since |
 |---|---|---|---|---|
@@ -428,7 +428,7 @@ Every question of the first stop is answered, by the page of Dec 28, 2026, 3:22 
 | 2. A number in words whose unit differs | As built: the refusal reads the word alone | |
 | 3. "one", "third", thirteen to nineteen | Add thirteen to nineteen; leave the rest off | `bb9df3b08` |
 | 4. Relative day words ("next week") | As built | |
-| 5. Whose dollar it is, written before the sign | Yes, a small closed list; the build may add to it and says what it added | `40e9993e2`, section 7. **With a figure field that says the amount bare, the bare dollar still passes the check and the card shows it:** question 2 of section 13.4 |
+| 5. Whose dollar it is, written before the sign | Yes, a small closed list; the build may add to it and says what it added | `40e9993e2`, section 7. **With a figure field that says the amount bare, the bare dollar still passes the check and the card shows it:** question 2 of section 13.4, closed that evening (section 17) |
 | 6. "sells off", "pulls back", "breaks out" pass | Agreed, as built | |
 | 7. The price line for a company whose name itself ends in an apostrophe and an s | Not the exam's. `missing` is safe and stays for now; the words' owner and the founder decide its form | |
 
@@ -447,7 +447,7 @@ Every question of the first stop is answered, by the page of Dec 28, 2026, 3:22 
 
 ### 13.4 Three new questions for the exam's owner, to settle before the held-out pass
 
-The first two came from the twelfth review (MF-1 and MF-3) and were confirmed. The third is the builder's own, from writing this record. All three are about a stored amount in another money than the US dollar. On the first two, what is built is what the letters say; the third is about places the rule leaves unread on purpose. Most are the build's own choice from the earlier rounds; two came with rule change 1 ("$5 billion ARR in HKD" and "$5 billion Canadian ARR"), as section 7's first table says. So the build changed nothing and asks. No stored line of the shaping side is touched by any of them (section 9).
+**All three were answered that evening: section 17.** The first two came from the twelfth review (MF-1 and MF-3) and were confirmed. The third is the builder's own, from writing this record. All three are about a stored amount in another money than the US dollar. On the first two, what is built is what the letters say; the third is about places the rule leaves unread on purpose. Most are the build's own choice from the earlier rounds; two came with rule change 1 ("$5 billion ARR in HKD" and "$5 billion Canadian ARR"), as section 7's first table says. So the build changed nothing and asks. No stored line of the shaping side is touched by any of them (section 9).
 
 | Question | What happens today | If the answer is a change |
 |---|---|---|
@@ -488,3 +488,72 @@ This pull request turns nothing on. In this order; the first may be done before 
    The flag pin guard's entry moves with the switch (`src/config/flagPinGuard.test.js:572`).
 
 **Listed for after the pilot starts:** a plain line in the Dates tab, in the idea line's fallback and in the update panel. **With the words' owner:** the doubled "What could go wrong" of the draft on the guide's sheet, and the form of the price line for a company whose name ends in an apostrophe and an s.
+
+## 17. The evening of Dec 28: the three answers, two commits, and the reader's findings
+
+On the plan thread's page of Dec 28, 2026, 6:05 PM CT, with the exam owner's rulings of that evening. Branch `claude/plain-plan-lines-money`, from main at `c8a6f6575` (pull request 1259 merged), code at `013484c87`. **The line numbers in this section are of that code. Those in sections 1 to 16 are of `cf7fa041c`.**
+
+### 17.1 The exam owner's three answers, word for word
+
+| Question of section 13.4 | Answer | Done |
+|---|---|---|
+| 1. "CDN" on the list? | "CDN: YES, on the list, and CAN with it. I ran it: a stored "$5 billion CDN" shows a plain "$5 billion" today." | `97da2bc1f` |
+| 2. May the figure field let the bare dollar through? | "The figure field: YES, close it. Where the test's own words give an amount another money, the figure field's bare amount lets nothing through that the text's reading would not. I ran it: stored "Hong Kong $7 billion" with the field "$7 billion" shows a plain "$7 billion"." | `78c3b054c`, `013484c87` |
+| 3. The other places left unread? | "The places left unread: ACCEPTED as built. Each needs the model to add a dollar sign the stored line does not have, or to drop a word that says whose money it is. In the held-out print and in directions-3 I read by eye every plain line that holds an amount of money, and every form whose stored line names a money that is not the US dollar." | Nothing was changed |
+
+### 17.2 The commits
+
+| Commit | What it does | What it costs, always today's words |
+|---|---|---|
+| `97da2bc1f` | `CDN` and `CAN` are money codes (`api/_utils/plainLines/moneyCodes.js:48`). The list is **183 codes**: 178 and 5. Its size and its hash moved in the same commit (`api/_utils/plainLines/moneyCodes.test.js:15`). `CAN` needed one line more (`api/_utils/plainLines/numbers.js:393`): a short everyday word right after an amount is read as nothing, and "can" is one. It is read in three capitals only | "$5 billion CDN revenue" of a company that delivers content; a line where `CAN` is no money ("$5 billion CAN bus chips"; with no dollar at all, "5 million CAN chips") |
+| `78c3b054c` | Where the text gives a number another money, what the figure field says of it bare, or as US dollars, adds nothing, for the check and for the row (`api/_utils/plainLines/numbers.js:1224`; what counts as another money is `api/_utils/plainLines/numbers.js:1199`). So a plain "$7 billion" is refused against "Hong Kong $7 billion" with "$7 billion" in the field, and so are a plain "$7 billion" and a plain "7 billion" against "7 billion euros" with "7 billion". An amount the text gives as US dollars, and one only the field holds, are read as before | A number that only may have the other money (a euro sign before "2 billion or 40 million users", with "40 million" in the field); something read as another money that is none ("5 million AMD chips" with "5 million"; "7 billion Medicare dollars" with "$7 billion"); one number given in two moneys, where the field leaves out what tells them apart |
+| `013484c87` | The reader's findings (section 17.4): what is joined to the front of a number is parted into its money and what names the number (`api/_utils/plainLines/numbers.js:1186`), so that "EUR50 million" and "<7 billion euros" are seen as another money too; and what the field measures is compared with what the text measures (`api/_utils/plainLines/numbers.js:1213`), so that "50 kg" beside fifty euros is asked for by the row again | The same as the commit before it |
+
+**The second answer took more than the few lines section 13.4 expected:** the two commits together write 33 lines of code and take out 9, all in `api/_utils/plainLines/numbers.js`. The text's own reading is not touched by them. They belong together, because the last repairs what the reader found in the one before it; the first commit stands on its own.
+
+**It also gives something.** A stored "7 billion euros/year" with a bare "7 billion" in the field used to ask the row for two numbers, so a plain line that said "7 billion euros/year" was kept off the row. Now it is shown.
+
+The prompt prints neither list, so its text did not change and the words version is still 1 (`api/_utils/plainLines/prompt.js:31`). The switch is off (`src/config/plainLinesFlags.js:27`). The held-out tool's list of rule files already named both files, and it works their hashes out as it runs: nothing there had to move.
+
+### 17.3 What section 7 says now
+
+- **The first two rows of its first table are closed.** Row, sheet and card show today's line.
+- **Its other rows stand, accepted as built. Three places belong with them and were named nowhere.** All three are the same on the code before these commits:
+  - **"$5 billion Cdn", with small letters, as Canadian papers write it, is read as $5 billion, and the row shows it.** The list is of three capitals. A bare dollar is refused against "Cdn $5 billion", "Cdn$5 billion" and "$50 Cdn". **This is one more question for the exam's owner, before the held-out pass: should "Cdn" count too?** One word in the list of money words (`api/_utils/plainLines/numbers.js:325`) would close it; tried on a scratch copy, 2 rows of `api/_utils/plainLines/numbers.test.js` turn over, and none of the check's or the row's. "$5 billion (Cdn)" would stay open, as "$5 billion (HKD)" is
+  - "in" or "of" and a money code with more joined to it ("$7 billion in HKD/year") is read as $7 billion, and the row shows it.
+  - A code joined to the first figure of a range ("EUR5-7bn"): the second figure is read bare. The row keeps today's line.
+- **New stated limits, each with a row of its own (`api/_utils/plainLines/numbers.test.js:1920`).** The bare amount still passes the check, and the row and the sheet keep today's line. All were so before these commits:
+  - the field writes the number another way than the text: words against digits; another scale (1.2 billion and 1,200 million); another sign;
+  - the text writes the money past a point, after a dollar sign ("$5 bn. HKD") or with more joined to it ("7 bn. EUR/year");
+  - the text joins the code to the end of the amount ("50CHF"), where letters are as often a thing ("a $5 cup");
+  - the money is on no list ("50p", "Rs50", "50 GBX").
+- **The mirror case is as it was, because the answer names only the test's own words:** where the text says the amount bare and only the field names another money, a plain bare dollar passes the check, the row and the sheet keep today's line, and the card shows the clause.
+
+### 17.4 The reader
+
+One fresh Sonnet 5.6 reader (round 13), on a `git archive` copy, read-only, without the built-in advisor. It read the first two commits; the second was then `ad2fa318a`, never pushed: the same code with one wrong example in its message. **Five findings: 1 high, 1 medium, 3 low. All five were confirmed by running each input through the check and the row, on the code before and after. Three are closed, two are left.** The third commit was read by no second reader: it is held by its rows, its planted bugs and the made-up grids below.
+
+| Finding | Grade | What it said | What was done |
+|---|---|---|---|
+| MG-1 | High | A money code joined to the front of the amount ("EUR50 million", "RMB500 million") was not seen, so a bare field still let a plain "$50 million" through the check | Closed. The same cause, found while closing it: a mark before the number ("<7 billion euros", "~7 billion euros" with "7 billion" in the field). "Rs500", of the same finding, is on no list: a limit |
+| MG-2 | Medium | Made by the second commit: a field in a unit the code does not know ("50 kg" beside fifty euros) was left out, so the row showed a line without it | Closed: asked for again, as before |
+| MG-3 | Low | "50CHF", "$50HKD" and "50 GBX" with a bare field: the bare dollar passes the check | Left. They were so before, the row keeps today's line, and closing the first two means reading letters after an amount as money, which would take "a $5 cup" for Cuban pesos |
+| MG-4 | Low | "7 bn. EUR/year" with "7bn": the same | Left. What stands past a point is as often the next sentence |
+| MG-5 | Low | A comment in `api/_utils/plainLines/moneyCodes.js` said that no short word is read as money, and CUP, PEN, TRY, MAD and GEL are | Closed: the comment names the one list of short words it is about |
+
+### 17.5 Checks
+
+| Check | Result |
+|---|---|
+| Rows in both directions, for the reading, the check and the row | `api/_utils/plainLines/numbers.test.js:1920`, `api/_utils/plainLines/checks.test.js:780` |
+| Planted bugs, held in memory; no file was written | First commit: 17, run again on the final code. Second: 37. On the final code, the second and the third together: 66. All caught, and the control stayed green each time |
+| Made-up grids: every amount built from parts, so the right answer is known | 28,548 pairs of a text and a field over the spellings of money, sizes and rates, and 549,392 pairs over marks and moneys at a front, each for the check and for the row: another money is read as the text alone gives it, and US dollars or no money as before. One shape falls to today's words and need not: euros in a size the code does not know ("mio") with a price for one in the field ("$7/share"), 294 pairs |
+| The shaping side again, by the rule before and after each commit (numbers only) | 55 complete forms, 47 figure fields. "CDN" 0, "CAN" in capitals 0. No stored test, field or question is read differently after any of the three commits: 55, 47 and 55 the same, each time. No stored test's text gives an amount another money. Tests that keep each of their own numbers: 51 before, and 51 after each commit. **So this side cannot show the changes at work:** the made-up rows do that |
+| Lint gate and production build | Exit code 0 each, on `013484c87` (Linux, Node 20) |
+| Full suite on Linux, once, after the last code edit | Exit code 0 on `013484c87`. Test Files 2151 passed, 16 skipped (2167). Tests 64456 passed, 231 skipped (64687) |
+| Trial merge with `origin/main` and with each open draft | No conflict, and no file changed on both sides: `origin/main` at `c8a6f6575`, and pull requests 1261, 1257, 1094, 1070 and 980 |
+| Not run | The held-out pass, any model call, the live site, a deploy; the rules suite, because it reads none of these files |
+
+### 17.6 The go-live steps
+
+Section 16 stands unchanged. Its step 1 is done when this pull request is merged; the exam's owner tries the commits on made-up lines first. Its step 2, the held-out pass, has a run page of its own, on the founder's typed go.

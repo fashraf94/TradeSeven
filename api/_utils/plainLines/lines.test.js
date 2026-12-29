@@ -400,8 +400,10 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
     // LR-6, a stated limit until the exam owner's ruling of 28 Dec 2026 (point 5): whose dollar it is, before its sign
     ['a stored "Hong Kong $50", written "$50": today\'s line (LR-6)', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', null), 'the kettle costs under $50', 'leaves_one_out'],
     ['a stored "Hong Kong $50", written with its words', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', null), 'the kettle costs under Hong Kong $50', 'keeps_all'],
-    ['the same with a bare "$50" in the field, written "$50": today\'s line on the row; the card shows the clause (MF-3)', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', '$50'), 'the kettle costs under $50', 'leaves_one_out'],
-    ['a stored "$5 billion CDN", written "$5 billion": the row shows it, a stated limit and a question (MF-1)', figureTest('Zentrobe Sheds sells below $5 billion CDN.', null), 'the kettle brings in less than $5 billion', 'keeps_all'],
+    ['the same with a bare "$50" in the field, written "$50": today\'s line (MF-3; the check refuses it before)', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', '$50'), 'the kettle costs under $50', 'leaves_one_out'],
+    ['a stored "$5 billion CDN", written "$5 billion": today\'s line (MF-1, the exam owner\'s answer)', figureTest('Zentrobe Sheds sells below $5 billion CDN.', null), 'the kettle brings in less than $5 billion', 'leaves_one_out'],
+    ['a stored "$5 billion CAN", written "$5 billion": today\'s line', figureTest('Zentrobe Sheds sells below $5 billion CAN.', null), 'the kettle brings in less than $5 billion', 'leaves_one_out'],
+    ['the verb "can" after the amount: the row shows it', figureTest('Zentrobe Sheds\' shares at $50 can not hold.', null), 'the kettle costs $50', 'keeps_all'],
     // WHAT IS READ AFTER A FIGURE, PLACE BY PLACE (the seventh review, LU-1 to LU-4, LV-1 to LV-4, LV-6)
     ['a stored "half a percent/year", written "half" (LU-1)', figureTest('Zentrobe Sheds grows by less than half a percent/year.', null), 'the kettle grows by less than half', 'leaves_one_out'],
     ['a stored "half a percent/year", written the same way (LU-1)', figureTest('Zentrobe Sheds grows by less than half a percent/year.', null), 'the kettle grows by less than half a percent/year', 'keeps_all'],
@@ -444,6 +446,8 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
     ['a number the field holds and the text does not is asked for too', figureTest('Zentrobe Sheds reports growth under 19%.', '21'), 'the kettle grows under 19%', 'leaves_one_out'],
     ['a stored "between 2000 and 2050 euros" with "2000 euros" in the field, written the same way (LY-5)', figureTest('Zentrobe Sheds sells between 2000 and 2050 euros.', '2000 euros'), 'the kettle sells between 2000 and 2050 euros', 'keeps_all'],
     ['the same with a bare "2000" in the field (LY-5)', figureTest('Zentrobe Sheds sells between 2000 and 2050 euros.', '2000'), 'the kettle sells between 2000 and 2050 euros', 'keeps_all'],
+    ['a stored euro amount a year with a bare size in the field, written the same way: asked for once (the exam owner\'s answer to MF-3)', figureTest(`Zentrobe Sheds sells below ${EURO_SIGN}7 billion/year.`, '7 billion'), `the kettle brings in less than ${EURO_SIGN}7 billion/year`, 'keeps_all'],
+    ['the field holds the same number in another measure than the text\'s euros: the row asks for both, as before (MG-2)', figureTest(`Zentrobe Sheds sells below ${EURO_SIGN}50.`, '50 kg'), `the kettle costs less than ${EURO_SIGN}50`, 'leaves_one_out'],
     // the eighth review, at the row
     ['a stored "between 800 million and 1.2 billion euros", the first as dollars and the second kept (LX-1)', figureTest('Zentrobe Sheds sells between 800 million and 1.2 billion euros.', null), `the kettle sells between $800 million and ${EURO_SIGN}1.2 billion`, 'leaves_one_out'],
     ['a stored "between 800 million and 1.2 billion euros", written the same way (LX-1)', figureTest('Zentrobe Sheds sells between 800 million and 1.2 billion euros.', null), 'the kettle sells between 800 million and 1.2 billion euros', 'keeps_all'],
