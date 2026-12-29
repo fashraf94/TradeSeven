@@ -325,7 +325,10 @@ describe('a day on a phone, where the marks of its things need room', () => {
   const drawn = (width, calendar, id, off = []) => {
     const root = document.createElement('div');
     root.innerHTML = renderToStaticMarkup(<MonitorCalendar month={id} calendar={calendar} shown={{ ...SHOWN, off }} onShown={() => {}} form={formOf(width)} />);
-    return [...root.querySelector('[data-hub-calendar-month]').children].slice(7).map((el) => ({ way: el.style.flexDirection, height: Number.parseFloat(el.style.minHeight), marks: [...el.querySelectorAll('svg')].map((svg) => svg.getAttribute('width')) }));
+    return [...root.querySelector('[data-hub-calendar-month]').children].slice(7).map((el) => {
+      const number = [...el.children].find((one) => one.textContent !== '');
+      return { way: el.style.flexDirection, height: Number.parseFloat(el.style.minHeight), line: Number.parseFloat(number.style.fontSize) * Number(number.style.lineHeight), marks: [...el.querySelectorAll('svg')].map((svg) => svg.getAttribute('width')) };
+    });
   };
   /** A January with the things of these symbols and kinds moved to one day of it. */
   const movedTo = (day, world, ...moved) => { const { panel } = world; return calendarOf({ ...world, agent: agentOf('Atlas'), panel: { ...panel, calendar: { ...panel.calendar, days: panel.calendar.days.map((d) => (moved.includes(d.symbol ?? d.kind) && d.day.startsWith('2027') ? { ...d, day } : d)) } } }); };
@@ -333,16 +336,35 @@ describe('a day on a phone, where the marks of its things need room', () => {
   const crowded = (...moved) => movedTo('2027-01-08', W.quiet, ...moved);
   /** The open row on phones of 320, 360, 375, 390 and 430 px, on a tablet, and the widest that is drawn as a phone's. */
   const PHONES = [292, 332, 347, 362, 402, 388, 759];
-  it('one stands beside the number, two and more under it on every phone, in one line or two; and the day is as high as that and the chosen day\'s ring round them', () => {
-    const at8 = (width, ...moved) => drawn(width, crowded(...moved), '2027-01')[7];
-    for (const width of PHONES) expect([at8(width), at8(width, 'ETN')], `${width}`).toEqual([{ way: 'row', height: 28, marks: ['14'] }, { way: 'column', height: 31, marks: ['12', '12'] }]);
-    expect([292, 332, 362].map((width) => at8(width, 'ETN', 'plan', 'PWR'))).toEqual([[39, 4], [39, 4], [29, 4]].map(([height, n]) => ({ way: 'column', height, marks: Array(n).fill('10') })));
+  const at8 = (width, ...moved) => drawn(width, crowded(...moved), '2027-01')[7];
+  /** Today, on which Eaton reports in this example. */
+  const today = (width, ...moved) => drawn(width, movedTo(W.weeks.today, W.weeks, ...moved), '2027-01')[28];
+  it('one stands beside the number, two and more under it on every phone, in one line or two', () => {
+    for (const width of PHONES) {
+      expect([at8(width), at8(width, 'ETN'), at8(width, 'ETN', 'plan')], `${width}`).toEqual([
+        { way: 'row', height: 28, line: 15, marks: ['14'] },
+        { way: 'column', height: 28, line: 12, marks: ['12', '12'] },
+        { way: 'column', height: 28, line: 12, marks: ['10', '10', '10'] },
+      ]);
+    }
+    expect([292, 332, 362].map((width) => at8(width, 'ETN', 'plan', 'PWR'))).toEqual([36, 36, 28].map((height) => ({ way: 'column', height, line: 12, marks: Array(4).fill('10') })));
   });
-  it('today\'s number is as light as the ring: with two things on it the day has a pixel between them; with one it is as it was', () => {
-    // Eaton reports on that day in this example, and with it the stock.
-    const today = (width, ...moved) => drawn(width, movedTo(W.weeks.today, W.weeks, ...moved), '2027-01')[28];
-    for (const width of PHONES) expect(today(width, 'PWR'), `${width}`).toEqual({ way: 'column', height: 33, marks: ['12', '12'] });
-    expect([292, 332, 347, 362].map((width) => today(width))).toEqual([['column', 31], ['column', 31], ['row', 28], ['row', 28]].map(([way, height]) => ({ way, height, marks: ['14'] })));
+  it('today\'s one mark is where it was; its two are the smallest', () => {
+    expect([292, 332, 347, 362].map((width) => today(width))).toEqual([['column', 31], ['column', 31], ['row', 28], ['row', 28]].map(([way, height]) => ({ way, height, line: 15, marks: ['14'] })));
+    for (const width of PHONES) expect(today(width, 'PWR'), `${width}`).toEqual({ way: 'column', height: 28, line: 12, marks: ['10', '10'] });
+  });
+  it('on a computer a day with two things is as it was', () => {
+    for (const width of [760, 932]) expect([at8(width, 'ETN'), today(width, 'PWR')], `${width}`).toEqual(Array(2).fill({ way: 'column', height: 40, line: 15, marks: ['15', '15'] }));
+  });
+  it('two and more stand inside the chosen day\'s ring above and below, and today\'s number, which is as light as the ring, a pixel inside it', () => {
+    show('weeks', { width: 362 });
+    go('2027-01');
+    press(day('2027-01-08'));
+    const ring = Number(/^inset 0 0 0 (\d+)px /.exec(day('2027-01-08').style.boxShadow)[1]);
+    /** What a day has above and below its number and its lines of marks, each, between them and the ring. */
+    const spare = ({ height, line, marks }, lines) => (height - 2 * ring - line - lines * Number(marks[0])) / 2;
+    for (const width of PHONES) expect([spare(at8(width, 'ETN'), 1), spare(at8(width, 'ETN', 'plan'), 1), spare(today(width, 'PWR'), 1)], `${width}`).toEqual([0, 1, 1]);
+    expect([[292, 2], [332, 2], [362, 1]].map(([width, lines]) => spare(at8(width, 'ETN', 'plan', 'PWR'), lines))).toEqual([0, 0, 1]);
   });
   const MONTHS = [
     ...['weeks', 'notes_older'].flatMap((name) => ['2026-12', '2027-01'].map((id) => [name, id, () => calendarOf({ ...W[name], agent: agentOf('Atlas') })])),
@@ -352,7 +374,7 @@ describe('a day on a phone, where the marks of its things need room', () => {
     const whole = drawn(width, calendar(), id);
     for (const off of [['company'], ['around'], ['economy'], ['plan'], ['company', 'around', 'economy', 'plan']]) {
       const left = drawn(width, calendar(), id, off);
-      expect(left.map(({ way, height }) => [way, height]), `without ${off}`).toEqual(whole.map(({ way, height }) => [way, height]));
+      expect(left.map(({ way, height, line }) => [way, height, line]), `without ${off}`).toEqual(whole.map(({ way, height, line }) => [way, height, line]));
       left.forEach(({ marks }, i) => expect(marks, `without ${off}`).toEqual(whole[i].marks.slice(0, marks.length)));
     }
   });
