@@ -302,7 +302,7 @@ describe('what stands in a day\'s box', () => {
     go('2027-01');
     expect([inBox('2027-01-08'), day('2027-01-08').querySelectorAll('svg').length]).toEqual(['8', 2]);
   });
-  it('on the smallest phones today\'s mark stands under its number, which is wider there, and any other day\'s beside it', () => {
+  it('on the smallest phones today\'s mark stands under its number, which is wider there, and any other day\'s beside it; two stand under it on every phone', () => {
     show('weeks', { width: 292 });
     go('2027-01');
     expect(W.weeks.today).toBe('2027-01-29');
@@ -310,7 +310,7 @@ describe('what stands in a day\'s box', () => {
     row.close();
     show('weeks', { width: 362 });
     go('2027-01');
-    expect(['2027-01-29', '2027-01-25', '2027-01-08'].map((date) => day(date).style.flexDirection)).toEqual(['row', 'row', 'row']);
+    expect(['2027-01-29', '2027-01-25', '2027-01-08'].map((date) => day(date).style.flexDirection)).toEqual(['row', 'row', 'column']);
   });
   it('the letters keep their sizes on the server\'s render too', () => {
     const calendar = calendarOf({ ...W.quiet, agent: agentOf('Atlas') });
@@ -322,29 +322,87 @@ describe('what stands in a day\'s box', () => {
 });
 
 describe('a day on a phone, where the marks of its things need room', () => {
-  const drawn = (width, calendar, id, off = []) => {
+  const daysOf = (width, calendar, id, off = []) => {
     const root = document.createElement('div');
     root.innerHTML = renderToStaticMarkup(<MonitorCalendar month={id} calendar={calendar} shown={{ ...SHOWN, off }} onShown={() => {}} form={formOf(width)} />);
-    return [...root.querySelector('[data-hub-calendar-month]').children].slice(7).map((el) => ({ way: el.style.flexDirection, height: Number.parseFloat(el.style.minHeight), marks: [...el.querySelectorAll('svg')].map((svg) => svg.getAttribute('width')) }));
+    return [...root.querySelector('[data-hub-calendar-month]').children].slice(7);
   };
-  /** January with the things of these symbols and kinds moved to the 8th, where the jobs report is. */
-  const crowded = (...moved) => { const { panel } = W.quiet; return calendarOf({ ...W.quiet, agent: agentOf('Atlas'), panel: { ...panel, calendar: { ...panel.calendar, days: panel.calendar.days.map((d) => (moved.includes(d.symbol ?? d.kind) && d.day.startsWith('2027') ? { ...d, day: '2027-01-08' } : d)) } } }); };
-  it('one stands beside the number, more under it, in one line or two; and the day is as high as that', () => {
-    const at8 = (width, ...moved) => drawn(width, crowded(...moved), '2027-01')[7];
-    expect(at8(292)).toEqual({ way: 'row', height: 28, marks: ['14'] });
-    expect(at8(292, 'ETN')).toEqual({ way: 'column', height: 29, marks: ['12', '12'] });
-    expect(at8(362, 'ETN')).toEqual({ way: 'row', height: 28, marks: ['12', '12'] });
-    expect([292, 332, 362].map((width) => at8(width, 'ETN', 'plan', 'PWR'))).toEqual([[37, 4], [37, 4], [28, 4]].map(([height, n]) => ({ way: 'column', height, marks: Array(n).fill('10') })));
+  const drawn = (...what) => daysOf(...what).map((el) => {
+    const number = [...el.children].find((one) => one.textContent !== '');
+    return { way: el.style.flexDirection, height: Number.parseFloat(el.style.minHeight), line: Number.parseFloat(number.style.fontSize) * Number(number.style.lineHeight), marks: [...el.querySelectorAll('svg')].map((svg) => svg.getAttribute('width')) };
+  });
+  /**
+   * What a day whose marks stand under its number has between the ring and the number, above, and between the marks and the ring, below. This DOM lays
+   * nothing out, so it is worked out here from what is read of the day (its least height, padding, gap and centering) and of the two (their heights,
+   * margins, paddings and `top`). Nothing else is read: how many `lines` the marks take is given by hand.
+   */
+  const airOf = (el, { ring, lines }) => {
+    const stylesOf = (one) => Object.fromEntries(one.getAttribute('style').split(';').map((rule) => rule.split(':')));
+    const px = (value) => Number.parseFloat(value ?? 0);
+    /** A margin or a padding, above and below. */
+    const edges = (css, name) => { const [top, , foot = top] = (css[name] ?? '0').split(' '); return [px(css[`${name}-top`] ?? top), px(css[`${name}-bottom`] ?? foot)]; };
+    const box = stylesOf(el);
+    const [above, below] = edges(box, 'padding');
+    const [number, marks] = [...el.children].map(stylesOf).filter((css) => css.position !== 'absolute').map((css, i) => {
+      const [[over, under], [top, foot]] = [edges(css, 'margin'), edges(css, 'padding')];
+      const inside = i === 0 ? px(css['font-size']) * px(css['line-height']) : lines * Number(el.querySelector('svg').getAttribute('width')) + (lines - 1) * px(css.gap);
+      return { over, under, all: over + top + inside + foot + under, moved: px(css.top) };
+    });
+    const both = number.all + px(box.gap) + marks.all;
+    const height = Math.max(px(box['min-height']), above + both + below);
+    const from = above + (box['justify-content'] === 'center' ? (height - above - both - below) / 2 : 0);
+    return [from + number.over + number.moved - ring, height - (from + both - marks.under + marks.moved) - ring];
+  };
+  /** A January with the things of these symbols and kinds moved to one day of it. */
+  const movedTo = (day, world, ...moved) => { const { panel } = world; return calendarOf({ ...world, agent: agentOf('Atlas'), panel: { ...panel, calendar: { ...panel.calendar, days: panel.calendar.days.map((d) => (moved.includes(d.symbol ?? d.kind) && d.day.startsWith('2027') ? { ...d, day } : d)) } } }); };
+  /** To the 8th, where the jobs report is. */
+  const crowded = (...moved) => movedTo('2027-01-08', W.quiet, ...moved);
+  /** To today, on which Eaton reports in this example. */
+  const onToday = (...moved) => movedTo(W.weeks.today, W.weeks, ...moved);
+  /** The open row on phones of 320, 360, 375, 390 and 430 px, on a tablet, and the widest that is drawn as a phone's. */
+  const PHONES = [292, 332, 347, 362, 402, 388, 759];
+  const at8 = (width, ...moved) => drawn(width, crowded(...moved), '2027-01')[7];
+  const today = (width, ...moved) => drawn(width, onToday(...moved), '2027-01')[28];
+  it('one stands beside the number, two and more under it on every phone, in one line or two', () => {
+    for (const width of PHONES) {
+      expect([at8(width), at8(width, 'ETN'), at8(width, 'ETN', 'plan')], `${width}`).toEqual([
+        { way: 'row', height: 28, line: 15, marks: ['14'] },
+        { way: 'column', height: 28, line: 12, marks: ['12', '12'] },
+        { way: 'column', height: 28, line: 12, marks: ['10', '10', '10'] },
+      ]);
+    }
+    expect([292, 332, 362].map((width) => at8(width, 'ETN', 'plan', 'PWR'))).toEqual([36, 36, 28].map((height) => ({ way: 'column', height, line: 12, marks: Array(4).fill('10') })));
+  });
+  it('today\'s one mark is where it was; its two are the smallest', () => {
+    expect([292, 332, 347, 362].map((width) => today(width))).toEqual([['column', 31], ['column', 31], ['row', 28], ['row', 28]].map(([way, height]) => ({ way, height, line: 15, marks: ['14'] })));
+    for (const width of PHONES) expect(today(width, 'PWR'), `${width}`).toEqual({ way: 'column', height: 28, line: 12, marks: ['10', '10'] });
+  });
+  it('on a computer a day with two things is as it was', () => {
+    for (const width of [760, 932]) expect([at8(width, 'ETN'), today(width, 'PWR')], `${width}`).toEqual(Array(2).fill({ way: 'column', height: 40, line: 15, marks: ['15', '15'] }));
+  });
+  it('two and more stand inside the chosen day\'s ring above and below; today\'s number, which is as light as the ring, a pixel inside it with two things or three', () => {
+    show('weeks', { width: 362 });
+    go('2027-01');
+    press(day('2027-01-08'));
+    const ring = Number(/^inset 0 0 0 (\d+)px /.exec(day('2027-01-08').style.boxShadow)[1]);
+    const air8 = (width, lines, ...moved) => airOf(daysOf(width, crowded(...moved), '2027-01')[7], { ring, lines });
+    const airToday = (width, lines, ...moved) => airOf(daysOf(width, onToday(...moved), '2027-01')[28], { ring, lines });
+    for (const width of PHONES) {
+      expect([air8(width, 1, 'ETN'), air8(width, 1, 'ETN', 'plan')], `${width}`).toEqual([[0, 0], [1, 1]]);
+      expect([airToday(width, 1, 'PWR'), airToday(width, 1, 'PWR', 'plan')], `${width}, today`).toEqual([[1, 1], [1, 1]]);
+    }
+    // Four are two lines on the smallest phones, and end at the ring there, today's too.
+    expect([[292, 2], [332, 2], [362, 1]].map(([width, lines]) => [air8(width, lines, 'ETN', 'plan', 'PWR'), airToday(width, lines, 'PWR', 'plan', 'economy')])).toEqual([[[0, 0], [0, 0]], [[0, 0], [0, 0]], [[1, 1], [1, 1]]]);
   });
   const MONTHS = [
     ...['weeks', 'notes_older'].flatMap((name) => ['2026-12', '2027-01'].map((id) => [name, id, () => calendarOf({ ...W[name], agent: agentOf('Atlas') })])),
     ['a crowded day', '2027-01', () => crowded('ETN', 'plan', 'PWR')],
   ];
-  it.each([292, 332, 362].flatMap((width) => MONTHS.map(([name, id, calendar]) => [width, name, id, calendar])))('at %i px, %s, %s: a kind that is switched off leaves the month, and nothing else in it moves: no day is lower, and no other mark has another place or size', (width, _name, id, calendar) => {
+  it.each([292, 332, 362].flatMap((width) => MONTHS.map(([name, id, calendar]) => [width, name, id, calendar])))('at %i px, %s, %s: a kind that is switched off leaves the month, and no other day moves: every day keeps its height, its number\'s line and the side its marks stand on, and every other mark its size', (width, _name, id, calendar) => {
     const whole = drawn(width, calendar(), id);
     for (const off of [['company'], ['around'], ['economy'], ['plan'], ['company', 'around', 'economy', 'plan']]) {
       const left = drawn(width, calendar(), id, off);
-      expect(left.map(({ way, height }) => [way, height]), `without ${off}`).toEqual(whole.map(({ way, height }) => [way, height]));
+      expect(left.map(({ way, height, line }) => [way, height, line]), `without ${off}`).toEqual(whole.map(({ way, height, line }) => [way, height, line]));
       left.forEach(({ marks }, i) => expect(marks, `without ${off}`).toEqual(whole[i].marks.slice(0, marks.length)));
     }
   });

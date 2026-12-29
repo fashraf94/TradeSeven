@@ -236,6 +236,14 @@ describe('the words around the agent', () => {
     press('[data-hub-monitor-word="test"]');
     expect(here()).toEqual(['wrong']);
   });
+  it('a company around it has its report on a day that is only expected, or on its day', () => {
+    show('quiet');
+    press('[data-hub-monitor-word="around"]');
+    expect([lit(), caption()]).toEqual([['around'], ['Its report is expected Fri Jan 29.']]);
+    show('due');
+    press('[data-hub-monitor-word="around"]');
+    expect([lit(), caption()]).toEqual([['around'], ['It reports Fri Jan 29.']]);
+  });
   it('the word for what is still open leads to the tab that shows it, and the player\'s place in this one is kept', () => {
     show('quiet');
     go('price');

@@ -1123,7 +1123,7 @@ describe('the Plans tab: its lines, exactly', () => {
         foot: 'Plans you do not follow leave this list after seven days.',
         noneToChoose: 'No plans to choose from right now.',
       },
-      page: { back: 'Back to plans', follow: 'Follow this plan', stop: 'Stop following', stopAsks: 'Stop following this plan? You cannot follow it again.', keep: 'Keep following', nothingIsBought: 'Nothing is bought.', loading: 'Loading this plan.',
+      page: { back: 'Back to plans', backToMonitoring: 'Back to Monitoring', follow: 'Follow this plan', stop: 'Stop following', stopAsks: 'Stop following this plan? You cannot follow it again.', keep: 'Keep following', nothingIsBought: 'Nothing is bought.', loading: 'Loading this plan.',
         // The tabs (session 2's go, section 4: approved word for word).
         tabs: { why: 'Why', technical: 'Technical', risks: 'Risks', evidence: 'Evidence', dates: 'Dates' }, whatIsTrue: 'What has to be true', whatItSells: 'What it sells', sources: 'Sources' },
       // The plan page, session 1 (the go of 23 Dec 2026, answer 7): the drafts of the Phase 0 report's item 8, as the go changed them.

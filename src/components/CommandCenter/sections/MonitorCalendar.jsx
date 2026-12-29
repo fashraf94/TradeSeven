@@ -65,11 +65,15 @@ function Day({ d, form, places, isChosen, style, onChoose }) {
   const { isPhone } = form;
   const { events, marks, most, only } = d;
   const word = only && places.room ? dayWordOf(only, d.isWeekend ? places.room.weekend : places.room.week) : null;
-  // On a phone the marks stand beside the number; more than have room there, beside today's wider one too, stand under it. Their place, their size
-  // and the day's height are those with every kind on: a kind that is switched off leaves the month, and nothing else in it moves.
-  const isUnder = isPhone && most + (d.isToday && most > 0 ? 1 : 0) > (form.isNarrow ? 1 : 2);
-  const size = word ? 14 : !isPhone ? 15 : most > 2 ? 10 : most > 1 ? 12 : 14;
-  const needs = isUnder ? 17 + size * Math.ceil((most * size) / places.marks) : 0;
+  // On a phone one mark stands beside the number, and more stand under it: beside two of them a number of two digits touched the chosen day's ring at
+  // 390 px. On the narrowest phones today's one mark stands under its number too, which is wider. Their side of the number, their size and the day's
+  // height are those with every kind on: a kind that is switched off leaves the month, and no other day in it moves.
+  const isUnder = isPhone && (most > 1 || (form.isNarrow && d.isToday && most > 0));
+  // Two and more stay clear of that ring above and below, in a day that is no higher for it: the number's line is 12 px high then, not 15, and today's
+  // number, which is as light as the ring, has the smallest marks under it.
+  const isClose = isPhone && most > 1;
+  const size = word ? 14 : !isPhone ? 15 : most > (d.isToday ? 1 : 2) ? 10 : most > 1 ? 12 : 14;
+  const needs = isUnder ? (isClose ? 16 : 17) + size * Math.ceil((most * size) / places.marks) : 0;
   const box = {
     position: 'relative', display: 'flex', flexDirection: !isPhone || isUnder ? 'column' : 'row', alignItems: isPhone ? 'center' : 'flex-start', justifyContent: isPhone ? 'center' : 'flex-start', gap: isPhone ? (isUnder ? 0 : 2) : 3,
     minWidth: 0, minHeight: isPhone ? Math.max(28, needs) : 40, padding: isPhone ? 1 : places.room ? '4px 5px' : '4px 6px', borderRadius: 9, overflow: 'hidden', background: groundOf(d), ...style,
@@ -77,7 +81,7 @@ function Day({ d, form, places, isChosen, style, onChoose }) {
   const inside = (
     <>
       {d.isReport ? <span aria-hidden="true" style={{ position: 'absolute', inset: 0, background: companyColor(), opacity: 0.26 }} /> : null}
-      <Label size={12} weight={600} style={{ position: 'relative', lineHeight: 1.25, color: d.isToday ? C.bg : d.isPast || d.isOut || (d.isWeekend && events.length === 0) ? C.ink3 : C.ink2, ...(d.isToday ? { background: C.ink, borderRadius: 99, padding: isPhone ? '0 4px' : '0 7px', margin: isPhone ? 0 : '-1px 0 0 -2px' } : null) }}>{d.n}</Label>
+      <Label size={12} weight={600} style={{ position: 'relative', lineHeight: isClose ? 1 : 1.25, color: d.isToday ? C.bg : d.isPast || d.isOut || (d.isWeekend && events.length === 0) ? C.ink3 : C.ink2, ...(d.isToday ? { background: C.ink, borderRadius: 99, padding: isPhone ? '0 4px' : '0 7px', margin: isPhone ? 0 : '-1px 0 0 -2px' } : null) }}>{d.n}</Label>
       {marks.length > 0 ? (
         <span style={{ display: 'flex', flexWrap: 'wrap', gap: isPhone ? 0 : 4, ...(word ? { position: 'absolute', top: 4, right: 5 } : { position: 'relative' }), opacity: d.isPast ? 0.65 : 1 }}>
           {marks.map((kind, i) => <KindMark key={i} kind={kind} size={size} />)}

@@ -1,7 +1,9 @@
 // src/components/CommandCenter/hub/monitorCopy.js
 //
-// Monitoring in tabs — EVERY WORD ITS SCREENS SAY, in one table. The founder approved each, on cards, on Dec 24, 25 and 28, 2026: a later card wins
-// over an earlier one. No line here is a draft, and none is written here that is not on a card.
+// Monitoring in tabs — EVERY WORD ITS SCREENS SAY, in one table. The founder approved the lines on cards of Dec 24, 25 and 28, 2026, and three more
+// with a yes on Dec 29: a later approval wins over an earlier one. No line here is a draft. Four labels are on no card, because they are the locked
+// drawing's own: "Sector fund" (price.fundName), "High" and "Report" (replay.short), and the agent's name before "still writing this week"
+// (notes.writing).
 // A word the hub had already is not written twice: "Stop following", "Keep following", "What has to be true", "Try again", the chart's play
 // words and its levels' names are read from PLANS_HUB_COPY. The scan's word and line, a check's own line, the plan's test and the steps are the server's, as sent.
 //   - `agent` is what the research agent is called where the word stands: `agentOf` below.
@@ -54,6 +56,8 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     expected: (day) => `Expected ${day}.`,
     test: 'The plan\'s test',
     reports: (day) => `It reports ${day}.`,
+    /** Of a day that is only expected so far. */
+    reportExpected: (day) => `Its report is expected ${day}.`,
     headlines: (n) => (n === 1 ? '1 headline' : `${n} headlines`),
     allRead: 'All read for the last check.',
   }),
@@ -235,12 +239,15 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     /** The note: one or two of these. */
     picked: (stock) => `You picked ${stock}.`,
     noCheckDue: 'No check was due this week.',
+    /** Of a past week in which one was due. */
+    noCheckRan: 'No check ran this week.',
     noCheckYet: 'No check yet this week.',
     checked: (n) => (n === 1 ? 'I checked once this week.' : `I checked ${n} times this week.`),
     news: 'I found news that touches the idea.',
     against: 'Something counts against the idea. I left the call to you.',
     gap: 'I could not read everything.',
     reportsNow: (stock) => `${stock} reports this week.`,
+    reportsNext: (stock) => `${stock} reports next week.`,
     reportsIn: (stock, n) => `${stock} reports in ${n === 1 ? '1 week' : `${n} weeks`}.`,
     ended: 'This plan ended.',
     youDid: 'What you did',

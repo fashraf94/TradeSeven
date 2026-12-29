@@ -1,7 +1,8 @@
 // src/components/CommandCenter/hub/monitorCopy.test.js
 //
-// The monitoring screens' words, TO THE LETTER. Each expected line is typed here from the founder's cards of Dec 24, 25 and 28, 2026 (named in the
-// first column), never read from the table. A changed word is a new approval, and both files change with it.
+// The monitoring screens' words, TO THE LETTER. Each expected line is typed here from what the founder approved, on cards of Dec 24, 25 and 28, 2026
+// and with a yes on Dec 29 (named in the first column), and four labels from the locked drawing (hub/monitorCopy.js names them), never read from the
+// table. A changed word is a new approval, and both files change with it.
 
 import { describe, expect, it } from 'vitest';
 import { ROW } from '../../../../api/_utils/directionPlans/lines.js';
@@ -91,6 +92,10 @@ const APPROVED = [
   ['words, the report', mind.expected('Fri Feb 19'), 'Expected Fri Feb 19.'],
   ['words, the test', mind.test, 'The plan\'s test'],
   ['words, a company', mind.reports('Fri Jan 29'), 'It reports Fri Jan 29.'],
+  // Dec 29: the three small lines of this table
+  ['words, a company\'s expected day', mind.reportExpected('Fri Jan 29'), 'Its report is expected Fri Jan 29.'],
+  ['Agent Notes, one was due and none ran', notes.noCheckRan, 'No check ran this week.'],
+  ['Agent Notes, a report in the next week', notes.reportsNext('Quanta'), 'Quanta reports next week.'],
   ['words, headlines', mind.headlines(6), '6 headlines'],
   ['words, one headline', mind.headlines(1), '1 headline'],
   ['words, headlines', mind.allRead, 'All read for the last check.'],

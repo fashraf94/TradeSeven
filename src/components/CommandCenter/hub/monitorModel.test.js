@@ -280,8 +280,18 @@ describe('the words around the agent', () => {
   it('each only when its fact was sent, in the drawing\'s order, and each leads to where it stands', () => {
     expect(mindOf(W.quiet).map((one) => [one.word, read(one.line), one.to])).toEqual([
       ['Still open', NO_SOURCE, { tab: 'dig' }], [`${STOCK}' report`, 'Expected Fri Feb 19.', { tab: 'calendar', day: '2027-02-19', key: '2027-02-19 report PWR' }], ['The plan\'s test', 'Quanta\'s backlog of signed work shrinks in its next report.', { tab: 'plan', slide: 'wrong' }],
-      ['Eaton', 'It reports Fri Jan 29.', { tab: 'calendar', day: '2027-01-29', key: '2027-01-29 report ETN' }], ['6 headlines', 'All read for the last check.', { tab: 'plan', slide: 'check', answer: 'wrong' }], ['Waiting', W.quiet.panel.pattern.now.step.line, { tab: 'plan', slide: 'check', answer: 'worth' }],
+      ['Eaton', 'Its report is expected Fri Jan 29.', { tab: 'calendar', day: '2027-01-29', key: '2027-01-29 report ETN' }], ['6 headlines', 'All read for the last check.', { tab: 'plan', slide: 'check', answer: 'wrong' }], ['Waiting', W.quiet.panel.pattern.now.step.line, { tab: 'plan', slide: 'check', answer: 'worth' }],
     ]);
+  });
+  it('a company around it: its report is "expected" only where the calendar says that of its day; any other day is said as it is', () => {
+    const said = (world) => read(mindOf(world).find(({ id }) => id === 'around').line);
+    // Eaton's day is only expected in the first example, and set in the others.
+    expect(['quiet', 'due', 'weeks'].map((name) => said(W[name]))).toEqual(['Its report is expected Fri Jan 29.', 'It reports Fri Jan 29.', 'It reports Fri Jan 29.']);
+    // It is the lit company's own day that counts: in "due" the next one after Eaton is only expected.
+    expect(said({ ...W.due, today: '2027-01-30' })).toBe('Its report is expected Tue Feb 9.');
+    const { calendar } = W.quiet.panel;
+    const eaton = (expected) => changed('quiet', { calendar: { ...calendar, days: calendar.days.map((d) => (d.symbol === 'ETN' ? { ...d, expected } : d)) } });
+    expect([true, false, null, undefined].map((expected) => said(eaton(expected)))).toEqual(['Its report is expected Fri Jan 29.', 'It reports Fri Jan 29.', 'It reports Fri Jan 29.', 'It reports Fri Jan 29.']);
   });
   it('the archetype\'s word: the line of the step it waits for, or the name of the pattern it found, or the scan\'s whole line; and every label beside it', () => {
     const of = (one) => { const { line, labels } = mindOf(one).find(({ id }) => id === 'scan'); return [read(line), labels]; };

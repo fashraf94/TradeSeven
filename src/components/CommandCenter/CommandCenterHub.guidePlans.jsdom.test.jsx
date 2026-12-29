@@ -949,6 +949,7 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     await go('[data-hub-plan-action="follow"]');
     expect([followed(), page()?.dataset.hubPlanPage, guideParts(), marks()]).toEqual([null, 'followed', [], { over: true, pointers: false }]);
     expect(page().textContent).toContain(P.stopped.plan.story.at(-1).text);
+    expect(textOf('[data-hub-plan-back]')).toBe('Back to Monitoring');
     await go('[data-hub-plan-back]');
     expect([page(), guideParts()]).toEqual([null, []]);
   });
@@ -1164,7 +1165,8 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     await go(`[data-hub-plan-row="${FIRST}"]`);
     await follow({ view: before });
     expect([page()?.dataset.hubPlanPage, followed()]).toEqual(['followed', null]);
-    // Back from there is Monitoring, with nothing of the guide over the list.
+    // Back from there is Monitoring, with nothing of the guide over the list, and the button says so.
+    expect(textOf('[data-hub-plan-back]')).toBe('Back to Monitoring');
     await go('[data-hub-plan-back]');
     expect([sectionOn(), rowIds(), document.activeElement === q(`[data-hub-plan-row="${FIRST}"]`), guideParts()]).toEqual(['Monitoring', [FIRST, 'run-form-3'], true, []]);
     // Kept as the tab showed the plan of before.

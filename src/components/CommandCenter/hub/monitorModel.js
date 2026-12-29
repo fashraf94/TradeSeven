@@ -337,7 +337,7 @@ export function mindOf({ row, panel, today }) {
     open && { id: 'open', word: M.idea.open, line: partLineOf(open, quote), tone: 'open', to: { tab: 'dig' } },
     own && { id: 'report', word: M.mind.report(stock), short: M.mind.report(row.symbol), line: say(M.mind.expected(formatHubMarketDate(own.day))), tone: 'company', to: { tab: 'calendar', day: own.day, key: dayKeyOf(own) } },
     panel.test && { id: 'test', word: M.mind.test, line: say(panel.test.line), tone: 'check', to: { tab: 'plan', slide: 'wrong' } },
-    around && { id: 'around', word: stockOf(around), short: around.symbol, line: say(M.mind.reports(formatHubMarketDate(around.day))), tone: 'around', to: { tab: 'calendar', day: around.day, key: dayKeyOf(around) } },
+    around && { id: 'around', word: stockOf(around), short: around.symbol, line: say((around.expected === true ? M.mind.reportExpected : M.mind.reports)(formatHubMarketDate(around.day))), tone: 'around', to: { tab: 'calendar', day: around.day, key: dayKeyOf(around) } },
     // "All read" is not true of a list that was cut, and a count of none is no word to lead anywhere.
     read?.headlines > 0 && !read.headlinesCut && { id: 'headlines', word: M.mind.headlines(read.headlines), line: say(M.mind.allRead), tone: 'check', to: { tab: 'plan', slide: 'check', answer: 'wrong' } },
     scan?.state === 'read' && scan.answerWord && { id: 'scan', word: scan.answerWord, line: say(scanLineOf(panel)), labels: scan.labels, tone: 'pattern', to: { tab: 'plan', slide: 'check', answer: 'worth' } },
