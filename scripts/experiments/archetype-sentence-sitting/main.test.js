@@ -12,8 +12,8 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CHECKS_VERSION, EXAMINED_FAMILIES, PACKET_VERSION, SENTENCE_MAX_CHARS } from '../../../api/_utils/archetypeSentence/model.js';
 import { promptVersionOf, whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
-import { MADE_UP_ROWS, NAMES, NIGHT, familyOf } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
-import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, dryAskOf, dryTurnOf, judgeAnswerOf, madeUpPackOf, madeUpPinOf, packFileOf } from './dryPack.mjs';
+import { NIGHT } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
+import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, STOCKS_A_ROW, STOCKS_FOR_THREE_ROUNDS, dryAskOf, dryTurnOf, judgeAnswerOf, madeUpPackOf, madeUpPinOf, madeUpPracticeRowsOf, packFileOf } from './dryPack.mjs';
 import { DRY_EXIT, dryMain, proofsOf } from './dryProofs.mjs';
 import { JUDGE_URL, JUDGE_WORDS_VERSION, judgeBodyOf, judgeUserOf, judgeWordsOf } from './judge.mjs';
 import { LEDGER_FILES, readLedgerOf } from './ledger.mjs';
@@ -50,9 +50,11 @@ async function run(argv, dry, { now = undefined, io = null, env = {} } = {}) {
   return { code, lines, env };
 }
 const paid = (s, extra = {}) => run(['sitting', s.file, '--print', s.print, '--founder-said-go', s.go], s.dry, { now: s.t.clock.now, ...extra });
-const rowsOfPractice = () => { const rows = { tf1: [], dv1: [] }; for (const name of NAMES) rows[familyOf(name)].push(MADE_UP_ROWS[name]); return rows; };
-/** A made-up practice round: a made-up prices file whose bytes are never read, and the made-up rows in its place. */
-function practiceOf({ rule = undefined, script = new Map(), ...extra } = {}) {
+/**
+ * A made-up practice round: a made-up prices file whose bytes are never read, and the made-up rows in its place, each under
+ * `stocks` made-up stocks.
+ */
+function practiceOf({ rule = undefined, script = new Map(), stocks = STOCKS_A_ROW, ...extra } = {}) {
   made += 1;
   const dir = path.join(TMP, `run-${made}`);
   mkdirSync(dir);
@@ -60,7 +62,7 @@ function practiceOf({ rule = undefined, script = new Map(), ...extra } = {}) {
   writeFileSync(prices, `made-up prices ${made}: no line of this file is read\n`);
   const t = dryTurnOf(script);
   const j = dryAskOf(rule);
-  const dry = { judges: MADE_UP_JUDGES, approvedOf: () => true, turn: t.turn, ask: j.ask, countsPath: path.join(dir, 'counts.md'), snapshot: { sha256: sha256Of(readFileSync(prices)) }, rowsOf: async () => ({ night: NIGHT, rows: rowsOfPractice() }), ...extra };
+  const dry = { judges: MADE_UP_JUDGES, approvedOf: () => true, turn: t.turn, ask: j.ask, countsPath: path.join(dir, 'counts.md'), snapshot: { sha256: sha256Of(readFileSync(prices)) }, rowsOf: async () => ({ night: NIGHT, rows: madeUpPracticeRowsOf(stocks) }), ...extra };
   return { dir, prices, print: path.join(dir, 'print'), dry, t, j };
 }
 /**
@@ -288,7 +290,8 @@ describe('refused before anything is spent', () => {
   it('practice: a round that is no round, a go for another round, and a prices file that is not the dry run\'s', async () => {
     const p = practiceOf();
     const args = ['practice', '--snapshot', p.prices, '--print', p.print];
-    await refusedWith([...args, '--round', '3'], p.dry, 'practice has the rounds 1 and 2, and no other');
+    for (const round of ['4', '9']) await refusedWith([...args, '--round', round], p.dry, 'practice has the rounds 1, 2 and 3, and no other');
+    await refusedWith([...args, '--round', '3', '--founder-said-go', 'practice-2'], p.dry, '--round 3 and the go\'s value name two different rounds');
     await refusedWith([...args, '--round', '2', '--founder-said-go', 'practice-1'], p.dry, '--round 2 and the go\'s value name two different rounds');
     await refusedWith([...args, '--founder-said-go', 'sitting-tf1-a'], p.dry, 'this command spends practice round 1, and its go is: --founder-said-go practice-1. Any other value is refused');
     await refusedWith([...args, '--round', '2', '--founder-said-go', 'yes'], p.dry, 'this command spends practice round 2, and its go is: --founder-said-go practice-2. Any other value is refused');
@@ -738,7 +741,7 @@ describe('finishing a stopped sitting', () => {
 
 describe('one counts page for a round, a sitting or a finishing', () => {
   it('a page of the same name is looked for whatever day it is dated: a practice round is run once, and the other round is not held up by it', async () => {
-    const p = practiceOf();
+    const p = practiceOf({ stocks: STOCKS_FOR_THREE_ROUNDS });
     const args = ['practice', '--snapshot', p.prices, '--print', p.print];
     // yesterday's page of round 1, in the folder this run's page goes to
     writeFileSync(path.join(p.dir, '20261227_ARCHETYPE_SENTENCE_PRACTICE_ROUND_1_COUNTS.md'), 'an earlier round 1\n');
@@ -747,14 +750,30 @@ describe('one counts page for a round, a sitting or a finishing', () => {
     expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
     // without the go it is said too: the free check finds what the paid run would be refused for
     expect((await run(args, p.dry)).lines.at(-2)).toMatch(/^REFUSED: a counts page is already there \(20261227_/);
-    // round 2's page is another name: round 1's page does not hold round 2 up. (The made-up rows hold no second slice,
-    // so round 2 is refused further on, for that.)
-    const r2 = await run([...args, '--round', '2', '--founder-said-go', 'practice-2'], p.dry, { now: p.t.clock.now });
-    expect(r2.lines.at(-2)).toBe('REFUSED: the planted-fault trial is short: 30 of its 30 places could not be filled on this round\'s packets');
+    // round 2's page is another name, and round 3's: round 1's page holds neither up
+    for (const round of ['2', '3']) {
+      const other = await run([...args, '--round', round], p.dry);
+      expect([other.code, other.lines.at(-1)], round).toEqual([EXIT.ok, `Everything loaded. Nothing was spent: a paid run needs --founder-said-go practice-${round}`]);
+    }
     // and with round 1's page moved away, round 1 runs
     rmSync(path.join(p.dir, '20261227_ARCHETYPE_SENTENCE_PRACTICE_ROUND_1_COUNTS.md'));
     expect(pagesNamedOf(p.dir, 'ARCHETYPE_SENTENCE_PRACTICE_ROUND_1_COUNTS')).toEqual([]);
     expect((await run([...args, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now })).code).toBe(EXIT.ok);
+  });
+  it('ROUND 3 RUNS WHOLE under its own go, on both judges, and its page is its own; a sentence that calls the player\'s plans its own is refused, and the page names the new reason', async () => {
+    const p = practiceOf({ stocks: STOCKS_FOR_THREE_ROUNDS, script: new Map([['q001.1', { sentence: 'My other plans are not in its sector.' }], ['q002.1', { sentence: 'It is new to my sector.' }]]) });
+    const { code, lines } = await run(['practice', '--snapshot', p.prices, '--print', p.print, '--round', '3', '--founder-said-go', 'practice-3'], p.dry, { now: p.t.clock.now });
+    expect([code, lines.at(-1)]).toEqual([EXIT.ok, 'Finished: every planned call was made.']);
+    const page = readFileSync(p.dry.countsPath, 'utf8');
+    expect(page.startsWith('# The archetype\'s own sentence (task 6.1): practice round 3: a DRY RUN on made-up rows with a made-up model\n')).toBe(true);
+    // three rows of each of the eight weighted codes and the one more a family (T9, D8 have made-up rows here), and the two fixtures
+    expect(p.t.made).toHaveLength((9 * 3) + (8 * 3) + 2);
+    // the trial on both judges, then the shown sentences, each read by both: the two refused ones are read by neither
+    for (const model of ['made-up/judge-one', 'made-up/judge-two']) expect(p.j.made.filter((m) => m.model === model)).toHaveLength(30 + p.t.made.length - 2);
+    expect(page).toContain('First calls: not_its_own/plans 1, not_its_own/sector 1. Repeat calls: none.');
+    // the trial's table gives the new kind a column of its own, last of the four
+    expect(page).toContain('| wrong_direction | number_tied_wrong | outside_fact | plans_called_own | Clean flagged of 10 |');
+    expect(JSON.parse(readFileSync(path.join(p.print, 'end.json'), 'utf8'))).toMatchObject({ state: 'finished', judgesStopped: [] });
   });
   it('a page\'s name is its day and its own name, whole: another round\'s, a part\'s, or a file with no day in front is no page of it', () => {
     const dir = path.join(TMP, 'pages'); mkdirSync(dir);
@@ -875,8 +894,8 @@ describe('what a run prints before its first call, and what it is handed', () =>
     expect(existsSync(path.join(dir, 'print'))).toBe(false);
   });
   it('A TRIAL WHOSE UNCATCHABLE KIND CAME OUT IN ONE WORDING REFUSES THE ROUND before a call: each kind the checks cannot catch is planted in more than one', async () => {
-    // of the wordings of a number tied to the wrong thing only one fills, so all three of its places fall to it
-    const oneNumber = TEMPLATES.map((t) => (['M1', 'M2', 'M3', 'M5'].includes(t.id) ? { ...t, fill: () => null } : t));
+    // of the wordings of a number tied to the wrong thing only one fills, so both of its places fall to it
+    const oneNumber = TEMPLATES.map((t) => (['M1', 'M2', 'M5'].includes(t.id) ? { ...t, fill: () => null } : t));
     const p = practiceOf({ templates: oneNumber });
     const args = ['practice', '--snapshot', p.prices, '--print', p.print];
     const refusal = 'REFUSED: the planted-fault trial holds a kind the checks cannot catch in one wording only (number_tied_wrong) on this round\'s packets: each is planted in more than one';
@@ -885,15 +904,15 @@ describe('what a run prints before its first call, and what it is handed', () =>
     expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
     // without the go the free check says the same
     expect((await run(args, p.dry)).lines.at(-2)).toBe(refusal);
-    // A COMPARISON THAT FILLS ON NO PACKET LEAVES THE TRIAL SHORT, and the round is refused the same way: nothing stands in for it
-    for (const id of ['D4', 'C4', 'C5', 'C8']) {
-      const q = practiceOf({ templates: TEMPLATES.map((t) => (t.id === id ? { ...t, fill: () => null } : t)) });
-      const short = await run(['practice', '--snapshot', q.prices, '--print', q.print, '--founder-said-go', 'practice-1'], q.dry, { now: q.t.clock.now });
-      expect([short.code, short.lines.at(-2), q.t.made.length, q.j.made.length], id).toEqual([EXIT.refused, 'REFUSED: the planted-fault trial is short: 1 of its 30 places could not be filled on this round\'s packets', 0, 0]);
-    }
     // the templates as they stand fill every kind in more than one wording on the made-up rows: the round runs
     const whole = practiceOf({ templates: [...TEMPLATES] });
     expect((await run(['practice', '--snapshot', whole.prices, '--print', whole.print, '--founder-said-go', 'practice-1'], whole.dry, { now: whole.t.clock.now })).code).toBe(EXIT.ok);
+  });
+  // the four comparisons of two readings, and the two sentences on the player's plans: each is the one template of its place
+  it.each(['D4', 'C4', 'C5', 'C8', 'P1', 'C10'])('A SENTENCE THAT FILLS ON NO PACKET LEAVES THE TRIAL SHORT (%s): the round is refused before a call, and nothing stands in for it', async (id) => {
+    const p = practiceOf({ templates: TEMPLATES.map((t) => (t.id === id ? { ...t, fill: () => null } : t)) });
+    const { code, lines } = await run(['practice', '--snapshot', p.prices, '--print', p.print, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now });
+    expect([code, lines.at(-2), p.t.made.length, p.j.made.length]).toEqual([EXIT.refused, 'REFUSED: the planted-fault trial is short: 1 of its 30 places could not be filled on this round\'s packets', 0, 0]);
   });
   it('a late practice sentence is shown and not in time: the share weighted to a pack\'s mix says both, and they differ', async () => {
     // the first Trend Follower case of the round answers after 9 seconds: shown, and later than the page waits
@@ -903,7 +922,7 @@ describe('what a run prints before its first call, and what it is handed', () =>
     const page = readFileSync(p.dry.countsPath, 'utf8');
     const weighted = page.split('\n').filter((l) => l.startsWith('**Weighted to a pack\'s mix of codes (first calls):**'));
     expect(weighted.length).toBe(2);
-    expect(weighted[0]).toMatch(/^\*\*Weighted to a pack's mix of codes \(first calls\):\*\* shown 100\.0%, shown in time 8\d\.\d%\. /);
+    expect(weighted[0]).toMatch(/^\*\*Weighted to a pack's mix of codes \(first calls\):\*\* shown 100\.0%, shown in time 93\.8%\. /); // one of T1's three calls late, and T1 weighs 6 of 32
     expect(weighted[1]).toMatch(/^\*\*Weighted to a pack's mix of codes \(first calls\):\*\* shown 100\.0%, shown in time 100\.0%\. /);
   });
 });

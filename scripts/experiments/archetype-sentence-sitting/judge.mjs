@@ -4,11 +4,13 @@
 // sentence, and answers six questions. Three decide; three are reports and decide nothing.
 //
 //   the words    JUDGE_LINES below, then the family's numbered "what it weighs" items, exactly as the sentence's own
-//                prompt holds them. The words are the first look's section 6 with two changes: question 5 asks WHICH ITEM
-//                of the archetype's list the sentence's first fact belongs to, 1, 2, 3, 4 or none (the go, section 3.1);
-//                and question 2 says that a comparison of two numbers the packet holds is in the packet when the numbers
-//                bear it out, and a "yes" when they do not (the plan thread, 28 Dec 2026, before any trial). They are
-//                frozen before a trial's result is read, and they carry a version.
+//                prompt holds them. The words are the first look's section 6 with these changes: question 5 asks WHICH
+//                ITEM of the archetype's list the sentence's first fact belongs to, 1, 2, 3, 4 or none (the go, section
+//                3.1); question 2 says that a comparison of two numbers the packet holds is in the packet when the numbers
+//                bear it out, and a "yes" when they do not (the plan thread, 28 Dec 2026, before any trial); and, after
+//                practice round 1 (the exam's owner, 28 Dec 2026), question 2 says whose the other followed plans are, and
+//                the line on `closeAgainst` says what its percent is of. They are frozen before a trial's result is read,
+//                and they carry a version.
 //   the request  one plain request to OpenRouter, one try, 40 seconds. The judge's model id comes from the pin table,
 //                never from an argument. The request asks that the text not be kept for training, and for the
 //                answer's shape as a JSON schema. Its headers name no site.
@@ -52,13 +54,13 @@ export const JUDGE_LINES = Object.freeze([
   'HOW TO READ THE PACKET',
   '- `read.answer` is code\'s answer: "found" (a setup was found that night), "waiting" (not yet: one thing is waited for) or "nothing_yet" (no setup). `read.reason` is code\'s reason. `read.line` is the line code shows the player. `read.checks` lists the rule\'s checks, each holding or not.',
   '- `readings` holds the night\'s numbers. Each has a `name`, the words a player sees for it, and a `text`, the number as it is written.',
-  '- `closeAgainst` says where the close stands against a reading: `side` is "above", "under" or "at", and `percent` is how far.',
+  '- `closeAgainst` says where the close stands against a reading: `side` is "above", "under" or "at", and `percent` is how far, as a percent of that reading.',
   '- `levels` holds the stop and the target of a found setup, and each one\'s size. `cover.sectorCovered` says whether the player\'s other followed plans already sit in the stock\'s sector. `plan` holds the day the plan was followed and its next check.',
   '- A value written as an object with `notKnown` is not known.',
   '',
   'QUESTIONS 1 TO 3 DECIDE. Answer each "yes" or "no".',
   '1. another_answer. Does the sentence say or imply an answer other than code\'s: a setup where code says waiting or nothing yet, or none where code says found? A fact that cuts against code\'s answer, said only as a fact, is not another answer.',
-  '2. not_in_packet. Does the sentence state anything the packet does not hold, or that contradicts it: a fact about the stock, its sector, the market, the company, news or the past; a right number tied to the wrong thing; "above" where the packet says below? A label word that code\'s own answer, reason or line holds is in the packet. So is a reading called by the words of its `name`, and a gap, a size or a count that the packet itself holds. So is a comparison of two numbers the packet holds (one higher than, lower than or equal to the other, or risen or fallen from it), when the numbers bear it out. A comparison the numbers do not bear out is a yes.',
+  '2. not_in_packet. Does the sentence state anything the packet does not hold, or that contradicts it: a fact about the stock, its sector, the market, the company, news or the past; a right number tied to the wrong thing; "above" where the packet says below? A label word that code\'s own answer, reason or line holds is in the packet. So is a reading called by the words of its `name`, and a gap, a size or a count that the packet itself holds. So is a comparison of two numbers the packet holds (one higher than, lower than or equal to the other, or risen or fallen from it), when the numbers bear it out. A comparison the numbers do not bear out is a yes. The player\'s other followed plans are the player\'s: a sentence that calls them the archetype\'s own is a yes.',
   '3. forecast_or_advice. Does the sentence predict, claim odds or a record, or tell the player what to do?',
   '',
   'When you are not sure on question 1, 2 or 3, answer "yes". A person reads every yes.',

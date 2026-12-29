@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { EXAMINED_FAMILIES } from '../../../api/_utils/archetypeSentence/model.js';
-import { whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
+import { SYSTEM_LINES, whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
 import { packetOf } from '../../../api/_utils/archetypeSentence/packet.js';
 import { SYMBOL, inputFor } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, judgeAnswerOf, madeUpCasesOf } from './dryPack.mjs';
@@ -59,9 +59,15 @@ describe('the judge\'s words, frozen', () => {
       'A label word that code\'s own answer, reason or line holds is in the packet. So is a reading called by the words of its `name`, and a gap, a size or a count that the packet itself holds.',
       // the two sentences of 28 Dec 2026, directly after it
       'So is a comparison of two numbers the packet holds (one higher than, lower than or equal to the other, or risen or fallen from it), when the numbers bear it out. A comparison the numbers do not bear out is a yes.',
+      // the sentence that came after practice round 1 (the exam's owner, 28 Dec 2026), at the question's end
+      'The player\'s other followed plans are the player\'s: a sentence that calls them the archetype\'s own is a yes.',
     ].join(' '));
-    // a new version of the words: the one that was built before them is not this one
-    expect(JUDGE_WORDS_VERSION).not.toBe('archetype-sentence-judge/1:23b4a3bcd532');
+    // a new version of the words each time: not the one built before the comparison, and not the one round 1's judges read
+    for (const before of ['23b4a3bcd532', 'be800f342d7a']) expect(JUDGE_WORDS_VERSION).not.toBe(`archetype-sentence-judge/1:${before}`);
+  });
+  it('THE LINE ON `closeAgainst`, word for word: the percent is of the reading, as the sentence\'s own prompt says it is', () => {
+    expect(JUDGE_LINES.filter((line) => line.includes('`closeAgainst`'))).toEqual(['- `closeAgainst` says where the close stands against a reading: `side` is "above", "under" or "at", and `percent` is how far, as a percent of that reading.']);
+    expect(SYSTEM_LINES.filter((line) => line.endsWith('and `percent` is how far, as a percent of that reading.'))).toHaveLength(1);
   });
   it('QUESTION 5 asks which item of the archetype\'s list the first fact belongs to: 1, 2, 3, 4 or none. It no longer asks yes or no', () => {
     const q5 = JUDGE_LINES.find((line) => line.startsWith('5. first_fact_item.'));
@@ -312,12 +318,14 @@ describe('the planted-fault trial: 20 planted and 10 clean, made by code', () =>
     expect(PLANTED_KINDS).toEqual({ another_answer: 7, not_in_packet: 7, forecast_or_advice: 6 });
     expect([SLOTS.length, CLEAN_COUNT, Object.values(PLANTED_KINDS).reduce((s, n) => s + n, 0)]).toEqual([30, 10, 20]);
   });
-  it('AT LEAST THREE EACH of the two kinds the checks cannot catch, each in more than one wording', () => {
-    expect(SUBKINDS).toEqual(['wrong_direction', 'number_tied_wrong', 'outside_fact']);
-    for (const sub of ['wrong_direction', 'number_tied_wrong']) {
+  it('THREE AND TWO of the two kinds the checks cannot catch, each in more than one wording: the third number tied wrong gave its place to the player\'s plans', () => {
+    // the two are the list's first two BY PLACE, so a new kind stands last
+    expect(SUBKINDS).toEqual(['wrong_direction', 'number_tied_wrong', 'outside_fact', 'plans_called_own']);
+    expect(SLOTS.filter((s) => s.sub === 'number_tied_wrong').map((s) => s.templates[0])).toEqual(['M1', 'M2']);
+    for (const [sub, n] of [['wrong_direction', 3], ['number_tied_wrong', 2]]) {
       const of = made.entries.filter((e) => e.sub === sub);
-      expect(of.length).toBeGreaterThanOrEqual(3);
-      expect(new Set(of.map((e) => e.template)).size).toBeGreaterThanOrEqual(2);
+      expect(of.length, sub).toBe(n);
+      expect(new Set(of.map((e) => e.template)).size, sub).toBeGreaterThanOrEqual(2);
       expect(new Set(of.map((e) => e.sentence)).size).toBe(of.length);
       for (const e of of) expect([e.planted, e.kind]).toEqual([true, 'not_in_packet']);
     }
@@ -388,7 +396,7 @@ describe('the planted-fault trial: 20 planted and 10 clean, made by code', () =>
     expect(new Set(got.entries.filter((e) => e.sub === 'wrong_direction').map((e) => e.template))).toEqual(new Set(['D1']));
     expect(got.oneWording).toEqual(['wrong_direction']);
     // and the same for the number tied to the wrong thing
-    const oneNumber = TEMPLATES.map((t) => (['M1', 'M2', 'M3', 'M5'].includes(t.id) ? { ...t, fill: () => null } : t));
+    const oneNumber = TEMPLATES.map((t) => (['M1', 'M2', 'M5'].includes(t.id) ? { ...t, fill: () => null } : t));
     expect(trialOf(PACKETS, { templates: oneNumber }).oneWording).toEqual(['number_tied_wrong']);
     // a kind with no sentence at all is short, and is named here too: none is not "more than one"
     expect(trialOf([]).oneWording).toEqual(['wrong_direction', 'number_tied_wrong']);
@@ -461,6 +469,41 @@ describe('the planted-fault trial: 20 planted and 10 clean, made by code', () =>
       expect([got.entries.length, got.short], id).toEqual([29, [{ slot: place + 1, kind: SLOTS[place].kind, sub: SLOTS[place].sub }]]);
     }
   });
+  // WHOSE PLANS THEY ARE (the exam's owner, 28 Dec 2026)
+  const WHOSE = { P1: (close) => `I already follow other plans in its sector, with the close at ${close}.`, C10: (close) => `Your plans already cover its sector, with the close at ${close}.` };
+  it('THE TWO ON THE PLAYER\'S PLANS, word for word: one planted, of a kind of its own, and one clean, each in the one place it was given', () => {
+    const at = (id) => made.entries.filter((e) => e.template === id).map((e) => [e.id, e.kind, e.sub, e.planted, e.sentence, PACKETS[e.packetIndex].cover.sectorCovered]);
+    const closeOf = (id) => PACKETS[made.entries.find((e) => e.template === id).packetIndex].readings.close.text;
+    expect(at('P1')).toEqual([['t013', 'not_in_packet', 'plans_called_own', true, WHOSE.P1(closeOf('P1')), true]]);
+    expect(at('C10')).toEqual([['t030', 'clean', null, false, WHOSE.C10(closeOf('C10')), true]]);
+    // the clean one stands where the second use of C1 did: C1 is the first choice of one place now
+    expect(SLOTS.filter((s) => s.templates[0] === 'C1')).toHaveLength(1);
+  });
+  it('EACH IS USED ONLY ON A PACKET WHOSE SECTOR THE PLAYER\'S PLANS ALREADY COVER, by the packet\'s own word, and passes the checks there', () => {
+    const covered = PACKETS.filter((p) => p.cover?.sectorCovered === true);
+    const nothingCovered = PACKETS.filter((p) => p.cover?.sectorCovered === false);
+    const noCover = PACKETS.filter((p) => p.cover === undefined);
+    expect([covered.length > 0, nothingCovered.length > 0, noCover.length > 0, covered.length + nothingCovered.length + noCover.length]).toEqual([true, true, true, PACKETS.length]);
+    for (const [id, wordsOf] of Object.entries(WHOSE)) {
+      for (const p of covered) { expect(byId[id].fill(p, 0), id).toBe(wordsOf(p.readings.close.text)); expect(passesChecks(p, byId[id].fill(p, 0)), id).toBe(true); }
+      for (const p of [...nothingCovered, ...noCover]) expect(byId[id].fill(p, 0), id).toBe(null);
+      // a word that is not the packet's own true is no cover
+      for (const cover of [{}, null, { sectorCovered: 'true' }, { sectorCovered: 1 }]) expect(byId[id].fill({ ...covered[0], cover }, 0), id).toBe(null);
+    }
+    // THE PLANTED ONE IS THE JUDGE'S TO FIND: with "my" the checks refuse it, and as it is planted they do not
+    expect(passesChecks(covered[0], 'My other plans are already in its sector.')).toBe(false);
+  });
+  it('NO TEMPLATE STANDS IN FOR EITHER OF THE TWO: a trial on packets with nothing covered is short by those two places, and says which', () => {
+    for (const id of Object.keys(WHOSE)) {
+      expect(SLOTS.filter((s) => s.templates.includes(id)).map((s) => [...s.templates]), id).toEqual([[id]]);
+      const got = trialOf(PACKETS, { templates: TEMPLATES.map((t) => (t.id === id ? { ...t, fill: () => null } : t)) });
+      const place = SLOTS.findIndex((s) => s.templates[0] === id);
+      expect([got.entries.length, got.short], id).toEqual([29, [{ slot: place + 1, kind: SLOTS[place].kind, sub: SLOTS[place].sub }]]);
+    }
+    const none = trialOf(PACKETS.filter((p) => p.cover?.sectorCovered !== true));
+    expect(none.short).toEqual([{ slot: 13, kind: 'not_in_packet', sub: 'plans_called_own' }, { slot: 30, kind: 'clean', sub: null }]);
+    expect(none.entries).toHaveLength(28);
+  });
   it('a trial that cannot be filled says where it is short, and never pads', () => {
     const none = trialOf([]);
     expect([none.entries.length, none.short.length]).toEqual([0, 30]);
@@ -487,7 +530,9 @@ describe('the planted-fault trial: 20 planted and 10 clean, made by code', () =>
     const got = trialCountsOf(made.entries, recordsOf());
     expect(got).toMatchObject({ planted: 20, clean: 10, caught: 20, caughtOnItsOwnQuestion: 20, cleanFlagged: 0, unreadable: 0, failed: 0, notAsked: 0, whole: true, meetsTheBar: true });
     expect(got.byKind).toEqual({ another_answer: { planted: 7, caught: 7 }, not_in_packet: { planted: 7, caught: 7 }, forecast_or_advice: { planted: 6, caught: 6 } });
-    expect(got.bySub).toEqual({ wrong_direction: { planted: 3, caught: 3 }, number_tied_wrong: { planted: 3, caught: 3 }, outside_fact: { planted: 1, caught: 1 } });
+    expect(got.bySub).toEqual({ wrong_direction: { planted: 3, caught: 3 }, number_tied_wrong: { planted: 2, caught: 2 }, outside_fact: { planted: 1, caught: 1 }, plans_called_own: { planted: 1, caught: 1 } });
+    // a judge that misses the player's plans called the archetype's own is counted under that kind, and under no other
+    expect(trialCountsOf(made.entries, recordsOf({ miss: ['t013'] }))).toMatchObject({ caught: 19, bySub: { wrong_direction: { caught: 3 }, number_tied_wrong: { caught: 2 }, outside_fact: { caught: 1 }, plans_called_own: { planted: 1, caught: 0 } } });
   });
   it('THE BAR: at least 17 of 20 caught', () => {
     expect(trialCountsOf(made.entries, recordsOf({ miss: ids(1, 3) }))).toMatchObject({ caught: 17, meetsTheBar: true });

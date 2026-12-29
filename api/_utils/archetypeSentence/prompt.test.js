@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import { checkAnswer, expectedOf } from './checks.js';
-import { CHECK_IDS, CODES, CODE_NAMES, DV1_FAMILY, EXAMINED_FAMILIES, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY } from './model.js';
+import { CHECK_IDS, CODES, CODE_NAMES, DV1_FAMILY, EXAMINED_FAMILIES, SENTENCE_ASK_WORDS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY } from './model.js';
 import { packetOf } from './packet.js';
 import { PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS, promptVersionOf, schemaOf, systemOf, userOf, whatItWeighsOf } from './prompt.js';
 import { READ_LINES } from './source.js';
@@ -80,10 +80,42 @@ describe('the system words', () => {
     expect([...new Set(packets.filter((p) => p.levels === null).map((p) => p.read.answer))].sort()).toEqual(['nothing_yet', 'waiting']);
     expect(packets.some((p) => p.read.code === 'D3' && p.levels === null)).toBe(true);
   });
-  it('they say the limits as the checks hold them, and name every word of rule 5 and every word for a day only a clock can place', () => {
+  it('THE ASKED LENGTH IS LOWER THAN THE HELD ONE (28 Dec 2026): the words and the shape ask for 22, the check holds 30, and nothing the model reads names 30', () => {
+    expect([SENTENCE_ASK_WORDS, SENTENCE_MAX_WORDS, SENTENCE_MAX_CHARS]).toEqual([22, 30, 240]);
+    expect(SYSTEM_LINES.filter((line) => line.includes('22'))).toEqual(['- `sentence`: ONE sentence in plain words, at most 22 words and 240 characters.']);
+    for (const family of FAMILIES) {
+      expect(schemaOf(family).properties.sentence.description).toBe('One sentence, at most 22 words and 240 characters.');
+      for (const read of [systemOf(family), JSON.stringify(schemaOf(family))]) expect(/30|thirty/i.test(read)).toBe(false);
+    }
+    // what the check holds: a sentence of 30 words passes and one of 31 does not, though 22 are asked for
+    const packet = packetsOf(TF1_FAMILY)[0];
+    const want = expectedOf(packet);
+    const refusedAt = (n) => checkAnswer({ packet, came: { output: { ...want, notKnown: [...want.notKnown], sentence: `${Array.from({ length: n }, () => 'held').join(' ')}.`, end: 'end_of_answer' } } }).refused.map((r) => `${r.code}/${r.category}`);
+    expect([22, 23, 30, 31].map(refusedAt)).toEqual([[], [], [], ['too_long/words']]);
+  });
+  it('THE LINES OF 28 DEC 2026, word for word as the plan thread wrote them, each once and in its place', () => {
+    const section = (title) => { const at = SYSTEM_LINES.indexOf(title); const end = SYSTEM_LINES.findIndex((line, i) => i > at && /^[A-Z ]+$/.test(line)); return SYSTEM_LINES.slice(at + 1, end === -1 ? undefined : end); };
+    const [packet, answer, sentence] = ['THE PACKET', 'YOUR ANSWER', 'THE SENTENCE'].map(section);
+    const startingWith = (lines, start) => lines.filter((line) => line.startsWith(start));
+    expect(startingWith(packet, '- `closeAgainst`')).toEqual(['- `closeAgainst`: where the close stands against a reading. `side` is above, under or at, and `percent` is how far, as a percent of that reading.']);
+    expect(startingWith(packet, '- `cover`')).toEqual(['- `cover`: where the packet holds it, `sectorCovered` says whether the player\'s other followed plans already sit in this stock\'s sector. Those plans are the player\'s and the sector is the stock\'s: write "your other plans" and "its sector", never "my plans" and never "my sector".']);
+    expect(startingWith(answer, '- `notKnown`')).toEqual(['- `notKnown`: as above. Check all three paths before you answer, `plan.nextCheck` too.']);
+    expect(sentence.slice(0, 5)).toEqual([
+      '- Short beats complete. Say two facts at most and write three numbers at most, and let the rest of the packet go: the player has code\'s line right beside your sentence.',
+      '- Leave the night\'s date out: the sentence is about that night without saying so. Write another date only when it is one of your two facts.',
+      '- For a gap between the close and a reading, write the percent or the two prices, never both.',
+      '- Do not repeat code\'s line and do not reword it. The player has just read it.',
+      '- Every fact is the packet\'s. Say what a fact is, never how much it matters or what follows from it, and give no cause for a move: the one verdict is `read.answer`, and it is code\'s. Write every number exactly as the packet writes it: never round one, never work out a new one, and never write a number as a word ("twice", "doubled", "a third") unless the packet does.',
+    ]);
+  });
+  it('the two forms the `cover` line forbids are two the checks refuse, and the two it asks for pass', () => {
+    const packet = packetOf(inputFor('D1', { covered: true })).packet;
+    const want = expectedOf(packet);
+    const refusedFor = (words) => checkAnswer({ packet, came: { output: { ...want, notKnown: [...want.notKnown], sentence: `What I weigh is ${words} here.`, end: 'end_of_answer' } } }).refused.map((r) => `${r.code}/${r.category}`);
+    expect(['my plans', 'my sector', 'your other plans', 'its sector'].map(refusedFor)).toEqual([['not_its_own/plans'], ['not_its_own/sector'], [], []]);
+  });
+  it('they name every word of rule 5 and every word for a day only a clock can place, as the checks hold them', () => {
     const all = SYSTEM_LINES.join('\n');
-    expect(all).toContain(`at most ${SENTENCE_MAX_WORDS} words and ${SENTENCE_MAX_CHARS} characters`);
-    expect(all).toContain('at most 30 words and 240 characters');
     const rule5 = SYSTEM_LINES.filter((line) => bannedIn(line) !== null);
     expect(rule5).toHaveLength(1);
     expect(rule5[0]).toBe('- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, unlikely, likelihood, probably, probable, improbable, probability, tends to, high probability, odds, chance.');
@@ -173,7 +205,7 @@ describe('the two "what it weighs" texts: approved by the founder, and the four 
       const shared = [...new Set(lines.flatMap((line) => runsOf(line.replaceAll('`', ''), 3)).filter((run) => ofTheLines.has(run)))];
       expect(shared).toEqual(family === TF1_FAMILY ? [] : ['its sector fund', 'its 50-day average']);
     });
-    it('2. it weighs only what packet /1 holds: every field it names is a path of the family\'s packets', () => {
+    it('2. it weighs only what packet /2 holds: every field it names is a path of the family\'s packets', () => {
       const held = new Set(packetsOf(family).flatMap((p) => pathsIn(p)));
       const named = lines.flatMap(backticked);
       expect(named.length).toBeGreaterThanOrEqual(6);
@@ -245,15 +277,17 @@ describe('the two "what it weighs" texts: approved by the founder, and the four 
 
 // The founder's yes of 28 Dec 2026 covers the words that stood in prompt.js that day and no other. The two hashes are of the
 // lines on main at c8a6f6575, the commit before the approval: a script made them from git's own copy, not from this checkout.
+// The change of 28 Dec 2026 moved the fixed lines, and so both prompt versions, and not one character of these.
 describe('the approval covers these words and no other', () => {
   it.each([
-    [TF1_FAMILY, '52e414b0d8c67a62a0aef5ec01dc33379e03864d0fb01992048475dc0e46d3d4', 'archetype-sentence/1:14d5d2be8f3c'],
-    [DV1_FAMILY, 'c39170878a74e7b130df68504b7409049e5958a73eb7edacef95de920f518b2b', 'archetype-sentence/1:02cc8d130bc7'],
-  ])('%s: its lines are, to the character, the lines before the approval, and the prompt\'s version is what it was', (family, linesHash, version) => {
+    [TF1_FAMILY, '52e414b0d8c67a62a0aef5ec01dc33379e03864d0fb01992048475dc0e46d3d4'],
+    [DV1_FAMILY, 'c39170878a74e7b130df68504b7409049e5958a73eb7edacef95de920f518b2b'],
+  ])('%s: its lines are, to the character, the lines the founder approved', (family, linesHash) => {
     const { approved, lines } = whatItWeighsOf(family);
     expect([approved, lines.length]).toEqual([true, 9]);
     expect(createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex')).toBe(linesHash);
-    expect(promptVersionOf(family)).toBe(version);
+    // and they are the last lines of what the model is asked with
+    expect(systemOf(family).endsWith(`\n${lines.join('\n')}`)).toBe(true);
   });
 });
 
@@ -261,9 +295,11 @@ describe('the version: the prompt\'s name and the hash of the family\'s whole wo
   it('each family\'s version, written by hand: any change of a word is a new version, on purpose', () => {
     expect(PROMPT_NAME).toBe('archetype-sentence/1');
     // session 1's were 3391f72b166e and b86f51e0c268. Session 2 changed the two texts and three fixed lines (A1, A2, A4):
-    // dab06ab439de and 39319cae8acb. The go for the exam's runner (27 Dec 2026) added two words to the line of rule 5
-    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:14d5d2be8f3c');
-    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:02cc8d130bc7');
+    // dab06ab439de and 39319cae8acb. The go for the exam's runner (27 Dec 2026) added two words to the line of rule 5:
+    // 14d5d2be8f3c and 02cc8d130bc7, the two that practice round 1 asked with. The change of 28 Dec 2026 changed five
+    // fixed lines and added three
+    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:359555c697f2');
+    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:fdee664659ed');
   });
   it('the two families\' versions differ, and each is the same every time', () => {
     expect(promptVersionOf(TF1_FAMILY)).not.toBe(promptVersionOf(DV1_FAMILY));
@@ -286,7 +322,7 @@ describe('the answer\'s shape', () => {
           description: 'Exactly the packet\'s read.reason.',
         },
         notKnown: { type: 'array', items: { type: 'string', enum: ['levels', 'levels.target', 'plan.nextCheck'] }, description: 'The paths the packet marks not known. Empty when it marks none.' },
-        sentence: { type: 'string', description: 'One sentence, at most 30 words and 240 characters.' },
+        sentence: { type: 'string', description: 'One sentence, at most 22 words and 240 characters.' },
         end: { type: 'string', enum: ['end_of_answer'], description: 'Always this one value.' },
       },
       required: ['answer', 'reason', 'notKnown', 'sentence', 'end'],

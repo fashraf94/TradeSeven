@@ -114,7 +114,7 @@ export const JUDGES = Object.freeze({
 });
 
 /** Which judges read a practice round: the trial of round 1 is on both (the go's section 3). */
-export const PRACTICE_JUDGES = Object.freeze({ 1: Object.freeze(['first', 'second']), 2: Object.freeze(['first', 'second']) });
+export const PRACTICE_JUDGES = Object.freeze({ 1: Object.freeze(['first', 'second']), 2: Object.freeze(['first', 'second']), 3: Object.freeze(['first', 'second']) });
 
 /** What a judge must reach in the trial to be pinned: of 20 planted, of 10 clean, of all 30. */
 export const JUDGE_BAR = Object.freeze({ planted: 20, clean: 10, caughtAtLeast: 17, cleanFlaggedAtMost: 2, unreadableAtMost: 2 });
@@ -137,6 +137,6 @@ export const PACK_MIX = Object.freeze({
 });
 
 /** The typed values of `--founder-said-go`, a closed list. Each names the one thing its command spends. */
-export const PRACTICE_GO = Object.freeze({ 1: 'practice-1', 2: 'practice-2' });
+export const PRACTICE_GO = Object.freeze({ 1: 'practice-1', 2: 'practice-2', 3: 'practice-3' });
 /** Finishing a stopped sitting has a go of its own, given only on the exam owner's word. */
 export const finishGoOf = (go) => `finish-${go}`;

@@ -353,7 +353,8 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     const goRound = Object.entries(PRACTICE_GO).find(([, go]) => go === args.go)?.[0] ?? null;
     if (args.round !== null && goRound !== null && String(args.round) !== goRound) refuse(`--round ${args.round} and the go's value name two different rounds`);
     round = args.round ?? (goRound === null ? 1 : Number(goRound));
-    if (!Object.hasOwn(PRACTICE_GO, round)) refuse(`practice has the rounds ${Object.keys(PRACTICE_GO).join(' and ')}, and no other`);
+    const rounds = Object.keys(PRACTICE_GO);
+    if (!rounds.includes(String(round))) refuse(`practice has the rounds ${rounds.slice(0, -1).join(', ')} and ${rounds.at(-1)}, and no other`);
     expectedGo = PRACTICE_GO[round];
     judges = PRACTICE_JUDGES[round].map((name) => judgesTable[name]);
     pageName = `ARCHETYPE_SENTENCE_PRACTICE_ROUND_${round}_COUNTS`;

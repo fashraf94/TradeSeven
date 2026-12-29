@@ -190,7 +190,7 @@ const TAKES_A_PATH = Object.freeze(['--print', '--keys', '--snapshot']);
 const TAKES_A_WORD = Object.freeze(['--founder-said-go', '--round']);
 /**
  * The run's arguments. The first word is the mode. A sitting, a finishing and check-pack take one more word that is no
- * option: the pack's file. Options: `--print <folder>`, `--snapshot <file>`, `--keys <file>`, `--round <1 or 2>`, and
+ * option: the pack's file. Options: `--print <folder>`, `--snapshot <file>`, `--keys <file>`, `--round <1, 2 or 3>`, and
  * `--founder-said-go <value>`. The go is a typed value, never a bare flag and never a default.
  * @returns {{ ok: true, mode: string, file: string|null, print: string|null, snapshot: string|null, keys: string|null, round: number|null, go: string|null } | { ok: false, why: string }}
  */
