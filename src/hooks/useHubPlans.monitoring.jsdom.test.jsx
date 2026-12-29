@@ -339,6 +339,47 @@ describe('an answer', () => {
     await comeBack();
     expect([seen.monitor.error, seen.monitor.panel.rev]).toEqual([null, rev + 1]);
   });
+  // The row was left open over night, a check ran, and the player presses before the tab is read: the likeliest way to such a refusal.
+  it('the panel is of the day before and the press of today: the line stands all the same', async () => {
+    const rev = ROW.rev + 1;
+    const line = { network: false, message: 'This plan changed since you opened it.' };
+    await open({ panel: refused(409, { error: 'plan_stale', message: line.message }) });
+    await openRow();
+    vi.setSystemTime(Date.UTC(2027, 0, 4, 15, 0));
+    const [tab, plan, more] = [tabOf('quiet', { rev }), ...['', ''].map(() => good({ panel: { ...WORLDS.strained.panel, rev } }))].map(held);
+    Object.assign(route.on, { list: tab, readPanel: plan });
+    await answer('keep');
+    route.on.readPanel = more;
+    for (const read of [tab, more, plan]) await read.land();
+    expect([seen.monitor.error, seen.monitor.panel.rev, seen.monitor.readOn, route.named('readPanel').length]).toEqual([line, rev, '2027-01-04', 3]);
+  });
+  it.each([['the plan has changed', 409, 'plan_stale'], ['its update is gone', 404, 'update_not_found']])('%s, and it could not be read again: the panel of another day comes without that line', async (_what, status, error) => {
+    const rev = ROW.rev + 5;
+    await open({ panel: refused(status, { error, message: 'This plan changed since you opened it.' }) });
+    await openRow();
+    route.on.readPanel = CUT;
+    await answer('keep');
+    expect([seen.monitor.error !== null, seen.monitor.gone, seen.monitor.panel.rev]).toEqual([error === 'plan_stale', error === 'update_not_found', ROW.rev]);
+    vi.setSystemTime(Date.UTC(2027, 0, 5, 15, 0));
+    Object.assign(route.on, { list: tabOf('quiet', { rev }), readPanel: good({ panel: { ...WORLDS.quiet.panel, rev } }) });
+    await comeBack();
+    expect([seen.monitor.error, seen.monitor.gone, seen.monitor.panel.rev, seen.monitor.readOn]).toEqual([null, false, rev, '2027-01-05']);
+  });
+  it('another plan opened while the plan is read again after such a refusal is kept up to date as any other', async () => {
+    const [other, rev] = [{ ...ROW, planId: 'plan-2' }, ROW.rev + 1];
+    const both = (of) => good({ ...PLANS_ANSWERS.empty, rows: [ROW, { ...other, rev: of }], counts: { toChoose: 0, following: 2, max: 5 } });
+    await open({ list: both(ROW.rev), panel: refused(404, { error: 'update_not_found' }) });
+    await openRow();
+    const wait = held(panelOf('quiet'));
+    route.on.readPanel = wait;
+    await answer('keep');
+    route.on.readPanel = good({ panel: { ...WORLDS.quiet.panel, planId: 'plan-2' } });
+    await openRow(other);
+    Object.assign(route.on, { list: both(rev), readPanel: good({ panel: { ...WORLDS.quiet.panel, planId: 'plan-2', rev } }) });
+    await comeBack();
+    await wait.land();
+    expect([seen.monitor.id, seen.monitor.panel.rev, seen.monitor.gone]).toEqual(['plan-2', rev, false]);
+  });
   it('a check comes between the two reads of the plan, and the newer one is here first: the older one changes nothing', async () => {
     const rev = ROW.rev + 1;
     const line = { network: false, message: 'This plan changed since you opened it.' };

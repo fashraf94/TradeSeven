@@ -249,8 +249,8 @@ export default function useHubPlans({ noBook = null } = {}) {
   const monitorRef = useRef(null);
   // How many answers the player sent there: a read asked for before the last of them is older than what it brought.
   const answersRef = useRef(0);
-  // The last answer was refused because the plan is not what was shown, and it was not read again since: each read asked for by then keeps that line.
-  const staleRef = useRef(false);
+  // The market day on which the last answer was refused because the plan is not what was shown, until it is read again: a read asked for that day keeps the line.
+  const staleRef = useRef(null);
   // The player closed a followed plan's row: until the hub is left, none opens by itself.
   const closedRef = useRef(false);
 
@@ -291,7 +291,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     const isLate = quiet && (now.busy || answersRef.current !== answers || out.panel?.rev < now.panel.rev);
     if (out.off) refused();
     else if (out.ok && !isLate) {
-      staleRef.current = false;
+      staleRef.current = null;
       watch({ ...now, status: 'ready', panel: out.panel, readOn, error: keeps ? now.error : null, done: null, gone: keeps && now.gone, replay: null });
     } else if (!out.ok && !quiet) watch({ ...now, status: 'error', error: errorOf(out) });
     return out;
@@ -301,7 +301,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   const keepUp = useCallback((rows) => {
     const now = monitorRef.current;
     const row = now?.key === key && now.status === 'ready' && !now.busy ? rows.find((one) => one.kind === 'followed' && one.planId === now.id) : null;
-    if (row && (row.rev > now.panel.rev || now.readOn !== marketDay())) readMonitor(now.opened, now.id, { quiet: true, keeps: staleRef.current });
+    if (row && (row.rev > now.panel.rev || now.readOn !== marketDay())) readMonitor(now.opened, now.id, { quiet: true, keeps: staleRef.current === marketDay() });
   }, [key, readMonitor]);
 
   /**
@@ -607,7 +607,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     const press = `${key} ${now.id} ${updateId ?? ''}`;
     const readOn = marketDay();
     answersRef.current += 1;
-    staleRef.current = false;
+    staleRef.current = null;
     watch({ ...now, busy: op, done: null, error: null, gone: false });
     let out;
     if (op === 'stop') {
@@ -631,7 +631,7 @@ export default function useHubPlans({ noBook = null } = {}) {
       watch({ ...was, busy: null, ...(out.panel ? { panel: out.panel, readOn } : null), done: out.done ?? null, gone, error });
       // Refused because the plan or its update is not what was shown: what it is now, under the line that says so.
       if (gone || out.code === 'plan_stale') {
-        staleRef.current = true;
+        staleRef.current = marketDay();
         readMonitor(now.opened, now.id, { quiet: true, keeps: true });
       }
     }
