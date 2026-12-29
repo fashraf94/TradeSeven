@@ -23,13 +23,15 @@ const net = vi.hoisted(() => ({ next: null }));
 vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => true }));
 vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => net.next() }));
 
-import { click, mount } from './__fixtures__/hubTestKit';
+import { click, installFakeLayout, mount } from './__fixtures__/hubTestKit';
 import { pictures as PICTURES } from './__fixtures__/planPageAnswers.json';
 import { PLANS_ANSWERS, PLANS_PAGES } from './__fixtures__/plansFixtures';
 import { GUIDE_COPY as GUIDE, agentCalled } from './hub/guideCopy';
+import { HubPlansContext } from './hub/hubBookRead';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { HubAgentFormContext } from './HubAgentForm';
 import { HubLayoutContext } from './HubParts';
+import FollowedRows from './sections/FollowedRows';
 import GuidePlanSheet from './sections/GuidePlanSheet';
 import PlanBoard from './sections/PlanBoard';
 import PlanPage from './sections/PlanPage';
@@ -122,6 +124,17 @@ function showBoard(layout, ...rows) {
     </HubLayoutContext.Provider>,
   );
 }
+/** The plans followed, as Monitoring lists them (sections/FollowedRows.jsx), every row closed. */
+function showFollowed(layout, ...rows) {
+  view?.unmount();
+  view = mount(
+    <HubLayoutContext.Provider value={layout}>
+      <HubPlansContext.Provider value={{ monitor: null, monitoring: {} }}>
+        <FollowedRows rows={rows} counts={{ toChoose: 0, following: rows.length, max: 5 }} onOpenPlan={() => {}} onNewIdea={() => {}} arriveRow={() => {}} />
+      </HubPlansContext.Provider>
+    </HubLayoutContext.Provider>,
+  );
+}
 function showPage(layout, page, { agent = AGENT_READY, row = rowsOf(NORTHLINE)[0], chart = null } = {}) {
   view?.unmount();
   view = mount(
@@ -190,12 +203,20 @@ describe.each(LAYOUTS)('the Plans tab\'s row, %s', (layout) => {
     expect(all('[data-hub-plan-percent]').map((el) => el.textContent)).toEqual(['8%', '8%']);
   });
 
+  // Since monitoring in tabs, a plan the player follows is a row of Monitoring's own list. It takes its line by the same rule, after that list's
+  // approved words. The list's form is by its own width; on a phone a closed row is the company and the last check alone, and says no test.
   it('a followed plan\'s row is drawn by the same row: the three cases read the same', () => {
     const [followed] = PLANS_ANSWERS.boardFollowing.rows;
     const rows = rowsOf({ ...followed, planId: 'p-1', plainTest: KEEPS_ALL.test }, { ...followed, planId: 'p-2', plainTest: LEAVES_ONE_OUT.test }, { ...followed, planId: 'p-3' });
     expect(rows.map((r) => r.kind)).toEqual(['followed', 'followed', 'followed']);
-    showBoard(layout, ...rows);
-    expect(['p-1', 'p-2', 'p-3'].map((id) => testOf(id).textContent)).toEqual([`Wrong if ${LINE}`, `Wrong if ${followed.test.line}`, `Wrong if ${followed.test.line}`]);
+    const { restore } = installFakeLayout({ followedWidth: layout === 'phone' ? 362 : 932 });
+    try {
+      showFollowed(layout, ...rows);
+      // The line as it is shown, and as it is read aloud in its place.
+      const lines = all('[data-hub-followed-test]').map((el) => [el.textContent, el.closest('[aria-hidden="true"]').previousElementSibling.textContent]);
+      expect(lines).toEqual(layout === 'phone' ? [] : [LINE, followed.test.line, followed.test.line].map((line) => [line, `Idea wrong: ${line}`]));
+      expect(['p-1', 'p-2', 'p-3'].map((id) => PLAIN_WORDS.test(one(`[data-hub-followed-plan="${id}"]`).textContent))).toEqual([layout === 'desktop', false, false]);
+    } finally { restore(); }
   });
 
   it('a row with no stored test draws no line, even if a plain test came with it', () => {

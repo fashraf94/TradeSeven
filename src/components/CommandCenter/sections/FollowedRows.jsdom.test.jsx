@@ -98,6 +98,56 @@ describe('a row, wide', () => {
   });
 });
 
+// Plain plan ideas, Part B (dark; the plan thread's page of Dec 28, 2026, 6:03 PM CT, point 1): the server sends a plan's test in plain words too, only
+// with its own switch on. One rule says which of the two a plan's row shows (hub/planBoardModel.js testLineOf), and a followed plan's row takes it too.
+describe('the plan\'s test in plain words', () => {
+  const STORED = "Quanta's backlog of signed work shrinks in its next report.";
+  const LINE = 'the kettle boils more slowly than before';
+  const PLAIN = { clause: LINE, case: 'keeps_all' };
+  const htmlOf = (more, width) => { show([{ ...rowOf('quiet'), ...more }], { width }); const html = plan('quiet').outerHTML; view.unmount(); return html; };
+  it('the switch off, as the server\'s examples are made: no row holds a plain test, and each says its stored test, shown and read aloud', () => {
+    for (const name of NAMES) {
+      show([rowOf(name)]);
+      const stored = W[name].row.test?.line ?? null;
+      expect([Object.hasOwn(W[name].row, 'plainTest'), inRow(name, 'test'), heard(name).filter((words) => words.startsWith('Idea wrong'))], name).toEqual([false, stored, stored ? [`Idea wrong: ${stored}`] : []]);
+      view.unmount();
+    }
+    // One of them, word for word: what is shown, cell by cell, and what is read aloud.
+    show([rowOf('strained')]);
+    const research = 'Thin · 4 sources, 4 from the last 30 days, 3 peers';
+    expect([row('strained').firstElementChild.textContent, inRow('strained', 'test'), inRow('strained', 'next'), row('strained').querySelector('[data-hub-plan-evidence]').textContent, inRow('strained', 'state')]).toEqual(['PWR Quanta Services', STORED, 'Thu Dec 31', research, 'Strained · your call']);
+    expect(heard('strained')).toEqual(['PWR Quanta Services', `Idea wrong: ${STORED}`, 'Next check Thu Dec 31', `Research ${research}`, 'Strained · your call']);
+  });
+  it('it keeps every number and day: the plain clause stands in the stored test\'s place, shown and read aloud, and nothing else of the row changes', () => {
+    show([{ ...rowOf('quiet'), plainTest: PLAIN }]);
+    expect([inRow('quiet', 'test'), heard('quiet')[1], row('quiet').textContent.includes(STORED)]).toEqual([LINE, `Idea wrong: ${LINE}`, false]);
+    view.unmount();
+    expect(htmlOf({ plainTest: PLAIN }).replaceAll(LINE, STORED)).toBe(htmlOf({}));
+  });
+  it.each([
+    ['it leaves a number or a day out', { clause: LINE, case: 'leaves_one_out' }],
+    ['none was sent', undefined],
+    ['none', null],
+    ['its case is one this build does not know', { clause: LINE, case: 'a case from a later build' }],
+    ['it has no words', { clause: ' ', case: 'keeps_all' }],
+  ])('%s: today\'s row, to the letter', (_what, plainTest) => {
+    expect(htmlOf({ plainTest })).toBe(htmlOf({}));
+  });
+  it('a plan with no stored test says none, even if a plain one came', () => {
+    expect(htmlOf({ test: null, plainTest: PLAIN })).toBe(htmlOf({ test: null }));
+    show([{ ...rowOf('quiet'), test: null, plainTest: PLAIN }]);
+    expect([inRow('quiet', 'test'), row('quiet').textContent.includes(LINE), heard('quiet').some((words) => words.startsWith('Idea wrong'))]).toEqual([null, false, false]);
+  });
+  it('on a phone, and on an Overview, a closed row says no test, plain or stored: it is today\'s row, to the letter', () => {
+    for (const plainTest of [PLAIN, { clause: LINE, case: 'leaves_one_out' }]) expect(htmlOf({ plainTest }, PHONE)).toBe(htmlOf({}, PHONE));
+    for (const width of [WIDE, PHONE]) {
+      const [plain, today] = [PLAIN, undefined].map((plainTest) => { show([{ ...rowOf('quiet'), plainTest }], { part: Overview, width }); const html = q('[data-hub-short-row]').outerHTML; view.unmount(); return html; });
+      expect(plain, `${width}`).toBe(today);
+      for (const words of [LINE, STORED, 'Idea wrong']) expect(plain, words).not.toContain(words);
+    }
+  });
+});
+
 describe('a row, on a phone', () => {
   it.each(NAMES)('%s: the company, then the last check on its own line; the rest is in the open row', (name) => {
     show([rowOf(name)], { width: PHONE });

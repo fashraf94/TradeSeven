@@ -153,7 +153,7 @@ const TYPED_PAIRS = /* @__PURE__ */ Object.freeze([['"', '"'], ["'", "'"], ['\u2
  * pair around nothing leaves no words, and then nothing opens the plan. (The plan thread's ruling of 27 Dec 2026 on Part A's question
  * 5, on the words' owner's condition.)
  */
-function unpairedOf(words) {
+export function unpairedOf(words) {
   for (const [opens, closes] of TYPED_PAIRS) {
     if (words.length < 2 || !words.startsWith(opens) || !words.endsWith(closes)) continue;
     const between = words.slice(1, -1);

@@ -20,10 +20,12 @@ vi.mock('./hub/planBoardModel', async (importOriginal) => {
   return { ...model, LEAVES_ONE_OUT_SHOWS: model.TEST_SHOWS.TITLED, testLineOf: (row) => model.testLineOf(row, model.TEST_SHOWS.TITLED) };
 });
 
-import { mount } from './__fixtures__/hubTestKit';
+import { installFakeLayout, mount } from './__fixtures__/hubTestKit';
 import { PLANS_ANSWERS } from './__fixtures__/plansFixtures';
 import { GUIDE_COPY as GUIDE, agentCalled } from './hub/guideCopy';
+import { HubPlansContext } from './hub/hubBookRead';
 import { HubLayoutContext } from './HubParts';
+import FollowedRows from './sections/FollowedRows';
 import GuidePlanSheet from './sections/GuidePlanSheet';
 import PlanBoard from './sections/PlanBoard';
 import { plansViewOf } from '../../services/directionPlansService';
@@ -67,6 +69,30 @@ function sheetSays(layout, plan) {
   const el = one('[data-hub-guide-beside="wrong"]');
   return [el.querySelector('h3').textContent, el.querySelector(':scope > div > p').textContent];
 }
+
+/** A followed plan's row in Monitoring's wide list (monitoring in tabs; on a phone a closed row says no test): its line as shown, and as read aloud. */
+function followedRowSays(plainTest) {
+  view?.unmount();
+  const [followed] = PLANS_ANSWERS.boardFollowing.rows;
+  const { rows } = plansViewOf({ ...PLANS_ANSWERS.empty, rows: [{ ...followed, ...(plainTest ? { plainTest } : {}) }], counts: { toChoose: 0, following: 1, max: 5 } });
+  const { restore } = installFakeLayout({ followedWidth: 932 });
+  try {
+    view = mount(
+      <HubPlansContext.Provider value={{ monitor: null, monitoring: {} }}>
+        <FollowedRows rows={rows} counts={{ toChoose: 0, following: 1, max: 5 }} onOpenPlan={() => {}} onNewIdea={() => {}} arriveRow={() => {}} />
+      </HubPlansContext.Provider>,
+    );
+    const line = one('[data-hub-followed-test]');
+    return [line.textContent, line.closest('[aria-hidden="true"]').previousElementSibling.textContent];
+  } finally { restore(); }
+}
+
+it('the draft on a followed plan\'s row, in Monitoring: case 2 leads with the card\'s own title, shown and read aloud, and cases 1 and 3 do not move with it', () => {
+  const stored = PLANS_ANSWERS.boardFollowing.rows[0].test.line;
+  expect(followedRowSays({ clause: LINE, case: 'leaves_one_out' })).toEqual([`What could go wrong: ${LINE}`, `What could go wrong: ${LINE}`]);
+  expect(followedRowSays({ clause: LINE, case: 'keeps_all' })).toEqual([LINE, `Idea wrong: ${LINE}`]);
+  expect(followedRowSays(null)).toEqual([stored, `Idea wrong: ${stored}`]);
+});
 
 describe.each(['phone', 'desktop'])('the draft, %s', (layout) => {
   it('case 2 on the row: the card\'s own title, then the plain clause, in place of "Wrong if"', () => {

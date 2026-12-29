@@ -2,7 +2,7 @@
 //
 // Monitoring in tabs — THE PLANS THE PLAYER FOLLOWS, AS A LIST, and the open one under its own row (Monitoring.jsx). It stands in the section named
 // for it (MonitoringSection.jsx; the founder's decision of Dec 28, 2026); the Overviews have a short row a plan that leads here (FollowedShort.jsx).
-//   - A row says what the server sent for it: the company, the plan's whole test, the next check, the research's level with its counts, and the last
+//   - A row says what the server sent for it: the company, the plan's test, the next check, the research's level with its counts, and the last
 //     check. A fact that was not sent draws nothing. On a phone a row is the company and, on a line of its own, the last check.
 //   - ONE ROW IS OPEN AT A TIME. Which one is the hook's (src/hooks/useHubPlans.js `monitor`), so it is still open when the player comes back from
 //     another section. The row that was pressed keeps its place on the screen when an open one above it closes.
@@ -19,7 +19,7 @@ import { C, HAIR, HAIR_2, tint } from '../hub/hubStyle';
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { formOf } from '../hub/monitorDrawings';
 import { followingLineOf, nextCheckOf, rowStateOf } from '../hub/monitorModel';
-import { rowIdOf, stockOf } from '../hub/planBoardModel';
+import { draftTitledOf, rowIdOf, stockOf, TEST_SHOWS, testLineOf } from '../hub/planBoardModel';
 import { useHubWidth } from '../hub/useHubWidth';
 import { Icon } from '../HubParts';
 import Monitoring from './Monitoring';
@@ -38,9 +38,15 @@ function Cell({ said = null, isPlain = false, children }) {
   );
 }
 
-/** What would prove the idea wrong: the plan's own test, whole. A part of its own, because "Plain plan ideas", Part B, changes what it says. */
+/**
+ * What would prove the idea wrong, by the one rule of every plan's row (hub/planBoardModel.js testLineOf; plain plan ideas, Part B): the stored test,
+ * whole, or its plain clause where that keeps every number and day of it. The draft that rule holds brings a title of its own.
+ */
 function RowTest({ row }) {
-  return <Cell said={row.test ? M.rows.wrongIf(row.test.line) : null}>{row.test ? <span data-hub-followed-test="">{row.test.line}</span> : null}</Cell>;
+  const test = testLineOf(row);
+  if (test === null) return <Cell />;
+  const titled = test.shows === TEST_SHOWS.TITLED ? draftTitledOf(test.clause) : null;
+  return <Cell said={titled ?? M.rows.wrongIf(test.clause)}><span data-hub-followed-test="">{titled ?? test.clause}</span></Cell>;
 }
 
 /** The company of a row, here and on an Overview: its symbol, and its short name when one was sent. */

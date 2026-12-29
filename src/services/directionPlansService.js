@@ -574,7 +574,7 @@ export async function answerPlanPanel({ op, planId, updateId = null, mark, rev, 
   return { ...answered, done: { op, request: oneOf(REQUEST_STATES, done.request), allowedFrom: text(done.allowedFromWords) } };
 }
 
-/** The levels a replay's third view can name (api/_utils/planPicture/replay.js). One it does not know would leave a hole in the hurdles' order, so such a replay is none. */
+/** The levels a replay's third view can name, by the server's replay.js. One it does not know would leave a hole in the hurdles' order, so such a replay is none. */
 const REPLAY_LEVELS = ['sma20', 'sma50', 'high20', 'target', 'stop'];
 /** Every part of a replay that the screens draw or compare, beside its first night, which is a picture (pictureOf). */
 const replayShape = () => {

@@ -641,27 +641,33 @@ describe('the guide\'s switch off: the onboarding guide folds away', () => {
 // ── the stylesheet ──────────────────────────────────────────────────────────
 //
 // Tailwind reads the text of every file for its own class names, comments too, whatever a switch says. One such word in a file that is drawn only with
-// a switch on, be it a style's value or a word of a sentence, and the app's stylesheet has a rule more with both off. So the sheet is made from the
-// files as they are, the way the build makes it (postcss.config.js), once with the files of the two lists above and once without them. The tests' own
-// words are left out of both, or one that stands in a test too would hide it. The whole build's stylesheet is compared with main's once, in the build
-// report.
+// a switch on, be it a style's value or a word of a sentence, and the app's stylesheet has a rule more with both off. So the sheet is made the way the
+// build makes it (postcss.config.js), once from the files of the two lists above alone and once from every other file: what the first has, the second
+// has too. The tests' own words are left out of it, or one that stands in a test too would hide it. The exams' folder is left out as well: it has no
+// screen. The whole build's stylesheet is compared with main's once, in the build report.
 
 describe('the two switches off: no file of the Plans tab or of the guide adds a rule to the stylesheet', () => {
-  const TESTS = ['src/**/*.test.*', 'src/**/__fixtures__/**', 'src/**/__tests__/**', 'src/**/__testsupport__/**'];
+  const FILES = [...FORM_MODULES, ...GUIDE_MODULES];
+  const LEFT_OUT = ['src/**/*.test.*', 'src/**/__fixtures__/**', 'src/**/__tests__/**', 'src/**/__testsupport__/**', 'scripts/experiments/**'];
+  const INDEX = read('src/index.css');
   let sheets = 0;
-  /** The app's stylesheet from every file but `out`. The plugin keeps what it made by the sheet's name, so each has a name of its own. */
-  async function sheetWithout(out) {
+  /** The lines of the stylesheet that `css` and its sources make. The plugin keeps what it made by the sheet's name, so each has a name of its own. */
+  async function sheetOf(css, sources) {
     sheets += 1;
-    const leaves = [...TESTS, ...out].map((rel) => `@source not "../${rel}";`).join('\n');
-    const { css } = await postcss([tailwind({ base: REPO, optimize: false })]).process(`${read('src/index.css')}\n${leaves}\n`, { from: path.join(REPO, 'src', `sheet-${sheets}.css`) });
-    return css.split('\n');
+    const made = await postcss([tailwind({ base: REPO, optimize: false })]).process(`${css}\n${sources.join('\n')}\n`, { from: path.join(REPO, 'src', `sheet-${sheets}.css`) });
+    return made.css.split('\n');
   }
-  const more = (sheet, than) => { const has = new Set(than); return sheet.filter((line) => !has.has(line)); };
+  const fromAllBut = (files) => sheetOf(INDEX, files.map((rel) => `@source not "../${rel}";`));
+  const fromOnly = (files, ...more) => sheetOf(replaceOnce(INDEX, '@tailwind utilities;', '@tailwind utilities source(none);', 'index.css'), [...files.map((rel) => `@source "../${rel}";`), ...more]);
 
-  it('the sheet is the same without them', async () => {
-    const [all, without] = [await sheetWithout([]), await sheetWithout([...FORM_MODULES, ...GUIDE_MODULES])];
-    expect([more(all, without), all.length]).toEqual([[], without.length]);
-    // The control: a file that is taken out takes its rules with it.
-    expect(more(all, await sheetWithout(['src/components/**'])).length).toBeGreaterThan(20);
+  it('every rule that their words make is there without them', async () => {
+    const others = new Set(await fromAllBut([...LEFT_OUT, ...FILES]));
+    const theirs = await fromOnly(FILES);
+    expect(theirs.filter((line) => !others.has(line))).toEqual([]);
+    // They were read: words such as a style's "flex" make rules, which other files make too.
+    expect(theirs.length).toBeGreaterThan((await fromOnly([])).length);
+    // The check bites: one class more, written here in two parts, or this file would make the rule itself.
+    const withOne = await fromOnly(FILES, `@source inline("${['lining', 'nums'].join('-')}");`);
+    expect(withOne.filter((line) => !others.has(line)).length).toBeGreaterThan(0);
   }, 120000);
 });

@@ -8,16 +8,17 @@
 //   - THE WORDS for a part without a source are the player's alone, in quotes and never after "You said": they end another sentence there. An
 //     offered direction's words are the app's own. A plan with no opening can still hold typed words: the player picked a company the research had
 //     not put forward.
-//   - Both quotes are cut as on the board's row. A plan's own page says them whole.
+//   - Both quotes are cut as on the board's row, and lose the one pair of quote marks the player typed around all of the words, by the same
+//     functions. A plan's own page says them whole.
 //   - WHAT THE COMPANY SELLS is the row's own line. An older plan has none.
 // Pure: no React, clock, storage or read.
 
-import { oneLineOf, OPENING_WORDS_MOST, openingOf, quotedWordsOf } from './planBoardModel';
+import { oneLineOf, OPENING_WORDS_MOST, openingOf, quotedWordsOf, unpairedOf } from './planBoardModel';
 
 /** The player's own words as a sentence quotes them, or null when they typed none. Typed words that draw nothing open no plan, and are none here. */
 function quoteOf({ cameFrom, direction }, opening) {
   const isTyped = cameFrom?.kind === 'company' || (opening !== null && cameFrom.kind !== 'offered');
-  const words = isTyped ? oneLineOf(direction) : '';
+  const words = isTyped ? unpairedOf(oneLineOf(direction)) : '';
   return words === '' ? null : `"${quotedWordsOf(words, OPENING_WORDS_MOST)}"`;
 }
 
