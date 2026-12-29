@@ -313,7 +313,8 @@ describe('NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD', () => {
       expect(Object.hasOwn(UNIT_NAMES, word), word).toBe(false);
       expect(NUMBER_WORDS.includes(word), word).toBe(false);
       expect(numbersIn(`the kettle holds 5 ${word} cups`).figures, word).toEqual([figure(5)]);
-      expect(numbersIn(`the kettle holds 5 ${word.toUpperCase()} cups`).figures, word).toEqual([figure(5)]);
+      // in capitals too, but "CAN": the exam's owner added it to the list of money codes by name
+      expect(numbersIn(`the kettle holds 5 ${word.toUpperCase()} cups`).figures, word).toEqual(word === 'can' ? [money(5, 'can')] : [figure(5)]);
     }
     // a word of time or of measure is not among them
     for (const word of ['am', 'pm', 'kg', 'lb', 'oz', 'yr', 'mo', 'ft', 'km', 'mw']) expect(NO_UNIT_WORDS.includes(word), word).toBe(false);
@@ -1580,10 +1581,22 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['a stated limit: that word is a country\'s, and neither is read (MF-2)', 'below $5 billion Canadian ARR', [figure(5, '|BN')]],
     ['the same, a name of two words (MF-2)', 'below $5 billion Hong Kong GMV', [figure(5, '|BN')]],
     ['so it was, and is, with the measure in words (MF-2)', 'below $5 billion Canadian revenue', [figure(5, '|BN')]],
-    // MF-1: Canada's everyday code is in no standard and not on the ruling's list. A QUESTION FOR THE EXAM'S OWNER, to
-    // settle before the held-out pass: with "CDN" on the list this row and MF-1's below turn over
-    ['a stated limit: "CDN" after the size is on no list, and is not read (MF-1)', 'below $5 billion CDN', [figure(5, '|BN')]],
-    ['the same letters before the sign say whose dollar it is (the build\'s addition to point 5)', 'below CDN $5 billion', [money(5, 'cdn $', '|BN')]],
+    // MF-1, the exam owner's answer of the evening of 28 Dec 2026: "CDN: YES, on the list, and CAN with it." Canada's two
+    // everyday codes are in no standard. "CAN" is read wherever "CDN" is, though "can" is a short word that says nothing
+    ['which dollar, by Canada\'s everyday code (MF-1)', 'below $5 billion CDN', [money(5, '|cdn', '|BN')]],
+    ['the same, "CAN"', 'below $5 billion CAN', [money(5, '|can', '|BN')]],
+    ['the same, behind "in"', 'below $5 billion in CDN and $6 billion in CAN', [money(5, '|cdn', '|BN'), money(6, '|can', '|BN')]],
+    ['the same, the dollar by its word', 'below 5 billion dollars CDN and 6 billion dollars CAN', [money(5, '|cdn', '|BN'), money(6, '|can', '|BN')]],
+    ['the same, right after an amount with no size', 'below $50 CDN and $60 CAN', [money(50, '|cdn'), money(60, '|can')]],
+    ['before the sign they say whose dollar it is', 'below CDN $5 billion and CAN $6 billion', [money(5, 'cdn $', '|BN'), money(6, 'can $', '|BN')]],
+    ['before a bare figure, as any money code', 'below CDN 5 billion and CAN 6 billion', [money(5, 'cdn', '|BN'), money(6, 'can', '|BN')]],
+    ['with "dollars" after it, "CAN" is held as "CAD" is', 'below 50 CAN dollars and 60 CAD dollars', [money(50, 'can|'), money(60, 'cad|')]],
+    ['"can" and "Can" are words, after an amount', 'at $5 billion can not pay it, nor at $6 billion Can it', [figure(5, '|BN'), figure(6, '|BN')]],
+    ['and after an amount with no size', 'at $50 can not pay it, nor at $60 Can it', [figure(50), figure(60)]],
+    ['and before the sign', 'what a shed can $50 million pay, and Can $60 million pay it', [figure(50, '|M'), figure(60, '|M')]],
+    ['the cost: where the letters are no money the amount is held with them all the same (a company that delivers content)', 'below $5 billion CDN revenue', [money(5, '|cdn', '|BN')]],
+    ['the same cost, "CAN" as the name of a kind of chip', 'below $5 billion CAN bus chips', [money(5, '|can', '|BN')]],
+    ['the same cost with no money read, as for any three capitals', 'below 5 million CAN chips', [money(5, 'can', '|M')]],
     ['which dollar, a month between: a stated limit, the month is taken with it (ME-2)', 'above $5 billion in December CAD', [money(5, '|december cad', '|BN')]],
     ['what is measured, a month between: neither is read', 'above $5 billion in December ARR', [figure(5, '|BN')]],
     ['which dollar, past a point after the size: read, with its point (ME-3)', 'below $5 billion. HKD falls', [money(5, '|.hkd', '|BN')]],
@@ -1674,7 +1687,16 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['MB-1: written the same way', ABU_DHABI, 'the kettle brings in more than 5 billion Abu Dhabi dirhams', null, true],
     ['the ruling, point 1: stored "$1.2 billion ARR", written without the letters', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2 billion', null, true],
     ['the ruling, point 1: another number is still refused', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.3 billion', 'digit', false],
-    ['a stated limit, and a question for the exam\'s owner: stored "$5 billion CDN", written "$5 billion": passes, and the row shows it (MF-1)', 'sells below $5 billion CDN.', 'the kettle brings in less than $5 billion', null, true],
+    ['MF-1, the exam owner\'s answer: stored "$5 billion CDN", written "$5 billion"', 'sells below $5 billion CDN.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['the same: stored "$5 billion CAN", written "$5 billion"', 'sells below $5 billion CAN.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['the same: stored "$50 CAN", written "$50"', 'sells below $50 CAN.', 'the kettle costs less than $50', 'digit', false],
+    ['the same: stored "CAN $50 million", written "$50 million"', 'sells below CAN $50 million.', 'the kettle brings in less than $50 million', 'digit', false],
+    ['the same: stored "50 CAN dollars", written "$50"', 'sells below 50 CAN dollars.', 'the kettle costs less than $50', 'digit', false],
+    ['the other way round: stored "$5 billion", written "$5 billion CAN"', 'sells below $5 billion.', 'the kettle brings in less than $5 billion CAN', 'digit', false],
+    ['written the same way, the rule holds it (the door refuses the capitals: checks.test.js)', 'sells below $5 billion CAN.', 'the kettle brings in less than $5 billion CAN', null, true],
+    ['the verb "can" after the amount: it is the bare one', 'sells at $5 billion can not cover its debt.', 'the kettle brings in $5 billion', null, true],
+    ['the cost: stored "$5 billion CDN revenue", where the letters are no money, written "$5 billion": today\'s words', 'sells below $5 billion CDN revenue.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['the same cost: stored "5 million CAN chips", written "5 million"', 'sells below 5 million CAN chips.', 'the kettle sells fewer than 5 million lanterns', 'digit', false],
     ['the ruling, point 1: and so is the number without its size', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2', 'digit', false],
     ['MB-3: stored a euro sign and "50 million FCF", written without the letters', `sells below ${EURO}50 million FCF.`, `the kettle brings in less than ${EURO}50 million`, null, true],
     ['MD-1: stored "$5 billion HKD", written "$5 billion"', 'sells below $5 billion HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
@@ -1716,7 +1738,8 @@ describe('THREE CAPITALS AFTER A DOLLAR FIGURE AND ITS SIZE: the closed list dec
   const read = (line) => numbersIn(line).figures;
   /** What each code is held as after "$5 billion": itself, in small letters; or as the code reads it everywhere. */
   const HELD = { USD: '', EUR: `|${EURO}`, GBP: `|${POUND}`, JPY: `|${YEN}`, CNY: '|yuan', RMB: '|yuan' };
-  // two codes are short words that say nothing ("all", "top"): they are read nowhere, after a dollar neither, as before
+  // two codes of List One are short words that say nothing ("all", "top"): they are read nowhere, after a dollar neither,
+  // as before. "CAN" is a short word too, and is read: the exam's owner added it by name
   const NOT_READ = ['ALL', 'TOP'];
   it('EVERY code of the list, one by one: it stays apart from the bare amount, the dollar sign before or the word after', () => {
     for (const code of MONEY_CODES) {
@@ -1808,7 +1831,7 @@ describe('WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN (the ruling, p
     const other = capital(WHOSE_DOLLAR[(WHOSE_DOLLAR.indexOf(words) + 1) % WHOSE_DOLLAR.length]);
     expect(strayNumberOf(`the kettle brings in less than ${other} $50 billion`, theirs)?.category).toBe('digit');
   });
-  it('EVERY code of the list of money codes there says whose dollar it is; the US dollar\'s own, and the two that are short words, say nothing', () => {
+  it('EVERY code of the list of money codes there says whose dollar it is, "CAN" too; the US dollar\'s own, and List One\'s two that are short words, say nothing', () => {
     const bare = [];
     for (const code of MONEY_CODES) {
       const [f, ...more] = read(`below ${code} $50 million`);
@@ -1826,7 +1849,7 @@ describe('WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN (the ruling, p
       const word = `${a}${b}${c}`;
       if (!listed.has(word) && read(`below ${word} $50 million`)[0].money !== '') readAs.push(word);
     }
-    expect(readAs).toEqual(['CDN']);
+    expect(readAs).toEqual([]);
   });
   it.each([
     ['the US dollar by its code', 'below USD $50'], ['"US"', 'below US $50'], ['"U.S."', 'below U.S. $50'], ['"American"', 'an American $50'],
@@ -1873,15 +1896,14 @@ describe('WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN (the ruling, p
     ['a stored "HK$50 billion", written "$50 billion": refused, as before', ['sells below HK$50 billion.'], 'the kettle brings in less than $50 billion', 'digit', false],
     ['the field says the same words: the bare dollar is refused', [THEIRS, 'Hong Kong $50 billion'], 'the kettle brings in less than $50 billion', 'digit', false],
     ['the field says the same words: written the same way', [THEIRS, 'Hong Kong $50 billion'], 'the kettle brings in less than Hong Kong $50 billion', null, true],
-    // THE FIELD IS A STORED TEXT TOO (the go: "text, figure or day"): what it says bare may be written bare, whatever
-    // money the text says. The row asks for the text's own money, so the row and the guide's sheet keep today's line. THE
-    // CARD "What could go wrong" SHOWS THE CLAUSE, with the exact test under it (view.js): there a wrong money can be
-    // read. So it was, and is, for "HK$50 billion" and for a euro amount with a bare field. A QUESTION FOR THE EXAM'S
-    // OWNER, to settle before the held-out pass (the twelfth review, MF-3)
-    ['a stated limit of the refusal: the field says it bare, so the bare dollar is not refused; the row keeps today\'s line', [THEIRS, '$50 billion'], 'the kettle brings in less than $50 billion', null, false],
-    ['the same for "HK$", as before', ['sells below HK$50 billion.', '$50 billion'], 'the kettle brings in less than $50 billion', null, false],
-    ['the same for a euro amount, as before: the field bare, written as dollars (MF-3)', [`sells below ${EURO}50 billion.`, '50 billion'], 'the kettle brings in less than $50 billion', null, false],
-    ['the same for a code of the list after the size, as before (MF-3)', ['sells below $50 billion HKD.', '$50 billion'], 'the kettle brings in less than $50 billion', null, false],
+    // THE FIELD IS A STORED TEXT TOO (the go: "text, figure or day"), but where the text's own words give the amount
+    // another money, what the field says bare lets nothing through (the exam owner's answer to MF-3, of the evening of 28
+    // Dec 2026: the describe below)
+    ['the field says it bare: the bare dollar is refused, as it is with the text alone (MF-3)', [THEIRS, '$50 billion'], 'the kettle brings in less than $50 billion', 'digit', false],
+    ['the same for "HK$"', ['sells below HK$50 billion.', '$50 billion'], 'the kettle brings in less than $50 billion', 'digit', false],
+    ['the same for a euro amount, written as dollars (MF-3)', [`sells below ${EURO}50 billion.`, '50 billion'], 'the kettle brings in less than $50 billion', 'digit', false],
+    ['the same, written with no money at all', [`sells below ${EURO}50 billion.`, '50 billion'], 'the kettle sells fewer than 50 billion lanterns', 'digit', false],
+    ['the same for a code of the list after the size (MF-3)', ['sells below $50 billion HKD.', '$50 billion'], 'the kettle brings in less than $50 billion', 'digit', false],
     ['the field says it bare, written with the words: kept', [THEIRS, '$50 billion'], 'the kettle brings in less than Hong Kong $50 billion', null, true],
     ['a stored "CAD $50 million", written "$50 million"', ['sells below CAD $50 million.'], 'the kettle brings in less than $50 million', 'digit', false],
     ['a stored "CAD $50 million", written the same way', ['sells below CAD $50 million.'], 'the kettle brings in less than CAD $50 million', null, true],
@@ -1890,6 +1912,175 @@ describe('WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN (the ruling, p
     const held = storedHoldingsOf({ texts });
     expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
     expect(keepsEach(line, held)).toBe(keeps);
+  });
+});
+
+// The exam owner's answer to MF-3, of the evening of 28 Dec 2026: "Where the test's own words give an amount another money,
+// the figure field's bare amount lets nothing through that the text's reading would not."
+describe('WHERE THE TEXT GIVES AN AMOUNT ANOTHER MONEY, A BARE FIGURE FIELD LETS NOTHING THROUGH (the exam owner\'s answer to MF-3)', () => {
+  const T = (amount) => `sells below ${amount} now.`;
+  const K = (amount) => `the kettle brings in less than ${amount} now`;
+  // what the two rules read, without the refusal's list of the number words: that one keeps the field's (the last row below)
+  const heldBy = (...texts) => ({ ...storedHoldingsOf({ texts }), words: [] });
+  const named = (amount, ...texts) => strayNumberOf(K(amount), storedHoldingsOf({ texts }))?.category ?? null;
+  it.each([
+    // held as its money
+    ['whose dollar it is, in words', 'Hong Kong $7 billion', '$7 billion'],
+    ['the same, the field with no sign', 'Hong Kong $7 billion', '7 billion'],
+    ['euros in words', '7 billion euros', '7 billion'],
+    ['euros in words, the field as dollars', '7 billion euros', '$7 billion'],
+    ['a euro sign', `${EURO}7 billion`, '$7 billion'],
+    ['the field without the size', `${EURO}7 billion`, '$7'],
+    ['the field in short', `${EURO}7 billion`, '7bn'],
+    ['the field with "US$"', `${EURO}7 billion`, 'US$7 billion'],
+    ['the field with the dollar in words that are kept', `${EURO}7 billion`, '7 billion American dollars'],
+    ['letters and the sign', 'HK$7 billion', '$7 billion'],
+    // joined to the figure's front (the reader of these commits, MG-1)
+    ['a code joined to the figure', 'EUR7bn', '7bn'],
+    ['the same, the field as dollars', 'RMB7 billion', '$7 billion'],
+    ['the same, not all in capitals', 'Rmb7 billion', '7 billion'],
+    ['the same, the field without the size', 'CHF7 billion', '$7'],
+    ['the same, one of the evening\'s two', 'CAN7 billion', '$7 billion'],
+    ['the same, and a rate', 'HKD7 billion/year', '$7 billion'],
+    ['the same before a numeral that is no plain digit', `EUR${HALF_SIGN} billion`, `${HALF_SIGN} billion`],
+    ['a mark before the money sign', `~${EURO}7 billion`, '$7 billion'],
+    ['"about" in short before it', `c.${EURO}7bn`, '7bn'],
+    ['a mark before letters and the dollar sign', '~HK$7 billion', '$7 billion'],
+    ['a mark before a code', '~EUR7bn', '7bn'],
+    // a mark at either front does not make it another number
+    ['a mark in the text, the money behind the size', '<7 billion euros', '7 billion'],
+    ['the same, the field as dollars', '~7 billion HKD', '$7 billion'],
+    ['"about" in short in the text, the money behind the size', 'c.7 billion euros', '7 billion'],
+    ['a mark in the field alone', `${EURO}7 billion`, '<7 billion'],
+    ['a mark and a dollar sign in the field alone', '7 billion euros', '~$7 billion'],
+    ['"about" in short in the field alone', '7 billion euros', 'c.7 billion'],
+    ['a mark in both', `~${EURO}7 billion`, '~7 billion'],
+    ['the US dollar\'s own code joined in the field', 'Hong Kong $7 billion', 'USD7 billion'],
+    ['letters that name the number, in both', 'Q7 EUR revenue', 'Q7'],
+    ['a mark before a numeral that is no plain digit', `<${HALF_SIGN} billion euros`, `${HALF_SIGN} billion`],
+    ['a code after the size', '$7 billion HKD', '$7 billion'],
+    ['a code after the size, of the evening\'s two', '$7 billion CDN', '$7 billion'],
+    ['the other of the two', '$7 billion CAN', '$7 billion'],
+    ['the other of the two, before a bare figure', 'CAN 7 billion', '7 billion'],
+    ['a code before the figure', 'CHF 7 billion', '$7 billion'],
+    ['yen', '7 billion yen', '7bn'],
+    ['pounds sterling', '7 billion pounds sterling', '$7 billion'],
+    ['British pounds', '7 billion British pounds', '7 billion'],
+    ['Canadian cents', '50 Canadian cents', '50 cents'],
+    ['euro cents', '50 euro cents', '50 cents'],
+    ['pence', '50 pence', '50'],
+    ['behind "in"', '7 billion in euros', '7 billion'],
+    ['two moneys, as written', '7 billion yen euros', '7 billion'],
+    ['past an abbreviation\'s point', '7 bn. Euros', '$7bn'],
+    ['a code past such a point, with no dollar', '7 bn. CHF', '$7bn'],
+    ['a plus joined to the figure', `${EURO}7+ billion`, '7 billion'],
+    ['the first of two in a range', 'between 7 and 9 billion euros', '7 billion'],
+    ['the first of two that only may share the money', '7 or 9 billion euros', '7 billion'],
+    ['a numeral that is no plain digit', `${HALF_SIGN} billion euros`, `${HALF_SIGN} billion`],
+    // inside a unit that is kept as it is written
+    ['a rate joined to the size', `${EURO}7 billion/year`, '7 billion'],
+    ['a rate joined to the money', '7 billion euros/year', '7 billion'],
+    ['a rate joined to the money, no size', '50 euros/share', '$50'],
+    ['the same, the field with the rate', '50 euros/share', '$50/share'],
+    ['the same, the field in dollars by the word', '50 Canadian dollars/share', '50 dollars/share'],
+    ['the same behind "in"', '7 billion in euros/year', '7 billion'],
+    ['a code and a rate', '7 billion CHF/year', '$7 billion'],
+    ['a sign and a rate', `50 ${EURO}/100 kg`, '$50'],
+    ['a sign joined to a size', `7 ${EURO}bn`, '7 bn'],
+    ['a size the code does not know, in both', `${EURO}7 mio`, '7 mio'],
+    ['the same, joined to a rate in the text', '7 mio euros/year', '7 mio'],
+    ['a code and its millions', '450 CHF\'m', '$450'],
+    ['pounds sterling and a rate', '7 billion pounds sterling/year', '7 billion'],
+    ['pence and a rate', '50 pence/share', '$50'],
+    // what the rule costs: a number that is no money, or that is a dollar amount as well
+    ['the cost: a count that only may share the euros', `${EURO}2 billion or 40 million users`, '40 million'],
+    ['the cost: a code of the list that is no money there', '5 million AMD chips', '5 million'],
+    ['the cost: a word with a capital before "dollars" that is no country', '7 billion Medicare dollars', '$7 billion'],
+    ['the cost: one number in two moneys, the field without what tells them apart', `${EURO}7 billion, or $7 million`, '$7'],
+  ])('what is held is what the text alone holds, and the field\'s amount is refused: %s ("%s" and "%s")', (_name, amount, field) => {
+    expect(heldBy(T(amount), field)).toEqual(heldBy(T(amount)));
+    expect(named(field, T(amount), field)).toBe('digit');
+    // it is the text's money that refuses it: beside a text with no number the field answers
+    expect(named(field, 'sells fewer sheds now.', field)).toBe(null);
+  });
+  it.each([
+    ['US dollars, the field without the size', '$7 billion', '$7'],
+    ['"American dollars"', '7 billion American dollars', '$7 billion'],
+    ['"United States cents"', '50 United States cents', '50 cents'],
+    ['more words before "US"', '7 billion Current US dollars', '$7 billion'],
+    ['the same with its points', '7 billion Current U.S. dollars', '$7 billion'],
+    ['dollars and a rate', '7 billion dollars/year', '$7 billion'],
+    ['the same behind "in"', '7 billion in dollars/year', '$7 billion'],
+    ['the sign and a rate', '$50/share', '$50'],
+    ['US cents and a rate', '50 US cents/pound', '50 cents'],
+    ['three capitals that are no money code', '$2.50 EPS', '$2.50'],
+    ['the same with no dollar', '7 billion ARR', '7 billion'],
+    ['the same past a point', '7 bn. ARR', '7 bn'],
+    ['a money that begins the next sentence', '$1.2bn. The yen fell', '$1.2bn'],
+    ['three small letters that are a code in capitals', 'its $5 cup of tea', '$5'],
+    ['a weight', '50 pounds/year', '50'],
+    ['the US dollar\'s own code, joined to the figure', 'USD7 billion', '$7 billion'],
+    ['a mark before the dollar sign', '~$7 billion', '$7 billion'],
+    ['a mark before "US$"', '~US$7 billion', '$7 billion'],
+    ['a short word that is a code of the list too, joined to it', 'Top7', '7'],
+    ['letters that are no code, joined to it', 'Q7', '7'],
+    ['"about" in short, joined to it', 'c.7 billion', '7 billion'],
+    ['letters that name the number in the text, and a money after it', 'Q7 EUR revenue', '7'],
+    // a number the text does not give at all, and only the field holds
+    ['a measure the code does not know, beside euros of the same number (MG-2)', `${EURO}7`, '7 kg'],
+    ['the same with a rate', `${EURO}7`, '7 mwh/day'],
+    ['a size the code does not know', `${EURO}7`, '7 mio'],
+    ['letters that name the number in the field alone', 'EUR7', 'Q7'],
+    ['a price for one, beside a size', `${EURO}7 billion`, '$7/share'],
+    ['another size than the text\'s euros', `${EURO}5 billion`, '5 million'],
+    ['a percent beside euros of the same number', `${EURO}5`, '5%'],
+    ['another number', `${EURO}7 billion`, '40'],
+    // the field says a money of its own
+    ['the text\'s euros without the size', `${EURO}7 billion`, `${EURO}7`],
+    ['the text\'s own code without the size', 'EUR7bn', 'EUR7'],
+    ['pence without the rate', '50 pence/share', '50 pence'],
+  ])('read as before, so the field\'s amount is let through and the text alone would not let it: %s ("%s" and "%s")', (_name, amount, field) => {
+    expect(named(field, T(amount), field)).toBe(null);
+    expect(named(field, T(amount))).toBe('digit');
+  });
+  it.each([
+    [`${EURO}7`, '7 kg'], [`${EURO}7`, '7 mwh/day'], [`${EURO}7`, '7 mio'], [`${EURO}7 billion`, '7 million'], ['seven billion euros', 'five billion'],
+  ])('what only the field holds is asked for by the row, as before, though the text gives euros: "%s" and "%s" (MG-2)', (amount, field) => {
+    const held = storedHoldingsOf({ texts: [T(amount), field] });
+    expect(keepsEach(K(amount), held)).toBe(false);
+    expect(keepsEach(`${K(amount)} and ${field}`, held)).toBe(true);
+  });
+  it.each([['<$7 billion', '$7 billion'], ['~7 billion', '7 billion'], ['$7 billion', '~$7 billion']])('a mark the one has and the other not are two for the row where the money is the US dollar or none, as before: "%s" and "%s"', (amount, field) => {
+    const held = storedHoldingsOf({ texts: [T(amount), field] });
+    expect(keepsEach(K(amount), held)).toBe(false);
+    expect(keepsEach(`${K(amount)} and ${field}`, held)).toBe(true);
+  });
+  // STATED LIMITS: the bare amount still passes the refusal; the row asks for the text's own amount and keeps today's line
+  it.each([
+    ['the text in words, the field in digits', 'seven billion euros', '7 billion', '$7 billion', false],
+    ['the text in digits, the field in words: the refusal asks for a number in words by its word alone', '7 billion euros', 'seven billion', 'seven billion', false],
+    ['another scale', `${EURO}1.2 billion`, '1,200 million', '$1,200 million', false],
+    ['another sign', `-${EURO}5 billion`, '5 billion', '$5 billion', false],
+    ['a money past a point after the dollar', '$5 bn. HKD', '$5 bn', '$5bn', false],
+    ['a money past a point, with more joined to it (MG-4)', '7 bn. EUR/year', '7bn', '$7bn', false],
+    ['a code joined to the figure\'s end, where letters are as often a thing, "a $5 cup" (MG-3)', '50CHF', '50', '$50', false],
+    ['a money that is on no list, in the unit as written', '50p', '50', '$50', false],
+    ['the same, joined to the figure', 'Rs50', '50', '$50', false],
+    ['the same in three capitals (MG-3)', '50 GBX', '50', '$50', false],
+    // and one of the reading itself, with a field or without: "in" and a code with more joined to it is not read
+    ['"in" and a code with a rate: the text\'s own reading holds no other money, and the row shows it', '$7 billion in HKD/year', '$7 billion', '$7 billion', true],
+  ])('a stated limit: %s ("%s" and "%s")', (_name, amount, field, written, keeps) => {
+    expect(named(written, T(amount), field)).toBe(null);
+    expect(keepsEach(K(written), storedHoldingsOf({ texts: [T(amount), field] }))).toBe(keeps);
+  });
+  it.each([
+    ['a rate on the size, a bare size in the field: the text said word for word keeps each (before, the row asked for both)', `${EURO}7 billion/year`, '7 billion', `${EURO}7 billion/year`],
+    ['the same in words', 'seven billion euros/year', 'seven billion', 'seven billion euros/year'],
+    ['the size short in the text and in words in the field: "billion" may stand in the plain line', `${EURO}7bn`, '7 billion', `${EURO}7 billion`],
+  ])('a line that says the money passes, and the row shows it: %s', (_name, amount, field, written) => {
+    const held = storedHoldingsOf({ texts: [T(amount), field] });
+    expect(strayNumberOf(K(written), held)).toBe(null);
+    expect(keepsEach(K(written), held)).toBe(true);
   });
 });
 
@@ -2033,7 +2224,8 @@ describe('what a stored test holds', () => {
     const unsureAndSure = storedHoldingsOf({ texts: ['between 2000 and 2050 euros', '2000 euros'] });
     expect(unsureAndSure.figures).toEqual([figure(2000, '', false, { maybe: true, money: EURO }), money(2050, EURO)]);
     expect(unsureAndSure.figuresAgain).toEqual([money(2000, EURO)]);
-    expect(storedHoldingsOf({ texts: ['between 2000 and 2050 euros', '2000'] }).figuresAgain).toEqual([figure(2000, '', true)]);
+    // but not bare, where the text gives it euros (the exam owner's answer to MF-3)
+    expect(storedHoldingsOf({ texts: ['between 2000 and 2050 euros', '2000'] })).toEqual({ ...NONE, figures: unsureAndSure.figures });
     expect(storedHoldingsOf({ texts: ['$1.2 or $1.5 billion', '$1.2 billion'] }).figuresAgain).toEqual([figure(1.2, '|BN')]);
     // SAID AGAIN means the field's reading holds nothing the text's does not (MB-2): with other money, or with another
     // unit, it is a number the text does not hold, and the row asks for it too

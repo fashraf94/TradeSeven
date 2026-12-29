@@ -237,7 +237,20 @@
 // the same thing joined to its front, the text's unit or none, the text's money or none. A field that gives the
 // number another unit or other money ("1.2 billion" in the text, a euro amount in the field) holds something the text
 // does not: the row asks for it too, as it does for a number the text does not hold at all, and so keeps today's line
-// (storedHoldingsOf). A STATED LIMIT: a number in words of the text that the field writes in digits ("two" and "2"),
+// (storedHoldingsOf). BUT WHERE THE TEXT GIVES A NUMBER ANOTHER MONEY THAN THE US DOLLAR, WHAT THE FIELD SAYS OF IT BARE
+// ADDS NOTHING, for either rule (the exam owner's answer of the evening of 28 Dec 2026): "Hong Kong $7 billion" and "$7
+// billion", "7 billion euros/year" and "7 billion", "EUR7bn" and "7bn", or "<7 billion euros" and "7 billion", are read as
+// the text alone, and a plain "$7 billion" is refused. An amount the text gives as US dollars, and one it does not give at
+// all ("€50" and "50 kg"), are read as before. IT COSTS TODAY'S WORDS where
+// the number only MAY have that money ("€2 billion or 40 million users" and "40 million"), where what is read as another
+// money is none ("5 million AMD chips" and "5 million"; "7 billion Medicare dollars" and "$7 billion"), and where the text
+// gives one number in two moneys and the field leaves out what tells them apart ("€7 billion, or $7 million" and "$7").
+// STATED LIMITS, where the bare amount still passes the refusal, and the row keeps today's line: the field writes it
+// another way than the text ("seven billion euros" and "7 billion", "€1.2 billion" and "1,200 million", "-€5 billion" and
+// "5 billion"); the text writes the money past a point, after a dollar sign or with more joined to it ("$5 bn. HKD", "7
+// bn. EUR/year"), or joins its code to the figure's end ("50CHF": letters there are as often a thing, "a $5 cup"); and
+// money that is on no list here ("50p", "Rs50", "50 GBX").
+// A STATED LIMIT of the row: a number in words of the text that the field writes in digits ("two" and "2"),
 // and a number the field gives another sign ("5%" and "-5%"), are two numbers for the row. AND SO IS a number the
 // field writes with MORE AGAINST IT THAN THE TEXT DOES, also where that only says in fewer letters what the text says
 // in words the code does not read ("$5 a share" in the text and "$5/share" in the field; "2 gigawatts" and "2 GW"):
@@ -245,7 +258,7 @@
 // plain line all the same.
 // Pure: reads its arguments.
 
-import { isMoneyCode } from './moneyCodes.js';
+import { MORE_MONEY_CODES, isMoneyCode } from './moneyCodes.js';
 
 /**
  * The go's closed list of numbers written out: two to twelve, the tens, the large ones, and five more; and THIRTEEN TO
@@ -367,13 +380,17 @@ export const NO_UNIT_WORDS = Object.freeze([
   'won', 'far', 'lot', 'yes',
 ]);
 const NO_UNIT = new Set(NO_UNIT_WORDS);
+/** The codes the exam's owner added to the list by name, in small letters. */
+const ADDED_CODES = new Set(MORE_MONEY_CODES.map((code) => code.toLowerCase()));
 /**
  * NO MONEY CODE, though it may be written in three capitals: a short word of NO_UNIT_WORDS, a number in words, a
  * month's short name (the word is given here in small letters). It is asked only where three capitals would be read
  * as a money code. What such a word is then, the reading after a figure says: a short word of the list says nothing,
  * and any other is a short word kept as it is written ("19 JAN lanterns" holds the unit "jan", as "19 jan" does).
+ * A CODE THE EXAM'S OWNER ADDED BY NAME IS MONEY ALL THE SAME: "$5 billion CAN" is Canadian dollars, as "$5 billion CDN"
+ * is, though "can" is a short word.
  */
-const saysNothing = (w) => NO_UNIT.has(w) || NUMBER_WORDS.includes(w) || MONTH_OF.has(`${w.slice(0, 1).toUpperCase()}${w.slice(1)}`);
+const saysNothing = (w) => !ADDED_CODES.has(w) && (NO_UNIT.has(w) || NUMBER_WORDS.includes(w) || MONTH_OF.has(`${w.slice(0, 1).toUpperCase()}${w.slice(1)}`));
 /** The units two figures can share ("10 to 12%", "$1.2 to $1.5 billion"), and those of them that say a share of something. */
 const SHARED_UNITS = new Set(['%', 'PP', 'BP', 'HUNDRED', 'DOZEN', 'K', 'M', 'BN', 'TN', 'LAKH', 'CRORE', 'X', 'CENT', 'PENCE', 'PT']);
 const SHARE_UNITS = new Set(['%', 'PP', 'BP']);
@@ -1159,15 +1176,69 @@ function addNew(list, items, alike = same) {
   for (const item of items) if (!list.some((held) => alike(item, held))) list.push(item);
   return list;
 }
+/** The US dollar in words the reading keeps as they are written: "50 American dollars", "50 United States cents". */
+const US_IN_WORDS = /(?:^|\s)(?:us|u\.s|american|united states)(?: \$)?$/u;
 /**
- * What repeats a stored text (a test's figure field), added to what the text holds: an item held already, alike, is
- * not added; one that says a number of the text again in another reading (`sameNumber`) goes to `again`; any other
- * is a number the text does not hold, and goes to `held`.
+ * WHAT IS JOINED TO A NUMBER'S FRONT, held there as it is written, PARTED: its money ('' for the US dollar or none), a code
+ * of the list ("EUR7bn", "RMB500 million"; not "Top10", a short word) or a money sign past another mark ("~€7"); and what
+ * NAMES the number ("Q3", "Top10"), which marks and an abbreviation with its point do not ("<7", "~7", "c.7").
  */
-function addRepeats(held, again, ofText, items, alike, sameNumber) {
+function partedFront(before) {
+  const last = /(?:\p{L}{0,3}\p{Sc}|\p{L}+)$/u.exec(before)?.[0] ?? '';
+  const isMoney = MONEY_SIGN.test(last) || (isMoneyCode(last.toUpperCase()) && !saysNothing(last));
+  const besides = isMoney ? before.slice(0, -last.length) : before;
+  return { money: isMoney && last !== 'usd' ? moneyOf(last) : '', name: besides.replace(/^\p{L}+\.|\p{Sm}/gu, '') };
+}
+/**
+ * DOES WHAT IS READ AGAINST A NUMBER NAME ANOTHER MONEY THAN THE US DOLLAR, held as its money ("Hong Kong $7", "7 euros",
+ * "$7 billion HKD"), joined to its front, or inside a unit kept as it is written ("euros/share", "BN chf/year"), or is it
+ * pence? A money the number only MAY have counts too. THREE THINGS HELD AS MONEY DO NOT: three capitals that are on no
+ * list of money codes, for they are what is measured ("$2.50 EPS" is an amount in US dollars); the US dollar in words; and
+ * what stands past a point after the dollar, which is as often the next sentence ("$1.2bn. The yen fell").
+ */
+function namesOtherMoney({ before, unit, money }) {
+  // A UNIT KEPT AS IT IS WRITTEN IS READ ONCE MORE, past "in" or "of", up to a money sign or to what is joined to its
+  // words: "BN in euros/year" holds euros, "dollars/year" the dollar. In capitals, as a money code is written; but not
+  // letters alone: "a $5 cup" is no Cuban peso
+  const words = PLAIN_WORD.test(unit) ? '' : unit.toUpperCase().replace(/(?<!\S)(?:IN|OF) /u, '').split(/(?<=\p{Sc})|(?<=\p{L})[^\p{L}\p{Sc}\s]/u)[0];
+  const [within] = figuresIn(`1 ${words}`).figures;
+  const isOther = (one) => one !== '' && !US_IN_WORDS.test(one) && (!/(?:^|[\s.])\p{Ll}{3}$/u.test(one) || isMoneyCode(one.slice(-3).toUpperCase()));
+  return partedFront(before).money !== '' || `${unit} ${within.unit}`.includes('PENCE') || [...within.money.split('|'), ...money.replace(/^\|\..*$/u, '').split('|')].some(isOther);
+}
+/**
+ * WHAT A UNIT MEASURES, by its first word, past a plus or a money sign: the code's name for it where it knows one ("BN
+ * euros/year", "billion/year" and "+BN" are billions), '' for the dollar's word or for none ("dollars/share", "/share"),
+ * and any other word as it is written ("kg", "mio").
+ */
+function measureOf(unit) {
+  const word = /^(?:\+|\p{L}{0,3}\p{Sc})?(%|\p{L}*)/u.exec(unit)[1].toLowerCase();
+  if (Object.hasOwn(UNIT_NAMES, word)) return UNIT_NAMES[word];
+  return Object.hasOwn(MONEY_WORDS, word) ? '' : word;
+}
+/**
+ * Does what repeats the text write BARE, or as US dollars, a number the text gives ANOTHER MONEY (`ofText` and `item` are
+ * of one value)? With the same name at its front, or none in both: "Q7" is no "€7". And with what the text measures, or
+ * with nothing: "5 million" is no "5 billion euros" said again, nor is "50 kg" a "€50". Of a unit that is money's own words
+ * ("canadian dollars/share") a bare "/share" is the same.
+ */
+function bareOfOtherMoney(ofText, item) {
+  if (!namesOtherMoney(ofText) || namesOtherMoney(item) || partedFront(ofText.before).name !== partedFront(item.before).name) return false;
+  const [theirs, its] = [measureOf(ofText.unit), measureOf(item.unit)];
+  return item.unit === '' || its === theirs || (its === '' && !/[\p{Lu}%]/u.test(theirs));
+}
+/** Does it hold nothing the text's own reading of that number does not: the text's front, the text's unit or none, the text's money or none? */
+const noFuller = (ofText, item) => item.before === ofText.before && (item.unit === '' || item.unit === ofText.unit) && (item.money === '' || item.money === ofText.money);
+/**
+ * What repeats a stored text (a test's figure field), added to what the text holds. `one`: are two items of one value,
+ * whatever is written against it? An item held already, alike, is not added, NOR IS ONE THAT WRITES BARE A NUMBER THE TEXT
+ * GIVES ANOTHER MONEY; one that says a number of the text again in another reading goes to `again`; any other is a number
+ * the text does not hold, and goes to `held`.
+ */
+function addRepeats(held, again, ofText, items, alike, one) {
   for (const item of items) {
-    if (held.some((h) => alike(item, h)) || again.some((h) => alike(item, h))) continue;
-    (ofText.some((t) => sameNumber(t, item)) ? again : held).push(item);
+    const said = ofText.filter((t) => one(t, item));
+    if (held.some((h) => alike(item, h)) || again.some((h) => alike(item, h)) || said.some((t) => bareOfOtherMoney(t, item))) continue;
+    (said.some((t) => noFuller(t, item)) ? again : held).push(item);
   }
 }
 /**
@@ -1190,7 +1261,8 @@ function storedDaysOf(stated) {
  *   texts: the stored line's own words, the company's own name already taken out: FIRST the line's text (a figure or a
  *     word it writes twice is held twice), then what repeats it (a test's figure field: only what the text does not
  *     hold is added; a number of the text that the field says again in another reading goes to `figuresAgain` or
- *     `glyphsAgain`, which the refusal reads and the row's rule does not)
+ *     `glyphsAgain`, which the refusal reads and the row's rule does not; one the text gives ANOTHER MONEY and the field
+ *     writes bare goes nowhere)
  *   day: the stored test's own day, year-month-day (a date test's day; a price test's close day), or null
  *   percent: a price test's percent, or null
  */
@@ -1211,14 +1283,19 @@ export function storedHoldingsOf({ texts = [], day = null, percent = null } = {}
   // number another unit or another money ("1.2 billion" in the text, a euro amount in the field; "5%" and "$5
   // billion") holds something the text does not, and the row asks for it as before. What repeats the text adds to what
   // the row asks for only that, and a number the text does not hold at all
-  const noFuller = (ofText, item) => (item.unit === '' || item.unit === ofText.unit) && (item.money === '' || item.money === ofText.money);
-  const sameNumber = (ofText, item) => ofText.value === item.value && ofText.before === item.before && noFuller(ofText, item);
-  const sameWord = (ofText, item) => ofText.token === item.token && ofText.negative === item.negative && ofText.before === item.before && noFuller(ofText, item);
+  // WHERE THE TEXT GIVES A NUMBER ANOTHER MONEY, WHAT REPEATS IT BARE IS LEFT OUT, for both rules (the exam owner's answer
+  // of the evening of 28 Dec 2026: "the figure field's bare amount lets nothing through that the text's reading would
+  // not"). The text holds "Hong Kong $7 billion" and the field "$7 billion", or "7 billion euros" and "7 billion": a plain
+  // "$7 billion" and a plain "7 billion" are refused, as they are with the text alone. An amount the text gives as US
+  // dollars, and one it does not give at all, are read as before. The refusal's own list of the words (`words`) keeps the
+  // field's: "billion" may stand in a line that says the money
+  const oneNumber = (ofText, item) => ofText.value === item.value;
+  const oneWord = (ofText, item) => ofText.token === item.token && ofText.negative === item.negative;
   for (const h of others) {
-    addRepeats(figures, figuresAgain, first.figures, h.figures, sameFigure, sameNumber);
-    addRepeats(wordFigures, [], first.wordFigures, h.wordFigures, sameMark, sameWord);
+    addRepeats(figures, figuresAgain, first.figures, h.figures, sameFigure, oneNumber);
+    addRepeats(wordFigures, [], first.wordFigures, h.wordFigures, sameMark, oneWord);
     addNew(weekdays, h.weekdays);
-    addRepeats(glyphFigures, glyphsAgain, first.glyphFigures, h.glyphFigures, sameMark, sameWord);
+    addRepeats(glyphFigures, glyphsAgain, first.glyphFigures, h.glyphFigures, sameMark, oneWord);
   }
   if (Number.isFinite(percent)) addNew(figures, [{ value: percent, before: '', unit: '%', maybe: false, money: '', year: false }], sameFigure);
   const own = dayOf(day);
