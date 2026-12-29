@@ -13,7 +13,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { MADE_UP_ROWS, NIGHT } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { CALL_ID, DRAWN, auditArgsOf, auditMain, auditOf, auditPageOf, byKindOf, cellOf, drawAcrossKindsOf, extraIdsOf } from './audit.mjs';
 import { KINDS, KIND_NOT_KNOWN, countsPageOf, kindOf, screenLinesOf, setCountsOf, weightedShownOf } from './counts.mjs';
-import { judgeAnswerOf, madeUpPracticeRowsOf } from './dryPack.mjs';
+import { STOCKS_A_ROW, STOCKS_FOR_THREE_ROUNDS, judgeAnswerOf, madeUpPracticeRowsOf } from './dryPack.mjs';
 import { answerLineOf, askedLineOf } from './ledger.mjs';
 import { CHECKOUT } from './main.mjs';
 import { loadOf } from './pack.mjs';
@@ -119,11 +119,21 @@ describe('practice: the wall, and the rows by rule', () => {
   };
   const stocksIn = (taken) => Object.values(taken).flat();
   const STOCKS = [1, 2, 3, 5, 7, 9, 10, 12, 16];
+  /**
+   * The groups of a made-up night with `n` stocks a made-up row. Grouping reads every row, so the widest night is grouped once
+   * and a smaller one is what it holds of each row's first `n` stocks: a row is grouped by itself, whatever stands beside it.
+   */
+  const widest = new Map();
+  const nightOf = (family, n) => {
+    const most = Math.max(...STOCKS);
+    if (!widest.has(family)) widest.set(family, groupsOf(family, madeUpPracticeRowsOf(most)[family]).groups);
+    return Object.fromEntries(Object.entries(widest.get(family)).map(([code, group]) => [code, group.filter((e) => (Number(e.row.symbol.slice(2)) - 1) % most < n)]));
+  };
   it('ROUND 1 STAYS THE ROUND THAT RAN: the same stocks under the same line codes as the rule of its day took, whatever the table holds now; and round 2 takes what it would have taken', () => {
     expect(LEFT_OUT_OF_ROUND_1).toBe(6);
     let covered = 0;
     for (const n of STOCKS) for (const family of ['tf1', 'dv1']) {
-      const { groups } = groupsOf(family, madeUpPracticeRowsOf(n)[family]);
+      const groups = nightOf(family, n);
       for (const round of [1, 2]) expect(takenOf(family, groups, round), `${family}, ${n} stocks a row, round ${round}`).toEqual(asItWasOf(groups, round, 2));
       covered += takenOf(family, groups, 1).D3?.length ?? 0;
     }
@@ -131,7 +141,7 @@ describe('practice: the wall, and the rows by rule', () => {
   });
   it('NO STOCK TWICE IN A FAMILY, OVER ALL ROUNDS AND ALL LINE CODES: six rounds of each family, on the made-up rows', () => {
     for (const n of STOCKS) for (const family of ['tf1', 'dv1']) {
-      const { groups } = groupsOf(family, madeUpPracticeRowsOf(n)[family]);
+      const groups = nightOf(family, n);
       const taken = [1, 2, 3, 4, 5, 6].flatMap((round) => stocksIn(takenOf(family, groups, round)));
       expect(taken.length).toBeGreaterThanOrEqual(8);
       expect(new Set(taken).size, `${family}, ${n} stocks a row`).toBe(taken.length);
@@ -150,10 +160,10 @@ describe('practice: the wall, and the rows by rule', () => {
     expect(dealt.map((stocks) => stocks.length > 0)).toEqual([true, true]);
     expect(dealt.flat().filter((symbol) => stocksIn(takenOf('dv1', groups, 1)).includes(symbol))).toEqual([]);
   });
-  it('THREE WHOLE ROUNDS on the made-up rows as the dry run takes them: every line code gives three each time, D3 too', () => {
-    for (const family of ['tf1', 'dv1']) {
-      const { groups } = groupsOf(family, madeUpPracticeRowsOf()[family]);
-      for (const round of [1, 2, 3]) expect(Object.values(takenOf(family, groups, round)).map((stocks) => stocks.length), `${family} round ${round}`).toEqual(Object.keys(groups).map(() => 3));
+  it('ONE WHOLE ROUND on the made-up night the dry run takes, and THREE on the wider one: every line code gives three each time, D3 too', () => {
+    for (const [stocks, rounds] of [[STOCKS_A_ROW, [1]], [STOCKS_FOR_THREE_ROUNDS, [1, 2, 3]]]) for (const family of ['tf1', 'dv1']) {
+      const { groups } = groupsOf(family, madeUpPracticeRowsOf(stocks)[family]);
+      for (const round of rounds) expect(Object.values(takenOf(family, groups, round)).map((list) => list.length), `${family}, ${stocks} stocks a row, round ${round}`).toEqual(Object.keys(groups).map(() => 3));
     }
     // one made-up stock a row: every found row stands under its own code in round 1, so D3 takes none, and the counts page
     // then leaves D3's weight out and says so

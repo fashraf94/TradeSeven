@@ -36,11 +36,16 @@ export function madeUpCasesOf(family) {
 }
 
 /**
- * How many made-up stocks carry each made-up row, for practice's rounds: enough for three whole rounds whatever the hash's
- * order. Nine are read under the row's own line code, and the two rounds before the third may have read six more of them
- * under `D3`: a round passes over every stock an earlier one took.
+ * How many made-up stocks carry each made-up row, for one whole practice round whatever the hash's order. Round 1's covered
+ * group leaves out the first six of each line code and takes three: a seventh of each of the three found rows is what it reads.
  */
-export const STOCKS_A_ROW = 15;
+export const STOCKS_A_ROW = 7;
+/**
+ * And for three whole rounds. Nine are read under the row's own line code, and the two rounds before the third may have read
+ * six more of them under `D3`: a round passes over every stock an earlier one took. A night this wide takes twice as long to
+ * group, so only what reads the later rounds asks for it.
+ */
+export const STOCKS_FOR_THREE_ROUNDS = 15;
 /**
  * A made-up practice night's rows of both families: each made-up row under `stocks` made-up stocks, no two rows under one
  * stock. A row's symbol and the id that holds it change together, and nothing else of it does.

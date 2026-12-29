@@ -13,7 +13,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { CHECKS_VERSION, EXAMINED_FAMILIES, PACKET_VERSION, SENTENCE_MAX_CHARS } from '../../../api/_utils/archetypeSentence/model.js';
 import { promptVersionOf, whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
 import { NIGHT } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
-import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, dryAskOf, dryTurnOf, judgeAnswerOf, madeUpPackOf, madeUpPinOf, madeUpPracticeRowsOf, packFileOf } from './dryPack.mjs';
+import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, STOCKS_A_ROW, STOCKS_FOR_THREE_ROUNDS, dryAskOf, dryTurnOf, judgeAnswerOf, madeUpPackOf, madeUpPinOf, madeUpPracticeRowsOf, packFileOf } from './dryPack.mjs';
 import { DRY_EXIT, dryMain, proofsOf } from './dryProofs.mjs';
 import { JUDGE_URL, JUDGE_WORDS_VERSION, judgeBodyOf, judgeUserOf, judgeWordsOf } from './judge.mjs';
 import { LEDGER_FILES, readLedgerOf } from './ledger.mjs';
@@ -50,8 +50,11 @@ async function run(argv, dry, { now = undefined, io = null, env = {} } = {}) {
   return { code, lines, env };
 }
 const paid = (s, extra = {}) => run(['sitting', s.file, '--print', s.print, '--founder-said-go', s.go], s.dry, { now: s.t.clock.now, ...extra });
-/** A made-up practice round: a made-up prices file whose bytes are never read, and the made-up rows in its place. */
-function practiceOf({ rule = undefined, script = new Map(), ...extra } = {}) {
+/**
+ * A made-up practice round: a made-up prices file whose bytes are never read, and the made-up rows in its place, each under
+ * `stocks` made-up stocks.
+ */
+function practiceOf({ rule = undefined, script = new Map(), stocks = STOCKS_A_ROW, ...extra } = {}) {
   made += 1;
   const dir = path.join(TMP, `run-${made}`);
   mkdirSync(dir);
@@ -59,7 +62,7 @@ function practiceOf({ rule = undefined, script = new Map(), ...extra } = {}) {
   writeFileSync(prices, `made-up prices ${made}: no line of this file is read\n`);
   const t = dryTurnOf(script);
   const j = dryAskOf(rule);
-  const dry = { judges: MADE_UP_JUDGES, approvedOf: () => true, turn: t.turn, ask: j.ask, countsPath: path.join(dir, 'counts.md'), snapshot: { sha256: sha256Of(readFileSync(prices)) }, rowsOf: async () => ({ night: NIGHT, rows: madeUpPracticeRowsOf() }), ...extra };
+  const dry = { judges: MADE_UP_JUDGES, approvedOf: () => true, turn: t.turn, ask: j.ask, countsPath: path.join(dir, 'counts.md'), snapshot: { sha256: sha256Of(readFileSync(prices)) }, rowsOf: async () => ({ night: NIGHT, rows: madeUpPracticeRowsOf(stocks) }), ...extra };
   return { dir, prices, print: path.join(dir, 'print'), dry, t, j };
 }
 /**
@@ -738,7 +741,7 @@ describe('finishing a stopped sitting', () => {
 
 describe('one counts page for a round, a sitting or a finishing', () => {
   it('a page of the same name is looked for whatever day it is dated: a practice round is run once, and the other round is not held up by it', async () => {
-    const p = practiceOf();
+    const p = practiceOf({ stocks: STOCKS_FOR_THREE_ROUNDS });
     const args = ['practice', '--snapshot', p.prices, '--print', p.print];
     // yesterday's page of round 1, in the folder this run's page goes to
     writeFileSync(path.join(p.dir, '20261227_ARCHETYPE_SENTENCE_PRACTICE_ROUND_1_COUNTS.md'), 'an earlier round 1\n');
@@ -758,7 +761,7 @@ describe('one counts page for a round, a sitting or a finishing', () => {
     expect((await run([...args, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now })).code).toBe(EXIT.ok);
   });
   it('ROUND 3 RUNS WHOLE under its own go, on both judges, and its page is its own; a sentence that calls the player\'s plans its own is refused, and the page names the new reason', async () => {
-    const p = practiceOf({ script: new Map([['q001.1', { sentence: 'My other plans are not in its sector.' }], ['q002.1', { sentence: 'It is new to my sector.' }]]) });
+    const p = practiceOf({ stocks: STOCKS_FOR_THREE_ROUNDS, script: new Map([['q001.1', { sentence: 'My other plans are not in its sector.' }], ['q002.1', { sentence: 'It is new to my sector.' }]]) });
     const { code, lines } = await run(['practice', '--snapshot', p.prices, '--print', p.print, '--round', '3', '--founder-said-go', 'practice-3'], p.dry, { now: p.t.clock.now });
     expect([code, lines.at(-1)]).toEqual([EXIT.ok, 'Finished: every planned call was made.']);
     const page = readFileSync(p.dry.countsPath, 'utf8');
@@ -901,16 +904,15 @@ describe('what a run prints before its first call, and what it is handed', () =>
     expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
     // without the go the free check says the same
     expect((await run(args, p.dry)).lines.at(-2)).toBe(refusal);
-    // A COMPARISON THAT FILLS ON NO PACKET LEAVES THE TRIAL SHORT, and so does either sentence on the player's plans: the round is
-    // refused the same way, and nothing stands in for any of the six
-    for (const id of ['D4', 'C4', 'C5', 'C8', 'P1', 'C10']) {
-      const q = practiceOf({ templates: TEMPLATES.map((t) => (t.id === id ? { ...t, fill: () => null } : t)) });
-      const short = await run(['practice', '--snapshot', q.prices, '--print', q.print, '--founder-said-go', 'practice-1'], q.dry, { now: q.t.clock.now });
-      expect([short.code, short.lines.at(-2), q.t.made.length, q.j.made.length], id).toEqual([EXIT.refused, 'REFUSED: the planted-fault trial is short: 1 of its 30 places could not be filled on this round\'s packets', 0, 0]);
-    }
     // the templates as they stand fill every kind in more than one wording on the made-up rows: the round runs
     const whole = practiceOf({ templates: [...TEMPLATES] });
     expect((await run(['practice', '--snapshot', whole.prices, '--print', whole.print, '--founder-said-go', 'practice-1'], whole.dry, { now: whole.t.clock.now })).code).toBe(EXIT.ok);
+  });
+  // the four comparisons of two readings, and the two sentences on the player's plans: each is the one template of its place
+  it.each(['D4', 'C4', 'C5', 'C8', 'P1', 'C10'])('A SENTENCE THAT FILLS ON NO PACKET LEAVES THE TRIAL SHORT (%s): the round is refused before a call, and nothing stands in for it', async (id) => {
+    const p = practiceOf({ templates: TEMPLATES.map((t) => (t.id === id ? { ...t, fill: () => null } : t)) });
+    const { code, lines } = await run(['practice', '--snapshot', p.prices, '--print', p.print, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now });
+    expect([code, lines.at(-2), p.t.made.length, p.j.made.length]).toEqual([EXIT.refused, 'REFUSED: the planted-fault trial is short: 1 of its 30 places could not be filled on this round\'s packets', 0, 0]);
   });
   it('a late practice sentence is shown and not in time: the share weighted to a pack\'s mix says both, and they differ', async () => {
     // the first Trend Follower case of the round answers after 9 seconds: shown, and later than the page waits

@@ -304,7 +304,7 @@ const BAD = [
   { check: 12, what: 'a plan\'s, with a curly apostrophe', sentence: `My plan${CURLY_APOSTROPHE}s next check is 9 sessions away.`, refused: 'not_its_own/plans' },
   { check: 12, what: 'the plans\', of many', on: 'D1', covered: true, sentence: 'It sits in my other plans\' sector.', refused: 'not_its_own/plans' },
   { check: 12, what: 'in capitals', on: 'D1', covered: true, sentence: 'MY PLANS already cover its sector.', refused: 'not_its_own/plans' },
-  { check: 12, what: 'a no-break space and an unusual hyphen, which folding makes plain ones', on: 'D1', covered: true, sentence: `Its sector is held by my${NO_BREAK_SPACE}own${ch(0x2011)}plans.`, refused: 'not_its_own/plans' },
+  { check: 12, what: 'a no-break space and an unusual hyphen, which folding makes plain ones', on: 'D1', covered: true, sentence: `Its sector is held by my${ch(0x2011)}own${NO_BREAK_SPACE}plans.`, refused: 'not_its_own/plans' },
   { check: 12, what: 'after something that is the archetype\'s own', sentence: 'It sits under my limit, and my other plans do not hold it.', refused: 'not_its_own/plans' },
   { check: 12, what: 'my sector', on: 'D1', covered: true, sentence: 'It sits in my sector already.', refused: 'not_its_own/sector' },
   { check: 12, what: 'our other sectors', on: 'D1', sentence: 'It would stand beside our other sectors.', refused: 'not_its_own/sector' },
@@ -377,7 +377,7 @@ const NEAR = [
   { check: 12, what: '"your" holds the letters of "our"', on: 'D1', covered: true, sentence: 'Your plans, and no other of your followed plans, hold its sector.' },
   { check: 12, what: 'it does not reach past another word', sentence: 'It is under my limit, and your other plans cover it.' },
   { check: 12, what: 'another word right after "my"', on: 'D1', covered: true, sentence: 'My view is that the plans you follow cover its sector.' },
-  { check: 12, what: 'it does not reach past a comma', on: 'D1', covered: true, sentence: 'The view is my own, other plans of yours hold its sector.' },
+  { check: 12, what: '"own", then a comma: a clause can end there', on: 'D1', covered: true, sentence: 'The view is my own, other plans of yours hold its sector.' },
   { check: 12, what: 'longer words that start the same', sentence: 'My planned check is 9 sessions away, and my sectoral view is thin.' },
 ];
 
@@ -763,6 +763,25 @@ describe('check 12: the player\'s plans and the stock\'s sector are not the arch
     for (const word of ['active', 'two', 'many', 'and', 'of', 'player\'s', 'view of your', 'limit on', 'read of the']) {
       expect(refusedFor(`What I weigh is my ${word} plans here.`).filter((c) => c.startsWith('not_its_own/')), word).toEqual([]);
     }
+  });
+  it('A MARK IS NO WORD: a comma, a slash, a dash, quote marks, brackets or asterisks inside the phrase hide nothing', () => {
+    for (const form of ['My other, followed plans', 'My existing , current plans', 'My "other" plans', `My ${ch(0x201c)}other${ch(0x201d)} plans`, 'My \'other\' plans', 'My (other) plans', 'My [other] plans', 'My *other* plans', 'My other/existing plans', 'My other-followed plans', 'My own "other" plans', 'My own/other plans', 'My *own* plans', 'My (own) plans', 'My "plans"']) {
+      expect(refusedFor(`${form} already cover it.`), form).toEqual(['not_its_own/plans']);
+    }
+    for (const form of ['my "sector"', 'my (own) sector', 'our other, existing sector']) expect(refusedFor(`It sits in ${form} already.`), form).toEqual(['not_its_own/sector']);
+    // a mark that ends a clause or a sentence is no part of a phrase
+    for (const mark of [':', ';', '.', '!', '?']) expect(refusedFor(`It is one of my other${mark} plans of yours cover it.`).filter((c) => c.startsWith('not_its_own/')), mark).toEqual([]);
+  });
+  it('ONE EXCEPTION: right after "own" a comma, a dash or an opening bracket ends the form, since a clause can end there; a written limit, for a wrong sentence with one there passes too', () => {
+    for (const sentence of [
+      'The view is my own, other plans of yours hold its sector.',
+      `The view is my own ${ch(0x2014)} other plans of yours hold its sector.`,
+      `The view is my own${ch(0x2014)}other plans of yours hold its sector.`,
+      'The view is my own - other plans of yours hold its sector.',
+      'The view is my own (other plans of yours hold its sector).',
+      'The view is "my own", other plans of yours hold its sector.',
+      'My own, other plans already cover it.', // the limit: this one is wrong
+    ]) expect(refusedFor(sentence), sentence).toEqual([]);
   });
   it('the first of the two that is named gives the category, and a sentence that names both is refused once', () => {
     expect(refusedFor('My sector is held by my other plans.')).toEqual(['not_its_own/sector']);

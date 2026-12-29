@@ -193,11 +193,17 @@ function codeNamesIn(text) {
 // ── what is not the archetype's own ─────────────────────────────────────────
 // THE PLANS ARE THE PLAYER'S AND THE SECTOR IS THE STOCK'S (the plan thread, 28 Dec 2026). The forms are model.js
 // NOT_ITS_OWN, a closed list: "my" or "our", then none or some of its five words between, then a plan or a sector, in any
-// case, with white space or a hyphen from one word to the next. IT DOES NOT REACH PAST ANOTHER WORD, OR PAST A COMMA: "my
-// limit, and your other plans cover it" and "at the limit that is my own, other plans sit in its sector" pass.
+// case. IT DOES NOT REACH PAST ANOTHER WORD: "my limit, and your other plans cover it" passes. A mark is no word, so one
+// inside the phrase hides nothing: "my other, followed plans", 'my "other" plans'. ONE EXCEPTION: a clause can end on "own",
+// so a comma, a dash or an opening bracket right after it ends the form: "the view is my own, other plans of yours hold it".
 
 const oneWordOf = (words) => words.map(escapedName).join('|');
-const CALLED_ITS_OWN = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${oneWordOf(NOT_ITS_OWN.owner)})(?:[\\s-]+(?:${oneWordOf(NOT_ITS_OWN.between)}))*[\\s-]+(?:(?<plans>${oneWordOf(NOT_ITS_OWN.plans)})|(?:${oneWordOf(NOT_ITS_OWN.sector)}))(?![\\p{L}\\p{N}_])`, 'iu');
+/**
+ * What stands from one word of a form to the next: white space, quote marks, asterisks, a slash or a closing bracket; and, but
+ * for right after "own", a comma, a dash or an opening bracket.
+ */
+const TO_THE_NEXT = '(?:[\\s"\'*/)\\]]|(?<!own[\\s"\'*/)\\]]*)[,([-])+';
+const CALLED_ITS_OWN = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${oneWordOf(NOT_ITS_OWN.owner)})(?:${TO_THE_NEXT}(?:${oneWordOf(NOT_ITS_OWN.between)}))*${TO_THE_NEXT}(?:(?<plans>${oneWordOf(NOT_ITS_OWN.plans)})|(?:${oneWordOf(NOT_ITS_OWN.sector)}))(?![\\p{L}\\p{N}_])`, 'iu');
 /** The first of the two that a text calls the archetype's own, as its category; null when it calls neither. */
 function calledItsOwnIn(text) {
   const found = CALLED_ITS_OWN.exec(text);
