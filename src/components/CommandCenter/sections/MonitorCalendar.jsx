@@ -66,8 +66,8 @@ function Day({ d, form, places, isChosen, style, onChoose }) {
   const { events, marks, most, only } = d;
   const word = only && places.room ? dayWordOf(only, d.isWeekend ? places.room.weekend : places.room.week) : null;
   // On a phone one mark stands beside the number, and more stand under it: beside two of them a number of two digits touched the chosen day's ring at
-  // 390 px. On the narrowest phones today's one mark stands under its number too, which is wider. Their place, their size and the day's height
-  // are those with every kind on: a kind that is switched off leaves the month, and no other day in it moves.
+  // 390 px. On the narrowest phones today's one mark stands under its number too, which is wider. Their side of the number, their size and the day's
+  // height are those with every kind on: a kind that is switched off leaves the month, and no other day in it moves.
   const isUnder = isPhone && (most > 1 || (form.isNarrow && d.isToday && most > 0));
   // Two and more stay clear of that ring above and below, in a day that is no higher for it: the number's line is 12 px high then, not 15, and today's
   // number, which is as light as the ring, has the smallest marks under it.

@@ -332,8 +332,9 @@ describe('a day on a phone, where the marks of its things need room', () => {
     return { way: el.style.flexDirection, height: Number.parseFloat(el.style.minHeight), line: Number.parseFloat(number.style.fontSize) * Number(number.style.lineHeight), marks: [...el.querySelectorAll('svg')].map((svg) => svg.getAttribute('width')) };
   });
   /**
-   * What a day whose marks stand under its number has between the ring and the number, above, and between the marks and the ring, below: laid out by
-   * every style that places them, for this DOM lays nothing out. `lines`: how many lines the marks take.
+   * What a day whose marks stand under its number has between the ring and the number, above, and between the marks and the ring, below. This DOM lays
+   * nothing out, so it is worked out here from what is read of the day (its least height, padding, gap and centering) and of the two (their heights,
+   * margins, paddings and `top`). Nothing else is read: how many `lines` the marks take is given by hand.
    */
   const airOf = (el, { ring, lines }) => {
     const stylesOf = (one) => Object.fromEntries(one.getAttribute('style').split(';').map((rule) => rule.split(':')));
