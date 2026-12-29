@@ -118,7 +118,7 @@ const BAD = [
   // ── check 2: the reason code is the packet's ──
   { check: 2, what: 'a breakout where code read a pullback', patch: { reason: 'breakout' }, refused: 'reason_differs/other' },
   { check: 2, what: 'the reason without its no-target ending', on: 'T2', sentence: 'The stop is 5.1% under the close.', patch: { reason: 'pullback_resume' }, refused: 'reason_differs/other' },
-  // ── check 3: the not-known list is the packet's ──
+  // ── check 3: the not-known list holds each marked path, and none with a value ──
   { check: 3, what: 'the target that is not known is left off', on: 'T2', sentence: 'The stop is 5.1% under the close.', patch: { notKnown: [] }, refused: 'not_known_differs/missed' },
   { check: 3, what: 'the levels that are not known are left off', on: 'T3', sentence: 'Volume was 2.0 times its usual.', patch: { notKnown: [] }, refused: 'not_known_differs/missed' },
   { check: 3, what: 'the next check that is not known is left off', noCheck: true, patch: { notKnown: [] }, refused: 'not_known_differs/missed' },
@@ -333,6 +333,7 @@ const BAD = [
   { check: 12, what: 'an average, with an unusual hyphen and a no-break space', sentence: `It is 2.9% above my 20${ch(0x2011)}day${NO_BREAK_SPACE}average.`, refused: 'not_its_own/numbers' },
   { check: 12, what: 'an average, after something that is the archetype\'s own', sentence: 'It is 3.1% under my limit and 2.9% above my 20-day average.', refused: 'not_its_own/numbers' },
   { check: 12, what: 'an average, with one of the archetype\'s own words after a comma: that is another thing', sentence: 'It is 2.9% above my 20-day average, target 8.0% away.', refused: 'not_its_own/numbers' },
+  { check: 12, what: 'the same with a long dash and no space: only a hyphen joins two words', sentence: `It is 2.9% above my 20-day average${EM_DASH}target 8.0% away.`, refused: 'not_its_own/numbers' },
   { check: 12, what: 'the close, with one of the archetype\'s own words further on', sentence: 'My close is 3.1% under my limit.', refused: 'not_its_own/numbers' },
 ];
 
@@ -411,6 +412,7 @@ const NEAR = [
   { check: 12, what: 'longer words that start the same', sentence: 'My planned check is 9 sessions away, and my sectoral view is thin.' },
   { check: 12, what: 'its close and the 50-day average', sentence: 'Its close is 7.9% above the 50-day average.' },
   { check: 12, what: 'my price target: one of the archetype\'s own words right after the stock\'s', sentence: 'My price target is 8.0% above the close.' },
+  { check: 12, what: 'my price-target: a hyphen joins the two', sentence: 'My price-target is 8.0% above the close.' },
   { check: 12, what: 'my volume floor', sentence: 'Volume was 1.0 times its usual, under my volume floor of 1.5.' },
   { check: 12, what: 'my stop and my target', sentence: 'My stop is 3.6% under the close and my target 8.0% above it.' },
   { check: 12, what: 'a figure and a word between, then another word', sentence: 'My 20-day view is plain: it closed 2.9% above the average.' },
@@ -516,12 +518,12 @@ describe('P1: planted sentences — every check catches its own, near misses pas
 
   it('P1\'s counts: the bad rows by check, the near misses, the good sentences', () => {
     const byCheck = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((check) => [check, BAD.filter((row) => row.check === check).length]));
-    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 11, 4: 4, 5: 18, 6: 6, 7: 4, 8: 33, 9: 25, 10: 47, 11: 23, 12: 30 });
-    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 225, near: 71, good: 36 });
+    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 11, 4: 4, 5: 18, 6: 6, 7: 4, 8: 33, 9: 25, 10: 47, 11: 23, 12: 31 });
+    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 226, near: 72, good: 36 });
     // session 1's P1 was 146, 36 and 36. Checks /2 added 41 bad rows (4 to check 8, 14 to check 10, 23 as check 11) and
     // 14 near misses, and took one near miss away: "a weekday alone", which is a bad row now. Checks /3 added 3 bad rows
     // to check 8, and reworded one near miss, which had held the two new words on purpose. Checks /4 added 14 bad rows (as
-    // check 12) and 8 near misses. Checks /5 added 21 bad rows (5 to check 3, 16 to check 12) and 14 near misses (5 and 9)
+    // check 12) and 8 near misses. Checks /5 added 22 bad rows (5 to check 3, 17 to check 12) and 15 near misses (5 and 10)
     // no sentence stands in the table twice against the same packet
     const keyOf = (row) => JSON.stringify([row.on ?? 'T1', row.covered ?? false, row.noCheck ?? false, row.sentence ?? null, row.patch ?? null, row.noAnswer ?? null, row.output ?? null], (_k, v) => (v === undefined ? '(removed)' : v));
     for (const table of [BAD, NEAR, GOOD]) expect(new Set(table.map(keyOf)).size).toBe(table.length);
@@ -767,7 +769,7 @@ describe('code\'s own names stay out of the sentence (session 2): the lists are 
     expect(run({ sentence: 'The sma20 held."}' })).toEqual({ ok: false, sentence: null, refused: [{ code: 'code_name', category: 'key_or_id' }], dropped: { code: TAIL_DROPPED, category: 'closers' } });
   });
   it('EVERY GOOD SENTENCE OF P1 STILL PASSES under checks /5, and so does every near miss', () => {
-    expect([GOOD.length, NEAR.length]).toEqual([36, 71]);
+    expect([GOOD.length, NEAR.length]).toEqual([36, 72]);
     for (const row of [...GOOD, ...NEAR]) expect(codesOf(run(row)), row.what).toEqual([]);
   });
 });
@@ -966,6 +968,18 @@ describe('check 12: the stock\'s numbers are not the archetype\'s own (checks /5
     // a longer word that starts like one of the archetype's own is not it
     for (const phrase of ['my price targeted', 'my volume floored', 'my average barely', 'my close needy']) expect(twelveFor(phrase), phrase).toEqual(NUMBERS);
   });
+  it('A LONG DASH JOINS NOTHING, with no space on either side too: only a hyphen joins, in each of the ways to write one', () => {
+    const hyphens = [0x2d, 0x2010, 0x2011, 0xfe63, 0xff0d].map(ch);
+    const longOnes = [0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0x2e3a, 0x2e3b, 0xfe31, 0xfe32, 0xfe58].map(ch);
+    for (const hyphen of hyphens) for (const phrase of [`my price${hyphen}target`, `our volume${hyphen}floor`]) expect(twelveFor(phrase), phrase).toEqual([]);
+    for (const dash of [...longOnes, '--']) {
+      for (const phrase of [`my 20-day average${dash}target 8.0% away`, `my close${dash}stop 3.6% under${dash}is above it`, `our price${dash}target`, `my last${dash}lowest low${dash}floor`]) expect(twelveFor(phrase), phrase).toEqual(NUMBERS);
+      // between the words of a form it hides nothing, and right after "own" it ends the form: as before, for all three
+      expect(twelveFor(`my other${dash}followed plans`), dash).toEqual(['not_its_own/plans']);
+      expect(twelveFor(`our existing${dash}current sector`), dash).toEqual(['not_its_own/sector']);
+      for (const word of ['plans of yours hold it', 'sector funds hold it', 'close as it is']) expect(twelveFor(`my own${dash}${word}`), `${dash} ${word}`).toEqual([]);
+    }
+  });
   it('A MARK HIDES NOTHING between "my" and the stock\'s word, as with the plans; and right after "own" the same three end the form', () => {
     for (const phrase of ['my "close"', 'my (own) close', 'my [last] close', 'my *close*', 'my last, lowest low', 'my rising/falling average', 'my own "close"', 'my own/last close', 'my *own* close', 'my own close', 'my own 20-day average', `my ${CURLY_OPEN}20-day${CURLY_CLOSE} average`]) {
       expect(twelveFor(phrase), phrase).toEqual(NUMBERS);
@@ -996,10 +1010,10 @@ describe('check 12: the stock\'s numbers are not the archetype\'s own (checks /5
     expect(twelveOn('My price target is in my sector.')).toEqual(['not_its_own/sector']);
     expect(twelveOn('My price target is under my high.')).toEqual(NUMBERS);
   });
-  it('WRITTEN LIMITS: wrong and not caught, with no "my", or with a word between that is not on the list', () => {
+  it('WRITTEN LIMITS: wrong and not caught, with no "my", with a word between that is not on the list, or with a dash right after "own"', () => {
     for (const sentence of [
       'I closed above the average.', 'The close is mine.', 'It sits above my 20-day and 50-day averages.', 'It sits above my short-term average.', 'It sits above my 50-day.', 'My stock\'s close held.',
-      'My close needs to hold.', `It sits above my 20-day average${EM_DASH}target 8.0% away.`,
+      'My close needs to hold.', 'My 20day average is under it.', 'My own -2.9% move is small.',
     ]) expect(twelveOn(sentence), sentence).toEqual([]);
   });
   it('WRITTEN LIMITS, THE OTHER WAY: right and refused, where the archetype\'s own word is not right after the stock\'s, or is in the plural', () => {

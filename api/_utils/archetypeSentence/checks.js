@@ -204,8 +204,8 @@ function codeNamesIn(text) {
 //
 // A NUMBER OF THE STOCK'S PASSES WHEN ONE OF THE ARCHETYPE'S OWN WORDS COMES RIGHT AFTER IT: "my price target", "my volume
 // floor". Right after it is with white space, quote marks or asterisks between the two and nothing else, or the one hyphen
-// that joins them. A comma, a bracket, a slash or a dash with spaces begins another thing, and here too a mark hides
-// nothing: "2.9% above my 20-day average, target 8.0% away" is refused.
+// that joins them. A comma, a bracket, a slash or any other dash begins another thing, a long dash with no spaces too, and
+// here as well a mark hides nothing: "2.9% above my 20-day average, target 8.0% away" is refused.
 
 const oneWordOf = (words) => `(?:${words.map(escapedName).join('|')})`;
 /**
@@ -226,9 +226,15 @@ const CALLED_ITS_OWN = new RegExp(`(?<![\\p{L}\\p{N}_])${oneWordOf(NOT_ITS_OWN.o
   thenOne(oneWordOf(NOT_ITS_OWN.between), `(?:(?<plans>${oneWordOf(NOT_ITS_OWN.plans)})|(?<sector>${oneWordOf(NOT_ITS_OWN.sector)}))`),
   `${thenOne(`(?:${oneWordOf(NOT_ITS_OWN.numbersBetween)}|${ANY_FIGURE})`, `(?<numbers>${oneWordOf(NOT_ITS_OWN.numbers)})`)}(?!'s${WHOLE})(?!${RIGHT_AFTER_ITS_OWN})`,
 ].join('|')})`, 'iu');
-/** The first thing in a text that is called the archetype's own and is not, as its category; null when there is none. */
+/** Every dash but a hyphen, and the minus sign. (A hyphen that never breaks is a plain one once NFKC has folded it.) */
+const LONG_DASH = new RegExp(`(?![-${String.fromCodePoint(0x2010)}])[\\p{Pd}${String.fromCodePoint(0x2212)}]`, 'gu');
+/**
+ * The first thing in a text that is called the archetype's own and is not, as its category; null when there is none. The text
+ * comes as written and is folded here: a long dash joins no two words, and once folded it could not be told from a hyphen, so
+ * it first gets a space on each side.
+ */
 function calledItsOwnIn(text) {
-  const found = CALLED_ITS_OWN.exec(text);
+  const found = CALLED_ITS_OWN.exec(folded(text.normalize('NFKC').replace(LONG_DASH, ' - ')));
   return found === null ? null : REFUSED.not_its_own.find((category) => found.groups[category] !== undefined);
 }
 
@@ -285,8 +291,8 @@ function sentenceFaultsOf(text, packet) {
   if (wrong.length > 0) faults.push(refusedOf('date_not_in_packet', wrong[0].category));
   // 11: the first of code's own names
   if (named.length > 0) faults.push(refusedOf('code_name', named[0].category));
-  // 12
-  const calledItsOwn = calledItsOwnIn(plain);
+  // 12: it folds the text itself, for it still has to see which dash is a long one
+  const calledItsOwn = calledItsOwnIn(text);
   if (calledItsOwn !== null) faults.push(refusedOf('not_its_own', calledItsOwn));
   return faults;
 }
