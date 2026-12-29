@@ -399,7 +399,22 @@ describe('an answer', () => {
     await wait.land();
     expect([seen.monitor.id, seen.monitor.panel.rev, seen.monitor.gone]).toEqual(['plan-2', rev, false]);
   });
-  it('a check comes between the two reads of the plan, and the newer one is here first: the older one changes nothing', async () => {
+  it('a check comes between the two reads of the plan: the newer one takes the older one\'s place, under the same line', async () => {
+    const rev = ROW.rev + 1;
+    const line = { network: false, message: 'This plan changed since you opened it.' };
+    await open({ panel: refused(409, { error: 'plan_stale', message: line.message }) });
+    await openRow();
+    const [tab, older, newer] = [held(tabOf('quiet', { rev: rev + 1 })), held(good({ panel: { ...WORLDS.quiet.panel, rev } })), held(good({ panel: { ...WORLDS.strained.panel, rev: rev + 1 } }))];
+    Object.assign(route.on, { list: tab, readPanel: older });
+    await answer('keep');
+    route.on.readPanel = newer;
+    await tab.land();
+    await older.land();
+    expect([seen.monitor.panel.rev, seen.monitor.panel.check.code, seen.monitor.error]).toEqual([rev, 'quiet', line]);
+    await newer.land();
+    expect([seen.monitor.panel.rev, seen.monitor.panel.check.code, seen.monitor.error]).toEqual([rev + 1, 'strained', line]);
+  });
+  it('the same, and the newer one is here first: the older one changes nothing', async () => {
     const rev = ROW.rev + 1;
     const line = { network: false, message: 'This plan changed since you opened it.' };
     await open({ panel: refused(409, { error: 'plan_stale', message: line.message }) });
