@@ -594,9 +594,10 @@ function judgedOf(line, { universe, itemText, itemDate = null, planName = null, 
     || (namesADate(back(read[0])) && !aside.names.some(namesADate) ? 'names_a_date' : null));
   if (why) return { text: null, removed: [removedOf(why, own)] };
   // last, the classes no sentence of the check may fall in, on the same two readings, each with the plan's name in it
-  // whichever reading this is: a forecast of the company by name is refused on both
+  // whichever reading this is: a forecast of the company by name is refused on both. The name is put back as the plan
+  // writes it, so it is folded with the rest once more ("Campbell’s")
   const p = { names: hasText(planName) ? nameFormsOf(planName).map(underRule) : [], itemText: underRule(itemText) };
-  const said = classFailOf(back(folded), p) ?? classFailOf(back(unstopped), p);
+  const said = classFailOf(underRule(back(folded)), p) ?? classFailOf(underRule(back(unstopped)), p);
   if (said) return { text: null, removed: [removedOf(said, own)] };
   return { text: back(kept.text), removed: [] };
 }

@@ -109,7 +109,7 @@ export const WORDS = Object.freeze({
 const OWN = `(?:${CO}|the company)`;
 /** The same, and a company by its trade, as the one a sentence judges. */
 const COMPANY = `(?:${OWN}|the (?:[\\w.'-]+ ){0,2}${any(WORDS.maker)})`;
-const THE_STOCK = `(?:(?:the |this |that |its |their |${CO}(?:'s)? |(?:company|${any(WORDS.maker)})(?:'s)? )?(?:stock|shares|share price|stock price|share prices|equity)|the price(?! (?:of|for|cut|cuts|increase|increases|rise|rises)))`;
+const THE_STOCK = `(?:(?:the |this |that |its |their |${CO}(?:'s)? |(?:company|${any(WORDS.maker)})(?:'s)? )?(?:stock|shares|share price|stock price|share prices|(?<!\\b(?:private|home|brand|sweat) )equity(?! (?:firms?|funds?|partners?|owners?|groups?|investors?|stakes?|financing|awards?|lifestyle|residential|commonwealth)\\b))|the price(?! (?:of|for|cut|cuts|increase|increases|rise|rises)))`;
 const IT = `(?:${THE_STOCK}|${COMPANY}|the name)`;
 /** The company or its stock, as the one a sentence speaks of: "Whirlpool", "Whirlpool's stock", "Whirlpool shares". */
 const IT_IS_ABOUT = `${IT}(?:'s)?(?: (?:shares|stock))?`;
@@ -126,7 +126,7 @@ const MONEY = '\\$ ?\\d[\\d.,]*';
 const A_PRICE = `${MONEY}(?![\\d.,]*\\d| ?(?:million|billion|trillion|bn|mn))`;
 const RANK = '(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|latest|only|same|main|largest|biggest|smallest|highest|lowest|longest|sharpest|steepest|fastest|slowest|most|fewest|oldest|newest|\\d+(?:st|nd|rd|th))';
 /** What a word of trading is done to when it is the stock: "time to sell the shares", never "time to sell two plants". */
-const DONE_TO_IT = `(?=\\s*(?:[.,;!?"')]|$)| (?:${CO}|(?:the|its|this|that|these|those|some|any|your|their|a few) (?:stock|shares|name|dip|drop|rally|news|position|bounce|weakness|strength)|to (?:${CO}|it|the (?:stock|shares|position)|positions?)|shares|stock|it\\b|them\\b|this[.,]|now|right now|here|today|yet|instead|at all|at the moment|into (?:it|this|weakness|strength|${CO}|the)|on (?:weakness|strength|dips?|any|a|the)|at (?:this|these|current|a|any)|before|after|until|while|when|if|again|more[.,]|some[.,]|profits?|for now)\\b)`;
+const DONE_TO_IT = `(?=\\s*(?:[.,;!?")]|'(?!s\\b)|$)| (?:${CO}|(?:the|its|this|that|these|those|some|any|your|their|a few) (?:stock|shares|name|dip|drop|rally|news|position|bounce|weakness|strength)|to (?:${CO}|it|the (?:stock|shares|position)|positions?)|shares|stock|it\\b|them\\b|this[.,]|now|right now|here|today|yet|instead|at all|at the moment|into (?:it|this|weakness|strength|${CO}|the)|on (?:weakness|strength|dips?|any|a|the)|at (?:this|these|current|a|any)|before|after|until|while|when|if|again|more[.,]|some[.,]|profits?|for now)\\b)`;
 const LEGAL = rx('\\b(?:courts?|judges?|jury|lawsuits?|suit|sued?|patents?|antitrust|legal|settled?|settlement|trial|appeals?|prosecutors?|plaintiffs?|class[- ]action|rulings?|ruled|tribunal|attorneys?|dismiss(?:ed|es)?|regulators?|agency|commission|probe|filed|criminal|civil|FTC|SEC|DOJ)\\b');
 const CREDIT = rx('\\b(?:credit|debt|bonds?|notes|junk|Moody\'s|S&P|Fitch|DBRS|borrowings?|loans?|investment[- ]grade|safety|energy)\\b');
 
@@ -243,7 +243,7 @@ export const SENTENCE_CLASSES = Object.freeze([
     },
     forms: {
       'an order to trade': rx(`${OPENS}${any(WORDS.trade)}\\b(?!-)(?: (?:and|or) \\w+)?(?:${DONE_TO_IT}| (?:the|a|an|to|half|all|out|up|only|with|for|and|or|some|more|any|your|into|on|at)\\b)`),
-      'an order to trade another stock': cased(`(?:^|[;:] )(?:Buy|Sell|Hold|Avoid|Trim|Own|Dump|Ditch|Keep|Grab|Chase|Skip) \\p{Lu}[\\p{L}\\p{N}&'.-]*(?! (?:\\p{Lu}|\\w+ed\\b|rose\\b|fell\\b|said\\b|has\\b|had\\b|is\\b|was\\b))|\\b(?:[Bb]etter|[Bb]est|[Tt]ime|[Ww]iser?|[Ss]marter|[Ss]afer|[Rr]ather|[Rr]easons?|[Pp]refer\\w*|[Ss]hould|[Ii]nvestors|[Hh]olders|[Tt]raders)(?: (?!agreed|voted)[\\w']+){0,3}? (?:own|buy|sell|hold|avoid|short|owning|buying|selling|holding|avoiding) \\p{Lu}[\\p{L}\\p{N}&'.-]*(?=[.,;!?]|$| (?:now|here|instead|shares|stock|today|over|before|after)\\b)`),
+      'an order to trade another stock': cased(`(?:^|[;:] )(?:Buy|Sell|Hold|Avoid|Trim|Own|Dump|Ditch|Keep|Grab|Chase|Skip) \\p{Lu}[\\p{L}\\p{N}&'.-]*(?![\\p{L}\\p{N}])(?! (?:\\p{Lu}|\\w+ed\\b|(?:says|has|is|was|expects|plans|${listOf(WORDS.past).join('|')})\\b))|\\b(?:[Bb]etter|[Bb]est|[Tt]ime|[Ww]iser?|[Ss]marter|[Ss]afer|[Rr]ather|[Rr]easons?|[Pp]refer\\w*|[Ss]hould|[Ii]nvestors|[Hh]olders|[Tt]raders)(?: (?!agreed|voted)[\\w']+){0,3}? (?:own|buy|sell|hold|avoid|short|owning|buying|selling|holding|avoiding) \\p{Lu}[\\p{L}\\p{N}&'.-]*(?=[.,;!?]|$| (?:now|here|instead|shares|stock|today|over|before|after)\\b)`),
       'an order after a lead-in': rx(`${LEAD_IN}(?:${any(WORDS.trade)}\\b(?!-)${DONE_TO_IT}(?!,)|${any(WORDS.order)}(?=[.!?]|$| (?:${CO}|the (?:stock|shares)|it|here|now)\\b))`),
       'an order in other words': rx(`${OPENS}(?:${any(WORDS.order)}|(?:leave|give|treat|forget|ignore|put|let) (?:${CO}|the (?:stock|shares)|money|cash))\\b`),
       'any other order': rx(`^["']?(?!(?:look for|watch|see) ${IT_IS_ABOUT} (?:to )?${any(WORDS.move)}\\b)${any(WORDS.opener)} ${ITS_OBJECT}\\b`),
@@ -280,7 +280,7 @@ export const SENTENCE_CLASSES = Object.freeze([
     },
     forms: {
       'a word of value': rx(`\\b${any(WORDS.value)}\\b|\\b(?:priced|baked|factored) in(?:to (?:the|its) (?:stock|shares|price))?\\b|\\bat (?:this|these|current|today's) (?:levels?|valuations?|multiples?|share prices?|price)\\b|\\b(?:at|for) (?:a|an) (?:fair|good|great|attractive|reasonable|cheap) price\\b`),
-      'it is or looks so': rx(`\\b(?:${IT_IS_ABOUT}|(?:its|the|${CO}'s|the company's) (?:valuation|multiple|premium|discount)|the (?:sell-off|selloff|drop|fall|decline|slide|dip|move|rally|jump|rise|gain|rebound|reaction|pullback|punishment)(?: in ${IT})?|sentiment(?: \\w+){0,3})(?: (?:here|now|today|at this price|at this level|at these levels))? ${BE} ${HOW}(?:[\\w-]+ )?${any(WORDS.judgment)}\\b(?! (?:to|of|about|on) (?!the (?:stock|shares)))|\\b(?:is|are|was|were) ${IT_IS_ABOUT} ${HOW}${any(WORDS.judgment)}\\b`),
+      'it is or looks so': rx(`\\b(?:${IT_IS_ABOUT}|(?:its|the|${CO}'s|the company's) (?:valuation|multiple|premium|discount)|the (?:sell-off|selloff|drop|fall|decline|slide|dip|move|rally|jump|rise|gain|rebound|reaction|pullback|punishment)(?: in ${IT})?|sentiment(?: \\w+){0,3})(?: (?:here|now|today|at this price|at this level|at these levels))? ${BE} ${HOW}(?:[\\w-]+ )?${any(WORDS.judgment)}\\b(?! (?:to|of|about|on) (?!the (?:stock|shares)))(?<!\\bthe (?:best|worst)(?= (?:in|since) (?:(?:more than|at least|about|over|almost|nearly|the|its) )?(?:\\w+ )?(?:years?|months?|weeks?|decades?|history|\\d{4})\\b))|\\b(?:is|are|was|were) ${IT_IS_ABOUT} ${HOW}${any(WORDS.judgment)}\\b`),
       'it was called so': rx(`\\b(?:calls?|called|finds?|found|considers?|considered|views?|viewed|deems?|deemed|thinks?|believes?|says?|sees?|regards?|labels?|labell?ed|describes?|described|portrays?|paints?|casts?|depicts?|makes?|making|leaves?|leaving|left) (?:${IT_IS_ABOUT}|(?:the|its|this|that|their)(?: [\\w'-]+)? (?:sell-off|selloff|reaction|response|drop|fall|decline|move|rally|jump|valuation|price|pullback)${gap(25)})(?: (?:as|is|are|to be|look|looking|too|very|still|now|quite|rather|a|an|one of the))* ${any(WORDS.judgment)}\\b`),
       'a cheap stock': rx('\\b(?:growth|income|value|defensive|dividend|cyclical|blue[- ]chip|meme|penny) (?:stocks?|names?|plays?)\\b|\\b(?:cheap|cheaper|cheapest|inexpensive|expensive|pricey|attractive|great|wonderful|terrific|quality|risky|safe|solid|bad|lousy|beaten-down|best|worst) (?:stocks?|shares|valuations?|multiples?|name|entry)\\b|\\b(?:a|an|one of the|the best|the worst) (?:(?:great|good|wonderful|terrible|terrific|bad|weak|strong|solid|fine|quality|risky|safe|broken|troubled|sick|excellent) )?(?:company|business|investment|bet|pick|value) (?=(?:to own|at this price|here|now)\\b)|\\b(?:a|an) (?:great|good|wonderful|terrible|terrific|bad|weak|strong|solid|fine|quality|risky|safe|broken|troubled|sick|excellent) (?:company|business|investment|bet|pick|value)\\b'),
       'it trades at a discount, or against its worth': rx(`\\b(?:trad(?:e|es|ed|ing)|valued|priced|sells?|is|are|was|were|chang(?:e|es|ing) hands) at (?:a|an|the)(?: [\\w-]+){0,3} (?:discount|premium|multiple|bargain|price)\\b|\\b(?:trad(?:e|es|ed|ing)|valued|priced|is|are|sells?) (?:(?:well|far|just|slightly|[a-z]+ly) )?(?:below|above|under|at|in line with) (?:its|their|what|the) (?:peers|rivals|value|worth|group|sector|average|historical|history|book|it|they)\\b|\\btrad(?:e|es|ed|ing) (?:[a-z]+ )?(?:cheaply|richly|dearly|fairly|rich|cheap)\\b|\\b${IT_IS_ABOUT} (?:is|are|was|were|looks?|seems?)(?: [a-z]+ly| too| still| now)* (?:priced|valued)\\b(?! at \\$ ?[\\d.,]+ (?:million|billion))|\\btimes (?:its |forward |next year's |this year's |trailing |expected )?(?:earnings|sales|profit|book|revenue)\\b|\\b${IT_IS_ABOUT} (?:carr(?:y|ies)|commands?|deserves?|earns?|holds?|has|have|offers?|fetch(?:es)?)(?: [\\w-]+){0,3} (?:premium|discount|value|valuation|bargain|multiple)\\b`),
@@ -344,15 +344,57 @@ const LEGAL_WORD = '(?:Incorporated|Inc|Corporation|Corp|Company|Companies|Co|Li
 const THE_MONTH = /(?<=\b(?:in|by|since|of|late|early|mid|this|next|last|until|till|from|for|through|during|before|after|on|and|to|between|or|a|the|each|every) |\bmid-)May\b|\bMay(?= \d|'s\b)|^May(?! (?:be|not|have)\b)/g;
 /** Names that are also plain words before "price" or a time. */
 const A_PLAIN_WORD = /^(?:the )?(?:target|next|first|last|list|fair|gap|strike|coming|full|every|each|one|past)$/i;
+const wordsOf = (...lists) => new Set(listOf(...lists).map((w) => w.toLowerCase()));
+/** The small words of a sentence, and what stands right behind a name: with a capital in front they are still no name. */
+const SMALL_WORDS = wordsOf('a, an, the, and, but, or, so, if, as, at, by, for, from, in, into, off, on, onto, over, to, under, up, down, with, without, when, while, where, why, how, what, who, which, that, this, these, those, it, its, like, than, then, though, although, because, since, until, after, before, about, against, between, during, through, is, are, was, were, has, had, have, does, did, not, no, now, shares, stock, looks, look, seems, appears, feels, remains, both, only, also, yet, once, even, still, meanwhile, instead, said, says, cut, cuts, may, will, would, could, should, might');
+/** Never a company's short name: a small word, a number, a word for a crowd ("Builders"). */
+const NEVER_A_NAME = new Set([...SMALL_WORDS, ...wordsOf(WORDS.crowd, 'one, two, three, four, five, six, seven, eight, nine, ten')]);
+/** The words of trading that may stand before a name in an order ("Avoid Costco"). */
+const ORDER_WORDS = wordsOf(WORDS.trade, WORDS.trading, WORDS.opener);
+/** The other words of the lists above: a company may be called by one ("Carrier", "Post"), so where it stands decides. */
+const LIST_WORDS = wordsOf(...Object.values(WORDS).flat());
+/**
+ * What the plan's company is called for short: the first or the last words of its name ("Costco", "Disney"), and its
+ * initials ("TSMC"). Never a small word ("Under"), a word for a crowd ("Builders") or one the item also writes in small letters.
+ */
+function shortNamesOf(names, itemText) {
+  const words = (names.at(-1) ?? '').split(' ').filter(Boolean);
+  const starts = (w) => /^\p{Ll}?[\p{Lu}\p{N}]/u.test(w);
+  const runs = words.flatMap((_, i) => [words.slice(0, i), words.slice(i)]).filter((run) => run.length > 0 && run.length < words.length && starts(run[0]) && starts(run.at(-1)));
+  const first = (names[0] ?? '').split(' ').filter((w) => /^[\p{Lu}&]/u.test(w)).map((w) => w[0]);
+  const initials = first.map((_, i) => first.slice(0, i + 1).join('')).filter((s) => [...s].length >= 3);
+  return [...runs.map((run) => run.join(' ').replace(/[,.]+$/, '')), ...initials]
+    .filter((s) => [...s].length > 1 && !NEVER_A_NAME.has(s.toLowerCase()) && !cased(`(?<![\\p{L}\\p{N}])${escaped(s.toLowerCase())}(?![\\p{L}\\p{N}])`).test(itemText))
+    .sort((a, b) => b.length - a.length);
+}
+/** What stands right behind a company that is or does something. */
+const IT_DOES = /^(?:'s\b| (?:is|are|was|were|has|had|have|looks?|seems?|appears?|feels?|remains?|said|says|expects?|plans?|will|would|could|may|might|should|shares|stock|cut|agreed|trades?|deserves?|belongs?)\b)/i;
+/**
+ * Is this short name another company's here, or a plain word? A capital word right beside it makes it another's ("American
+ * Express", "Dollar General", "Core & Main"). A word of the lists above is the company's inside a sentence ("the case for
+ * Carrier"), and at a sentence's start only when it is or does something ("Carrier looks").
+ */
+function isAnothers(s, before, after) {
+  const left = before.match(/(?:^|[\s"'(])(\p{Lu}[\p{L}\p{N}&'._-]*) $/u)?.[1]?.toLowerCase();
+  const right = after.match(/^ (?:(?:&|of|de|del|do|da|di) )?(\p{Lu}[\p{L}\p{N}&'._-]*)/u)?.[1]?.toLowerCase();
+  if (left !== undefined && !SMALL_WORDS.has(left) && !ORDER_WORDS.has(left)) return true;
+  if (right !== undefined && !SMALL_WORDS.has(right)) return true;
+  return LIST_WORDS.has(s.toLowerCase()) && /(?:^|[:;"'(] ?)$/.test(before) && !IT_DOES.test(after);
+}
+
 /** A sentence, or an item's text, with the plan's company as one fixed word. */
-function viewOf(text, names) {
+function viewOf(text, names, short = []) {
   let view = text;
   for (const name of names.filter((n) => [...n].length > 1)) {
     // some names are the first word of a plain term: "Target price", "Next year"
     const term = A_PLAIN_WORD.test(name) ? `(?! (?:prices?|${listOf(WORDS.period).join('|')})\\b)` : '';
-    const form = cased(`(?<![\\p{L}\\p{N}&-])${escaped(name)}(?![\\p{L}\\p{N}&])${term}(?:,? ${LEGAL_WORD}\\b[._]?(?=[\\s,']|$))?`, 'gi');
+    const form = cased(`(?<![\\p{L}\\p{N}&-])${escaped(name).replace(/\\\./g, '[._]')}(?![\\p{L}\\p{N}&])${term}(?:,? ${LEGAL_WORD}\\b[._]?(?=[\\s,']|$))?`, 'gi');
     // before a hyphen and a small letter it is half of another word ("next-generation"), and in small letters it is no name
     view = view.replace(form, (m, at, whole) => ((m.startsWith(name) || /^\p{Lu}/u.test(m)) && !/^-\p{Ll}/u.test(whole.slice(at + m.length)) ? CO : m));
+  }
+  // a short name beside the whole one is likely someone else's ("Morgan Stanley said… Morgan Stanley Direct Lending Fund")
+  for (const s of view === text ? short : []) {
+    view = view.replace(cased(`(?<![\\p{L}\\p{N}&-])${escaped(s).replace(/\\\./g, '[._]')}(?![\\p{L}\\p{N}&]|-\\p{Ll})`, 'g'), (m, at, whole) => (isAnothers(s, whole.slice(0, at), whole.slice(at + m.length)) ? m : CO));
   }
   return view.replace(THE_MONTH, 'June').replace(/\s+/g, ' ').trim();
 }
@@ -391,8 +433,14 @@ function partsOf(text) {
 
 const OF_THE_CROWD = rx(`^${any(WORDS.crowd)}$`);
 const A_LEGAL_ENDING = cased(`,? ${LEGAL_WORD}[._]?$`);
-/** The one who speaks or acts, right before a verb: `own` (the plan's company), `other` (a name of the item's), `it`, or null. */
-function subjectOf(before, ctx) {
+/** Of those words, the ones a company's own name ends with. */
+const ENDS_A_NAME = / (?:Management|Banks|Investors|Funds|One|People|Workers)$/;
+/** Words for a kind of people: capitals at the start of a sentence make no company of them. */
+const A_KIND_OF_PEOPLE = /(?:ers|ors|ists|ants|ees|men)$/;
+const SAID_OF_ONE = rx(`^(?:says|${listOf(WORDS.expect, WORDS.sayThat).filter((v) => v.endsWith('s')).join('|')})\\b`);
+const SAID_OF_MANY = rx(`^(?:say|${listOf(WORDS.expect).filter((v) => !/(?:s|ed|ing|forecast)$/.test(v)).join('|')})\\b`);
+/** The one who speaks or acts, right before a verb: `own` (the plan's company), `short` (some words of its name), `other` (a name of the item's), `it`, or null. */
+function subjectOf(before, ctx, after = '') {
   const s = before.trimEnd().replace(/(?: (?:also|still|now|again|already|later|earlier|separately|recently|today|currently|only|then|has|had|have|itself|no longer|not|does not|doesn't|did not|didn't|do not|(?:on|this|last) \w+(?: \w+)?|in a (?:filing|statement|report|release|letter)))+$/i, '');
   if (/(?:^|\s)(?:it|they)$/i.test(s)) return { who: 'it' };
   const m = s.match(/(?:^|[\s"'(])((?:[Tt]he )?(?:\p{Lu}|\d+\p{Lu})[\p{L}\p{M}\p{N}&'._!?-]*(?: (?:(?:&|of|de) )?(?:\p{Lu}|\d)[\p{L}\p{M}\p{N}&'._!?-]*)*|[Tt]he company)$/u);
@@ -400,8 +448,10 @@ function subjectOf(before, ctx) {
   // the name is the one who speaks only when no word before it makes it a part of another: "a dealer for X said"
   if (/\b(?:of|at|for|from|with|to|by|about|on|in|like|than|behind|against|near|or|covering|following|selling|buying|supplying|owning|holding|(?:who|that|which) \w+)$/i.test(s.slice(0, m.index).trim())) return { who: null };
   const name = m[1].replace(/^the (?!company)/i, '').replace(A_LEGAL_ENDING, '');
-  if (name === CO || /^the company$/i.test(name) || ctx.isOwn(name)) return { who: 'own' };
-  if (OF_THE_CROWD.test(name) || /(?:ers|ors|ists|ants|ees|men)$/.test(name)) return { who: null };
+  if (name === CO || /^the company$/i.test(name)) return { who: 'own' };
+  if (ctx.isOwn(name)) return { who: 'short' };
+  if (OF_THE_CROWD.test(name) || (OF_THE_CROWD.test(name.split(' ').at(-1)) && !ENDS_A_NAME.test(name))) return { who: null };
+  if (A_KIND_OF_PEOPLE.test(name) && !SAID_OF_ONE.test(after) && (!name.includes(' ') || SAID_OF_MANY.test(after))) return { who: null };
   // (a full stop inside a name is a "_" in the reading without the full stops that end nothing)
   return cased(`(?<![\\p{L}\\p{N}])${escaped(name.replace(/_/g, '.'))}(?![\\p{L}\\p{N}])`).test(ctx.item) ? { who: 'other' } : { who: null };
 }
@@ -411,7 +461,7 @@ function speakersOf(part, before, ctx) {
   return [...part.matchAll(SPEAKS)].flatMap((m) => {
     const lead = part.slice(0, m.index).trimEnd();
     if (NOT_SPEAKING.test(lead) || A_PAPER.test(lead) || (/(?:'s|s')$/.test(lead) && A_NOUN_TOO.test(m[0]))) return [];
-    const s = subjectOf(lead, ctx);
+    const s = subjectOf(lead, ctx, part.slice(m.index));
     const found = s.who === 'it' || /(?:^|\s)(?:and|but)(?: that)?$/i.test(lead) ? last ?? { who: null } : s;
     if (found.who !== null) last = found;
     return [{ at: m.index, says: IS_SAYING.test(m[0]), who: found.who }];
@@ -446,9 +496,10 @@ const itemPrintsTheBodys = (verb, item) => itemPrints(verb, item)
 /**
  * WHAT EXCUSES A FORM OF THE FUTURE in one part of a sentence, and nothing else does. One question for each place:
  *   own outlook     the sentence says who said it, right before or right after a verb of saying or expecting; that is the
- *                   plan's company, "the company", or another name of the item's that speaks of itself ("its") and does
- *                   not name the plan's company; no one else says or expects anything in that part; and the item holds a
- *                   word of the outlook lists too
+ *                   plan's company (by its short name too, unless what it says names the company in full: "Morgan
+ *                   Stanley" is not "Morgan Stanley Direct Lending Fund"), "the company", or
+ *                   another name of the item's that speaks of itself ("its") and does not name the plan's company; no
+ *                   one else says or expects anything in that part; and the item holds a word of the outlook lists too
  *   own act         a company will close, open, build, buy… (WORDS.acts), and the item prints an act of that kind as one
  *                   to come. After "said it will" the act needs nothing of the item
  *   set act         an official body will rule, decide, vote, hear or meet, and the item prints it
@@ -457,7 +508,7 @@ const itemPrintsTheBodys = (verb, item) => itemPrints(verb, item)
 function excusesOf(part, { speakers, before, attributed, covered }, ctx) {
   const foreign = speakers.some((s) => s.who === null);
   const own = speakers.filter((s) => s.who !== null);
-  const ofItself = (who, content) => who === 'own' || (who === 'other' && /\bits\b/i.test(content) && !NAMES_THE_COMPANY.test(content));
+  const ofItself = (who, content) => who === 'own' || (who === 'short' && !content.includes(CO)) || (who === 'other' && /\bits\b/i.test(content) && !NAMES_THE_COMPANY.test(content));
   const outlook = ({ at }) => {
     if (foreign || !ctx.itemHasOutlook) return false;
     if (attributed?.who === null) return false;
@@ -550,13 +601,13 @@ const AN_OUTLOOK = rx(`\\b${any(WORDS.expect, WORDS.modal, WORDS.outlook, 'on tr
  * @returns {string|null} a class's reason
  */
 export function classFailOf(text, { names: written, itemText }) {
-  const names = [...new Set(written.flatMap((n) => [n, n.replace(/^The /, '')]))];
-  const view = viewOf(text, names);
+  // "The Walt Disney Company" and "Walt Disney Company (The)" are both "Walt Disney"
+  const names = [...new Set(written.flatMap((n) => { const plain = n.replace(/ \([^()]*\)$/, ''); return [n, plain, plain.replace(A_LEGAL_ENDING, '')]; }).flatMap((n) => [n, n.replace(/^The /, '')]))]
+    .filter((n) => n !== '').sort((a, b) => b.length - a.length);
+  const short = shortNamesOf(names, itemText);
+  const view = viewOf(text, names, short);
   const item = viewOf(itemText, names);
-  // a company is also called by the first or the last words of its name ("Disney", "American"): as the one who speaks, never elsewhere
-  const words = (names.at(-1) ?? '').split(' ').filter(Boolean);
-  const runs = new Set(words.flatMap((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i).join(' ')]));
-  const ctx = { item, isOwn: (name) => runs.has(name), itemHasOutlook: AN_OUTLOOK.test(item) };
+  const ctx = { item, isOwn: (name) => short.includes(name), itemHasOutlook: AN_OUTLOOK.test(item) };
   return (SENTENCE_CLASSES.find((entry) => refuses(entry, view, ctx))
     ?? SENTENCE_CLASSES.find((entry) => entry.doubt !== undefined && finds(entry.doubt, without(view, entry.facts), view)))?.reason ?? null;
 }
