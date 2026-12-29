@@ -51,7 +51,7 @@ const { nyDayOf } = await import('./market.mjs');
 const { madeUpModel, madeUpSearch, madeUpSnapshot } = await import('./fakes.mjs');
 const { LEDGER_FILE, LOCK_FILE, prepareEnv } = await import('../offered-directions-run/runtime.mjs');
 const { MODEL_HOST, SEARCH_HOST, seam } = await import('./seams.mjs');
-const { wordingStateOf } = await import('./wording.mjs');
+const { NAMES, wordingStateOf } = await import('./wording.mjs');
 
 // no inherited key and no database setting in this process; then the two keys, made up for this file
 prepareEnv(null);
@@ -98,9 +98,8 @@ const everyTextIn = (dir) => readdirSync(dir, { recursive: true }).map((p) => pa
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW, shouldAdvanceTime: true });
   root = mkdtempSync(path.join(os.tmpdir(), 'directions-exam-real-rows-'));
-  const loaded = await loadApp();
-  // a real run starts only with the plain wording's switch held: that build is not on main yet, so the rows say it is
-  app = { ...loaded, wording: { state: 'held_on', mayRunForReal: true, line: 'the plain wording: held on (a row\'s own words)' } };
+  // a real run starts only with the plain wording's switch held: the state is the one read from the switch's file as the app got it
+  app = await loadApp();
 }, 120_000);
 afterAll(() => { vi.useRealTimers(); rmSync(root, { recursive: true, force: true }); delete process.env.CLAUDE_API_KEY; delete process.env.EXA_API_KEY; });
 beforeEach(() => { net.reached.length = 0; net.answer = null; net.open = 0; net.most = 0; });
@@ -121,8 +120,13 @@ describe('three forms side by side, through the SDK\'s client and the search cli
     expect([out.guard.allowed, out.guard.refused, out.halt]).toEqual([net.reached.length, [], null]);
     expect(out.ledger.lines).toHaveLength(net.reached.length);
     expect([out.ledger.calls, out.ledger.searches]).toEqual([net.reached.filter((c) => hostOf(c) === MODEL_HOST).length, net.reached.filter((c) => hostOf(c) === SEARCH_HOST).length]);
-    // each form's calls are its own: two fills and two searches a form, one of them the search the vendor refused
-    for (const x of f.forms) expect(out.ledger.lines.filter((l) => l.phase === 'form' && l.sessionId === x.sessionId).map((l) => l.what).sort(), x.symbol).toEqual(['model', 'model', 'search', 'search']);
+    // each form's calls are its own: two fills and two searches a form, one of them the search the vendor refused; and the one call for its plain lines
+    for (const x of f.forms) {
+      const mine = out.ledger.lines.filter((l) => l.phase === 'form' && l.sessionId === x.sessionId);
+      expect(mine.filter((l) => l.kind !== 'wording').map((l) => l.what).sort(), x.symbol).toEqual(['model', 'model', 'search', 'search']);
+      expect(mine.filter((l) => l.kind === 'wording').map((l) => [l.what, l.ended]), x.symbol).toEqual([['model', 'answered']]);
+      expect([x.wording.call.made, x.wording.test.shown !== null, x.wording.question.shown !== null], x.symbol).toEqual([true, true, true]);
+    }
     expect(f.failedTries.map((t) => t.why).sort()).toEqual(['answer_unreadable', 'status_500']);
     expect(out.ledger.reservedMicros).toBe(0);
   }, 60_000);
@@ -245,10 +249,15 @@ describe('a real run does not start', () => {
     await refused({ market: null }, 'no market snapshot');
     await refused({ capUsd: 8.01 }, 'never raised above $8');
     await refused({ parent: root }, 'made under this exam\'s one runs\' folder');
-    for (const wording of [{ fileExists: false }, { fileExists: true, flags: { X: 'on' } }].map(wordingStateOf)) {
+    // no such file; a file whose switch has a name it does not know; a switch it knows, not held on (a made-up one, and the app's own name)
+    const states = [{ fileExists: false }, { fileExists: true, flags: { X: 'on' } }, { fileExists: true, flags: { X: 'off' }, names: { mode: 'X', on: 'on' } }, { fileExists: true, flags: { [NAMES.mode]: false } }].map(wordingStateOf);
+    expect(states.map((s) => s.state)).toEqual(['not_on_this_build', 'not_recognised', 'not_held', 'not_held']);
+    for (const wording of states) {
       await expect(runExam({ ...app, wording }, { mode: 'real', founderSaidGo: true, capUsd: 8, pack: packOf(S3), market: market(), runsParent: runsFolder(), name: 'x', log: () => {} })).rejects.toThrow(`${wording.line}; nothing was sent`);
     }
     expect(net.reached).toEqual([]);
+    // and the state these rows' own runs started in was read, not said
+    expect(app.wording).toEqual({ state: 'held_on', mayRunForReal: true, line: 'the plain wording: its switch is held on for this process' });
   });
   it('and it stops between two sittings when the New York day changes: the rest are not sat, and are named', async () => {
     net.answer = vendorsOf();

@@ -11,6 +11,8 @@
 // the line on what the check looks at stays. Pure: no clock, no store, no network.
 
 import { ahead } from './row.js';
+import { plainLinesFlagOn } from '../plainLines/gate.js';
+import { plainViewOf } from '../plainLines/view.js';
 
 const passed = (date, todayEt) => typeof date === 'string' && ahead(date, todayEt) === null;
 
@@ -24,19 +26,31 @@ export function pageFormOf(form, todayEt) {
   return said === stored ? form : { ...form, fields: { ...form.fields, nextCheck: said } };
 }
 
-/** The one field a plan keeps for the server alone: the archetype it was followed with, which the pattern's replay reads (ideaPlans/model.js). */
-const NOT_SENT = 'archetype';
+/**
+ * The fields a plan keeps for the server alone: the archetype it was followed with, which the pattern's replay reads
+ * (ideaPlans/model.js); and its copy of the plain lines (plain plan ideas, Part B), which is never sent as stored: the
+ * page is sent `plain`, the two lines that may be shown, worked out below.
+ */
+const NOT_SENT = Object.freeze(['archetype', 'plainLines']);
 
 /**
  * A plan file as the plan's page is sent it: its own next check, and the one in its copy of the research. Both, because the
  * screen says the research's own when the plan's is missing (src/services/directionPlansService.js planPageOf). The
  * archetype it was followed with stays here: every answer that holds a plan whole comes through this function.
+ * Plain plan ideas, Part B (dark): the plan's copy of its plain lines stays here too, always. With the plain lines'
+ * switch on, the page is sent `plain` beside the research: each line only while it was written from the plan's stored
+ * test or question as it is now (plainLines/view.js plainViewOf). The switch off, an older plan, a refused or missing
+ * line: no `plain`, and a plan that holds neither field is answered as the same object as before.
  */
 export function pagePlanOf(plan, todayEt) {
   const nextCheck = saidOf(plan?.nextCheck, todayEt);
   const research = pageFormOf(plan?.research, todayEt);
   const said = nextCheck === plan?.nextCheck && research === plan?.research ? plan : { ...plan, nextCheck, research };
-  return said && Object.hasOwn(said, NOT_SENT) ? Object.fromEntries(Object.entries(said).filter(([name]) => name !== NOT_SENT)) : said;
+  const sent = said && NOT_SENT.some((name) => Object.hasOwn(said, name)) ? Object.fromEntries(Object.entries(said).filter(([name]) => !NOT_SENT.includes(name))) : said;
+  if (!sent || !plainLinesFlagOn()) return sent;
+  // read from the plan as stored: the check day the page leaves out is no part of the test or the question
+  const plain = plainViewOf({ plainLines: plan.plainLines, wrongIf: plan.research?.fields?.wrongIf, question: plan.research?.fields?.question });
+  return plain ? { ...sent, plain } : sent;
 }
 
 /** The picture's two marks of a day to come, as it says each when it has none: its own reasons, held to them by its own route test. */

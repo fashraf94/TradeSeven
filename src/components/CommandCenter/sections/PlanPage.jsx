@@ -51,9 +51,9 @@ const siteOf = (link) => new URL(link).hostname.replace(/^www\./, '');
 /** A source opens beside the app, and is told nothing of where it was opened from. */
 const OUTSIDE = /* @__PURE__ */ Object.freeze({ target: '_blank', rel: 'noopener noreferrer' });
 
-function Part({ name, title = PLANS.run.parts[name], children }) {
+function Part({ name, title = PLANS.run.parts[name], plain = false, children }) {
   return (
-    <Card data-hub-plan-part={name} style={{ minWidth: 0 }}>
+    <Card data-hub-plan-part={name} data-hub-plan-plain={plain ? '' : undefined} style={{ minWidth: 0 }}>
       <h3 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: C.ink2 }}>{title}</h3>
       <div style={{ marginTop: 5, fontSize: 14.5, lineHeight: 1.5, color: C.ink, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{children}</div>
     </Card>
@@ -90,12 +90,16 @@ function Companies({ list }) {
 
 const CARDS = /* @__PURE__ */ Object.freeze({ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: 12, alignItems: 'start' });
 
-/** Why: the question, what has to be true (only when a source showed it), what each company sells, the dated fact, the related companies. */
-function whyOf({ facts: { saved: { question, isTrue, sells, fact, peers } } }) {
+/**
+ * Why: the question, what has to be true (only when a source showed it), what each company sells, the dated fact, the related companies. The
+ * question is the plain one, alone, when the server sent one (plain plan ideas, Part B, dark behind the server's switch); else as it was saved.
+ */
+function whyOf({ facts: { plain, saved: { question, isTrue, sells, fact, peers } } }) {
   if (!question && !isTrue && sells.length === 0 && !fact && peers.length === 0) return null;
+  const asked = plain?.question?.line ?? null;
   return (
     <div data-hub-plan-saved="" style={CARDS}>
-      {question ? <Part name="question">{question}</Part> : null}
+      {question ? <Part name="question" plain={asked !== null}>{asked ?? question}</Part> : null}
       {isTrue ? <Part name="isTrue" title={PLANS.page.whatIsTrue}>{isTrue.text}<From day={isTrue.day} /></Part> : null}
       {sells.length > 0 ? <Part name="sells" title={PLANS.page.whatItSells}><Companies list={sells.map((c) => ({ ...c, line: c.sells }))} /></Part> : null}
       {fact ? <Part name="fact">{fact.text}<From link={fact.link} day={fact.day} /></Part> : null}
@@ -108,11 +112,11 @@ function whyOf({ facts: { saved: { question, isTrue, sells, fact, peers } } }) {
 const technicalOf = ({ picture, row, view, onView }) => (picture ? <PlanTechnical picture={picture} row={row} view={view} onView={onView} /> : null);
 
 /** Risks: what would end the idea, and how much the stock usually moves. */
-function risksOf({ facts: { saved: { wrongIf } }, row: { risk }, picture }) {
+function risksOf({ facts: { plain, saved: { wrongIf } }, row: { risk }, picture }) {
   if (!wrongIf && !risk) return null;
   return (
     <div style={CARDS}>
-      {wrongIf ? <RiskCard wrongIf={wrongIf} report={picture?.plan?.nextReport} inTab /> : null}
+      {wrongIf ? <RiskCard wrongIf={wrongIf} plain={plain?.test?.clause} report={picture?.plan?.nextReport} inTab /> : null}
       {risk ? (
         <Card data-hub-plan-risk="moves" style={{ minWidth: 0 }}>
           <h3 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: C.ink2 }}>{PLANS.board.sorts.risk}</h3>
@@ -272,6 +276,8 @@ export default function PlanPage({ page, row, chart = null, onRetryChart, clock,
   const story = facts?.story ?? [];
   const broken = page.status === 'error';
   const wrongIf = facts?.saved.wrongIf;
+  // The plan's test in plain words, when the server sent one: the card shows it, with the exact test under it.
+  const plainTest = facts?.plain?.test?.clause;
   // The chart's own picture, when it holds days to draw: the Technical tab, and the dates only it knows.
   const picture = chart?.status === 'ready' && chart.picture?.candles?.days?.length > 0 ? chart.picture : null;
   const lines = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy, row.health?.words].filter(Boolean);
@@ -308,7 +314,7 @@ export default function PlanPage({ page, row, chart = null, onRetryChart, clock,
         {ONBOARDING_GUIDE_ENABLED ? <Pointed at={POINTS.FOLLOW} control end><PlanAction page={page} onFollow={onFollow} onStop={onStop} /></Pointed> : <PlanAction page={page} onFollow={onFollow} onStop={onStop} />}
       </header>
       <PlanStage chart={chart} onRetryChart={onRetryChart} row={row} clock={clock}>
-        {ONBOARDING_GUIDE_ENABLED ? wrongIf ? <Pointed at={POINTS.WRONG} end><RiskCard wrongIf={wrongIf} report={chart?.picture?.plan?.nextReport} /></Pointed> : null : wrongIf ? <RiskCard wrongIf={wrongIf} report={chart?.picture?.plan?.nextReport} /> : null}
+        {ONBOARDING_GUIDE_ENABLED ? wrongIf ? <Pointed at={POINTS.WRONG} end><RiskCard wrongIf={wrongIf} plain={plainTest} report={chart?.picture?.plan?.nextReport} /></Pointed> : null : wrongIf ? <RiskCard wrongIf={wrongIf} plain={plainTest} report={chart?.picture?.plan?.nextReport} /> : null}
         <ConfidenceCard row={row} />
       </PlanStage>
       <p data-hub-plans-nothing-bought="" style={{ margin: 0, fontSize: 14, fontWeight: 600, color: C.ink }}>{PLANS.nothingBought}</p>

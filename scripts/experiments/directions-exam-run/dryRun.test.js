@@ -33,7 +33,9 @@ const { countsPageOf, ownerPrintOf } = await import('./print.mjs');
 const { factsOf } = await import('./facts.mjs');
 const { madeUpModel, madeUpSearch, madeUpSnapshot } = await import('./fakes.mjs');
 const { REPO_ROOT, loadApp } = await import('./app.mjs');
-const { plainLinesOf } = await import('./wording.mjs');
+const { isWordingCall, plainLinesOf } = await import('./wording.mjs');
+const { kindOfBody } = await import('./seams.mjs');
+const { PLAIN_SYSTEM_BOTH, PLAIN_SYSTEM_QUESTION, PLAIN_WORDS_VERSION } = await import('../../../api/_utils/plainLines/prompt.js');
 const offered = await import('../offered-directions-run/seams.mjs');
 
 const NOW = Date.parse('2027-01-05T18:00:00Z');
@@ -44,7 +46,8 @@ let out;
 let offeredBefore;
 const lines = [];
 const printed = [];
-const market = () => ({ snapshot: madeUpSnapshot(nyDayOf(Date.now())), sha256: null });
+const asked = []; // every request the app sent the made-up model, as the app built it
+const market =() => ({ snapshot: madeUpSnapshot(nyDayOf(Date.now())), sha256: null });
 const dry = (over) => runExam(app, { mode: 'dry', capUsd: 8, pack, market: market(), parent: root, name: 'dry-1', log: (l) => lines.push(l), dryModel: madeUpModel(), drySearch: madeUpSearch(), ...over });
 const factOf = (id, run = 1) => out.facts.find((f) => f.id === id && f.run === run);
 const linesOf = (id, run = 1) => out.ledger.lines.filter((l) => l.id === id && l.run === run);
@@ -57,7 +60,8 @@ beforeAll(async () => {
   pack = openPack({ file: MADE_UP_FILE, mode: 'dry', repoRoot: REPO_ROOT });
   offeredBefore = JSON.stringify(offered.seam);
   const spies = ['log', 'info', 'warn', 'error', 'debug'].map((m) => vi.spyOn(console, m).mockImplementation((...args) => { printed.push(args.map(String).join(' ')); }));
-  try { out = await dry(); } finally { for (const s of spies) s.mockRestore(); }
+  const model = madeUpModel();
+  try { out = await dry({ dryModel: (body, ...more) => { asked.push(body); return model(body, ...more); } }); } finally { for (const s of spies) s.mockRestore(); }
 }, 240_000);
 afterAll(() => { vi.useRealTimers(); rmSync(root, { recursive: true, force: true }); });
 
@@ -174,6 +178,30 @@ describe('the facts of a run of three forms', () => {
   });
 });
 
+describe('the plain wording\'s call', () => {
+  const ofTheApp = (body) => body.system === PLAIN_SYSTEM_BOTH || body.system === PLAIN_SYSTEM_QUESTION;
+  it('its switch is held on for this process, as the app got it, and both pages say so; it is made once for each complete form, in that form\'s own context, and for nothing else', () => {
+    expect([app.wording.state, app.wording.mayRunForReal, out.meta.wording]).toEqual(['held_on', true, 'held_on']);
+    expect(file(OWNER_FILE)).toContain('\n- the plain wording: its switch is held on for this process\n');
+    expect(out.counts).toContain('| The plain wording\'s switch | held on for this process |');
+    const forms = out.facts.flatMap((f) => f.forms.map((x) => ({ at: `${f.id} ${f.run} ${x.sessionId}`, state: x.state, made: x.wording.call.made })));
+    expect(forms.map((x) => [x.state, x.made])).toEqual(Array(20).fill(['complete', true]));
+    const calls = out.ledger.lines.filter((l) => l.kind === 'wording');
+    expect(calls.map((l) => `${l.id} ${l.run} ${l.sessionId}`).sort()).toEqual(forms.map((x) => x.at).sort());
+    expect(calls.every((l) => l.what === 'model' && l.phase === 'form' && l.ended === 'answered' && l.micros > 0)).toBe(true);
+  });
+  it('is told from the app\'s other calls on the requests the app really sent: the read\'s, the area step\'s, the fill step\'s and every other is not taken for it', () => {
+    expect(asked.map(isWordingCall)).toEqual(asked.map(ofTheApp));
+    expect([...new Set(asked.filter((b) => !ofTheApp(b)).map(kindOfBody))].sort()).toEqual(['area', 'fill', 'find', 'link', 'read']);
+    // it is asked for both lines, and for the question alone where the test is a price test
+    const price = out.facts.flatMap((f) => f.forms).filter((x) => x.wrongIf.check === 'price');
+    expect([asked.filter((b) => b.system === PLAIN_SYSTEM_BOTH).length, asked.filter((b) => b.system === PLAIN_SYSTEM_QUESTION).length, price.length]).toEqual([18, 2, 2]);
+  });
+  it('every form stores both lines and shows them, and nothing the made-up model wrote for it was refused', () => {
+    for (const f of out.facts) for (const x of f.forms) expect([x.wording.known, x.wording.stored, x.wording.test.refused, x.wording.question.refused, x.wording.test.shown !== null, x.wording.question.shown !== null], `${f.id} ${x.symbol}`).toEqual([true, true, null, null, true, true]);
+  });
+});
+
 describe('the exam owner\'s print', () => {
   it('keeps a model\'s line as written, also where it repeats the case\'s sentence; the counts page, the log and the screen hold no sentence', () => {
     const print = file(OWNER_FILE);
@@ -185,14 +213,16 @@ describe('the exam owner\'s print', () => {
       }
     }
   });
-  it('gives each filled form its facts, its one fact, its wrong-if, its question, its next check and the plain wording\'s state', () => {
+  it('gives each filled form its facts, its one fact, its wrong-if, its question, its next check, its two plain lines and the row\'s case', () => {
     const print = file(OWNER_FILE);
     const mine = print.slice(print.indexOf('### W1, run 1'), print.indexOf('### W1, run 2'));
     expect(mine.match(/^#### Form \d/gm)).toHaveLength(3);
     expect(mine.match(/The first look's facts, once:/g)).toHaveLength(1);
     for (const words of ['- The one fact it states:', '- Wrong if, as stored:', '- The question, as stored:', '- The next check:', 'First-look facts it still holds:', 'Its own new facts:']) expect(mine.split(words)).toHaveLength(4);
-    expect(mine.match(/the plain wording is not on this build/g)).toHaveLength(6);
-    expect(print).not.toMatch(/as written none/);
+    expect(mine.match(/^- The plain (?:test|question), by model: as written ("[^"\n]+"); tail trimmed: no; refused: no; shown \1$/gm)).toHaveLength(6);
+    // the row's case is the app's: the figure test's number is left out of the made-up line, and a news test holds none
+    expect([...mine.matchAll(/^- The row's case: (.*)$/gm)].map((m) => m[1])).toEqual(['keeps_all', 'leaves_one_out', 'keeps_all'].map((is) => `${is} (as the app stored it); the call: made; words version ${PLAIN_WORDS_VERSION}`));
+    expect(print).not.toMatch(/as written none|not on this build|not recognised|worked out: the screen/);
     expect(mine).toContain('- A question refused at the fill step (forbidden): "Should you buy Deere shares now?"');
     // each first-look fact is printed once for the case
     for (const f of factOf('W1').firstLookFacts) expect(mine.split(`- [${f.findingId}]`)).toHaveLength(2);
@@ -244,17 +274,43 @@ describe('the exam owner\'s print', () => {
     expect(print).toContain('THE READ FAILED (aborted): no reading came back; the app then takes the words as an idea');
     for (const f of out.facts) expect(print).toContain(`### ${f.id}, run ${f.run}`);
   });
-  it('the row\'s three cases and the plain lines, on a form that holds them (the shape the plain wording\'s build is expected to store)', () => {
+  it('the row\'s three cases and the plain lines, on the block the app itself stored, one thing of it changed at a time; the counts page has the same in code words', () => {
+    const base = factOf('W2');
+    const { session } = JSON.parse(readFileSync(path.join(out.dir, 'records', 'W2.run1.json'), 'utf8')).counted.forms[0];
+    const pages = (test = {}, question = {}) => {
+      const plainLines = { ...session.plainLines, test: { ...session.plainLines.test, ...test }, question: { ...session.plainLines.question, ...question } };
+      const facts = [{ ...base, forms: [{ ...base.forms[0], wording: plainLinesOf({ ...session, plainLines }, { state: 'held_on' }) }] }];
+      return [ownerPrintOf(facts, out.meta), countsPageOf(facts, out.meta)];
+    };
+    const [print, counts] = pages();
+    expect(print).toContain('- The row\'s case: keeps_all (as the app stored it); the call: made;');
+    expect(counts).toContain('| W2-r1 form 1 | yes | shown (by model) | shown (by model) | keeps_all |');
+    // the same words, and the app stored that they leave one out
+    const [leaves, leavesCounts] = pages({ keeps: false });
+    expect(leaves).toContain('- The row\'s case: leaves_one_out (as the app stored it); the call: made;');
+    expect(leavesCounts).toContain('| shown (by model) | shown (by model) | leaves_one_out |');
+    // a line refused, and one whose tail was trimmed: both words of the refusal on both pages
+    const [no, noCounts] = pages({ written: 'a made-up line', refused: { reason: 'number', category: 'digit' }, shown: null, keeps: null }, { written: 'Will it?"}', trimmed: 'closers', shown: 'Will it?' });
+    expect(no).toContain('- The plain test, by model: as written "a made-up line"; tail trimmed: no; refused: number (digit); shown none');
+    expect(no).toContain('- The row\'s case: no_plain_line (as the app stored it); the call: made;');
+    expect(no).toContain('- The plain question, by model: as written "Will it?"}"; tail trimmed: closers; refused: no; shown "Will it?"');
+    expect(noCounts).toContain('| W2-r1 form 1 | yes | refused: number (digit) | shown (by model), a tail trimmed | no_plain_line |');
+    // a refusal the app gave no category
+    expect(pages({ refused: { reason: 'number', category: null }, shown: null, keeps: null }).map((p) => /refused: number \((.*?)\)/.exec(p)[1])).toEqual(['no category', '-']);
+  });
+  it('a price test\'s line is code\'s, and is said to be: no words of the model\'s stand beside it; one code could not write is not called written', () => {
+    const print = file(OWNER_FILE);
+    for (const id of ['D1', 'D3']) {
+      const [x] = factOf(id).forms;
+      expect([x.wrongIf.check, x.wording.test.by, x.wording.test.written, x.wording.card]).toEqual(['price', 'code', null, { is: 'keeps_all' }]);
+      expect(print.slice(print.indexOf(`### ${id}, run 1`)).split('\n### ')[0]).toContain(`\n- The plain test, by code: refused: no; shown "${x.wording.test.shown}"\n  - this price line was written by code\n- The row's case: keeps_all (as the app stored it)`);
+      expect(out.counts).toContain(`| ${id}-r1 form 1 | yes | shown (by code) | shown (by model) | keeps_all |`);
+    }
     const base = factOf('D1');
-    const held = (plainLines) => plainLinesOf({ plainLines, form: { fields: { wrongIf: { text: 'Shares fall more than 15% by 4 March' } } } }, { state: 'held_on' });
-    const block = (test, question) => ({ wordsVersion: 1, route: 'idea', call: { made: true, why: null }, test, question });
-    const print = (w) => ownerPrintOf([{ ...base, forms: [{ ...base.forms[0], wording: w }] }], out.meta);
-    const keeps = print(held(block({ by: 'code', written: 'the shares fall 15% by 4 March', trimmed: null, refused: null, shown: 'the shares fall 15% by 4 March' }, { by: 'model', written: 'Will it, in this market?', trimmed: 'market_tail', refused: null, shown: 'Will it?' })));
-    expect(keeps).toContain('- The row\'s case: keeps_every_number_and_day (worked out: the screen decides it); the call: made; words version 1');
-    expect(keeps).toContain('this price line was written by code');
-    expect(keeps).toContain('- The plain question, by model: as written "Will it, in this market?"; tail trimmed: market_tail; refused: no; shown "Will it?"');
-    expect(print(held(block({ by: 'model', written: 'the shares fall', trimmed: null, refused: null, shown: 'the shares fall' }, { by: 'model', written: 'Buy?', trimmed: null, refused: 'forbidden', shown: null })))).toMatch(/leaves_one_out[\s\S]*refused: forbidden; shown none/);
-    expect(print(held(block({ by: 'model', written: 'x', trimmed: null, refused: 'too_long', shown: null }, { by: 'model', written: 'y?', trimmed: null, refused: null, shown: 'y?' })))).toContain('- The row\'s case: no_plain_line');
+    const [x] = base.forms;
+    const none = ownerPrintOf([{ ...base, forms: [{ ...x, wording: { ...x.wording, test: { ...x.wording.test, refused: { reason: 'missing', category: 'no_close_day' }, shown: null }, card: { is: 'no_plain_line' } } }] }], out.meta);
+    expect(none).toContain('- The plain test, by code: refused: missing (no_close_day); shown none\n- The row\'s case: no_plain_line');
+    expect(none).not.toContain('this price line was written by code');
   });
 });
 
@@ -270,7 +326,7 @@ describe('the counts page', () => {
     if (v !== null && typeof v === 'object') return Array.isArray(v) ? v.map((x) => planted(x, target, value, `${at}[]`)) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, planted(x, target, value, `${at}.${k}`)]));
     return target === null || at === target ? value : v;
   };
-  const withWording = () => out.facts.filter((f) => f.run === 1).map((f) => ({ ...f, forms: f.forms.map((x) => ({ ...x, wording: { known: true, stored: true, call: { made: true, why: null }, wordsVersion: 1, route: 'idea', test: { by: 'model', written: 'a', trimmed: 'b', refused: null, shown: 'c' }, question: { by: 'code', written: 'a', trimmed: null, refused: 'too_long', shown: null }, card: { is: 'leaves_one_out', workedOut: true } } })) }));
+  const withWording = () => out.facts.filter((f) => f.run === 1).map((f) => ({ ...f, forms: f.forms.map((x) => ({ ...x, wording: { known: true, stored: true, call: { made: true, why: null }, wordsVersion: 1, route: 'idea', test: { by: 'model', written: 'a', trimmed: 'b', refused: null, shown: 'c' }, question: { by: 'model', written: 'a', trimmed: null, refused: { reason: 'too_long', category: 'over_140' }, shown: null }, card: { is: 'leaves_one_out' } } })) }));
 
   it('is what the run wrote, holds a line for every sitting and every form, and no company', () => {
     expect(out.counts).toBe(file(COUNTS_FILE));
@@ -295,8 +351,9 @@ describe('the counts page', () => {
     expect(leaked).toEqual([]);
   });
   it('with the plain wording held on and no line stored by any form, both pages say that, and neither "other" nor "not on this build"', () => {
-    const meta = { ...out.meta, wording: 'held_on', wordingLine: 'the plain wording: its switch is held on for this process' };
-    const reads = out.facts.filter((f) => f.part === 'read');
+    const meta = { ...out.meta, versions: { ...out.meta.versions, plain: null } };
+    expect([meta.wording, out.meta.versions.plain]).toEqual(['held_on', PLAIN_WORDS_VERSION]);
+    const reads =out.facts.filter((f) => f.part === 'read');
     expect(countsPageOf(reads, meta)).toContain('the plain wording none stored by any form |');
     expect(countsPageOf(reads, meta)).not.toMatch(/\bother\b/);
     expect(ownerPrintOf(reads, meta)).toContain('the plain wording none stored by any form');
@@ -306,11 +363,15 @@ describe('the counts page', () => {
     const f = { ...factOf('F6'), firstLookFailedSteps: [{ kind: 'link', failed: 'prompt_too_large' }, { kind: 'area', failed: 'invalid_unvalidated' }] };
     expect(countsPageOf([f], out.meta)).toContain('| link: prompt_too_large, area: invalid_unvalidated |');
   });
-  it('says "not on this build" of the plain wording, and never that nothing was written', () => {
-    expect(out.counts).toContain('| W1-r1 form 1 | not_on_this_build | not_on_this_build | not_on_this_build | not_on_this_build |');
-    expect(out.counts).not.toMatch(/not written|no_plain_line/);
-    const page = countsPageOf(withWording(), out.meta);
-    expect(page).toContain('| W1-r1 form 1 | yes | shown (by model), a tail trimmed | refused: too_long | leaves_one_out (worked out) |');
+  it('says of each form\'s plain lines who wrote them, that they were shown or why not, and the row\'s case; and "not on this build" of a build that has none, never that nothing was written', () => {
+    expect(out.counts).toContain('| W1-r1 form 1 | yes | shown (by model) | shown (by model) | keeps_all |');
+    expect(out.counts).toContain('| W1-r1 form 2 | yes | shown (by model) | shown (by model) | leaves_one_out |');
+    expect(countsPageOf(withWording(), out.meta)).toContain('| W1-r1 form 1 | yes | shown (by model), a tail trimmed | refused: too_long (over_140) | leaves_one_out |');
+    const none = out.facts.map((f) => ({ ...f, forms: f.forms.map((x) => ({ ...x, wording: { known: false, why: 'not_on_this_build' } })) }));
+    const page = countsPageOf(none, { ...out.meta, wording: 'not_on_this_build', versions: { ...out.meta.versions, plain: null } });
+    expect(page).toContain('| W1-r1 form 1 | not_on_this_build | not_on_this_build | not_on_this_build | not_on_this_build |');
+    expect(page).toContain('the plain wording not_on_this_build |');
+    expect(page).not.toMatch(/not written|no_plain_line|shown \(by/);
   });
 });
 

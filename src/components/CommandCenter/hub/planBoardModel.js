@@ -13,6 +13,9 @@
 //   - stockOf     a company's short name, as a sentence says it;
 //   - openingOf   THE SENTENCE A PLAN OPENS WITH: the row in; the whole sentence, its quoted half and the half from "If" on out. The words are
 //                 hubCopy.js's; nothing is stored, and nothing is sent anywhere.
+// And what could go wrong, in plain words (plain plan ideas, Part B; dark behind the server's own switch):
+//   - testLineOf       the three named cases of a row's line and of the guide's sheet's, and what each shows;
+//   - plainSentenceOf  the plain clause as the card shows it, with its capital and its full stop.
 // Reads only its arguments. No clock, no I/O.
 
 import { PLANS_HUB_COPY as PLANS } from './hubCopy';
@@ -107,12 +110,13 @@ function offeredOpeningOf(offerId) {
 
 /**
  * A mark that ends a player's own words: theirs is kept. A full stop, a question mark or an exclamation mark in any script (Unicode's
- * sentence terminals), or "…"; and after it, what may still stand without ending anything: a quote mark or a bracket of any script that
- * closes the words ('He said "stop."'), a picture such as a rocket and the space before it, and a character that draws nothing (the one
- * that turns a sign into a picture, or sets which way the writing runs). A face typed with marks, as in "To the moon! :)", is no picture:
- * it counts as words, and a full stop follows it.
+ * sentence terminals), or "…". THE WORDS HAVE THEIR OWN END MARK WHEN NO LETTER AND NO FIGURE STANDS AFTER THEIR LAST ONE (the plan
+ * thread's ruling of 27 Dec 2026 on Part A's question 7). What may stand after it ends nothing and hides nothing: a quote mark or a
+ * bracket that closes the words ('He said "stop."'), a picture such as a rocket, a character that draws nothing, and a face typed with
+ * marks: "To the moon! :)" is quoted as typed, with no full stop added. A letter or a figure after the mark is more words ("Is it full?
+ * yes", "Version 2.0"), and those words get the full stop.
  */
-const ENDS = /[\p{Sentence_Terminal}…][\p{Quotation_Mark}\p{Close_Punctuation}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\p{Default_Ignorable_Code_Point}\s]*$/u;
+const ENDS = /[\p{Sentence_Terminal}…][^\p{L}\p{N}]*$/u;
 /**
  * A mark left at the end that ends nothing, in any script: a comma, a colon, a semicolon (Unicode's marks that end a clause, less the ones
  * that end a sentence), a long dash, and the space before it. It goes, and the full stop takes its place.
@@ -138,6 +142,25 @@ const UNSEEN = /^[\s\p{Default_Ignorable_Code_Point}]*$/u;
 
 /** The player's words on one line: a row of spaces or a line break between two words is one space, and none stands at either end. */
 const oneLineOf = (typed) => (typeof typed === 'string' ? typed.trim().replace(/\s+/g, ' ') : '');
+
+/** The quote marks a player may type around a whole thought, as pairs: straight or curly, double or single. */
+const TYPED_PAIRS = /* @__PURE__ */ Object.freeze([['"', '"'], ["'", "'"], ['\u201C', '\u201D'], ['\u2018', '\u2019']]);
+/**
+ * The player's words (on one line) without THE ONE PAIR OF QUOTE MARKS TYPED AROUND ALL OF THEM. The sentence quotes the words itself, so
+ * a pair of their own would stand twice. The pair goes only when the words begin and end with marks that match as one pair and neither of
+ * its marks stands anywhere between them. Only one pair, and everything else stays as typed: a mark at one end only, a mark inside, and
+ * two pairs as in '"Cheap" is the new "premium"', where the first mark and the last are no pair (taking them would break the words). A
+ * pair around nothing leaves no words, and then nothing opens the plan. (The plan thread's ruling of 27 Dec 2026 on Part A's question
+ * 5, on the words' owner's condition.)
+ */
+function unpairedOf(words) {
+  for (const [opens, closes] of TYPED_PAIRS) {
+    if (words.length < 2 || !words.startsWith(opens) || !words.endsWith(closes)) continue;
+    const between = words.slice(1, -1);
+    return between.includes(opens) || between.includes(closes) ? words : between.trim();
+  }
+  return words;
+}
 
 /** The words without what hangs at their end. A hyphen goes only when it is no part of the last word. */
 function unhungOf(words) {
@@ -188,7 +211,8 @@ function quotedWordsOf(words, most) {
  * THE SENTENCE A PLAN OPENS WITH (plain plan ideas, Part A; the plan thread's go of 27 Dec 2026), from the row's own facts: where the plan
  * came from (`cameFrom`, the server's code), the player's words (`direction`) and the company. Every word of it is hubCopy.js's (`opening`).
  *   - an offered direction: its own approved sentence, by the catalogue's id. It quotes nothing: the player typed nothing;
- *   - words the player typed, a thought or an area: their words in quotes, then the half from "If" on;
+ *   - words the player typed, a thought or an area: their words in quotes (less a pair of quote marks typed around all of them), then
+ *     the half from "If" on;
  *   - an offered direction whose id has no sentence: it reads as an area, in the direction's own words;
  *   - only a company or a ticker, or a row that says nothing of where it came from: null. Nothing opens it, and the page is as it was.
  * `most`: cut the player's words past that many characters (the board's row); null says them whole (a plan's own page).
@@ -205,11 +229,76 @@ export function openingOf(row, { most = null } = {}) {
     return { kind: 'offered', whole: then, said: null, then };
   }
   const kind = from.kind === 'thought' ? 'thought' : from.kind === 'area' || from.kind === 'offered' ? 'area' : null;
-  const words = oneLineOf(row.direction);
+  const words = unpairedOf(oneLineOf(row.direction));
   if (kind === null || UNSEEN.test(words)) return null;
   const said = PLANS.opening[kind].said(quotedWordsOf(words, most));
   const then = PLANS.opening[kind].then(company);
   return { kind, whole: [said, then].join(' '), said, then };
+}
+
+// ── what could go wrong, in plain words (plain plan ideas, Part B; the plan thread's go of 27 Dec 2026, section 1) ───────────────────────
+// The server sends a plan's test in plain words only with its own switch on, and only a line it checked. No file of the screens reads that
+// switch: a row that was sent no plain test is today's row.
+
+/**
+ * THE THREE CASES of the line on what could go wrong, on a row of the board and on the guide's sheet. There the exact test is not beside
+ * the line, so the plain clause stands only when it drops no number and no day of the stored test (the server decides which; this names it):
+ *   KEEPS_ALL       the plain clause keeps every number and day of the stored test (or the stored test holds none);
+ *   LEAVES_ONE_OUT  the plain clause leaves one out;
+ *   NO_PLAIN_LINE   there is no plain line: it was refused or is missing, the plan is an older one, or the switch is off.
+ */
+export const TEST_CASES = /* @__PURE__ */ Object.freeze({ KEEPS_ALL: 'keeps_all', LEAVES_ONE_OUT: 'leaves_one_out', NO_PLAIN_LINE: 'no_plain_line' });
+
+/**
+ * What a case shows: the plain clause after "Wrong if"; today's line; or, A DRAFT, the plain clause after the card's own title. Each is a
+ * plain word of its own, so a build with the form's switch off drops them all (a value read off the table would keep the table).
+ */
+const SHOWS_PLAIN = 'plain';
+const SHOWS_TODAY = 'today';
+const SHOWS_TITLED = 'titled';
+export const TEST_SHOWS = /* @__PURE__ */ Object.freeze({ PLAIN: SHOWS_PLAIN, TODAY: SHOWS_TODAY, TITLED: SHOWS_TITLED });
+
+/**
+ * WHAT CASE 2 SHOWS: today's line.
+ * `SHOWS_TITLED` IS A DRAFT, NOT APPROVED AND NOT SHOWN TO A PLAYER: the row and the sheet would lead with the card's own title,
+ * "What could go wrong: ", and then the plain clause, in place of "Wrong if". Approving it is this one line.
+ */
+export const LEAVES_ONE_OUT_SHOWS = SHOWS_TODAY;
+
+/** Which of the three cases a row is. A plain test that names no case this file knows is no plain line. */
+export function testCaseOf(row) {
+  const plain = row?.plainTest;
+  if (!plain || typeof plain.clause !== 'string' || plain.clause.trim() === '') return TEST_CASES.NO_PLAIN_LINE;
+  return plain.case === TEST_CASES.KEEPS_ALL || plain.case === TEST_CASES.LEAVES_ONE_OUT ? plain.case : TEST_CASES.NO_PLAIN_LINE;
+}
+
+/**
+ * The line on what could go wrong of a row (the board's, and the guide's sheet's): its case, what that case shows, and the clause to show,
+ * which is the plain one or today's stored line. Null for a row with no test line: nothing is drawn, as today.
+ * @param {string} [leavesOneOut]  what case 2 shows; the shipped answer unless a test or the build's local page asks for the draft
+ * @returns {{ case: string, shows: string, clause: string } | null}
+ */
+export function testLineOf(row, leavesOneOut = LEAVES_ONE_OUT_SHOWS) {
+  if (!row?.test?.line) return null;
+  const which = testCaseOf(row);
+  const asked = which === TEST_CASES.KEEPS_ALL ? TEST_SHOWS.PLAIN : which === TEST_CASES.LEAVES_ONE_OUT ? leavesOneOut : TEST_SHOWS.TODAY;
+  const shows = asked === TEST_SHOWS.PLAIN || asked === TEST_SHOWS.TITLED ? asked : TEST_SHOWS.TODAY;
+  return { case: which, shows, clause: shows === TEST_SHOWS.TODAY ? row.test.line : row.plainTest.clause };
+}
+
+/** THE DRAFT's words for case 2, not approved: the card's own title, then the plain clause. Reached only while `LEAVES_ONE_OUT_SHOWS` says so. */
+export const draftTitledOf = (clause) => `${PLANS.chart.risk}: ${clause}`;
+
+/**
+ * The plain clause as the card "What could go wrong" shows it: the card puts the capital on its first letter and the full stop at its end.
+ * A clause is stored with neither. One that ends in a mark already (it cannot, by the server's rule) gets no second one.
+ */
+export function plainSentenceOf(clause) {
+  const words = typeof clause === 'string' ? clause.trim() : '';
+  if (words === '') return null;
+  const [first] = words;
+  const capital = first.toLocaleUpperCase('en-US') + words.slice(first.length);
+  return ENDS.test(capital) ? capital : `${capital}.`;
 }
 
 /** The small chart: the index as one line in a `width` by `height` box, or null with no path. No price is known here. */

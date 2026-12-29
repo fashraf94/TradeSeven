@@ -5,7 +5,9 @@
 // player's own (sections/GuidedWork.jsx); without a thought there is nothing to set beside the plan, and no sheet.
 //   - THE LEFT is the player's own words, as the server keeps them, and two plain facts about any post. The right is the plan's: its idea, its test and
 //     its check day, each the server's as it was sent. A row whose fact is not there is left out, never filled in. The idea is the half of the plan's
-//     opening sentence from "If" on (hub/planBoardModel.js openingOf); a plan that has no opening shows its line as before.
+//     opening sentence from "If" on (hub/planBoardModel.js openingOf); a plan that has no opening shows its line as before. The test is the
+//     stored one after "Wrong if", or the plan's plain clause in its place when the server sent one that drops no number and no day of the stored
+//     test (testLineOf; plain plan ideas, Part B, dark behind the server's switch).
 //   - THE DAY is the server's. With none (it has passed) the sentence goes without one.
 //   - The rows come in one after another; a tap brings them all, and with reduced motion they are there at once.
 // No effect, timer, listener or observer.
@@ -15,7 +17,7 @@ import { formatHubMarketDate } from '../hub/activityDates';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { companyOf, stockOf } from '../hub/guideModel';
 import { C, HAIR, tint } from '../hub/hubStyle';
-import { openingOf } from '../hub/planBoardModel';
+import { TEST_SHOWS, draftTitledOf, openingOf, testLineOf } from '../hub/planBoardModel';
 import { HubButton } from '../HubParts';
 import HubSheet from '../HubSheet';
 import { Arrive, useArrival } from './GuideParts';
@@ -31,10 +33,13 @@ function rowsOf({ from, plan }, agent) {
   // How the idea reaches the company: the half of the plan's opening from "If" on (the thought stands beside it, so it is not quoted again);
   // for a plan with no opening, its line as before.
   const reaches = openingOf(plan)?.then ?? plan.idea;
+  // What could go wrong, as the board's row has it (hub/planBoardModel.js testLineOf, the three cases): the plain clause when it keeps every
+  // number and day of the stored test, else today's line. The sentence has its own full stop, and a stored test can end in one.
+  const test = testLineOf(plan);
+  const clause = test ? test.clause.replace(/\.+$/, '') : null;
   return [
     reaches ? { key: 'idea', left: quoted(from.thought), mine: true, head: sheet.reaches(companyOf(plan)), right: reaches } : null,
-    // The sentence has its own full stop, and a stored test can end in one.
-    plan.test?.line ? { key: 'wrong', left: sheet.neverSays, head: sheet.wrongFirst, right: sheet.wrongIf(plan.test.line.replace(/\.+$/, '')) } : null,
+    test ? { key: 'wrong', left: sheet.neverSays, head: sheet.wrongFirst, right: test.shows === TEST_SHOWS.TITLED ? `${draftTitledOf(clause)}.` : sheet.wrongIf(clause) } : null,
     { key: 'watch', left: from.place === OWN_WORDS ? sheet.lookAgain : sheet.tomorrow, head: sheet.watches, right: sheet.checks(agent, plan.checkDay ? formatHubMarketDate(plan.checkDay) : null) },
   ].filter(Boolean);
 }

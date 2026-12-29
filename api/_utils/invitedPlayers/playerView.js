@@ -99,6 +99,14 @@ const COMPANIES = Object.freeze({
 /** The player's own day counts (quotaViewOf): counts and limits, no figure of ours. */
 const QUOTA = Object.freeze({ investigationsToday: P, perDay: P, framingsToday: P, framingsPerDay: P, stepsToday: P, stepsPerDay: P });
 
+/**
+ * A plan's plain lines as a screen is sent them (plain plan ideas, Part B, dark; the plan thread's ruling of 28 Dec 2026:
+ * `plain` and `plainTest` are fields a player reads; plainLines/view.js plainViewOf): the plain test as a clause with the
+ * row's case, and the plain question. The stored record (`plainLines`: the lines as the model wrote them, the reasons,
+ * the cost) is not named anywhere here, so it reaches no player.
+ */
+const PLAIN = Object.freeze({ test: { clause: P, case: P }, question: { line: P } });
+
 /** A plan (planOf, as stored) as an invited player reads it: no player id, no schema, no source ids. */
 const PLAN = Object.freeze({
   planId: P, rev: P, createdAt: P, updatedAt: P, status: P,
@@ -111,6 +119,8 @@ const PLAN = Object.freeze({
   nextCheck: { date: P, rule: P, what: P },
   health: { state: P, at: P, reason: P },
   story: [{ at: P, day: P, code: P, text: P }],
+  // the plan's page, with the plain lines' switch on (directionPlans/pageCheckDay.js pagePlanOf)
+  plain: PLAIN,
 });
 
 /** One row of the plan list (planRowOf). */
@@ -152,6 +162,8 @@ const CHECK_STATE = Object.freeze({ code: P, day: P, words: P, next: { day: P, w
 const TAB_ROW = Object.freeze({
   kind: P, lead: P, sessionId: P, planId: P, rev: P, symbol: P, name: P, idea: P, direction: P, startedFrom: STARTED_FROM,
   cameFrom: { kind: P, offerId: P }, sells: P,
+  // the row's plain test, with the plain lines' switch on (directionPlans/tab.js readPlansTab)
+  plainTest: PLAIN.test,
   evidence: { level: P, words: P, counts: P },
   span: { group: P, words: P },
   risk: { word: P, usualMove: P },
@@ -292,6 +304,8 @@ export const PLAYER_ANSWER = Object.freeze({
   record: RECORD,
   companies: COMPANIES,
   form: FORM,
+  // a plan to choose: its plain lines beside its form, with the plain lines' switch on
+  plain: PLAIN,
   next: P,
   quota: QUOTA,
   changed: { findings: P },
