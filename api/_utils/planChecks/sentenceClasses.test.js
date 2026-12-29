@@ -343,6 +343,19 @@ describe('3. who may speak of the future', () => {
     ['A broker lowered its forecast to $4 a share.', 'business_forecast'],
     ['Halden\'s forecast of $5.20 was above estimates.', 'business_forecast'],
     ['Corvane\'s outlook is grim.', 'business_forecast'],
+    // what stands beside the company's word is not its word
+    ['Corvane said nothing of the loss that will come.', 'business_forecast'],
+    ['Now that Corvane said it will close a plant, sales will drop.', 'business_forecast'],
+    ['Corvane expects a rebound that will not come.', 'business_forecast'],
+    ['Corvane said that orders will fall.', 'kept'],
+    ['Corvane said in May that orders will fall.', 'kept'],
+    // an official body meets, hears or votes; what it will find, and for whom, is a forecast
+    ['The judge will hear the case and side with Halden.', 'business_forecast'],
+    ['The board will vote the deal down.', 'business_forecast'],
+    ['The Federal Reserve will meet resistance.', 'business_forecast'],
+    ['The agency will decide its fate.', 'business_forecast'],
+    ['A federal court will hear the case against Corvane in March.', 'kept'],
+    ['Dealers May Cut Orders.', 'business_forecast'],
     ['Analysts were expecting orders to fall.', 'business_forecast'],
     ['Profit is on course to miss expectations.', 'business_forecast'],
   ])('%s -> %s', (line, wanted, itemText) => {
@@ -381,7 +394,7 @@ describe('4. what must keep passing: near misses, class by class', () => {
     business_forecast: [
       'Corvane said its full results would come in March.', 'Sales fell more than analysts had expected.', 'Profit beat estimates.', 'Sales were lower than expected.', 'Corvane would not comment on the report.', 'Orders fell due to weaker demand.', 'Corvane could not find enough workers.',
       'Corvane reported its results ahead of the vote.', 'Corvane has no plans to sell the unit.', 'Owners should stop using the pumps, the agency said.', 'Corvane said it would add a second shift at its Dunmore plant.', 'Corvane signed a contract that runs through 2027.', 'Corvane said it does not plan more job cuts.',
-      'Fall orders rose 4%.', 'Corvane earned $4.77 a share, against an expected $5.20.', 'Corvane earned $4.77 a share versus $5.20 expected.', 'Sales of $4.1 billion were short of the $4.3 billion consensus estimate.', 'Analysts were expecting a profit of $5.20 a share.',
+      'Fall orders rose 4%.', 'In May, Corvane closed a plant.', 'Since May, Corvane has closed two plants.', 'Late May storms shut the plant.', 'By May, two plants were closed.', 'After the strike, Corvane said it will close the plant.', 'Corvane earned $4.77 a share, against an expected $5.20.', 'Corvane earned $4.77 a share versus $5.20 expected.', 'Sales of $4.1 billion were short of the $4.3 billion consensus estimate.', 'Analysts were expecting a profit of $5.20 a share.',
       'Corvane\'s forecast of $1.6 billion fell short of estimates.', 'Corvane\'s new forecast is below the one it gave in July.', 'Corvane did not give a forecast for the year.',
     ],
   };

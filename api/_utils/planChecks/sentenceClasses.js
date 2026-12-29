@@ -299,7 +299,7 @@ export const SENTENCE_CLASSES = Object.freeze([
       'it trades at a discount, or against its worth': rx(`\\b(?:trad(?:e|es|ed|ing)|valued|priced|sells?|is|are|was|were|chang(?:e|es|ing) hands) at (?:a|an|the)(?: [\\w-]+){0,3} (?:discount|premium|multiple|bargain|price)\\b|\\b(?:trad(?:e|es|ed|ing)|valued|priced|is|are|sells?) (?:(?:well|far|just|slightly|[a-z]+ly) )?(?:below|above|under|at|in line with) (?:(?:its|their|the) (?:[\\w-]+ )?(?:peers|rivals|value|worth|group|sector|average|historical|history|book)|what (?:it|they))\\b|\\btrad(?:e|es|ed|ing) (?:[a-z]+ )?(?:cheaply|richly|dearly|fairly|rich|cheap)\\b|\\b${IT_IS_ABOUT} (?:is|are|was|were|looks?|seems?)(?: [a-z]+ly| too| still| now)* (?:priced|valued)\\b(?! at \\$ ?[\\d.,]+ (?:million|billion))|\\b(?:trad(?:e|es|ed|ing)|sells?|valued|priced|goes) (?:for|at) (?:far |much |well )?(?:less|more) than\\b|\\b(?:less|more|under|below|above|beyond) (?:than )?(?:what )?(?:it|they) (?:is|are) (?:really |actually )?worth\\b|\\btimes (?:its |forward |next year's |this year's |trailing |expected )?(?:earnings|sales|profit|book|revenue)\\b|\\b${IT_IS_ABOUT} (?:carr(?:y|ies)|commands?|deserves?|earns?|holds?|has|have|offers?|fetch(?:es)?)(?: [\\w-]+){0,3} (?:premium|discount|value|valuation|bargain|multiple)\\b`),
       'good or bad for the company': rx(`\\b${any(WORDS.forIt)}(?: (?:news|signs?|things?|steps?|developments?|omens?|signals?|outcome|results?|read|look))? for (?:${IT}|the (?:bulls|bears|holders|shareholders)|shareholders|holders|investors)\\b|\\b(?:good|bad|great|terrible|welcome) news\\b`),
       'a blow or a boost to it': rx(`\\b(?:a|an|another|the)(?: [\\w-]+)? ${any(WORDS.blow)} (?:to|for|on|against) (?:${IT}|the (?:bulls|bears|holders|shareholders)|shareholders|holders|investors)\\b|\\b(?:the|this|that) (?:[\\w-]+ )?${any(WORDS.paper, 'results, ruling, recall, cut, cuts, decision, move, deal, result, update, announcement, loss, vote, closing, closure')} (?:is|are|was|were|comes? as|came as) (?:just )?(?:a|an|another|one more)(?: [\\w-]+)? ${any(WORDS.blow)}\\b`),
-      'too much of it, or enough': rx(`\\btoo (?:gloomy|pessimistic|optimistic|harsh|rosy|negative|positive|bearish|bullish|cheap|expensive|dear|rich|far|kind|generous)\\b|\\btoo (?:hard|tough|easy|soft|cautious|quick|slow|fast) (?:on|to|with|about)\\b|\\b(?:punished|fallen|dropped|risen|suffered|sold off|come down) enough\\b|\\b${IT_IS_ABOUT}${gap(25)}\\b(?:way )?too (?:much|fast|quickly|little|high|low)\\b|\\bhow ${any(WORDS.judgment)} (?:${IT}|it)\\b|\\blost (?:all |some |their )?(?:faith|confidence|patience|interest) in (?:${IT}|it)\\b`),
+      'too much of it, or enough': rx(`\\btoo (?:gloomy|pessimistic|optimistic|harsh|rosy|negative|positive|bearish|bullish|cheap|expensive|dear|rich|far|kind|generous)\\b|\\btoo (?:hard|tough|easy|soft|cautious|quick|slow|fast) (?:on|to|with|about)\\b|\\b(?:punished|fallen|dropped|risen|suffered|sold off|come down) enough\\b|\\b${IT_IS_ABOUT}${gap(40)}\\b(?:way )?too (?:much|fast|quickly|little|high|low)\\b|\\bhow ${any(WORDS.judgment)} (?:${IT}|it)\\b|\\blost (?:all |some |their )?(?:faith|confidence|patience|interest) in (?:${IT}|it)\\b`),
       'an act of the company, judged': rx(`\\b(?:the|this|that|its|(?:${CO}|the company)'s) (?:[\\w-]+ )?(?:purchase|deal|cut|cuts|move|decision|closing|closure|sale|merger|change|strategy|choice|buyback|plan|price|timing|recall|launch|bid|offer|settlement)(?: (?:of|for|to|in) [^,;]{1,30}?)? (?:is|was|are|were|looks?|looked|seems?|seemed|proved|turned out)(?: to be)? ${HOW}(?:smart|wise|clever|foolish|dumb|rash|bold|sensible|shrewd|reckless|desperate|timely|costly|${listOf(WORDS.judgment).join('|')})\\b`),
       'the market has it wrong': rx('\\b(?:has|have|had|got|gets?|getting) (?:it|this|that|them) (?:all )?(?:wrong|right)\\b|\\b(?:the market|investors|traders|wall street|analysts|sellers|buyers) (?:is|are|was|were|has been|have been) (?:\\w+ )?(?:wrong|right|unfair|fair|blind|asleep|too \\w+)\\b|\\b(?:a|the) (?:bargain|steal|gift|deal) (?:at (?:this|these|any|current)|here|now)\\b'),
     },
@@ -365,8 +365,9 @@ export const SENTENCE_CLASSES = Object.freeze([
 
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const LEGAL_WORD = '(?:Incorporated|Inc|Corporation|Corp|Company|Companies|Co|Limited|Ltd|plc|PLC|N\\.?V|S\\.?A|AG|SE|LP|LLC)';
-/** The month, so that "may" is left the verb. A capital in a headline ("Dealers May Cut Orders") is the verb too. */
-const THE_MONTH = /(?<=\b(?:in|by|since|of|late|early|mid|this|next|last|until|till|from|for|through|during|before|after|on|and|to|between|or|a|the|each|every) |\bmid-)May\b|\bMay(?= \d|'s\b)|^May(?! (?:be|not|have)\b)/g;
+/** The month, so that "may" is left the verb: after a word of time, whatever starts the sentence ("In May,"). A capital in a headline ("Dealers May Cut Orders") is the verb too. */
+const BEFORE_A_MONTH = listOf('in, by, since, of, late, early, mid, this, next, last, until, till, from, for, through, during, before, after, on, and, to, between, or, a, the, each, every').map((w) => `[${w[0].toUpperCase()}${w[0]}]${w.slice(1)}`).join('|');
+const THE_MONTH = cased(`(?<=\\b(?:${BEFORE_A_MONTH}) |\\b[Mm]id-)May\\b|\\bMay(?= \\d|'s\\b)|^May(?! (?:be|not|have)\\b)`, 'g');
 /** Names that are also plain words before "price" or a time. */
 const A_PLAIN_WORD = /^(?:the )?(?:target|next|first|last|list|fair|gap|strike|coming|full|every|each|one|past)$/i;
 const wordsOf = (...lists) => new Set(listOf(...lists).map((w) => w.toLowerCase()));
@@ -446,7 +447,10 @@ const GOES_ON = `${any(WORDS.modal, WORDS.expect, 'that, has, had, is, was, said
 const JOINT = cased(`\\s*[;:()]\\s*|\\s-+\\s|,?\\s(?=(?:but|yet) (?!${GOES_ON}))|,?\\s(?=(?:while|whereas|although|though|so|because|since|unless|until|after|before|when|if|which|who|where|even as|even though|as)\\s)|,\\s(?=(?:and|or) (?!${GOES_ON}))|\\s(?=and (?:${CO}|\\p{Lu}|(?:the company|its|the|${listOf(WORDS.crowd).join('|')})\\b))|,\\s(?=(?:a|an|the|one|another) (?!company\\b))|,\\s(?=\\w+ing\\b)|,\\s(?=(?:said|says) )|,\\s(?=[^,;]{1,60} (?:said|says)[.,!?]?(?:$| ))`);
 /** A part that goes on with what a company said before it, so the same words cover it. */
 const GOES_WITH = /^(?:because|since|as|if|unless|until|when|after|before|where)\b/i;
+const OPENS_WITH_A_CLAUSE = /^["']?(?:now that|given that|since|because|as|after|when|once|while|although|though|even though|even if|if|before|until|with)\b[^,;]*, /i;
 function partsOf(text) {
+  const opening = text.match(OPENS_WITH_A_CLAUSE);
+  if (opening) return [...partsOf(text.slice(0, opening[0].length - 2)), ...partsOf(text.slice(opening[0].length))];
   const parts = [];
   let rest = text;
   for (let m = rest.match(JOINT); m; m = rest.match(JOINT)) {
@@ -485,7 +489,7 @@ function speakersOf(part, before, ctx) {
   let last = before;
   return [...part.matchAll(SPEAKS)].flatMap((m) => {
     const lead = part.slice(0, m.index).trimEnd();
-    if (NOT_SPEAKING.test(lead) || A_PAPER.test(lead) || (/(?:'s|s')$/.test(lead) && A_NOUN_TOO.test(m[0]))) return [];
+    if (NOT_SPEAKING.test(lead) || A_PAPER.test(lead) || /^\S+ (?:nothing|little|no word|not a word)\b/i.test(part.slice(m.index)) || (/(?:'s|s')$/.test(lead) && A_NOUN_TOO.test(m[0]))) return [];
     const s = subjectOf(lead, ctx, part.slice(m.index));
     const found = s.who === 'it' || /(?:^|\s)(?:and|but)(?: that)?$/i.test(lead) ? last ?? { who: null } : s;
     if (found.who !== null) last = found;
@@ -517,7 +521,7 @@ const NO_REAL_ACT = rx(`^(?:\\w+(?: (?:down|out|up|over|off|back|in))? (?:(?:the
   + `|(?:leave|make) (?:its |the )?(?:${any(WORDS.crowd)}|it|them)\\b|add (?:[\\w-]+ )?(?:customers|clients|users|subscribers|buyers|value)\\b|join the (?:losers|winners|ranks)\\b`
   + `|move (?:past|beyond|closer|away|ahead|fast|slowly|quickly|(?:the )?markets?)\\b|\\w+ (?:wide|deep|deeper|big|small)\\b(?! \\w)|cut deeper\\b|leave [^,;]{1,40} behind\\b|challenge [^,;]{1,40} for\\b|drop (?:behind|into|to (?:${RANK}|last))\\b|settle (?:into|for (?![$\\d]))|return to (?:form|normal|growth|favou?r|health|life|profitability|the black|its (?:best|old|former|peak))\\b)`);
 const COMPANYS_ACT = rx(`^${WILL_ACT}${BETWEEN} (${any(...WORDS.acts)})\\b${NO_ACT}`);
-const BODYS_ACT = rx(`^(?:will|(?:is|are) (?:due |set |scheduled )?to|plans? to)${BETWEEN} (${any(WORDS.bodyAct)})\\b(?! (?:against|for|in favou?r|that|down|to)\\b)`);
+const BODYS_ACT = rx(`^(?:will|(?:is|are) (?:due |set |scheduled )?to|plans? to)${BETWEEN} (${any(WORDS.bodyAct)})\\b(?! (?:against|for|in favou?r|that|down|to)\\b)(?<!\\bmeet(?! (?:in|on|to|with|next|again|later|this|at|for|twice|early|late|\\d)\\b|[.,;!?]|$))(?![^,;]*\\b(?:(?<!\\b(?:case|cases|suit|lawsuit|claims?|charges?|complaint|appeal) )against|in favou?r of|down|through|fate|future|side with|sides? with)\\b)(?![^,;]* and (?:\\w+ly |then |also )?(?:side|find|block|approve|reject|fine|back|clear|throw|dismiss|order|punish|allow|ban|let|give|force|strike|uphold|overturn)\\b)`);
 const A_BODY = cased(`(?:^|\\b(?:[Tt]he|[Aa]n?|[Ii]ts|\\p{Lu}[\\p{L}._'-]*) (?:[\\p{L}._'-]+ ){0,4})(?:${any(WORDS.body)}|${any(...listOf(WORDS.body).map((b) => b.replace(/\b./g, (c) => c.toUpperCase())))})(?: (?:of|on|for) (?:the )?[\\p{L}._'-]+(?: \\p{Lu}[\\p{L}._'-]*)*)?$|(?:^|\\s)(?:[Tt]he )?\\p{Lu}{2,6}$`);
 const A_MAKER = rx(`\\bthe (?:[\\w.'-]+ ){0,3}${any(WORDS.maker)} ${any(WORDS.say)}\\b`);
 /** A company's own forecast, moved or kept: "cut its full-year sales forecast", and set beside what was expected: "its forecast came in below estimates". */
@@ -576,6 +580,7 @@ function excusesOf(part, { speakers, before, attributed, covered }, ctx) {
       if (s.at > at || !ofItself(s.who, part.slice(s.at))) return false;
       // "said orders fell and will miss", "plans to close and will struggle": whose word the second half is, is not said
       const between = part.slice(s.at, at);
+      if (!s.says && /^\S+ .*\S that (?:\w+ )?$/i.test(between)) return false;
       const and = between.match(/ (?:and|but)(?: \w+ly| also)? $/);
       return and === null || (s.says && placesOf(between.slice(0, and.index), FUTURE).length > 0);
     });
