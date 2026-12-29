@@ -226,7 +226,7 @@ const CALLED_ITS_OWN = new RegExp(`(?<![\\p{L}\\p{N}_])${oneWordOf(NOT_ITS_OWN.o
   thenOne(oneWordOf(NOT_ITS_OWN.between), `(?:(?<plans>${oneWordOf(NOT_ITS_OWN.plans)})|(?<sector>${oneWordOf(NOT_ITS_OWN.sector)}))`),
   `${thenOne(`(?:${oneWordOf(NOT_ITS_OWN.numbersBetween)}|${ANY_FIGURE})`, `(?<numbers>${oneWordOf(NOT_ITS_OWN.numbers)})`)}(?!'s${WHOLE})(?!${RIGHT_AFTER_ITS_OWN})`,
 ].join('|')})`, 'iu');
-/** Every dash but a hyphen, and the minus sign. (A hyphen that never breaks is a plain one once NFKC has folded it.) */
+/** The minus sign, and every dash that is no hyphen. The hyphens are "-" and U+2010, and NFKC makes the one that never breaks a U+2010. */
 const LONG_DASH = new RegExp(`(?![-${String.fromCodePoint(0x2010)}])[\\p{Pd}${String.fromCodePoint(0x2212)}]`, 'gu');
 /**
  * The first thing in a text that is called the archetype's own and is not, as its category; null when there is none. The text

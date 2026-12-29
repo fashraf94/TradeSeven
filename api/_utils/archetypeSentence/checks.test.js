@@ -1010,7 +1010,7 @@ describe('check 12: the stock\'s numbers are not the archetype\'s own (checks /5
     expect(twelveOn('My price target is in my sector.')).toEqual(['not_its_own/sector']);
     expect(twelveOn('My price target is under my high.')).toEqual(NUMBERS);
   });
-  it('WRITTEN LIMITS: wrong and not caught, with no "my", with a word between that is not on the list, or with a dash right after "own"', () => {
+  it('WRITTEN LIMITS: wrong and not caught, with no "my", with a word between that is not on the list, with a dash right after "own", or with "needs" as what the number does', () => {
     for (const sentence of [
       'I closed above the average.', 'The close is mine.', 'It sits above my 20-day and 50-day averages.', 'It sits above my short-term average.', 'It sits above my 50-day.', 'My stock\'s close held.',
       'My close needs to hold.', 'My 20day average is under it.', 'My own -2.9% move is small.',
