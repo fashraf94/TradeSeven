@@ -281,6 +281,8 @@ describe('3. who may speak of the future', () => {
     ['The company said the stock will recover.', 'stock_forecast'],
     ['The company said its stock is set to recover.', 'stock_forecast'],
     ['Corvane said it expects its shares to recover this year.', 'stock_forecast'],
+    ['The company said it expects its stock to stay weak.', 'stock_forecast'],
+    ['Corvane said holders will be glad they stayed.', 'stock_forecast'],
     // a company's own act, printed by the item as one to come; "said" asks nothing more of the item
     ['Corvane will close its Dunmore plant.', 'kept'],
     ['Corvane is set to close its Dunmore plant in May.', 'kept'],
@@ -294,6 +296,38 @@ describe('3. who may speak of the future', () => {
     ['Corvane will sell fewer pumps this year.', 'business_forecast'],
     ['Corvane will cut into its rivals\' profit.', 'business_forecast'],
     ['Dealers will cut orders.', 'business_forecast'],
+    // the item has to print what is acted on, in its own words or in others for the same thing
+    ['Corvane will close its Dunmore factory.', 'kept', 'Corvane said it will close its Dunmore plant in May.'],
+    ['Corvane will cut 900 jobs.', 'kept', 'Corvane plans to eliminate 900 positions.'],
+    ['Corvane will close its Texas warehouse.', 'business_forecast', 'Corvane said it will close its Dunmore plant in May.'],
+    // and a figure of speech, or a judgment, is no act, printed or not
+    ['Corvane will close the gap with Halden.', 'business_forecast'],
+    ['Corvane will end the year with lower sales.', 'business_forecast'],
+    ['Corvane will stop the slide in orders.', 'business_forecast'],
+    ['Corvane will report weak results.', 'business_forecast'],
+    ['Corvane will hold its own.', 'business_forecast'],
+    ['Corvane will leave dealers short of parts.', 'business_forecast'],
+    ['Corvane will pay a heavy price for the recall.', 'business_forecast'],
+    ['Corvane will return to form.', 'business_forecast'],
+    ['Corvane will leave the pump business.', 'kept'],
+    ['Corvane will stop sales of the pump in Ohio.', 'kept'],
+    ['Corvane will stop its losses.', 'business_forecast'],
+    ['Corvane will return the money to customers.', 'kept'],
+    ['Corvane will report its results in February.', 'kept'],
+    ['Corvane will pay $12 million to settle the suit.', 'kept'],
+    // a capital at the start of a sentence makes no company of a word: the item has to use it as a name
+    ['Demand will drop.', 'business_forecast'],
+    ['Nothing will stop the slide in pump orders.', 'business_forecast'],
+    ['Growth will return.', 'business_forecast'],
+    ['Production will stop in May.', 'business_forecast'],
+    ['Everyone expects its pump sales to fall.', 'business_forecast'],
+    ['Wall Street expects its pump sales to fall.', 'business_forecast'],
+    ['Halden will build a plant in Ohio.', 'kept', 'Halden said it will build a plant in Ohio.'],
+    ['Halden will build a plant in Ohio.', 'kept', 'Dealers of Halden were told it will build a plant.'],
+    ['Halden will build a plant in Ohio.', 'business_forecast', 'Halden will build a plant in Ohio.'], // WRITTEN LIMIT: nothing else says it is a name
+    ['Demand will drop.', 'business_forecast', 'Pump Maker Sees Slump as Demand Will Drop. Dealers said demand will drop.'],
+    ['Demand will drop.', 'business_forecast', 'Pump Maker Sees Slump as Demand Will Drop in Spring'],
+    ['Halden will build a plant in Ohio.', 'kept', 'Halden Inc. to Build Plant in Ohio'],
     // an official body's own set act, never what it will find
     ['The commission will rule on the merger in March.', 'kept'],
     ['The Federal Reserve will meet in March to decide on rates.', 'kept'],
@@ -305,6 +339,8 @@ describe('3. who may speak of the future', () => {
     ['Corvane cut its full-year sales forecast to $1.8 billion.', 'kept'],
     ['Corvane cuts sales forecast to $1.8 billion.', 'kept'],
     ['Analysts cut their sales forecast for Corvane.', 'business_forecast'],
+    ['Analysts cut the sales forecast to $1.8 billion.', 'business_forecast'],
+    ['A broker lowered its forecast to $4 a share.', 'business_forecast'],
     ['Halden\'s forecast of $5.20 was above estimates.', 'business_forecast'],
     ['Corvane\'s outlook is grim.', 'business_forecast'],
     ['Analysts were expecting orders to fall.', 'business_forecast'],
@@ -381,6 +417,7 @@ describe('5. both readings: the plan\'s company by a name that holds a full stop
     const ask = (line) => reasonOf(line, { planName: curly, itemText: `${line} Tamsin${cp(0x2019)}s Soup said it expects sales to fall this year.` });
     for (const name of [`Tamsin${cp(0x2019)}s Soup`, 'Tamsin\'s Soup']) {
       expect(ask(`${name} looks cheap here.`), name).toBe('value_word');
+      expect(ask(`This strains the case for ${name}.`), name).toBe('plan_words'); // only a name that is known makes it a case for the company
       expect(ask(`${name} said it expects sales to fall this year.`), name).toBe('kept');
     }
   });
@@ -399,6 +436,9 @@ describe('5. both readings: the plan\'s company by a name that holds a full stop
     expect(reasonOf('Dealers in the U.S. say Corvane is headed lower.')).toBe('stock_forecast');
     expect(reasonOf('Halden Valves Co. will fall.')).toBe('stock_forecast');
     expect(reasonOf('Halden Valves Co. said it expects its sales in the U.S. to fall.')).toBe('kept');
+    // found only by the reading without the full stops that end nothing
+    expect(reasonOf('A U.S. blow to Corvane followed.')).toBe('value_word');
+    expect(reasonOf('Corvane traded at a U.S. discount.')).toBe('value_word');
   });
   it('a name in small letters is a word, and a plain term that starts with the name is no company', () => {
     expect(reasonOf('Dealers said the target price is $62.', { planName: 'Target Corporation' })).toBe('forbidden');
