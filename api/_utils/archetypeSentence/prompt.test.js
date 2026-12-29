@@ -1,19 +1,20 @@
 // api/_utils/archetypeSentence/prompt.test.js
 //
-// Beta task 6.1, session 1 — what the model is asked with: the fixed system words, the two DRAFT "what it weighs" texts
+// Beta task 6.1, session 1 — what the model is asked with: the fixed system words, the two "what it weighs" texts
 // and the four requirements they must meet, the answer's shape, and the version of all of it.
 
+import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import { checkAnswer, expectedOf } from './checks.js';
 import { CHECK_IDS, CODES, CODE_NAMES, DV1_FAMILY, EXAMINED_FAMILIES, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY } from './model.js';
 import { packetOf } from './packet.js';
-import { PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS_DRAFTS, promptVersionOf, schemaOf, systemOf, userOf, whatItWeighsOf } from './prompt.js';
+import { PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS, promptVersionOf, schemaOf, systemOf, userOf, whatItWeighsOf } from './prompt.js';
 import { READ_LINES } from './source.js';
 import { BANNED_WORDS, RELATIVE_DAY_WORDS, bannedIn, relativeDaysIn } from './words.js';
 import { NAMES, PLAN_NO_CHECK, familyOf, inputFor } from './__fixtures__/rows.js';
 
 const FAMILIES = [TF1_FAMILY, DV1_FAMILY];
-const draftOf = (family) => WHAT_IT_WEIGHS_DRAFTS.texts[family];
+const textOf = (family) => WHAT_IT_WEIGHS.texts[family];
 /** Every packet of a family the fixtures can build, with and without a next check, covered and not. */
 const packetsOf = (family) => NAMES.filter((name) => familyOf(name) === family).flatMap((name) => [
   packetOf(inputFor(name)).packet,
@@ -39,10 +40,10 @@ const runsOf = (text, n) => { const w = wordsOf(text); return Array.from({ lengt
 describe('the system words', () => {
   it('a family\'s whole words are the fixed lines, then its own text, one line each', () => {
     for (const family of FAMILIES) {
-      expect(systemOf(family)).toBe([...SYSTEM_LINES, ...draftOf(family)].join('\n'));
-      for (const line of [...SYSTEM_LINES, ...draftOf(family)]) expect(/[\n\r\t]/.test(line), line).toBe(false);
+      expect(systemOf(family)).toBe([...SYSTEM_LINES, ...textOf(family)].join('\n'));
+      for (const line of [...SYSTEM_LINES, ...textOf(family)]) expect(/[\n\r\t]/.test(line), line).toBe(false);
     }
-    expect([Object.isFrozen(SYSTEM_LINES), Object.isFrozen(WHAT_IT_WEIGHS_DRAFTS), Object.isFrozen(WHAT_IT_WEIGHS_DRAFTS.texts), Object.isFrozen(draftOf(TF1_FAMILY))]).toEqual([true, true, true, true]);
+    expect([Object.isFrozen(SYSTEM_LINES), Object.isFrozen(WHAT_IT_WEIGHS), Object.isFrozen(WHAT_IT_WEIGHS.texts), Object.isFrozen(textOf(TF1_FAMILY))]).toEqual([true, true, true, true]);
   });
   it('they explain every top field of a packet, and name no field a packet does not hold', () => {
     for (const family of FAMILIES) {
@@ -132,15 +133,15 @@ describe('the system words', () => {
   });
 });
 
-describe('the two "what it weighs" texts: DRAFTS, and the four requirements of the exam', () => {
-  it('they are marked as drafts, not approved, and there is one for each examined family and no other', () => {
-    expect(WHAT_IT_WEIGHS_DRAFTS.approved).toBe(false);
-    expect(Object.keys(WHAT_IT_WEIGHS_DRAFTS.texts)).toEqual(['tf1', 'dv1']);
-    expect(Object.keys(WHAT_IT_WEIGHS_DRAFTS.texts)).toEqual([...EXAMINED_FAMILIES]);
+describe('the two "what it weighs" texts: approved by the founder, and the four requirements of the exam', () => {
+  it('they are marked as approved (the founder, 28 Dec 2026), and there is one for each examined family and no other', () => {
+    expect(WHAT_IT_WEIGHS.approved).toBe(true);
+    expect(Object.keys(WHAT_IT_WEIGHS.texts)).toEqual(['tf1', 'dv1']);
+    expect(Object.keys(WHAT_IT_WEIGHS.texts)).toEqual([...EXAMINED_FAMILIES]);
   });
 
   describe.each(FAMILIES)('%s', (family) => {
-    const lines = draftOf(family);
+    const lines = textOf(family);
     const items = lines.filter((line) => /^\d+\. /.test(line));
 
     it('1. an order of what it weighs: numbered from 1, and each item names packet fields', () => {
@@ -192,7 +193,7 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
   });
 
   it('the Trend Follower\'s: its own price action, how stretched it is, volume, then the stop\'s size against the target\'s; nothing of a sector, a market or a fund', () => {
-    const items = draftOf(TF1_FAMILY).filter((line) => /^\d+\. /.test(line));
+    const items = textOf(TF1_FAMILY).filter((line) => /^\d+\. /.test(line));
     expect(items.map((line) => line.slice(3, line.indexOf(':')))).toEqual(['The stock\'s own price action', 'How stretched it is', 'Volume', 'On a found night, the stop\'s size against the target\'s']);
     expect(items.map(backticked)).toEqual([
       ['readings.close', 'readings.sma20', 'readings.sma50', 'readings.sma50_5ago', 'readings.low3', 'readings.high20', 'closeAgainst.sma20', 'closeAgainst.sma50', 'closeAgainst.high20'],
@@ -200,10 +201,10 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
       ['readings.volume_multiple', 'readings.volume_floor'],
       ['levels.stopSize', 'levels.targetSize', 'levels.targetOverStop'],
     ]);
-    for (const line of draftOf(TF1_FAMILY)) expect(/sector|market|fund|cover/i.test(line), line).toBe(false);
+    for (const line of textOf(TF1_FAMILY)) expect(/sector|market|fund|cover/i.test(line), line).toBe(false);
   });
   it('the Diversifier\'s: whether its sector is covered, the stock against its sector fund over 20 sessions, its price against its 50-day average, then the stop against the target', () => {
-    const items = draftOf(DV1_FAMILY).filter((line) => /^\d+\. /.test(line));
+    const items = textOf(DV1_FAMILY).filter((line) => /^\d+\. /.test(line));
     expect(items.map((line) => line.slice(3, line.indexOf(':')))).toEqual([
       'Whether the player\'s other followed plans already sit in its sector', 'The stock beside its sector fund across 20 sessions', 'The stock\'s own price against its 50-day average',
       'On a found night, the stop\'s size against the target\'s',
@@ -214,7 +215,7 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
       ['readings.close', 'readings.sma50', 'readings.close_prev', 'readings.sma50_prev', 'closeAgainst.sma50', 'readings.high20', 'closeAgainst.high20'],
       ['levels.stopSize', 'levels.targetSize', 'levels.targetOverStop'],
     ]);
-    for (const line of draftOf(DV1_FAMILY)) expect(/market/i.test(line), line).toBe(false);
+    for (const line of textOf(DV1_FAMILY)) expect(/market/i.test(line), line).toBe(false);
   });
   it('the two texts, whole, as the plan thread wrote them on 27 Dec 2026 (session 2, A1): any change of a word turns this red', () => {
     const forAndVoice = [
@@ -223,7 +224,7 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
       'YOUR VOICE',
       'First person, as code\'s line speaks: "I", "my". About the night named in `night.text`, never "today".',
     ];
-    expect(draftOf(TF1_FAMILY)).toEqual([
+    expect(textOf(TF1_FAMILY)).toEqual([
       'WHAT YOU WEIGH, IN THIS ORDER',
       '1. The stock\'s own price action: `readings.close` beside `readings.sma20`, `readings.sma50`, `readings.sma50_5ago`, `readings.low3` and `readings.high20`, with `closeAgainst.sma20`, `closeAgainst.sma50` and `closeAgainst.high20`.',
       '2. How stretched it is: `readings.close` beside `readings.extension_limit`, with `closeAgainst.extension_limit`.',
@@ -231,7 +232,7 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
       '4. On a found night, the stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`, where the packet holds them.',
       ...forAndVoice,
     ]);
-    expect(draftOf(DV1_FAMILY)).toEqual([
+    expect(textOf(DV1_FAMILY)).toEqual([
       'WHAT YOU WEIGH, IN THIS ORDER',
       '1. Whether the player\'s other followed plans already sit in its sector: `cover.sectorCovered`, on the nights the packet holds it.',
       '2. The stock beside its sector fund across 20 sessions: `readings.stock_move_20` beside `readings.sector_move_20`.',
@@ -239,6 +240,20 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
       '4. On a found night, the stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`, where the packet holds them.',
       ...forAndVoice,
     ]);
+  });
+});
+
+// The founder's yes of 28 Dec 2026 covers the words that stood in prompt.js that day and no other. The two hashes are of the
+// lines on main at c8a6f6575, the commit before the approval: a script made them from git's own copy, not from this checkout.
+describe('the approval covers these words and no other', () => {
+  it.each([
+    [TF1_FAMILY, '52e414b0d8c67a62a0aef5ec01dc33379e03864d0fb01992048475dc0e46d3d4', 'archetype-sentence/1:14d5d2be8f3c'],
+    [DV1_FAMILY, 'c39170878a74e7b130df68504b7409049e5958a73eb7edacef95de920f518b2b', 'archetype-sentence/1:02cc8d130bc7'],
+  ])('%s: its lines are, to the character, the lines before the approval, and the prompt\'s version is what it was', (family, linesHash, version) => {
+    const { approved, lines } = whatItWeighsOf(family);
+    expect([approved, lines.length]).toEqual([true, 9]);
+    expect(createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex')).toBe(linesHash);
+    expect(promptVersionOf(family)).toBe(version);
   });
 });
 
@@ -341,21 +356,21 @@ describe('what the model is shown, and a family with no text', () => {
 });
 
 // The go for the exam's runner (the plan thread, 27 Dec 2026), ruling 7: the runner asks for the two texts, and whether
-// they are approved, through this one function. The rename at approval then touches no runner file.
+// they are approved, through this one function. The rename at approval touched none of the runner's own code.
 describe('whatItWeighsOf: the one door to the two texts', () => {
   it('hands each examined family its own text, line by line, the very lines the prompt ends with', () => {
     for (const family of FAMILIES) {
       const got = whatItWeighsOf(family);
       expect(Object.keys(got)).toEqual(['approved', 'lines']);
-      expect(got.lines).toBe(WHAT_IT_WEIGHS_DRAFTS.texts[family]);
+      expect(got.lines).toBe(WHAT_IT_WEIGHS.texts[family]);
       expect(systemOf(family).endsWith(got.lines.join('\n'))).toBe(true);
       expect(Object.isFrozen(got)).toBe(true);
     }
     expect(whatItWeighsOf(TF1_FAMILY).lines).not.toEqual(whatItWeighsOf(DV1_FAMILY).lines);
   });
-  it('says what the block says of approval, and today that is no: the founder has not approved the texts', () => {
-    for (const family of FAMILIES) expect(whatItWeighsOf(family).approved).toBe(WHAT_IT_WEIGHS_DRAFTS.approved === true);
-    for (const family of FAMILIES) expect(whatItWeighsOf(family).approved).toBe(false);
+  it('says what the block says of approval, and that is yes: the founder approved both texts on 28 Dec 2026', () => {
+    for (const family of FAMILIES) expect(whatItWeighsOf(family).approved).toBe(WHAT_IT_WEIGHS.approved === true);
+    for (const family of FAMILIES) expect(whatItWeighsOf(family).approved).toBe(true);
   });
   it('has no text for a family with no exam, nor for a family handed over in another shape', () => {
     for (const family of ['ct1', 'TF1', '', 'toString', '__proto__', null, undefined, 1, ['tf1'], { toString: () => 'tf1' }]) expect(whatItWeighsOf(family)).toBe(null);

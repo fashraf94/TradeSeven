@@ -20,7 +20,7 @@ vi.mock('./source.js', async (importOriginal) => {
 
 const { CODES, DV1_FAMILY, EXAMINED_FAMILIES, TF1_FAMILY } = await import('./model.js');
 const { packetOf } = await import('./packet.js');
-const { WHAT_IT_WEIGHS_DRAFTS, promptVersionOf, schemaOf, systemOf } = await import('./prompt.js');
+const { WHAT_IT_WEIGHS, promptVersionOf, schemaOf, systemOf } = await import('./prompt.js');
 const { READ_FAMILIES, READ_LINES, readOf } = await import('./source.js');
 const real = await vi.importActual('./source.js');
 const { MADE_UP_ROWS, PLAN, inputFor } = await import('./__fixtures__/rows.js');
@@ -33,7 +33,7 @@ describe('the examined families: a closed list of its own', () => {
     expect([TF1_FAMILY, DV1_FAMILY]).toEqual(['tf1', 'dv1']);
     expect(Object.isFrozen(EXAMINED_FAMILIES)).toBe(true);
     expect(Object.keys(CODES)).toEqual(['tf1', 'dv1']);
-    expect(Object.keys(WHAT_IT_WEIGHS_DRAFTS.texts)).toEqual(['tf1', 'dv1']);
+    expect(Object.keys(WHAT_IT_WEIGHS.texts)).toEqual(['tf1', 'dv1']);
   });
 
   it('each one is registered in the read, with exactly the lines this folder lists for it', () => {
