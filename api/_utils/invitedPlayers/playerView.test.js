@@ -114,6 +114,9 @@ describe('a field added later never reaches a player until it is named', () => {
       + 'plan{wrongIf{level,text,direction,setOn,why},wrongIfDate{date,why},nextCheck{date,why},nextReport{date,symbol,why}},'
       + 'bands{support[{low,high,lowText,highText}],resistance[{low,high,lowText,highText}],why},case{foundOn,filled,daysRun},labels[]}';
     const LEVEL = '{code,value,text,away}';
+    // plain plan ideas, Part B (dark; the plan thread's ruling of 28 Dec 2026: "The invited players' list names `plain` and `plainTest`")
+    const PLAIN_TEST = '{clause,case}';
+    const PLAIN = `{test${PLAIN_TEST},question{line}}`;
     expect(Object.fromEntries(Object.entries(PLAYER_ANSWER).map(([k, v]) => [k, shapeText(v)]))).toEqual({
       error: '',
       message: '',
@@ -123,12 +126,14 @@ describe('a field added later never reaches a player until it is named', () => {
       record: `{question,state,terminalReason,endedAt,createdAt,lastTurnAt,summary{text,at},answerStale,findings[${FINDING}],nextAction${FINDING},age}`,
       companies: '{supported[{symbol,name,role,relationship,eligibility,openQuestion{fact},claim{fact}}],leads[{name,symbol,status}]}',
       form: FORM,
+      plain: PLAIN,
       next: '',
       quota: '{investigationsToday,perDay,framingsToday,framingsPerDay,stepsToday,stepsPerDay}',
       changed: '{findings}',
       replay: '',
       plan: `{planId,rev,createdAt,updatedAt,status,ended{at,by,reason,day},choice{symbol,name,by,fromContext,option,at},research${FORM},`
-        + 'known[{kind,symbol,relation,text,quote,source{from,url,publishedDate},addedAt}],nextCheck{date,rule,what},health{state,at,reason},story[{at,day,code,text}]}',
+        + 'known[{kind,symbol,relation,text,quote,source{from,url,publishedDate},addedAt}],nextCheck{date,rule,what},health{state,at,reason},story[{at,day,code,text}],'
+        + `plain${PLAIN}}`,
       plans: '[{planId,symbol,name,status,health{state,at,reason},nextCheckDate,lastLine{day,text}}]',
       following: '',
       max: '',
@@ -147,7 +152,8 @@ describe('a field added later never reaches a player until it is named', () => {
       offers: '[{id,text,why}]',
       // (`check`, beta task 3.3, the update panel: a followed row's "last check" state)
       // (`cameFrom` and `sells`, plain plan ideas, Part A; the plan thread's go of 27 Dec 2026: "The invited players' list names `cameFrom` and `sells`")
-      rows: '[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,startedFrom{place,thought},cameFrom{kind,offerId},sells,evidence{level,words,counts},span{group,words},risk{word,usualMove},test{line,percent},answerBy,checkDay,'
+      rows: `[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,startedFrom{place,thought},cameFrom{kind,offerId},sells,plainTest${PLAIN_TEST},`
+        + 'evidence{level,words,counts},span{group,words},risk{word,usualMove},test{line,percent},answerBy,checkDay,'
         + `archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended,check${CHECK}}]`,
       counts: '{toChoose,following,max}',
       blocked: '{code,message}',
@@ -192,6 +198,8 @@ describe('the Plans tab\'s read, through the view', () => {
     startedFrom: { place: 'x', thought: 'A post said the grid is full.' }, checkDay: '2026-12-30',
     // plain plan ideas, Part A: what the screen makes the plan's opening sentence from
     cameFrom: { kind: 'offered', offerId: 'made-up-area' }, sells: 'Eaton sells switchgear to data center builders.',
+    // plain plan ideas, Part B: the row's plain test, with the plain lines' switch on
+    plainTest: { clause: 'the kettle boils more slowly than before', case: 'keeps_all' },
     evidence: { level: 'well', words: 'Well supported', counts: '4 sources, 2 from the last 30 days, 1 peer' },
     span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' },
     risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' },
@@ -250,6 +258,24 @@ describe('the Plans tab\'s read, through the view', () => {
     // null stays null (a plan followed before rows were stored), and nothing of ours rides in beside the two names
     expect(sent({ ...followed, cameFrom: null, sells: null })).toMatchObject({ cameFrom: null, sells: null });
     expect(sent({ ...choose, cameFrom: { kind: 'offered', offerId: 'made-up-area', text: 'A made-up area', sectors: ['XLK'] } }).cameFrom).toEqual({ kind: 'offered', offerId: 'made-up-area' });
+  });
+  // Plain plan ideas, Part B (the plan thread's ruling of 28 Dec 2026). The route's own answers are held in shared-research.plainLines.route.test.js.
+  it('a pilot player is sent a plan\'s plain lines in the three places a screen reads them, and nothing of the stored record beside them', () => {
+    const plain = { test: { clause: 'the kettle boils more slowly than before', case: 'leaves_one_out' }, question: { line: 'Does the lantern still burn through the night?' } };
+    // a plan to choose, beside its form; a followed plan's page; a row of either kind, in each of its two cases
+    expect(playerAnswerOf({ form: { state: 'complete' }, plain })).toEqual({ form: { state: 'complete' }, plain });
+    expect(playerAnswerOf({ plan: { planId: 'p', plain } })).toEqual({ plan: { planId: 'p', plain } });
+    for (const row of [choose, followed]) {
+      for (const which of ['keeps_all', 'leaves_one_out']) expect(playerAnswerOf({ rows: [{ ...row, plainTest: { ...plain.test, case: which } }] }).rows[0].plainTest, `${row.kind} ${which}`).toEqual({ ...plain.test, case: which });
+    }
+    // one line without the other: null stays null
+    for (const one of [{ ...plain, test: null }, { ...plain, question: null }]) expect(playerAnswerOf({ plain: one, plan: { plain: one } })).toEqual({ plain: one, plan: { plain: one } });
+    // the stored record, its fields and its cost, put in every one of those places: none of it passes
+    const ours = { by: 'model', written: 'WRITTEN', trimmed: 'closers', refused: { reason: 'number', category: 'digit' }, shown: 'SHOWN', hash: 'h', keeps: true, wordsVersion: 1, costUsd: 0.003, call: { made: true } };
+    const record = { schema: 'plain-lines/1', wordsVersion: 1, state: 'done', route: 'area', call: { made: true, costUsd: 0.003 }, test: { ...ours }, question: { ...ours } };
+    const planted = { ...plain, ...ours, test: { ...plain.test, ...ours }, question: { ...plain.question, ...ours } };
+    expect(playerAnswerOf({ plainLines: record, session: { sessionId: 's', plainLines: record }, form: { state: 'complete', plainLines: record, plain: planted }, plain: planted, plan: { planId: 'p', plainLines: record, plain: planted, research: { state: 'complete', plain: planted } }, rows: [{ kind: 'choose', plainLines: record, plain: planted, plainTest: planted.test }] }))
+      .toEqual({ session: { sessionId: 's' }, form: { state: 'complete' }, plain, plan: { planId: 'p', plain, research: { state: 'complete' } }, rows: [{ kind: 'choose', plainTest: plain.test }] });
   });
   it('`path` is not named: this build sends none', () => {
     expect(playerAnswerOf({ rows: [{ kind: 'choose', path: [1, 2, 3] }] })).toEqual({ rows: [{ kind: 'choose' }] });

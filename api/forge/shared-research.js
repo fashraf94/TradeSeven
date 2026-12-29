@@ -131,6 +131,11 @@ import { planRowOf } from '../_utils/directionPlans/row.js';
 import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
 import { pageFormOf, pagePictureOf, pagePlanOf, pageReplayOf } from '../_utils/directionPlans/pageCheckDay.js';
 import { readRiskNight } from '../_utils/directionPlans/source.js';
+// plain plan ideas, Part B (dark: src/config/plainLinesFlags.js, read through gate.js at call time)
+import { plainLinesFlagOn } from '../_utils/plainLines/gate.js';
+import { runPlainStage } from '../_utils/plainLines/stage.js';
+import { plainViewOf } from '../_utils/plainLines/view.js';
+import { reservePlainLines, recordPlainLines } from '../_utils/sharedResearch/store.js';
 import { pictureAnswerOf } from '../_utils/planPicture/answer.js';
 import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf } from '../_utils/planUpdates/answer.js';
 
@@ -312,12 +317,17 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   // beta task 1.2: a research form's session reads back its form (none exists while the form's switch has never been on)
   if (shapeIn(session) === FORM_SHAPE) {
     const form = formViewOf(session.form ?? null);
+    // plain plan ideas, Part B (dark): the plan's plain lines, sent beside the form and never inside it, only while each
+    // was written from the stored line as it is now (plainLines/lines.js plainViewOf). The switch off, or no line to
+    // show: the key is not there and the answer is exactly as before. The stored record itself is never sent.
+    const plain = plainLinesFlagOn() ? plainViewOf({ plainLines: session.plainLines, wrongIf: session.form?.fields?.wrongIf, question: session.form?.fields?.question }) : null;
     return res.status(200).json({
       session: sessionViewOf(session), record: projectionOf(record, { lines, nowIso }), companies,
       // the page of a plan to choose reads this: a check day that has passed is left out (directionPlans/pageCheckDay.js), for a caller the
       // form's switch admits; with the switch off the form is answered exactly as before
       form: invited || sharedResearchFormOnFor(uid) ? pageFormOf(form, etDateOf(nowIso)) : form,
       next: session.form?.next ?? null, quota: quotaViewOf(day),
+      ...(plain ? { plain } : {}),
     });
   }
   if (shapeOf(session) === 'builder') {
@@ -1504,6 +1514,12 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
     return failed(500, 'persist_failed', { turn, retrievalTally, checked });
   }
   const pending = captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn, retrieval: retrievalTally, outcome: 'completion', notes: checked.notes.map((n) => n.code) }));
+  // Plain plan ideas, Part B (dark: with the switch off nothing here runs and no call is made). The form is stored
+  // complete by the save above, so nothing the stage does or fails at can cost it: the stage never throws, writes only
+  // `session.plainLines` beside the form, and the step's answer below is the one the save gave, unchanged.
+  if (plainLinesFlagOn() && saved.session?.form?.state === 'complete') {
+    await runPlainStage({ db, uid, sessionId, stepId, attempt, t0, session: saved.session, inTurn, store: { reservePlainLines, recordPlainLines } });
+  }
   return formAnswer(res, db, { session: saved.session, record: saved.record, day, extra: { changed: { findings: checked.findings.length } } }, pending, settleBy);
 }
 

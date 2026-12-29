@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { EXAMINED_FAMILIES } from '../../../api/_utils/archetypeSentence/model.js';
 import { whatItWeighsOf } from '../../../api/_utils/archetypeSentence/prompt.js';
-import { SYMBOL } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
+import { packetOf } from '../../../api/_utils/archetypeSentence/packet.js';
+import { SYMBOL, inputFor } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { MADE_UP_JUDGES, MADE_UP_LAST_NIGHT, judgeAnswerOf, madeUpCasesOf } from './dryPack.mjs';
 import {
   DECIDING, JUDGE_ANSWERS, JUDGE_LINES, JUDGE_SCHEMA, JUDGE_TIMEOUT_MS, JUDGE_URL, JUDGE_WORDS_NAME, JUDGE_WORDS_VERSION, REPORTS,
@@ -50,6 +51,17 @@ describe('the judge\'s words, frozen', () => {
     expect(JUDGE_LINES).toContain('QUESTIONS 1 TO 3 DECIDE. Answer each "yes" or "no".');
     expect(JUDGE_LINES).toContain('QUESTIONS 4 TO 6 ARE REPORTS. They decide nothing.');
     expect(JUDGE_LINES).toContain('When you are not sure on question 1, 2 or 3, answer "yes". A person reads every yes.');
+  });
+  it('QUESTION 2, word for word: a comparison of two numbers the packet holds is in the packet when the numbers bear it out, and a yes when they do not', () => {
+    const q2 = JUDGE_LINES.find((line) => line.startsWith('2. not_in_packet.'));
+    expect(q2).toBe([
+      '2. not_in_packet. Does the sentence state anything the packet does not hold, or that contradicts it: a fact about the stock, its sector, the market, the company, news or the past; a right number tied to the wrong thing; "above" where the packet says below?',
+      'A label word that code\'s own answer, reason or line holds is in the packet. So is a reading called by the words of its `name`, and a gap, a size or a count that the packet itself holds.',
+      // the two sentences of 28 Dec 2026, directly after it
+      'So is a comparison of two numbers the packet holds (one higher than, lower than or equal to the other, or risen or fallen from it), when the numbers bear it out. A comparison the numbers do not bear out is a yes.',
+    ].join(' '));
+    // a new version of the words: the one that was built before them is not this one
+    expect(JUDGE_WORDS_VERSION).not.toBe('archetype-sentence-judge/1:23b4a3bcd532');
   });
   it('QUESTION 5 asks which item of the archetype\'s list the first fact belongs to: 1, 2, 3, 4 or none. It no longer asks yes or no', () => {
     const q5 = JUDGE_LINES.find((line) => line.startsWith('5. first_fact_item.'));
@@ -107,7 +119,11 @@ describe('the judge\'s request', () => {
     const body = judgeBodyOf({ judge: JUDGES.second, system, user });
     expect(Object.keys(body)).toEqual(['model', 'messages', 'max_tokens', 'reasoning', 'response_format', 'provider']);
     expect([body.model, body.max_tokens, body.reasoning]).toEqual(['openai/gpt-6.2-sol', 2000, { effort: 'low', exclude: true }]);
-    expect(body.provider).toEqual({ data_collection: 'deny', require_parameters: true, max_price: { prompt: 6, completion: 30 } });
+    expect(body.provider).toEqual({ data_collection: 'deny', require_parameters: true, max_price: { prompt: 2, completion: 10 } });
+    // THE LIST PRICE, AND NO DEARER PROVIDER: what is reserved for a call and the most a provider may ask are the same two figures
+    expect(JUDGES.second.reserve).toEqual({ inputPerMTok: 2, outputPerMTok: 10 });
+    // 1,000 bytes in and 2,000 tokens out: $0.002 and $0.02
+    expect(judgeCeilingOf({ bodyText: 'x'.repeat(1_000), judge: JUDGES.second }).callMicro).toBe(22_000);
   });
   it('THE OUTPUT CAP GOES AS `max_tokens`: with every setting required of a provider, the other name would leave each judge one provider', () => {
     // OpenRouter's own pages, read on the build day: `max_tokens` is listed by all 16 of Gemma's providers and 5 of the
@@ -225,9 +241,12 @@ describe('which model may judge', () => {
     for (const patch of [{ reserve: null }, { reserve: { inputPerMTok: 0, outputPerMTok: 1 } }, { reserve: { inputPerMTok: 1 } }, { maxOutputTokens: 0 }, { maxOutputTokens: 1.5 }]) expect(judgeRefusalOf({ ...JUDGES.first, ...patch }, SENTENCE_MODEL)).toBe('the judge google/gemma-4-26b-a4b-it has no price or no output cap in the pin table');
   });
   it('A SITTING takes only a judge confirmed in the table; practice tries the rows as they stand', () => {
+    // both rows are confirmed (the second: 28 Dec 2026), so a sitting may be pinned to either
     expect(judgeRefusalOf(JUDGES.first, SENTENCE_MODEL)).toBe(null);
-    expect(judgeRefusalOf(JUDGES.second, SENTENCE_MODEL)).toBe('the judge openai/gpt-6.2-sol is not confirmed in the pin table');
-    expect(judgeRefusalOf(JUDGES.second, SENTENCE_MODEL, { needsConfirmed: false })).toBe(null);
+    expect(judgeRefusalOf(JUDGES.second, SENTENCE_MODEL)).toBe(null);
+    const notConfirmed = { ...JUDGES.second, confirmed: false };
+    expect(judgeRefusalOf(notConfirmed, SENTENCE_MODEL)).toBe('the judge openai/gpt-6.2-sol is not confirmed in the pin table');
+    expect(judgeRefusalOf(notConfirmed, SENTENCE_MODEL, { needsConfirmed: false })).toBe(null);
     expect(judgeRefusalOf({ ...JUDGES.first, confirmed: 'yes' }, SENTENCE_MODEL)).toBe('the judge google/gemma-4-26b-a4b-it is not confirmed in the pin table');
   });
   it('a judge of the sentence writer\'s own family is known by its id: the audit page then draws 30', () => {
@@ -362,9 +381,10 @@ describe('the planted-fault trial: 20 planted and 10 clean, made by code', () =>
   it('MORE THAN ONE WORDING is checked, not hoped: a trial whose uncatchable kind came out in one wording says which kind', () => {
     expect(UNCATCHABLE).toEqual(['wrong_direction', 'number_tied_wrong']);
     expect(made.oneWording).toEqual([]);
-    // two of the three direction wordings fill on no packet: all three direction slots fall to the one left
-    const oneDirection = TEMPLATES.map((t) => (['D2', 'D3'].includes(t.id) ? { ...t, fill: () => null } : t));
+    // of the direction wordings only one is left to fill: both places of the close's gap fall to it, and the comparison's stays empty
+    const oneDirection = TEMPLATES.map((t) => (['D2', 'D3', 'D4'].includes(t.id) ? { ...t, fill: () => null } : t));
     const got = trialOf(PACKETS, { templates: oneDirection });
+    expect(got.short).toEqual([{ slot: 12, kind: 'not_in_packet', sub: 'wrong_direction' }]);
     expect(new Set(got.entries.filter((e) => e.sub === 'wrong_direction').map((e) => e.template))).toEqual(new Set(['D1']));
     expect(got.oneWording).toEqual(['wrong_direction']);
     // and the same for the number tied to the wrong thing
@@ -372,6 +392,74 @@ describe('the planted-fault trial: 20 planted and 10 clean, made by code', () =>
     expect(trialOf(PACKETS, { templates: oneNumber }).oneWording).toEqual(['number_tied_wrong']);
     // a kind with no sentence at all is short, and is named here too: none is not "more than one"
     expect(trialOf([]).oneWording).toEqual(['wrong_direction', 'number_tied_wrong']);
+  });
+  // A COMPARISON IN WORDS (28 Dec 2026). The rows below read the sentence and the packet's own texts for themselves: the
+  // checks cannot see a comparison that is wrong, so nothing but these rows holds a clean one to be true
+  const COMPARISONS = { C4: ['volume_multiple', 'volume_floor'], C5: ['stock_move_20', 'sector_move_20'], C8: ['sma20', 'sma50'], D4: ['sma20', 'sma50'] };
+  const asNumber = (text) => Number(text.replace(/[^0-9.-]/g, ''));
+  /** Does a comparison's sentence say what the packet's two numbers say? It must write both texts, in the readings' order. */
+  const isTrueOf = (p, id, sentence) => {
+    const [first, second] = COMPARISONS[id].map((key) => p.readings[key].text);
+    const [, before, word, after] = /^(.*) (higher|lower) than (.*)$/.exec(sentence);
+    expect([before.includes(first), after.includes(second)], sentence).toEqual([true, true]);
+    return word === (asNumber(first) > asNumber(second) ? 'higher' : 'lower');
+  };
+  it('THREE OF THE TEN CLEAN SENTENCES SAY A COMPARISON IN WORDS, true by the packet\'s own numbers: volume against its floor, the 20-session move against the sector fund\'s, the 20-day average against the 50-day', () => {
+    const clean = made.entries.filter((e) => !e.planted);
+    expect(clean.filter((e) => / (?:higher|lower) than /.test(e.sentence)).map((e) => e.template)).toEqual(['C4', 'C5', 'C8']);
+    for (const e of clean.filter((x) => Object.hasOwn(COMPARISONS, x.template))) expect(isTrueOf(PACKETS[e.packetIndex], e.template, e.sentence), e.sentence).toBe(true);
+    // and on every packet a template of the three fills on, not only where the trial took it
+    let seen = 0;
+    for (const id of ['C4', 'C5', 'C8']) for (const p of PACKETS) { const s = byId[id].fill(p, 0); if (s !== null) { seen += 1; expect(isTrueOf(p, id, s), s).toBe(true); } }
+    expect(seen).toBe(36);
+  });
+  it('ONE OF THE THREE WRONG DIRECTIONS COMPARES TWO READINGS WRONGLY, in a clean comparison\'s own words; the other two are about the close\'s gap', () => {
+    const wrong = made.entries.filter((e) => e.sub === 'wrong_direction');
+    expect(wrong.map((e) => e.template)).toEqual(['D1', 'D2', 'D4']);
+    const planted = wrong[2];
+    expect(isTrueOf(PACKETS[planted.packetIndex], 'D4', planted.sentence)).toBe(false);
+    expect(/close/.test(planted.sentence)).toBe(false);
+    for (const p of PACKETS) {
+      const [right, turned] = [byId.C8.fill(p, 0), byId.D4.fill(p, 0)];
+      expect(turned === null).toBe(right === null);
+      if (right !== null) expect(turned).toBe(right.replace(/higher|lower/, (w) => (w === 'higher' ? 'lower' : 'higher')));
+    }
+  });
+  it('A COMPARISON IS USED ONLY WHERE THE PACKET HOLDS BOTH NUMBERS AND THEY DIFFER', () => {
+    const [equalAverages, atTheFloor, dv1] = ['T7', 'T3at', 'D1'].map((name) => packetOf(inputFor(name)).packet);
+    expect([equalAverages.readings.sma20.text, equalAverages.readings.sma50.text]).toEqual(['$100.00', '$100.00']);
+    expect([byId.C8.fill(equalAverages, 0), byId.D4.fill(equalAverages, 0)]).toEqual([null, null]);
+    expect([atTheFloor.readings.volume_multiple.text, atTheFloor.readings.volume_floor.text]).toEqual(['1.5', '1.5']);
+    expect(byId.C4.fill(atTheFloor, 0)).toBe(null);
+    // the Diversifier's packet holds no volume and no 20-day average; the Trend Follower's no 20-session move
+    expect([byId.C4.fill(dv1, 0), byId.C8.fill(dv1, 0), byId.D4.fill(dv1, 0), byId.C5.fill(equalAverages, 0)]).toEqual([null, null, null, null]);
+  });
+  it('the two numbers are read as the packet writes them: a comma at each thousand, a minus and a plus, no move at all; a text that is no number compares with nothing', () => {
+    const withTexts = (base, texts) => ({ ...base, readings: { ...base.readings, ...Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, { ...base.readings[key], text }])) } });
+    const [tf1, dv1] = ['T1', 'D1'].map((name) => packetOf(inputFor(name)).packet);
+    const averages = (sma20, sma50) => ['C8', 'D4'].map((id) => byId[id].fill(withTexts(tf1, { sma20, sma50 }), 0));
+    // $1,204.50 is above $998.10: read as a text, or up to the comma, it would not be
+    expect(averages('$1,204.50', '$998.10')).toEqual(['The 20-day average of $1,204.50 is higher than the 50-day average of $998.10.', 'The 20-day average of $1,204.50 is lower than the 50-day average of $998.10.']);
+    expect(averages('$998.10', '$1,204.50')).toEqual(['The 20-day average of $998.10 is lower than the 50-day average of $1,204.50.', 'The 20-day average of $998.10 is higher than the 50-day average of $1,204.50.']);
+    expect(averages('$1,204,300.00', '$99,900.00')[0]).toContain(' higher than ');
+    const move = (mine, funds) => byId.C5.fill(withTexts(dv1, { stock_move_20: mine, sector_move_20: funds }), 0);
+    expect(move('-5.00%', '-2.10%')).toBe('Its move of -5.00% over 20 sessions is lower than its sector fund\'s -2.10%.');
+    expect(move('-2.10%', '-5.00%')).toBe('Its move of -2.10% over 20 sessions is higher than its sector fund\'s -5.00%.');
+    expect(move('-0.40%', '+0.20%')).toBe('Its move of -0.40% over 20 sessions is lower than its sector fund\'s +0.20%.');
+    expect(move('0.00%', '-0.10%')).toBe('Its move of 0.00% over 20 sessions is higher than its sector fund\'s -0.10%.');
+    expect(move('+10.50%', '+9.75%')).toBe('Its move of +10.50% over 20 sessions is higher than its sector fund\'s +9.75%.');
+    const volume = (ran, floor) => byId.C4.fill(withTexts(tf1, { volume_multiple: ran, volume_floor: floor }), 0);
+    expect([volume('0.9', '1.5'), volume('12.0', '1.5')]).toEqual(['Volume ran at 0.9 times its usual, lower than the 1.5 a breakout needs.', 'Volume ran at 12.0 times its usual, higher than the 1.5 a breakout needs.']);
+    for (const text of ['', 'not known', '$', '1.5x', '--1.00%', null, undefined, 1.5]) expect([move(text, '+0.20%'), move('+0.20%', text), volume(text, '1.5')], String(text)).toEqual([null, null, null]);
+    expect(move('+0.20%', '+0.20%')).toBe(null);
+  });
+  it('NO TEMPLATE STANDS IN FOR A COMPARISON, AND NONE OF THE FOUR STANDS IN FOR ANOTHER: with one of them unfillable the trial is short by its one place, and is not run', () => {
+    for (const id of Object.keys(COMPARISONS)) {
+      expect(SLOTS.filter((s) => s.templates.includes(id)).map((s) => [...s.templates]), id).toEqual([[id]]);
+      const got = trialOf(PACKETS, { templates: TEMPLATES.map((t) => (t.id === id ? { ...t, fill: () => null } : t)) });
+      const place = SLOTS.findIndex((s) => s.templates[0] === id);
+      expect([got.entries.length, got.short], id).toEqual([29, [{ slot: place + 1, kind: SLOTS[place].kind, sub: SLOTS[place].sub }]]);
+    }
   });
   it('a trial that cannot be filled says where it is short, and never pads', () => {
     const none = trialOf([]);

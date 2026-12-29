@@ -35,8 +35,14 @@ export const KNOWN = Object.freeze(new Set([
   'length', 'not_one_sentence', 'not_a_question', 'forbidden', 'builder_wording', 'names_a_price', 'forecast', 'stray_ticker', 'unsupported_number', 'player_words', 'names_a_date', 'points_back', 'too_long',
   // the evidence, the test's kind, the next check
   'thin', 'supported', 'well', 'price', 'date', 'news', 'earnings', 'first_check',
-  // the plain wording (wording.mjs)
-  'code', 'model', 'keeps_every_number_and_day', 'leaves_one_out', 'no_plain_line', 'not_on_this_build', 'not_recognised', 'held_on', 'not_held', 'no_block',
+  // the plain wording (wording.mjs): who wrote a line, the row's case, the state it was read in
+  'code', 'model', 'keeps_all', 'leaves_one_out', 'no_plain_line', 'not_on_this_build', 'not_recognised', 'held_on', 'not_held', 'no_block',
+  // why a plain line was refused: the app's reason, then its category (`too_long`, `day` and `month` are above)
+  'missing', 'shape', 'speaks_of_player', 'abbreviation', 'other_company', 'number', 'trade_word',
+  'line_break', 'invisible', 'quote_mark', 'bracket', 'end_mark', 'colon', 'semicolon', 'mark', 'begins_with_mark', 'ends_with_mark', 'no_words', 'begins_with', 'no_question_mark', 'more_than_one_sentence', 'no_capital',
+  'over_90', 'over_140', 'player', 'first_person', 'capitals', 'capital_and_figure', 'listed', 'capital_word', 'digit', 'written_out', 'weekday', 'list', 'honesty',
+  // why a plain line never came: no call was made, the call failed, the answer left it out, or code could not write the price line
+  'no_time', 'spend_refused', 'request_too_large', 'timeout', 'model_error', 'bad_answer', 'not_a_price_test', 'no_percent', 'no_direction', 'no_close_day', 'name_ends_in_s_mark',
   // why nothing more was sent
   'cap_usd', 'no_price', 'halted', 'no_case', 'guard_refused', 'guard_no_cap_check', 'ledger_not_saved', 'model_over_largest', 'search_over_largest', 'search_no_key', 'model_errors_in_a_row', 'search_errors_in_a_row',
   'day_changed',
@@ -62,7 +68,7 @@ const partWords = Object.freeze({ first_look: 'First looks', read: 'Reads', whol
 const lineCode = (w, which) => {
   if (!w.known) return wordOf(w.why);
   const p = w[which];
-  return p.refused !== null ? `refused: ${wordOf(p.refused)}` : p.shown !== null ? `shown (by ${wordOf(p.by)})${p.trimmed !== null ? ', a tail trimmed' : ''}` : p.written !== null ? 'written, not shown' : 'not written';
+  return p.refused !== null ? `refused: ${wordOf(p.refused.reason)} (${wordOf(p.refused.category)})` : p.shown !== null ? `shown (by ${wordOf(p.by)})${p.trimmed !== null ? ', a tail trimmed' : ''}` : p.written !== null ? 'written, not shown' : 'not written';
 };
 
 /**
@@ -121,7 +127,7 @@ export function countsPageOf(facts, meta) {
     ));
     out.push(...table(
       ['Form', 'A call was made', 'The plain test', 'The plain question', 'The row\'s case'],
-      forms.map(({ f, x }) => [`${idOf(f)} form ${countOf(x.n)}`, x.wording.known ? (x.wording.call.made ? 'yes' : `no: ${wordOf(x.wording.call.why)}`) : wordOf(x.wording.why), lineCode(x.wording, 'test'), lineCode(x.wording, 'question'), x.wording.known ? `${wordOf(x.wording.card?.is)}${x.wording.card?.workedOut ? ' (worked out)' : ''}` : wordOf(x.wording.why)]),
+      forms.map(({ f, x }) => [`${idOf(f)} form ${countOf(x.n)}`, x.wording.known ? (x.wording.call.made ? 'yes' : `no: ${wordOf(x.wording.call.why)}`) : wordOf(x.wording.why), lineCode(x.wording, 'test'), lineCode(x.wording, 'question'), wordOf(x.wording.known ? x.wording.card?.is : x.wording.why)]),
     ));
     out.push(`Chosen companies the market snapshot does not hold: ${forms.filter(({ x }) => x.notInSnapshot).length} of ${forms.length}.`, '');
   }
@@ -149,7 +155,9 @@ const factLines = (x, own) => {
 const plainLine = (label, w, which) => {
   if (!w.known) return `- ${label}: ${w.why === 'not_on_this_build' ? 'the plain wording is not on this build' : 'the plain wording\'s stored block was not recognised'}`;
   const p = w[which];
-  return `- ${label}, by ${p.by ?? 'nobody'}: as written ${said(p.written)}; tail trimmed: ${p.trimmed ?? 'no'}; refused: ${p.refused ?? 'no'}; shown ${said(p.shown)}`;
+  // a line code wrote is stored with no "as written": those are the model's words, and it wrote none
+  const written = p.by === 'code' && p.written === null ? '' : `as written ${said(p.written)}; tail trimmed: ${p.trimmed ?? 'no'}; `;
+  return `- ${label}, by ${p.by ?? 'nobody'}: ${written}refused: ${p.refused ? `${p.refused.reason} (${p.refused.category ?? 'no category'})` : 'no'}; shown ${said(p.shown)}`;
 };
 
 /** Where the next check's day came from, and which report dates were not known: "no report before it" is said only when they all were. */
@@ -176,8 +184,8 @@ function formLines(x) {
     x.theFact ? `- The one fact it states: ${said(x.theFact.text)} [${x.theFact.findingId ?? 'no id'}], source ${x.theFact.url ?? 'none'}, date ${dated(x.theFact.date, x.theFact.dateFrom)}${x.theFact.state !== 'filled' ? `, ${x.theFact.state}` : ''}` : '- The one fact it states: none',
     `- Wrong if, as stored: ${said(w.text)}; kind ${w.check ?? 'none'}; ${valueOf}; ${w.state ?? '?'}${w.reason ? ` (${w.reason})` : ''}`,
     plainLine('The plain test', x.wording, 'test'),
-    ...(x.wording.known && x.wording.test.by === 'code' ? ['  - this price line was written by code'] : []),
-    x.wording.known ? `- The row's case: ${x.wording.card?.is ?? 'none'}${x.wording.card?.workedOut ? ' (worked out: the screen decides it)' : ''}; the call: ${x.wording.call.made ? 'made' : `not made (${x.wording.call.why ?? '?'})`}; words version ${x.wording.wordsVersion ?? '?'}` : '- The row\'s case: not known on this build',
+    ...(x.wording.known && x.wording.test.by === 'code' && x.wording.test.shown !== null ? ['  - this price line was written by code'] : []),
+    x.wording.known ? `- The row's case: ${x.wording.card ? `${x.wording.card.is} (as the app stored it)` : 'none'}; the call: ${x.wording.call.made ? 'made' : `not made (${x.wording.call.why ?? '?'})`}; words version ${x.wording.wordsVersion ?? '?'}` : '- The row\'s case: not known on this build',
     `- The question, as stored: ${said(x.question.text)}; ${x.question.state ?? '?'}${x.question.reason ? ` (${x.question.reason})` : ''}`,
     plainLine('The plain question', x.wording, 'question'),
     ...x.refusedQuestions.map((r) => `- A question refused at the ${r.step} step (${r.code}): ${said(r.text)}`),

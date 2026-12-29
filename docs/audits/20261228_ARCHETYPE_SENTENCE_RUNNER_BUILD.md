@@ -1,5 +1,7 @@
 # Build record: the archetype's own sentence, session 2 (the exam's runner)
 
+**Later the same day four things here changed** (question 2 of the judge's words and so their version, the trial's templates, the second judge's row, what a round can cost), and the counts page gained a stamp of the code: `docs/audits/20261228_ARCHETYPE_SENTENCE_RUNNER_FOLLOWUP.md`. This record is left as it was written.
+
 **Date:** Mon Dec 28, 2026 (US Central). **Task:** beta task 6.1. **Branch:** `claude/archetype-sentence-runner`, with `origin/main` `ddc05598d` merged in. **Status:** draft pull request on Hold. The founder merges. **Cost:** $0: no model call, no vendor call, nothing live, no deploy. No paid command was run, by anyone.
 
 The go: the plan thread's page of Sun Dec 27, 2026, 10:43 PM Central ("the go"), and its page of 11:19 PM Central ("Astra's numbers"), which adds five points. Both follow session 2's page of Dec 27 (Part B's rules) and the builder's first look.

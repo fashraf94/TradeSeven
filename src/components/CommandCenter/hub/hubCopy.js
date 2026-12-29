@@ -966,6 +966,8 @@ export const PLANS_HUB_COPY = Object.freeze({
     step: (n, heading) => `Step ${n}. ${heading}.`,
     risk: 'What could go wrong',
     riskMeans: 'If that happens, the idea is wrong.',
+    /** Plain plan ideas, Part B (the approved words of Dec 27, 2026, section 3): the small line under a plain sentence, with the exact test as stored. */
+    watches: (agent, test) => `What ${agent} watches for: ${test}`,
     reports: (symbol, day) => `${symbol} reports next on ${day}.`,
     loading: 'Loading the chart.',
     failed: 'The chart could not be loaded.',

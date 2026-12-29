@@ -43,6 +43,8 @@ import { formViewOf, labelOf, isCalendarDay, searchedUrlsOf, publishedDayOf } fr
 import { etDateOf } from '../sharedResearch/session.js';
 import { currentFindingsOf } from '../researchRecords/model.js';
 import { FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
+import { plainLinesFlagOn } from '../plainLines/gate.js';
+import { followedCopyOf } from '../plainLines/view.js';
 import {
   PLAN_WORDS_VERSION, startedCheckWordsOf, startedLineOf, stoppedLineOf,
   PLAN_NOT_FINISHED_LINE, PLAN_NO_CHOICE_LINE, planLimitLineOf, PLAN_STALE_LINE, PLAN_NOT_FOUND_LINE,
@@ -158,6 +160,10 @@ export function planOf({ session, record, userId, nowIso }) {
   if (code) return { ok: false, code };
   const { choice } = form;
   const nc = form.fields.nextCheck;
+  // plain plan ideas, Part B (dark): the two plain lines that may be shown, with the hashes of the stored lines they
+  // were written from, copied when the plan is followed (plainLines/view.js followedCopyOf). The switch off, or no line
+  // to show: the plan holds no such field and is exactly as before. The research copy below is untouched either way.
+  const plainLines = plainLinesFlagOn() ? followedCopyOf(session.plainLines, form) : null;
   const plan = {
     schema: PLAN_SCHEMA_ID,
     planId: session.sessionId,
@@ -185,6 +191,7 @@ export function planOf({ session, record, userId, nowIso }) {
     setup: null,
     sizing: null,
     bookIdeaId: null,
+    ...(plainLines ? { plainLines } : {}),
   };
   return { ok: true, plan };
 }

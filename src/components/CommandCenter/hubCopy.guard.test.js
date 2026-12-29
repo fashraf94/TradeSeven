@@ -1081,7 +1081,7 @@ describe('Amendment J PH-106: no hub string says "in use", and every read of a d
 // them word for word, and may reword any, so a reword is a change to these rows and to nothing else. The counts are filled in, so no new number is written.
 describe('the Plans tab: its lines, exactly', () => {
   it('every line of the table, and none beside them', () => {
-    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, wrongIf, leaves, ...board }, chart: { average, high, low, highAndLow, from, restated, found, label, step, reports, none, ...chart }, page: { startedFrom, ...page }, opening: { offered, ...typed }, ...rest } = PLANS_HUB_COPY;
+    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, wrongIf, leaves, ...board }, chart: { average, high, low, highAndLow, from, restated, found, label, step, reports, watches, none, ...chart }, page: { startedFrom, ...page }, opening: { offered, ...typed }, ...rest } = PLANS_HUB_COPY;
     expect({ ...rest, pilot, direction, run, board, chart, page }).toEqual({
       tab: 'Plans',
       nothingBought: 'Nothing has been bought',
@@ -1153,6 +1153,9 @@ describe('the Plans tab: its lines, exactly', () => {
     expect([average(20), average(50), high(20), from('Mon Dec 21'), restated('Wed Aug 12'), found('Mon Dec 14'), reports('NRTL', 'Thu Feb 18')]).toEqual([
       '20-day average', '50-day average', '20-session high', 'From the close on Mon Dec 21.', 'Prices before Wed Aug 12 are restated for a stock split.', 'Setup first found on Mon Dec 14.', 'NRTL reports next on Thu Feb 18.']);
     expect([label('Northline Grid', 60, 'Mon Dec 21'), step(3, 'It closed back above')]).toEqual(['Price chart of Northline Grid, 60 market days to Mon Dec 21.', 'Step 3. It closed back above.']);
+    // The small line under a plain sentence (plain plan ideas, Part B: the approved words of Dec 27, 2026, section 3), with the agent's name or the hub's own words for it.
+    expect([watches('Astra', 'orders fall for two quarters'), watches('your agent', 'orders fall for two quarters')]).toEqual([
+      'What Astra watches for: orders fall for two quarters', 'What your agent watches for: orders fall for two quarters']);
     const [short, broken, latest] = ['This stock\'s price history is too short for the chart.', 'Some of this stock\'s past prices are missing or cannot be trusted, so there is no chart.', 'The chart could not be made from the latest prices.'];
     expect(none).toEqual({
       no_archetype: 'Your agent has no archetype yet, so there is no pattern to show.', archetype_has_no_family: 'Your agent\'s archetype has no pattern to show here yet.',

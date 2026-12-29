@@ -66,6 +66,14 @@
 //                       at the top of the session (directionPlans/store.js runStartOf): the plan thread's ruling of
 //                       27 Dec 2026, "The offered id stays out of a player's copy of their data." The direction's own
 //                       words are the form's typed text, and go in. The sentence itself is stored nowhere.
+//                       And the plan's PLAIN LINES (plain plan ideas, Part B: "a new stored field of a player's plan
+//                       joins the player's copy"), stored beside the form at the top of the session and, once the plan
+//                       is followed, on the plan (plainLines/lines.js): of that field, the two lines a screen may show
+//                       go IN, under the field's own name: `plainLines.test.shown` and `plainLines.question.shown`
+//                       (null where the line was refused or never came). OUT: the rest of the field: the lines as the
+//                       model wrote them, a refused line's reason, the hashes, the route word, the call's cost and time.
+//                       The copy does not read the plain lines' switch: a line that is stored is the player's.
+//                       Its list is here, field by field (PLAIN_LINES): no list of an invited player's names it yet.
 // The three ids the app's lists name stay in, as the lists have them: a form's `sessionId`, a plan's `planId` (the same
 // id: a plan is made from one form) and a step's `stepId`. They let a reader match a plan to its form.
 //
@@ -137,6 +145,13 @@ const text = (v) => (typeof v === 'string' ? v : '');
 export const CAME_FROM_KINDS = Object.freeze(['offered', 'thought', 'area', 'company']);
 /** The tab's row as an invited player is sent it: the list that names `cameFrom` and `sells`. */
 const [TAB_ROW] = PLAYER_ANSWER.rows;
+/** A plan's plain lines, of the stored field (plainLines/lines.js, on a session and on a followed plan): the two lines a screen may show. */
+const PLAIN_LINES = Object.freeze({ test: { shown: P }, question: { shown: P } });
+/** Of a stored `plainLines`, the two lines that may be shown; null when it is no record or holds neither. */
+function plainLinesOf(stored) {
+  const kept = isRecord(stored) ? cut(stored, PLAIN_LINES) : null;
+  return kept && (isRecord(kept.test) || isRecord(kept.question)) ? kept : null;
+}
 
 /**
  * A form's session as it goes in the file. One whose direction began without a thought has no `startedFrom`, and no line says so.
@@ -149,13 +164,24 @@ function formOf(d) {
   const row = isRecord(d) && isRecord(d.planRow) ? d.planRow : null;
   const kind = isRecord(row?.cameFrom) && CAME_FROM_KINDS.includes(row.cameFrom.kind) ? row.cameFrom.kind : null;
   const sells = hasText(row?.sells) ? row.sells : null;
+  const plainLines = isRecord(d) ? plainLinesOf(d.plainLines) : null;
   return cut(
     {
       session: sessionViewOf(d), form: formViewOf(isRecord(d) ? d.form ?? null : null),
-      ...(from ? { startedFrom: from } : {}), ...(kind ? { cameFrom: { kind } } : {}), ...(sells ? { sells } : {}),
+      ...(from ? { startedFrom: from } : {}), ...(kind ? { cameFrom: { kind } } : {}), ...(sells ? { sells } : {}), ...(plainLines ? { plainLines } : {}),
     },
-    { session: PLAYER_ANSWER.session, form: PLAYER_ANSWER.form, startedFrom: PLAYER_ANSWER.run.startedFrom, cameFrom: { kind: TAB_ROW.cameFrom.kind }, sells: TAB_ROW.sells },
+    {
+      session: PLAYER_ANSWER.session, form: PLAYER_ANSWER.form, startedFrom: PLAYER_ANSWER.run.startedFrom, cameFrom: { kind: TAB_ROW.cameFrom.kind }, sells: TAB_ROW.sells,
+      plainLines: PLAIN_LINES,
+    },
   );
+}
+
+/** A followed plan as it goes in the file: as an invited player reads it, and of its copy of the plain lines the two that may be shown. */
+function planOf(d) {
+  const plan = cut(d, PLAYER_ANSWER.plan);
+  const plainLines = isRecord(d) ? plainLinesOf(d.plainLines) : null;
+  return plan && plainLines ? { ...plan, plainLines } : plan;
 }
 
 /**
@@ -183,7 +209,7 @@ export const COPY_STORES = Object.freeze([
   },
   {
     key: 'plans', part: 'plans', why: 'the plans followed, as the player reads them',
-    shape: (d) => cut(d, PLAYER_ANSWER.plan),
+    shape: planOf,
     whole: (b) => hasText(b.planId) && hasText(b.createdAt),
     order: (d) => [text(d?.createdAt)],
   },

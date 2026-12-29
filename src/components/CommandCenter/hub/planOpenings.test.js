@@ -107,6 +107,8 @@ const [ROCKET, DOUBLE_BANG, AS_PICTURE, RUNS_LEFT, FLAG_U, FLAG_S, THUMB, SKIN_T
 // keyboard has a key for (the plain one and the one that never breaks), and three characters that draw nothing.
 const [WIDE_OPEN, WIDE_CLOSE, LENTICULAR_OPEN, LENTICULAR_CLOSE, ANGLE_OPEN, ANGLE_CLOSE, CORNER_OPEN, CORNER_CLOSE, GUILLEMET_OPEN, GUILLEMET_CLOSE, HYPHEN, FIXED_HYPHEN, NO_WIDTH_SPACE, RUNS_RIGHT, WORD_JOINER] =
   [0xff08, 0xff09, 0x3010, 0x3011, 0x300a, 0x300b, 0x300c, 0x300d, 0xab, 0xbb, 0x2010, 0x2011, 0x200b, 0x200e, 0x2060].map((n) => String.fromCodePoint(n));
+// The curly single quote marks (the plan thread's ruling on Part A's question 5); the closing one is the curly apostrophe too.
+const [SINGLE_OPEN, SINGLE_CLOSE] = [0x2018, 0x2019].map((n) => String.fromCodePoint(n));
 const said = (line) => line.replace('{company}', COMPANY);
 const offeredRow = (offerId, over = {}) => ({ symbol: 'NRTL', name: COMPANY, direction: 'A made-up area', cameFrom: { kind: 'offered', offerId }, ...over });
 
@@ -471,8 +473,22 @@ describe('the sentence, for every kind of plan', () => {
     ['an angle bracket closing after a question mark', `${ANGLE_OPEN}full?${ANGLE_CLOSE}`, `${ANGLE_OPEN}full?${ANGLE_CLOSE}`],
     ['a corner bracket, which is a quote mark too', `${CORNER_OPEN}full${IDEOGRAPHIC_STOP}${CORNER_CLOSE}`, `${CORNER_OPEN}full${IDEOGRAPHIC_STOP}${CORNER_CLOSE}`],
     ['a wide bracket closing words that have no end mark', `The grid ${WIDE_OPEN}all of it${WIDE_CLOSE}`, `The grid ${WIDE_OPEN}all of it${WIDE_CLOSE}.`],
-    // review PZ-2 (asked of the plan thread): a face typed with marks is no picture. It counts as words, and a full stop follows it
-    ['a face typed with marks after an exclamation mark', 'To the moon! :)', 'To the moon! :).'],
+    // review PZ-2, as the plan thread ruled it (Part A's question 7): the words have their own end mark when no letter and no figure
+    // stands after their last one. A face typed with marks is quoted as typed, with no full stop added
+    ['a face typed with marks after an exclamation mark', 'To the moon! :)', 'To the moon! :)'],
+    ['a winking face after a full stop', 'The grid is full. ;)', 'The grid is full. ;)'],
+    ['a sad face after a question mark', 'Is the grid full? :(', 'Is the grid full? :('],
+    ['a face with a nose', 'To the moon! :-)', 'To the moon! :-)'],
+    ['a face of marks and a low line', 'The grid is full. ^_^', 'The grid is full. ^_^'],
+    ['signs after the end mark', 'The grid is full! ++', 'The grid is full! ++'],
+    ['a bracket that opens after the end mark', 'The grid is full. (', 'The grid is full. ('],
+    ['a face, then a dash that hangs', 'To the moon! :) -', 'To the moon! :)'],
+    ['a face, then a comma that hangs', 'To the moon! :),', 'To the moon! :)'],
+    ['a face made with a letter, which is more words', 'To the moon! :D', 'To the moon! :D.'],
+    ['a figure after the end mark, which is more words', 'The grid is full! +1', 'The grid is full! +1.'],
+    ['a point inside a figure, which ends nothing', 'Version 2.0', 'Version 2.0.'],
+    ['a point inside a figure, then the words\' own full stop', 'Version 2.0.', 'Version 2.0.'],
+    ['a face with no end mark before it', 'To the moon :)', 'To the moon :).'],
     // review PZ-8: a comma before a picture is not at the end, and stays; the full stop the words lack follows the picture
     ['a comma, then a picture', `The grid is full, ${ROCKET}`, `The grid is full, ${ROCKET}.`],
     // review PZ-11: rules that had no row
@@ -486,7 +502,91 @@ describe('the sentence, for every kind of plan', () => {
     expect(openingOf(row('thought', typed)).said).toBe(`You said "${quoted}"`);
     expect(openingOf(row('area', typed)).said).toBe(`You asked about "${quoted}"`);
   });
+  // The plan thread's ruling on Part A's question 5 (the words' owner's condition): ONE pair of quote marks typed around all of the words
+  // is taken off before the sentence quotes them. A pair: the words begin and end with marks that match (straight or curly, double or
+  // single), and neither mark stands anywhere between them.
+  it.each([
+    ['straight double marks around all of the words', '"The grid is full"', 'The grid is full.'],
+    ['the same, with the words\' own full stop inside', '"The grid is full."', 'The grid is full.'],
+    ['the same, around a question', '"Is the grid full?"', 'Is the grid full?'],
+    ['straight single marks', "'The grid is full'", 'The grid is full.'],
+    ['curly double marks', `${CURLY_OPEN}The grid is full${CURLY_CLOSE}`, 'The grid is full.'],
+    ['curly single marks', `${SINGLE_OPEN}The grid is full.${SINGLE_CLOSE}`, 'The grid is full.'],
+    ['spaces inside the pair', '" The grid is full "', 'The grid is full.'],
+    ['spaces and a line break around the pair', '  "The grid\n is full"  ', 'The grid is full.'],
+    ['marks of another kind inside the pair, which stay', '"He said \'stop\' twice"', "He said 'stop' twice."],
+    ['a curly pair inside a straight pair, which stays', `"They call it ${CURLY_OPEN}full${CURLY_CLOSE} now"`, `They call it ${CURLY_OPEN}full${CURLY_CLOSE} now.`],
+    ['a face after the end mark, inside the pair', '"To the moon! :)"', 'To the moon! :)'],
+    ['a comma that hangs, inside the pair', '"The grid is full,"', 'The grid is full.'],
+  ])('a pair around the words goes: %s: %j is quoted as %j, for a thought and for an area', (_name, typed, quoted) => {
+    expect(openingOf(row('thought', typed)).said).toBe(`You said "${quoted}"`);
+    expect(openingOf(row('area', typed)).said).toBe(`You asked about "${quoted}"`);
+  });
+  it('with the pair off, the sentence holds two quote marks and no more: its own', () => {
+    for (const typed of ['"The grid is full"', "'The grid is full'", `${CURLY_OPEN}The grid is full${CURLY_CLOSE}`, `${SINGLE_OPEN}The grid is full${SINGLE_CLOSE}`]) {
+      const { whole } = openingOf(row('thought', typed));
+      expect(whole, typed).toBe(`You said "The grid is full." ${THEN.thought}`);
+      expect(whole.match(/["'\u201C\u201D\u2018\u2019]/g), typed).toEqual(['"', '"']);
+    }
+  });
+  it.each([
+    // the words' owner's own example: the first mark and the last are no pair, and taking them would break the words
+    ['two pairs, each around a word', '"Cheap" is the new "premium"', '"Cheap" is the new "premium".'],
+    ['two curly pairs, each around a word', `${CURLY_OPEN}Cheap${CURLY_CLOSE} is the new ${CURLY_OPEN}premium${CURLY_CLOSE}`, `${CURLY_OPEN}Cheap${CURLY_CLOSE} is the new ${CURLY_OPEN}premium${CURLY_CLOSE}.`],
+    ['two single pairs', "'Cheap' is the new 'premium'", "'Cheap' is the new 'premium'."],
+    ['a mark at the start only', '"The grid is full', '"The grid is full.'],
+    ['a mark at the end only', 'The grid is full"', 'The grid is full".'],
+    ['a pair with the same mark inside it', '"The "grid" is full"', '"The "grid" is full".'],
+    ['a curly pair with its opening mark inside it', `${CURLY_OPEN}The ${CURLY_OPEN}grid is full${CURLY_CLOSE}`, `${CURLY_OPEN}The ${CURLY_OPEN}grid is full${CURLY_CLOSE}.`],
+    ['a curly pair with its closing mark inside it', `${CURLY_OPEN}The grid${CURLY_CLOSE} is full${CURLY_CLOSE}`, `${CURLY_OPEN}The grid${CURLY_CLOSE} is full${CURLY_CLOSE}.`],
+    ['single marks around words with an apostrophe, which is the same mark', "'It's full'", "'It's full'."],
+    ['curly single marks around words with a curly apostrophe', `${SINGLE_OPEN}It${SINGLE_CLOSE}s full${SINGLE_CLOSE}`, `${SINGLE_OPEN}It${SINGLE_CLOSE}s full${SINGLE_CLOSE}.`],
+    ['a straight mark to open and a curly one to close, which are no pair', `"The grid is full${CURLY_CLOSE}`, `"The grid is full${CURLY_CLOSE}.`],
+    ['a curly mark to open and a straight one to close', `${CURLY_OPEN}The grid is full"`, `${CURLY_OPEN}The grid is full".`],
+    ['a double mark to open and a single one to close', '"The grid is full\'', '"The grid is full\'.'],
+    ['two curly closing marks', `${CURLY_CLOSE}The grid is full${CURLY_CLOSE}`, `${CURLY_CLOSE}The grid is full${CURLY_CLOSE}.`],
+    ['angle quote marks, which are no pair of the four', `${GUILLEMET_OPEN}The grid is full${GUILLEMET_CLOSE}`, `${GUILLEMET_OPEN}The grid is full${GUILLEMET_CLOSE}.`],
+    ['a pair, then the end mark outside it', '"The grid is full".', '"The grid is full".'],
+    ['a pair, then a word', '"The grid is full" I think', '"The grid is full" I think.'],
+    ['the same pair twice around all of the words: the mark stands between', '""The grid is full""', '""The grid is full"".'],
+    ['a single pair inside a double pair: only one pair is taken, the outer one', '"\'The grid is full\'"', "'The grid is full'."],
+    ['a double pair inside a curly pair: the same', `${CURLY_OPEN}"The grid is full"${CURLY_CLOSE}`, '"The grid is full".'],
+    ['one mark alone, which is no pair', '"', '".'],
+    ['one single mark alone', "'", "'."],
+  ])('everything else stays as typed: %s: %j is quoted as %j, for a thought and for an area', (_name, typed, quoted) => {
+    expect(openingOf(row('thought', typed)).said).toBe(`You said "${quoted}"`);
+    expect(openingOf(row('area', typed)).said).toBe(`You asked about "${quoted}"`);
+  });
+  it('a pair around nothing leaves no words: nothing opens the plan; a pair around one letter is words', () => {
+    for (const typed of ['""', "''", '" "', `${CURLY_OPEN}${CURLY_CLOSE}`, `${SINGLE_OPEN} ${SINGLE_CLOSE}`, `"${NO_WIDTH_SPACE}"`, ` "${NO_WIDTH_SPACE} ${RUNS_LEFT}" `]) {
+      for (const kind of ['thought', 'area']) expect(openingOf(row(kind, typed)), `${kind} ${[...typed].map((c) => c.codePointAt(0).toString(16)).join(' ')}`).toBeNull();
+    }
+    expect(openingOf(row('thought', '"x"')).said).toBe('You said "x."');
+    expect(openingOf(row('area', `${CURLY_OPEN}x${CURLY_CLOSE}`)).said).toBe('You asked about "x."');
+  });
+  // Listed, not fixed (the plan thread's word on the quoting rule's rare limits): words that begin and end with an apostrophe lose both,
+  // and a face typed the other way round loses the colon that hangs at its end.
+  it.each([
+    ['an apostrophe at each end, which reads as a pair', "'tis the season for sellin'", 'tis the season for sellin.'],
+    ['a face typed the other way round', 'To the moon! (:', 'To the moon! ('],
+  ])('a listed limit: %s: %j is quoted as %j', (_name, typed, quoted) => {
+    expect(openingOf(row('thought', typed)).said).toBe(`You said "${quoted}"`);
+  });
+  it('the pair goes before the words are counted for the cut: 140 characters inside a pair are said whole, and one more is cut', () => {
+    const fits = 'abcd '.repeat(27) + 'abcde';
+    expect([...fits]).toHaveLength(140);
+    expect(openingOf(row('thought', `"${fits}"`), { most: 140 }).said).toBe(`You said "${fits}."`);
+    expect(openingOf(row('thought', `"${fits} more"`), { most: 140 }).said).toBe(`You said "${fits}${ELLIPSIS}"`);
+    expect(openingOf(row('area', `${CURLY_OPEN}${fits} more${CURLY_CLOSE}`), { most: 140 }).said).toBe(`You asked about "${fits}${ELLIPSIS}"`);
+  });
+  it('an offered direction quotes nothing, so a pair in its text changes nothing; a pair around a company alone opens nothing', () => {
+    const offered = openingOf(offeredRow(IDS[0], { direction: '"A made-up area"' }));
+    expect(offered.said).toBeNull();
+    expect(offered.whole).not.toContain('"');
+    expect(openingOf(row('company', '"NRTL"'))).toBeNull();
+  });
   it('the characters those rows are written with are the ones meant (each is built from its number, so no tool can swap it)', () => {
+    expect([SINGLE_OPEN, SINGLE_CLOSE].map((c) => c.codePointAt(0).toString(16))).toEqual(['2018', '2019']);
     expect([ELLIPSIS, EM_DASH, EN_DASH, CURLY_OPEN, CURLY_CLOSE, IDEOGRAPHIC_STOP, WIDE_QUESTION, ARABIC_QUESTION, DANDA].map((c) => c.codePointAt(0).toString(16)))
       .toEqual(['2026', '2014', '2013', '201c', '201d', '3002', 'ff1f', '61f', '964']);
     expect([ROCKET, DOUBLE_BANG, AS_PICTURE, RUNS_LEFT, FLAG_U, FLAG_S, THUMB, SKIN_TONE, WIDE_COMMA, WIDE_COLON, ARABIC_COMMA, ARABIC_SEMICOLON, IDEOGRAPHIC_COMMA, MINUS].map((c) => c.codePointAt(0).toString(16)))

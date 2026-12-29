@@ -268,6 +268,51 @@ describe('the file of one player\'s work', () => {
     expect(Object.isFrozen(CAME_FROM_KINDS)).toBe(true);
   });
 
+  // Plain plan ideas, Part B (the build prompt's rule 12: "A new stored field of a player's plan joins the player's
+  // copy and the removal, with their tests."). The stored field is `plainLines`: beside the form at the top of its
+  // session, and, once the plan is followed, on the plan. Every value below is made up.
+  it('a plan\'s plain lines: the two lines a screen may show go in, on the form and on the followed plan; how they were written stays out', async () => {
+    const onSession = {
+      schema: 'plain-lines/1', wordsVersion: 1, state: 'done', startedAt: 'held-a-plain-started', at: 'held-a-plain-at', route: 'held-a-plain-route',
+      call: { made: true, why: 'held-a-plain-why', failed: 'held-a-plain-failed', timedOut: false, model: 'held-a-plain-model', inputTokens: 987654, outputTokens: 876543, costUsd: 0.765432, elapsedMs: 654321, budgetMs: 543210 },
+      test: { by: 'held-a-plain-by', written: 'held-a-plain-test-written', trimmed: 'held-a-plain-trimmed', refused: null, shown: 'kept-a-plain-test-shown', hash: 'held-a-plain-test-hash' },
+      question: { by: 'held-a-plain-by', written: 'held-a-plain-question-written', trimmed: null, refused: { reason: 'held-a-plain-reason', category: 'held-a-plain-category' }, shown: null, hash: 'held-a-plain-question-hash' },
+    };
+    const onPlan = {
+      schema: 'plain-lines/1', wordsVersion: 1,
+      test: { shown: 'kept-a-plan-test-shown', hash: 'held-a-plan-test-hash' }, question: { shown: 'kept-a-plan-question-shown', hash: 'held-a-plan-question-hash' },
+    };
+    const PLAN_1 = 'ideaPlans/s_a_1';
+    const { file, unshaped } = await copyFor(A, { ...seedA.docs, [SESSION_1]: { ...seedA.docs[SESSION_1], plainLines: onSession }, [PLAN_1]: { ...seedA.docs[PLAN_1], plainLines: onPlan } });
+    expect(unshaped).toEqual([]);
+    // the line a screen may show, and null where the line was refused or never came
+    expect(file.parts.forms[0].plainLines).toEqual({ test: { shown: 'kept-a-plain-test-shown' }, question: { shown: null } });
+    expect(file.parts.plans[0].plainLines).toEqual({ test: { shown: 'kept-a-plan-test-shown' }, question: { shown: 'kept-a-plan-question-shown' } });
+    // the line as the model wrote it, a refusal's reason, the hashes, the route word, the call's cost and time: none of it
+    expect(JSON.stringify(file)).not.toMatch(/held-a-plain|held-a-plan-|987654|876543|765432|654321|543210/);
+    // it is beside the form, never inside it
+    expect(Object.hasOwn(file.parts.forms[0].form, 'plainLines')).toBe(false);
+    // a form and a plan with no plain lines (every one before this build, and every one while the switch is off): no
+    // such key, and everything else in the file is the same
+    const bare = await copyFor(A);
+    expect(Object.hasOwn(bare.file.parts.forms[0], 'plainLines')).toBe(false);
+    expect(Object.hasOwn(bare.file.parts.plans[0], 'plainLines')).toBe(false);
+    const { plainLines: _onForm, ...formRest } = file.parts.forms[0];
+    const { plainLines: _onPlan, ...planRest } = file.parts.plans[0];
+    expect(formRest).toEqual(bare.file.parts.forms[0]);
+    expect(planRest).toEqual(bare.file.parts.plans[0]);
+    expect({ ...file.parts, forms: [formRest, ...file.parts.forms.slice(1)], plans: [planRest, ...file.parts.plans.slice(1)] }).toEqual(bare.file.parts);
+    // a field that is no record goes nowhere, and costs the form and the plan nothing else
+    for (const odd of ['a string', 7, null, [1], true]) {
+      const { file: f } = await copyFor(A, { ...seedA.docs, [SESSION_1]: { ...seedA.docs[SESSION_1], plainLines: odd }, [PLAN_1]: { ...seedA.docs[PLAN_1], plainLines: odd } });
+      expect(f.parts.forms[0], JSON.stringify(odd)).toEqual(bare.file.parts.forms[0]);
+      expect(f.parts.plans[0], JSON.stringify(odd)).toEqual(bare.file.parts.plans[0]);
+    }
+    // a record with neither line: nothing of it is kept
+    const { file: empty } = await copyFor(A, { ...seedA.docs, [SESSION_1]: { ...seedA.docs[SESSION_1], plainLines: { schema: 'plain-lines/1', call: onSession.call } } });
+    expect(empty.parts.forms[0]).toEqual(bare.file.parts.forms[0]);
+  });
+
   it('the offered direction a plan came from: its id is in no part of the copy, from the top of the session or from the row; nor is the rest of the row', async () => {
     const { file } = await copyFor(A);
     const text = JSON.stringify(file);

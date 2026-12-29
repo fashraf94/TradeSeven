@@ -8,6 +8,8 @@
 //   - No price on any row: the server sends none, and the small chart is an index.
 //   - A row opens with its idea in plain words (hub/planBoardModel.js openingOf): one sentence, made here from the row's facts and the approved
 //     words. It stands alone in the idea's place, and the player's quoted words are not said a second time under it.
+//   - What could go wrong is today's line after "Wrong if", or the plan's plain clause in its place when the server sent one that drops no
+//     number and no day of the stored test (hub/planBoardModel.js testLineOf; plain plan ideas, Part B, dark behind the server's switch).
 //   - A row opens the plan's own page. Nothing on the board follows a plan.
 // A row carries the same `layoutId` as its box in the run (sections/PlanParts.jsx planLayoutId), so a finished plan travels to its place,
 // and a row travels when the arrangement changes. With reduced motion nothing travels.
@@ -18,7 +20,7 @@ import { motion } from 'framer-motion';
 import { motionToken } from '../../../theme/motion';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, PHONE_TARGET, tint } from '../hub/hubStyle';
-import { BOARD_HALVES, BOARD_SORTS, OPENING_WORDS_MOST, chartLineOf, lanesOf, measuresOf, openingOf, rowIdOf } from '../hub/planBoardModel';
+import { BOARD_HALVES, BOARD_SORTS, OPENING_WORDS_MOST, TEST_SHOWS, chartLineOf, draftTitledOf, lanesOf, measuresOf, openingOf, rowIdOf, testLineOf } from '../hub/planBoardModel';
 import { Label, Tag, useHubComposition } from '../HubParts';
 import { EvidenceWords, PlanRing, joined, planLayoutId, planLayoutOf, quoted } from './PlanParts';
 
@@ -46,6 +48,9 @@ function PlanRow({ row, onOpen, arrive, reducedMotion }) {
   // (from a company or a ticker alone) keeps its line, and its quoted words under it.
   const opening = openingOf(row, { most: OPENING_WORDS_MOST });
   const idea = opening ? opening.whole : row.idea;
+  // What could go wrong: the plain clause after "Wrong if" only when it keeps every number and day of the stored test, since the exact test is
+  // not beside it here; else today's line (hub/planBoardModel.js testLineOf, the three cases). A row that was sent no plain test is today's row.
+  const test = testLineOf(row);
   return (
     <motion.li
       layout={planLayoutOf(reducedMotion)}
@@ -79,9 +84,9 @@ function PlanRow({ row, onOpen, arrive, reducedMotion }) {
         {row.path ? <PlanChart path={row.path} /> : null}
         {facts.length > 0 ? <span data-hub-plan-facts="" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 14px', marginTop: 8 }}>{facts.map((fact) => <Line key={fact}>{fact}</Line>)}</span> : null}
         {row.health ? <Line data-hub-plan-health="" style={{ marginTop: 6, color: C.ink }}>{row.health.words}</Line> : null}
-        {row.test ? (
-          <span data-hub-plan-test="" style={{ display: 'flex', gap: 8, alignItems: 'baseline', justifyContent: 'space-between', marginTop: 9, paddingTop: 9, borderTop: `1px solid ${HAIR}` }}>
-            <Line>{PLANS.board.wrongIf(row.test.line)}</Line>
+        {test ? (
+          <span data-hub-plan-test="" data-hub-plan-plain={test.shows === TEST_SHOWS.TODAY ? undefined : test.case} style={{ display: 'flex', gap: 8, alignItems: 'baseline', justifyContent: 'space-between', marginTop: 9, paddingTop: 9, borderTop: `1px solid ${HAIR}` }}>
+            <Line>{test.shows === TEST_SHOWS.TITLED ? draftTitledOf(test.clause) : PLANS.board.wrongIf(test.clause)}</Line>
             {row.test.percent === null ? null : <span data-hub-plan-percent="" style={{ fontSize: 12.5, fontWeight: 600, color: C.neg, whiteSpace: 'nowrap' }}>{`${row.test.percent}%`}</span>}
           </span>
         ) : null}
