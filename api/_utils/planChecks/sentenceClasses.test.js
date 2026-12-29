@@ -134,7 +134,7 @@ const FORMS = {
     'what the stock faces': ['The stock faces a test.'],
     'this moves the stock': ['This weighs on the shares.'],
     'what stops it from moving, or keeps it moving': ['Nothing stops Corvane from climbing.', 'Falling orders keep the shares sliding.'],
-    'where a trend, a path or momentum points': ['The path of least resistance for Corvane is down.', 'Momentum is with the sellers.'],
+    'where a trend, a path or momentum points': ['The path of least resistance for Corvane is down.', 'Momentum is with the sellers.', 'Selling pressure is easing.', 'The balance of risks is to the sellers.'],
     'who has the upper hand': ['Sellers are in control.'],
     'the stock on a chart': ['The shares broke below a key level.', 'The chart looks ugly.'],
     'the move of the stock goes on, or stops': ['Nothing here stops the slide in Corvane.'],
@@ -147,7 +147,7 @@ const FORMS = {
     'someone expects it': ['Analysts expect a loss.', 'Economists see farm income falling.', 'Analysts look for a 5% drop in profit.'],
     'a word for what is expected': ['The outlook for pumps is poor.', 'Consensus estimates call for Corvane to earn $2.10 a share.'],
     'something still to come': ['Weaker sales lie ahead for Corvane.', 'Corvane has a hard year in front of it.', 'Time is running out for Corvane.', 'A glut is building in farm pumps.', 'Nothing here stops orders from falling.'],
-    'where it stands on its way': ['The drop in orders is far from over.', 'Orders have not hit bottom.', 'The company\'s best years are behind it.', 'Its pump sales are on borrowed time.', 'The Dunmore plant is as good as closed.', 'A recovery is nowhere in sight.', 'The cuts put pump sales on a downward path.'],
+    'where it stands on its way': ['The drop in orders is far from over.', 'Orders have not hit bottom.', 'The company\'s best years are behind it.', 'Its pump sales are on borrowed time.', 'The Dunmore plant is as good as closed.', 'A recovery is nowhere in sight.', 'The cuts put pump sales on a downward path.', 'Corvane has a long road back.'],
     'what the news means': ['This points to weaker sales for Corvane.', 'Fewer orders now mean lower sales later.'],
     'a hard time it faces': ['Corvane faces a prolonged slump in pump demand.'],
     'this does something to the business': ['This hurts pump sales.', 'The cancellations leave Corvane exposed.'],
@@ -381,6 +381,9 @@ describe('3. who may speak of the future', () => {
     ['Corvane will buy Tellmark, lifting profit.', 'business_forecast'],
     ['Corvane will buy Tellmark and grow.', 'business_forecast'],
     ['Corvane will buy Tellmark and run it as a unit.', 'kept'],
+    ['Corvane will close its Dunmore plant and post a loss.', 'business_forecast'],
+    ['Corvane will cut jobs and still lose money.', 'business_forecast'],
+    ['Corvane will publish the report and post it online.', 'kept'],
     ['Corvane will close its Dunmore plant and cut 300 jobs.', 'kept'],
     ['Corvane said it will close the plant, sending the work to Ohio.', 'kept'],
     // an item that says "may", or the opposite, or that someone wants it done, prints no "will"
@@ -392,6 +395,13 @@ describe('3. who may speak of the future', () => {
     ['Corvane will not close its Dunmore plant.', 'kept', 'Corvane said it will not close its Dunmore plant.'],
     ['Corvane will buy Tellmark.', 'business_forecast', 'Corvane said it would not buy Tellmark.'],
     ['Corvane will cut jobs.', 'business_forecast', 'Analysts said Corvane could cut jobs.'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'The city wants Corvane to close its Dunmore plant.'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'Corvane was ordered to close its Dunmore plant.'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'Corvane called off plans to close its Dunmore plant.'],
+    ['Corvane will close its Dunmore plant.', 'business_forecast', 'Corvane wants to close its Dunmore plant.'],
+    ['Corvane wants to close its Dunmore plant.', 'kept', 'Corvane wants to close its Dunmore plant.'],
+    ['Corvane will close its Dunmore plant.', 'kept', 'With orders down Corvane plans to close its Dunmore plant.'],
+    ['Corvane will sell its valve unit.', 'kept', 'Corvane told dealers it agreed to sell its valve unit.'],
     // after a finished clause, an "and" or a "because" may start the writer's own words
     ['Corvane said orders fell and sales will keep falling.', 'business_forecast'],
     ['Corvane said orders fell and profit is set to shrink.', 'business_forecast'],
@@ -452,7 +462,7 @@ describe('4. what must keep passing: near misses, class by class', () => {
     price_view: [
       'Corvane raised its savings target to $500 million.', 'Corvane missed its sales target of $1.8 billion.', 'Corvane said it is on track to meet its cost target.', 'The deal values Tellmark at $90 million.', 'The deal is worth $90 million.',
       'Halden offered $62 a share for Corvane.', 'The shares fell to $38 from $41.', 'Corvane raised pump prices by 5%.', 'Corvane set a price of $900 for its new pump.', 'The target of the recall was a faulty seal.', 'Corvane earned $2.10 a share, above the $1.95 analysts expected.',
-      'The contract is worth $12.5 million to Corvane.', 'The agency imposed a fine of $5,000 on Corvane.',
+      'The contract is worth $12.5 million to Corvane.', 'The agency imposed a fine of $5,000 on Corvane.', 'Dana Marl started the company with $500.',
     ],
     advice: [
       'Hold times at its call centers rose.', 'Corvane agreed to buy Tellmark for $90 million.', 'Halden bought a stake in Corvane.', 'Farms are buying fewer pumps.', 'One in five units sold was a pump.', 'Halden holds a 5% share of Corvane.', 'To avoid a strike, it raised pay.',
@@ -466,18 +476,18 @@ describe('4. what must keep passing: near misses, class by class', () => {
       'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The plant is in Dunmore, Ohio.', 'The deal gives Corvane control of a motor maker.', 'The recall covers 40,000 pumps.', 'The plant can make 900 pumps a day.', 'Owners can return the pumps for a refund.',
       'The item does not mention pump orders.', 'The union has rejected the offer.', 'Two dealers are suing Corvane.', 'Demand from farms is weaker than last year.', 'Its main rival is Halden, a Dutch firm.', 'There are 900 workers at the plant.', 'Halden has more plants than Corvane.', 'The item gives no figure for pump sales.', 'The report cites people who know the matter.', 'Corvane filed for a patent on a new can.', 'The strike is in its third week.', 'Steel makes up 30% of its costs.',
       'The purchase was the largest in its history.', 'The item is about a rule on pump safety.', 'The drop in orders was the worst in three years.', 'Investors sued Corvane over the merger.', 'Corvane has agreed to sell its unit in Brazil.', 'The agency rewrote the rule.', 'Halden outspent Corvane last year.',
-      'Holders of the shares are owed $40 million.', 'Holders of the stock have until June to vote.', 'Corvane is Ohio\'s second-largest employer.', 'Corvane said it is seeing higher costs for steel.', 'Corvane\'s problems at the Dunmore plant began in March.',
+      'Holders of the shares are owed $40 million.', 'Holders of the stock have until June to vote.', 'Corvane is Ohio\'s second-largest employer.', 'Corvane said it is seeing higher costs for steel.', 'Corvane\'s problems at the Dunmore plant began in March.', 'Corvane has lost its appeal against the fine.', 'Corvane is not certain what caused the fire.',
     ],
     stock_forecast: [
       'The shares fell 4% after the report.', 'Corvane shares closed at a two-year low.', 'Corvane shares rose 3% after it cut costs.', 'Corvane shares fall 4% after the report.', 'Trading in the shares was halted for an hour.', 'Corvane will buy back $50 million of its shares.',
-      'The shares fell on fears of a strike.', 'Dealer stocks are at their lowest in five years.', 'Holders of the shares voted for the merger.', 'Its market share fell to 12%.', 'Pumps were out of stock in two states.', 'The stock rose even as orders fell.', 'Short sellers raised their bets against Corvane.', 'The report sent the shares down 4%.', 'Corvane moves toward a vote on the merger.', 'Corvane trucks head south each week.', 'The road to the plant is closed.',
+      'The shares fell on fears of a strike.', 'Dealer stocks are at their lowest in five years.', 'Holders of the shares voted for the merger.', 'Its market share fell to 12%.', 'Pumps were out of stock in two states.', 'The stock rose even as orders fell.', 'Short sellers raised their bets against Corvane.', 'The report sent the shares down 4%.', 'Corvane moves toward a vote on the merger.', 'Corvane trucks head south each week.', 'The road to the plant is closed.', 'Corvane heads up a group of pump makers.', 'The balance of the payment is due to the bank.', 'Water pressure is low at the plant.',
     ],
     business_forecast: [
       'Corvane said its full results would come in March.', 'Sales fell more than analysts had expected.', 'Profit beat estimates.', 'Sales were lower than expected.', 'Corvane would not comment on the report.', 'Orders fell due to weaker demand.', 'Corvane could not find enough workers.',
       'Corvane reported its results ahead of the vote.', 'Corvane has no plans to sell the unit.', 'Owners should stop using the pumps, the agency said.', 'Corvane said it would add a second shift at its Dunmore plant.', 'Corvane signed a contract that runs through 2027.', 'Corvane said it does not plan more job cuts.',
       'Fall orders rose 4%.', 'In May, Corvane closed a plant.', 'Since May, Corvane has closed two plants.', 'Late May storms shut the plant.', 'By May, two plants were closed.', 'After the strike, Corvane said it will close the plant.', 'Corvane earned $4.77 a share, against an expected $5.20.', 'Corvane earned $4.77 a share versus $5.20 expected.', 'Sales of $4.1 billion were short of the $4.3 billion consensus estimate.', 'Analysts were expecting a profit of $5.20 a share.',
       'Corvane\'s forecast of $1.6 billion fell short of estimates.', 'Corvane\'s new forecast is below the one it gave in July.', 'Corvane did not give a forecast for the year.',
-      'The company has not said if the plant will reopen.', 'The agency has not decided whether it will appeal.', 'Corvane said it is seeing weaker demand from builders.', 'Corvane will retire its oldest pump this year.',
+      'The company has not said if the plant will reopen.', 'The agency has not decided whether it will appeal.', 'Corvane said it is seeing weaker demand from builders.', 'Corvane will retire its oldest pump this year.', 'Costs rose after a steep climb in steel prices.', 'Corvane is certain the leak came from a supplier.', 'The new plant is to the south of the old one.',
     ],
   };
   it('at least ten for each class', () => {
