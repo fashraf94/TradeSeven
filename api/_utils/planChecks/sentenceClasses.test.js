@@ -453,6 +453,7 @@ describe('3. who may speak of the future', () => {
     ['Analysts were expecting orders to fall.', 'business_forecast'],
     ['Profit is on course to miss expectations.', 'business_forecast'],
     // a question ends at the "and" behind its verb: what follows is told, not asked
+    ['Corvane did not say when the plant would reopen and margins are set to shrink.', 'business_forecast'],
     ['Corvane did not say when the plant would reopen and sales will fall.', 'business_forecast'],
     ['Corvane has not said whether it will sell the unit, but profit will drop.', 'business_forecast'],
     ['Corvane did not say if the plant and the depot will reopen.', 'kept'],
