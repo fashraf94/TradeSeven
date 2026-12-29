@@ -748,6 +748,9 @@ describe('number: a number or a day only when the stored line holds it', () => {
   const HONG_KONG = { text: 'Zentrobe Sheds\' price falls below Hong Kong $50.', figure: 'Hong Kong $50', day: null };
   const BARE_DOLLARS = { text: 'Zentrobe Sheds\' price falls below $50.', figure: '$50', day: null };
   const BARE_DOLLARS_THERE = { text: 'Zentrobe Sheds\' price in Hong Kong falls below $50.', figure: '$50', day: null };
+  const CDN_AFTER = { text: 'Zentrobe Sheds sells below $5 billion CDN.', figure: '$5 billion CDN', day: null };
+  const CAN_AFTER = { text: 'Zentrobe Sheds sells below $5 billion CAN.', figure: '$5 billion CAN', day: null };
+  const CAN_THE_VERB = { text: 'Zentrobe Sheds\' shares at $50 can not hold.', figure: null, day: null };
   it.each([
     ['stored euros/year after a size, written as dollars (LR-1)', EUROS_A_YEAR, 'the kettle brings in less than $1.2 billion a year', 'number/digit'],
     ['stored euros/year after a size, written the same way', EUROS_A_YEAR, 'the kettle brings in less than 1.2 billion euros/year', 'shown'],
@@ -772,6 +775,11 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['a stored "$50", written as Hong Kong dollars: refused already as a name the stored line does not hold', BARE_DOLLARS, 'the kettle costs under Hong Kong $50', 'other_company/capital_word'],
     ['a stored "$50" in a line that names Hong Kong, written as Hong Kong dollars', BARE_DOLLARS_THERE, 'the kettle costs under Hong Kong $50', 'number/digit'],
     ['the same, written "$50"', BARE_DOLLARS_THERE, 'the kettle costs under $50', 'shown'],
+    // the exam owner's answer of the evening of 28 Dec 2026: "CDN: YES, on the list, and CAN with it."
+    ['a stored "$5 billion CDN", written "$5 billion" (MF-1)', CDN_AFTER, 'the kettle brings in less than $5 billion', 'number/digit'],
+    ['a stored "$5 billion CAN", written "$5 billion"', CAN_AFTER, 'the kettle brings in less than $5 billion', 'number/digit'],
+    ['a stored "$5 billion CAN", written without the number', CAN_AFTER, 'the kettle brings in less than before', 'shown'],
+    ['the verb "can" after the amount: the bare dollar is the stored one', CAN_THE_VERB, 'the kettle costs $50', 'shown'],
     ['a stated limit: the figure field says it bare, so the bare dollar is let through here; the row keeps today\'s line, the card shows the clause (MF-3)', { ...HONG_KONG, figure: '$50' }, 'the kettle costs under $50', 'shown'],
     ['the same for any other money, as before: euros in the text, the field bare, written as dollars (MF-3)', { text: `Zentrobe Sheds' price falls below ${EURO}50.`, figure: '50', day: null }, 'the kettle costs under $50', 'shown'],
   ])('no word in the place of a unit or of money is dropped: %s', (_name, stored, line, expected) => {

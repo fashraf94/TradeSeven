@@ -313,7 +313,8 @@ describe('NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD', () => {
       expect(Object.hasOwn(UNIT_NAMES, word), word).toBe(false);
       expect(NUMBER_WORDS.includes(word), word).toBe(false);
       expect(numbersIn(`the kettle holds 5 ${word} cups`).figures, word).toEqual([figure(5)]);
-      expect(numbersIn(`the kettle holds 5 ${word.toUpperCase()} cups`).figures, word).toEqual([figure(5)]);
+      // in capitals too, but "CAN": the exam's owner added it to the list of money codes by name
+      expect(numbersIn(`the kettle holds 5 ${word.toUpperCase()} cups`).figures, word).toEqual(word === 'can' ? [money(5, 'can')] : [figure(5)]);
     }
     // a word of time or of measure is not among them
     for (const word of ['am', 'pm', 'kg', 'lb', 'oz', 'yr', 'mo', 'ft', 'km', 'mw']) expect(NO_UNIT_WORDS.includes(word), word).toBe(false);
@@ -1580,10 +1581,22 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['a stated limit: that word is a country\'s, and neither is read (MF-2)', 'below $5 billion Canadian ARR', [figure(5, '|BN')]],
     ['the same, a name of two words (MF-2)', 'below $5 billion Hong Kong GMV', [figure(5, '|BN')]],
     ['so it was, and is, with the measure in words (MF-2)', 'below $5 billion Canadian revenue', [figure(5, '|BN')]],
-    // MF-1: Canada's everyday code is in no standard and not on the ruling's list. A QUESTION FOR THE EXAM'S OWNER, to
-    // settle before the held-out pass: with "CDN" on the list this row and MF-1's below turn over
-    ['a stated limit: "CDN" after the size is on no list, and is not read (MF-1)', 'below $5 billion CDN', [figure(5, '|BN')]],
-    ['the same letters before the sign say whose dollar it is (the build\'s addition to point 5)', 'below CDN $5 billion', [money(5, 'cdn $', '|BN')]],
+    // MF-1, the exam owner's answer of the evening of 28 Dec 2026: "CDN: YES, on the list, and CAN with it." Canada's two
+    // everyday codes are in no standard. "CAN" is read wherever "CDN" is, though "can" is a short word that says nothing
+    ['which dollar, by Canada\'s everyday code (MF-1)', 'below $5 billion CDN', [money(5, '|cdn', '|BN')]],
+    ['the same, "CAN"', 'below $5 billion CAN', [money(5, '|can', '|BN')]],
+    ['the same, behind "in"', 'below $5 billion in CDN and $6 billion in CAN', [money(5, '|cdn', '|BN'), money(6, '|can', '|BN')]],
+    ['the same, the dollar by its word', 'below 5 billion dollars CDN and 6 billion dollars CAN', [money(5, '|cdn', '|BN'), money(6, '|can', '|BN')]],
+    ['the same, right after an amount with no size', 'below $50 CDN and $60 CAN', [money(50, '|cdn'), money(60, '|can')]],
+    ['before the sign they say whose dollar it is', 'below CDN $5 billion and CAN $6 billion', [money(5, 'cdn $', '|BN'), money(6, 'can $', '|BN')]],
+    ['before a bare figure, as any money code', 'below CDN 5 billion and CAN 6 billion', [money(5, 'cdn', '|BN'), money(6, 'can', '|BN')]],
+    ['with "dollars" after it, "CAN" is held as "CAD" is', 'below 50 CAN dollars and 60 CAD dollars', [money(50, 'can|'), money(60, 'cad|')]],
+    ['"can" and "Can" are words, after an amount', 'at $5 billion can not pay it, nor at $6 billion Can it', [figure(5, '|BN'), figure(6, '|BN')]],
+    ['and after an amount with no size', 'at $50 can not pay it, nor at $60 Can it', [figure(50), figure(60)]],
+    ['and before the sign', 'what a shed can $50 million pay, and Can $60 million pay it', [figure(50, '|M'), figure(60, '|M')]],
+    ['the cost: where the letters are no money the amount is held with them all the same (a company that delivers content)', 'below $5 billion CDN revenue', [money(5, '|cdn', '|BN')]],
+    ['the same cost, "CAN" as the name of a kind of chip', 'below $5 billion CAN bus chips', [money(5, '|can', '|BN')]],
+    ['the same cost with no money read, as for any three capitals', 'below 5 million CAN chips', [money(5, 'can', '|M')]],
     ['which dollar, a month between: a stated limit, the month is taken with it (ME-2)', 'above $5 billion in December CAD', [money(5, '|december cad', '|BN')]],
     ['what is measured, a month between: neither is read', 'above $5 billion in December ARR', [figure(5, '|BN')]],
     ['which dollar, past a point after the size: read, with its point (ME-3)', 'below $5 billion. HKD falls', [money(5, '|.hkd', '|BN')]],
@@ -1674,7 +1687,16 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['MB-1: written the same way', ABU_DHABI, 'the kettle brings in more than 5 billion Abu Dhabi dirhams', null, true],
     ['the ruling, point 1: stored "$1.2 billion ARR", written without the letters', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2 billion', null, true],
     ['the ruling, point 1: another number is still refused', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.3 billion', 'digit', false],
-    ['a stated limit, and a question for the exam\'s owner: stored "$5 billion CDN", written "$5 billion": passes, and the row shows it (MF-1)', 'sells below $5 billion CDN.', 'the kettle brings in less than $5 billion', null, true],
+    ['MF-1, the exam owner\'s answer: stored "$5 billion CDN", written "$5 billion"', 'sells below $5 billion CDN.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['the same: stored "$5 billion CAN", written "$5 billion"', 'sells below $5 billion CAN.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['the same: stored "$50 CAN", written "$50"', 'sells below $50 CAN.', 'the kettle costs less than $50', 'digit', false],
+    ['the same: stored "CAN $50 million", written "$50 million"', 'sells below CAN $50 million.', 'the kettle brings in less than $50 million', 'digit', false],
+    ['the same: stored "50 CAN dollars", written "$50"', 'sells below 50 CAN dollars.', 'the kettle costs less than $50', 'digit', false],
+    ['the other way round: stored "$5 billion", written "$5 billion CAN"', 'sells below $5 billion.', 'the kettle brings in less than $5 billion CAN', 'digit', false],
+    ['written the same way, the rule holds it (the door refuses the capitals: checks.test.js)', 'sells below $5 billion CAN.', 'the kettle brings in less than $5 billion CAN', null, true],
+    ['the verb "can" after the amount: it is the bare one', 'sells at $5 billion can not cover its debt.', 'the kettle brings in $5 billion', null, true],
+    ['the cost: stored "$5 billion CDN revenue", where the letters are no money, written "$5 billion": today\'s words', 'sells below $5 billion CDN revenue.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['the same cost: stored "5 million CAN chips", written "5 million"', 'sells below 5 million CAN chips.', 'the kettle sells fewer than 5 million lanterns', 'digit', false],
     ['the ruling, point 1: and so is the number without its size', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2', 'digit', false],
     ['MB-3: stored a euro sign and "50 million FCF", written without the letters', `sells below ${EURO}50 million FCF.`, `the kettle brings in less than ${EURO}50 million`, null, true],
     ['MD-1: stored "$5 billion HKD", written "$5 billion"', 'sells below $5 billion HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
@@ -1716,7 +1738,8 @@ describe('THREE CAPITALS AFTER A DOLLAR FIGURE AND ITS SIZE: the closed list dec
   const read = (line) => numbersIn(line).figures;
   /** What each code is held as after "$5 billion": itself, in small letters; or as the code reads it everywhere. */
   const HELD = { USD: '', EUR: `|${EURO}`, GBP: `|${POUND}`, JPY: `|${YEN}`, CNY: '|yuan', RMB: '|yuan' };
-  // two codes are short words that say nothing ("all", "top"): they are read nowhere, after a dollar neither, as before
+  // two codes of List One are short words that say nothing ("all", "top"): they are read nowhere, after a dollar neither,
+  // as before. "CAN" is a short word too, and is read: the exam's owner added it by name
   const NOT_READ = ['ALL', 'TOP'];
   it('EVERY code of the list, one by one: it stays apart from the bare amount, the dollar sign before or the word after', () => {
     for (const code of MONEY_CODES) {
@@ -1808,7 +1831,7 @@ describe('WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN (the ruling, p
     const other = capital(WHOSE_DOLLAR[(WHOSE_DOLLAR.indexOf(words) + 1) % WHOSE_DOLLAR.length]);
     expect(strayNumberOf(`the kettle brings in less than ${other} $50 billion`, theirs)?.category).toBe('digit');
   });
-  it('EVERY code of the list of money codes there says whose dollar it is; the US dollar\'s own, and the two that are short words, say nothing', () => {
+  it('EVERY code of the list of money codes there says whose dollar it is, "CAN" too; the US dollar\'s own, and List One\'s two that are short words, say nothing', () => {
     const bare = [];
     for (const code of MONEY_CODES) {
       const [f, ...more] = read(`below ${code} $50 million`);
@@ -1826,7 +1849,7 @@ describe('WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN (the ruling, p
       const word = `${a}${b}${c}`;
       if (!listed.has(word) && read(`below ${word} $50 million`)[0].money !== '') readAs.push(word);
     }
-    expect(readAs).toEqual(['CDN']);
+    expect(readAs).toEqual([]);
   });
   it.each([
     ['the US dollar by its code', 'below USD $50'], ['"US"', 'below US $50'], ['"U.S."', 'below U.S. $50'], ['"American"', 'an American $50'],

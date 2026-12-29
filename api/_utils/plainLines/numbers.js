@@ -245,7 +245,7 @@
 // plain line all the same.
 // Pure: reads its arguments.
 
-import { isMoneyCode } from './moneyCodes.js';
+import { MORE_MONEY_CODES, isMoneyCode } from './moneyCodes.js';
 
 /**
  * The go's closed list of numbers written out: two to twelve, the tens, the large ones, and five more; and THIRTEEN TO
@@ -367,13 +367,17 @@ export const NO_UNIT_WORDS = Object.freeze([
   'won', 'far', 'lot', 'yes',
 ]);
 const NO_UNIT = new Set(NO_UNIT_WORDS);
+/** The codes the exam's owner added to the list by name, in small letters. */
+const ADDED_CODES = new Set(MORE_MONEY_CODES.map((code) => code.toLowerCase()));
 /**
  * NO MONEY CODE, though it may be written in three capitals: a short word of NO_UNIT_WORDS, a number in words, a
  * month's short name (the word is given here in small letters). It is asked only where three capitals would be read
  * as a money code. What such a word is then, the reading after a figure says: a short word of the list says nothing,
  * and any other is a short word kept as it is written ("19 JAN lanterns" holds the unit "jan", as "19 jan" does).
+ * A CODE THE EXAM'S OWNER ADDED BY NAME IS MONEY ALL THE SAME: "$5 billion CAN" is Canadian dollars, as "$5 billion CDN"
+ * is, though "can" is a short word.
  */
-const saysNothing = (w) => NO_UNIT.has(w) || NUMBER_WORDS.includes(w) || MONTH_OF.has(`${w.slice(0, 1).toUpperCase()}${w.slice(1)}`);
+const saysNothing = (w) => !ADDED_CODES.has(w) && (NO_UNIT.has(w) || NUMBER_WORDS.includes(w) || MONTH_OF.has(`${w.slice(0, 1).toUpperCase()}${w.slice(1)}`));
 /** The units two figures can share ("10 to 12%", "$1.2 to $1.5 billion"), and those of them that say a share of something. */
 const SHARED_UNITS = new Set(['%', 'PP', 'BP', 'HUNDRED', 'DOZEN', 'K', 'M', 'BN', 'TN', 'LAKH', 'CRORE', 'X', 'CENT', 'PENCE', 'PT']);
 const SHARE_UNITS = new Set(['%', 'PP', 'BP']);
