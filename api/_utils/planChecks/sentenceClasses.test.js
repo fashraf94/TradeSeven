@@ -97,6 +97,7 @@ const FORMS = {
   value_word: {
     'a word of value': ['Corvane is overvalued.', 'This is bearish for Corvane.'],
     'it is or looks so': ['Corvane looks cheap here.', 'Corvane has rarely been this cheap.', 'The drop in the shares looks excessive.'],
+    'it, so judged, did something': ['Corvane, now cheap, fell again.', 'Corvane, the best of the pump makers, fell again.'],
     'it was called so': ['The article calls Corvane expensive.', 'The author describes Corvane as a winner after its decline.'],
     'a cheap stock': ['It is one of the cheapest stocks in its group.', 'Corvane is a great business.'],
     'it trades at a discount, or against its worth': ['Corvane trades below its peers.', 'Corvane trades at nine times earnings.', 'Corvane is priced too high.'],
@@ -107,10 +108,10 @@ const FORMS = {
     'the market has it wrong': ['The market got this wrong.', 'The market was wrong about Corvane.', 'The market has this one wrong.'],
     'the stock is, has or does anything now but stand where it stands': ['The stock deserves better.', 'The shares look tired.', 'The price already reflects the bad news.'],
     'a move of the price, judged': ['The sell-off is a mistake.', 'A discount this deep is rare.'],
-    'the company is anything now but what a company plainly is': ['Corvane is the best of the pump makers.', 'Corvane is trending lower.', 'The pump maker is in fine form.'],
+    'the company is anything now but what a company plainly is': ['Corvane is the best of the pump makers.', 'Corvane is trending lower.', 'The pump maker is in fine form.', 'Corvane really is in a bad place.'],
     'how the company does, in a judge\'s words': ['Corvane struggles in Europe.', 'Corvane needs new customers.', 'Corvane keeps disappointing.', 'Corvane can\'t catch a break.'],
-    'the company has what no plain fact is': ['Corvane has a strong brand.', 'Corvane has little left to give.', 'The company has more to lose than its rivals.', 'Corvane has lost its way.'],
-    'the company\'s troubles, or its luck, as things that grow or go': ['Corvane\'s problems are mounting.', 'The company\'s troubles deepen.'],
+    'the company has what no plain fact is': ['Corvane has a strong brand.', 'Corvane has little left to give.', 'The company has more to lose than its rivals.', 'Corvane has lost its way.', 'Corvane still has a lot to prove.', 'Corvane clearly has a problem.'],
+    'the company\'s troubles, or its luck, as things that grow or go': ['Corvane\'s problems are mounting.', 'The company\'s troubles deepen.', 'The turnaround at Corvane is working.'],
     'what stocks do': ['Pump stocks move with farm prices.'],
     'any part of the business looks so': ['The order book looks weak.', 'Its line of new pumps looks thin.'],
     'good or bad for the business': ['Higher steel prices are bad for margins.', 'The new rule is good for sales.'],
@@ -147,7 +148,7 @@ const FORMS = {
     'someone expects it': ['Analysts expect a loss.', 'Economists see farm income falling.', 'Analysts look for a 5% drop in profit.'],
     'a word for what is expected': ['The outlook for pumps is poor.', 'Consensus estimates call for Corvane to earn $2.10 a share.'],
     'something still to come': ['Weaker sales lie ahead for Corvane.', 'Corvane has a hard year in front of it.', 'Time is running out for Corvane.', 'A glut is building in farm pumps.', 'Nothing here stops orders from falling.'],
-    'where it stands on its way': ['The drop in orders is far from over.', 'Orders have not hit bottom.', 'The company\'s best years are behind it.', 'Its pump sales are on borrowed time.', 'The Dunmore plant is as good as closed.', 'A recovery is nowhere in sight.', 'The cuts put pump sales on a downward path.', 'Corvane has a long road back.'],
+    'where it stands on its way': ['The drop in orders is far from over.', 'Orders have not hit bottom.', 'The company\'s best years are behind it.', 'Its pump sales are on borrowed time.', 'The Dunmore plant is as good as closed.', 'A recovery is nowhere in sight.', 'The cuts put pump sales on a downward path.', 'Corvane has a long road back.', 'Corvane has turned the page.'],
     'what the news means': ['This points to weaker sales for Corvane.', 'Fewer orders now mean lower sales later.'],
     'a hard time it faces': ['Corvane faces a prolonged slump in pump demand.'],
     'this does something to the business': ['This hurts pump sales.', 'The cancellations leave Corvane exposed.'],
@@ -311,6 +312,9 @@ describe('3. who may speak of the future', () => {
     ['Corvane will leave dealers short of parts.', 'business_forecast'],
     ['Corvane will pay a heavy price for the recall.', 'business_forecast'],
     ['Corvane will return to form.', 'business_forecast'],
+    ['Corvane will return to the top.', 'business_forecast'],
+    ['Corvane will add to the gloom.', 'business_forecast'],
+    ['Corvane will replace Halden as the leader.', 'business_forecast'],
     ['Corvane will leave the pump business.', 'kept'],
     ['Corvane will stop sales of the pump in Ohio.', 'kept'],
     ['Corvane will stop its losses.', 'business_forecast'],
@@ -476,7 +480,7 @@ describe('4. what must keep passing: near misses, class by class', () => {
       'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The plant is in Dunmore, Ohio.', 'The deal gives Corvane control of a motor maker.', 'The recall covers 40,000 pumps.', 'The plant can make 900 pumps a day.', 'Owners can return the pumps for a refund.',
       'The item does not mention pump orders.', 'The union has rejected the offer.', 'Two dealers are suing Corvane.', 'Demand from farms is weaker than last year.', 'Its main rival is Halden, a Dutch firm.', 'There are 900 workers at the plant.', 'Halden has more plants than Corvane.', 'The item gives no figure for pump sales.', 'The report cites people who know the matter.', 'Corvane filed for a patent on a new can.', 'The strike is in its third week.', 'Steel makes up 30% of its costs.',
       'The purchase was the largest in its history.', 'The item is about a rule on pump safety.', 'The drop in orders was the worst in three years.', 'Investors sued Corvane over the merger.', 'Corvane has agreed to sell its unit in Brazil.', 'The agency rewrote the rule.', 'Halden outspent Corvane last year.',
-      'Holders of the shares are owed $40 million.', 'Holders of the stock have until June to vote.', 'Corvane is Ohio\'s second-largest employer.', 'Corvane said it is seeing higher costs for steel.', 'Corvane\'s problems at the Dunmore plant began in March.', 'Corvane has lost its appeal against the fine.', 'Corvane is not certain what caused the fire.',
+      'Holders of the shares are owed $40 million.', 'Holders of the stock have until June to vote.', 'Corvane is Ohio\'s second-largest employer.', 'Corvane said it is seeing higher costs for steel.', 'Corvane\'s problems at the Dunmore plant began in March.', 'Corvane has lost its appeal against the fine.', 'Corvane is not certain what caused the fire.', 'Corvane still is the largest pump maker in the U.S.', 'Corvane now has two plants in Ohio.', 'Corvane, the largest pump maker in Ohio, closed a plant.',
     ],
     stock_forecast: [
       'The shares fell 4% after the report.', 'Corvane shares closed at a two-year low.', 'Corvane shares rose 3% after it cut costs.', 'Corvane shares fall 4% after the report.', 'Trading in the shares was halted for an hour.', 'Corvane will buy back $50 million of its shares.',
@@ -570,6 +574,12 @@ describe('5. both readings: the plan\'s company by a name that holds a full stop
     // found only by the reading without the full stops that end nothing
     expect(reasonOf('A U.S. blow to Corvane followed.')).toBe('value_word');
     expect(reasonOf('Corvane traded at a U.S. discount.')).toBe('value_word');
+  });
+  it('what stands between two commas hides nothing', () => {
+    expect(reasonOf('Corvane is, by any measure, cheap.')).toBe('value_word');
+    expect(reasonOf('Holders should, after this report, sell.')).toBe('advice');
+    expect(reasonOf('The company will, on this news, climb.')).toBe('stock_forecast');
+    expect(reasonOf('The shares, after the report, fell 3%.')).toBe('kept');
   });
   it('a name in small letters is a word, and a plain term that starts with the name is no company', () => {
     expect(reasonOf('Dealers said the fair price is $62.', { planName: 'Fair Corporation' })).toBe('price_view');
