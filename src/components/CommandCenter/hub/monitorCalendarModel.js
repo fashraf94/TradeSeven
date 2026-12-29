@@ -6,12 +6,13 @@
 //   - A day the calendar does not reach is not a quiet one, and a report nobody has read is not one with no date: the line at the foot says which.
 //   - A past check says its own headline. A quiet one on a plan that may have been strained that day says only that nothing touched the idea.
 //   - "Its answer today" is said on that day alone; on any other the test's day says when.
+//   - A day of a kind this build has no words for (a newer server's) is left out.
 // A paragraph is `{ lead, text }`, as in hub/monitorModel.js. Pure: no React, clock, storage or read; `today` is handed in.
 
 import { calendarDaysBetween, formatHubMarketDate, formatHubMonth } from './activityDates';
 import { HUB_COPY } from './hubCopy';
 import { MONITOR_COPY as M } from './monitorCopy';
-import { dayKeyOf, endLineOf, isBefore, isStrained, resultLineOf, say, said, shortDay } from './monitorModel';
+import { dayKeyOf, endLineOf, followedDayOf, hasFirstCheck, isBefore, isStrained, resultLineOf, say, said, shortDay } from './monitorModel';
 import { stockOf } from './planBoardModel';
 
 /** The four kinds a player can switch, in the order of their buttons. A day without a market is always there. */
@@ -88,9 +89,9 @@ function planDayOf(d, { panel, stock, agent, today, checks }) {
   // How the plan ended is a whole line of its own; the check that ended it says the same, and what it read.
   if (d.code === 'ended' || d.code === 'check_wrong_if') return { word: M.calendar.words.ended, title: panel.ended ? endLineOf(panel, stock) : resultLineOf(d.code), lines: [], read };
   const at = checks.indexOf(d);
-  // Whether the oldest one shown is the first there was is known only when no older update was left out.
-  const isFirst = at === 0 && panel.earlier?.more === false;
-  const headline = headlineOf(panel, d, { isNewest: at === checks.length - 1, wasStrained: checks.slice(0, at).some((one) => one.code === 'check_strained') });
+  const isFirst = at === 0 && hasFirstCheck(panel);
+  // On a plan older than the calendar a check that is not on it may have had something against the idea.
+  const headline = headlineOf(panel, d, { isNewest: at === checks.length - 1, wasStrained: followedDayOf(panel) === null || checks.slice(0, at).some((one) => one.code === 'check_strained') });
   return { word: isFirst ? M.slides.firstCheck : M.calendar.words.check, title: isFirst ? M.calendar.firstCheck(agent) : M.calendar.checked(agent, stock), lines: said(say(headline)), read };
 }
 
@@ -111,6 +112,13 @@ function wordsOf(d, facts) {
   return { word: M.calendar.words[d.code], title: day.title, lines: [say(day.what)] };
 }
 
+/** Has a day words here? */
+function isKnown({ kind, code }) {
+  if (kind === 'plan') return ['followed', 'test_day', 'next_check', 'ended'].includes(code) || code.startsWith('check_');
+  if (kind === 'economy') return M.calendar.economy[code] !== undefined;
+  return kind === 'closed' || ((kind === 'company' || kind === 'around') && code === 'report');
+}
+
 /**
  * Every thing on the calendar, by its day; on one day the least of them first: `{ key, day, kind, word, short, title, lines, read, isExpected,
  * isNamed }`. `word` stands in the day's box (`short` where a company's name has no room); `title`, `lines` and, for the newest check, `read` beside
@@ -122,7 +130,7 @@ function eventsOf({ row, panel, agent, today }) {
   const facts = { panel, agent, today, checks, stock: stockOf(row) };
   // A check that ended the plan says so itself, on the same day.
   const isSaid = (d) => d.kind === 'plan' && d.code === 'ended' && checks.some((c) => c.code === 'check_wrong_if' && c.day === d.day);
-  return days.filter((d) => !isSaid(d))
+  return days.filter((d) => isKnown(d) && !isSaid(d))
     .map((d) => {
       const one = { short: null, read: null, ...wordsOf(d, facts) };
       return { ...one, key: dayKeyOf(d), day: d.day, kind: d.kind, isExpected: d.expected === true, isNamed: one.lines.length > 0 && d.timing === null };
@@ -172,6 +180,7 @@ function whenOf(day, today) {
 /**
  * What stands at the foot of the day's box, from this month on, whichever day is chosen: the companies whose next report has no day, and why.
  * "Published yet" is said only of a calendar the nightly read made, which reaches as far as the months do; the research read a few weeks alone.
+ * `isSeveral`: it begins with the names of more than one company.
  */
 function footOf({ symbol, noDate, reports, today }, month, off) {
   if (month < monthOf(today)) return [];
@@ -181,7 +190,7 @@ function footOf({ symbol, noDate, reports, today }, month, off) {
   const [open, unread, unlisted] = [missing.filter((one) => one.why === 'none' && !isUnread(one)), missing.filter(isUnread), missing.filter((one) => one.why === 'not_covered')];
   const kindOf = (list) => (list.some((one) => one.kind === 'around') ? 'around' : 'company');
   return [
-    open.length > 0 && { id: 'open', kind: kindOf(open), ...say(M.calendar.noDate, names(open)) },
+    open.length > 0 && { id: 'open', kind: kindOf(open), isSeveral: open.length > 1, ...say(M.calendar.noDate, names(open)) },
     unread.length > 0 && { id: 'unread', kind: kindOf(unread), ...say(M.wrong.notReadAhead) },
     unlisted.length > 0 && { id: 'unlisted', kind: kindOf(unlisted), ...say(M.wrong.notCovered(names(unlisted))) },
   ].filter(Boolean);

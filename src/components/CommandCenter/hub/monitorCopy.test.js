@@ -46,8 +46,8 @@ const APPROVED = [
   ['H2 not everything read', head.gap, 'This check could not read everything. Nothing has changed.'],
   ['H3', head.notChecked(DAY), 'Not checked yet. The first check is due Wed Dec 30.'],
   ['H4', head.stillStrained(DAY), 'Checked Wed Dec 30. Nothing new. Still strained.'],
-  ['H5 fell', answers.whyFell('Quanta', '5.2', 'Tue Dec 29'), 'Why now: Quanta fell 5.2% on Tue Dec 29, an unusual move for it.'],
-  ['H5 rose', answers.whyRose('Quanta', '5.2', 'Tue Dec 29'), 'Why now: Quanta rose 5.2% on Tue Dec 29, an unusual move for it.'],
+  ['H5 fell', answers.whyFell('Quanta', '5.2', 'Tuesday'), 'Why now: Quanta fell 5.2% on Tuesday, an unusual move for it.'],
+  ['H5 rose', answers.whyRose('Quanta', '5.2', 'Tuesday'), 'Why now: Quanta rose 5.2% on Tuesday, an unusual move for it.'],
   ['Q1', answers.wrong, 'Is anything going wrong?'],
   ['Q1 quiet', answers.nothingTouches, 'Nothing in the news touches what could go wrong.'],
   ['Q1 strained', answers.oneArticle, 'One article never ends a plan.'],
@@ -254,7 +254,6 @@ const SETS = [
   ['then and now on a phone', [table.short.above(20), table.short.over(20, 50), table.short.rising(50)], ['Over 20-day', '20 over 50', '50 rising']],
   ['then and now, passed', [table.reached, table.broken], ['Reached', 'Broken']],
   ['the levels\' names on a phone', [replay.short.average(20), replay.short.high, replay.short.report], ['20-day', 'High', 'Report']],
-  ['the high, when it is not the first', [level.thenHigh(20, '$457.30')], ['Then: its 20-session high, $457.30.']],
   ['the calendar\'s kinds, and the one that is shorter on a phone', [{ ...calendar.kinds }, calendar.aroundShort], [{ around: 'Companies around it', economy: 'Economy', plan: 'Your plan' }, 'Around it']],
   ['in a day\'s box', { ...calendar.words }, { followed: 'You followed', check: 'Check', report: 'Report day', jobs_report: 'Jobs report', fed_decision: 'Fed', consumer_prices: 'Prices (CPI)', closed: 'Closed', ended: 'Plan ended' }],
   ['the economy\'s days', Object.values(calendar.economy).map(({ title, what }) => [title, what]), [

@@ -32,7 +32,7 @@
 //                       its two earnings figures; a move's day and the three moves), the moves side by side, the price
 //                       moves that woke the check early, whether the plan's price test runs and since when it does not,
 //                       what the check read (four counts), whether a fact was added, whether the plan ended, the next
-//                       check's date. So every stored field the update panel shows is in the file (the plan thread's
+//                       check's date. So every stored field the panel shows of an update is in the file (the plan thread's
 //                       ruling 12 of 27 Dec 2026; model.test.js holds it). Out: the player's id, the update's and the
 //                       check's ids, each item's id, our codes (what woke the check, which line it is, why the price
 //                       test stopped, what a report's figures are), the words' version, the schema.

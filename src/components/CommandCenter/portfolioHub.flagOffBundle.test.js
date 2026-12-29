@@ -24,8 +24,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import tailwind from '@tailwindcss/postcss';
 import { Parser } from 'acorn';
 import acornJsx from 'acorn-jsx';
+import postcss from 'postcss';
 import { build } from 'vite';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -634,4 +636,32 @@ describe('the guide\'s switch off: the onboarding guide folds away', () => {
     const parts = 'src/components/CommandCenter/sections/GuideParts.jsx';
     expect((await bundle(parts, [], `${read(parts)}\nconst PARTS = GUIDE.strip.parts;\n`, GUIDE_SWITCH)).trim()).not.toBe('');
   }, 60000);
+});
+
+// ── the stylesheet ──────────────────────────────────────────────────────────
+//
+// Tailwind reads the text of every file for its own class names, comments too, whatever a switch says. One such word in a file that is drawn only with
+// a switch on, be it a style's value or a word of a sentence, and the app's stylesheet has a rule more with both off. So the sheet is made from the
+// files as they are, the way the build makes it (postcss.config.js), once with the files of the two lists above and once without them. The tests' own
+// words are left out of both, or one that stands in a test too would hide it. The whole build's stylesheet is compared with main's once, in the build
+// report.
+
+describe('the two switches off: no file of the Plans tab or of the guide adds a rule to the stylesheet', () => {
+  const TESTS = ['src/**/*.test.*', 'src/**/__fixtures__/**', 'src/**/__tests__/**', 'src/**/__testsupport__/**'];
+  let sheets = 0;
+  /** The app's stylesheet from every file but `out`. The plugin keeps what it made by the sheet's name, so each has a name of its own. */
+  async function sheetWithout(out) {
+    sheets += 1;
+    const leaves = [...TESTS, ...out].map((rel) => `@source not "../${rel}";`).join('\n');
+    const { css } = await postcss([tailwind({ base: REPO, optimize: false })]).process(`${read('src/index.css')}\n${leaves}\n`, { from: path.join(REPO, 'src', `sheet-${sheets}.css`) });
+    return css.split('\n');
+  }
+  const more = (sheet, than) => { const has = new Set(than); return sheet.filter((line) => !has.has(line)); };
+
+  it('the sheet is the same without them', async () => {
+    const [all, without] = [await sheetWithout([]), await sheetWithout([...FORM_MODULES, ...GUIDE_MODULES])];
+    expect([more(all, without), all.length]).toEqual([[], without.length]);
+    // The control: a file that is taken out takes its rules with it.
+    expect(more(all, await sheetWithout(['src/components/**'])).length).toBeGreaterThan(20);
+  }, 120000);
 });

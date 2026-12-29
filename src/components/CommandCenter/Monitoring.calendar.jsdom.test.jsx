@@ -86,6 +86,26 @@ describe('opening a tab', () => {
     press(tab('calendar'));
     expect(here()).toEqual(['2027-03']);
   });
+  it('a tab stays on the slide it was opened on, also when it would open on another one by now', () => {
+    row.show(W.quiet, { today: '2026-12-23' });
+    press(tab('calendar'));
+    expect(here()).toEqual(['2026-12']);
+    row.again(W.quiet, { today: '2026-12-26' });
+    expect(here()).toEqual(['2026-12']);
+    row.show(W.quiet, { today: '2026-12-26' });
+    press(tab('calendar'));
+    expect(here()).toEqual(['2027-01']);
+  });
+  it('a month more, and the oldest one gone: the track stands on the month the player left it on, which has another place now', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function widthOf() { return this.dataset?.hubMonitorTrack === '' ? 700 : 0; });
+    const track = () => q('[data-hub-monitor-track]');
+    show('weeks');
+    go('2027-03');
+    expect([here(), track().scrollLeft]).toEqual([['2027-03'], 3 * 700]);
+    const { panel } = W.weeks;
+    row.again(W.weeks, { monitor: { panel: { ...panel, calendar: { ...panel.calendar, from: '2027-01-01', to: '2027-05-31' } } } });
+    expect([here(), track().scrollLeft]).toEqual([['2027-03'], 2 * 700]);
+  });
   it('a tab with less in it keeps the height the row had, until the row has another width', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function heightOf() { return this.getAttribute('role') === 'tabpanel' ? 512 : 0; });
     row.show(W.quiet);
@@ -158,6 +178,8 @@ describe('a day', () => {
     press(day('2027-01-08'));
     const things = () => [...month().querySelectorAll('[data-hub-calendar-told] [data-hub-calendar-thing]')].map((el) => [el.textContent, el.getAttribute('aria-pressed')]);
     expect([things(), told()]).toEqual([[['Check', 'true'], ['Jobs report', 'false']], expect.stringContaining(`Atlas checked ${STOCK}`)]);
+    // Each is small on every width, and is pressed past its edge too.
+    expect([...month().querySelectorAll('[data-hub-calendar-told] [data-hub-calendar-thing]')].map((el) => [el.style.position, el.querySelectorAll('[data-hub-monitor-reach]').length])).toEqual([['relative', 1], ['relative', 1]]);
     press(month().querySelector('[data-hub-calendar-thing="2027-01-08 jobs_report "]'));
     expect([things(), told()]).toEqual([[['Check', 'false'], ['Jobs report', 'true']], expect.stringContaining('How many jobs were added last month.')]);
     // an answer or a new read of the panel keeps the day and the thing
@@ -207,8 +229,12 @@ describe('the four kinds', () => {
     for (const width of [362, 292]) {
       show('quiet', { width });
       expect(['company', 'around', 'economy', 'plan'].map((name) => [kind(name).textContent, kind(name).getAttribute('aria-label')])).toEqual([['PWR', null], ['Around it', 'Companies around it'], ['Economy', null], ['Your plan', null]]);
+      // Pressed past its edge too, which it is not on a wide row.
+      expect(['company', 'around', 'economy', 'plan'].map((name) => [kind(name).style.position, kind(name).querySelectorAll('[data-hub-monitor-reach]').length])).toEqual(Array(4).fill(['relative', 1]));
       row.close();
     }
+    show('quiet');
+    expect(['company', 'around', 'economy', 'plan'].flatMap((name) => [...kind(name).querySelectorAll('[data-hub-monitor-reach]')])).toEqual([]);
   });
   it('a long company name gives way to its symbol on a wide row too', () => {
     const world = { ...W.quiet, row: { ...W.quiet.row, name: 'International Business Machines Corporation' } };
@@ -225,16 +251,26 @@ describe('the four kinds', () => {
     press(kind('around'));
     expect(foot()).toEqual([['MasTec No report date published yet', true]]);
   });
-  it('no name at the foot is ever cut: on a phone the sentence takes a row of its own when both do not fit', () => {
-    for (const width of [932, 772, 362, 332, 292]) {
+  // The approved card: "With more than one company the names are joined by commas; on a phone the line is cut with "…"." The names give way, so what is said of them is always there.
+  it('several names at the foot of a phone have one row and are cut with "…", and what is said of them is whole; a name alone is never cut, and none is on a wide row', () => {
+    const foot = () => [...month().querySelectorAll('[data-hub-calendar-foot]')].filter((el) => el.closest('[aria-hidden="true"]') === null);
+    const isHeld = (el) => el.style.whiteSpace === 'nowrap' || Boolean(el.style.textOverflow || el.style.overflow);
+    const held = (el) => [el, ...el.querySelectorAll('*')].filter(isHeld).map((one) => one.textContent);
+    for (const width of [362, 332, 292]) {
       show('reports_missing', { width });
-      const foot = [...month().querySelectorAll('[data-hub-calendar-foot]')];
-      expect(foot.length, `${width}`).toBeGreaterThan(0);
-      for (const el of foot) {
-        expect([el, ...el.querySelectorAll('*')].filter((one) => one.style.whiteSpace === 'nowrap' || one.style.textOverflow || one.style.overflow).length, `${width}`).toBe(0);
-        const [lead, text] = el.querySelector('strong') ? [el.querySelector('strong'), el.querySelector('strong').parentElement] : [null, null];
-        if (lead && width < 760) expect([text.style.display, text.style.flexWrap], `${width}`).toEqual(['flex', 'wrap']);
-      }
+      const [several, ...others] = foot();
+      const [names, says] = several.querySelector('strong').parentElement.children;
+      expect([names.textContent, names.style.overflow, names.style.textOverflow, names.style.whiteSpace, names.parentElement.style.flexWrap], `${width}`).toEqual(['Eaton, MasTec', 'hidden', 'ellipsis', 'nowrap', 'nowrap']);
+      expect([says.textContent, says.style.flexShrink, says.style.whiteSpace, says.style.overflow], `${width}`).toEqual(['No report date published yet', '0', 'nowrap', '']);
+      expect(others.flatMap(held), `${width}`).toEqual([]);
+      row.close();
+      show('quiet', { width });
+      expect(foot().map((el) => [el.textContent, el.querySelector('strong').parentElement.style.flexWrap, held(el)]), `${width}`).toEqual([['MasTec No report date published yet', 'wrap', []]]);
+      row.close();
+    }
+    for (const width of [932, 772]) {
+      show('reports_missing', { width });
+      expect([foot().length > 0, foot().flatMap(held)], `${width}`).toEqual([true, []]);
       row.close();
     }
   });

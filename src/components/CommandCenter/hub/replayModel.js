@@ -145,7 +145,7 @@ function aheadLinesOf(level, at, { isTrend, marksNow, best, reachedOn, now }) {
     return [say(away && M.replay.above(away), line(length, level.text)), say(then)];
   }
   const distance = away && M.replay.aboveClose(away);
-  if (level.code === 'high20') return [say(distance, (at === 0 ? M.replay.level.high : M.replay.level.thenHigh)(FAST, level.text))];
+  if (level.code === 'high20') return [say(distance, M.replay.level.high(FAST, level.text))];
   const within = best && reachedOn === null ? awayOf(now.target.value, best.close) : null;
   return [say(distance, M.replay.level.target(level.text)), say(within && M.replay.cameWithin(within, formatHubMarketDate(best.date)))];
 }
@@ -173,9 +173,11 @@ function levelsOf(model, { hurdles, below, passed, reportDay }) {
   // The 20-session high is a hurdle only when no target is ahead: the plan has none, or it was reached.
   const isTargetAhead = hurdles.some((level) => level.code === 'target');
   const isHigh = (level) => level.code !== 'high20' || !isTargetAhead;
-  // Too many for the ladder: the slow average goes first, the least of them.
+  // Too many for the ladder: the slow average under the price goes first. One that is still ahead is a hurdle and stays, and the high goes, which only
+  // stands in for a target.
   const isTooMany = [...hurdles, ...below, ...passed].filter(isHigh).length > MOST;
-  const stands = (level) => isHigh(level) && !(isTooMany && level.code === 'sma50');
+  const least = hurdles.some((level) => level.code === 'sma50') ? 'high20' : 'sma50';
+  const stands = (level) => isHigh(level) && !(isTooMany && level.code === least);
   const ahead = hurdles.filter(stands).map((level, at) => ({ ...level, number: at + 1, isPassed: false, lines: aheadLinesOf(level, at, model) }));
   const under = below.filter(stands).map((level) => ({ ...level, number: null, isPassed: false, lines: underLinesOf(level, model) }));
   const done = passed.filter(stands).map((level) => ({ ...level, number: null, isPassed: true, lines: passedLinesOf(level) }));
@@ -229,7 +231,8 @@ export function nowLinesOf(model) {
 
 /**
  * Then and now, side by side: a row a fact, `{ id, name, short, then, now }`. A cell is `{ text }`, `{ holds }`, or null for nothing. The first
- * night's two distances are the server's ready text; a number of tonight that is not there says so (`isMissing`).
+ * night's two distances are the server's ready text, and stand without tonight's numbers too; a number of tonight that is not there says so
+ * (`isMissing`).
  */
 export function thenAndNowOf(model) {
   const { picture, now, marksThen, marksNow } = model;
@@ -245,7 +248,8 @@ export function thenAndNowOf(model) {
   const level = (code) => model.levels.find((one) => one.code === code) ?? null;
   const distance = (code, name, passed) => {
     const [first, one] = [picture?.tiles[code] ?? null, level(code)];
-    return first === null || one === null ? null : { id: code, name, short: null, then: { text: first }, now: { text: one.isPassed ? passed : one.away } };
+    if (first === null || (one === null && isKnown)) return null;
+    return { id: code, name, short: null, then: { text: first }, now: one && { text: one.isPassed ? passed : one.away } };
   };
   return [price, ...marks, distance('stop', table.toStop, table.broken), distance('target', table.toTarget, table.reached)].filter(Boolean);
 }

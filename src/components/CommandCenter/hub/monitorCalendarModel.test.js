@@ -27,6 +27,8 @@ const withDay = (name, code, over, symbol = null) => {
   const days = calendar.days.flatMap((d) => (d.code !== code || d.symbol !== symbol ? [d] : over === null ? [] : [{ ...d, ...over }]));
   return changed(name, { calendar: { ...calendar, days } });
 };
+/** The same example with its days put another way: moved, taken away or added to. */
+const withDays = (name, change) => { const { calendar } = W[name].panel; return changed(name, { calendar: { ...calendar, days: change(calendar.days).toSorted((a, b) => a.day.localeCompare(b.day)) } }); };
 const slideOf = (world, month, shown = SHOWN) => monthSlideOf(of(world), month, shown);
 /** What the box says once a day is pressed: its date line, and each of its things as it reads. */
 const read = ({ lead, text }) => [lead, text].filter(Boolean).join(' ');
@@ -70,6 +72,17 @@ describe('the months', () => {
   it('a calendar that could not be read is none, never an empty one', () => {
     expect(of(W.not_read)).toBeNull();
   });
+  it('a day\'s marks are its kinds, one of each; two companies around it, alone on a day, are two; and the stock\'s own report day is the one that is lit', () => {
+    const both = (day) => withDays('quiet', (days) => days.map((d) => (['ETN', 'DUK'].includes(d.symbol) ? { ...d, day } : d)));
+    const marks = (day) => slideOf(both(day), '2027-01').days.find((d) => d.day === day).marks;
+    expect([marks('2027-01-08'), marks('2027-01-12')]).toEqual([['economy', 'around'], ['around', 'around']]);
+    expect(['2027-01', '2027-02'].map((month) => slideOf(W.quiet, month).days.filter((d) => d.isReport).map((d) => d.day))).toEqual([[], ['2027-02-19']]);
+  });
+  it('a kind or a code this build does not know, of a newer server, is left out: no day of it, and nothing else moves', () => {
+    const NEW = [['plan', 'a_new_one'], ['economy', 'retail_sales'], ['company', 'dividend'], ['around', 'split'], ['a_new_kind', 'report']].map(([kind, code]) => ({ ...W.quiet.panel.calendar.days[0], day: '2027-01-12', kind, code }));
+    const newer = withDays('quiet', (days) => [...days, ...NEW]);
+    expect([of(newer).events, slideOf(newer, '2027-01').days.find((d) => d.day === '2027-01-12').label]).toEqual([of(W.quiet).events, null]);
+  });
 });
 
 describe('what a day says', () => {
@@ -98,6 +111,25 @@ describe('what a day says', () => {
     const older = { ...W.weeks.panel.earlier, more: true };
     expect(says(changed('weeks', { earlier: older }), '2026-12-30')).toEqual([`Shadow checked ${STOCK} Nothing is going wrong.`]);
     expect(says(changed('weeks', { earlier: null }), '2026-12-30')).toEqual([`Shadow checked ${STOCK} Nothing is going wrong.`]);
+  });
+  it('without the day of the follow no check is called the first, and an older one says no more than what it found', () => {
+    expect(says(withDay('quiet', 'followed', null), '2026-12-30')).toEqual([`Shadow checked ${STOCK} Nothing is going wrong. What it read 6 headlines · 5 nights of prices · the report calendar`]);
+    // Whether the plan was strained before the calendar's first day is not known.
+    expect(says(withDay('weeks', 'followed', null), '2026-12-30')).toEqual([`Shadow checked ${STOCK} Nothing touched the idea.`]);
+  });
+  it('what a check read is said in its own counts: a list that was cut by "more than", and a part it did not read not at all', () => {
+    const readWith = (over) => says(changed('quiet', { update: { ...W.quiet.panel.update, read: { ...W.quiet.panel.update.read, ...over } } }), '2026-12-30')[0].split('What it read ')[1];
+    expect([{ headlines: 20, headlinesCut: true }, { priceNights: 0 }, { reportCalendar: false }, { priceNights: 1 }].map(readWith)).toEqual([
+      'more than 20 headlines · 5 nights of prices · the report calendar', '6 headlines · the report calendar', '6 headlines · 5 nights of prices', '6 headlines · 1 night of prices · the report calendar',
+    ]);
+  });
+  it('a plan that ended after its last check: that day keeps what the check found, not what the plan was then', () => {
+    const over = { ended: { by: 'player', reason: 'player_stopped', day: '2027-01-04', words: 'Jan 4' } };
+    // Also when the check's day in the panel is the day it ended.
+    for (const check of [W.strained_calm.panel.check, { ...W.strained_calm.panel.check, day: '2027-01-04' }]) {
+      const [said] = says(changed('strained_calm', { ...over, check }), '2026-12-31');
+      expect([said.includes('Nothing touched the idea.'), /strained/i.test(said)]).toEqual([true, false]);
+    }
   });
   it('a plan that is strained now: its newest quiet check says so, and no older one says that nothing goes wrong', () => {
     expect(says(W.strained_calm, '2026-12-31')[0]).toContain('Checked Thu Dec 31. Nothing new. Still strained.');
@@ -174,6 +206,8 @@ describe('which day is chosen', () => {
     expect([told(W.quiet, '2026-12'), told(W.quiet, '2027-01'), told(W.quiet, '2027-02'), told(W.weeks, '2026-12')]).toEqual([['2026-12-30', 'First check'], ['2027-01-07', 'Check'], ['2027-02-19', 'Report day'], ['2026-12-30', 'First check']]);
     const alone = changed('quiet', { calendar: { ...W.quiet.panel.calendar, days: W.quiet.panel.calendar.days.filter((d) => d.kind === 'closed') } });
     expect(told(alone, '2027-01')).toEqual(['2027-01-01', 'Closed']);
+    // What falls on today is still to come.
+    expect(told({ ...W.quiet, today: '2027-01-07' }, '2027-01')).toEqual(['2027-01-07', 'Check']);
   });
   it('a press keeps the day of its month, and a kind that is switched off takes its days away', () => {
     const at8 = chosenDay(chosenDay(SHOWN, '2027-01-08'), '2027-02-05');
@@ -192,6 +226,9 @@ describe('which day is chosen', () => {
     expect(at(chosenEvent(chosenDay(SHOWN, day), other))).toEqual([['Check', 'Jobs report'], 1]);
     // the company's own report before one around it
     expect(slideOf(W.reports_timed, '2027-02').told.events.map((e) => e.word)).toEqual(['Report day', 'MasTec']);
+    // and before the check of that day; the day's name read aloud has every one of its things
+    expect(slideOf(withDay('quiet', 'next_check', { day: '2027-02-19' }), '2027-02').told.events.map((e) => e.word)).toEqual(['Report day', 'Check']);
+    expect(slideOf(withDay('quiet', 'next_check', { day }), '2027-01').days.find((d) => d.day === day).label).toBe('Fri Jan 8: Shadow checks your plan, Jobs report');
   });
   it('a word beside the agent leads to its own report, whatever was switched off', () => {
     const word = (id) => mindOf(W.reports_timed).find((one) => one.id === id).to;
@@ -223,6 +260,9 @@ describe('a month with nothing on it', () => {
     const quiet = changed('quiet', { calendar: { ...W.quiet.panel.calendar, days: W.quiet.panel.calendar.days.filter((d) => d.kind === 'economy') } });
     expect(slideOf(quiet, '2027-01', switched(SHOWN, 'economy')).empty).toBe(EMPTY);
   });
+  it('the room under a month is the same whichever kinds are on: nothing moves when one is pressed', () => {
+    for (const kind of KINDS) expect(slideOf(W.quiet, '2027-01', switched(SHOWN, kind)).room, kind).toEqual(slideOf(W.quiet, '2027-01').room);
+  });
 });
 
 describe('the companies whose next report has no day', () => {
@@ -232,6 +272,8 @@ describe('the companies whose next report has no day', () => {
     expect(footsOf(W.reports_missing, '2027-01')).toEqual(['Eaton, MasTec No report date published yet', 'No report calendar lists Prysmian.']);
     expect(footsOf(W.reports_missing, '2027-01', chosenDay(SHOWN, '2027-01-08'))).toHaveLength(2);
     expect(footsOf(W.reports_timed, '2027-01')).toEqual([]);
+    // One name is told from several: only several may be cut where the row is narrow.
+    expect([W.reports_missing, W.quiet].map((world) => slideOf(world, '2027-01').foot[0].isSeveral)).toEqual([true, false]);
   });
   it('while the research alone, or the research with the nightly read, knows the dates, nothing is said of what was published: only that it was not read so far', () => {
     for (const name of ['before_off', 'reports_unread', 'no_report_known']) expect(footsOf(W[name], '2027-01'), name).toEqual(['Report dates further ahead are not read yet.']);

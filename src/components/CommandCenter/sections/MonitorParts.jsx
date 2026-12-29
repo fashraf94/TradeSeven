@@ -23,6 +23,16 @@ export const CONTAINER = `@${'container'}`;
 
 /** Given to a control's ref, which React calls once as it comes: it takes the focus. */
 export const arriveHere = (el) => el?.focus({ preventScroll: true });
+/** The same, for what also comes with its whole slide: it takes the focus from that slide or from nowhere, never from what the player went on to. */
+export function arriveIfHere(el) {
+  const slide = el?.closest('[data-hub-monitor-slide]');
+  if (slide && (slide.contains(document.activeElement) || document.activeElement === document.body)) arriveHere(el);
+}
+/** The same, for what stands in the place of the button that was pressed: only while the focus is nowhere, because it went with that button. */
+export const arriveFromNowhere = (el) => { if (document.activeElement === document.body) arriveHere(el); };
+
+/** On a phone a small control is pressed beyond its edge too, as far as nothing else is pressed there: so many px to each side, over it and under it. The control is its containing block. */
+export const Reach = ({ side = 0, under = 0, over = under }) => <span aria-hidden="true" data-hub-monitor-reach="" style={{ position: 'absolute', inset: `${-over}px ${-side}px ${-under}px` }} />;
 
 /** The company's own color, on its mark, its line and its report. */
 export const companyColor = () => cssVar('blue');

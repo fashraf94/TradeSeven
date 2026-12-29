@@ -152,6 +152,8 @@ describe('the rest of a page', () => {
     expect([pageOf(W.ended_test, '2026-12-28').days[2], pageOf(W.ended_player, '2026-12-28').days[3]].map(({ mark, label }) => [mark, label])).toEqual([['ended', 'Wed Dec 30: Plan ended'], ['ended', 'Thu Dec 31: Plan ended']]);
     const every = withWeeks([['2026-12-28', ['check_quiet', 'check_read_through', 'check_strained', 'check_data_gap', 'check_wrong_if'], null]]);
     expect(pageOf(every, '2026-12-28').days.map(({ label }) => label)).toEqual(['Mon Dec 28: Check', 'Tue Dec 29: Check', 'Wed Dec 30: Check', 'Thu Dec 31: Check', 'Fri Jan 1: Plan ended']);
+    // A day of a newer server that this build has no word for is drawn as an empty one, never as a mark without a name.
+    expect(pageOf(withWeeks([['2026-12-28', ['a_new_one', '', 'check_quiet', '', 'closed'], 'quiet']]), '2026-12-28').days.map(({ mark, label }) => [mark, label])).toEqual([[null, null], [null, null], ['check', 'Wed Dec 30: Check'], [null, null], ['closed', 'Fri Jan 1: Closed']]);
   });
   it('what the player did, in the order it was done, each once; nothing is said as that, and an answer that could not be read is left out', () => {
     expect(['2026-12-21', '2026-12-28'].map((week) => pageOf(W.quiet, week).did)).toEqual([['You followed the plan on Tuesday.'], ['Nothing this week.']]);

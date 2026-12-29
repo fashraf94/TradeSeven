@@ -4,7 +4,7 @@
 // slides' names. It opens under the followed plan it belongs to (FollowedRows.jsx) and draws what the hook read for it (src/hooks/useHubPlans.js).
 //   - THE WORDS AROUND THE AGENT each have a stored fact behind them. They light one after another, once; a press lights one and goes to the
 //     tab, the slide and the day it belongs to.
-//   - THE TABS open by a press or by the arrow keys, as the hub's own sections do. Each keeps the slide the player left it on.
+//   - THE TABS open by a press or by the arrow keys, as the hub's own sections do. Each keeps the slide it opened on, or the one the player left it on.
 //   - THE SLIDES move by a swipe (the browser's own), by a mouse drag, by the arrows, by the arrow keys and by their names, and left always
 //     goes back. A slide out of view cannot be reached. A drag never presses what is under it. Of many slides the names around the open one stand.
 //   - THE HEIGHT does not change while the player moves around in a tab: every line it can say has its room from the start. Another tab may need
@@ -38,7 +38,7 @@ import MonitorCalendar from './MonitorCalendar';
 import MonitorDig from './MonitorDig';
 import MonitorNotes from './MonitorNotes';
 import MonitorPlan from './MonitorPlan';
-import { Act, companyColor, keepDots, Labels, Light, Mark, Said, StateDot } from './MonitorParts';
+import { Act, companyColor, keepDots, Labels, Light, Mark, Reach, Said, StateDot } from './MonitorParts';
 import { Unseen } from './PlanParts';
 
 /** The height the open row has on each form before its panel is there: what it then has, or a little less (measured in a browser at six widths). */
@@ -71,6 +71,7 @@ function Word({ word, place, form, isLit, onPress, reducedMotion }) {
         <span aria-hidden="true" style={{ display: 'inline-block', width: form.isNarrow ? 6 : 7, height: form.isNarrow ? 6 : 7, borderRadius: '50%', marginRight: form.isNarrow ? 4 : 6, verticalAlign: 1, background: toneOf(word.tone) }} />
         {place.text}
       </Label>
+      {form.isPhone ? <Reach under={9} /> : null}
     </button>
   );
 }
@@ -198,9 +199,10 @@ function Names({ slides, at, form, onGo, list, wasOn }) {
           return (
             <button
               key={slide.id} ref={i === at ? takesFocus : undefined} type="button" aria-current={i === at ? 'true' : undefined} aria-label={isDot || word !== slide.name ? slide.name : undefined} onClick={() => onGo(i)} data-hub-monitor-name={slide.id}
-              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', border: 'none', borderRadius: 99, display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink3, background: i === at && !form.isPhone ? tint('scrim', 0.1) : 'transparent', minHeight: form.isPhone ? PHONE_TARGET : 36, padding: isDot ? 0 : form.isPhone ? '0 6px' : '0 12px', ...(isDot ? { flex: '1 1 0', minWidth: 16, maxWidth: PHONE_TARGET } : null), ...(isUnder ? place : null) }}
+              style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'relative', border: 'none', borderRadius: 99, display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink3, background: i === at && !form.isPhone ? tint('scrim', 0.1) : 'transparent', minHeight: form.isPhone ? PHONE_TARGET : 36, padding: isDot ? 0 : form.isPhone ? '0 6px' : '0 12px', ...(isDot ? { flex: '1 1 0', minWidth: 16, maxWidth: PHONE_TARGET } : null), ...(isUnder ? place : null) }}
             >
               {isDot ? <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: tint('scrim', 0.22) }} /> : <Label size={13} weight={600}>{word}</Label>}
+              {isUnder && isDot ? <Reach over={0} under={10} /> : null}
             </button>
           );
         })}
@@ -229,7 +231,7 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
   const [tab, setTab] = useState('plan');
   const open = tabs.find((one) => one.id === tab) ?? tabs[0];
   const { slides } = open;
-  // The slide each tab stands on, by the tab, once the player has moved in it.
+  // The slide each tab stands on, by the tab, from when it was opened: the one a tab opens on can be another one tomorrow.
   const [places, setPlaces] = useState({});
   const [names, wasOnName] = [useRef(null), useRef(false)];
   const setHere = (slide) => {
@@ -251,8 +253,8 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
   const drag = useRef(null);
   const wasDragged = useRef(false);
   const last = slides.length - 1;
-  // The track stands on its slide as it comes, with each tab, and again when the row has another width.
-  const arrives = useCallback((el) => { track.current = el; if (el) { goal.current = null; el.scrollLeft = at * el.clientWidth; } }, [open.id, form.width, last]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The track stands on its slide as it comes, with each tab, and again when the row has another width or the tab other slides (a new week, a new month).
+  const arrives = useCallback((el) => { track.current = el; if (el) { goal.current = null; el.scrollLeft = at * el.clientWidth; } }, [open.id, form.width, last, slides[0].id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goTo = (to) => {
     const el = track.current;
@@ -268,14 +270,18 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
   const frame = useRef(null);
   const [kept, setKept] = useState({ width: null, height: 0 });
   const openTab = (next, slide = null) => {
-    if (slide !== null) setPlaces((was) => ({ ...was, [next]: slide }));
+    const { home } = tabs.find((one) => one.id === next);
+    setPlaces((was) => ({ ...was, [next]: slide ?? was[next] ?? home }));
     if (next === open.id) return;
+    // The player read on: what the last answer did is said no more, and the replay's door, which had the focus back, does not take it again.
+    monitoring.heard();
+    setDoor((was) => (was === 'back' ? 'shut' : was));
     setKept({ width: form.width, height: frame.current?.offsetHeight ?? 0 });
     setTab(next);
   };
   const goWhere = (to) => {
     const next = tabs.find((one) => one.id === to.tab);
-    if (to.answer) { setAnswer(to.answer); setDoor('shut'); }
+    if (to.answer) { monitoring.heard(); setAnswer(to.answer); setDoor('shut'); }
     if (to.day) setShown((was) => shownAt(was, to));
     const slide = to.day ? monthOf(to.day) : to.slide ?? next.home;
     if (next === open) goTo(placeOf(slide)); else openTab(next.id, slide);
@@ -347,9 +353,9 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
       <div ref={frame} role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${open.id}`} style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: kept.width === form.width ? kept.height : 0 }}>
         <Unseen><span aria-live="polite">{place(at)}</span></Unseen>
         <div
-          key={open.id} ref={arrives} tabIndex={-1} data-hub-monitor-track=""
+          key={open.id} ref={arrives} tabIndex={-1} data-hub-monitor-track="" data-hub-inset-focus=""
           onScroll={onScroll} onWheel={() => { goal.current = null; }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={onClickCapture}
-          style={{ display: 'flex', flex: '1 0 auto', minHeight: slideHeightOf(form), overflowX: 'auto', overflowY: 'hidden', scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain', scrollbarWidth: 'none', outline: 'none' }}
+          style={{ display: 'flex', flex: '1 0 auto', minHeight: slideHeightOf(form), overflowX: 'auto', overflowY: 'hidden', scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain', scrollbarWidth: 'none' }}
         >
           {slides.map((slide, i) => (
             <div key={slide.id} role="group" aria-label={place(i)} inert={i !== at} data-hub-monitor-slide={slide.id} style={{ flex: '0 0 100%', minWidth: 0, scrollSnapAlign: 'start', scrollSnapStop: 'always' }}>
@@ -381,6 +387,11 @@ export default function Monitoring({ keys, id, row, monitor, monitoring, width, 
   const reducedMotion = useReducedMotion() === true;
   const form = useMemo(() => formOf(width), [width]);
   const { status, error } = monitor;
+  // The button goes with its line while the read is out: the focus goes to the row's own first, which stays.
+  const retry = ({ currentTarget }) => {
+    currentTarget.closest('[data-hub-followed-plan]')?.querySelector('[data-hub-plan-row]').focus({ preventScroll: true });
+    monitoring.retry();
+  };
   return (
     <motion.section
       id={id} aria-labelledby={status === 'ready' ? `${id}-title` : undefined} aria-label={status === 'ready' ? undefined : M.section.name} data-hub-monitor={status} data-hub-monitor-form={form.isNarrow ? 'narrow' : form.isPhone ? 'phone' : 'wide'}
@@ -391,7 +402,7 @@ export default function Monitoring({ keys, id, row, monitor, monitoring, width, 
       {status === 'error' ? (
         <div role="alert" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: form.isPhone ? 14 : 24, fontSize: 14, lineHeight: 1.5, color: C.ink }}>
           <span style={{ flex: '1 1 220px', minWidth: 0 }}>{error?.message ?? M.notLoaded}</span>
-          <Act form={form} word={PLANS.retry} onPress={monitoring.retry} data-hub-monitor-act="retry" style={{ flex: 'none' }} />
+          <Act form={form} word={PLANS.retry} onPress={retry} data-hub-monitor-act="retry" style={{ flex: 'none' }} />
         </div>
       ) : null}
       {status === 'ready' ? <Panel ref={keys} id={id} row={row} monitor={monitor} monitoring={monitoring} form={form} today={today} onOpenPlan={onOpenPlan} onNewIdea={onNewIdea} /> : null}

@@ -4,12 +4,12 @@
 // plan has. A part the plan does not have is not drawn.
 //   - The drawings are the 54 the founder approved (src/data/ideaPictures.js); hub/monitorPictures.js picks them, hub/monitorDrawings.js places them.
 //   - A part with a source has a whole wire with a light running along it, an open one a dashed wire. The badge says it in words, on a phone to a
-//     screen reader alone.
+//     screen reader alone; which part it is, a screen reader is told beside it, because two badges can say the same.
 //   - The company can be pressed where its row says what it sells: its name is the button, and the picture over it is a part of that button. Else
 //     the name is a name.
 // No effect, timer, listener or observer.
 
-import React from 'react';
+import React, { useId } from 'react';
 import { IDEA_PICTURES } from '../../../data/ideaPictures';
 import { cssVar } from '../../../theme/cssTokens';
 import { C, HAIR_2, tint } from '../hub/hubStyle';
@@ -49,6 +49,7 @@ const linesOf = ({ isPhone }) => (isPhone
  * @param {function} p.onChoose   the player asks for another one
  */
 export default function MonitorPicture({ slide, form, chosen, onChoose, reducedMotion }) {
+  const names = useId();
   const places = scenePlacesOf(slide, form);
   const { width, height, floor, scale, stations } = places;
   const at = (v, of) => `${(v / of) * 100}%`;
@@ -98,6 +99,7 @@ export default function MonitorPicture({ slide, form, chosen, onChoose, reducedM
             type="button"
             aria-pressed={part.id === chosen}
             aria-label={form.isPhone ? part.badge : undefined}
+            aria-describedby={`${names}${part.id}`}
             onClick={() => onChoose(part.id)}
             data-hub-monitor-badge={part.id}
             style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'absolute', left: at(x, width), top: at(floor + y, height), transform: 'translate(-50%, -50%)', width: 'max-content', display: 'flex', alignItems: 'center', gap: 7, padding: form.isPhone ? 6 : '7px 12px 7px 8px', borderRadius: 99, whiteSpace: 'nowrap', color: C.ink, background: `linear-gradient(${tint(tone, 0.12)}, ${tint(tone, 0.12)}), ${C.surface}`, border: part.open ? `1px dashed ${cssVar('amber')}` : `1px solid ${tint('teal', 0.5)}`, boxShadow: rimOf(part.id === chosen) }}
@@ -107,6 +109,7 @@ export default function MonitorPicture({ slide, form, chosen, onChoose, reducedM
           </button>
         );
       })}
+      {places.badges.map(({ part }) => <span key={part.id} id={`${names}${part.id}`} hidden>{part.name}</span>)}
     </Fitted>
   );
 }

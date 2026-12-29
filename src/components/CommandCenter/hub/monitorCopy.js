@@ -314,7 +314,6 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
       target: (price) => `The plan's target, ${price}.`,
       stop: (price) => `The plan's stop, ${price}.`,
       high: (sessions, price) => `Its ${sessions}-session high, ${price}.`,
-      thenHigh: (sessions, price) => `Then: its ${sessions}-session high, ${price}.`,
       average: (days, price) => `Its ${days}-day average, ${price}.`,
       firstBack: (days, price) => `First: back above its ${days}-day average, ${price}.`,
       thenBack: (days, price) => `Then: back above its ${days}-day average, ${price}.`,

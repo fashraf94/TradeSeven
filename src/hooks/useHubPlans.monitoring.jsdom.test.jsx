@@ -74,12 +74,13 @@ describe('opening a row', () => {
   // The list calls it as it is drawn (sections/MonitoringSection.jsx), and again with every read of the tab.
   it('as the player arrives a row opens by itself: not over one that is open, not once the player has closed one, and for the next player again', async () => {
     const view = await open();
-    await press('arrive', ROW);
+    const ids = ['plan-1', 'plan-2'];
+    await press('arrive', ROW, ids);
     expect([seen.monitor.id, seen.monitor.status, route.named('readPanel').length]).toEqual(['plan-1', 'ready', 1]);
-    await press('arrive', { ...ROW, planId: 'plan-2' });
+    await press('arrive', { ...ROW, planId: 'plan-2' }, ids);
     expect([seen.monitor.id, route.named('readPanel').length]).toEqual(['plan-1', 1]);
     await press('close');
-    await press('arrive', ROW);
+    await press('arrive', ROW, ids);
     expect([seen.monitor, route.named('readPanel').length]).toEqual([null, 1]);
     // What the player opens is theirs all the same.
     await openRow();
@@ -87,8 +88,20 @@ describe('opening a row', () => {
     r.identity = { resolved: true, uid: 'uid-B', authEpoch: 1 };
     await view.rerender();
     expect(seen.monitor).toBeNull();
-    await press('arrive', ROW);
+    await press('arrive', ROW, ids);
     expect([seen.monitor.id, route.named('readPanel').length]).toEqual(['plan-1', 3]);
+  });
+  it('the open plan left the list: as the player arrives it is let go and another opens in its place; once the player has closed one, it is let go and none does', async () => {
+    const other = { ...ROW, planId: 'plan-2' };
+    await open();
+    await press('arrive', ROW, ['plan-1', 'plan-2']);
+    route.on.readPanel = good({ panel: { ...WORLDS.quiet.panel, planId: 'plan-2' } });
+    await press('arrive', other, ['plan-2']);
+    expect([seen.monitor.id, seen.monitor.status]).toEqual(['plan-2', 'ready']);
+    await press('close');
+    await openRow(other);
+    await press('arrive', ROW, ['plan-1']);
+    expect(seen.monitor).toBeNull();
   });
   it('one row at a time, and an older answer is dropped: the row that was closed, and the one another took the place of', async () => {
     await open();
@@ -173,6 +186,82 @@ describe('the plan changed meanwhile', () => {
     Object.assign(route.on, { list: tabOf('quiet', { rev: 0 }), readPanel: panelOf('quiet') });
     await comeBack();
     expect(route.named('readPanel')).toHaveLength(2);
+  });
+  it('a panel read on another market day is read again with the next read of the tab, in the same revision too: the server counts its days from the day it was asked', async () => {
+    await open();
+    await openRow();
+    // Half past eleven that evening in New York, and an hour later.
+    vi.setSystemTime(Date.UTC(2027, 0, 1, 4, 30));
+    await comeBack();
+    expect([seen.monitor.readOn, route.named('readPanel').length]).toEqual(['2026-12-31', 1]);
+    vi.setSystemTime(Date.UTC(2027, 0, 1, 5, 30));
+    await comeBack();
+    expect([seen.monitor.readOn, seen.monitor.status, route.named('readPanel').length]).toEqual(['2027-01-01', 'ready', 2]);
+    await comeBack();
+    expect(route.named('readPanel')).toHaveLength(2);
+    // The panel an answer brings is of the day it was sent.
+    vi.setSystemTime(Date.UTC(2027, 0, 2, 15, 0));
+    route.on.panel = good(ANSWERS.kept);
+    await answer('keep');
+    await comeBack();
+    expect([seen.monitor.readOn, seen.monitor.done.op, route.named('readPanel').length]).toEqual(['2027-01-02', 'keep', 2]);
+  });
+  it('a read that was out when the player answered changes nothing, whether it lands before that answer or after it', async () => {
+    const rev = ROW.rev + 1;
+    for (const isFirst of [true, false]) {
+      const hub = await open();
+      await openRow();
+      const [late, taken] = [held(good({ panel: { ...WORLDS.quiet.panel, rev } })), held(good({ ...ANSWERS.kept, panel: { ...ANSWERS.kept.panel, rev } }))];
+      Object.assign(route.on, { list: tabOf('quiet', { rev }), readPanel: late, panel: taken });
+      await comeBack();
+      expect([route.named('readPanel').length, seen.monitor.panel.rev]).toEqual([2, ROW.rev]);
+      await answer('keep');
+      if (!isFirst) await taken.land();
+      const was = seen.monitor;
+      await late.land();
+      expect([seen.monitor === was, was.busy], `${isFirst}`).toEqual([true, isFirst ? 'keep' : null]);
+      if (isFirst) await taken.land();
+      expect([seen.monitor.done.op, seen.monitor.panel.update.answers, seen.monitor.panel.rev], `${isFirst}`).toEqual(['keep', ['keep'], rev]);
+      hub.unmount();
+      forgetHubPlansForTests();
+    }
+  });
+});
+
+describe('the player reads on', () => {
+  it('what the last answer did, and why one was refused, is said no more; the panel stays, and with nothing to take away nothing changes', async () => {
+    await open({ panel: good(ANSWERS.kept) });
+    await openRow();
+    const opened = seen.monitor;
+    await press('heard');
+    expect(seen.monitor).toBe(opened);
+    await answer('keep');
+    const { panel } = seen.monitor;
+    await press('heard');
+    expect([seen.monitor.done, seen.monitor.panel === panel, seen.monitor.status]).toEqual([null, true, 'ready']);
+    route.on.panel = CUT;
+    await answer('keep');
+    expect(seen.monitor.error).toEqual({ network: true, message: null });
+    await press('heard');
+    expect([seen.monitor.error, seen.monitor.panel === panel]).toEqual([null, true]);
+  });
+  it('a refusal the player read on from does not come back with the plan as it is now; one that still stands does', async () => {
+    const stale = { network: false, message: 'This plan changed since you opened it.' };
+    for (const [refusal, line] of [[refused(404, { error: 'update_not_found' }), [true, null]], [refused(409, { error: 'plan_stale', message: stale.message }), [false, stale]]]) {
+      for (const isHeard of [false, true]) {
+        const hub = await open({ panel: refusal });
+        await openRow();
+        const now = held(panelOf('strained'));
+        route.on.readPanel = now;
+        await answer('keep');
+        expect([seen.monitor.gone, seen.monitor.error]).toEqual(line);
+        if (isHeard) await press('heard');
+        await now.land();
+        expect([seen.monitor.panel.check.code, seen.monitor.gone, seen.monitor.error], `${line[0]} ${isHeard}`).toEqual(['strained', ...(isHeard ? [false, null] : line)]);
+        hub.unmount();
+        forgetHubPlansForTests();
+      }
+    }
   });
 });
 

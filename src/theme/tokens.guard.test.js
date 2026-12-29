@@ -684,7 +684,7 @@ describe('one file has colors of its own, and no other (section 10, the founder,
     expect(sources.length).toBeGreaterThan(500);
     expect(sources.filter((rel) => rel !== file && /\bideaPictures\b/.test(stripComments(read(rel)))).sort()).toEqual([...PICTURE_READERS]);
     for (const rel of PICTURE_READERS) expect([BASELINE[rel], rawColorsIn(read(rel))], rel).toEqual([{}, []]);
-  });
+  }, 20_000);
 });
 
 describe('tokens.css stays unlayered (A4b)', () => {

@@ -15,7 +15,7 @@ import { chosenDay, chosenEvent, KINDS, monthSlideOf, switched } from '../hub/mo
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { dayWordOf, monthPlacesOf, widthOf } from '../hub/monitorDrawings';
 import { Label } from '../HubParts';
-import { Alone, companyColor, Mark, Said, Slide } from './MonitorParts';
+import { Alone, companyColor, Mark, Reach, Said, Slide } from './MonitorParts';
 
 // ── the kinds ───────────────────────────────────────────────────────────────
 
@@ -47,8 +47,7 @@ function Kinds({ calendar, shown, onShown, form }) {
           >
             <KindMark kind={kind} size={mark} style={isOff ? { opacity: 0.4 } : null} />
             <Label size={size} weight={600} style={{ whiteSpace: 'nowrap', color: isOff ? C.ink3 : C.ink2, textDecoration: isOff ? 'line-through' : 'none' }}>{word}</Label>
-            {/* On a phone a finger has more room than the word takes. */}
-            {isPhone ? <span aria-hidden="true" style={{ position: 'absolute', inset: '-8px 0' }} /> : null}
+            {isPhone ? <Reach under={8} /> : null}
           </button>
         );
       })}
@@ -109,12 +108,12 @@ function Month({ slide, form, places, onChoose }) {
 
 /** The things of one day, by their short words: one of them is said at a time. Without `onChoose` they only hold their room. */
 function Switch({ events, at, onChoose }) {
-  const look = (isOn) => ({ appearance: 'none', font: 'inherit', display: 'block', minWidth: 0, padding: '5px 10px', border: 'none', borderRadius: 99, background: tint('scrim', isOn ? 0.17 : 0.06), color: isOn ? C.ink : C.ink2 });
+  const look = (isOn) => ({ appearance: 'none', font: 'inherit', display: 'block', position: 'relative', minWidth: 0, padding: '5px 10px', border: 'none', borderRadius: 99, background: tint('scrim', isOn ? 0.17 : 0.06), color: isOn ? C.ink : C.ink2 });
   const word = (one) => <Label size={12.5} weight={600}>{one.word}</Label>;
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
       {events.map((one, i) => (onChoose
-        ? <button key={one.key} type="button" aria-pressed={i === at} onClick={() => onChoose(one)} data-hub-calendar-thing={one.key} style={{ ...look(i === at), cursor: 'pointer' }}>{word(one)}</button>
+        ? <button key={one.key} type="button" aria-pressed={i === at} onClick={() => onChoose(one)} data-hub-calendar-thing={one.key} style={{ ...look(i === at), cursor: 'pointer' }}>{word(one)}<Reach side={2} under={2} /></button>
         : <span key={one.key} style={look(i === at)}>{word(one)}</span>))}
     </div>
   );
@@ -151,18 +150,22 @@ function DayLine({ form, day, beside = null }) {
   );
 }
 
-/** The companies whose next report has no day. On a phone the names and what is said of them share a row when both fit in it. */
+/**
+ * The companies whose next report has no day. On a phone the name and what is said of it share a row when both fit in it. Several names have one row
+ * there, whatever they need: they are cut with "…" (the approved card), and what is said of them stands whole. A name alone is never cut.
+ */
 function Foot({ lines, form }) {
   const { isPhone } = form;
-  return lines.map(({ id, kind, lead, text }) => {
+  return lines.map(({ id, kind, isSeveral = false, lead, text }) => {
     const isShared = isPhone && lead !== null;
+    const isCut = isShared && isSeveral;
     return (
       <p key={id} data-hub-calendar-foot={id} style={{ margin: 0, display: 'flex', alignItems: 'flex-start', gap: isPhone ? 6 : 8, minWidth: 0, fontSize: isPhone ? 12 : 13, lineHeight: isPhone ? 1.25 : 1.4, color: C.ink2 }}>
         <KindMark kind={kind} size={isPhone ? 13 : 15} style={{ marginTop: isPhone ? 1 : 2 }} />
-        <span style={{ minWidth: 0, display: isShared ? 'flex' : 'block', flexWrap: 'wrap', gap: '0 4px', overflowWrap: 'anywhere' }}>
-          {lead ? <strong style={{ display: 'block', minWidth: 0, fontWeight: 600, color: C.ink }}>{lead}</strong> : null}
+        <span style={{ minWidth: 0, display: isShared ? 'flex' : 'block', flexWrap: isCut ? 'nowrap' : 'wrap', gap: '0 4px', overflowWrap: 'anywhere' }}>
+          {lead ? <strong style={{ display: 'block', minWidth: 0, fontWeight: 600, color: C.ink, ...(isCut ? { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : null) }}>{lead}</strong> : null}
           {lead ? ' ' : null}
-          <span>{text}</span>
+          <span style={isCut ? { flexShrink: 0, whiteSpace: 'nowrap' } : undefined}>{text}</span>
         </span>
       </p>
     );

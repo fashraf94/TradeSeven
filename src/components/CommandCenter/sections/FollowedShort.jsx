@@ -75,18 +75,11 @@ function ShortRow({ row, panel, isPhone, isFirst, onPress }) {
 /** A row under a mouse. */
 const hoverCss = () => `@media (hover: hover) { [data-hub-short-row]:hover { background: ${tint('scrim', 0.025)}; } }`;
 
-/**
- * The plans followed, on an Overview; nothing with none.
- * @param {function} p.onOpenMonitoring   chooses the section
- */
-export default function OverviewFollowed({ onOpenMonitoring }) {
-  const plans = use(HubPlansContext);
+/** The list, which comes with its rows: it is measured as it comes, and over a book the plans are often read after the Overview was drawn. */
+function ShortList({ plans, rows, onOpenMonitoring }) {
   const titleId = useId();
   const list = useRef(null);
   const { isPhone } = formOf(useHubWidth(list) || null);
-  const view = plans?.read.view ?? null;
-  const rows = followedRowsOf(view);
-  if (rows.length === 0) return null;
   const { monitor, monitoring, arriving } = plans;
   const openOf = (row) => () => {
     if (monitor?.id !== row.planId) monitoring.open(row);
@@ -97,7 +90,7 @@ export default function OverviewFollowed({ onOpenMonitoring }) {
     <section ref={list} aria-labelledby={titleId} data-hub-followed-short="" style={{ minWidth: 0 }}>
       <style>{hoverCss()}</style>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 12px', minHeight: 36, marginBottom: 6 }}>
-        <h2 id={titleId} data-hub-followed-count="" style={{ margin: 0, fontSize: 15.5, fontWeight: 600, lineHeight: 1.35, color: C.ink }}>{followingLineOf(view.counts)}</h2>
+        <h2 id={titleId} data-hub-followed-count="" style={{ margin: 0, fontSize: 15.5, fontWeight: 600, lineHeight: 1.35, color: C.ink }}>{followingLineOf(plans.read.view.counts)}</h2>
         <OpenMonitoring onPress={onOpenMonitoring} />
       </div>
       <ul style={{ margin: 0, padding: 0 }}>
@@ -105,4 +98,14 @@ export default function OverviewFollowed({ onOpenMonitoring }) {
       </ul>
     </section>
   );
+}
+
+/**
+ * The plans followed, on an Overview; nothing with none.
+ * @param {function} p.onOpenMonitoring   chooses the section
+ */
+export default function OverviewFollowed({ onOpenMonitoring }) {
+  const plans = use(HubPlansContext);
+  const rows = followedRowsOf(plans?.read.view ?? null);
+  return rows.length === 0 ? null : <ShortList plans={plans} rows={rows} onOpenMonitoring={onOpenMonitoring} />;
 }

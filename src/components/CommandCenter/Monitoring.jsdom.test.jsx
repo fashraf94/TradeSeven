@@ -18,7 +18,7 @@ vi.mock('../AgentForm/AgentForm', () => ({ default: (props) => { f.figure = prop
 import * as service from '../../services/directionPlansService';
 import { readWorlds } from './__fixtures__/monitoringWorlds';
 import { press as key } from './__fixtures__/hubTestKit';
-import { acts, button, go, here, openRow, press, said, settle, slide } from './__fixtures__/monitoringKit';
+import { acts, button, focusAsBrowsers, go, here, openRow, press, said, settle, slide } from './__fixtures__/monitoringKit';
 import { all, q, textOf } from './__fixtures__/plansHubKit';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { MONITOR_COPY as M } from './hub/monitorCopy';
@@ -127,6 +127,8 @@ describe('the frame', () => {
     act(() => door.focus());
     key(door, 'ArrowRight');
     expect([here(), document.activeElement === q('[data-hub-monitor-track]')]).toEqual([['check'], true]);
+    // There it can be seen: the hub's own ring, drawn inside the track.
+    expect([q('[data-hub-monitor-track]').hasAttribute('data-hub-inset-focus'), q('[data-hub-monitor-track]').style.outline]).toEqual([true, '']);
     // From the row's own button it stays there.
     act(() => q('[data-row]').focus());
     key(q('[data-row]'), 'ArrowRight');
@@ -343,6 +345,12 @@ describe('the idea\'s slide', () => {
     press('[data-hub-monitor-act="open"]');
     expect(row.did.opened).toBe(1);
   });
+  it('a badge says the state of a part, and is described by the part\'s name', () => {
+    for (const width of [932, 362]) {
+      show('quiet', { width });
+      expect(all('[data-hub-monitor-badge]').map((el) => document.getElementById(el.getAttribute('aria-describedby')).textContent)).toEqual(['What has to be true', 'How it reaches Quanta Services']);
+    }
+  });
   it('on a phone a badge has its mark, and its words for a screen reader, and is as wide as its mark wherever it stands', () => {
     show('quiet', { width: 362 });
     expect(all('[data-hub-monitor-badge]').map((el) => [el.textContent, el.getAttribute('aria-label')])).toEqual([['', 'Still open'], ['', 'Has a source']]);
@@ -498,6 +506,56 @@ describe('the four answers of the player', () => {
   });
 });
 
+// ── reading on ──────────────────────────────────────────────────────────────
+
+describe('the player reads on', () => {
+  const tab = (id) => q(`[data-hub-monitor-tab="${id}"]`);
+  const onTab = () => document.activeElement.dataset.hubMonitorTab ?? null;
+  /** The two ways to the Calendar and back, each from where a player's focus is for it. */
+  const WAYS = [
+    ['a press', (id) => { act(() => tab(id).focus()); press(tab(id)); }],
+    ['the keys', (id) => { act(() => tab(id === 'plan' ? 'calendar' : 'plan').focus()); key(document.activeElement, id === 'plan' ? 'ArrowLeft' : 'ArrowRight'); }],
+  ];
+  const DONE = [['kept', 'keep', 'You kept following. Next check Thu Jan 7.'], ['asked_already', 'again', 'Already asked. It runs at the next check.'], ['marked', 'useful', 'Saved.']];
+  it.each(WAYS.flatMap(([way, to]) => DONE.map(([name, id, line]) => [name, way, id, line, to])))('%s, then another tab and back by %s: the focus stays on the tab, and what the answer did is said no more', (name, _, id, line, to) => {
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(focusAsBrowsers);
+    const { panel, done } = A[name];
+    show('quiet');
+    go('check');
+    act(() => button(id).focus());
+    row.again(W.quiet, { monitor: { panel, done } });
+    expect([slide('check').contains(document.activeElement), document.activeElement.textContent]).toEqual([true, line]);
+    to('calendar');
+    expect([onTab(), here()]).toEqual(['calendar', ['2027-01']]);
+    to('plan');
+    expect([onTab(), here(), acts(), slide('check').textContent.includes(line), row.did.heard]).toEqual(['plan', ['check'], ['keep', 'again', 'stop'], false, 2]);
+  });
+  it('an answer that comes while the focus is elsewhere in the row says its line and does not take the focus', () => {
+    for (const [name, , line] of DONE) {
+      const { panel, done } = A[name];
+      show('quiet');
+      go('check');
+      act(() => q('[data-row]').focus());
+      row.again(W.quiet, { monitor: { panel, done } });
+      expect([slide('check').textContent.includes(line), document.activeElement === q('[data-row]')], name).toEqual([true, true]);
+    }
+  });
+  it('the line that says why nothing was done goes too: with a press on one of the answers, and with a word of the agent that leads to one', () => {
+    for (const [answer, reads] of [['truer', () => press('[data-hub-answer-press="truer"]')], ['worth', () => press('[data-hub-monitor-word="scan"]')]]) {
+      row.reset();
+      show('quiet', { monitor: { gone: true } });
+      expect(said('check')).toBe('This update is no longer here.');
+      reads();
+      expect([said('check') === 'This update is no longer here.', q('[data-hub-answer-press][aria-pressed="true"]').dataset.hubAnswerPress, row.did.heard]).toEqual([false, answer, 1]);
+    }
+  });
+  it('a word that leads to another slide of the same tab takes nothing away', () => {
+    show('quiet', { monitor: { gone: true } });
+    press('[data-hub-monitor-word="test"]');
+    expect([here(), said('check'), row.did.heard]).toEqual([['wrong'], 'This update is no longer here.', 0]);
+  });
+});
+
 // ── the other three slides ──────────────────────────────────────────────────
 
 describe('what proves it wrong', () => {
@@ -566,4 +624,26 @@ describe('what built up', () => {
     show('not_read');
     expect([said('built'), all('[data-hub-monitor-slide="built"] [data-hub-monitor-mark]')]).toEqual(['Not known this time', []]);
   });
+  it('a mark says its day and what stands on it to a screen reader', () => {
+    show('weeks');
+    const names = all('[data-hub-monitor-slide="built"] [data-hub-monitor-mark]').map((el) => el.getAttribute('aria-label'));
+    expect([names[0], names.at(-1)]).toEqual(['Tue Dec 22: You followed', 'Mon Jan 25: Check']);
+  });
+  it('a plan older than the calendar, with nothing on it yet: the heading alone, with no box and no word that something is not known', () => {
+    const { panel } = W.quiet;
+    show('quiet', { monitor: { panel: { ...panel, calendar: { ...panel.calendar, days: panel.calendar.days.filter((day) => day.kind !== 'plan') } } } });
+    expect([slide('built').textContent, slide('built').querySelector('[data-hub-monitor-reading]')]).toEqual([M.built.title, null]);
+  });
+});
+
+// ── a finger ────────────────────────────────────────────────────────────────
+
+it('on a phone a word beside the agent, and on the smallest ones a dot under the name, is pressed past its edge too; on a wide row nothing is', () => {
+  const reaching = () => all('[data-hub-monitor-reach]').map(({ parentElement: el, ...reach }) => [el.tagName, el.style.position, el.dataset.hubMonitorWord ? 'word' : el.dataset.hubMonitorName ? 'dot' : null]);
+  const words = Array(6).fill(['BUTTON', 'absolute', 'word']);
+  for (const [width, some] of [[932, []], [772, []], [362, words], [292, [...words, ...Array(4).fill(['BUTTON', 'relative', 'dot'])]]]) {
+    show('quiet', { width });
+    expect(reaching(), `${width}`).toEqual(some);
+    expect(all('[data-hub-monitor-reach]').every((el) => el.getAttribute('aria-hidden') === 'true' && el.textContent === '')).toBe(true);
+  }
 });

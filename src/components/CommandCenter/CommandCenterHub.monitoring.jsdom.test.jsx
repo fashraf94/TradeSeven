@@ -105,6 +105,8 @@ const go = (slide) => tap(`[data-hub-monitor-name="${slide}"]`);
 const button = (name) => q(`[data-hub-monitor-act="${name}"]`);
 const page = () => q('[data-hub-plan-page]');
 const asked = () => f.route.named('readPanel').map((call) => new URLSearchParams(call.url.split('?')[1]).get('panel'));
+/** The player comes back to the window a minute later, and the tab is read again: `list` is what the server says then. */
+const comeBack = async (list) => { f.route.on.list = list; vi.setSystemTime(Date.now() + 60_000); act(() => { window.dispatchEvent(new Event('focus')); }); await settle(); };
 /** What was sent, not only read. */
 const sent = () => f.route.calls.filter((call) => call.body !== null && call.name !== 'readPlan').map((call) => call.name);
 
@@ -348,6 +350,28 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
     });
   });
 
+  it.each([['a pilot player', false], ['the owner of a book', true]])('%s: plans that are read after the Overview was drawn stand in it by the width it has, with their next check on a wide one', async (_, isOwner) => {
+    await (isOwner ? openOwner : open)(site, A.empty);
+    await pick('Overview');
+    layout.state.followedWidth = 932;
+    expect([tabOn(), shortIds()]).toEqual(['Overview', []]);
+    await comeBack(good(isOwner ? asOwner(A.boardFollowing) : A.boardFollowing));
+    expect([shortIds(), all('[data-hub-short-next]').map(wordsOf)]).toEqual([[TIDEWATER.planId, ALDER.planId], ['Next check Tue Jan 5', 'Next check Tue Jan 5']]);
+  });
+
+  it('a pilot player who follows none, with a plan that ended: its short row, and the way to Plans under it; that none is followed "yet" is not said', async () => {
+    await open(site, { ...A.boardEnded, counts: { ...A.boardEnded.counts, following: 0 } });
+    await pick('Overview');
+    const doors = () => byRole(q('[data-hub-pilot-followed]'), 'button', PLANS.pilot.openPlans);
+    expect([shortIds(), doors().length, textOf('[data-hub-pilot-followed]').includes(PLANS.pilot.noneFollowed)]).toEqual([[ENDED.planId], 1, false]);
+    await tap(doors()[0]);
+    expect(tabOn()).toBe('Plans');
+    // One that is followed has its row, and the way to Monitoring beside the count.
+    await comeBack(good(A.boardFollowing));
+    await pick('Overview');
+    expect([shortIds().length, doors().length]).toEqual([2, 0]);
+  });
+
   it('with none followed the Overviews are as they were: today\'s line and "Open Plans" for a pilot player, nothing over a book', async () => {
     await open(site, A.boardChoose);
     await pick('Overview');
@@ -373,6 +397,98 @@ describe.each(SITES)('Monitoring, in the hub, %s', (site) => {
     await go('check');
     await tap(button('newIdea'));
     expect([page(), document.activeElement === q('[data-hub-plans-words]')]).toEqual([null, true]);
+  });
+
+  it('a followed plan\'s page that was left open on Plans is closed as the player comes to Monitoring, where its row is; Plans is for the others again', async () => {
+    await open(site, A.boardFollowing);
+    await pick('Monitoring');
+    await go('idea');
+    await tap(button('open'));
+    expect([tabOn(), page()?.dataset.hubPlanPage]).toEqual(['Plans', 'followed']);
+    // By another section it stays: only its own row takes its place.
+    await pick('Setups');
+    await pick('Plans');
+    expect(page()?.dataset.hubPlanPage).toBe('followed');
+    await pick('Monitoring');
+    expect(opened()).toEqual([TIDEWATER.planId]);
+    await pick('Plans');
+    expect([page(), q('[data-hub-plans-words]') !== null]).toEqual([null, true]);
+  });
+
+  it('the page of a plan to choose stays open on Plans', async () => {
+    f.route.on.readSession = good(P.free);
+    await open(site, { ...A.boardChoose, rows: [...A.boardChoose.rows, TIDEWATER], counts: { ...A.boardChoose.counts, following: 1 } });
+    await tap(row('form-northline'));
+    expect(page()?.dataset.hubPlanPage).toBe('choose');
+    await pick('Monitoring');
+    // The list is there, with a plan open in it: this is where a followed plan's page closes.
+    expect(opened()).toEqual([TIDEWATER.planId]);
+    await pick('Plans');
+    expect(page()?.dataset.hubPlanPage).toBe('choose');
+  });
+
+  it('the open plan has left the list: as the player comes back another one opens in its place; after the player closed one, none does', async () => {
+    const alone = good({ ...A.boardFollowing, rows: [TIDEWATER], counts: { toChoose: 0, following: 1, max: 5 } });
+    await open(site, A.boardFollowing);
+    await pick('Monitoring');
+    await tap(row(ALDER.planId));
+    await pick('Setups');
+    await comeBack(alone);
+    await pick('Monitoring');
+    expect([rowIds(), opened(), region()?.dataset.hubMonitor]).toEqual([[TIDEWATER.planId], [TIDEWATER.planId], 'ready']);
+    await tap(row(TIDEWATER.planId));
+    await pick('Setups');
+    await pick('Monitoring');
+    expect([rowIds(), opened()]).toEqual([[TIDEWATER.planId], []]);
+  });
+
+  describe('a plan followed on Plans a moment ago', () => {
+    const NEW = 'form-northline';
+    const NEWS = { ...A.boardFollowing, rows: [{ ...TIDEWATER, planId: NEW }], counts: { toChoose: 0, following: 1, max: 5 } };
+    const FAILED = refused(500, { error: 'server_error', message: 'Something went wrong with the research. Try again.' });
+    /** It is followed from its page, `list` is what the read after that brings, and the player goes to Monitoring: by its name, or by Back. */
+    const follow = async (list, leave = () => pick('Monitoring')) => {
+      Object.assign(f.route.on, { readSession: good(P.free), follow: good({ plan: { ...P.followed.plan, planId: NEW } }) });
+      await open(site, A.boardChoose);
+      await tap(row(NEW));
+      f.route.on.list = list;
+      await tap('[data-hub-plan-action="follow"]');
+      expect(f.route.named('follow')).toHaveLength(1);
+      await leave();
+      expect(tabOn()).toBe('Monitoring');
+    };
+    const says = () => [q('[data-hub-monitoring-none]'), q('[data-hub-plans-loading]') !== null, q('[data-hub-plans-error]') !== null, rowIds()];
+
+    it('while the list is read again it is loading, and never says that none is followed; then the plan is there, open, and its page is no longer on Plans', async () => {
+      const list = held(good(NEWS));
+      await follow(list);
+      expect(says()).toEqual([null, true, false, []]);
+      await list.land();
+      expect([says(), opened()]).toEqual([[null, false, false, [NEW]], [NEW]]);
+      await pick('Plans');
+      expect(page()).toBeNull();
+    });
+
+    it('by Back from its page it is the same; then its row is open and has the focus', async () => {
+      const list = held(good(NEWS));
+      await follow(list, () => tap('[data-hub-plan-back]'));
+      expect(says()).toEqual([null, true, false, []]);
+      await list.land();
+      expect([says(), opened(), document.activeElement === row(NEW)]).toEqual([[null, false, false, [NEW]], [NEW], true]);
+    });
+
+    it('when that read fails, the line that says so stands there alone', async () => {
+      await follow(FAILED);
+      expect(says()).toEqual([null, false, true, []]);
+    });
+
+    it('a plan that was only looked at is none', async () => {
+      f.route.on.readSession = good(P.free);
+      await open(site, A.boardChoose);
+      await tap(row(NEW));
+      await pick('Monitoring');
+      expect([q('[data-hub-monitoring-none]') !== null, q('[data-hub-plans-loading]')]).toEqual([true, null]);
+    });
   });
 
   it('what was asked for in Monitoring takes the focus once: coming back to Plans later moves nothing', async () => {

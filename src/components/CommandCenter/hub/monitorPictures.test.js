@@ -65,6 +65,7 @@ describe('a plan\'s pictures', () => {
     ]);
     // Its direction is read first, then its idea, and a picture both call comes once.
     expect(ids(plan({ direction: 'More copper', idea: 'Copper goes into the electric grid.' }))).toEqual(['copper-gold-and-steel', 'electric-grid-equipment', 'building-crews']);
+    expect(ids(plan({ direction: 'More copper', idea: 'The electric grid needs it.' }))).toEqual(['copper-gold-and-steel', 'electric-grid-equipment', 'building-crews']);
   });
   it('never the company\'s own a second time; and when the words call that one alone, it stands for what is happening and the company is the plain building', () => {
     expect(ids(plan({ direction: 'Construction for data centers' }))).toEqual(['data-centers-and-cell-towers', 'building-crews']);

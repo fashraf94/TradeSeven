@@ -17,7 +17,7 @@ vi.mock('../AgentForm/AgentForm', () => ({ default: () => null }));
 
 import * as service from '../../services/directionPlansService';
 import { readWorlds } from './__fixtures__/monitoringWorlds';
-import { button, go, here, openRow, press, said, sizedButtons, slide } from './__fixtures__/monitoringKit';
+import { button, focusAsBrowsers, go, here, openRow, press, said, sizedButtons, slide } from './__fixtures__/monitoringKit';
 import { all, holesIn, q, textOf } from './__fixtures__/plansHubKit';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { MONITOR_COPY as M } from './hub/monitorCopy';
@@ -43,6 +43,8 @@ function open(name, more = {}) {
   row.again(world, { ...more, monitor: { ...more.monitor, replay: { status: 'ready', replay: world.replay } } });
   return world;
 }
+/** The same, with an answer of the hook's that is not a replay. */
+const failed = (replay, width) => { row.show(W.quiet, { width }); go('check'); press(DOOR); row.again(W.quiet, { width, monitor: { replay } }); };
 const view = (id) => press(`[data-hub-replay-view="${id}"]`);
 const views = () => all('[data-hub-replay-view]').map((el) => [el.dataset.hubReplayView, el.getAttribute('aria-pressed')]);
 const steps = () => all('[data-hub-replay-step]').map((el) => el.getAttribute('aria-label'));
@@ -124,7 +126,6 @@ describe('the door', () => {
 });
 
 describe('when it does not come', () => {
-  const failed = (replay, width) => { row.show(W.quiet, { width }); go('check'); press(DOOR); row.again(W.quiet, { width, monitor: { replay } }); };
   it('the draft for one that cannot be shown, whatever the reason, with the way back and nothing to press again', () => {
     failed({ status: 'refused', code: 'archetype_has_no_family' });
     expect([textOf('[data-hub-replay="refused"]'), q('[data-hub-monitor-act="retry"]'), q(BACK) !== null, q(PLAY)]).toEqual([M.replay.notShown, null, true, null]);
@@ -139,6 +140,40 @@ describe('when it does not come', () => {
       expect(row.did.replayed).toBe(2);
     }
   });
+  it('that button goes with its line: the focus is on the way back first, which stays, and on the play button once the replay is there', () => {
+    failed({ status: 'error' });
+    act(() => button('retry').focus());
+    press(button('retry'));
+    expect([document.activeElement === q(BACK), row.did.replayed]).toEqual([true, 2]);
+    row.again(W.quiet, { monitor: { replay: { status: 'loading' } } });
+    expect([button('retry'), document.activeElement === q(BACK)]).toEqual([null, true]);
+    row.again(W.quiet, { monitor: { replay: { status: 'ready', replay: W.quiet.replay } } });
+    expect(document.activeElement).toBe(q(PLAY));
+  });
+});
+
+it.each([
+  ['shut again', () => { open('quiet'); press(BACK); }, DOOR], ['open', () => open('quiet'), PLAY],
+  ['asked for', () => failed({ status: 'loading' }), BACK], ['not loaded', () => failed({ status: 'error' }), BACK], ['not to be shown', () => failed({ status: 'refused', code: 'archetype_has_no_family' }), BACK],
+])('%s, then another tab and back: the focus stays on the tab the player pressed', (_, stands, had) => {
+  vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(focusAsBrowsers);
+  stands();
+  expect(document.activeElement).toBe(q(had));
+  for (const id of ['calendar', 'plan']) {
+    const tab = q(`[data-hub-monitor-tab="${id}"]`);
+    act(() => tab.focus());
+    press(tab);
+    expect(document.activeElement, id).toBe(tab);
+  }
+  // The tab stands where it was left, and what had the focus is there again.
+  expect([here(), q(had) !== null]).toEqual([['check'], true]);
+});
+
+it('on a phone its small buttons are pressed past their edge too, on a wide row not', () => {
+  const buttons = () => [...q('[data-hub-replay]').querySelectorAll('button')].map((el) => [el.querySelector('[data-hub-monitor-reach]') !== null, el.style.position]);
+  for (const width of [362, 292]) { open('quiet', { width }); expect(buttons(), `${width}`).toEqual(Array(5).fill([true, 'relative'])); }
+  open('quiet');
+  expect(buttons().map(([reaches]) => reaches)).toEqual(Array(5).fill(false));
 });
 
 // ── the three views ─────────────────────────────────────────────────────────

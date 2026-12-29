@@ -14,6 +14,11 @@ import { Alone, Mark, Reading, Slide, youColor } from './MonitorParts';
 
 /** The note's own letters: a page someone wrote. */
 const HAND = 'Newsreader, Georgia, "Times New Roman", serif';
+/**
+ * Its figures stand on the line, as high as its capitals. The value stands in two parts, as CONTAINER in MonitorParts.jsx: in one piece it is a class
+ * name of Tailwind's, which reads this text, and the app's stylesheet would have a rule more with the switch off too.
+ */
+const FIGURES = `lining-${'nums'}`;
 
 /** A day's ring by its mark: its edge and mark, and its ground. */
 const ringOf = (mark) => ({ followed: [youColor(), tint('purple', 0.14)], check: [C.teal, 'transparent'], ended: [C.ink2, tint('scrim', 0.06)], closed: [C.ink3, 'transparent'] }[mark] ?? [HAIR_2, 'transparent']);
@@ -55,7 +60,7 @@ function Page({ page, form }) {
       <span aria-hidden="true" style={{ position: 'absolute', left: 0, top: 18, bottom: 18, width: 3, borderRadius: 3, background: C.teal }} />
       {hasNote ? (
         <div style={column}>
-          <p data-hub-notes-note="" style={{ margin: 0, fontFamily: HAND, fontVariantNumeric: 'lining-nums', fontSize: isNarrow ? 16 : isPhone ? 16.5 : 21, lineHeight: isPhone ? 1.38 : 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{lines.join(' ')}</p>
+          <p data-hub-notes-note="" style={{ margin: 0, fontFamily: HAND, fontVariantNumeric: FIGURES, fontSize: isNarrow ? 16 : isPhone ? 16.5 : 21, lineHeight: isPhone ? 1.38 : 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{lines.join(' ')}</p>
           {isPhone ? null : (
             <p data-hub-notes-sign="" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, lineHeight: 1.4, color: C.ink3 }}>
               <span aria-hidden="true" style={{ width: 28, height: 28, flexShrink: 0, display: 'grid', placeItems: 'center' }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: C.white, boxShadow: `0 0 9px 4px ${tint('teal', 0.5)}` }} /></span>

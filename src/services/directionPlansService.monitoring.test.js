@@ -182,6 +182,9 @@ describe('the replay', () => {
       'tonight\'s close with no words': { ...said, now: { ...said.now, close: { value: 441.3, text: null } } },
       'a hurdle with no number': { ...said, hurdles: [{ ...said.hurdles[0], value: null }] },
       'no list of what is below': { ...said, below: null },
+      'a hurdle of a newer server': { ...said, hurdles: [{ ...said.hurdles[0], code: 'sma200' }] },
+      'one below of a newer server': { ...said, below: [{ ...said.below[0], code: 'sma200' }] },
+      'one passed of a newer server': { ...said, passed: [{ ...said.below[0], code: 'sma200' }] },
       'no labels': { ...said, labels: null },
     };
     for (const [what, patternReplay] of Object.entries(cut)) expect(await replayFrom({ patternReplay, code: null }), what).toEqual(FAILED);

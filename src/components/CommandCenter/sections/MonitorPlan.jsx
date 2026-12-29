@@ -4,7 +4,7 @@
 // and what has built up. Each has one picture and one sentence under it; pressing something in the picture changes the sentence.
 //   - What is said is hub/monitorModel.js's, where a thing stands is hub/monitorDrawings.js's. Nothing here reads a fact on its own.
 //   - THE FOUR ANSWERS stand under the last check: Keep following, Check again, Stop following (which asks first), and "Was this useful?". What an
-//     answer did stands in the buttons' place and takes the focus; the player's next press on one of the three brings the buttons back.
+//     answer did stands in the buttons' place and takes the focus; the player's next press on one of the three, or another tab, brings the buttons back.
 //   - A stored line is shown whole. Where it needs the room, the three small pictures give way: on a phone down to 44 px and no further, and the
 //     open row grows for the rest.
 // No effect, timer, listener or observer.
@@ -19,7 +19,7 @@ import { builtPlacesOf, GAUGE, pricePlacesOf, wrongPlacesOf } from '../hub/monit
 import { besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, ideaSlideOf, isKept, priceSlideOf, shortDay, wrongSlideOf } from '../hub/monitorModel';
 import { stockOf } from '../hub/planBoardModel';
 import { Label } from '../HubParts';
-import { Act, arriveHere, companyColor, CONTAINER, DayAlone, Dot, Drawing, Labels, Line, longestOf, Mark, Over, Reading, Sign, Slide, standsUnder } from './MonitorParts';
+import { Act, arriveFromNowhere, arriveHere, arriveIfHere, companyColor, CONTAINER, DayAlone, Dot, Drawing, Labels, Line, longestOf, Mark, Over, Reading, Sign, Slide, standsUnder } from './MonitorParts';
 import MonitorPicture from './MonitorPicture';
 import MonitorReplay from './MonitorReplay';
 import { Unseen } from './PlanParts';
@@ -191,7 +191,7 @@ function Useful({ form, mark, isSaved, isWaiting, onMark }) {
   return (
     <div role="group" aria-label={M.act.wasUseful} data-hub-monitor-useful={isSaved ? 'saved' : mark.given ?? 'asks'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexShrink: 0, minHeight: form.isPhone ? PHONE_TARGET : 34 }}>
       {isSaved
-        ? <span ref={arriveHere} tabIndex={-1} style={{ ...line, color: C.ink, outline: 'none' }}>{M.act.saved}</span>
+        ? <span ref={arriveFromNowhere} tabIndex={-1} style={{ ...line, color: C.ink, outline: 'none' }}>{M.act.saved}</span>
         : <span style={{ ...line, flex: form.isPhone ? '1 1 auto' : 'none' }}>{M.act.wasUseful}</span>}
       {!isSaved && mark.given ? <strong style={{ ...line, fontWeight: 600, color: C.ink }}>{words[mark.given]}</strong> : null}
       {!isSaved && !mark.given ? Object.keys(words).map((id) => <Act key={id} form={form} word={words[id]} isWaiting={isWaiting} onPress={() => onMark(id)} data-hub-monitor-act={id} style={{ minHeight: form.isPhone ? PHONE_TARGET : 34, padding: '5px 12px', flex: 'none', whiteSpace: 'nowrap' }} />) : null}
@@ -203,25 +203,25 @@ function Useful({ form, mark, isSaved, isWaiting, onMark }) {
  * @param {string} p.answer      which of the three is said under them
  * @param {function} p.onAnswer  the player asks for another one
  * @param {string} p.archetype   the archetype as a sentence names it
+ * @param {string} p.today       the market date in New York
  * @param {object} p.replay      whether the replay is open, and how it opens, closes and is paused
  */
-function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, answer, onAnswer, replay, reducedMotion, onOpenPlan, onNewIdea }) {
-  const slide = checkSlideOf({ row, panel, archetype });
+function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, today, answer, onAnswer, replay, reducedMotion, onOpenPlan, onNewIdea }) {
+  const slide = checkSlideOf({ row, panel, archetype, today });
   const chosen = slide.answers.find((one) => one.id === answer) ?? slide.answers[0];
   // Before a stop: null, "asks", or "stays" once the player chose to go on, when the focus goes back to where they pressed.
   const [stop, setStop] = useState(null);
-  // What the last answer did, or why it was refused, until the player reads on.
-  const [read, setRead] = useState(null);
   const question = useId();
+  // What the last answer did, or why it was refused: the hook holds it until the player reads on (`heard`).
   const { done, error, gone, busy } = monitor;
   const isWaiting = busy !== null;
-  const doneLine = done !== null && done !== read ? doneLineOf(done, { panel, stock: stockOf(row), agent }) : null;
-  const refused = gone ? M.answers.updateGone : error !== null && error !== read ? error.message ?? (error.network ? PLANS.notice.dropped : M.notLoaded) : null;
-  const act = (op, more) => () => { setStop(null); setRead(null); monitoring.answer({ op, ...more }); };
+  const doneLine = done !== null ? doneLineOf(done, { panel, stock: stockOf(row), agent }) : null;
+  const refused = gone ? M.answers.updateGone : error !== null ? error.message ?? (error.network ? PLANS.notice.dropped : M.notLoaded) : null;
+  const act = (op, more) => () => { setStop(null); monitoring.answer({ op, ...more }); };
   // The question stays while its answer is out, so the focus does; a refused stop puts it back where the player pressed.
-  const stops = async () => { setRead(null); setStop(await monitoring.answer({ op: 'stop' }) ? null : 'stays'); };
+  const stops = async () => setStop(await monitoring.answer({ op: 'stop' }) ? null : 'stays');
   const press = { keep: act('keep'), again: act('again'), stop: () => setStop('asks'), why: onOpenPlan, newIdea: onNewIdea };
-  const choose = (id) => () => { setStop(null); setRead(done ?? error); onAnswer(id); };
+  const choose = (id) => () => { setStop(null); monitoring.heard(); onAnswer(id); };
   const isAsking = stop === 'asks' && panel.actions.stop;
   // The line of an answer that was kept stands where the buttons were; a plan that ended with it has two others, which stay.
   const buttons = doneLine !== null && isKept(done) && panel.ended === null ? [] : buttonsOf(panel);
@@ -251,7 +251,7 @@ function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, a
         </div>
       )}
     >
-      <Reading form={form} lines={lines} all={all} isHeld keeps={keeps} arrive={doneLine !== null ? arriveHere : undefined} saidId={question}>
+      <Reading form={form} lines={lines} all={all} isHeld keeps={keeps} arrive={doneLine !== null ? arriveIfHere : undefined} saidId={question}>
         {isAsking || buttons.length > 0 ? (
           <div style={{ display: 'flex', gap: form.isPhone ? 6 : 8, flex: form.isPhone ? '1 0 100%' : 'none', minWidth: 0 }}>
             {isAsking ? (
@@ -295,7 +295,7 @@ function WrongPicture({ slide, places, form }) {
       {today ? <Over drawing={places} x={today.label} y={y} by={9}>{M.wrong.today}</Over> : null}
       {end ? (
         <Over drawing={places} x={end.isLast ? Math.min(width, end.x + 13) : Math.max(76, Math.min(end.x, width - 76))} y={y} by={end.isLast ? 26 : -20} isBefore={end.isLast} isAbove={!end.isLast} most={Math.max(120, width - 116)}>
-          <span style={big}>{slide.end.label}</span>{slide.end.under}
+          {slide.end.label ? <span style={big}>{slide.end.label}</span> : null}{slide.end.under}
         </Over>
       ) : null}
     </>
@@ -385,7 +385,7 @@ function BuiltPicture({ slide, form, chosen, onChoose }) {
           <React.Fragment key={mark.day + mark.kind}>
             <Over drawing={places} x={x} y={y} by={places.isAbove ? -24 : 24} isAbove={places.isAbove} style={{ whiteSpace: 'nowrap', ...(isOn ? { color: C.ink, fontWeight: 600 } : null) }}>{mark.words}</Over>
             <button
-              type="button" aria-pressed={isOn} aria-label={formatHubMarketDate(mark.day)} onClick={() => onChoose(at)} data-hub-monitor-mark={mark.day}
+              type="button" aria-pressed={isOn} aria-label={mark.label} onClick={() => onChoose(at)} data-hub-monitor-mark={mark.day}
               style={{ appearance: 'none', cursor: 'pointer', position: 'absolute', left: `${(x / width) * 100}%`, top: `${(y / height) * 100}%`, transform: 'translate(-50%, -50%)', width: 44, height: 44, padding: 0, border: 'none', borderRadius: '50%', background: 'transparent', display: 'grid', placeItems: 'center' }}
             >
               <span aria-hidden="true" style={{ width: size, height: size, borderRadius: '50%', display: 'grid', placeItems: 'center', border: `2px solid ${color}`, background: isOn ? color : C.surface, color: isOn ? C.bg : color, boxShadow: isOn ? `0 0 0 5px ${tint({ followed: 'purple', check: 'teal', ended: 'scrim' }[mark.kind], 0.26)}` : 'none' }}>
@@ -402,7 +402,7 @@ function BuiltPicture({ slide, form, chosen, onChoose }) {
 function BuiltSlide({ row, panel, form }) {
   const slide = builtSlideOf({ row, panel });
   const [picked, setPicked] = useState(null);
-  if (!slide.isShown) return <Slide form={form} title={slide.title} least={120} picture={null}><Reading form={form} lines={[{ lead: null, text: slide.line }]} /></Slide>;
+  if (!slide.isShown) return <Slide form={form} title={slide.title} least={120} picture={null}>{slide.line === null ? null : <Reading form={form} lines={[{ lead: null, text: slide.line }]} />}</Slide>;
   const chosen = Math.min(picked ?? slide.marks.length - 1, slide.marks.length - 1);
   return (
     <Slide form={form} title={slide.title} least={150} picture={<BuiltPicture slide={slide} form={form} chosen={chosen} onChoose={setPicked} />}>

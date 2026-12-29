@@ -174,7 +174,9 @@ describe('where it is now', () => {
     const none = (r) => { for (const code of ['close', 'sma20', 'sma50', 'sma50_5ago', 'high20']) r.now[code] = { value: null, text: null, why: 'row_not_kept' }; r.hurdles = []; r.below = []; r.passed = []; return r; };
     const model = modelOf('quiet', none);
     expect([readAll(nowLinesOf(model)), readAll(nextLinesOf(model, model.first))]).toEqual(['Up 1.7% since you followed. Tonight\'s numbers could not be read.', 'Quanta\'s report, expected Fri Feb 19. The one hurdle that is about the idea, not the price. | Tonight\'s numbers could not be read.']);
-    expect(thenAndNowOf(model).map((row) => row.now)).toEqual([null, null, null, null]);
+    // Beside it, the first night's two distances stand all the same: they were known that night.
+    expect(thenAndNowOf(model).map((row) => row.now)).toEqual([null, null, null, null, null, null]);
+    expect(thenAndNowOf(model).slice(4).map((row) => row.then.text)).toEqual(['3.9% below the close', '3.9% above the close']);
     // over a split they were read, and cannot be compared
     expect(readAll(nextLinesOf(modelOf('price_split_since'), 'report'))).toContain('The stock split since then');
   });
@@ -231,10 +233,25 @@ describe('next hurdles', () => {
   it('the first hurdle is number 1, not the highest', () => {
     expect(['quiet', 'replay_broken', 'weeks', 'replay_reached', 'replay_part_lost', 'price_split_since'].map((name) => modelOf(name).first)).toEqual(['target', 'sma50', 'sma20', 'report', 'sma20', 'report']);
   });
-  it('without a target the 20-session high is the hurdle, and it says which comes first', () => {
+  it('without a target the 20-session high is a hurdle too, said by its own line wherever it stands', () => {
     expect([ladder('replay_part')[0], ladder('replay_part_lost').slice(0, 2)]).toEqual([
       [1, 'high20', '$447.80', 'Its 20-session high, $447.80. 0.1% above the last close.'],
-      [[2, 'high20', '$441.59', 'Then: its 20-session high, $441.59. 10.5% above the last close.'], [1, 'sma20', '$420.81', 'First: back above its 20-day average, $420.81. 5.3% above.', 'That would be an uptrend again.']],
+      [[2, 'high20', '$441.59', 'Its 20-session high, $441.59. 10.5% above the last close.'], [1, 'sma20', '$420.81', 'First: back above its 20-day average, $420.81. 5.3% above.', 'That would be an uptrend again.']],
+    ]);
+  });
+  it('with more levels than there is room for, the average that comes first is always drawn; the 20-session high is the one that goes', () => {
+    // It ran past its target, then fell under both averages, and it is still over the target.
+    const level = (code, value, away) => ({ code, value, text: `$${value.toFixed(2)}`, away });
+    const fell = (r) => {
+      const lists = { hurdles: [level('sma50', 128.2, '14.5%'), level('sma20', 129.1, '15.3%'), level('high20', 130.4, '16.4%')], below: [level('stop', 96.75, '13.6%')], passed: [level('target', 108.4, '3.2%')] };
+      Object.assign(r, lists);
+      for (const { code, value, text } of [level('close', 112), level('sma50_5ago', 127.9), ...Object.values(lists).flat()]) r.now[code] = { value, text, why: null };
+      return r;
+    };
+    expect(ladder('replay_reached', fell)).toEqual([
+      [2, 'sma20', '$129.10', 'Then: back above its 20-day average, $129.10. 15.3% above.', 'That would be an uptrend again.'], [1, 'sma50', '$128.20', 'First: back above its 50-day average, $128.20. 14.5% above.'],
+      ['passed', 'target', '$108.40', 'The plan\'s target, $108.40. Reached.', 'It is now 3.2% below the last close.'], [null, 'stop', '$96.75', 'The plan\'s stop, $96.75. 13.6% below the last close.', 'A close under it breaks the pattern, not the idea.'],
+      [3, ...REPORT.slice(1)],
     ]);
   });
   it('back over its fast average is an uptrend again only when the fast one is over the slow one and the slow one rises', () => {

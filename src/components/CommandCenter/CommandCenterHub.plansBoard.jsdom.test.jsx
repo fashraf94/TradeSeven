@@ -165,33 +165,31 @@ describe.each(SITES)('the board, %s', (site) => {
     expect(lanes()).toEqual(expected);
   });
 
-  it('any fact the server did not send is not drawn, on the row and on its page: no "null", no empty quotes, no dot beside nothing', async () => {
-    const whole = [{ ...A.boardArchetypeLed.rows[0], leaves: 'Dec 27' }, { ...TIDEWATER, lead: 'research' }];
-    const cases = whole.flatMap((r) => [['nothing', r], ...eachLeftOut(r, ['kind', 'symbol', 'sessionId', 'planId', 'rev', 'path'])])
-      .filter(([path]) => !/^path/.test(path)).map(([path, r], i) => [path, { ...r, ...(r.kind === 'choose' ? { sessionId: `form-${i}` } : { planId: `plan-${i}` }) }]);
-    expect(cases.length).toBeGreaterThan(40);
+  // Each kind of plan in its own section: those to choose on Plans; those followed in Monitoring, five to a list, as many as a player can follow.
+  const leftOut = (whole) => [['nothing', whole], ...eachLeftOut(whole, ['kind', 'symbol', 'sessionId', 'planId', 'rev', 'path'])].filter(([path]) => !/^path/.test(path));
+  const [TO_CHOOSE, FOLLOWED] = [leftOut({ ...A.boardArchetypeLed.rows[0], leaves: 'Dec 27' }), leftOut({ ...TIDEWATER, lead: 'research' })];
+  const LISTS = [['Plans', TO_CHOOSE], ...FOLLOWED.flatMap((_, i) => (i % 5 === 0 ? [['Monitoring', FOLLOWED.slice(i, i + 5)]] : []))];
+  it.each(LISTS)('%s, list %#: any fact the server did not send is not drawn, on the row and on its page: no "null", no empty quotes, no dot beside nothing', async (place, facts) => {
+    const choosing = place === 'Plans';
+    expect([TO_CHOOSE.length > 20, FOLLOWED.length > 20, facts.length > 0]).toEqual([true, true, true]);
+    const cases = facts.map(([path, r], i) => [path, { ...r, ...(choosing ? { sessionId: `form-${i}` } : { planId: `plan-${i}` }) }]);
     f.route.on.readSession = good(P.free);
     f.route.on.readPlan = (body) => good({ plan: { ...P.followed.plan, planId: body.planId } });
     // The list of the plans followed: its wide form at one site, a phone's at the other.
     layout.state.followedWidth = site === 'desktop' ? 932 : 362;
     await open(site, { ...A.boardBoth, rows: cases.map(([, r]) => r) });
-    let drawn = 0;
-    for (const place of ['Plans', 'Monitoring']) {
-      const choosing = place === 'Plans';
-      await pickSection(place);
-      for (const sort of choosing ? ['confidence', 'span', 'risk'] : ['none']) {
-        if (choosing) await tap(choice(`sort:${sort}`));
-        expect([sort, holesIn(panel())]).toEqual([sort, []]);
-      }
-      drawn += rowIds().length;
-      // The page is the same at both sites: its sweep runs at one.
-      for (const id of site === 'desktop' ? rowIds().filter((x) => cases[Number(x.split('-')[1])][0] !== 'nothing') : []) {
-        await (choosing ? openRow : openFollowed)(id);
-        expect([cases[Number(id.split('-')[1])][0], holesIn(page()), page().getAttribute('aria-label')]).toEqual([expect.any(String), [], expect.not.stringContaining('null')]);
-        await tap('[data-hub-plan-back]');
-      }
+    await pickSection(place);
+    for (const sort of choosing ? ['confidence', 'span', 'risk'] : ['none']) {
+      if (choosing) await tap(choice(`sort:${sort}`));
+      expect([sort, holesIn(panel())]).toEqual([sort, []]);
     }
-    expect(drawn).toBe(cases.length);
+    expect(rowIds().length).toBe(cases.length);
+    // The page is the same at both sites: its sweep runs at one.
+    for (const id of site === 'desktop' ? rowIds().filter((x) => cases[Number(x.split('-')[1])][0] !== 'nothing') : []) {
+      await (choosing ? openRow : openFollowed)(id);
+      expect([cases[Number(id.split('-')[1])][0], holesIn(page()), page().getAttribute('aria-label')]).toEqual([expect.any(String), [], expect.not.stringContaining('null')]);
+      await tap('[data-hub-plan-back]');
+    }
   }, 60000);
 
   it('state 31, the percent only on a row that has one', async () => {
@@ -483,28 +481,28 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([sectionOn(), page().dataset.hubPlanPage]).toEqual(['Plans', 'followed']);
     await tap('[data-hub-plan-back]');
     expect([sectionOn(), openedRow(), document.activeElement === row('plan-alder'), f.route.named('readPanel').length, page()]).toEqual(['Monitoring', ['plan-alder'], true, asked, null]);
-    // Another plan was opened there while its page was left open: Back opens the page's own again.
+    // By the section's name in place of Back: its page is closed as well, and Plans is the board again. What was opened since stays open.
     await openFollowed('plan-alder');
     await pickSection('Monitoring');
     await tap(row('plan-tidewater'));
     await pickSection('Plans');
-    expect(page().dataset.hubPlanPage).toBe('followed');
-    await tap('[data-hub-plan-back]');
-    expect([sectionOn(), openedRow(), document.activeElement === row('plan-alder')]).toEqual(['Monitoring', ['plan-alder'], true]);
+    expect([page(), rowIds().length]).toEqual([null, 3]);
+    await pickSection('Monitoring');
+    expect(openedRow()).toEqual(['plan-tidewater']);
   });
 
-  it('Back from the page of a followed plan that has left the list: Monitoring as it is now, with the focus on its name; a row that comes later takes nothing', async () => {
+  it('Back from the page of a followed plan that has left the list: another one is open in its place, with the focus on the section\'s name; a row that comes later takes nothing', async () => {
     await open(site, A.boardBoth);
     await openFollowed('plan-alder');
     f.route.on.list = good({ ...A.boardBoth, rows: A.boardBoth.rows.filter((r) => r.planId !== 'plan-alder'), counts: { toChoose: 3, following: 1, max: 5 } });
     act(() => { vi.setSystemTime(NOW + 3_600_000); window.dispatchEvent(new Event('focus')); });
     await settle();
     await tap('[data-hub-plan-back]');
-    expect([sectionOn(), rowIds(), openedRow(), document.activeElement === sections()[1]]).toEqual(['Monitoring', ['plan-tidewater'], [], true]);
+    expect([sectionOn(), rowIds(), openedRow(), document.activeElement === sections()[1]]).toEqual(['Monitoring', ['plan-tidewater'], ['plan-tidewater'], true]);
     f.route.on.list = good(A.boardBoth);
     act(() => { vi.setSystemTime(NOW + 5_400_000); window.dispatchEvent(new Event('focus')); });
     await settle();
-    expect([rowIds(), document.activeElement === sections()[1]]).toEqual([['plan-tidewater', 'plan-alder'], true]);
+    expect([rowIds(), openedRow(), document.activeElement === sections()[1]]).toEqual([['plan-tidewater', 'plan-alder'], ['plan-tidewater'], true]);
   });
 
   it('Back when its row has left the list: the board\'s own heading has the focus; with no plan left at all, the panel', async () => {

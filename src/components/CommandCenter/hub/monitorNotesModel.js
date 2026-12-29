@@ -66,8 +66,8 @@ function noteLinesOf({ panel, at, stock, isNow, today }) {
 
 // ── the days, and what the player did ───────────────────────────────────────
 
-/** A day's mark by its code. A check is one whatever it found, and one that ended the plan is the plan's end, as in the calendar. */
-const markOf = (code) => (code === null ? null : { followed: 'followed', closed: 'closed', ended: 'ended', check_wrong_if: 'ended' }[code] ?? 'check');
+/** A day's mark by its code. A check is one whatever it found, and one that ended the plan is the plan's end, as in the calendar. A code this build has no word for has none. */
+const markOf = (code) => ({ followed: 'followed', closed: 'closed', ended: 'ended', check_wrong_if: 'ended' }[code] ?? (code?.startsWith('check_') ? 'check' : null));
 
 /** The week's five market days, each with its short name; `label` is read aloud, the calendar's word for the mark, and a day with nothing on it has none. */
 const daysOf = ({ week, days }) => days.map((code, i) => {

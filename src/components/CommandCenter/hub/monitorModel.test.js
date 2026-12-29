@@ -30,6 +30,8 @@ const answer = (name, id) => check(name).answers.find((one) => one.id === id);
 const mind = (name) => Object.fromEntries(mindOf(W[name]).map((one) => [one.id, one]));
 /** The same example with a part of its panel changed: for a rule none of the examples meets. */
 const changed = (name, over) => ({ ...W[name], panel: { ...W[name].panel, ...over } });
+/** The same example with some of its calendar's days gone, by their codes: a plan that is older than the calendar. */
+const without = (name, ...codes) => { const { calendar } = W[name].panel; return changed(name, { calendar: { ...calendar, days: calendar.days.filter((d) => !codes.includes(d.code)) } }); };
 
 describe('the row', () => {
   it.each([
@@ -148,6 +150,11 @@ describe('the idea\'s slide', () => {
     const [unconfirmed] = partsOf(W.parts_unconfirmed.panel, STOCK);
     expect([premise, unconfirmed].map((part) => read(partLineOf(part)))).toEqual(['What has to be true. Not shown yet.', 'What has to be true. Not confirmed.']);
   });
+  it('a part in a state this build has no words for is not known, and is never said by half', () => {
+    const { parts } = W.quiet.panel;
+    const [, link] = partsOf({ ...W.quiet.panel, parts: { ...parts, link: { ...parts.link, state: 'a_new_state' } } }, STOCK);
+    expect([link.state, read(partLineOf(link))]).toEqual([null, `How it reaches ${STOCK}. Not known this time`]);
+  });
   it('neither the plan\'s stored line for an open part nor its claim is ever said', () => {
     const { row, panel } = changed('quiet', { parts: { ...W.quiet.panel.parts, premise: { ...W.quiet.panel.parts.premise, line: 'NO SOURCE SHOWS IT', claim: 'condition' } } });
     const all = JSON.stringify([ideaSlideOf({ row, panel }), checkSlideOf({ row, panel, archetype: 'X' }), mindOf({ row, panel, today: W.quiet.today }), headOf(panel, row, STOCK)]);
@@ -168,7 +175,7 @@ describe('the last check, in three answers', () => {
     ['strained', 'Closer to it', 'strained', ['A new item may go against your reason: A utility puts two power line projects on hold, powerwatch.example, Tuesday, December 29.', 'One article never ends a plan.'], 'Strained', 'was Not checked yet'],
     ['strained_calm', 'Closer to it', 'strained', ['Nothing new on PWR since the last check on Wednesday, December 30, 2026.', 'One article never ends a plan.'], 'Strained', null],
     ['gap', 'Not known this time', 'unknown', ['We could not read the news on PWR for this check. We will check again on the next market day.'], null, null],
-    ['early', 'No', 'holds', [NOTHING, `Why now: ${STOCK} fell 5.2% on Tue Dec 29, an unusual move for it.`, 'PWR moved -5.2% on Tuesday, December 29. Its sector fund moved -0.4% and the market +0.2%.'], 'Holding', 'was Not checked yet'],
+    ['early', 'No', 'holds', [NOTHING, `Why now: ${STOCK} fell 5.2% on Tuesday, an unusual move for it.`, 'PWR moved -5.2% on Tuesday, December 29. Its sector fund moved -0.4% and the market +0.2%.'], 'Holding', 'was Not checked yet'],
     ['silent', 'No', 'holds', [NOTHING], 'Holding', null],
     ['unreadable', 'Not known this time', 'unknown', [], 'Holding', null],
     ['price_test_stopped', 'No', 'holds', [NOTHING, 'Nothing new on PWR since you followed it.', 'We can no longer test your price wrong-if on PWR. A change to its shares means we cannot restate your level exactly.'], 'Holding', 'was Not checked yet'],
@@ -193,6 +200,10 @@ describe('the last check, in three answers', () => {
   ])('%s: "Is the idea more true or less true?" "%s"', (name, say, lines, count) => {
     const one = answer(name, 'truer');
     expect([one.ask, one.say, readAll(one.lines), one.count]).toEqual(['Is the idea more true or less true?', say, lines, count]);
+  });
+  it('the day of a price move is said by its weekday for a week, as the approved line has it, and then by its date: a weekday names one day', () => {
+    const why = (today) => readAll(checkSlideOf({ ...W.early, today, archetype: 'X' }).answers[0].lines)[1];
+    expect(['2026-12-29', '2027-01-04', '2027-01-05'].map(why)).toEqual(['Tuesday', 'Tuesday', 'Tue Dec 29'].map((day) => `Why now: ${STOCK} fell 5.2% on ${day}, an unusual move for it.`));
   });
   it('a plan with no part draws one open part and says its open question, before the first check as well; a plan without a question draws it and says nothing', () => {
     const { row, panel } = W.parts_none;
@@ -310,7 +321,7 @@ describe('what proves it wrong', () => {
     ['quiet', { kind: 'report', day: '2027-02-19', label: `${STOCK} reports`, under: 'expected Feb 19' }, { days: '50 days', unit: 'until its next report' }, [`${TEST} No set day. Each check looks for it.`]],
     ['weeks', { kind: 'report', day: '2027-02-19', label: `${STOCK} reports`, under: 'Fri Feb 19' }, { days: '21 days', unit: 'until its next report' }, [`${TEST} No set day. Each check looks for it.`]],
     ['test_date', { kind: 'answer', day: '2027-01-29', label: 'Answer by Fri Jan 29', under: null }, { days: '29 days', unit: 'until the answer' }, ['The plan\'s own test: No new contract for a power line is named by then.']],
-    ['test_date_passed', { kind: 'answer', day: '2026-12-28', label: 'Answer by Mon Dec 28', under: null }, null, ['The plan\'s own test: No new contract for a power line is named by then. Its answer was due Mon Dec 28.']],
+    ['test_date_passed', { kind: 'answer', day: '2026-12-28', label: null, under: 'Mon Dec 28' }, null, ['The plan\'s own test: No new contract for a power line is named by then. Its answer was due Mon Dec 28.']],
     // while checks are off nothing looks for it
     ['before_off', null, null, [`${TEST} No set day.`, NOT_AHEAD]],
     // read by the research alone, and by both: no more than that is known
@@ -323,6 +334,12 @@ describe('what proves it wrong', () => {
   ])('%s', (name, end, count, lines) => {
     const slide = wrongSlideOf(W[name]);
     expect([slide.title, slide.end, slide.count, readAll(slide.lines)]).toEqual(['What would prove it wrong', end, count, lines]);
+  });
+  it('"Answer by" stands until its day is over, whatever the panel said when it was read; then the day stands alone, and the words say it was due', () => {
+    const at = (today) => { const { end, count, lines } = wrongSlideOf({ ...W.test_date, today }); return [end.label, end.under, count?.days ?? null, ...readAll(lines)]; };
+    const test = 'The plan\'s own test: No new contract for a power line is named by then.';
+    expect(W.test_date.panel.test.answerBy.passed).toBe(false);
+    expect(['2027-01-28', '2027-01-29', '2027-01-30'].map(at)).toEqual([['Answer by Fri Jan 29', null, '1 day', test], ['Answer by Fri Jan 29', null, null, test], [null, 'Fri Jan 29', null, `${test} Its answer was due Fri Jan 29.`]]);
   });
   it('by both readers, a missing date claims no more than the research read', () => {
     expect(W.no_report_known.panel.calendar.reports.by).toBe('both');
@@ -371,6 +388,8 @@ describe('the price', () => {
   it('the first check is called that only when no older one was left out', () => {
     const last = (more) => readAll(priceSlideOf(changed('quiet', { earlier: { items: [], more } })).lineAt(5))[1];
     expect([last(false), last(true), readAll(priceSlideOf(changed('quiet', { earlier: null })).lineAt(5))[1]]).toEqual(['First check.', 'Checked.', 'Checked.']);
+    // Nor on a calendar that no longer reaches back to the follow: a check before its first day would not be known.
+    expect(readAll(priceSlideOf(without('quiet', 'followed')).lineAt(5))[1]).toBe('Checked.');
   });
 });
 
@@ -399,6 +418,14 @@ describe('what built up', () => {
   it('an ended plan: by its test the check says so, once; by the player, the day it was', () => {
     expect(marks('ended_test').slice(1)).toEqual([['Dec 30', 'check', 'Wed Dec 30: First check.', 'The plan ended. What would prove the idea wrong has happened.']]);
     expect(marks('ended_player').at(-1)).toEqual(['Dec 31', 'ended', `Thu Dec 31: You stopped following ${STOCK}.`]);
+  });
+  it('a calendar that no longer reaches back to the follow: the checks it holds, none of them called the first; and with none of the plan\'s own days nothing is drawn and nothing said', () => {
+    expect(builtSlideOf(without('quiet', 'followed')).marks.map((mark) => readAll(mark.lines))).toEqual([['Wed Dec 30: Checked.', 'Nothing touched the idea.']]);
+    expect(builtSlideOf(without('quiet', 'followed', 'check_quiet'))).toMatchObject({ isShown: false, line: null, marks: [] });
+  });
+  it('a mark has a name of its own to be read aloud: its day and what it is, in the Calendar\'s words', () => {
+    const names = (name) => builtSlideOf(W[name]).marks.map((mark) => mark.label);
+    expect([names('quiet'), names('ended_test').at(-1), names('ended_player').at(-1)]).toEqual([['Tue Dec 22: You followed', 'Wed Dec 30: Check'], 'Wed Dec 30: Plan ended', 'Thu Dec 31: Plan ended']);
   });
   it('without the calendar or the level there is nothing to draw, and it says that it is not known', () => {
     for (const over of [{ calendar: null }, { level: null }]) expect(builtSlideOf(changed('quiet', over)), JSON.stringify(over)).toMatchObject({ isShown: false, line: 'Not known this time', marks: [] });

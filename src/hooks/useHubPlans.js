@@ -43,10 +43,11 @@
 //
 // A FOLLOWED PLAN'S MONITORING (`monitor`, with `monitoring`, what can be asked of it): the one row that is open, opened by a tap on it. Its
 // panel is read once, from the tap; again only for a Try again, and when a read of the tab shows the plan in a newer revision (a check ran
-// meanwhile). The player's answers are their taps and nothing else's, one at a time, and each brings the panel back as it is after it; the tab
-// is read again when the plan itself changed. Stop reads the panel again just before, for the revision, as above. A press of Check again
-// keeps its id until an answer says what became of it, so the same press is never two requests. The replay is asked for on its own button
-// alone, and kept while the row is open.
+// meanwhile) or comes on another market day than the panel's: its days are counted from that one. The player's answers are their taps and
+// nothing else's, one at a time, and each brings the panel back as it is after it; the tab is read again when the plan itself changed. What
+// an answer did is held until the player reads on (`heard`), and a read that was out before the answer changes nothing. Stop reads the panel
+// again just before, for the revision, as above. A press of Check again keeps its id until an answer says what became of it, so the same
+// press is never two requests. The replay is asked for on its own button alone, and kept while the row is open.
 //
 // ACCEPTING THE NOTICE (`accept`) sends the version the player was shown, one request at a time for that sign-in: a hub opened
 // again while it is out follows the same request and never sends a second. When the server takes it, the answer is put on the last
@@ -56,6 +57,7 @@
 // It is mounted only behind the form switch's literal (SHARED_RESEARCH_FORM_MODE), so with the switch off no request is made.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
 import { ONBOARDING_GUIDE_ENABLED } from '../config/onboardingGuideFlags';
 import { useAuthIdentity } from '../services/authIdentity';
 import {
@@ -112,6 +114,8 @@ const REAL_CLOCK = /* @__PURE__ */ Object.freeze({
   clearTimer: (id) => clearTimeout(id),
 });
 const inView = () => document.visibilityState !== 'hidden';
+/** The market day in New York, which a followed plan's panel counts its days from. It is compared with itself alone, and never said. */
+const marketDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
 /** The server's yes, put on the last good answer; never on a note of another version, nor on another owner's. */
 function markAccepted(key, version) {
@@ -200,10 +204,10 @@ function startOf(uid, key) {
  *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null,
  *           chart: { status: 'loading'|'ready'|'refused'|'error', picture?: object, code?: string }|null }|null,   no chart: it is off, or the plan has ended
  *   openPage: (row: object) => void, retryChart: () => void, closePage: () => void, follow: () => Promise<boolean>, stopFollowing: () => Promise<boolean>,   true once the plan is another thing than it was: its control has gone
- *   monitor: { id: string, status: 'loading'|'ready'|'error', panel: object|null, error: object|null, busy: 'keep'|'again'|'mark'|'stop'|null,
+ *   monitor: { id: string, status: 'loading'|'ready'|'error', panel: object|null, readOn: string|null, error: object|null, busy: 'keep'|'again'|'mark'|'stop'|null,
  *              done: { op: string, request: string|null, allowedFrom: string|null }|null, gone: boolean,   `gone`: the update that was answered is no longer there
  *              replay: { status: 'loading'|'ready'|'refused'|'error', replay?: object, code?: string }|null }|null,   the followed row that is open
- *   monitoring: { open: (row: object) => void, arrive: (row: object) => void, close: () => void, retry: () => void, answer: (p: { op: string, mark?: string }) => Promise<boolean>, replay: () => void },
+ *   monitoring: { open: (row: object) => void, arrive: (row: object, ids: string[]) => void, close: () => void, retry: () => void, answer: (p: { op: string, mark?: string }) => Promise<boolean>, heard: () => void, replay: () => void },
  * }}  `endOf`: the run whose end the last read of the whole tab already knew, so its plans are among the rows; `landed`: every plan whose
  *     row a read of the tab has held
  */
@@ -239,6 +243,8 @@ export default function useHubPlans({ noBook = null } = {}) {
   const arriving = useRef(null);
   const pageRef = useRef(null);
   const monitorRef = useRef(null);
+  // How many answers the player sent there: a read asked for before the last of them is older than what it brought.
+  const answersRef = useRef(0);
   // The player closed a followed plan's row: until the hub is left, none opens by itself.
   const closedRef = useRef(false);
 
@@ -267,24 +273,26 @@ export default function useHubPlans({ noBook = null } = {}) {
 
   /**
    * Its panel, for the opening `opened`. A read the player did not ask for (`quiet`) leaves what is shown when it fails, and gives way to an
-   * answer; `keeps` is what stands beside the new panel: the line of a refusal, when that is why it was read.
+   * answer. With `keeps` the line of a refusal, which is why it was read, stays beside the new panel, unless the player has read on from it since.
    */
-  const readMonitor = useCallback(async (opened, id, { quiet = false, keeps = {} } = {}) => {
+  const readMonitor = useCallback(async (opened, id, { quiet = false, keeps = false } = {}) => {
+    const [readOn, answers] = [marketDay(), answersRef.current];
     const out = await readPlanPanel({ planId: id });
     if (out.off) NOT_ADMITTED.add(uid);
     if (!onMonitor(opened)) return out;
     const now = monitorRef.current;
+    const isLate = quiet && (now.busy || answersRef.current !== answers);
     if (out.off) refused();
-    else if (out.ok && !(quiet && now.busy)) watch({ ...now, status: 'ready', panel: out.panel, error: null, done: null, gone: false, replay: null, ...keeps });
+    else if (out.ok && !isLate) watch({ ...now, status: 'ready', panel: out.panel, readOn, error: keeps ? now.error : null, done: null, gone: keeps && now.gone, replay: null });
     else if (!out.ok && !quiet) watch({ ...now, status: 'error', error: errorOf(out) });
     return out;
   }, [uid, watch, onMonitor, refused]);
 
-  /** A read of the tab shows the open plan in a newer revision than its panel: that panel is read again. */
+  /** A read of the tab shows the open plan in a newer revision than its panel, or on another day than that was read on: the panel is read again. */
   const keepUp = useCallback((rows) => {
     const now = monitorRef.current;
     const row = now?.key === key && now.status === 'ready' && !now.busy ? rows.find((one) => one.kind === 'followed' && one.planId === now.id) : null;
-    if (row && row.rev > now.panel.rev) readMonitor(now.opened, now.id, { quiet: true });
+    if (row && (row.rev > now.panel.rev || now.readOn !== marketDay())) readMonitor(now.opened, now.id, { quiet: true });
   }, [key, readMonitor]);
 
   /**
@@ -538,7 +546,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   const openMonitor = useCallback(async (row) => {
     if (!key || row.kind !== 'followed') return;
     const opened = {};
-    watch({ key, opened, id: row.planId, status: 'loading', panel: null, error: null, busy: null, done: null, gone: false, replay: null });
+    watch({ key, opened, id: row.planId, status: 'loading', panel: null, readOn: null, error: null, busy: null, done: null, gone: false, replay: null });
     const out = await readMonitor(opened, row.planId);
     if (onMonitor(opened) && PANEL_LOST.includes(out.code)) load();
   }, [key, watch, readMonitor, onMonitor, load]);
@@ -548,10 +556,14 @@ export default function useHubPlans({ noBook = null } = {}) {
     watch(null);
   }, [watch]);
 
-  /** The player arrives at the rows: `row` opens by itself while none is open and the player has closed none. */
-  const arriveAt = useCallback((row) => {
+  /**
+   * The player arrives at the rows: `row` opens by itself while none is open and the player has closed none. `ids` are all the plans the tab holds:
+   * one that was open and is not among them has left the list, so it is open no more. A plan followed a moment ago is still one to choose there.
+   */
+  const arriveAt = useCallback((row, ids) => {
+    if (monitorRef.current !== null && !ids.includes(monitorRef.current.id)) watch(null);
     if (monitorRef.current === null && !closedRef.current) openMonitor(row);
-  }, [openMonitor]);
+  }, [watch, openMonitor]);
 
   const retryMonitor = useCallback(() => {
     const now = monitorRef.current;
@@ -560,12 +572,20 @@ export default function useHubPlans({ noBook = null } = {}) {
     readMonitor(now.opened, now.id);
   }, [watch, readMonitor]);
 
+  /** The player read on: what the last answer did, or why it was refused, is said no more. */
+  const heard = useCallback(() => {
+    const now = monitorRef.current;
+    if (now?.status === 'ready' && (now.done !== null || now.error !== null || now.gone)) watch({ ...now, done: null, error: null, gone: false });
+  }, [watch]);
+
   /** One answer: true when the server took it. Its panel stands in place of the one that was answered, and a refusal keeps that one. */
   const answerPanel = useCallback(async ({ op, mark }) => {
     const now = monitorRef.current;
     if (now?.status !== 'ready' || now.busy) return false;
     const updateId = now.panel.update?.updateId ?? null;
     const press = `${key} ${now.id} ${updateId ?? ''}`;
+    const readOn = marketDay();
+    answersRef.current += 1;
     watch({ ...now, busy: op, done: null, error: null, gone: false });
     let out;
     if (op === 'stop') {
@@ -586,9 +606,9 @@ export default function useHubPlans({ noBook = null } = {}) {
       const gone = out.code === 'update_not_found';
       const was = monitorRef.current;
       const error = out.ok || gone ? null : errorOf(out);
-      watch({ ...was, busy: null, panel: out.panel ?? was.panel, done: out.done ?? null, gone, error });
+      watch({ ...was, busy: null, ...(out.panel ? { panel: out.panel, readOn } : null), done: out.done ?? null, gone, error });
       // Refused because the plan or its update is not what was shown: what it is now, under the line that says so.
-      if (gone || out.code === 'plan_stale') readMonitor(now.opened, now.id, { quiet: true, keeps: { gone, error } });
+      if (gone || out.code === 'plan_stale') readMonitor(now.opened, now.id, { quiet: true, keeps: true });
     }
     // The rows and the counts are the server's, whether or not the row is still open.
     if (mine() && !out.off && (out.ok ? out.panel.rev !== now.panel.rev || out.panel.following !== now.panel.following : PANEL_LOST.includes(out.code))) load();
@@ -608,7 +628,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     else watch({ ...monitorRef.current, replay: !out.ok ? { status: 'error' } : out.replay ? { status: 'ready', replay: out.replay } : { status: 'refused', code: out.code } });
   }, [uid, watch, onMonitor, refused]);
 
-  const monitoring = useMemo(() => ({ open: openMonitor, arrive: arriveAt, close: closeMonitor, retry: retryMonitor, answer: answerPanel, replay: askReplay }), [openMonitor, arriveAt, closeMonitor, retryMonitor, answerPanel, askReplay]);
+  const monitoring = useMemo(() => ({ open: openMonitor, arrive: arriveAt, close: closeMonitor, retry: retryMonitor, answer: answerPanel, heard, replay: askReplay }), [openMonitor, arriveAt, closeMonitor, retryMonitor, answerPanel, heard, askReplay]);
 
   useEffect(() => {
     hereRef.current = true;

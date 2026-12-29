@@ -34,14 +34,19 @@ function Fact({ children }) {
   return <div style={{ fontSize: 13, color: C.ink2, lineHeight: 1.45, padding: '0 4px', textWrap: 'pretty' }}>{children}</div>;
 }
 
-/** The plans they follow, a short row each; with none, that there are none, and the door to Plans; nothing but the door while no count has come. */
+/**
+ * The plans they follow, a short row each; with none, that there are none, and the door to Plans; nothing but the door while no count has come. A plan
+ * that ended keeps its row for some days, so with no other one the door stands under it: "yet" would not be true of that player.
+ */
 function Followed({ view, onOpenPlans, onOpenMonitoring }) {
-  if (followedRowsOf(view).length > 0) return <div data-hub-pilot-followed=""><OverviewFollowed onOpenMonitoring={onOpenMonitoring} /></div>;
-  const line = pilotStatusOf(view) ?? (view?.counts?.following === 0 ? PLANS.pilot.noneFollowed : null);
+  const isNone = view?.counts?.following === 0;
+  const door = <HubLink onPress={onOpenPlans}>{PLANS.pilot.openPlans}</HubLink>;
+  if (followedRowsOf(view).length > 0) return <div data-hub-pilot-followed=""><OverviewFollowed onOpenMonitoring={onOpenMonitoring} />{isNone ? <div style={{ marginTop: 6 }}>{door}</div> : null}</div>;
+  const line = pilotStatusOf(view) ?? (isNone ? PLANS.pilot.noneFollowed : null);
   return (
     <div data-hub-pilot-followed="" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 }}>
       {line ? <Fact>{line}</Fact> : null}
-      <HubLink onPress={onOpenPlans}>{PLANS.pilot.openPlans}</HubLink>
+      {door}
     </div>
   );
 }

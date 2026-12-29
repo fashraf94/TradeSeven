@@ -149,6 +149,13 @@ describe('opening', () => {
     click(button('quiet'));
     expect([opened(), did]).toEqual([[], [['open', 'strained'], ['open', 'quiet'], ['close']]]);
   });
+  it('"Try again" in an open row that did not load goes with its line: the focus is on the row\'s own button first, which stays', () => {
+    show(THREE(), { start: 'strained', more: { status: 'error', panel: null, error: { network: true, message: null } } });
+    const again = q('[data-hub-monitor-act="retry"]');
+    again.focus();
+    click(again);
+    expect([did, document.activeElement === button('strained')]).toEqual([[['retry']], true]);
+  });
   it('the width the list has is the one its open row is drawn at', () => {
     show(THREE(), { start: 'quiet' });
     expect(q('[data-hub-monitor-form]').dataset.hubMonitorForm).toBe('wide');

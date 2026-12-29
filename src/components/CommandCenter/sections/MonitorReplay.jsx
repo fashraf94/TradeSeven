@@ -25,7 +25,7 @@ import { edgeWordsOf, FIELD, followWordOf, ladderOf, levelsOn, namesOn, REPLAY_L
 import { allLinesOf, linesAt, playOfReplay, replayFrameAt, replayMomentOf, replayOf, restingFrameOf, thenAndNowOf, VIEW, viewsOf } from '../hub/replayModel';
 import usePlanPlay from '../hub/usePlanPlay';
 import { Label, LoadingLine } from '../HubParts';
-import { Act, arriveHere, companyColor, DayAlone, Dot, Drawing, Line, Mark, Over, Reading, Sign, Slide, youColor } from './MonitorParts';
+import { Act, arriveIfHere, companyColor, DayAlone, Dot, Drawing, Line, Mark, Over, Reach, Reading, Sign, Slide, youColor } from './MonitorParts';
 import { Candles } from './PlanChart';
 import { Unseen } from './PlanParts';
 
@@ -33,7 +33,7 @@ import { Unseen } from './PlanParts';
 
 function Round({ form, word, onPress, children, ...rest }) {
   const size = form.isNarrow ? 36 : form.isPhone ? 40 : 38;
-  return <button type="button" aria-label={word} onClick={onPress} {...rest} style={{ appearance: 'none', cursor: 'pointer', width: size, height: size, flexShrink: 0, padding: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', border: `1px solid ${HAIR_2}`, background: 'transparent', color: C.ink }}>{children}</button>;
+  return <button type="button" aria-label={word} onClick={onPress} {...rest} style={{ appearance: 'none', cursor: 'pointer', position: 'relative', width: size, height: size, flexShrink: 0, padding: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', border: `1px solid ${HAIR_2}`, background: 'transparent', color: C.ink }}>{children}{form.isPhone ? <Reach side={3} under={form.isNarrow ? 5 : 3} /> : null}</button>;
 }
 
 /** The way back to the three answers. As the replay opens without a play button yet, it takes the focus. */
@@ -46,8 +46,9 @@ function Views({ model, form, view, onPick }) {
       {viewsOf(model).map((id) => {
         const isOn = id === view;
         return (
-          <button key={id} type="button" aria-pressed={isOn} onClick={() => onPick({ view: id })} data-hub-replay-view={id} style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', minHeight: form.isPhone ? 36 : 32, padding: form.isNarrow ? '0 6px' : form.isPhone || form.width < 924 ? '0 10px' : '0 13px', border: 'none', borderRadius: 99, background: isOn ? C.gold : 'transparent', color: isOn ? C.bg : C.ink2 }}>
+          <button key={id} type="button" aria-pressed={isOn} onClick={() => onPick({ view: id })} data-hub-replay-view={id} style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'relative', minHeight: form.isPhone ? 36 : 32, padding: form.isNarrow ? '0 6px' : form.isPhone || form.width < 924 ? '0 10px' : '0 13px', border: 'none', borderRadius: 99, background: isOn ? C.gold : 'transparent', color: isOn ? C.bg : C.ink2 }}>
             <Label size={form.isNarrow ? 12 : 13} weight={600} style={{ whiteSpace: 'nowrap' }}>{form.isPhone && id === VIEW.THEN ? <><Unseen>{M.replay.views.then}</Unseen> {words.then}</> : words[id]}</Label>
+            {form.isPhone ? <Reach under={4} /> : null}
           </button>
         );
       })}
@@ -226,12 +227,6 @@ function Ladder({ ladder, form, chosen, hasChart, onPick }) {
 
 // ── the replay ──────────────────────────────────────────────────────────────
 
-/** It takes the focus as it comes, but only from the replay itself or from nowhere: never from what the player went on to. */
-function arriveIfHere(el) {
-  const slide = el?.closest('[data-hub-monitor-slide]');
-  if (slide && (slide.contains(document.activeElement) || document.activeElement === document.body)) arriveHere(el);
-}
-
 function Ready({ ref, replay, row, panel, form, holds, reducedMotion, onClose }) {
   const { price } = panel;
   const tonight = panel.pattern?.now ?? null;
@@ -301,15 +296,20 @@ export default function MonitorReplay({ ref, monitor, monitoring, onClose, ...re
   const { status, replay } = monitor.replay;
   if (status === 'ready') return <Ready ref={ref} replay={replay} onClose={onClose} {...rest} />;
   const { form, holds } = rest;
+  // The button goes while the replay is asked for again: the focus goes to the cross first, which stays.
+  const retry = ({ currentTarget }) => {
+    currentTarget.closest('[data-hub-monitor-slide]').querySelector('[data-hub-replay-back]').focus({ preventScroll: true });
+    monitoring.replay();
+  };
   return (
     <Slide
-      form={form} title={M.replay.open} labels={[]} least={REPLAY_LEAST} holds={holds} beside={<Back form={form} onClose={onClose} ref={arriveHere} />}
+      form={form} title={M.replay.open} labels={[]} least={REPLAY_LEAST} holds={holds} beside={<Back form={form} onClose={onClose} ref={arriveIfHere} />}
       picture={status === 'loading' ? <div data-hub-replay="waits"><LoadingLine>{PLANS.chart.loading}</LoadingLine></div> : null}
     >
       {status === 'loading' ? null : (
         <div role="alert" data-hub-replay={status}>
           <Reading form={form} lines={[{ lead: null, text: status === 'refused' ? M.replay.notShown : M.notLoaded }]}>
-            {status === 'error' ? <Act form={form} word={PLANS.retry} onPress={monitoring.replay} data-hub-monitor-act="retry" style={{ flex: 'none' }} /> : null}
+            {status === 'error' ? <Act form={form} word={PLANS.retry} onPress={retry} data-hub-monitor-act="retry" style={{ flex: 'none' }} /> : null}
           </Reading>
         </div>
       )}
