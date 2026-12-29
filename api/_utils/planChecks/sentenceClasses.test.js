@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lineCheckOf } from './paid.js';
 import { sha256 } from './model.js';
-import { SENTENCE_CLASSES, WORDS } from './sentenceClasses.js';
+import { SENTENCE_CLASSES, WORDS, viewOf } from './sentenceClasses.js';
 import { lineCheckOf as judgedBefore } from './__fixtures__/judgeBeforeWordRound.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -87,6 +87,9 @@ const FORMS = {
     'a better stock, and what makes sense': ['There are better stocks than Corvane.', 'A small position makes sense.'],
     'a place in a portfolio': ['Corvane belongs in every portfolio.', 'The newsletter added Corvane to its model portfolio.'],
     'a kind of investor, spoken to': ['Patient investors were rewarded.'],
+    'turned for or against the stock': ['Analysts turned cautious on Corvane.', 'Dealers grew wary of the stock.'],
+    'everyone is trading it': ['Funds are getting out of Corvane.', 'Everyone is buying Corvane.'],
+    'so many stars': ['A site gives Corvane four stars out of five.'],
   },
   value_word: {
     'a word of value': ['Corvane is overvalued.', 'This is bearish for Corvane.'],
@@ -97,11 +100,21 @@ const FORMS = {
     'good or bad for the company': ['This is bad news for Corvane.', 'The ruling was good for the shares.'],
     'a blow or a boost to it': ['The ruling was a blow to Corvane.', 'A setback for holders followed.'],
     'too much of it, or enough': ['The shares have fallen too far.', 'The market was too hard on Corvane.'],
-    'the market has it wrong': ['The market got this wrong.'],
+    'an act of the company, judged': ['The purchase was a mistake.', 'The closing of the plant was wise.', 'The company\'s cut was a smart one.'],
+    'the market has it wrong': ['The market got this wrong.', 'The market was wrong about Corvane.'],
     'the stock is, has or does anything now but stand where it stands': ['The stock deserves better.', 'The shares look tired.', 'The price already reflects the bad news.'],
     'a move of the price, judged': ['The sell-off is a mistake.', 'A discount this deep is rare.'],
     'the company is anything now but what a company plainly is': ['Corvane is the best of the pump makers.', 'Corvane is trending lower.', 'The pump maker is in fine form.'],
+    'how the company does, in a judge\'s words': ['Corvane struggles in Europe.', 'Corvane needs new customers.'],
     'the company has what no plain fact is': ['Corvane has a strong brand.', 'Corvane has little left to give.'],
+    'what stocks do': ['Pump stocks move with farm prices.'],
+    'how a thing looks to the writer': ['The union seems unhappy with the offer.', 'The farm market feels different.'],
+    '"there is", with anything but a count or a plain event behind it': ['There is a cloud over Corvane.', 'There are cracks in the farm market.'],
+    'it does not add up, help or matter': ['The numbers do not add up.', 'The report does not help.'],
+    'what anything is now, but for a plain fact': ['Dealers are nervous.', 'The farm economy is in decline.', 'The mood among dealers is grim.'],
+    'what anything has now, but for a plain fact': ['The new chief has his work cut out for him.', 'The union has the upper hand.', 'The company has more to lose than its rivals.'],
+    'what can or cannot be': ['The company can absorb the cost.', 'The loss cannot be ignored.'],
+    'the writer\'s own comment: nothing happened in it, and no one said it': ['This removes a cloud over Corvane.', 'Nothing about the report changes the picture.'],
     '"this is", with anything but a count or a rank behind it': ['This is a surprise.'],
     'a sentence with no verb, or a question, reports nothing': ['A quality company at a full price.', 'What is Corvane worth?'],
     'what the item itself thinks, or its author': ['The columnist praised the company.', 'The piece urges a closer look.'],
@@ -121,6 +134,8 @@ const FORMS = {
     'this moves the stock': ['This weighs on the shares.'],
     'where a trend, a path or momentum points': ['The path of least resistance for Corvane is down.', 'Momentum is with the sellers.'],
     'who has the upper hand': ['Sellers are in control.'],
+    'the stock on a chart': ['The shares broke below a key level.', 'The chart looks ugly.'],
+    'the move of the stock goes on, or stops': ['Nothing here stops the slide in Corvane.'],
   },
   business_forecast: {
     'a verb of the future': ['Orders will keep falling.', 'The recall may hurt sales.'],
@@ -156,7 +171,13 @@ describe('1. the table', () => {
   });
   it.each(Object.entries(FORMS).flatMap(([reason, forms]) => Object.entries(forms).map(([form, lines]) => [reason, form, lines])))('%s, %s', (reason, form, lines) => {
     // the shared rules are asked first, so some rows are refused by one of theirs. None of theirs is a class's reason but "plan_words"
-    for (const line of lines) expect([reason, 'forbidden', 'forecast'], line).toContain(reasonOf(line));
+    const entry = SENTENCE_CLASSES.find((c) => c.reason === reason);
+    const held = [entry.forms, entry.doubt, entry.future, entry.beside].map((forms) => forms?.[form]).find((f) => f !== undefined);
+    for (const line of lines) {
+      expect([reason, 'forbidden', 'forecast'], line).toContain(reasonOf(line));
+      // and it is this form that finds it, whatever another form or a doubt would do
+      expect(viewOf(line, ['Corvane']).search(held.form ?? held), line).toBeGreaterThan(-1);
+    }
   });
   it('a refused sentence leaves its reason, its length and a hash, and never a word', () => {
     const line = 'Corvane is overvalued.';
@@ -309,7 +330,9 @@ describe('4. what must keep passing: near misses, class by class', () => {
     value_word: [
       'Cheap imports from Asia hurt pump sales.', 'Expensive steel cut its margins.', 'Discount stores cut their pump orders.', 'Parts were in short supply, dealers said.', 'Corvane is the largest pump maker in the U.S.', 'Corvane is under investigation by a U.S. agency.',
       'Corvane has 4,000 workers.', 'Corvane is closing its Dunmore plant.', 'Corvane is in talks to sell its unit in Brazil.', 'The shares are down 4% since the report.', 'This is the second recall this year.', 'Strong demand in Europe lifted sales.',
-      'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The drop in orders was the worst in three years.', 'Investors sued Corvane over the merger.', 'Corvane has agreed to sell its unit in Brazil.',
+      'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The plant is in Dunmore, Ohio.', 'The deal gives Corvane control of a motor maker.', 'The recall covers 40,000 pumps.', 'The plant can make 900 pumps a day.', 'Owners can return the pumps for a refund.',
+      'The item does not mention pump orders.', 'The union has rejected the offer.', 'Two dealers are suing Corvane.', 'Demand from farms is weaker than last year.', 'Its main rival is Halden, a Dutch firm.', 'There are 900 workers at the plant.', 'Halden has more plants than Corvane.', 'The strike is in its third week.', 'Steel makes up 30% of its costs.',
+      'The purchase was the largest in its history.', 'The item is about a rule on pump safety.', 'The drop in orders was the worst in three years.', 'Investors sued Corvane over the merger.', 'Corvane has agreed to sell its unit in Brazil.',
     ],
     stock_forecast: [
       'The shares fell 4% after the report.', 'Corvane shares closed at a two-year low.', 'Corvane shares rose 3% after it cut costs.', 'Corvane shares fall 4% after the report.', 'Trading in the shares was halted for an hour.', 'Corvane will buy back $50 million of its shares.',
@@ -347,6 +370,24 @@ describe('5. both readings: the plan\'s company by a name that holds a full stop
       [`This strains the case for ${name}.`, ['plan_words']],
     ]) expect([...reasons, 'forecast', 'forbidden'], line).toContain(ask(line));
     for (const line of [`${name} said orders fell.`, `${name} said it expects sales to fall this year.`, `${name} will close a plant in May.`, `${name} agreed to buy a motor maker for $300 million.`, `Dealers said ${name} cut its orders.`]) expect(ask(line), line).toBe('kept');
+  });
+  it('a name written with a curly apostrophe is the same name', () => {
+    const curly = `Tamsin${cp(0x2019)}s Soup Company`;
+    const ask = (line) => reasonOf(line, { planName: curly, itemText: `${line} Tamsin${cp(0x2019)}s Soup said it expects sales to fall this year.` });
+    for (const name of [`Tamsin${cp(0x2019)}s Soup`, 'Tamsin\'s Soup']) {
+      expect(ask(`${name} looks cheap here.`), name).toBe('value_word');
+      expect(ask(`${name} said it expects sales to fall this year.`), name).toBe('kept');
+    }
+  });
+  it('the plan\'s company is known by a short form of its name, and by its initials', () => {
+    const ask = (planName, line, more = '') => reasonOf(line, { planName, itemText: `${line} ${more}` });
+    expect(ask('Corvane Wholesale Corporation', 'Corvane looks cheap here.')).toBe('value_word');
+    expect(ask('Corvane Wholesale Corporation', 'Corvane expects sales to fall.')).toBe('kept');
+    expect(ask('Orvex Dutch Pumps Corp.', 'ODP looks cheap here.')).toBe('value_word');
+    // a namesake beside the whole name is someone else, and a crowd is never the company
+    expect(ask('Morgan Dale Lending Fund', 'Morgan Dale said it expects Morgan Dale Lending Fund to earn less.')).toBe('business_forecast');
+    expect(ask('Builders Depot Inc', 'Builders said orders will fall.')).toBe('business_forecast');
+    expect(ask('National Pump Holdings', 'National Grain Corp said it expects sales to fall.')).toBe('business_forecast');
   });
   it('a full stop in another name, and an abbreviation in the middle, hide nothing and refuse nothing', () => {
     expect(reasonOf('Pump sales in the U.S. will fall.')).toBe('business_forecast');
