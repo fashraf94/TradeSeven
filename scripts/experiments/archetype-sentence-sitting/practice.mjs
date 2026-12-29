@@ -15,9 +15,14 @@
 // family, as the read's practice run made them (scripts/experiments/archetype-read-practice/practice.mjs).
 //
 // TAKEN BY RULE, never by hand: every stock's packet is built, the packets are grouped by code's line code, each group is
-// put in the order of a hash of the family, the night and the stock, and three are taken. Round 2 takes the next three,
-// so no round tunes on the last round's rows. The plan's two dates are set by the same hash. `D3` is reached as the
+// put in the order of a hash of the family, the night and the stock, and three are taken. The next round takes the next
+// three, so no round tunes on the last round's rows. The plan's two dates are set by the same hash. `D3` is reached as the
 // read's practice reached it: a found row read with its own sector covered; its group has an order of its own.
+//
+// NO STOCK TWICE (the plan thread, 28 Dec 2026): within a family no stock is taken a second time, over all rounds and all
+// line codes. A found row stands in two groups, its own and `D3`'s, so the groups' order alone does not hold that. The
+// rounds are DEALT from round 1 on, and each passes over every stock the rounds before it took (dealtOf below). How many
+// rounds the pin table holds is not asked anywhere in this file, so a longer table changes no round that has run.
 //
 // `T9` and `D8` have no row on the practice night. Each round also calls the two made-up fixture packets for them
 // (session 1's own made-up rows), counted apart from the round's rates.
@@ -26,12 +31,16 @@ import { createHash } from 'node:crypto';
 import { CODES, EXAMINED_FAMILIES, ISO_DAY, REFUSALS, isObject } from '../../../api/_utils/archetypeSentence/model.js';
 import { packetOf } from '../../../api/_utils/archetypeSentence/packet.js';
 import { MADE_UP_ROWS, inputFor } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
-import { EXAM_LAST_NIGHT, PRACTICE_GO } from './pins.mjs';
+import { EXAM_LAST_NIGHT } from './pins.mjs';
 
 /** How many rows a line code gets in one round. */
 export const ROWS_A_CODE = 3;
-/** How many rounds practice has: as many as the pin table has typed values for. */
-export const ROUNDS = Object.keys(PRACTICE_GO).length;
+/**
+ * ROUND 1 AS IT RAN (28 Dec 2026). The table held two rounds that day, and the covered group left out every stock that
+ * either of the two would take under its own line code: the first six of each group. That is a fact of a round that has
+ * run, so it is written here as a number of its own and never worked out from the table.
+ */
+export const LEFT_OUT_OF_ROUND_1 = 6;
 /** The line codes no row of the practice night reaches: called on a made-up fixture packet instead. */
 export const FIXTURE_CODES = Object.freeze({ tf1: 'T9', dv1: 'D8' });
 /** The code a found Diversifier's row reads as when its own sector is covered. */
@@ -98,24 +107,49 @@ export function groupsOf(family, rows) {
   }
   const inOrder = (list) => list.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
   for (const list of Object.values(groups)) inOrder(list);
-  // A NEW SLICE EACH ROUND, AS TO STOCKS TOO: a stock that any round takes under its own code is left out of the covered
-  // group, so no round reads a stock that another round read (and no round reads one stock twice)
-  const takenUnderItsOwnCode = new Set(Object.entries(groups).filter(([code]) => code !== COVERED_CODE).flatMap(([, list]) => list.slice(0, ROUNDS * ROWS_A_CODE).map((entry) => entry.row.symbol)));
-  if (Object.hasOwn(groups, COVERED_CODE)) groups[COVERED_CODE] = groups[COVERED_CODE].filter((entry) => !takenUnderItsOwnCode.has(entry.row.symbol));
   return { groups, noSentence, refused };
 }
 
 /**
- * One round's cases of one family, in the pack's own case shape: for each line code the round's slice of its group.
+ * What one round takes of one family, by line code. The rounds before it are dealt first, so a stock that any of them took
+ * is passed over, under whichever line code it comes up again. Within a round the own line codes take first, each its next
+ * three in the hash's order, then the covered group its next three in its own order.
+ * @returns {Record<string, object[]>}  the entries of groupsOf that the round takes
+ */
+function dealtOf(family, groups, round) {
+  const codes = Object.keys(CODES[family]);
+  const ownCodes = codes.filter((code) => code !== COVERED_CODE);
+  const takenStocks = new Set();
+  let taken = {};
+  for (let n = 1; n <= round; n += 1) {
+    // round 1's covered group passed over more than the stocks round 1 took: LEFT_OUT_OF_ROUND_1
+    const leftOut = new Set(n === 1 ? ownCodes.flatMap((code) => groups[code].slice(0, LEFT_OUT_OF_ROUND_1).map((entry) => entry.row.symbol)) : []);
+    taken = Object.fromEntries(codes.map((code) => [code, []]));
+    for (const code of [...ownCodes, ...codes.filter((c) => c === COVERED_CODE)]) {
+      for (const entry of groups[code]) {
+        if (taken[code].length === ROWS_A_CODE) break;
+        const { symbol } = entry.row;
+        if (takenStocks.has(symbol) || (code === COVERED_CODE && leftOut.has(symbol))) continue;
+        takenStocks.add(symbol);
+        taken[code].push(entry);
+      }
+    }
+  }
+  return taken;
+}
+
+/**
+ * One round's cases of one family, in the pack's own case shape and in the line codes' own order: what the round takes of
+ * each group. `rows` is how many rows of the night read as the code, taken by an earlier round or not.
  * @returns {{ cases: object[], byCode: Record<string, { rows: number, taken: number }> }}
  */
 export function roundCasesOf(family, groups, round, letter) {
+  const dealt = dealtOf(family, groups, round);
   const cases = [];
   const byCode = {};
   for (const code of Object.keys(CODES[family])) {
-    const taken = groups[code].slice((round - 1) * ROWS_A_CODE, round * ROWS_A_CODE);
-    byCode[code] = { rows: groups[code].length, taken: taken.length };
-    for (const t of taken) cases.push({ caseId: `${letter}${String(cases.length + 1).padStart(3, '0')}`, times: 1, family: t.family, row: t.row, cover: t.cover, plan: t.plan });
+    byCode[code] = { rows: groups[code].length, taken: dealt[code].length };
+    for (const t of dealt[code]) cases.push({ caseId: `${letter}${String(cases.length + 1).padStart(3, '0')}`, times: 1, family: t.family, row: t.row, cover: t.cover, plan: t.plan });
   }
   return { cases, byCode };
 }

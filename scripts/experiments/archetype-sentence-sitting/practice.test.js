@@ -10,20 +10,21 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { MADE_UP_ROWS, NAMES, NIGHT, familyOf } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
+import { MADE_UP_ROWS, NIGHT } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { CALL_ID, DRAWN, auditArgsOf, auditMain, auditOf, auditPageOf, byKindOf, cellOf, drawAcrossKindsOf, extraIdsOf } from './audit.mjs';
 import { KINDS, KIND_NOT_KNOWN, countsPageOf, kindOf, screenLinesOf, setCountsOf, weightedShownOf } from './counts.mjs';
-import { judgeAnswerOf } from './dryPack.mjs';
+import { judgeAnswerOf, madeUpPracticeRowsOf } from './dryPack.mjs';
 import { answerLineOf, askedLineOf } from './ledger.mjs';
 import { CHECKOUT } from './main.mjs';
 import { loadOf } from './pack.mjs';
 import { EXAM_LAST_NIGHT, PACK_MIX } from './pins.mjs';
-import { COVERED_CODE, FIXTURE_CODES, FOLLOWED_DAYS_MAX, NEXT_CHECK_DAYS, ROUNDS, ROWS_A_CODE, ROW_WITHOUT_A_NIGHT, fixtureCasesOf, groupsOf, nightRefusalOf, planDatesOf, practiceNightOf, roundCasesOf } from './practice.mjs';
+import { COVERED_CODE, FIXTURE_CODES, FOLLOWED_DAYS_MAX, LEFT_OUT_OF_ROUND_1, NEXT_CHECK_DAYS, ROWS_A_CODE, ROW_WITHOUT_A_NIGHT, fixtureCasesOf, groupsOf, nightRefusalOf, planDatesOf, practiceNightOf, roundCasesOf } from './practice.mjs';
 
 const TMP = mkdtempSync(path.join(os.tmpdir(), 'archetype-sentence-practice-test-'));
 afterAll(() => { rmSync(TMP, { recursive: true, force: true }); });
 
-const rowsOf = (family) => NAMES.filter((name) => familyOf(name) === family).map((name) => MADE_UP_ROWS[name]);
+/** The made-up rows of a family, each of a made-up stock of its own. */
+const rowsOf = (family) => madeUpPracticeRowsOf(1)[family];
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
 describe('practice: the wall, and the rows by rule', () => {
@@ -85,11 +86,12 @@ describe('practice: the wall, and the rows by rule', () => {
   /** Made-up rows of other made-up stocks: a row's symbol and the id that holds it change together, and nothing else. */
   const stocksOf = (row, symbols) => symbols.map((symbol) => ({ ...row, symbol, id: row.id.split(row.symbol).join(symbol) }));
   it('a found Diversifier\'s row is read again as D3, with its own sector covered', () => {
-    expect([COVERED_CODE, ROUNDS, ROWS_A_CODE]).toEqual(['D3', 2, 3]);
+    expect([COVERED_CODE, ROWS_A_CODE]).toEqual(['D3', 3]);
     const found = groupsOf('dv1', rowsOf('dv1')).groups.D1[0].row;
     const symbols = Array.from({ length: 10 }, (_, k) => `ZZD${String.fromCharCode(65 + k)}`);
     const got = groupsOf('dv1', stocksOf(found, symbols));
-    expect(lengthsOf(got.groups)).toEqual({ D1: 10, D2: 0, D3: 4, D4: 0, D5: 0, D6: 0, D7: 0, D8: 0 });
+    // the covered group is whole here, every found row of the night: what a round passes over is the rounds' own rule
+    expect(lengthsOf(got.groups)).toEqual({ D1: 10, D2: 0, D3: 10, D4: 0, D5: 0, D6: 0, D7: 0, D8: 0 });
     for (const e of got.groups.D1) expect(e.cover).toEqual({ funds: [], unknown: [] });
     for (const e of got.groups.D3) {
       expect([e.code, e.cover]).toEqual(['D3', { funds: [e.row.sectorFund], unknown: [] }]);
@@ -98,25 +100,66 @@ describe('practice: the wall, and the rows by rule', () => {
     }
     expect(got.groups.D3.map((e) => e.order)).toEqual(got.groups.D3.map((e) => e.order).sort());
   });
-  it('NO STOCK IN TWO ROUNDS, AND NONE TWICE IN ONE: a stock that either round takes under its own code is left out of D3', () => {
-    // D3 has its own hash order, so without this rule round 2's D3 could hold a stock round 1 read under D1
-    const found = groupsOf('dv1', rowsOf('dv1')).groups.D1[0].row;
-    for (const n of [7, 10, 16, 40]) {
-      const symbols = Array.from({ length: n }, (_, k) => `ZZ${String.fromCharCode(65 + (k % 26))}${k}`);
-      const { groups } = groupsOf('dv1', stocksOf(found, symbols));
-      const underOwnCode = groups.D1.slice(0, ROUNDS * ROWS_A_CODE).map((e) => e.row.symbol);
-      expect(underOwnCode.length).toBe(6);
-      expect(groups.D3.length).toBe(n - 6);
-      for (const e of groups.D3) expect(underOwnCode).not.toContain(e.row.symbol);
-      const rounds = [1, 2].map((round) => roundCasesOf('dv1', groups, round, 'q').cases.map((c) => c.row.symbol));
-      expect(rounds.map((r) => r.length)).toEqual([3 + Math.min(3, n - 6), 3 + Math.min(3, Math.max(0, n - 9))]);
-      expect(new Set(rounds.flat()).size).toBe(rounds.flat().length);
+  /** The stocks one round takes, by line code. */
+  const takenOf = (family, groups, round) => {
+    const { cases, byCode } = roundCasesOf(family, groups, round, 'q');
+    const symbols = cases.map((c) => c.row.symbol);
+    return Object.fromEntries(Object.entries(byCode).map(([code, { taken }]) => [code, symbols.splice(0, taken)]));
+  };
+  /**
+   * THE RULE AS IT STOOD WHEN ROUND 1 RAN (28 Dec 2026), written out again here, on a table of `rounds` rounds: the covered
+   * group left out every stock that any round of the table would take under its own line code, and each round took the next
+   * three places of each group. The table held TWO rounds that day.
+   */
+  const asItWasOf = (groups, round, rounds) => {
+    const own = Object.keys(groups).filter((code) => code !== 'D3');
+    const leftOut = new Set(own.flatMap((code) => groups[code].slice(0, rounds * 3).map((e) => e.row.symbol)));
+    const listOf = (code) => (code === 'D3' ? groups.D3.filter((e) => !leftOut.has(e.row.symbol)) : groups[code]);
+    return Object.fromEntries(Object.keys(groups).map((code) => [code, listOf(code).slice((round - 1) * 3, round * 3).map((e) => e.row.symbol)]));
+  };
+  const stocksIn = (taken) => Object.values(taken).flat();
+  const STOCKS = [1, 2, 3, 5, 7, 9, 10, 12, 16];
+  it('ROUND 1 STAYS THE ROUND THAT RAN: the same stocks under the same line codes as the rule of its day took, whatever the table holds now; and round 2 takes what it would have taken', () => {
+    expect(LEFT_OUT_OF_ROUND_1).toBe(6);
+    let covered = 0;
+    for (const n of STOCKS) for (const family of ['tf1', 'dv1']) {
+      const { groups } = groupsOf(family, madeUpPracticeRowsOf(n)[family]);
+      for (const round of [1, 2]) expect(takenOf(family, groups, round), `${family}, ${n} stocks a row, round ${round}`).toEqual(asItWasOf(groups, round, 2));
+      covered += takenOf(family, groups, 1).D3?.length ?? 0;
     }
-    // the made-up rows hold one found row a code: each stands under its own code in round 1, so D3 has none, and the
-    // counts page then leaves D3's weight out and says so
-    expect(lengthsOf(groupsOf('dv1', rowsOf('dv1')).groups)).toEqual({ D1: 1, D2: 1, D3: 0, D4: 1, D5: 1, D6: 2, D7: 1, D8: 1 });
-    // a Trend Follower has no covered code: nothing of its rows is left out
-    expect(lengthsOf(groupsOf('tf1', rowsOf('tf1')).groups)).toEqual({ T1: 1, T2: 2, T3: 2, T4: 1, T5: 3, T6: 2, T7: 1, T8: 1, T9: 1 });
+    expect(covered).toBeGreaterThanOrEqual(15); // round 1's covered group was reached, and not empty, in most of them
+  });
+  it('NO STOCK TWICE IN A FAMILY, OVER ALL ROUNDS AND ALL LINE CODES: six rounds of each family, on the made-up rows', () => {
+    for (const n of STOCKS) for (const family of ['tf1', 'dv1']) {
+      const { groups } = groupsOf(family, madeUpPracticeRowsOf(n)[family]);
+      const taken = [1, 2, 3, 4, 5, 6].flatMap((round) => stocksIn(takenOf(family, groups, round)));
+      expect(taken.length).toBeGreaterThanOrEqual(8);
+      expect(new Set(taken).size, `${family}, ${n} stocks a row`).toBe(taken.length);
+    }
+  });
+  it('THE FAULT IT PREVENTS: the rule of round 1\'s day, on a table of three, brings all of round 1\'s covered stocks back in round 3 under their own codes; the rounds as dealt bring back none', () => {
+    const { groups } = groupsOf('dv1', madeUpPracticeRowsOf(9).dv1);
+    const read = takenOf('dv1', groups, 1).D3;
+    expect(read).toHaveLength(3);
+    expect(read).toEqual(asItWasOf(groups, 1, 2).D3);
+    const old = asItWasOf(groups, 3, 3);
+    expect(read.filter((symbol) => [...old.D1, ...old.D2, ...old.D8].includes(symbol))).toEqual(read);
+    // and with a third round in the table that rule would have called other stocks round 1's
+    expect(asItWasOf(groups, 1, 3).D3).not.toEqual(read);
+    const dealt = [2, 3].map((round) => stocksIn(takenOf('dv1', groups, round)));
+    expect(dealt.map((stocks) => stocks.length > 0)).toEqual([true, true]);
+    expect(dealt.flat().filter((symbol) => stocksIn(takenOf('dv1', groups, 1)).includes(symbol))).toEqual([]);
+  });
+  it('THREE WHOLE ROUNDS on the made-up rows as the dry run takes them: every line code gives three each time, D3 too', () => {
+    for (const family of ['tf1', 'dv1']) {
+      const { groups } = groupsOf(family, madeUpPracticeRowsOf()[family]);
+      for (const round of [1, 2, 3]) expect(Object.values(takenOf(family, groups, round)).map((stocks) => stocks.length), `${family} round ${round}`).toEqual(Object.keys(groups).map(() => 3));
+    }
+    // one made-up stock a row: every found row stands under its own code in round 1, so D3 takes none, and the counts page
+    // then leaves D3's weight out and says so
+    const { groups } = groupsOf('dv1', rowsOf('dv1'));
+    expect(lengthsOf(groups)).toEqual({ D1: 1, D2: 1, D3: 3, D4: 1, D5: 1, D6: 2, D7: 1, D8: 1 });
+    expect(takenOf('dv1', groups, 1).D3).toEqual([]);
   });
   it('THE HASH\'S ORDER, not the file\'s: rows of one line code with different stocks are ordered by their hash, whatever order they came in', () => {
     const t1 = rowsOf('tf1')[0];
@@ -145,7 +188,7 @@ describe('practice: the wall, and the rows by rule', () => {
   it('THREE ROWS A LINE CODE, A NEW SLICE EACH ROUND: round 2 takes the next three, and no row twice', () => {
     expect(ROWS_A_CODE).toBe(3);
     const base = groupsOf('tf1', rowsOf('tf1')).groups;
-    const seven = Array.from({ length: 7 }, (_, k) => ({ ...base.T1[0], plan: { ...base.T1[0].plan }, marker: k }));
+    const seven = Array.from({ length: 7 }, (_, k) => ({ ...base.T1[0], row: { ...base.T1[0].row, symbol: `ZZ90${k}` }, plan: { ...base.T1[0].plan }, marker: k }));
     const groups = { ...Object.fromEntries(Object.keys(base).map((code) => [code, []])), T1: seven, T5: base.T5 };
     const markerOf = new Map(seven.map((e) => [e.plan, e.marker]));
     const round = (n) => roundCasesOf('tf1', groups, n, 'p');

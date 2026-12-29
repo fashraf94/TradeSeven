@@ -11,7 +11,7 @@
 import { expectedOf } from '../../../api/_utils/archetypeSentence/checks.js';
 import { END_FIELD, END_VALUE } from '../../../api/_utils/archetypeSentence/model.js';
 import { packetOf } from '../../../api/_utils/archetypeSentence/packet.js';
-import { NAMES, NIGHT, familyOf, inputFor } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
+import { MADE_UP_ROWS, NAMES, NIGHT, familyOf, inputFor } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { DECIDING, JUDGE_ANSWERS, JUDGE_WORDS_VERSION, REPORTS } from './judge.mjs';
 import { sha256Of } from './pack.mjs';
 import { SENTENCE_MODEL } from './pins.mjs';
@@ -33,6 +33,28 @@ export function madeUpCasesOf(family) {
   const inputs = NAMES.filter((name) => familyOf(name) === family).map((name) => ({ name, input: inputFor(name) }));
   if (family === 'dv1') for (const name of ['D1', 'D2']) inputs.push({ name: `${name} covered`, input: inputFor(name, { covered: true }) });
   return inputs.map(({ name, input }, k) => asFile({ caseId: `a${String(k + 1).padStart(3, '0')}`, times: REPEATS[name] ?? 1, family: input.family, row: input.row, cover: input.cover, plan: input.plan }));
+}
+
+/**
+ * How many made-up stocks carry each made-up row, for practice's rounds: enough for three whole rounds whatever the hash's
+ * order. Nine are read under the row's own line code, and the two rounds before the third may have read six more of them
+ * under `D3`: a round passes over every stock an earlier one took.
+ */
+export const STOCKS_A_ROW = 15;
+/**
+ * A made-up practice night's rows of both families: each made-up row under `stocks` made-up stocks, no two rows under one
+ * stock. A row's symbol and the id that holds it change together, and nothing else of it does.
+ */
+export function madeUpPracticeRowsOf(stocks = STOCKS_A_ROW) {
+  const rows = { tf1: [], dv1: [] };
+  NAMES.forEach((name, n) => {
+    for (let k = 0; k < stocks; k += 1) {
+      const row = MADE_UP_ROWS[name];
+      const symbol = `ZZ${String((n * stocks) + k + 1).padStart(3, '0')}`;
+      rows[familyOf(name)].push({ ...row, symbol, id: row.id.split(row.symbol).join(symbol) });
+    }
+  });
+  return rows;
 }
 
 /** The bytes of a made-up pack file holding these cases, with the pin row a runner would hold for it. */

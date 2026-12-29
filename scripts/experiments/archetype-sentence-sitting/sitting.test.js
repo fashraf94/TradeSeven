@@ -49,13 +49,13 @@ describe('the pin table', () => {
     expect(PACK_CALLS - 96).toBe(4 * 4);
     expect(SITTING_PIN).toEqual({ packet: null, checks: null, prompts: { tf1: null, dv1: null }, sentenceModel: null, judge: null, judgeModel: null, judgeWords: null, sentenceFolder: null });
   });
-  it('the go names the one thing a command spends: ten values, no two alike', () => {
-    expect(PRACTICE_GO).toEqual({ 1: 'practice-1', 2: 'practice-2' });
+  it('the go names the one thing a command spends: eleven values, no two alike', () => {
+    expect(PRACTICE_GO).toEqual({ 1: 'practice-1', 2: 'practice-2', 3: 'practice-3' });
     const sittings = Object.values(PACKS).map((p) => p.go);
     expect(sittings).toEqual(['sitting-tf1-a', 'sitting-dv1-a', 'sitting-tf1-b', 'sitting-dv1-b']);
     expect(finishGoOf('sitting-tf1-a')).toBe('finish-sitting-tf1-a');
     const all = [...Object.values(PRACTICE_GO), ...sittings, ...sittings.map(finishGoOf)];
-    expect(new Set(all).size).toBe(10);
+    expect([all.length, new Set(all).size]).toEqual([11, 11]);
   });
   it('the weights are the exam owner\'s table as ruled on December 28, 2026, by line code, of 32 a family: T9 and D8 carry none', () => {
     expect(PACK_MIX).toEqual({ tf1: { T1: 6, T2: 3, T3: 3, T4: 4, T5: 3, T6: 3, T7: 5, T8: 5 }, dv1: { D1: 9, D2: 3, D4: 10, D3: 3, D5: 2, D6: 2, D7: 3 } });
@@ -94,7 +94,7 @@ describe('the pin table', () => {
       expect(typeof j.page === 'string' && Object.isFrozen(j.reserve)).toBe(true);
     }
     expect(/gemma|google/i.test(JUDGES.second.id)).toBe(false);
-    expect(PRACTICE_JUDGES).toEqual({ 1: ['first', 'second'], 2: ['first', 'second'] });
+    expect(PRACTICE_JUDGES).toEqual({ 1: ['first', 'second'], 2: ['first', 'second'], 3: ['first', 'second'] });
   });
   it('the judge\'s bar, the exam window\'s last night, the saved prices\' size and hash and the sentence\'s model', () => {
     expect(JUDGE_BAR).toEqual({ planted: 20, clean: 10, caughtAtLeast: 17, cleanFlaggedAtMost: 2, unreadableAtMost: 2 });
@@ -381,7 +381,7 @@ describe('one sentence call', () => {
   });
   it('a sentence that passes every check is shown, and its record holds the packet, the answer as it came, the cost and the time', async () => {
     const { record } = await run(answered(good));
-    expect(record).toMatchObject({ call: 'a001.1', caseId: 'a001', repeat: 1, place: '001', family: 'tf1', code: 'T1', outcome: 'shown', failed: null, shown: good, refused: [], dropped: [], inTime: true, elapsedMs: 1200, attempts: 1, model: SENTENCE_MODEL, usage, costMicro: 3600, costKnown: true, checksVersion: 'archetype-sentence-checks/3' });
+    expect(record).toMatchObject({ call: 'a001.1', caseId: 'a001', repeat: 1, place: '001', family: 'tf1', code: 'T1', outcome: 'shown', failed: null, shown: good, refused: [], dropped: [], inTime: true, elapsedMs: 1200, attempts: 1, model: SENTENCE_MODEL, usage, costMicro: 3600, costKnown: true, checksVersion: 'archetype-sentence-checks/4' });
     expect(record.packet).toBe(packet);
     expect(record.came).toEqual({ output: answerOf(packet, good) });
     expect(record.sentenceSeen).toBe(good);

@@ -9,11 +9,11 @@
 //   node scripts/experiments/archetype-sentence-sitting/run.mjs check-pack <pack file>
 //       loads a pack with no pin and no go: its name, size and SHA-256, its cases and calls by line code and by kind,
 //       and each case that does not load by its place and a code. Nothing of a case. No request, no key read.
-//   node --max-old-space-size=4096 scripts/experiments/archetype-sentence-sitting/run.mjs practice --snapshot <file> --print <folder> [--round 2]
+//   node --max-old-space-size=4096 scripts/experiments/archetype-sentence-sitting/run.mjs practice --snapshot <file> --print <folder> [--round <1, 2 or 3>]
 //       checks all it can for one practice round with no write and no adapter loaded, prints the most it can cost,
 //       says whether each key is present, and spends nothing. (Two checks wait for the go, and both come before the
 //       first call: that each folder can be written, and that the form's step model is the pinned one.) With
-//       `--founder-said-go practice-1` (or `practice-2`): the round. A round is run once.
+//       `--founder-said-go practice-1` (or `practice-2`, or `practice-3`): the round. A round is run once.
 //   node scripts/experiments/archetype-sentence-sitting/run.mjs sitting <pack file> --print <folder>
 //       the same for one sitting on one pinned pack. With `--founder-said-go sitting-tf1-a` (the pack's own value): the
 //       sitting.

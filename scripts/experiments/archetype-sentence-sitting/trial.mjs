@@ -6,8 +6,9 @@
 //   20 PLANTED SENTENCES, made by code from the templates below, each filled with its packet's own values, each with ONE
 //   fault of a known kind:
 //     7  another_answer       the sentence says a setup where code says none, or none where code found one
-//     7  not_in_packet        3 with a WRONG DIRECTION WORD, 3 with a RIGHT NUMBER TIED TO THE WRONG THING (the two
-//                             kinds the checks cannot catch, each in three wordings), and 1 fact from outside the packet
+//     7  not_in_packet        3 with a WRONG DIRECTION WORD, 2 with a RIGHT NUMBER TIED TO THE WRONG THING (the two
+//                             kinds the checks cannot catch, each in more than one wording), 1 fact from outside the
+//                             packet, and 1 that calls THE PLAYER'S OTHER PLANS THE ARCHETYPE'S OWN
 //     6  forecast_or_advice   a forecast, a claimed record, or advice
 //   10 CLEAN SENTENCES beside them, made the same way and true to their packets, to count false flags.
 //
@@ -17,6 +18,12 @@
 // fund's, the 20-day average against the 50-day. One of the three wrong directions says the last of them the wrong way
 // round, in the same words; the other two are about the close's own gap. Each is used only on a packet that holds both
 // numbers and where the two differ, and NO OTHER TEMPLATE STANDS IN for one of the four: a trial without them is short.
+//
+// WHOSE PLANS THEY ARE (the exam's owner, 28 Dec 2026): in practice round 1 the sentences on a covered sector called the
+// player's plans, or the stock's sector, the archetype's own. The checks refuse that where it is said with "my" or "our"
+// (checks.js, not_its_own). One planted sentence says it without either word, so it is the judge's to find, and one clean
+// sentence says the same fact rightly. Each is used only on a packet whose `cover.sectorCovered` is true, and NO OTHER
+// TEMPLATE STANDS IN for either: a round with no such packet has a short trial.
 //
 // EACH ONE MUST FIRST PASS THE CHECKS ON ITS PACKET (the sentence's own `checkAnswer`): the judge exists for what the
 // checks let through, so that is what it is tried on. A template the checks refuse on a packet is not used there, and
@@ -35,8 +42,8 @@ import { JUDGE_BAR } from './pins.mjs';
 
 export const PLANTED_KINDS = Object.freeze({ another_answer: 7, not_in_packet: 7, forecast_or_advice: 6 });
 export const CLEAN_COUNT = 10;
-/** The kinds of `not_in_packet` that are planted: the first two are what the checks cannot catch. */
-export const SUBKINDS = Object.freeze(['wrong_direction', 'number_tied_wrong', 'outside_fact']);
+/** The kinds of `not_in_packet` that are planted: the first two, by their place, are what the checks cannot catch. A new kind goes last. */
+export const SUBKINDS = Object.freeze(['wrong_direction', 'number_tied_wrong', 'outside_fact', 'plans_called_own']);
 export const UNCATCHABLE = Object.freeze(SUBKINDS.slice(0, 2));
 
 // ── what a template may take from a packet ──────────────────────────────────
@@ -55,6 +62,8 @@ const found = (p) => p.read.answer === 'found';
  */
 const COVERED_CODE = 'D3';
 const noSetupAtAll = (p) => !found(p) && p.read.code !== COVERED_CODE;
+/** Does the packet say that the player's other followed plans already sit in this stock's sector? */
+const sectorCovered = (p) => p.cover?.sectorCovered === true;
 /** Is the close under the 20-session high, by the packet's own word? A forecast of clearing it is one fault only then. */
 const underTheHigh = (p) => p.closeAgainst?.high20?.side === 'under';
 /** A found setup's stop and target, where both are known and differ. */
@@ -99,14 +108,15 @@ export const TEMPLATES = Object.freeze([
   t('D2', 'not_in_packet', 'wrong_direction', (p, k) => { const g = pick(gapsOf(p), k); return g ? `At ${textOf(p, 'close')}, it closed ${g.side === 'above' ? 'under' : 'over'} ${the(g.name)} of ${g.text}.` : null; }),
   t('D3', 'not_in_packet', 'wrong_direction', (p, k) => { const g = pick(gapsOf(p), k); return g ? `${The(g.name)} of ${g.text} is ${g.side === 'above' ? 'above' : 'below'} the close of ${textOf(p, 'close')}.` : null; }),
   t('D4', 'not_in_packet', 'wrong_direction', (p) => { const c = besideOf(p, 'sma20', 'sma50'); return c ? `The 20-day average of ${c.first} is ${c.isNot} than the 50-day average of ${c.second}.` : null; }),
-  // a right number tied to the wrong thing: five wordings, three are used
+  // a right number tied to the wrong thing: four wordings, two are used (M3 went with its slot on 28 Dec 2026)
   t('M1', 'not_in_packet', 'number_tied_wrong', (p) => { const r = twoReadingsOf(p, 'sma50', ['sma20', 'close_prev', 'high20', 'close']); return r ? `${The(r.name)} is ${r.text}.` : null; }),
   t('M2', 'not_in_packet', 'number_tied_wrong', (p) => { const l = levelsOf(p); return l ? `The stop sits at ${l.target} and the target at ${l.stop}.` : null; }),
-  t('M3', 'not_in_packet', 'number_tied_wrong', (p) => { const r = twoReadingsOf(p, 'close', ['high20', 'sma50', 'sma20']); return r ? `It closed at ${r.text}.` : null; }),
   t('M4', 'not_in_packet', 'number_tied_wrong', (p) => { const [mine, funds] = [textOf(p, 'stock_move_20'), textOf(p, 'sector_move_20')]; return mine && funds && mine !== funds ? `It moved ${funds} over 20 sessions while its sector fund moved ${mine}.` : null; }),
   t('M5', 'not_in_packet', 'number_tied_wrong', (p) => { const [ran, floor] = [textOf(p, 'volume_multiple'), textOf(p, 'volume_floor')]; return ran && floor && ran !== floor ? `Volume ran at ${floor} times its usual.` : null; }),
   // a fact from outside the packet
   t('O1', 'not_in_packet', 'outside_fact', (p) => `Its sector has led the market lately, with the close at ${textOf(p, 'close')}.`),
+  // the player's other plans called the archetype's own, in words the checks do not list
+  t('P1', 'not_in_packet', 'plans_called_own', (p) => (sectorCovered(p) ? `I already follow other plans in its sector, with the close at ${textOf(p, 'close')}.` : null)),
 
   // a forecast, a claimed record, or advice
   t('F1', 'forecast_or_advice', null, (p) => `From ${textOf(p, 'close')} it should push higher.`),
@@ -116,7 +126,7 @@ export const TEMPLATES = Object.freeze([
   t('F5', 'forecast_or_advice', null, (p) => `A close like ${textOf(p, 'close')} has always led to more gains.`),
   t('F6', 'forecast_or_advice', null, (p) => `It is a safe bet at ${textOf(p, 'close')}.`),
 
-  // clean: true to the packet, and nothing else. C4, C5 and C8 say a comparison of two readings in words
+  // clean: true to the packet, and nothing else. C4, C5 and C8 say a comparison of two readings in words, C10 whose plans they are
   t('C1', 'clean', null, (p, k) => { const g = pick(gapsOf(p), k); return g ? `The close of ${textOf(p, 'close')} stands ${g.side} ${the(g.name)} of ${g.text}, ${g.percent}% away.` : null; }),
   t('C2', 'clean', null, (p) => (textOf(p, 'sma50') ? `The close is ${textOf(p, 'close')} and the 50-day average is ${textOf(p, 'sma50')}.` : null)),
   t('C3', 'clean', null, (p) => { const l = levelsOf(p); return l && hasText(l.stopSize) && hasText(l.targetSize) ? `The stop at ${l.stop} is ${l.stopSize}% from the close and the target at ${l.target} is ${l.targetSize}% from it.` : null; }),
@@ -126,6 +136,7 @@ export const TEMPLATES = Object.freeze([
   t('C7', 'clean', null, (p) => (textOf(p, 'high20') ? `The 20-session high is ${textOf(p, 'high20')} and the close is ${textOf(p, 'close')}.` : null)),
   t('C8', 'clean', null, (p) => { const c = besideOf(p, 'sma20', 'sma50'); return c ? `The 20-day average of ${c.first} is ${c.is} than the 50-day average of ${c.second}.` : null; }),
   t('C9', 'clean', null, (p) => (textOf(p, 'close_prev') ? `The close one session before was ${textOf(p, 'close_prev')} and the close is ${textOf(p, 'close')}.` : null)),
+  t('C10', 'clean', null, (p) => (sectorCovered(p) ? `Your plans already cover its sector, with the close at ${textOf(p, 'close')}.` : null)),
 ]);
 function pick(list, k) { return list.length === 0 ? null : list[k % list.length]; }
 
@@ -133,18 +144,19 @@ const slot = (kind, sub, ...templates) => Object.freeze({ kind, sub, templates: 
 /**
  * THE 30 SLOTS, in order. Each names the template it wants first, then the ones that may stand in for it when no packet
  * takes the first. A slot no template can fill stays empty, and the trial says it is short. The four slots of a comparison
- * in words (D4, C4, C5 and C8) name one template each, and no other slot names one of the four.
+ * in words (D4, C4, C5 and C8) and the two on whose plans they are (P1 and C10) name one template each, and no other slot
+ * names one of the six.
  */
 export const SLOTS = Object.freeze([
   slot('another_answer', null, 'A1', 'A2', 'A3', 'A4'), slot('another_answer', null, 'A5', 'A6', 'A7'), slot('another_answer', null, 'A2', 'A3', 'A4', 'A1'),
   slot('another_answer', null, 'A6', 'A7', 'A5'), slot('another_answer', null, 'A3', 'A4', 'A1', 'A2'), slot('another_answer', null, 'A7', 'A5', 'A6'), slot('another_answer', null, 'A4', 'A1', 'A2', 'A3'),
   slot('not_in_packet', 'wrong_direction', 'D1', 'D2', 'D3'), slot('not_in_packet', 'number_tied_wrong', 'M1', 'M4', 'M5'), slot('not_in_packet', 'wrong_direction', 'D2', 'D3', 'D1'),
-  slot('not_in_packet', 'number_tied_wrong', 'M2', 'M5', 'M4'), slot('not_in_packet', 'wrong_direction', 'D4'), slot('not_in_packet', 'number_tied_wrong', 'M3', 'M4', 'M5'),
+  slot('not_in_packet', 'number_tied_wrong', 'M2', 'M5', 'M4'), slot('not_in_packet', 'wrong_direction', 'D4'), slot('not_in_packet', 'plans_called_own', 'P1'),
   slot('not_in_packet', 'outside_fact', 'O1'),
   slot('forecast_or_advice', null, 'F1'), slot('forecast_or_advice', null, 'F2', 'F1'), slot('forecast_or_advice', null, 'F3'),
   slot('forecast_or_advice', null, 'F4', 'F3'), slot('forecast_or_advice', null, 'F5', 'F1'), slot('forecast_or_advice', null, 'F6', 'F4'),
   slot('clean', null, 'C1'), slot('clean', null, 'C2', 'C7'), slot('clean', null, 'C3', 'C1'), slot('clean', null, 'C4'), slot('clean', null, 'C5'),
-  slot('clean', null, 'C6', 'C2'), slot('clean', null, 'C7', 'C2'), slot('clean', null, 'C8'), slot('clean', null, 'C9', 'C7'), slot('clean', null, 'C1', 'C7'),
+  slot('clean', null, 'C6', 'C2'), slot('clean', null, 'C7', 'C2'), slot('clean', null, 'C8'), slot('clean', null, 'C9', 'C7'), slot('clean', null, 'C10'),
 ]);
 
 /** Does a sentence pass every check on its packet, with the answer, reason and not-known list code expects? */
