@@ -145,6 +145,31 @@ describe.each(SITES)('the direction box, %s', (site) => {
     expect(f.route.calls.map((c) => c.name)).toEqual(['list']);
   });
 
+  // The offered directions' mount (the build prompt of 28 Dec 2026, ruling 9): the footnote "is shown, small, under the quiet line, only
+  // when that line is the 'unusually large move' one". The server sends it on that one offer; the words here are made up.
+  it('a reason that comes with a footnote has it under the line once picked, and only then; typing takes both away, and nothing of it is sent', async () => {
+    const [one, two, three] = A.offers.offers;
+    const footnote = 'A made-up footnote to that reason.';
+    f.route.on.start = refused(400, { error: 'x', message: 'No.' });
+    await open(site, { ...A.offers, offers: [one, { ...two, footnote }, three] });
+    const under = () => [q('[data-hub-plans-why]')?.textContent ?? null, q('[data-hub-plans-footnote]')?.textContent ?? null];
+    expect([under(), panel().textContent.includes(footnote)]).toEqual([[null, null], false]);
+    await tap(chips()[0]);
+    expect(under()).toEqual([one.why, null]);
+    await tap(chips()[1]);
+    expect(under()).toEqual([two.why, footnote]);
+    // under the quiet line, and in smaller type
+    const [why, note] = [q('[data-hub-plans-why]'), q('[data-hub-plans-footnote]')];
+    expect([why.nextElementSibling === note, parseFloat(note.style.fontSize) < parseFloat(why.style.fontSize), field().value]).toEqual([true, true, two.text]);
+    await tap(chips()[2]);
+    expect(under()).toEqual([null, null]);
+    await tap(chips()[1]);
+    await tap(find());
+    expect(f.route.named('start').map((c) => Object.keys(c.body).sort())).toEqual([['action', 'offerId', 'op', 'requestId']]);
+    await type(`${two.text} in Texas`);
+    expect(under()).toEqual([null, null]);
+  });
+
   it('an offer as picked is sent by its id; its words once changed are sent as the player\'s own', async () => {
     f.route.on.start = refused(400, { error: 'x', message: 'No.' });
     await open(site, A.offers);

@@ -910,7 +910,7 @@ describe('the read of a run is light', () => {
 });
 
 describe('a request that does not fit', () => {
-  it('an offer\'s id is unknown until the catalogue exists; an unknown run, an unknown operation, a malformed id: the line, and nothing written', async () => {
+  it('an offer\'s id is unknown while the offered directions\' switch is off; an unknown run, an unknown operation, a malformed id: the line, and nothing written', async () => {
     const writesBefore = env.writes.length;
     const offer = await post({ action: 'run', op: 'start', requestId: 'req-o', offerId: 'offer-1' });
     expect([offer.statusCode, offer.body.error, offer.body.message]).toEqual([400, 'invalid_request', L.RUN_NOT_POSSIBLE]);

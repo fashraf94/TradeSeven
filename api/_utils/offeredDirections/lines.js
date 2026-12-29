@@ -12,7 +12,8 @@
 // percent and two counts, so no company can be in one.
 //
 // AN ID IS KEPT. Once an id has been offered it stays in this list with its sectors, so a start by that id still finds
-// its words. To reword an entry, change its text; to drop one, ask first (the rotation is sized for 36).
+// its words, unless the entry is held (model.js HELD_IDS: a held id starts nothing). To reword an entry, change its text;
+// to stop offering one, hold it; to drop one, ask first (the rotation is sized for 36).
 
 /** The wording's version: a stored night records the one it was made under. */
 export const LINES_VERSION = 'offered-lines/1';

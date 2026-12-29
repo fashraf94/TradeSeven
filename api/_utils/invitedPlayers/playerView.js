@@ -322,7 +322,7 @@ export const PLAYER_ANSWER = Object.freeze({
   pilot: P,
   runs: { usedToday: P, perDay: P },
   directionMax: P,
-  offers: [{ id: P, text: P, why: P }],
+  offers: [{ id: P, text: P, why: P, footnote: P }],
   rows: [TAB_ROW],
   counts: { toChoose: P, following: P, max: P },
   blocked: { code: P, message: P },

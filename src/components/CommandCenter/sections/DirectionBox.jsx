@@ -2,8 +2,8 @@
 //
 // The Plans tab, session 2 — WHERE THE PLAYER GIVES A DIRECTION (the go of 23 Dec 2026, section 4). Their words, or one of the server's
 // offered directions; nothing starts but by "Find plans", the return key in the box, or "Try again".
-//   - A tap on an offer only picks it: its words fill the box, and the quiet line under the offers says why it is offered. Typing, or
-//     another pick, takes that line away; the words are then the player's own.
+//   - A tap on an offer only picks it: its words fill the box, and the quiet line under the offers says why it is offered. A reason the
+//     server sends a footnote with has it under the line, small. Typing, or another pick, takes both away; the words are then the player's own.
 //   - The box is off while a start is out, while a run is in flight, when today's are used and when the server says it is closed
 //     (`blocked`, its own line). The count beside the button is the server's: "1 of 2 today".
 //   - The words, and the offer they came from, stay after a refusal or a cut connection, and through a change of tab (`draft`, the
@@ -134,6 +134,7 @@ export default function DirectionBox({ plans }) {
             {view.offers.map((offer) => <Offer key={offer.id} offer={offer} picked={picked?.id === offer.id} off={off || busy} onPick={(o) => write(o.text, o)} />)}
           </div>
           {picked?.why ? <span data-hub-plans-why="" style={{ fontSize: 12.5, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty' }}>{picked.why}</span> : null}
+          {picked?.why && picked.footnote ? <span data-hub-plans-footnote="" style={{ fontSize: 11.5, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty' }}>{picked.footnote}</span> : null}
         </div>
       ) : null}
     </form>

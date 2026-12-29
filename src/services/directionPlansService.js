@@ -76,7 +76,8 @@ function noticeOf(v) {
   };
 }
 
-const offerOf = (v) => (isObject(v) && text(v.id) && text(v.text) ? { id: v.id, text: v.text, why: text(v.why) } : null);
+/** An offered direction. A footnote belongs to its reason line: one that comes without a line is none. */
+const offerOf = (v) => (isObject(v) && text(v.id) && text(v.text) ? { id: v.id, text: v.text, why: text(v.why), ...(text(v.why) && text(v.footnote) ? { footnote: v.footnote } : {}) } : null);
 
 const namedOf = (v) => ({ symbol: text(v.symbol), name: text(v.name) });
 

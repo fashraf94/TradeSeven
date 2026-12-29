@@ -15,9 +15,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LISTED_BY_SECTOR } from './basis.js';
 import { rotationLaneOf, rotationOnlyIds, shownEarlyIds } from './chooser.js';
-import { ROTATION_ORDER, offeredEntryOf, offeredTextOf } from './catalogue.js';
+import { ROTATION_ORDER, isHeld, offeredEntryOf, offeredTextOf } from './catalogue.js';
 import { CATALOGUE } from './lines.js';
-import { OFFERED_DIRECTIONS_VERSION, OFFERED_NIGHTS_COLLECTION, ROTATION_LANES } from './model.js';
+import { HELD_IDS, OFFERED_DIRECTIONS_VERSION, OFFERED_NIGHTS_COLLECTION, ROTATION_LANES } from './model.js';
 import { offeredDirectionsFor } from './reader.js';
 import { COLLECTIONS, MARKET_FUNDS, SECTOR_FUNDS, sessionsBack } from './source.js';
 import { MORNING_AFTER, NIGHT, NIGHT_BEFORE, TWO_NIGHTS_BEFORE, closeAt, factDoc, factPath, keptNightPath, nightPath, pricesPath, stocksOf, worldOf } from './__fixtures__/world.js';
@@ -563,8 +563,12 @@ describe('the night before', () => {
     expect(answer).toMatchObject({ state: 'facts_not_in' });
     expect(answer.offered).toHaveLength(3);
     expect(answer.offered.map((o) => o.id).filter((id) => tonight.includes(id))).toEqual([]);
-    // each slot stepped to the next entry of tonight's lane: four places on, and so no place of tomorrow's
-    expect(answer.offered.map((o) => ROTATION_ORDER.indexOf(o.id))).toEqual(tonight.map((id) => (ROTATION_ORDER.indexOf(id) + ROTATION_LANES) % ROTATION_ORDER.length));
+    // each slot stepped to the next entry of tonight's lane that is on offer, and so to no place of tomorrow's. WHY THE VALUE CHANGED
+    // (28 Dec 2026, the mount): streaming-video is held, and it is four places on from slot two's; that slot steps past it, eight on
+    const next = (place) => { const on = (place + ROTATION_LANES) % ROTATION_ORDER.length; return isHeld(ROTATION_ORDER[on]) ? next(on) : on; };
+    const places = tonight.map((id) => ROTATION_ORDER.indexOf(id));
+    expect(answer.offered.map((o) => ROTATION_ORDER.indexOf(o.id))).toEqual(places.map(next));
+    expect(places.map((place) => next(place) - place)).toEqual([ROTATION_LANES, 2 * ROTATION_LANES, ROTATION_LANES]);
     expect(answer.offered.map((o) => o.id)).toEqual(shownEarlyIds(NIGHT, tonight));
   });
 
@@ -684,6 +688,49 @@ describe('the night before', () => {
     expect(days.filter((day, i) => i + 1 < days.length && rotationLaneOf(day) === rotationLaneOf(days[i + 1]))).toEqual([]);
     // the control: three weekdays shut running would put two market nights in one lane
     expect(rotationLaneOf('2026-12-22')).toBe(rotationLaneOf('2026-12-16'));
+  });
+});
+
+// The mount (the go of 28 Dec 2026, section 3): "A stored night that holds a held id counts as \"not understood\"".
+describe('a stored night that holds an entry held since', () => {
+  const [HELD] = HELD_IDS;
+  it('it is not understood: the held entry is not shown, the rotation\'s three are, with no line, and nothing is written over it', async () => {
+    const others = rotationOnlyIds(NIGHT_BEFORE).slice(0, 2);
+    // whichever of the three it is, and with a line of its own
+    const lined = { whyCode: 'unusual_moves', blanks: { sectorId: 'XLC', count: 9, listed: 109 } };
+    for (const slot of [0, 1, 2]) {
+      const ids = [...others.slice(0, slot), HELD, ...others.slice(slot)];
+      const stored = storedNight(NIGHT, ids);
+      Object.assign(stored.offered[slot], slot === 1 ? lined : {});
+      const w = usual();
+      w.fake.put(nightPath(NIGHT), stored);
+      const answer = await ask(w);
+      expect(answer, String(slot)).toMatchObject({ night: NIGHT, state: 'stored_not_understood', missing: ['areas', 'stored_night'] });
+      expect(answer.offered.map((o) => [o.id, o.why])).toEqual(rotationOnlyIds(NIGHT).map((id) => [id, null]));
+      expect(w.fake.writes).toEqual([]);
+    }
+    // the control: the same night without it is read whole
+    const w = usual();
+    w.fake.put(nightPath(NIGHT), storedNight(NIGHT, [...others, rotationOnlyIds(NIGHT_BEFORE)[2]]));
+    expect((await ask(w)).state).toBe('chosen');
+  });
+  it('the night after still steps past the other two it showed, and offers no held entry', async () => {
+    const [a, b] = rotationOnlyIds(NIGHT);
+    const w = usual({ factsStatus: null });
+    w.fake.put(nightPath(NIGHT_BEFORE), storedNight(NIGHT_BEFORE, [a, HELD, b]));
+    const shown = (await ask(w)).offered.map((o) => o.id);
+    expect(shown).toHaveLength(3);
+    expect(shown.filter((id) => [a, b, HELD].includes(id))).toEqual([]);
+  });
+  it('its sector leads and has the highest share, and the night before showed its other two: another sector leads, and that is what is stored', async () => {
+    const [one, two] = ROTATION_ORDER.filter((id) => id !== HELD && offeredEntryOf(id).sectors.includes('XLC'));
+    const w = worldOf({ market: 1.1, moves: { XLC: 9.4, XLE: 6.4 }, marks: { XLC: 30, XLF: 9 } });
+    w.fake.put(nightPath(NIGHT_BEFORE), storedNight(NIGHT_BEFORE, [one, two, rotationOnlyIds(NIGHT_BEFORE).find((id) => ![one, two, HELD].includes(id))]));
+    const answer = await ask(w);
+    // were the held entry on offer it would be its sector's one left, and lead
+    expect([answer.state, ...sectorsOf(answer).slice(0, 2)]).toEqual(['chosen', 'XLE', 'XLF']);
+    expect(answer.offered.map((o) => o.id)).not.toContain(HELD);
+    expect(w.fake.get(nightPath(NIGHT)).offered.map((o) => o.id)).toEqual(answer.offered.map((o) => o.id));
   });
 });
 

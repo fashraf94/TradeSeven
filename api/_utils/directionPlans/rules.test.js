@@ -12,7 +12,7 @@ import { chooseIn, openingFormOf, awaitingReadOf, wordsFailOf } from '../sharedR
 import { FORM_RELATIVE_DATE, FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID, FORM_NONE_LINES } from '../sharedResearch/formWords.js';
 import { mintRecord } from '../sharedResearch/store.js';
 import {
-  RUN_SCHEMA, RUN_IDLE_MS, RUN_OFFERS, runOfferOf, runFormIdOf, runStepIdOf, newRunOf, runFormBlockOf, isRunOrigin, isRunFormOf,
+  RUN_SCHEMA, RUN_IDLE_MS, runOfferOf, runOffersOf, runFormIdOf, runStepIdOf, newRunOf, runFormBlockOf, isRunOrigin, isRunFormOf,
   runPhaseOf, runStandingOf, runMovesOf, runViewOf, closedRunOf, ranEmpty, RUN_STUCK_TRIES, RUN_TRY_GAP_MS, inFlight, diedStep, gaveUpOn, movableIn, runTriesOf, triedLately,
   heldAfterLostSave, RUN_LOST_SAVE, failedRunCountAt,
 } from './run.js';
@@ -104,11 +104,11 @@ describe('the ids the server makes', () => {
   });
 });
 
-describe('the offers: one named place, empty until the catalogue exists', () => {
-  it('every id is unknown', () => {
-    expect(RUN_OFFERS).toEqual({});
-    expect(Object.isFrozen(RUN_OFFERS)).toBe(true);
-    for (const id of ['offer-1', 'toString', '__proto__', '', null, 7]) expect(runOfferOf(id), String(id)).toBeNull();
+// The mount (28 Dec 2026): run.js holds no list of its own; the catalogue behind its switch is run.offers.test.js's. Here, the switch as shipped.
+describe('the offers: the switch as shipped, off', () => {
+  it('every id is unknown, a catalogue\'s own too, and there is no list', () => {
+    for (const id of ['ai-data-center-chips', 'streaming-video', 'offer-1', 'toString', '__proto__', '', null, 7]) expect(runOfferOf(id), String(id)).toBeNull();
+    expect(runOffersOf()).toEqual([]);
   });
 });
 
