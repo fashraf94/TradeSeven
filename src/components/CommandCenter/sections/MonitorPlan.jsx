@@ -319,7 +319,11 @@ function PricePicture({ slide, form, at, onPick }) {
   const { width, height, top, foot, left, right } = places;
   const chosen = places.placeOf(at);
   const colors = { stock: companyColor(), fund: C.ink3 };
-  const under = (event) => { const box = event.currentTarget.getBoundingClientRect(); return places.dayAt((event.clientX - box.left) / (box.width || 1)); };
+  /** Where on the chart `el` a pointer is, in parts of the way across and down. */
+  const partsOf = (event, el) => { const box = el.getBoundingClientRect(); return [(event.clientX - box.left) / (box.width || 1), (event.clientY - box.top) / (box.height || 1)]; };
+  const under = (event) => places.dayAt(partsOf(event, event.currentTarget)[0]);
+  // The marks of checks a few days apart lie over each other: a press means the one it is nearest to. One by keys has no place, and means its own.
+  const checkOf = (event, own) => (event.detail === 0 ? own : places.checkAt(...partsOf(event, event.currentTarget.parentElement)));
   return (
     <div
       data-hub-monitor-price="" style={{ position: 'absolute', inset: 0, touchAction: 'pan-x pan-y' }}
@@ -341,7 +345,7 @@ function PricePicture({ slide, form, at, onPick }) {
       {places.marks.map((one) => (
         <button
           key={one.at} type="button" aria-pressed={one.at === at} aria-label={formatHubMarketDate(slide.series[one.at].day)} data-hub-monitor-mark={slide.series[one.at].day}
-          onClick={(event) => { event.stopPropagation(); onPick(one.at, false); }}
+          onClick={(event) => { event.stopPropagation(); onPick(checkOf(event, one.at), false); }}
           style={{ appearance: 'none', cursor: 'pointer', position: 'absolute', left: `${(one.x / width) * 100}%`, top: `${(one.y / height) * 100}%`, transform: 'translate(-50%, -50%)', width: form.isPhone ? PHONE_TARGET : 30, height: form.isPhone ? PHONE_TARGET : 30, padding: 0, borderRadius: '50%', border: 'none', background: 'transparent' }}
         />
       ))}

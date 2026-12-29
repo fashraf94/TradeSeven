@@ -204,6 +204,7 @@ export function pricePlacesOf({ series, stock, symbol, fund, fundName, checks },
   const nameAt = (at, by) => (isNear ? clamp((own + other) / 2, top + line / 2, foot - line / 2) + by : at);
   // A day with no neighbour in its line draws no line, so it gets a dot: the first close alone, or one between two days without a number.
   const lone = (key) => series.flatMap((day, i) => (isNumber(day[key]) && !isNumber(series[i - 1]?.[key]) && !isNumber(series[i + 1]?.[key]) ? [{ x: x(i), y: y(day[key]) }] : []));
+  const marks = checks.map((day) => series.findIndex((one) => one.day === day)).filter((at) => at >= 0 && isNumber(series[at].stock)).map((at) => ({ at, x: x(at), y: y(series[at].stock) }));
   // The first day, the last, and one between them where its name has room beside both.
   const between = Math.floor(series.length / 2);
   const hasRoom = last > 1 && Math.min(x(between) - x(0), x(last) - x(between)) >= DAY_ROOM;
@@ -216,11 +217,16 @@ export function pricePlacesOf({ series, stock, symbol, fund, fundName, checks },
       other === null ? null : { id: 'fund', text: isPhone ? fund : fundName, y: nameAt(other, -over) },
     ].filter(Boolean),
     days: anchors.map(([at, anchor]) => ({ at, x: x(at), anchor })),
-    marks: checks.map((day) => series.findIndex((one) => one.day === day)).filter((at) => at >= 0 && isNumber(series[at].stock)).map((at) => ({ at, x: x(at), y: y(series[at].stock) })),
+    marks,
     /** The chosen day's place: its line, and its dot when the stock has a number for it. */
     placeOf: (at) => ({ x: x(at), y: isNumber(series[at].stock) ? y(series[at].stock) : null }),
     /** The day nearest to a place, `part` of the way across the box. */
     dayAt: (part) => clamp(Math.round(((part * width - left) / Math.max(1, right - left)) * last), 0, last),
+    /** The day of the check whose mark is nearest to a place, these parts of the way across the box and down it. */
+    checkAt: (across, down) => {
+      const farOf = (mark) => Math.hypot(mark.x - across * width, mark.y - down * height);
+      return marks.reduce((near, mark) => (farOf(mark) < farOf(near) ? mark : near)).at;
+    },
   };
 }
 

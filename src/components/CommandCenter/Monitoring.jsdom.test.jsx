@@ -665,6 +665,28 @@ describe('the price', () => {
     press('[data-hub-monitor-slide="price"] [data-hub-monitor-mark="2027-01-25"]');
     expect(said('price')).toMatch(/through Mon Jan 25.*Checked\./);
   });
+  it('marks of checks a few days apart lie over each other: a press means the one it is nearest to, whichever of them takes it, and one by keys its own', () => {
+    const [chart, other] = [{ left: 10, top: 20, width: 292, height: 224 }, { left: 0, top: 0, width: 44, height: 44 }];
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function boxOf() { return this.matches('[data-hub-monitor-price]') ? chart : other; });
+    const marks = () => all('[data-hub-monitor-slide="price"] [data-hub-monitor-mark]');
+    const on = () => marks().filter((el) => el.getAttribute('aria-pressed') === 'true').map((el) => el.dataset.hubMonitorMark);
+    /** The press lands on the mark `taker`, `left` px beside the middle of `mark`. */
+    const tapOn = (taker, mark, left = 0) => act(() => { taker.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 10 + (Number.parseFloat(mark.style.left) / 100) * 292 - left, clientY: 20 + (Number.parseFloat(mark.style.top) / 100) * 224 })); });
+    show('notes_older', { width: 292 });
+    expect(marks()).toHaveLength(14);
+    for (const mark of marks()) for (const taker of [mark, marks().at(-1)]) {
+      tapOn(taker, mark);
+      expect(on()).toEqual([mark.dataset.hubMonitorMark]);
+    }
+    press(marks()[3]);
+    expect(on()).toEqual([marks()[3].dataset.hubMonitorMark]);
+    // Two checks a day apart, and the price fell between them: the height tells them apart, not the day under the finger alone.
+    show('weeks', { width: 292 });
+    const [before, after] = ['2027-01-07', '2027-01-08'].map((day) => q(`[data-hub-monitor-slide="price"] [data-hub-monitor-mark="${day}"]`));
+    const apart = ((Number.parseFloat(after.style.left) - Number.parseFloat(before.style.left)) / 100) * 292;
+    tapOn(after, after, apart * 0.7);
+    expect(on()).toEqual(['2027-01-08']);
+  });
   it('where the line is too long for its row, no row begins with the dot: it stays with the words before it', () => {
     show('weeks', { width: 332 });
     const raw = slide('price').querySelector('[data-hub-monitor-said]').textContent;
