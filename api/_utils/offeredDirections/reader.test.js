@@ -722,12 +722,15 @@ describe('a stored night that holds an entry held since', () => {
     expect(shown).toHaveLength(3);
     expect(shown.filter((id) => [a, b, HELD].includes(id))).toEqual([]);
   });
-  it('a night chosen while its sector leads and has the highest share stores and shows another entry of it', async () => {
-    const w = worldOf({ market: 1.1, moves: { XLC: 9.4 }, marks: { XLC: 30, XLF: 9 } });
+  it('its sector leads and has the highest share, and the night before showed its other two: another sector leads, and that is what is stored', async () => {
+    const [one, two] = ROTATION_ORDER.filter((id) => id !== HELD && offeredEntryOf(id).sectors.includes('XLC'));
+    const w = worldOf({ market: 1.1, moves: { XLC: 9.4, XLE: 6.4 }, marks: { XLC: 30, XLF: 9 } });
+    w.fake.put(nightPath(NIGHT_BEFORE), storedNight(NIGHT_BEFORE, [one, two, rotationOnlyIds(NIGHT_BEFORE).find((id) => ![one, two, HELD].includes(id))]));
     const answer = await ask(w);
-    expect([answer.state, sectorsOf(answer)[0]]).toEqual(['chosen', 'XLC']);
-    expect(w.fake.get(nightPath(NIGHT)).offered.map((o) => o.id)).toEqual(answer.offered.map((o) => o.id));
+    // were the held entry on offer it would be its sector's one left, and lead
+    expect([answer.state, ...sectorsOf(answer).slice(0, 2)]).toEqual(['chosen', 'XLE', 'XLF']);
     expect(answer.offered.map((o) => o.id)).not.toContain(HELD);
+    expect(w.fake.get(nightPath(NIGHT)).offered.map((o) => o.id)).toEqual(answer.offered.map((o) => o.id));
   });
 });
 

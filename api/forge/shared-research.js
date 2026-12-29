@@ -1778,7 +1778,7 @@ function keepAlive(work) {
   try {
     if (hasRuntimeWaitUntil()) waitUntil(work);
   } catch (e) {
-    console.warn('[shared-research] waitUntil unusable for a late read:', e?.message || e);
+    console.warn('[shared-research] waitUntil unusable for a late read:', e?.name ?? 'unknown');
   }
 }
 

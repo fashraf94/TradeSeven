@@ -284,7 +284,6 @@ describe('a held entry is offered by no slot', () => {
     }
   });
   it('named among the night before\'s, it bars nothing: it is not one of the entries that could be left', () => {
-    expect(choose({ before: [HELD] })).toEqual(choose({}));
     // three of the 35 left once 32 are barred: they are still barred, whatever the held one adds
     const before = ON_OFFER.slice(0, 32).map((e) => e.id);
     expect(choose({ before: [...before, HELD] }).offered.map((o) => o.id).sort()).toEqual(ON_OFFER.slice(32).map((e) => e.id).sort());

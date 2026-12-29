@@ -24,7 +24,7 @@ import { HELD_IDS, OFFERED_DIRECTIONS_VERSION } from '../_utils/offeredDirection
 const FOUNDER = 'u1';
 const INVITED = 'u2';
 
-const state = vi.hoisted(() => ({ on: false, user: null, db: null, kept: [], lines: [] }));
+const state = vi.hoisted(() => ({ on: false, user: null, db: null, kept: [], lines: [], waitUntil: null, asked: null }));
 vi.mock('../_utils/offeredDirections/mode.js', async (importOriginal) => ({ ...(await importOriginal()), offeredDirectionsIsOn: () => state.on }));
 vi.mock('../../src/config/directionPlansFlags.js', () => ({ DIRECTION_PLANS_JOB_ENABLED: false }));
 vi.mock('../../src/config/sharedResearchFlags.js', async (importOriginal) => ({ ...(await importOriginal()), SHARED_RESEARCH_MODE: 'allowlist', SHARED_RESEARCH_FORM_MODE: 'allowlist' }));
@@ -34,7 +34,7 @@ vi.mock('../_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => state.db 
 vi.mock('../_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
 vi.mock('../_utils/authMiddleware.js', () => ({ requireAuth: async () => state.user }));
 vi.mock('../_utils/shadowLogger.js', () => ({ logConversation: async () => true }));
-vi.mock('@vercel/functions', () => ({ waitUntil: (p) => { state.kept.push(p); } }));
+vi.mock('@vercel/functions', () => ({ waitUntil: (p) => { state.waitUntil?.(); state.kept.push(p); } }));
 vi.mock('../_utils/invitedPlayers/noticeContact.js', () => ({ NOTICE_CONTACT_PLACEHOLDER: "[the founder's contact]", NOTICE_CONTACT: 'removals@example.test' }));
 vi.mock('../_utils/sharedResearch/modelTurn.js', async (importOriginal) => ({ ...(await importOriginal()), runTurn: async () => { throw new Error('test: a model was asked'); } }));
 
@@ -47,7 +47,7 @@ const CONTEXT = Symbol.for('@vercel/request-context');
 /** One database of two: the nights' collections from the offered directions' own double, every other from the plans'. */
 const joined = (plans, nights) => ({
   ...plans,
-  collection: (name) => (NIGHTS.has(name) ? nights.collection(name) : plans.collection(name)),
+  collection: (name) => { state.asked?.(name); return NIGHTS.has(name) ? nights.collection(name) : plans.collection(name); },
   getAll: (...args) => (NIGHTS.has(args[0].path.split('/')[0]) ? nights.getAll(...args) : plans.getAll(...args)),
 });
 
@@ -72,6 +72,11 @@ async function send(uid, method, payload) {
   await handler(method === 'POST' ? { method, headers: {}, query: {}, body: payload } : { method, headers: {}, query: payload, body: undefined }, r);
   return { status: r.statusCode, body: r.body };
 }
+/** The night's own document is slow to come (it waits for `gate`), and everything after it waits with it. */
+function slowNight(gate) {
+  const real = world.db;
+  nightsDb = { collection: (name) => ({ where: (...a) => real.collection(name).where(...a), doc: (id) => { const ref = real.collection(name).doc(id); return { path: ref.path, id, get: () => gate.then(() => ref.get()), create: (d) => ref.create(d) }; } }), getAll: (...a) => real.getAll(...a) };
+}
 const good = (r) => { expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
 const tabOf = async (uid) => good(await send(uid, 'GET', { list: 'plans' }));
 const start = (uid, more) => send(uid, 'POST', { action: 'run', op: 'start', requestId: 'req-1', ...more });
@@ -83,7 +88,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(MORNING_AFTER);
   vi.stubEnv('INVITED_PLAYER_UIDS', INVITED);
-  Object.assign(state, { on: true, kept: [], lines: [] });
+  Object.assign(state, { on: true, kept: [], lines: [], waitUntil: null, asked: null });
   for (const m of ['log', 'info', 'warn', 'error', 'debug']) vi.spyOn(console, m).mockImplementation((...args) => { state.lines.push(args.join(' ')); });
   fresh();
 });
@@ -192,15 +197,18 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       if (platform) globalThis[CONTEXT] = { get: () => ({ waitUntil: () => undefined }) };
       let open;
       const gate = new Promise((resolve) => { open = resolve; });
-      const real = world.db;
-      // the night's own document is slow to come: everything after it waits
-      nightsDb = { collection: (name) => ({ where: (...a) => real.collection(name).where(...a), doc: (id) => { const ref = real.collection(name).doc(id); return { path: ref.path, id, get: () => gate.then(() => ref.get()), create: (d) => ref.create(d) }; } }), getAll: (...a) => real.getAll(...a) };
+      slowNight(gate);
+      const said = () => state.lines.filter((l) => l.includes('offered directions'));
+      // beside the tab's own reads, not before them: each of those is asked for while the offers are still awaited
+      const early = new Set();
+      const late = new Set();
+      state.asked = (name) => { if (!NIGHTS.has(name)) (said().length === 0 ? early : late).add(name); };
       const began = performance.now();
       expect(JSON.stringify(await tabOf(uid))).toBe(today);
       const took = performance.now() - began;
       expect(took).toBeGreaterThan(1450);
       expect(took).toBeLessThan(6000);
-      const said = () => state.lines.filter((l) => l.includes('offered directions'));
+      expect([[...early].filter((name) => ['sharedResearchQuota', 'sharedResearchSessions', 'ideaPlans'].includes(name)).sort(), [...late]]).toEqual([['ideaPlans', 'sharedResearchQuota', 'sharedResearchSessions'], []]);
       expect(said()).toEqual(['[direction-plans] the offered directions were not read within 1500 ms, so the tab has none']);
       expect([state.kept.length, world.fake.writes]).toEqual([platform ? 1 : 0, []]);
       // the answer is out; the read goes on, and ends in the night's one write
@@ -209,6 +217,19 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       expect(said()[1]).toMatch(/^\[direction-plans\] the late read of the offered directions: it ended as chosen, after \d+ ms$/);
       expect(world.fake.writes.map((w) => w.path)).toEqual([nightPath(NIGHT)]);
       await Promise.all(state.kept);
+    });
+    it('the offers are slow and the platform refuses to keep the late read: the tab answers all the same, and one line says so, without the refusal\'s own words', async () => {
+      state.on = false;
+      const today = JSON.stringify(await tabOf(uid));
+      state.on = true;
+      globalThis[CONTEXT] = { get: () => ({ waitUntil: () => undefined }) };
+      state.waitUntil = () => { throw new TypeError('no context for u1'); };
+      let open;
+      slowNight(new Promise((resolve) => { open = resolve; }));
+      expect(JSON.stringify(await tabOf(uid))).toBe(today);
+      expect([state.kept, state.lines.filter((l) => l.includes('waitUntil'))]).toEqual([[], ['[shared-research] waitUntil unusable for a late read: TypeError']]);
+      open();
+      await vi.waitFor(() => expect(world.fake.writes).toHaveLength(1));
     });
   });
 });

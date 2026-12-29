@@ -7,7 +7,7 @@
 //   rule 8   one file takes a database, and it writes one collection, create-once
 //   rule 11  every line a player can read is in one constants file
 //   ruling 7 (23 Dec)  no file here reads a scan collection
-//   not mounted: nothing outside this folder imports it (the mount is another chat's task, and changes that row)
+//   the importers: each file outside this folder that imports it is named, with what it takes (the mount, 28 Dec 2026)
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
