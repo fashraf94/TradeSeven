@@ -4,8 +4,8 @@
 // how many checks ran, what the player did and when the next check is. Every word is hub/monitorCopy.js's. No model writes here.
 //   - A note is one or two sentences: what mattered most, by the week's own code, and the most telling fact beside it.
 //   - How many checks ran is said only when all of them are known. A day without a mark says nothing: a strained plan's quiet check leaves none.
-//   - Of a past week without a check, "No check was due" is said only when none was, and "No check ran" when one should have. A week that comes with no
-//     code has neither: whether a check ran in it is not known.
+//   - Of a past week without a check, "No check was due" is said only when none was; of any other "No check ran", which is true of it whatever the
+//     reason. A week that comes with no code has neither: whether a check ran in it is not known.
 //   - What the player did: null could not be read and is left out, an empty list is nothing. A week whose answers were not all read says so.
 //   - A code this build has no words for (a newer server's) is left out, and what is left is never said to be all: not "nothing", not "none was due".
 //   - "My next check" stands on the current week alone, and so does how far the stock's report is.
@@ -54,13 +54,12 @@ function mainLineOf(code, { panel, at, stock, isNow }) {
 
 /**
  * The one or two sentences of a week's note, in the order they are read. A report in the calendar week after this one is "next week", however many
- * days that is; any later one is so many weeks away to the nearest one, and only from seven days on.
+ * days that is; any later one is so many weeks away, to the nearest one.
  */
 function noteLinesOf({ panel, at, stock, isNow, today }) {
   const { code, numbers, week } = panel.notes.weeks[at];
   const reports = (panel.calendar?.days ?? []).filter((d) => d.kind === 'company' && d.code === 'report').map((d) => d.day);
   const next = isNow ? reports.find((day) => day >= today) ?? null : null;
-  const away = calendarDaysBetween(today, next);
   const main = mainLineOf(code, { panel, at, stock, isNow });
   const count = numbers.every && numbers.checks > 0 ? M.notes.checked(numbers.checks) : null;
   const beside = [
@@ -68,7 +67,7 @@ function noteLinesOf({ panel, at, stock, isNow, today }) {
     numbers.gaps > 0 && code !== 'gap' ? M.notes.gap : null,
     code === 'picked' ? openPartsLineOf(panel.parts) : null,
     count,
-    next && weeksFrom(week, next) === 1 ? M.notes.reportsNext(stock) : away >= 7 ? M.notes.reportsIn(stock, Math.round(away / 7)) : null,
+    !next ? null : weeksFrom(week, next) === 1 ? M.notes.reportsNext(stock) : M.notes.reportsIn(stock, Math.round(calendarDaysBetween(today, next) / 7)),
   ].find(Boolean) ?? null;
   // The follow comes first and the end last, as they came; a count stands before what the checks found.
   const isLast = code === 'ended' || (beside === count && code !== 'picked');

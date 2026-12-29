@@ -905,7 +905,7 @@ export const PLANS_HUB_COPY = Object.freeze({
   }),
   page: Object.freeze({
     back: 'Back to plans',
-    /** The same button where it leads to Monitoring: on the page of a plan the player follows (approved by the founder, Dec 29, 2026). */
+    /** The same button where it leads to Monitoring: on the page of a plan the player follows or has followed (approved by the founder, Dec 29, 2026). */
     backToMonitoring: 'Back to Monitoring',
     follow: 'Follow this plan',
     stop: 'Stop following',

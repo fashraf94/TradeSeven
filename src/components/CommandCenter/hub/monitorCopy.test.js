@@ -1,7 +1,8 @@
 // src/components/CommandCenter/hub/monitorCopy.test.js
 //
 // The monitoring screens' words, TO THE LETTER. Each expected line is typed here from what the founder approved, on cards of Dec 24, 25 and 28, 2026
-// and with a yes on Dec 29 (named in the first column), never read from the table. A changed word is a new approval, and both files change with it.
+// and with a yes on Dec 29 (named in the first column), and four labels from the locked drawing (hub/monitorCopy.js names them), never read from the
+// table. A changed word is a new approval, and both files change with it.
 
 import { describe, expect, it } from 'vitest';
 import { ROW } from '../../../../api/_utils/directionPlans/lines.js';

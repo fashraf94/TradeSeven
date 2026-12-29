@@ -151,6 +151,6 @@ export const UPDATE_NOT_FOUND = 'update_not_found';
 /**
  * The lines of the two event kinds the panel writes are APPROVED since December 28, 2026 (lines.js LINES_STATUS); one that
  * changes is a draft again. The folder's guard holds this beside the check's switch: the check cannot be on while a line
- * waits for the founder, and no update can be answered while the check is off, so no entry carries a draft line.
+ * waits for the founder. An update comes from a check alone: before the first one there is none to answer, and no entry.
  */
 export const LINES_STATUSES = Object.freeze(['draft', 'approved']);

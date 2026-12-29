@@ -19,8 +19,8 @@
 //   - IT OPENS WITH THE IDEA IN PLAIN WORDS (plain plan ideas, Part A; the go of 27 Dec 2026): one sentence, whole, made here from the row's
 //     facts and the approved words (hub/planBoardModel.js openingOf). What the company sells stands under it, smaller, when the server sent it.
 //   - "Nothing has been bought" is on it always, and beside a level what confidence is not.
-//   - THE WAY BACK says where it leads: to Monitoring from a plan the player follows, to the board from any other. sections/PlansTab.jsx goes there
-//     by the same test of the page's kind.
+//   - THE WAY BACK says where it leads: to Monitoring from a plan the player follows or has followed, to the board from any other.
+//     sections/PlansTab.jsx goes there by the same test of the page's kind.
 // Opened by a tap it takes the focus at its top; closed, the row takes it back (both given by sections/PlansTab.jsx). A control that goes as
 // it is pressed hands the focus to the page, never to the control that comes in its place: Follow becomes Stop, and a stop is for good. The
 // one exception is the step itself: "Keep following" takes the focus as it opens.
