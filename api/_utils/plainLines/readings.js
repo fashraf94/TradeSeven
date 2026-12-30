@@ -32,8 +32,8 @@
 //                         June" does not keep June 30. Where the "not" only measures ("sales do not grow in June", "does not
 //                         grow its sales in June"), only a time it has not happened BY counts; so it does for a clause that
 //                         may tell of a thing that happened ("shipments are late", "the yard is halted"), with the time of a
-//                         "has not yet" and the stored test's own day. Where there is no limit, what an event leads to is no
-//                         "not" of its own ("fails its test in June, leaving the yard without work").
+//                         "has not yet" and the stored test's own day. Where there is neither a limit nor such a day, what an
+//                         event leads to is no "not" of its own ("fails its test in June, leaving the yard without work").
 //   holdsUnitedStates, withoutUnitedStates, withoutInitialPoints
 //                         (d) "U.S.", "US" and "United States" are one place; the points of a run of single capitals, each
 //                         with its point, end no sentence.
@@ -448,7 +448,7 @@ const STILL_SO = new RegExp(`${HAS_NOT_YET.source}|${START}(?:still|yet(?! again
  * where the stored line waits for a time: a stored "the yard is shut by June 30" is an event.
  */
 const AS_IT_STANDS = new RegExp(`${START}(?:(?:is|are|sits?|stands?|lies?|goes)(?: (?:on|as|all|both|largely|mostly|partly|currently))* (?:closed|shut|idle|empty|vacant|incomplete|outstanding|stuck|blocked|stalled|hold|pause|in limbo|in doubt|in talks|in court|(?:under|in) review|(?:up )?for sale)|goes? on|going on|continues?|drags? on|lasts?|persists?|keeps? going)${END}`, 'u');
-/** Words that may say it too, or tell of a thing that happened ("shipments are late"): they count only where the stored line names a limit ("by June 30"). */
+/** Words that may say it too, or tell of a thing that happened ("shipments are late"): they count only beside a limit ("by June 30"), a day of the stored test's own, or a "has not yet" with a time. */
 const MAY_STAND_SO = new RegExp(`${START}(?:is|are|sits?|stands?|lies?|goes)(?: (?:on|as|all|both|largely|mostly|partly|currently|running))* (?:offline|down|dark|halted|paused|suspended|frozen|delayed|overdue|late|held (?:up|back)|withheld|put off|behind schedule|out of (?:service|action|order|use))${END}`, 'u');
 
 // A thing that happens at a time is marked with it: D for a deadline, R for a report, O for an occasion ("at its ~Oday").
@@ -508,7 +508,7 @@ const A_CAUSE = new RegExp(`${START}(?:as|because|since|while|with|without)${END
 const LEADS_TO = 'which|so(?! far)|thus|forcing|leading|leaving|causing|sending|pushing|prompting|making|meaning|keeping|putting|bringing|allowing|driving|costing|cutting|ending';
 /** It is no part of the event: "fails its test in June, leaving the yard without work" says nothing has not happened. With a time of its own it may be what the test waits for ("so it is not approved by June 30"), and stays. */
 const WHAT_FOLLOWS = new RegExp(`, ?(?:${LEADS_TO})${END}[^,;~]*(?=[,;]|$)`, 'gu');
-/** "Past 2027", "beyond June": they say how long it goes on, and are no day it has not happened by. */
+/** "Past 2027", "beyond June": limits like the others, but they say how long it goes on, so a clause that keeps a length ("for two weeks") may leave them out. */
 const GOES_PAST = new RegExp(`${START}(?:past|beyond|through|(?:longer|later) than)${BETWEEN_THEM} $`, 'u');
 /** "Stays shut for two weeks in June": the event is how long, and a clause that keeps that keeps its time. */
 const FOR_HOW_LONG = new RegExp(`${START}for (?:(?:at least|more than|over|about|up to|another) )?((?:half )?(?:a|an|one|\\d+|${COUNT_WORDS})(?: (?:full|whole|straight))? (?:day|week|month|quarter|season|year)s?)${END}`, 'u');
@@ -544,9 +544,9 @@ const BY_EXACTNESS = ['day', 'month', 'year', 'words'];
 const asKept = ({ kind, behind }) => ({ exact: exactly(kind), said: `${kind} ${/^ ([\p{L}']+)/u.exec(behind)?.[1] ?? ''}` });
 const mostExact = (times) => times.map(asKept).sort((a, b) => BY_EXACTNESS.indexOf(a.exact) - BY_EXACTNESS.indexOf(b.exact))[0];
 
-// "FAILS IN JUNE TO OPEN" is "fails to open in June". A time, a place, a reason or an adverb may stand between the two words, and no thing of its own ("fails its
-// audit", "fails inspection"). In doubt the "to" is that of "fails"; it is not where a new sentence, an "and" or what it leads to stands between the two, where a
-// comma does and none closes it before the "to" ("fails in June, forcing it to wait"), or where another word takes the "to" ("due to", "has to").
+// "FAILS IN JUNE TO OPEN" is "fails to open in June". A time, a place, a reason or an adverb may begin what stands between the two words; a thing of its own ("fails
+// its audit", "fails inspection") may not. In doubt the "to" is that of "fails". It is not where a new sentence or an "and" stands between the two; nor, where no
+// comma closes right before the "to", behind a comma or what it leads to ("fails in June, forcing it to wait") or a word that takes the "to" ("due to", "has to").
 const MAY_STAND_FIRST = `(?:${[
   // how, and how often
   `again|once|twice|thrice|anew|afresh|yet again|time and|(?:\\d+|${COUNT_WORDS}|many|several) times|even|ever|still|so far|(?:early|late)(?! stage)|later|soon|first|outright|overall|altogether|together|alone|however|instead|both (?:times|in|at|on|by)|[\\p{L}]+ly`,
