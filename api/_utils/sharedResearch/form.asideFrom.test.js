@@ -274,6 +274,27 @@ describe.each(LISTS)('a company left out, brought under a written name with no s
   });
 });
 
+// The by-name rule asks companyOf with the session's own list, so a company the game list does not hold is set aside too.
+describe('a company on the research list alone, brought under a written name with no symbol', () => {
+  const universe = RESEARCH_SESSION_UNIVERSE;
+  const OBS = 'metal stocks other than Alcoa';
+  const form = directionOf(OBS, 'metal producers', universe);
+  const base = { findings: LINKS, sellers: [{ name: 'Intel', symbol: 'INTC' }], candidates: [INTEL] };
+  const asContext = (name) => areaOut({ ...base, context: [{ name, symbol: null, why: `${name} makes aluminium.` }] });
+  it('the sentence left Alcoa out, which the game list does not hold', () => {
+    expect(form.route.asideFrom.companies.map((c) => c.symbol)).toEqual(['AA']);
+    expect(gameUniverse.has('AA')).toBe(false);
+  });
+  it.each(['Alcoa (AA)', 'Alcoa Corp (AA)', 'Alcoa (the aluminium maker)'])('"%s" is Alcoa: named_by_player, where it was off the list before', (name) => {
+    expect(runArea(form, OBS, asContext(name), universe).form.context.map((c) => [c.symbol, c.reason])).toEqual([['AA', 'named_by_player']]);
+    expect(runArea(asBefore(form), OBS, asContext(name), universe).form.context.map((c) => [c.symbol, c.reason])).toEqual([[null, 'off_list']]);
+  });
+  it.each(['Alcoa suppliers', 'Arconic (once part of Alcoa)', 'Alcoa spin-off (Arconic)'])('"%s" is not Alcoa: filed as before', (name) => {
+    expect(companiesNamedBy(name, { universe }).map((n) => n.symbol)).toEqual(['AA']);
+    expect(runArea(form, OBS, asContext(name), universe).form.context.map((c) => [c.symbol, c.name, c.reason])).toEqual([[null, name, 'off_list']]);
+  });
+});
+
 describe.each(LISTS)('the other share class of a company left out (%s)', (_list, universe) => {
   const OBS = 'ad companies other than Google';
   const form = directionOf(OBS, 'advertising companies', universe);

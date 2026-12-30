@@ -375,6 +375,12 @@ describe.each(LISTS)('a word that says no before the phrase, in its own clause: 
     // the same clause without it: the phrase counts
     expect(asideFromOf('chip stocks, those other than Nvidia', { universe }).rest).toBe('chip stocks, those');
   });
+  it.each([
+    ['a "$"', 'no $5 stocks other than Nvidia'], ['a hyphen inside a word', 'never the so-called leaders other than Nvidia'], ['a digit', 'no 5G stocks other than Nvidia'],
+    ['an "&"', 'no R&D heavy stocks other than Nvidia'], ['an apostrophe', 'no one\'s favourites other than Nvidia'], ['a curly apostrophe', 'no one\u2019s favourites other than Nvidia'],
+  ])('%s does not end the clause: "%s" stays as it is', (_what, sentence) => {
+    expect(asideFromOf(sentence, { universe })).toBeNull();
+  });
   it('the phrases that begin with "not" are phrases still, and a word that only holds a "no" is none', () => {
     for (const [sentence, rest] of [['chip stocks, not including Nvidia', 'chip stocks'], ['chip stocks not counting Nvidia', 'chip stocks'], ['chip stocks but not Nvidia', 'chip stocks'], ['chip stocks, but not including Nvidia', 'chip stocks'],
       ['Not counting Nvidia, which chip stocks are there?', 'which chip stocks are there?'], ['no-brainer chip stocks other than Nvidia', 'no-brainer chip stocks'], ['non-US notable piano makers other than Nvidia', 'non-US notable piano makers'],
