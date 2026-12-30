@@ -78,12 +78,25 @@
 // says no to something else in the phrase's clause keeps the sentence as it is today ("stocks with no debt besides
 // Apple"). A period ends a clause only before a capital and after three small letters, so a word that says no in the
 // sentence before still stops the phrase where the player typed all in small letters or the sentence ended on
-// capitals ("GPUs."): that sentence stays as it is today. An "and" or "or" right before a lone phrase stays ("software
-// and besides Nvidia"), and so do a closing bracket the sentence never opened and a sign of emphasis around the
-// phrase ("chip stocks, *except Nvidia*" leaves "chip stocks, * *"). A question or exclamation mark after an
-// abbreviation with one period goes with the phrase ("banks, insurers etc. besides JPMorgan?"). Single quotation
-// marks around a phrase whose last word is not the name itself ("'other than Nvidia stock'") leave the sentence as it
-// is today: the closing mark is read as part of that word.
+// capitals ("GPUs."), or where a bracket, a dash or a quotation mark stands between the period and the capital ("I
+// want no banks. (Other than Nvidia) which chip stocks?"): that sentence stays as it is today. An "and" or "or" right
+// before a lone phrase stays ("software and besides Nvidia"), and so do one inside the second phrase's own bracket
+// ("chips besides Nvidia (and except AMD)" leaves "chips (and)"), a closing bracket the sentence never opened and a
+// sign of emphasis around the phrase ("chip stocks, *except Nvidia*" leaves "chip stocks, * *"). A question or
+// exclamation mark after an abbreviation with one period goes with the phrase ("banks, insurers etc. besides
+// JPMorgan?"), and one after a web address stays as after an abbreviation ("I read it on example.com. Besides
+// Walmart?" leaves "I read it on example.com.?"); an ellipsis typed as one sign (U+2026) after the phrase keeps a
+// space before it. Single quotation marks around a phrase whose last word is not the name itself ("'other than
+// Nvidia stock'") leave the sentence as it is today: the closing mark is read as part of that word. So does a closing
+// single quotation mark after the last name with any other word after it, or with a comma or a period before it
+// ("'chips other than Nvidia' he said", "'chips other than Nvidia,' please"), where a double one counts; and where a
+// stock word follows that mark, the opening one stays ("show 'other than Nvidia' stocks please" leaves "show
+// 'please").
+// THE PAGE'S LETTER, AND A QUESTION ON IT. "and" and "or" may follow the last name, so a phrase whose list goes on
+// with words that are no listed name counts, and those words stay in what is searched with: "chip stocks other than
+// Nvidia and its suppliers" leaves Nvidia out and keeps "chip stocks and its suppliers"; so does a name the list's
+// reader does not read beside one it reads ("chip stocks other than Nvidia, AMD and Broadcomm" keeps "chip stocks and
+// Broadcomm"). Before this build such a sentence was an idea. The record of the build asks the plan thread.
 // Nothing here calls a model, reads a store or reads a clock.
 
 import { gameUniverse } from './companies.js';
