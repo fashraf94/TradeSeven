@@ -106,7 +106,7 @@ const FORMS = {
     'it trades at a discount, or against its worth': ['Corvane trades below its peers.', 'Corvane trades at nine times earnings.', 'Corvane is priced too high.'],
     'good or bad for the company': ['This is bad news for Corvane.', 'The ruling was good for the shares.'],
     'a blow or a boost to it': ['The ruling was a blow to Corvane.', 'A setback for holders followed.', 'This removes a cloud over Corvane.', 'The vote takes some pressure off the company.'],
-    'too much of it, or enough': ['The shares have fallen too far.', 'The market was too hard on Corvane.', 'Corvane fell more than the news justified.'],
+    'too much of it, or enough': ['The shares have fallen too far.', 'The market was too hard on Corvane.', 'Corvane fell more than the news justified.', 'Holders are losing patience.', 'Corvane has only itself to blame.'],
     'an act of the company, judged': ['The purchase was a mistake.', 'The closing of the plant was wise.', 'The company\'s cut was a smart one.', 'The closing is long overdue.', 'The cut is an admission of defeat.', 'Corvane cut 90 jobs, a costly mistake.', 'Corvane cut 90 jobs, a long overdue fix.', 'Corvane cut 90 jobs, its boldest move yet.'],
     'what the company is at, as a figure of speech': ['Corvane is making a comeback.', 'Corvane is running out of cash.', 'Corvane is cleaning up its act.', 'The company is building momentum.'],
     'what it takes to live on': ['Corvane is fighting to survive.', 'Corvane needs $600 million to survive.'],
@@ -123,6 +123,22 @@ const FORMS = {
     'the company\'s troubles, or its luck, as things that grow or go': ['Corvane\'s problems are mounting.', 'The company\'s troubles deepen.', 'The turnaround at Corvane is working.'],
     'what stocks do': ['Pump stocks move with farm prices.'],
     'any part of the business looks so': ['The order book looks weak.', 'Its line of new pumps looks thin.'],
+    'what looks so to a judge, and what hurts': ['The order looks reckless now.', 'Closing the Ohio plant hurts.', 'The loss comes as no surprise.', 'The bid seems desperate.'],
+    'what was done, as a figure of speech': ['Corvane has landed a whale.', 'Corvane has struck a sweet deal.', 'Corvane cooked its books.', 'Corvane is dumping its retirees.', 'Corvane has been kneecapped.', 'The board of Corvane is asleep at the wheel.'],
+    'what only a living body does': ['Corvane is licking its wounds.', 'Corvane has bitten off a lot.', 'It is limping along.', 'Corvane has gone off the rails.', 'The company has run aground.', 'Corvane threw good money away.', 'Its board blinked.'],
+    'a figure of speech: body': ['Corvane took it on the chin.', 'Corvane has the upper hand.', 'Corvane got cold feet.'],
+    'a figure of speech: beasts': ['Corvane is a paper tiger.', 'The deal is a can of worms.', 'Corvane is the underdog.'],
+    'a figure of speech: home': ['Corvane is hanging by a thread.', 'The union has thrown in the towel.', 'The order moves the needle.'],
+    'a figure of speech: table': ['The recall is a bitter pill.', 'The easy cuts were low-hanging fruit.', 'Halden ate Corvane\'s lunch.'],
+    'a figure of speech: ground': ['Corvane is back to square one.'],
+    'a figure of speech: road': ['Corvane is spinning its wheels.', 'Corvane is flying blind.', 'Corvane jumped on the bandwagon.'],
+    'a figure of speech: sea': ['Corvane is treading water.', 'The deal is dead in the water.', 'Corvane is making waves.'],
+    'a figure of speech: battle': ['Corvane bit the bullet.', 'Corvane is under siege.', 'The cut is an own goal.'],
+    'a figure of speech: game': ['The bid is a roll of the dice.', 'The union called Corvane\'s bluff.', 'Corvane dropped the ball.', 'The dealers hold all the cards.'],
+    'a figure of speech: weather': ['Corvane is on thin ice.', 'Sales are in free fall.', 'The recall is a silver lining.'],
+    'a figure of speech: stage': ['The merger was a match made in Ohio.', 'Corvane is a shadow of the maker it was.', 'The recall was a fiasco.'],
+    'a figure of speech: sickbed': ['The order is a shot in the arm.', 'The fire was a wake-up call.', 'Dealers are in a panic.'],
+    'a figure of speech: signs': ['The filing set off alarm bells.', 'The closing speaks volumes.', 'The order is a dead giveaway.'],
     'good or bad for the business': ['Higher steel prices are bad for margins.', 'The new rule is good for sales.'],
     'in or out of favor': ['Shares of pump makers are out of favor.', 'Smart money is on Halden.'],
     '"this is", with anything but a count or a rank behind it': ['This is a surprise.'],
@@ -480,7 +496,8 @@ describe('3. who may speak of the future', () => {
     ['Corvane would not say when output will resume.', 'kept'],
     ['Corvane would not comment on when the plant will reopen.', 'kept'],
     // what hangs on an allowed act is asked for on its own: the item has to print it
-    ['Corvane will close its Dunmore plant and drop its valve line.', 'kept', 'Corvane said it will close its Dunmore plant in May and stop making valves.'],
+    ['Corvane will close its Dunmore plant and drop its valve line.', 'kept', 'Corvane said it will close its Dunmore plant in May and end its line of valves.'],
+    ['Corvane will close its Dunmore plant and drop its valve line.', 'business_forecast', 'Corvane said it will close its Dunmore plant in May and stop making valves.'],
     ['Corvane will close its Dunmore plant and drop its valve line.', 'business_forecast', 'Corvane said it will close its Dunmore plant in May.'],
     ['Corvane will close its Dunmore plant and sell the site.', 'kept', 'Corvane said it will close its Dunmore plant in May. The site will be sold.'],
     ['Corvane will close its Dunmore plant and sell the site.', 'business_forecast', 'Corvane said it will close its Dunmore plant in May.'], // a site is a plant: the act names it already, and that prints no sale
@@ -604,12 +621,14 @@ describe('3. who may speak of the future', () => {
   const wrongOn = (wanted, openings, plans, ends) => openings.flatMap((o) => plans.flatMap((p) => ends.map((end) => `${o}${p} close its Dunmore plant${end}. Halden makes valves.`)))
     .map((item) => item[0].toUpperCase() + item.slice(1)).filter((itemText) => reasonOf('Corvane will close its Dunmore plant.', { itemText }) !== wanted);
 
-  it('a plan the item prints is one whatever opens the sentence and whatever goes on behind it', () => {
-    expect(wrongOn('kept', OPENS, A_PLAN, GOES_ON)).toEqual([]);
+  it.each(OPENS)('a plan the item prints is one whatever goes on behind it, opened by "%s"', (opener) => {
+    expect(wrongOn('kept', [opener], A_PLAN, GOES_ON)).toEqual([]);
   }, 60_000);
 
-  it('and a guess, a refusal, an old plan or another company\'s is none, whatever stands beside it', () => {
-    expect(wrongOn('business_forecast', OPENS, NO_PLAN, GOES_ON.slice(0, 4))).toEqual([]);
+  it.each(OPENS)('and a guess, a refusal, an old plan or another company\'s is none, opened by "%s"', (opener) => {
+    expect(wrongOn('business_forecast', [opener], NO_PLAN, GOES_ON.slice(0, 4))).toEqual([]);
+  }, 60_000);
+  it('and what takes it back behind it, or sets it on a condition, makes it none', () => {
     expect(wrongOn('business_forecast', ['', 'After cutting its forecast, '], A_PLAN, UNDONE)).toEqual([]);
     expect(wrongOn('business_forecast', ['If orders fall again, ', 'Unless it finds a buyer, '], A_PLAN, [''])).toEqual([]);
     // "the pump maker" is whoever the sentence is about: Halden here, and the plan's company there
@@ -831,6 +850,23 @@ describe('3c. what is set passes only as the item tells it: as settled, and with
     'under a tentative agreement': (w, v, r) => `Under a tentative agreement, ${low(w)} will ${v} ${r}.`,
     'in one scenario': (w, v, r) => `In one scenario, ${low(w)} will ${v} ${r}.`,
     'pending approval by the board': (w, v, r) => `Pending approval by the board, ${low(w)} will ${v} ${r}.`,
+    // a news outlet by its name, and those who are named by what they saw or heard
+    'Reuters reported': (w, v, r) => `${w} will ${v} ${r}, Reuters reported.`,
+    'according to Bloomberg News, behind it': (w, v, r) => `${w} will ${v} ${r}, according to Bloomberg News.`,
+    'according to Reuters, before it': (w, v, r) => `According to Reuters, ${low(w)} will ${v} ${r}.`,
+    'The Wall Street Journal reported that': (w, v, r) => `The Wall Street Journal reported that ${low(w)} will ${v} ${r}.`,
+    'the Journal reported': (w, v, r) => `${w} will ${v} ${r}, the Journal reported.`,
+    'a local TV station reported that': (w, v, r) => `Local TV station KSAL reported that ${low(w)} will ${v} ${r}.`,
+    'officials familiar with the plans said': (w, v, r) => `${w} will ${v} ${r}, officials familiar with the plans said.`,
+    'those briefed on the matter said': (w, v, r) => `${w} will ${v} ${r}, those briefed on the matter said.`,
+    'a memo seen by reporters shows': (w, v, r) => `A memo seen by reporters shows ${low(w)} will ${v} ${r}.`,
+    'one of them added': (w, v, r) => `Two workers spoke to the paper. ${w} will ${v} ${r}, one of them added.`,
+    'a town councilor said': (w, v, r) => `${w} will ${v} ${r}, a town councilor said.`,
+    'word is that': (w, v, r) => `Word is that ${low(w)} will ${v} ${r}.`,
+    'a study found': (w, v, r) => `${w} will ${v} ${r}, a study found.`,
+    'a union spokesman said': (w, v, r) => `${w} will ${v} ${r}, a union spokesman said.`,
+    'under a proposal': (w, v, r) => `Corvane has a proposal before regulators. ${w} will ${v} ${r} under that proposal.`,
+    'under what a lawsuit asks for': (w, v, r) => `A lawsuit seeks an order. Under it, ${low(w)} will ${v} ${r}.`,
   }))('%s, and the item tells it with "%s": refused', (kind, way, line, told) => {
     expect(reasonOf(line, { itemText: itemOf(told) })).toBe('business_forecast');
   });
@@ -844,6 +880,13 @@ describe('3c. what is set passes only as the item tells it: as settled, and with
     'after talks with the union': (w, v, r) => `After talks with the union, ${low(w)} will ${v} ${r}.`,
     'sources said something else': (w, v, r) => `${w} will ${v} ${r}. Sources said sales fell.`,
     'and a doubt of something else beside it': (w, v, r) => `${w} will ${v} ${r}, and sales may fall. Analysts expect more job cuts.`,
+    // those who may tell it
+    'a spokesman said': (w, v, r) => `${w} will ${v} ${r}, a spokesman said.`,
+    'the chief executive told Reuters': (w, v, r) => `${w} will ${v} ${r}, the chief executive told Reuters.`,
+    'a notice filed with the state shows': (w, v, r) => `A notice filed with the state shows ${low(w)} will ${v} ${r}.`,
+    'the governor\'s office said': (w, v, r) => `${w} will ${v} ${r}, the governor's office said.`,
+    'citing weak demand': (w, v, r) => `${w} will ${v} ${r}, the company said, citing weak demand.`,
+    'Reuters reported something else': (w, v, r) => `${w} will ${v} ${r}. Sales fell, Reuters reported.`,
   }))('%s, and the item tells it with "%s": kept', (kind, way, line, told) => {
     expect(judged(line, { itemText: itemOf(told) })).toEqual(kept(line));
   });
@@ -995,6 +1038,59 @@ describe('3c. and only when a clause of the item tells it: that looks ahead, of 
   ]))('told in other words, kept: %s on: %s', (line, item) => {
     expect(judged(line, { itemText: `${item} Corvane makes pumps in Ohio.` })).toEqual(kept(line));
   });
+  it.each(on([
+    ['Shareholders will vote on the deal in May.', ['Holders will vote on the deal in May.', 'Investors will vote on the deal at a meeting in May.', 'A vote of holders on the deal is planned for May.']],
+    ['Holders will receive $40 a share.', ['Stockholders will get $40 a share in cash.', 'The deal gives holders $40 a share in cash.', 'The deal calls for holders to receive $40 a share.', 'Halden will buy Corvane for $40 a share.']],
+    ['Osborne shareholders will own 40% of the combined company.', ['Osborne holders will own 40% of the new company.', 'Osborne investors will hold 40% of the merged company.']],
+    ['Customers will get a refund.', ['Owners will get a refund.', 'Corvane will give buyers a refund.', 'Corvane will refund customers.']],
+    ['Lenders will take over the stores.', ['Creditors will take over the stores.']],
+    ['The factory will employ 400 people.', ['The plant will employ 400 people.', 'Corvane will build a plant with 400 workers in Tulsa.']],
+    ['The work will take two years.', ['The project is due to take two years.', 'Construction will take two years.', 'Building the plant will take two years.']],
+    ['The agreement will expire in June.', ['The contract will expire in June.', 'The deal with the union runs out in June.', 'The labor contract runs through June.']],
+    ['Households will pay $6 more a month.', ['Homes will pay $6 more a month.', 'Customers will pay $6 more a month.', 'The average home will pay $6 a month more.']],
+    ['The new company will be based in Tulsa.', ['The combined company will be based in Tulsa.', 'The new company will have its headquarters in Tulsa.']],
+    ['Corvane will join the index in June.', ['S&P will add Corvane to the index in June.', 'Corvane joins the index in June.', 'S&P adds Corvane to the index in June.']],
+    ['The judge will rule on the merger in March.', ['A federal judge will rule on the merger in March.', 'The court set a March date for its ruling on the merger.']],
+    ['The FDA will decide on the drug in June.', ['A decision on the drug is due in June from the FDA.', 'The agency will decide on the drug in June.', 'The FDA has until June to decide on the drug.']],
+    ['The court will hear the case in March.', ['The court set a March hearing in the case.', 'A hearing in the case is set for March.']],
+    ['Joan Petty will step down in June.', ['Joan Petty, chief executive, resigned effective in June.', 'Joan Petty retires as chief executive in June.']],
+    ['Luis Ortega will take over in June.', ['Luis Ortega was named chief executive, effective in June.', 'Luis Ortega starts as chief executive in June.']],
+    ['The new pump will ship in June.', ['Corvane said its new pump ships in June.', 'Corvane will start shipping the new pump in June.']],
+    ['Corvane will close its store in May.', ['The Corvane store in Tulsa closes in May.', 'If orders were the reason, no one said so: Corvane will close its store in May.']],
+  ]))('told of the same one by another word, kept: %s on: %s', (line, item) => {
+    expect(judged(line, { itemText: `${item} Corvane makes pumps in Ohio.` })).toEqual(kept(line));
+  });
+  it.each(on([
+    ['Holders will receive $40 a share.', ['The deal gives lenders $40 million. Holders met in May.']],
+    ['The contract will expire in June.', ['The union called for the contract to expire in June.']],
+    ['Corvane will open its store in May.', ['The Corvane store in Tulsa closes in May.']],
+    ['Corvane will close its store in May.', ['Speculation is rife: Corvane will close its store in May.', 'The Corvane store in Tulsa opens in May.']],
+  ]))('and that word alone prints nothing: %s on: %s', (line, item) => {
+    expect(judged(line, { itemText: `${item} Corvane makes pumps in Ohio.` }).text).toBeNull();
+  });
+  it.each(on([
+    ['Corvane will cut thousands of jobs.', ['Corvane will cut 200 jobs at its Dunmore plant.']],
+    ['Corvane will cut hundreds of jobs.', ['Corvane will cut 200 jobs at its Dunmore plant.']],
+    ['Corvane will close half of its stores.', ['Corvane will close 45 stores.']],
+    ['Corvane will close one in two stores.', ['Corvane will close 45 stores by June, about one in ten.']],
+    ['Corvane will build a second plant in Reno.', ['Corvane will build a second line at its Reno plant.', 'Corvane will build a second line in its plant in Reno.', 'Corvane will build a road to its second plant in Reno.']],
+    ['Corvane will open a plant near Reno.', ['Corvane will open a store near its Reno plant.', 'Corvane will open a store next to its plant near Reno.']],
+    ['Corvane will stop selling two older pumps.', ['Corvane will stop selling two older models of its heaters.']],
+  ]))('another number, or done to another thing: refused: %s on: %s', (line, item) => {
+    expect(judged(line, { itemText: `${item} Corvane has workers in Ohio.` }).text).toBeNull();
+  });
+  it.each(on([
+    ['Corvane will cut thousands of jobs.', ['Corvane said it will cut thousands of jobs.']],
+    ['Corvane will close half of its stores.', ['Corvane will close half of its 90 stores by June.']],
+    ['Corvane will build a second plant in Reno.', ['Corvane said it will build a second plant in Reno, Nevada.', 'Corvane will build its second plant in Reno.']],
+    ['Corvane will stop selling two older pumps.', ['Corvane will stop selling two older models of its pumps.', 'Corvane makes pumps. It will stop selling two older models.']],
+    ['Holders will receive $5 a share.', ['Corvane agreed to be bought. Holders get $5 a share.', 'Holders receive $5 a share under the deal.']],
+    ['The plant will create 400 jobs.', ['Corvane will build a $90 million plant that means 400 jobs.']],
+    ['Buyers will get a full refund.', ['Buyers get a full refund.', 'Corvane recalled 9,000 pumps. Buyers will get a full refund.']],
+    ['The FDA will decide in March.', ['A decision from the FDA is expected in March.']],
+  ]))('the same number, the same thing: kept: %s on: %s', (line, item) => {
+    expect(judged(line, { itemText: `${item} Corvane has workers in Ohio.` })).toEqual(kept(line));
+  });
 });
 
 describe('3d. a figure of speech or a judgment is no fact, though the item prints it', () => {
@@ -1017,6 +1113,33 @@ describe('3d. a figure of speech or a judgment is no fact, though the item print
     'A judge called the case weak.', 'Corvane won the case.', 'Corvane works with Halden on the new line.', 'Corvane won the contract from Halden.', 'Corvane transformed an old mill in Ohio into a plant.', 'Corvane was fined for poorly kept records.', 'Corvane has a power plant in Ohio.', 'Corvane gave the contract to a rival.',
   ])('kept beside them: %s', (line) => {
     expect(judged(line)).toEqual(kept(line));
+  });
+});
+
+describe('3e. words an item may mean as they stand: a figure of speech where the item does not hold them', () => {
+  it.each([
+    ['Owners had no hot water for a week.', 'Corvane recalled heaters that gave no hot water for a week.', 'Corvane is in hot water over the recall.'],
+    ['The part sits under the back seat.', 'Corvane recalled a part for cars. It sits under the back seat.', 'Corvane has taken a back seat to Halden.'],
+    ['Corvane closed its Ohio plant after rough waters hit the port.', 'Corvane closed its Ohio plant for a week: rough waters hit the port.', 'Corvane is in rough waters.'],
+    ['The glue can hold a new roller coaster.', 'Corvane sold glue that can hold a new roller coaster.', 'The year was a roller coaster for Corvane.'],
+    ['Corvane bought a gold mine in Nevada.', 'Corvane bought a gold mine in Nevada for $90 million.', 'The new line is its own gold mine.'],
+    ['Corvane sells toy dinosaurs.', 'Corvane sells toy dinosaurs and trucks.', 'Corvane is a dinosaur.'],
+    ['A bellwether trial over the pumps opened in Ohio.', 'A trial over the pumps opened in Ohio, one of the first of 400 cases.', 'Corvane is a bellwether for farms.'],
+    ['The union wants hot water in the kitchen.', 'The union wants hot water in the kitchen at the Ohio plant.', 'The board threw the kitchen sink at the problem.'],
+  ])('%s', (plain, item, figure) => {
+    expect(judged(plain, { itemText: `${item} Corvane makes pumps in Ohio.` })).toEqual(kept(plain));
+    expect(reasonOf(figure, { itemText: 'Corvane makes pumps in Ohio. Sales fell in the quarter.' })).toBe('value_word');
+  });
+  it('a thing of everyday life by another word than the item\'s is no figure of speech', () => {
+    for (const [plain, item] of [
+      ['Corvane recalled 9,000 pairs of shoes.', 'Corvane recalled 9,000 pairs of sneakers.'],
+      ['Corvane\'s eye drops were cleared for sale.', 'The FDA cleared an ophthalmic solution made by Corvane for sale.'],
+      ['The beer maker cut 200 jobs.', 'Corvane, a brewer, cut 200 jobs in Ohio.'],
+      ['A fire hit a Corvane chicken plant.', 'A blaze broke out at a Corvane poultry plant.'],
+      ['A Corvane train went off the rails in Ohio.', 'A Corvane train derailed in Ohio.'],
+      ['A Corvane ship ran aground off Florida.', 'A Corvane freighter grounded off Florida.'],
+      ['Corvane\'s drug beat chemotherapy in a trial of 640 cancer patients.', 'A trial of 640 oncology patients found the drug of Corvane worked better than chemotherapy.'],
+    ]) expect(judged(plain, { itemText: item }), plain).toEqual(kept(plain));
   });
 });
 
@@ -1079,7 +1202,6 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     ['Dealers are nervous.', 'kept'],
     ['The new chief has his work cut out for him.', 'kept'],
     ['The numbers do not add up.', 'kept'],
-    ['Halden is eating its lunch.', 'kept'],
     ['Halden overpaid for its new unit.', 'kept'],
     // what a bill or a contract would do is a form of the future
     ['The union rejected a contract that would have raised pay by 12%.', 'business_forecast'],
@@ -1260,10 +1382,10 @@ describe('7. this round only refuses more', () => {
     }
     return count;
   };
-  it.each([0, 1, 2, 3])('no sentence the judge of before refuses is kept, a sentence that is kept is stored as before, and a new refusal has a new reason (part %i of the sentences)', (part) => {
-    const count = compared(lineCheckOf, sentences.filter((_, i) => i % 4 === part));
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('no sentence the judge of before refuses is kept, a sentence that is kept is stored as before, and a new refusal has a new reason (part %i of the sentences)', (part) => {
+    const count = compared(lineCheckOf, sentences.filter((_, i) => i % 8 === part));
     // the comparison reached all three
-    expect(Math.min(count.refusedBefore, count.refusedNow, count.kept), JSON.stringify(count)).toBeGreaterThan(75);
+    expect(Math.min(count.refusedBefore, count.refusedNow, count.kept), JSON.stringify(count)).toBeGreaterThan(35);
   }, 60_000);
   const OLD = 'Investors should buy Whirlpool now.';
   const FEW = [OLD, 'Dealers said orders fell.', 'Whirlpool is overvalued.'];
