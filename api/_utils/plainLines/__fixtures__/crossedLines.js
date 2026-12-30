@@ -15,7 +15,7 @@ export const COMPANY = Object.freeze({ symbol: 'QLNB', name: 'Quillon Boats, Inc
 // ── (j) ──────────────────────────────────────────────────────────────────────
 
 /** Something has not happened: true on the plan's first day, so a line that waits for a time has to keep the time. */
-export const NOT_YET = list(`the agency has not approved the hull | the agency hasn't approved the hull | the agency does not approve the hull | the hull is not approved | the hull remains unapproved
+export const NOT_YET = list(`the agency has not approved the hull | the agency withholds approval of the hull | the agency hasn't approved the hull | the agency does not approve the hull | the hull is not approved | the hull remains unapproved
   | no buyer is named | no buyer has been named | Quillon has yet to name a buyer | Quillon fails to name a buyer | Quillon still has no buyer | Quillon names no buyer | there is no deal | the strike is not settled | the strike is still unsettled
   | the yard stays shut | the loan is still unpaid | Quillon is still waiting for the permit | the merger has not closed | the new boat has not shipped | Quillon cannot sign a contract | Quillon is unable to sell the yard | nobody buys the yard
   | Quillon does not win the Navy contract | the court has not ruled | the engine has failed to pass its test | the deal is still pending | nothing is signed | neither yard is open | the yard is yet to open | the Navy never signs
@@ -52,12 +52,15 @@ export const WHEN_IT_FAILS = list('in June | in 2027 | in the first half | in th
 export const WHAT_FOLLOWS = list(`, forcing Quillon to delay the launch | , leading regulators to ground the fleet | , sending it to smaller buyers | , causing lenders to pull credit | , which leads buyers to wait | , leaving the yard without work | , so no boats ship | , meaning no boats ship
   | , leaving no buyer for the yard | and has to delay the launch | after regulators move to block it | because it is hard to build | as lenders ask to be paid | , a blow to its plan to grow
   | , prompting it to cut jobs | only to be filed again | . Management intends to try again | , and Quillon agrees to sell the yard | as buyers turn to rivals | because lenders refuse to pay
-  | , and regulators ask it to run another | , and its board votes to sell the unit | , with partners declining to fund it further | after the agency tells the yard to stop | , with little money left to try again | and has to be filed again | and the agency orders Quillon to stop`);
+  | , and regulators ask it to run another | , and its board votes to sell the unit | , with partners declining to fund it further | after the agency tells the yard to stop | , with little money left to try again | and has to be filed again | and the agency orders Quillon to stop
+  | due to fuel leaks | owing to fuel leaks | , due to fuel leaks | thanks to a weak pump | when exposed to salt water | forcing a delay to deliveries | forcing it to delay the launch | next to a rival`);
 /** What may stand between "fails" and its "to": the "to" is still that of "fails", and the clause has to keep the time. */
 export const FAILS_FIRST = list(`by June 30 | by June 30, 2027, | , by June 30, | in talks with the union by June 30 | in the shareholder vote on June 30 | by June 30 and again by September | in the two years after the merger | by mid 2027, despite new funding, | before the vote | in June | at its next report
   | when it reports in May | until 2028 | this year | , despite a new chief, by June 30, | after two tries by June 30 | under its new chief by June 30 | by June 30, as promised, | in its plans for the yard by June 30 | for lack of money by June 30 | within two years | by the June 30 deadline | , as costs rise, by June 30,`);
 export const ASIDES = list(`in a second try | once more | again | repeatedly | , as expected, | , despite a new chief, | , with little money left, | , which it had promised, | , for the second time, | for lack of money | under its new chief | after two tries | with its partner | , however, | in the shareholder vote | in its plans`);
 export const TO_DO = Object.freeze([['to open its yard', 'the yard is not open'], ['to win approval for its hull', 'the hull is not approved'], ['to reach a deal with the union', 'Quillon Boats does not reach a deal with the union']]);
+/** The stored line that a plain "Quillon fails again to open its yard" was written from, and its time. */
+export const NOT_YET_SHORT = Object.freeze([[(todo) => `Quillon fails ${todo}`, 'by June 30'], [(todo) => `Quillon does not manage ${todo}`, 'before the vote'], [(todo) => `Quillon has not been able ${todo}`, 'in June'], [(todo) => `Quillon is unable ${todo}`, 'by the end of 2027']]);
 /** A thing that goes on, and the "not" that stands in what follows it, with a time of its own. */
 export const GOES_ON = list('the review drags on | the deal slips | regulators stall | talks go on | Quillon loses its partner');
 export const SO_NOT = Object.freeze([['so the hull is not approved', 'the hull is not approved'], ['meaning the deal does not close', 'the deal does not close'], ['leaving Quillon without approval', 'Quillon Boats does not have approval'], ['which means no deal is signed', 'no deal is signed'], ['leaving the yard unsold', 'the yard is not sold']]);
@@ -69,7 +72,7 @@ export const TIMES_OF_ITS_OWN = list('by June 30 | before the vote | by the end 
 /** How long a thing stays as it is, with a time beside it: a clause that keeps how long keeps its time. */
 export const FOR_HOW_LONG = list('for two weeks | for a month | for more than two weeks | for a year or more | for half a year | for 90 days');
 /** Clauses that may say it too, or tell of a thing that happened; stored lines of things that happened, each at a time that is no limit. */
-export const MAY_HAVE_HAPPENED = list('the yard is halted | the launch is late | the yard is offline | the new line is delayed | the work is suspended | prices are down | the line is paused | the bill is overdue | the yard is out of service | the permit is held up | the money is frozen');
+export const MAY_HAVE_HAPPENED = list('the yard is halted | the opening is put off | the hull is held back | the yard is behind schedule | the launch is late | the yard is offline | the new line is delayed | the work is suspended | prices are down | the line is paused | the bill is overdue | the yard is out of service | the permit is held up | the money is frozen');
 export const HAPPENED = list(`Quillon's shipments are late in 2027 | Quillon halts the yard in 2027 | Quillon's sales are down in its next report | Quillon's boat prices are down in the third quarter | the Navy delays its order in June`);
 /** What only measures, said short. */
 export const MEASURED_SHORT = list(`Quillon's sales do not grow | Quillon does not grow its sales | Quillon's orders do not recover | Quillon does not sell more boats | Quillon's sales stay flat`);

@@ -108,6 +108,9 @@ describe('j: a deadline keeps its time', () => {
     expect(over(first, losesTime)).toEqual([[], X.FAILS_FIRST.length * X.TO_DO.length]);
     const asides = X.ASIDES.flatMap((aside) => pairs(X.WHEN_IT_FAILS, X.TO_DO).map(([when, [todo, clause]]) => [`Quillon fails${aside.startsWith(',') ? '' : ' '}${aside} ${todo} ${when}`, clause]));
     expect(over(asides, losesTime)).toEqual([[], X.ASIDES.length * X.WHEN_IT_FAILS.length * X.TO_DO.length]);
+    // the plain line may say it that way too
+    const itself = X.ASIDES.flatMap((aside) => pairs(X.NOT_YET_SHORT, X.TO_DO).map(([[stored, when], [todo]]) => [`${stored(todo)} ${when}`, plain(`Quillon fails${aside.startsWith(',') ? '' : ' '}${aside} ${todo}`)]));
+    expect(over(itself, losesTime)).toEqual([[], X.ASIDES.length * X.NOT_YET_SHORT.length * X.TO_DO.length]);
     const later = X.GOES_ON.flatMap((goes) => pairs(X.SO_NOT, X.TIMES_OF_ITS_OWN).map(([[so, clause], when]) => [`${goes}, ${so} ${when}`, clause]));
     expect(over(later, losesTime)).toEqual([[], X.GOES_ON.length * X.SO_NOT.length * X.TIMES_OF_ITS_OWN.length]);
     // and where the day stands in the stored test's own field alone
