@@ -169,6 +169,7 @@ describe('3 · its name stands in what was read, not only its ticker', () => {
     ['XYZ', 'Block, Inc. raised its forecast.', true],
     // a name that is the ticker letter for letter says no more than the ticker
     ['RH', 'RH opened a store.', false],
+    ['RH', 'RH', false],
   ])('%s in "%s": %s', (symbol, text, named) => {
     expect(nameStandsIn(text, symbol)).toBe(named);
     expect(symbolsNamed(session({ sellers: [symbol] }), recordOf(finding(text)))).toEqual(named ? [symbol] : []);

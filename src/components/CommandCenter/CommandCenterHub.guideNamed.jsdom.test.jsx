@@ -177,20 +177,32 @@ describe.each(SITES)('no plan, and companies found, in the guide at the %s site'
     expect(starts().map((s) => s.text)).toEqual(['Delta Air Lines Inc']);
   });
 
-  it('a start that did not go through: its line is not said of the company tapped after it, not even by the second half of a double press', async () => {
+  it('the second half of a double press brings back nothing that was said of an earlier start, made with another thought', async () => {
     f.route.on.start = refused(409, { error: 'busy_elsewhere', message: 'Not right now.' });
     await open(site, found());
+    await tap(place('news'));
+    await typeIn('[data-hub-guide-words]', 'Fares are rising');
+    await tap('[data-hub-guide-words-go]');
+    await typeIn('[data-hub-guide-direction-words]', 'Airlines');
+    await tap('[data-hub-guide-find]');
+    const said = () => q('[data-hub-plans-start-error]')?.textContent ?? null;
+    expect([starts().length, said()]).toEqual([1, 'Not right now.']);
+    await tap(link('Back'));
+    await tap(link('Back'));
+    // over the places too, where every way back leads
+    expect(said()).toBe('Not right now.');
+    await go(name('KO'));
+    expect([box().value, said()]).toEqual(['KO', null]);
+    await tap('[data-hub-guide-find]');
+    expect([starts().length, said()]).toEqual([1, null]);
+    await tap(link('Back'));
+    await tap(link('Back'));
+    expect(said()).toBe('Not right now.');
+    // a press of its own is a start, and what comes of that one is said here
     await go(name('KO'));
     ahead += SAME_TAP_MS;
     await tap('[data-hub-guide-find]');
-    expect([starts().length, textOf('[data-hub-plans-start-error]')]).toEqual([1, 'Not right now.']);
-    await tap(link('Back'));
-    await tap(link('Back'));
-    expect(textOf('[data-hub-plans-start-error]')).toBe('Not right now.');
-    await go(name('DAL'));
-    expect([box().value, q('[data-hub-plans-start-error]')]).toEqual(['Delta Air Lines Inc', null]);
-    await tap('[data-hub-guide-find]');
-    expect([starts().length, q('[data-hub-plans-start-error]')]).toEqual([1, null]);
+    expect([starts().map((s) => s.text), said()]).toEqual([['Airlines', 'KO'], 'Not right now.']);
   });
 
   it('with motion on, the box is there at once and never waits its turn: the focus is in it', async () => {

@@ -191,8 +191,7 @@ function Shape({ plans, from, words, failed, agent, paused, onWrite, onSend, arr
       setEmpty(true);
       return;
     }
-    onSend();
-    await plans.start({ text: words, startedFrom: from });
+    await plans.start({ text: words, startedFrom: from, onOut: onSend });
   };
   // The link goes as it is pressed, so it hands the focus to the button first.
   const retry = (event) => {
@@ -262,7 +261,7 @@ function Shape({ plans, from, words, failed, agent, paused, onWrite, onSend, arr
  * @param {object} p.typed            what the player typed about that place: { text, words } (GuideScope.jsx)
  * @param {object|null} p.failed      why the last start did not go through, when it was made with this very thought
  * @param {boolean} p.paused          a sheet lies over the page: the figure rests under it
- * @param {function} p.onType(part)   as they type; `onNext` on to the direction; `onSend` a start is made with this thought
+ * @param {function} p.onType(part)   as they type; `onNext` on to the direction; `onSend` a start goes out with this thought
  */
 export default function GuideThought({ plans, step, from, typed, failed, agent, paused, onType, onNext, onSend, onBack, arrive, reducedMotion }) {
   const { view } = plans.read;

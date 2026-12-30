@@ -240,17 +240,23 @@ describe.each(SITES)('the companies a direction\'s research found, %s', (site) =
     expect([names().map((el) => el.disabled), field().value, textOf('[data-hub-plans-start-error]')]).toEqual([[false, false, false], 'KO', 'Not right now.']);
   });
 
-  it('a start that did not go through: its line, and "Try again" with it, go with the words it was about', async () => {
-    await open(site, A.runFound);
-    for (const [answer, retry] of [[refused(409, { error: 'busy_elsewhere', message: 'Not right now.' }), false], [CUT, true]]) {
-      f.route.on.start = answer;
-      await type('Something else');
-      ahead += SAME_TAP_MS;
-      await tap(find());
-      expect([q('[data-hub-plans-start-error]') !== null, run().parentElement.textContent.includes(PLANS.retry)]).toEqual([true, retry]);
-      await go(name('DAL'));
-      expect([field().value, q('[data-hub-plans-start-error]'), run().parentElement.textContent.includes(PLANS.retry)]).toEqual(['Delta Air Lines Inc', null, false]);
-    }
+  it.each([
+    ['a company', () => go(name('DAL')), { text: 'Delta Air Lines Inc' }],
+    ['an offered direction', () => go(q('[data-hub-plans-offer="offer-water"]')), { offerId: 'offer-water' }],
+  ])('after a start that did not go through, %s in the box: what was said of it stays, and "Try again" is a press of its own', async (_what, pick, sends) => {
+    await open(site, { ...A.runFound, offers: A.offers.offers });
+    f.route.on.start = CUT;
+    await type('Something else');
+    await tap(find());
+    const said = textOf('[data-hub-plans-start-error]');
+    expect(said).toContain(PLANS.dropped);
+    await pick();
+    expect(textOf('[data-hub-plans-start-error]')).toBe(said);
+    ahead += SAME_TAP_MS;
+    await tap(all('[data-hub-plans-start-error] button').find((b) => b.textContent === PLANS.retry));
+    const [first, again] = starts();
+    expect(again).toMatchObject(sends);
+    expect(again.requestId).not.toBe(first.requestId);
   });
 
   it('a new run takes their place, and one that goes on names none; the focus that was on one is the panel\'s then', async () => {

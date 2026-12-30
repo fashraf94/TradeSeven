@@ -81,22 +81,28 @@ describe('a tap on a company the last run found', () => {
     expect(starts()).toEqual([{ requestId: expect.any(String), text: 'KO', offerId: null }]);
   });
 
-  it('what was said of a start that did not go through goes; the start itself is still known, so the same words are the same press', async () => {
+  it('leaves the last start as it was: what was said of it stays, and the same words again are the same press', async () => {
     await press({ text: 'Airlines' });
-    expect(plans.starting.error).toMatchObject({ network: true, unanswered: true });
+    const said = plans.starting;
+    expect(said.error).toMatchObject({ network: true, unanswered: true });
     fill('KO');
-    expect([plans.starting.busy, plans.starting.error]).toEqual([false, null]);
+    expect(plans.starting).toBe(said);
     clock += SAME_TAP_MS;
     await press({ text: 'Airlines' });
     const [first, again] = starts();
     expect(again).toEqual(first);
   });
-  it('a start that is out stays out', async () => {
-    r.start = new Promise(() => {});
-    act(() => { plans.start({ text: 'Airlines' }); });
-    expect(plans.starting.busy).toBe(true);
+  it('a start says that it goes out; one that is held back says nothing', async () => {
+    const onOut = vi.fn();
+    const said = () => [starts().length, onOut.mock.calls.length];
     fill('KO');
-    expect(plans.starting.busy).toBe(true);
+    expect([await press({ text: 'KO', onOut }), ...said()]).toEqual([false, 0, 0]);
+    clock += SAME_TAP_MS;
+    await press({ text: 'KO', onOut });
+    expect(said()).toEqual([1, 1]);
+    r.start = new Promise(() => {});
+    act(() => { plans.start({ text: 'KO' }); });
+    expect([await press({ text: 'KO', onOut }), ...said()]).toEqual([false, 2, 1]);
   });
 
   it('with no such tap a press is a start at once, however new the page is', async () => {

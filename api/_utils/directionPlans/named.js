@@ -98,15 +98,15 @@ function withoutTickerOf(text, symbol) {
  * reader finds it, an everyday name included ("Delta" for Delta Air Lines); or its whole listed name stands there, word for
  * word and with its capitals ("Crown Holdings Inc", which that reader cannot tell from Crown Castle), and is no part of
  * another company's: the reader of a player's own words finds none there whose longer listed name holds it ("Vertex" in
- * "Vertex Pharmaceuticals", "Block, Inc." in "H&R Block, Inc."). A listed name that is the ticker letter for letter ("RH")
- * goes with it, and names none.
+ * "Vertex Pharmaceuticals", "Block, Inc." in "H&R Block, Inc."). A listed name with the ticker in it is the strict reader's
+ * to find ("CVS Health"), and one that is the ticker letter for letter ("RH") goes with it and names none.
  */
 export function nameStandsIn(text, symbol) {
   const name = displayNameOf(symbol);
   const rest = withoutTickerOf(text, symbol);
   if (namesStockOf(rest, { symbol, name })) return true;
-  const [listed, whole] = [asWritten(name), asWritten(withoutTickerOf(name, symbol))];
-  return whole !== '' && standIn(rest, whole)
+  const listed = asWritten(name);
+  return standIn(rest, listed)
     && !companiesNamedBy(rest, { universe: WIDER_LIST }).some((c) => asWritten(c.name) !== listed && standIn(c.name, listed));
 }
 

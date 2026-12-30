@@ -276,8 +276,6 @@ export default function useHubPlans({ noBook = null } = {}) {
     draft.current = { ...NO_DRAFT, text };
     filledAtRef.current = performance.now();
     setFilled((n) => n + 1);
-    // Why the last start did not go through was said of other words. The start itself stays known: the same words again are the same press (`UNANSWERED`).
-    setStarting((prev) => (prev.error ? NOT_ASKING : prev));
   }, []);
 
   const refused = useCallback(() => {
@@ -469,12 +467,14 @@ export default function useHubPlans({ noBook = null } = {}) {
     return out.ok;
   }, [key, load, mine, refused, clearDraft]);
 
-  const start = useCallback(async ({ text, offerId = null, startedFrom = null }) => {
+  /** `onOut` is called as the start goes out. One that is held back calls nothing. */
+  const start = useCallback(async ({ text, offerId = null, startedFrom = null, onOut = null }) => {
     if (!key || STARTING.has(key) || loopRef.current?.inFlight() || performance.now() - filledAtRef.current < SAME_TAP_MS) return false;
     if (NOT_ADMITTED.has(uid)) {
       refused();
       return false;
     }
+    onOut?.();
     // By its two names and in one order: the text below says whether two presses are the same one.
     const from = startedFrom ? { startedFrom: { place: startedFrom.place, thought: startedFrom.thought } } : {};
     const what = JSON.stringify({ ...(offerId ? { offerId } : { text }), ...from });
