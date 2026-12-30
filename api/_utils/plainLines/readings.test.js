@@ -11,7 +11,7 @@
 // Lines made by crossing one list with another are crossed.test.js's; whether a line that passed before this build still
 // passes is oldAndNew.test.js's.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { checkPlainLine, companyOf, REFUSALS } from './checks.js';
 import { plainInputOf, plainLinesOf, priceClauseOf } from './lines.js';
 import {
@@ -23,6 +23,9 @@ import { gameUniverse } from '../sharedResearch/companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js';
 import { formOf } from './__fixtures__/forms.js';
 import { COMPANIES, PAGE_PRICE_ROW, PAGE_ROWS, PRICE_VALUE, ROWS } from './__fixtures__/lineRows.js';
+
+// The long made-up lines take about 2 seconds alone: near the default 5 seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const company = Object.fromEntries(Object.entries(COMPANIES).map(([key, c]) => [key, companyOf(c)]));
 /** What the door answers for one line of the model's: 'shown', or the refusal as 'reason/category'. */

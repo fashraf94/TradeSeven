@@ -9,7 +9,7 @@
 // (checks.js checkPlainLine) answers a share of them, because it costs fifty times as much. Each test gathers the lines
 // that are off, so a failure names them, and counts what it asked, so an empty list is no pass.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { checkPlainLine, companyOf } from './checks.js';
 import * as before from './__fixtures__/checksBefore.js';
 import { priceClauseOf } from './lines.js';
@@ -17,6 +17,9 @@ import { withoutNames } from './numbers.js';
 import { dropsOneOfTwo, keepsParts, losesItsDeadline, miscountsStretch, onlySaysWhenDue, staleTimeOf, strayPartOf, withoutStretches } from './readings.js';
 import { PRICE_VALUE } from './__fixtures__/lineRows.js';
 import * as X from './__fixtures__/crossedLines.js';
+
+// Some of these ask ten thousand lines, about 2 seconds alone: near the default 5 seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const company = companyOf(X.COMPANY);
 /** A line as each reading gets it: without the company's name. A stored line says "Quillon", a plain one "Quillon Boats". */
@@ -58,6 +61,18 @@ describe('j: a deadline keeps its time', () => {
     const stored = 'the yard has not opened by June 30';
     expect(over(X.AS_IT_STANDS.map((clause) => [clause]), (clause) => losesTime(stored, clause) && !losesTime(stored, `${clause} on June 30`) && !losesTime('Quillon shuts the yard', clause))).toEqual([[], X.AS_IT_STANDS.length]);
   });
+  it('a clause may tell of a thing that happened: where the stored line names no limit it needs no time, and beside a limit it does', () => {
+    const clauses = X.MAY_HAVE_HAPPENED; const ends = [...X.ENDS_OTHERWISE, 'and stay there'];
+    const rows = X.HAPPENED.flatMap((what) => ends.flatMap((end) => clauses.map((clause) => [what, end, clause])));
+    expect(over(rows, (what, end, clause) => !losesTime(`${what} ${end}`, clause))).toEqual([[], X.HAPPENED.length * ends.length * clauses.length]);
+    const limited = pairs(ends, clauses);
+    expect(over(limited, (end, clause) => losesTime(`the yard has not opened by June 30 ${end}`, clause) && !losesTime(`the yard has not opened by June 30 ${end}`, `${clause} on June 30`))).toEqual([[], ends.length * clauses.length]);
+  });
+  it('how the line goes on after its time, or after what only measures, changes nothing', () => {
+    expect(over(pairs(X.NOT_YET, X.ENDS_OTHERWISE), (what, end) => losesTime(`${what} by June 30 ${end}`, plain(what)))).toEqual([[], X.NOT_YET.length * X.ENDS_OTHERWISE.length]);
+    const ends = [...X.ENDS_WITH_A_TIME, ...X.ENDS_OTHERWISE];
+    expect(over(pairs(X.MEASURED_SHORT, ends), (what, end) => !losesTime(`${what} ${end}`, plain(what)) && !losesTime(`${what} in the third quarter ${end}`, plain(what)))).toEqual([[], X.MEASURED_SHORT.length * ends.length]);
+  });
   it('a line that waits for no time asks for none', () => {
     expect(over(X.NOT_YET.map((what) => [what]), (what) => !losesTime(what, plain(what)))).toEqual([[], X.NOT_YET.length]);
   });
@@ -96,8 +111,17 @@ describe('e: three months are one quarter, twelve months one year', () => {
     // the quarter before is one quarter, however many reports tell of it
     expect(over(X.SEVERAL_REPORTS.map((where) => [`Quillon's sales fall from the quarter before in ${where}`]), (stored) => every(stored, 'three'))).toEqual([[], X.SEVERAL_REPORTS.length]);
   });
-  it('a thing paid or sold by the quarter or the year is no stretch of the event', () => {
+  it('a thing paid or sold by the quarter or the year is no stretch of the event, and what it brings in is', () => {
     expect(over(X.PAID_BY_IT, (stored, count) => !letsStretchBy(stored, count === 'three' ? three : twelve))).toEqual([[], X.PAID_BY_IT.length]);
+    expect(over(X.PAID_AND_MEASURED.map((what) => [what]), (what) => letsStretchBy(`Quillon's quarterly ${what} falls`, three) && letsStretchBy(`Quillon's annual ${what} falls`, twelve))).toEqual([[], X.PAID_AND_MEASURED.length]);
+  });
+  it('how the line goes on after its stretch, or its fall, changes nothing', () => {
+    const than = 'Quillon Boats sells less than in the twelve months before';
+    expect(over(pairs(X.A_YEAR_FALLS, X.ENDS_OTHERWISE), (what, end) => letsStretchBy(`${what} ${end}`, than) && letsStretchBy(`${what} ${end}`, twelve))).toEqual([[], X.A_YEAR_FALLS.length * X.ENDS_OTHERWISE.length]);
+    expect(over(pairs(X.A_YEAR_AGAINST_MORE, X.ENDS_OTHERWISE), (what, end) => !letsStretchBy(`${what} ${end}`, than))).toEqual([[], X.A_YEAR_AGAINST_MORE.length * X.ENDS_OTHERWISE.length]);
+    // "the third quarter since the recall" may count them, so the quarter has no number here
+    const quarter = pairs(X.FALLS, X.ENDS_OTHERWISE);
+    expect(over(quarter, (what, end) => letsStretchBy(`${what} in its next quarter ${end}`, three) && !letsStretchBy(`${what} for two quarters ${end}`, three))).toEqual([[], X.FALLS.length * X.ENDS_OTHERWISE.length]);
   });
   it('it is neither, or the line names no stretch: none passes', () => {
     const rows = [...pairs(X.FALLS, X.NO_ONE_STRETCH), ...X.FALLS.map((what) => [what, 'again'])];
@@ -117,6 +141,19 @@ describe('i and h: two things joined by "or"', () => {
     const clause = (text) => plain(text.replace(/^sales/, 'sales of Quillon'));
     expect(over(pairs(X.FLAT_OR_LOWER, X.HOLDS_BOTH), (stored, says) => !dropsOne(stored, clause(says)))).toEqual([[], X.FLAT_OR_LOWER.length * X.HOLDS_BOTH.length]);
     expect(over(pairs(X.FLAT_OR_LOWER, X.HOLDS_ONE), (stored, says) => dropsOne(stored, clause(says)))).toEqual([[], X.FLAT_OR_LOWER.length * X.HOLDS_ONE.length]);
+  });
+  it('how the line goes on after the "or" makes no second event, and hides none', () => {
+    const ends = [...X.ENDS_WITH_A_TIME, ...X.ENDS_OTHERWISE]; const grows = 'sales of Quillon Boats do not grow';
+    expect(over(pairs(X.WIDENED, ends), (stored, end) => !dropsOne(`${stored} ${end}`, 'Quillon Boats does worse'))).toEqual([[], X.WIDENED.length * ends.length]);
+    expect(over(pairs(X.EVENTS.slice(1).map(([event]) => `Quillon's sales fall 20% or more or ${event}`), ends), (stored, end) => dropsOne(`${stored} ${end}`, 'Quillon Boats does worse'))).toEqual([[], (X.EVENTS.length - 1) * ends.length]);
+    // the state, with the same words after it in the plain line or without them; and either half alone
+    expect(over(pairs(X.A_STATE, ends), (stored, end) => !dropsOne(`${stored} ${end}`, grows) && !dropsOne(`${stored} ${end}`, `${grows} ${end}`) && dropsOne(`${stored} ${end}`, 'sales of Quillon Boats fall') && dropsOne(`${stored} ${end}`, `sales of Quillon Boats stay flat ${end}`))).toEqual([[], X.A_STATE.length * ends.length]);
+    expect(over(pairs(X.A_STATE.slice(1, 2), X.A_THING_OF_ITS_OWN), (stored, end) => dropsOne(`${stored} ${end}`, grows))).toEqual([[], X.A_THING_OF_ITS_OWN.length]);
+    expect(over(pairs(X.A_STATE, X.GROWS_LESS), (stored, less) => dropsOne(stored, `${grows} ${less}`))).toEqual([[], X.A_STATE.length * X.GROWS_LESS.length]);
+    // and a price test's text
+    const moves = ['the stock falls 15% or more', 'the shares drop 15%', 'its stock closes 15% lower'];
+    expect(over(pairs(moves, ends), (text, end) => hasPriceLine(`${text} ${end}`) && !hasPriceLine(`${text} or Quillon's sales fall ${end}`))).toEqual([[], moves.length * ends.length]);
+    expect(over(ends.map((end) => [end]), (end) => !hasPriceLine(`Quillon's sales fall 15% or more ${end}`))).toEqual([[], ends.length]);
   });
   it('a price test speaks of the stock by any of its names and any of its moves, and of nothing else', () => {
     expect(over(pairs(X.THE_STOCK, X.ITS_MOVE), (what, does) => hasPriceLine(`${what} ${does}`))).toEqual([[], X.THE_STOCK.length * X.ITS_MOVE.length]);

@@ -44,6 +44,11 @@ export const MEASURED_BY = list('by June 30 | by June | by the end of the year |
 export const AS_IT_STANDS = list(`the yard is closed | the yard is shut | the yard is offline | the yard is down | the yard is idle | the yard sits empty | the yard sits dark | the yard is on hold | the yard is halted | the yard is suspended | the yard is out of service | the yard is overdue
   | the yard stands still | the yard is awaiting its permit | the yard is under review | the yard goes unopened | the yard lies idle | work at the yard is paused | the strike at the yard goes on | the talks about the yard continue`);
 /** A limit that holds a day of its own, and the same limit without the day. */
+/** Clauses that may say it too, or tell of a thing that happened; stored lines of things that happened, each at a time that is no limit. */
+export const MAY_HAVE_HAPPENED = list('the yard is halted | the launch is late | the yard is offline | the new line is delayed | the work is suspended | prices are down | the line is paused | the bill is overdue | the yard is out of service | the permit is held up | the money is frozen');
+export const HAPPENED = list(`Quillon's shipments are late in 2027 | Quillon halts the yard in 2027 | Quillon's sales are down in its next report | Quillon's boat prices are down in the third quarter | the Navy delays its order in June`);
+/** What only measures, said short. */
+export const MEASURED_SHORT = list(`Quillon's sales do not grow | Quillon does not grow its sales | Quillon's orders do not recover | Quillon does not sell more boats | Quillon's sales stay flat`);
 export const DATED_LIMITS = Object.freeze([['by its next report, June 30', 'by its next report'], ['before the vote on June 30', 'before the vote'], ['by the end of the quarter, June 30', 'by summer'], ['before the holidays, by December 20', 'before the holidays'],
   ['by the next meeting, on June 12', 'by the next meeting'], ['by its next report in June', 'by its next report']]);
 
@@ -92,6 +97,21 @@ export const NOT_THE_YEAR_BEFORE = list(`Quillon cuts its annual sales forecast 
 /** Paid or sold by the quarter or the year: the event has no such stretch. */
 export const PAID_BY_IT = Object.freeze([['Quillon cuts its quarterly dividend', 'three'], ['Quillon\'s annual dividend is cut', 'twelve'], ['Quillon raises its annual fee', 'twelve'], ['Quillon loses annual subscribers', 'twelve'], ['Quillon ends its quarterly payout', 'three']]);
 
+/** A year's own result that falls or rises, set against nothing else; and one that is set against something, or does not fall. */
+export const A_YEAR_FALLS = list(`Quillon's annual sales fall | Quillon's full-year revenue declines | Quillon's annual sales are lower | Quillon's full-year sales are down 10% | Quillon's annual sales slip | Quillon sells fewer boats in fiscal 2027 | Quillon reports lower annual sales`);
+export const A_YEAR_AGAINST_MORE = list(`Quillon's annual sales fall short of its forecast | Quillon's annual sales growth falls | Quillon cuts its annual sales forecast | Quillon's annual sales stop falling | Quillon's third-quarter sales fall | Quillon's sales fall for two years | Quillon's annual sales fall from a record`);
+/** Paid by the quarter or the year, and measured: the result has the stretch. */
+export const PAID_AND_MEASURED = list('subscription revenue | fee revenue | membership sales | lease revenue | rental income | premiums');
+
+// ── every rule: how an ordinary line goes on ─────────────────────────────────
+
+/** A time after what the line says, and a circumstance that is none. What a rule answers does not turn on either. */
+export const ENDS_WITH_A_TIME = list(`YoY | y/y | year over year | vs a year ago | versus last year | vs the year before | from a year earlier | from the year before | compared with last year | against the same quarter a year before | next quarter | last quarter | next month | next year | this year | next week
+  | so far this year | heading into spring | in its next report | when it next reports | at its next report | in the third quarter | in the next quarter | for the quarter | for the year | for the full year | in 2027 | in fiscal 2027 | in June | following its report | in the second half | at its next earnings report | in the quarter that ends in June | following results`);
+export const ENDS_OTHERWISE = list(`so far | amid weak demand | amid a selloff | given weak demand | combined | overall | on average | excluding boats | excluding one-off items | before one-off items | net of returns | per boat | organically | intraday | in constant currency | on a like-for-like basis | as costs rise | as buyers wait
+  | as interest rates stay high | as the strike goes on | because buyers wait | because of the recall | after the recall | since the recall | despite lower prices | while costs rise | even as prices fall | even after price cuts | once the contract ends | at every yard | at its Ohio yard | across its yards | in Ohio | in the U.S.
+  | in Europe and Asia | outside the U.S. | among Navy buyers | for its largest boats | with no new Navy order | without a rebound | on weak demand | again | due to the strike | owing to the strike | thanks to lower prices`);
+
 // ── (h and i) ────────────────────────────────────────────────────────────────
 
 /** Events, each as a stored line says it and as a plain line would. */
@@ -113,6 +133,13 @@ export const FLAT_OR_LOWER = list(`sales are flat or lower | sales are flat or s
   | sales stop growing or start to shrink | sales do not grow or even fall`);
 export const HOLDS_BOTH = list('sales do not grow | Quillon does not grow its sales | sales stop growing | sales are not up | sales are not higher | Quillon sells no more boats than before | sales are flat or fall | Quillon does not sell more boats');
 export const HOLDS_ONE = list('sales fall | sales stay flat | sales are lower | Quillon sells fewer boats | sales never recover | sales do not grow as fast | Quillon gets no more orders | sales are not up as much');
+/** A figure that is widened, and a state said by its two halves, each to be ended in every way above. */
+export const WIDENED = list(`Quillon's sales fall 20% or more | Quillon's margin falls 2 points or more | Quillon loses 40 boats or more | Quillon's sales fall by $2 billion or more | orders fall by 10 percent or more | Quillon's sales fall by a third or more`);
+export const A_STATE = list('sales are flat or lower | sales stay flat or fall | sales are flat or slightly down | sales do not grow or fall');
+/** Behind the second half: a thing of its own, so the line joins two events after all. */
+export const A_THING_OF_ITS_OWN = list('short of its forecast | slightly short of its forecast | somewhat short of its forecast | sharply at its Ohio dealers | sharply from first place | sharply behind rivals in the rankings | in the rankings | behind its rivals | from first place | below its forecast');
+/** "Do not grow" with what makes it a slower growth, or no answer at all. */
+export const GROWS_LESS = list('as fast | as much | as quickly | as strongly | faster | much | enough | by 10% | to 40 | beyond 40 | as expected | as planned | as before | for long | at the same pace | at a fast pace | with the market | in line with the market | like last time');
 export const THE_STOCK = list(`the stock | Quillon's stock | its shares | the shares | shares | the share price | its stock price | Quillon stock | Quillon shares | the common stock | the company's stock | the price of the stock | the stock price | shares of Quillon | stock`);
 export const ITS_MOVE = list(`falls 15% | falls 15% from its latest close | drops 15 percent or more | closes 15% lower | loses 15% | is 15% below its December 9 close | sinks to $34 | trades below $34 | slides 15% in a week | hits $34 | is down 15% | closes at $34 or lower
   | has fallen 15% | ends a day 15% under the December 9 close | breaks below $34 | gives up 15% | drops | moves 15% lower | comes down 15%`);

@@ -12,7 +12,7 @@
 //   - what the call is given is built from the stored test, the stored question, the company's name and one word.
 // It reads files under `api` and `src` only.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,9 @@ import { runPlainCall } from './call.js';
 import { TYPED_WORDS, formOf } from './__fixtures__/forms.js';
 import { formRouteOf, threwRouteOf } from '../sharedResearch/formRoute.js';
 import { FORM_NONE_KINDS } from '../../../src/constants/sharedResearch.js';
+
+// It reads every source file of api/ and src/, about 2 seconds alone: near the default 5 seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');

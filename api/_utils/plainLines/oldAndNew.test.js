@@ -15,7 +15,7 @@
 //
 // A later change of the rules moves the lists here, line by line; or this file goes, once nobody asks what version 2 moved.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,6 +26,9 @@ import { closeDayWordsOf, plainInputOf, priceClauseOf } from './lines.js';
 import { FORM_PRICE_DIRECTIONS, FORM_PRICE_MOVE_PERCENTS } from '../../../src/constants/sharedResearch.js';
 import { STORED_QUESTION, STORED_TESTS, formOf } from './__fixtures__/forms.js';
 import { COMPANIES, PAGE_PRICE_ROW, PAGE_ROWS, PRICE_VALUE, ROWS } from './__fixtures__/lineRows.js';
+
+// Each recorded line goes through both sets of rules, about 3 seconds alone: near the default 5 seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '__fixtures__');
 const read = (name) => readFileSync(path.join(HERE, name), 'utf8').replace(/\r\n/g, '\n');
@@ -177,7 +180,7 @@ describe('WHAT PASSED BEFORE STILL PASSES, but for the new refusals', () => {
       ROWS[rule].refused.filter((row) => rowThrough(before, row) === 'shown').length,
       ROWS[rule].passes.filter((row) => rowThrough(before, row) !== 'shown').length,
     ]]));
-    expect(count).toEqual({ a: [0, 7], b: [11, 0], c: [0, 9], d: [0, 10], e: [4, 30], f: [20, 0], g: [10, 2], i: [21, 0], j: [47, 0] });
+    expect(count).toEqual({ a: [0, 7], b: [11, 0], c: [0, 9], d: [0, 10], e: [4, 38], f: [20, 0], g: [10, 2], i: [23, 0], j: [52, 0] });
   });
 });
 
