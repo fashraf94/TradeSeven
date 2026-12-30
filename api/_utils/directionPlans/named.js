@@ -65,6 +65,8 @@ export function areaFoundIn(session) {
 
 /** A text as its words alone, each as it is written. An "&" joins two into one ("AT&T"). */
 const asWritten = (s) => s.split(/[^\p{L}\p{N}&]+/u).filter(Boolean).join(' ');
+/** Do these words stand in a text, one after another and as they are written? */
+const standIn = (text, words) => ` ${asWritten(text)} `.includes(` ${words} `);
 /** The words two names are compared by: small letters, no possessive "'s" and no apostrophe, "Corp" and "Corporation" alike. */
 const wordsOf = (s) => asWritten(formsAlikeOf(s).toLowerCase().replace(/['‘’]s\b/g, '').replace(/['‘’]/g, '')).split(' ').filter(Boolean);
 const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -94,15 +96,18 @@ function withoutTickerOf(text, symbol) {
 /**
  * Does a text name this company, by more than its ticker? Its ticker is taken out first. Then either the form's own strict
  * reader finds it, an everyday name included ("Delta" for Delta Air Lines); or its whole listed name stands there, word for
- * word and with its capitals, and the reader of a player's own words finds the company in the text too: that one knows a
- * name that is a part of another company's ("Vertex" in "Vertex Pharmaceuticals", "Block, Inc." in "H&R Block, Inc."). A
- * listed name that is the ticker letter for letter ("RH") goes with it, and names none.
+ * word and with its capitals ("Crown Holdings Inc", which that reader cannot tell from Crown Castle), and is no part of
+ * another company's: the reader of a player's own words finds none there whose longer listed name holds it ("Vertex" in
+ * "Vertex Pharmaceuticals", "Block, Inc." in "H&R Block, Inc."). A listed name that is the ticker letter for letter ("RH")
+ * goes with it, and names none.
  */
 export function nameStandsIn(text, symbol) {
   const name = displayNameOf(symbol);
   const rest = withoutTickerOf(text, symbol);
   if (namesStockOf(rest, { symbol, name })) return true;
-  return ` ${asWritten(text)} `.includes(` ${asWritten(name)} `) && companiesNamedBy(rest, { universe: WIDER_LIST }).some((c) => c.symbol === symbol);
+  const [listed, whole] = [asWritten(name), asWritten(withoutTickerOf(name, symbol))];
+  return whole !== '' && standIn(rest, whole)
+    && !companiesNamedBy(rest, { universe: WIDER_LIST }).some((c) => asWritten(c.name) !== listed && standIn(c.name, listed));
 }
 
 /**

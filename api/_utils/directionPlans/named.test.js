@@ -155,11 +155,16 @@ describe('3 · its name stands in what was read, not only its ticker', () => {
     ['T', 'AT&T raised its prices.', true],
     ['NOW', 'SERVICENOW RAISED ITS OUTLOOK', true],
     ['AERO', 'GRUPO AEROMÉXICO ADDED FLIGHTS', true],
-    // the strict reader does not find this one: its whole listed name does
+    // the strict reader does not find this one: its whole listed name does, whatever stands beside it
     ['CCK', 'Crown Holdings Inc makes more cans.', true],
+    ['CCK', 'Analysts like Crown Holdings Inc, and more.', true],
+    ['CCK', 'The Crown Holdings Inc shares rose.', true],
+    ['CCK', 'Crown Holdings makes more cans.', false],
     // a listed name inside the longer name of another company is that other company's
     ['VERX', 'Vertex Pharmaceuticals raised its forecast.', false],
+    ['VERX', 'Vertex Pharmaceuticals and Moderna raised their forecasts.', false],
     ['VERX', 'Vertex raised its forecast.', true],
+    ['VERX', 'Vertex, Inc. raised its forecast.', true],
     ['XYZ', 'H&R Block, Inc. raised its forecast.', false],
     ['XYZ', 'Block, Inc. raised its forecast.', true],
     // a name that is the ticker letter for letter says no more than the ticker
@@ -174,7 +179,8 @@ describe('3 · its name stands in what was read, not only its ticker', () => {
       `AAL&${t}&UAL`, `XX/${t}/YY`, `XX_${t}_YY`, `${t}: orders rose`, `${t} \u2013 orders`, `at ${t}. Demand was strong`, `${t} ${t}`, `"${t}"`, `${t} stock`, `${t}`,
     ].join(' | ');
     expect(EVERY.filter((symbol) => nameStandsIn(alone(symbol), symbol))).toEqual([]);
-    expect(EVERY.filter((symbol) => !nameStandsIn(`${displayNameOf(symbol)} raised its forecast.`, symbol))).toEqual(['RH']);
+    const named = (name) => [`${name} raised its forecast.`, `Analysts like ${name}, and others.`, `${name} and Walmart grew.`, `The ${name} shares rose.`];
+    expect(EVERY.filter((symbol) => !named(displayNameOf(symbol)).every((text) => nameStandsIn(text, symbol)))).toEqual(['RH']);
   }, 60_000);
 
   it('in the title of a page a finding came from; not in one that no finding came from', () => {
@@ -237,7 +243,7 @@ describe('4 · what a tap writes', () => {
     const byTicker = wrote.filter(([symbol, text]) => text === symbol && displayNameOf(symbol) !== symbol);
     expect(byTicker.length).toBeLessThan(EVERY.length / 10);
     for (const [symbol] of byTicker) expect(readBack(displayNameOf(symbol)).symbol ?? null, symbol).not.toBe(symbol);
-  });
+  }, 60_000);
   it.each([
     ['DAL', 'Delta Air Lines Inc'], ['NVDA', 'NVIDIA Corporation'], ['PKG', 'Packaging Corp of America'],
     // the listed name is not read back as this one company: another begins the same way, or shares it

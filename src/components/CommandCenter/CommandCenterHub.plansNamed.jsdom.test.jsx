@@ -33,7 +33,7 @@ import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { SAME_TAP_MS, forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A } from './__fixtures__/plansFixtures';
-import { NEVER, NOW, SITES, all, good, holesIn, openHub, panel, pickSection, plansRoute, q, readsOf, refused, settle, tap, textOf, type } from './__fixtures__/plansHubKit';
+import { CUT, NEVER, NOW, SITES, all, good, holesIn, openHub, panel, pickSection, plansRoute, q, readsOf, refused, settle, tap, textOf, type } from './__fixtures__/plansHubKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -240,11 +240,34 @@ describe.each(SITES)('the companies a direction\'s research found, %s', (site) =
     expect([names().map((el) => el.disabled), field().value, textOf('[data-hub-plans-start-error]')]).toEqual([[false, false, false], 'KO', 'Not right now.']);
   });
 
+  it('a start that did not go through: its line, and "Try again" with it, go with the words it was about', async () => {
+    await open(site, A.runFound);
+    for (const [answer, retry] of [[refused(409, { error: 'busy_elsewhere', message: 'Not right now.' }), false], [CUT, true]]) {
+      f.route.on.start = answer;
+      await type('Something else');
+      ahead += SAME_TAP_MS;
+      await tap(find());
+      expect([q('[data-hub-plans-start-error]') !== null, run().parentElement.textContent.includes(PLANS.retry)]).toEqual([true, retry]);
+      await go(name('DAL'));
+      expect([field().value, q('[data-hub-plans-start-error]'), run().parentElement.textContent.includes(PLANS.retry)]).toEqual(['Delta Air Lines Inc', null, false]);
+    }
+  });
+
   it('a new run takes their place, and one that goes on names none; the focus that was on one is the panel\'s then', async () => {
     await open(site, A.runFound);
     act(() => name('KO').focus());
     await readsNow({ ...A.runFind, run: { ...A.runFind.run, runId: 'run-2', named: A.runFound.run.named } });
     expect([q('[data-hub-plans-named]'), run().textContent.includes('Coca-Cola'), document.activeElement === panel()]).toEqual([null, false, true]);
+  });
+
+  it('one of them is there no more at the next read: the focus that was on it is the panel\'s, and on another one it stays', async () => {
+    await open(site, A.runFound);
+    const left = (...symbols) => ({ ...A.runFound, run: { ...A.runFound.run, named: A.runFound.run.named.filter((c) => symbols.includes(c.symbol)) } });
+    act(() => name('KO').focus());
+    await readsNow(left('KO', 'LUV'));
+    expect([names().length, document.activeElement === name('KO')]).toEqual([2, true]);
+    await readsNow(left('LUV'));
+    expect([names().length, document.activeElement === panel()]).toEqual([1, true]);
   });
 
   it('a day whose directions were used meanwhile: the names become text, and the focus that was on one is the panel\'s', async () => {

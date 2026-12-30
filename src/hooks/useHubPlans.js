@@ -73,7 +73,7 @@ import { createRunLoop, forgetRunLoopForTests } from './hubPlansRun';
 
 /** A focus and a visibility change arrive together on a return: one read for both. */
 export const PLANS_REFOCUS_QUIET_MS = 2000;
-/** A press on the box's button this soon after a tap filled it is the second half of that tap: two presses this close are one double click. */
+/** A press this soon after a tap filled the box is the second half of that tap: two presses this close are one double click. No start goes out then, whatever it was pressed with. */
 export const SAME_TAP_MS = 500;
 
 const NONE = Object.freeze([]);
@@ -276,6 +276,8 @@ export default function useHubPlans({ noBook = null } = {}) {
     draft.current = { ...NO_DRAFT, text };
     filledAtRef.current = performance.now();
     setFilled((n) => n + 1);
+    // Why the last start did not go through was said of other words. The start itself stays known: the same words again are the same press (`UNANSWERED`).
+    setStarting((prev) => (prev.error ? NOT_ASKING : prev));
   }, []);
 
   const refused = useCallback(() => {

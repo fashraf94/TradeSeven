@@ -48,7 +48,7 @@ import useIdeaBook from '../PracticeField/useIdeaBook';
 import { SAME_TAP_MS, forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A } from './__fixtures__/plansFixtures';
-import { NEVER, NOW, SITES, all, good, openHub, plansRoute, q, readsOf, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { NEVER, NOW, SITES, all, good, openHub, plansRoute, q, readsOf, refused, settle, tap, textOf } from './__fixtures__/plansHubKit';
 import { DONE_FOUND, FROM_X, RUNNING, WORDS, forgetBook, line, link, place, skip, strip, typeIn } from './__fixtures__/guideKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 
@@ -175,6 +175,22 @@ describe.each(SITES)('no plan, and companies found, in the guide at the %s site'
     press(box(), 'Enter');
     await settle();
     expect(starts().map((s) => s.text)).toEqual(['Delta Air Lines Inc']);
+  });
+
+  it('a start that did not go through: its line is not said of the company tapped after it, not even by the second half of a double press', async () => {
+    f.route.on.start = refused(409, { error: 'busy_elsewhere', message: 'Not right now.' });
+    await open(site, found());
+    await go(name('KO'));
+    ahead += SAME_TAP_MS;
+    await tap('[data-hub-guide-find]');
+    expect([starts().length, textOf('[data-hub-plans-start-error]')]).toEqual([1, 'Not right now.']);
+    await tap(link('Back'));
+    await tap(link('Back'));
+    expect(textOf('[data-hub-plans-start-error]')).toBe('Not right now.');
+    await go(name('DAL'));
+    expect([box().value, q('[data-hub-plans-start-error]')]).toEqual(['Delta Air Lines Inc', null]);
+    await tap('[data-hub-guide-find]');
+    expect([starts().length, q('[data-hub-plans-start-error]')]).toEqual([1, null]);
   });
 
   it('with motion on, the box is there at once and never waits its turn: the focus is in it', async () => {

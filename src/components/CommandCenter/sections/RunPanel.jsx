@@ -115,11 +115,11 @@ function Named({ list, onName, off }) {
     );
   }
   return (
-    <div ref={handsOn} role="group" aria-labelledby={over} data-hub-plans-named="buttons" style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+    <div role="group" aria-labelledby={over} data-hub-plans-named="buttons" style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
       <span id={over} style={{ fontSize: 13, color: C.ink2 }}>{list.length === 1 ? PLANS.run.pick.one : PLANS.run.pick.several}</span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {list.map((company) => (
-          <button key={company.symbol} type="button" disabled={off} aria-label={spokenOf(company)} onClick={(event) => onName(company, event.currentTarget)} data-hub-plans-name={company.symbol} style={pillStyle({ off })}>
+          <button key={company.symbol} ref={handsOn} type="button" disabled={off} aria-label={spokenOf(company)} onClick={(event) => onName(company, event.currentTarget)} data-hub-plans-name={company.symbol} style={pillStyle({ off })}>
             <Label size={13} weight={500} style={{ overflowWrap: 'anywhere' }}><Company company={company} /></Label>
           </button>
         ))}
