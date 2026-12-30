@@ -180,9 +180,9 @@ describe('SHARED_RESEARCH_QUESTIONS_MODE — the pin (BUILD_RULES §2; Amendment
 const FORM_ROLLBACK = "move the literal back to 'off' with its pin: the form action answers as an unknown action; a stored form stays on its session";
 
 describe('SHARED_RESEARCH_FORM_MODE — the pin (BUILD_RULES §2; beta task 1.2)', () => {
-  it("is 'off' — move the literal back to 'off' with its pin: the form action answers as an unknown action; a stored form stays on its session", () => {
-    // THE ROW THAT MOVES WITH THE FLIP ('off' → 'allowlist'), in the founder's own one-line PR after slice B.
-    expect(SHARED_RESEARCH_FORM_MODE).toBe('off');
+  it("is 'allowlist' — move the literal back to 'off' with its pin: the form action answers as an unknown action; a stored form stays on its session", () => {
+    // THE ROW THAT MOVES WITH THE FLIP ('off' → 'allowlist'), in the founder's own PR after slice B; a rollback moves it back.
+    expect(SHARED_RESEARCH_FORM_MODE).toBe('allowlist');
   });
 
   it('the allowed values: exactly off · allowlist, frozen, and the shipped value is one of them', () => {

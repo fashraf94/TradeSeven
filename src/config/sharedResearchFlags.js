@@ -164,9 +164,13 @@ export const SHARED_RESEARCH_FORM_MODES = Object.freeze(['off', 'allowlist']);
  * SHARED_RESEARCH_MODE 'on', a uid the idea records admit takes the owner's path instead); at 'off', and after a
  * rollback to 'off', an invited player gets the 404 a player on no list gets, on every request.
  *
- * RUNWAY: 'off' ships with slice A (the server and its exam, dark) and stays 'off' through slice B (the screen, dark);
- * then the founder's own one-line PR moves it to 'allowlist' with its pin. Never a build PR.
+ * RUNWAY: 'off' shipped with slice A (the server and its exam, dark) and stayed 'off' through slice B (the screen, dark).
+ * 'allowlist' from 2026-12-29 (this PR, claude/directions-switch-founder), its own PR on the founder's yes, for the
+ * founder's accounts first: the cockpit's server-side allowlist. Never a build PR.
+ * BEFORE THE FIRST INVITED PLAYER (the first uid in INVITED_PLAYER_UIDS; unset, it admits nobody) three things have to be
+ * true: the notice's contact is a real one (api/_utils/invitedPlayers/noticeContact.js holds the placeholder today), the
+ * Firestore rules are deployed, and the fix that names the companies found is live.
  * ROLLBACK: move the literal back to 'off' with its pin: the form action answers as an unknown action; a stored form stays on its session.
  */
 // Pinned by: sharedResearchFlags.test.js (the pin and this value move together — BUILD_RULES §2).
-export const SHARED_RESEARCH_FORM_MODE = 'off';
+export const SHARED_RESEARCH_FORM_MODE = 'allowlist';
