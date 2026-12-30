@@ -79,6 +79,10 @@ export const ROWS = Object.freeze({
       ['lamps', 'The garden lamp is slated for 2028 at the earliest, which would leave the works idle.', 'the garden lamp goes on sale before 2028', 'no_event/only_when_due'],
       ['ferries', 'The new ferry is only expected in 2028, so the old one sails on, which would cost more fuel.', 'the new ferry sails before 2028', 'no_event/only_when_due'],
       ['ferries', 'The new ferry is not expected before 2028, as its third-quarter report shows.', 'the new ferry sails before 2028', 'no_event/only_when_due'],
+      // a point ends nothing: it may stand in a name or a short form, so what follows it goes with the tail
+      ['boats', 'The new hull is not expected before 2028, which would keep the St. Louis yard idle.', 'the new hull arrives well before 2028', 'no_event/only_when_due'],
+      ['lamps', 'The garden lamp is not expected before 2028, which would leave Fennick at No. 3 or lower.', 'the garden lamp goes on sale before 2028', 'no_event/only_when_due'],
+      ['kettles', 'The glass kettle is not expected before 2028, so hotels wait. That hurts sales.', 'the glass kettle goes on sale before 2028', 'no_event/only_when_due'],
     ],
     passes: [
       // a deadline that passes, and an expectation that changes: the page's two near misses
@@ -97,11 +101,12 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon is only expected to sell 40 boats in 2028.', 'Quillon Boats sells only 40 boats', 'shown'],
       // the word none inside a line is a word
       ['ferries', 'Oddmoor sells none of its old boats.', 'none of the old boats sell', 'shown'],
-      // a second thing, a cause and a second sentence are no such tail; nor is a "not expected" that stands in one
+      // a second thing and a cause are no such tail; nor is a "not expected" that stands in one
       ['boats', 'The new hull is not expected before 2028, and orders for the old one fall.', 'Quillon Boats gets fewer orders for its old hull', 'shown'],
+      ['boats', 'The new hull is not expected before 2028, so-called pilot boats flop.', 'Quillon Boats sells few pilot boats', 'shown'],
       ['boats', 'The new hull is not expected before 2028, so the old one sails on, and orders for it fall.', 'Quillon Boats gets fewer orders for its old hull', 'shown'],
       ['kettles', 'The glass kettle is not expected before 2028, as hotels cut orders.', 'hotels order fewer glass kettles', 'shown'],
-      ['kettles', 'The glass kettle is not expected before 2028, so hotels wait. Marrowby loses its hotel contract.', 'Marrowby Kettles loses its hotel contract', 'shown'],
+      ['kettles', 'The glass kettle is not expected before 2028. Marrowby loses its hotel contract.', 'Marrowby Kettles loses its hotel contract', 'shown'],
       ['lamps', 'The agency turns down the garden lamp, so it is not expected before 2028.', 'the agency turns down the garden lamp', 'shown'],
     ],
   },
@@ -449,6 +454,8 @@ export const ROWS = Object.freeze({
       ['boats', 'Boat sales fall, or the stock falls 15%, which would mean weak demand.', 'no_event/not_only_the_stock'],
       ['boats', 'The stock falls 15%, which would mean weak demand, or the ferry contract ends.', 'no_event/not_only_the_stock'],
       ['lamps', 'The stock falls 15%, so its owners sell. Or the glass contract is lost.', 'no_event/not_only_the_stock'],
+      ['ferries', 'The stock falls 15%, which would mean a "lost year." Or the dock is sold.', 'no_event/not_only_the_stock'],
+      ['boats', 'The stock falls 15%, cutting-edge boats flop or the ferry contract ends.', 'no_event/not_only_the_stock'],
       ['kettles', 'The stock falls 15%, as hotels cut orders or turn to a rival.', 'no_event/not_only_the_stock'],
       ['kettles', 'Kettle sales fall, which would mean tariffs or weak demand.', 'no_event/not_only_the_stock'],
     ],
@@ -558,6 +565,8 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon loses the ferry contract, which would hurt sales, or closes its river yard.', 'Quillon Boats loses its ferry contract', 'no_event/one_of_two'],
       ['boats', 'Quillon loses the ferry contract or closes its river yard, which would hurt sales.', 'Quillon Boats closes its river yard', 'no_event/one_of_two'],
       ['kettles', 'Marrowby loses a hotel contract, so its sales fall. Or it closes its works.', 'Marrowby Kettles loses a hotel contract', 'no_event/one_of_two'],
+      ['boats', 'Quillon loses the ferry contract, which would mean a "lost year." Or it closes its river yard.', 'Quillon Boats loses its ferry contract', 'no_event/one_of_two'],
+      ['lamps', 'Lamp sales fall, so-called smart lamps flop or a shop shuts.', 'Fennick Lamps sells fewer lamps', 'no_event/one_of_two'],
       ['kettles', 'Kettle sales are flat or lower, which would mean that hotels buy elsewhere.', 'Marrowby Kettles sells fewer kettles', 'no_event/one_of_two'],
       // a cause is no such tail
       ['lamps', 'Lamp sales fall, as shops cut orders or turn to a rival.', 'Fennick Lamps sells fewer lamps', 'no_event/one_of_two'],

@@ -55,9 +55,9 @@
 //
 // WHAT THE EVENT WOULD MEAN IS NO PART OF IT. (b), (i) and (h)'s question about a second event read the stored test without a
 // tail that says so: ", so the shortage lasts", ", which would hurt sales", ", showing that demand is weak", ", as its report
-// states". It begins right after a comma, and ends at the next comma or semicolon, or where its sentence ends. A second thing
-// (", and orders fall") and a cause (", as retailers cut orders") are no such tail. IN DOUBT THERE IS NONE, and the line is
-// read as it stands. The plain line is always read whole; (j) has a reading of its own for what an event leads to.
+// states". It begins right after a comma and ends at the next comma or semicolon; for (h) and (i), which look for an "or", the end
+// of its sentence ends it too. A second thing (", and orders fall") and a cause (", as retailers cut orders") are no such tail, and
+// the line is read as it stands. The plain line is always read whole; (j) has a reading of its own for what an event leads to.
 //
 // EVERY LINE IS READ WITHOUT THE COMPANY'S OWN NAME: the caller takes it out first (numbers.js withoutNames), so a word
 // of the name is no word of the line. Pure: reads its arguments.
@@ -109,10 +109,12 @@ const openWordingOf = (text) => wordingOf(text).replace(/-/g, ' ').replace(/ +/g
 const LEADS_TO = 'which|so(?! far)|thus|forcing|leading|leaving|causing|sending|pushing|prompting|making|meaning|keeping|putting|bringing|allowing|driving|costing|cutting|ending';
 /** The report that says so: ", as its report states", ", as its third-quarter report shows", ", as Quillon's next report says". */
 const AS_ITS_REPORT_STATES = `as (?:its|the|their|[^ ,;]+'s?) (?:[^ ,;]+ ){0,2}report (?:states|says|shows|reports)`;
-/** The whole tail, from its comma on. The end of a sentence ends it too: a second sentence says a thing of its own. */
-const ITS_TAIL = new RegExp(`, ?(?:${LEADS_TO}|showing|${AS_ITS_REPORT_STATES})${END}(?:(?![.!?](?: |$))[^,;])*`, 'gu');
-/** A line, worded by one of the two above, without its tail. */
-const withoutItsTail = (line) => line.replace(ITS_TAIL, '');
+/** How the tail begins, from its comma on. "So-called" and "cutting-edge" are words of their own. */
+const TAIL_BEGINS = `, ?(?:${LEADS_TO}|showing|${AS_ITS_REPORT_STATES})(?![\\p{L}\\p{N}-])`;
+/** (b): it runs to the next comma or semicolon. A point inside it ends nothing ("so the St. Louis yard stays shut"). */
+const ITS_TAIL = new RegExp(`${TAIL_BEGINS}[^,;]*`, 'gu');
+/** (h, i): the end of a sentence ends it too: "Or it closes its Iowa plant", in a sentence of its own, is a second event. The point in "$1.2 billion" ends none. */
+const TAIL_IN_ITS_SENTENCE = new RegExp(`${TAIL_BEGINS}(?:(?![.!?\u2026](?!\\d))[^,;])*`, 'gu');
 
 // ── (b) a line that only says when something is due ──────────────────────────
 
@@ -137,7 +139,7 @@ const isTimeWord = (w) => TIME_WORDS.has(w) || /^\d/.test(w) || /^(?:q[1-4]|h[12
 
 /** Does this stored test only say that something is not expected, due, planned or scheduled before or until a time? */
 export function onlySaysWhenDue(text) {
-  const line = withoutItsTail(wordingOf(text)).replace(/[.!]+$/, '');
+  const line = wordingOf(text).replace(ITS_TAIL, '').replace(/[.!]+$/, '');
   const said = NOT_DUE.exec(line) ?? NONE_DUE.exec(line) ?? DUE_NO_SOONER.exec(line) ?? AT_THE_EARLIEST.exec(line) ?? DUE_ONLY_IN.exec(line);
   if (said === null) return false;
   const { what, todo, when } = said.groups;
@@ -343,7 +345,7 @@ function joinsIn(text) {
 }
 
 /** The same for a stored test's own event: an "or" in what it would mean joins nothing the test asks for. */
-const joinsInItsEvent = (storedText) => joinsIn(withoutItsTail(openWordingOf(storedText)));
+const joinsInItsEvent = (storedText) => joinsIn(wordingOf(storedText).replace(TAIL_IN_ITS_SENTENCE, ''));
 
 /** Does this stored test join two events, or two things one event is about, with "or"? */
 export const namesTwoEvents = (text) => joinsInItsEvent(text).includes('event');

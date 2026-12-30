@@ -186,8 +186,8 @@ describe('i and h: two things joined by "or"', () => {
   });
   it('an "or" in what an event would mean is no second event; one before that tail, behind it or in a sentence of its own is', () => {
     expect(over(pairs(X.EVENTS, X.WOULD_MEAN), ([event, clause], so) => !dropsOne(`${event}${so}`, clause))).toEqual([[], X.EVENTS.length * X.WOULD_MEAN.length]);
-    const two = pairs(both.filter((_, i) => i % 5 === 0), X.WOULD_MEAN).flatMap(([[a, b], so]) => [`${a[0]} or ${b[0]}${so}`, `${a[0]}${so}, or ${b[0]}`, `${a[0]}${so}; or ${b[0]}`, `${a[0]}${so}. Or ${b[0]}`].map((stored) => [stored, a[1], b[1]]));
-    expect(over(two, (stored, one, other) => dropsOne(stored, one) && dropsOne(stored, other) && !dropsOne(stored, `${one} or ${other}`))).toEqual([[], Math.ceil(both.length / 5) * X.WOULD_MEAN.length * 4]);
+    const two = pairs(both.filter((_, i) => i % 5 === 0), X.WOULD_MEAN).flatMap(([[a, b], so]) => [`${a[0]} or ${b[0]}${so}`, `${a[0]}${so}, or ${b[0]}`, `${a[0]}${so}; or ${b[0]}`, `${a[0]}${so}. Or ${b[0]}`, `${a[0]}${so}." Or ${b[0]}`, `${a[0]}${so}\u2026 Or ${b[0]}`].map((stored) => [stored, a[1], b[1]]));
+    expect(over(two, (stored, one, other) => dropsOne(stored, one) && dropsOne(stored, other) && !dropsOne(stored, `${one} or ${other}`))).toEqual([[], Math.ceil(both.length / 5) * X.WOULD_MEAN.length * 6]);
     // "flat or lower" before the tail is still one state, and in the tail it is nothing the test asks for
     expect(over(pairs(X.A_STATE, X.WOULD_MEAN), (stored, so) => !dropsOne(`${stored}${so}`, 'sales of Quillon Boats do not grow') && dropsOne(`${stored}${so}`, 'sales of Quillon Boats fall'))).toEqual([[], X.A_STATE.length * X.WOULD_MEAN.length]);
     expect(over(pairs(X.EVENTS, X.A_STATE), ([event, clause], state) => !dropsOne(`${event}, so ${state}`, clause))).toEqual([[], X.EVENTS.length * X.A_STATE.length]);
@@ -250,15 +250,18 @@ describe('b: a line that only says when a thing is due', () => {
     const rows = pairs(X.A_THING, X.NOT_DUE).flatMap(([what, due]) => X.BEFORE_A_TIME.map((when) => [`${what} ${due} ${when}`]));
     expect(over(rows, dueOnly)).toEqual([[], X.A_THING.length * X.NOT_DUE.length * X.BEFORE_A_TIME.length]);
   });
-  it('nor with a tail that says what it would mean; a second thing, a cause or a second sentence makes it an event', () => {
+  it('nor with a tail that says what it would mean; a second thing or a cause makes it an event', () => {
     const forms = ['is not expected before 2028', 'isn\'t due until late 2027', 'is expected no earlier than June 2027', 'is slated for 2028 at the earliest', 'is only expected in 2028', 'has not been scheduled before the end of the year'];
     const due = [...pairs(X.A_THING, forms).map(([what, is]) => `${what} ${is}`), 'no ruling is expected before June 30, 2027', 'nothing is planned until next year'];
     expect(over(due.map((stored) => [stored]), dueOnly)).toEqual([[], X.A_THING.length * forms.length + 2]);
-    expect(over(pairs(due, X.WOULD_MEAN), (stored, so) => dueOnly(`${stored}${so}`))).toEqual([[], due.length * X.WOULD_MEAN.length]);
+    const tails = [...X.WOULD_MEAN, ...X.HOLDS_A_POINT];
+    expect(over(pairs(due, tails), (stored, so) => dueOnly(`${stored}${so}`))).toEqual([[], due.length * tails.length]);
+    // what stands right behind the time, with no comma, is a sentence of its own
+    expect(over(due.map((stored) => [stored]), (stored) => !dueOnly(`${stored}. Boat orders fall`))).toEqual([[], due.length]);
     expect(over(pairs(due, X.NO_SUCH_TAIL), (stored, more) => !dueOnly(`${stored}${more}`) && !dueOnly(`${stored}, so buyers wait${more}`))).toEqual([[], due.length * X.NO_SUCH_TAIL.length]);
     // an event stays one, whatever tail it has
     const events = pairs(X.A_THING, X.HAPPENS).map(([what, does], i) => `${what} ${does} ${X.BY_A_TIME[i % X.BY_A_TIME.length]}`);
-    expect(over(pairs(events, X.WOULD_MEAN), (stored, so) => !dueOnly(`${stored}${so}`))).toEqual([[], events.length * X.WOULD_MEAN.length]);
+    expect(over(pairs(events, tails), (stored, so) => !dueOnly(`${stored}${so}`))).toEqual([[], events.length * tails.length]);
   });
   it('a deadline that passes, a delay and an expectation that changes are events', () => {
     const rows = pairs(X.A_THING, X.HAPPENS).flatMap(([what, does]) => X.BY_A_TIME.map((when) => [`${what} ${does} ${when}`]));

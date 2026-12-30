@@ -118,19 +118,30 @@ describe('the plan thread\'s word of 30 Dec 2026: b, h and i read a stored test 
       for (const plain of ['Whirlpool\'s new line opens well before 2028', 'Whirlpool delays its new line', 'the shortage lasts', 'Whirlpool\'s new line is not expected before 2028']) expect(answerOf('washers', stored, plain), `${stored} | ${plain}`).toBe('no_event/only_when_due');
     }
   });
-  it('the tail begins right after a comma, with one of its words, and ends at a comma, a semicolon or the end of its sentence', () => {
+  it('the tail begins right after a comma, with one of its words, and ends at a comma or a semicolon', () => {
     const due = 'The new hull is not expected before 2028';
     for (const tail of [
       ', so the old one sails on.', ',so the old one sails on', ', which would cost it $1.2 billion.', ', so the old one sails on, which would cost fuel.', ', as its Q3 report shows.', ', as the report shows.', ', as its own annual report says in June.',
+      // a point ends nothing
+      ', so the St. Louis yard stays shut.', ', which would leave it at No. 3.', ', so buyers wait. Orders fall.', ', so buyers wait! Orders fall.',
     ]) expect(onlySaysWhenDue(due + tail), tail).toBe(true);
     for (const tail of [
       // a second thing, wherever it stands
-      ', and orders fall.', ', so buyers wait, and orders fall.', ', so buyers wait; orders fall.', ', so buyers wait. Orders fall.', ', so buyers wait! Orders fall.',
+      ', and orders fall.', ', so buyers wait, and orders fall.', ', so buyers wait; orders fall.', ', so buyers wait. Orders fall, and a yard shuts.', '. Orders fall.',
       // a cause, and words that only begin like a tail
-      ', as retailers cut orders.', ', as its report disappoints.', ', as trade shows close.', ', so far as it says.', ', soon after the vote.', ', showings of it stop.',
+      ', as retailers cut orders.', ', as its report disappoints.', ', as trade shows close.', ', so far as it says.', ', soon after the vote.', ', showings of it stop.', ', so-called pilots quit.', ', cutting-edge hulls flop.',
       // no comma before it: left as it was (the record of the build, its written limits)
       ' so the old one sails on.', ' - which would keep the old one sailing.',
     ]) expect(onlySaysWhenDue(due + tail), tail).toBe(false);
+  });
+  it('for h and i the end of a sentence ends the tail too: a sentence of its own may name a second event', () => {
+    for (const end of ['.', '!', '?', '\u2026', '...', '."', '.\u201D', '?\'', '.)']) {
+      expect(dropsOneOfTwo('it loses the contract', `It loses the contract, which would hurt sales${end} Or it shuts a yard.`), end).toBe(true);
+      expect(namesTwoEvents(`The stock falls 15%, which would mean weak demand${end} Or it shuts a yard.`), end).toBe(true);
+    }
+    expect(dropsOneOfTwo('it loses the contract', 'It loses the contract, which would cost it $1.2 billion or a yard.')).toBe(false);
+    // so a point in a short form ends it as well, and a right line is refused, as before (the record of the build, its written limits)
+    expect(dropsOneOfTwo('it loses the contract', 'It loses the contract, which would leave the St. Louis yard idle or half full.')).toBe(true);
   });
   it('the plain line is read whole: its own "or" counts wherever it stands, and h asks the whole text whether it speaks of the stock', () => {
     expect(dropsOneOfTwo('it loses the contract', 'It loses the contract, so buyers wait or leave.')).toBe(false);

@@ -160,8 +160,10 @@ export const WOULD_MEAN = list(`, which would mean tariffs or weak demand | , so
   | , bringing in tariffs or higher costs | , allowing a rival to grow or to cut prices | , driving buyers or partners away | , costing it jobs or buyers | , cutting jobs or pay | , ending its work with the Navy or the Coast Guard | , showing that tariffs or weak demand hurt it
   | , as its report states for boats or ferries | , as its next report says of boats or ferries | , as the third-quarter report shows for boats or ferries | , as Quillon's annual sales report reports for boats or ferries
   | , as its report states | , so buyers wait | , which would cost it $1.2 billion | , so buyers wait or leave, which would mean idle docks or fewer jobs`);
-/** What stands behind a comma, or behind a full stop, and is no such tail: a second thing, a cause, a sentence of its own. */
-export const NO_SUCH_TAIL = list(`, and boat orders fall | , but buyers leave | , while boat orders fall | , as buyers wait | , as retailers cut orders | , as trade shows close | , as its report disappoints | , as planned | , a blow to the yard | . Boat orders fall`);
+/** What stands behind a comma and is no such tail: a second thing, a cause. */
+export const NO_SUCH_TAIL = list(`, and boat orders fall | , but buyers leave | , while boat orders fall | , as buyers wait | , as retailers cut orders | , as trade shows close | , as its report disappoints | , as planned | , a blow to the yard`);
+/** Tails with a point inside, which ends no sentence, and tails with a sentence behind them. */
+export const HOLDS_A_POINT = list(`, so the St. Louis yard stays shut | , which would leave it at No. 3 | , which would mean cuts by Dec. 9 | , showing that Mr. Hale was right | , which would help Harrow Inc. win work | , so buyers wait. That hurts sales | , so buyers wait. Boat orders fall | , so buyers wait! Boat orders fall`);
 
 // ── (h and i) ────────────────────────────────────────────────────────────────
 
