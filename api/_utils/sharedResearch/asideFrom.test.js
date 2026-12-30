@@ -1007,6 +1007,15 @@ describe.each(LISTS)('review round 4: a hyphen beside a word that says no, what 
   ])('"%s": a hyphen or an en dash right after the name ties a word on, at once or later, and the sentence stays as it is', (sentence) => {
     expect(cutOf(sentence)).toBeNull();
   });
+  // a word that a hyphen or an en dash joins to another is one word, whatever stands right after the name
+  it.each(['chips other than Nvidia which\u2013ones', 'chips other than Nvidia which-ones', 'chips other than Nvidia that\u2013is all', 'chips other than Nvidia please\u2013now', 'chips other than Nvidia and\u2013or AMD'])(
+    '"%s": a following word or a joining word that a dash joins to another word is neither, and the sentence stays as it is', (sentence) => {
+      expect(cutOf(sentence)).toBeNull();
+    });
+  it.each([['banks other than JPMorgan\u2013Chase', ['JPM'], 'banks'], ['banks other than JPMorgan-Chase', ['JPM'], 'banks'], ['drug companies other than Johnson\u2013and\u2013Johnson', ['JNJ'], 'drug companies']])(
+    '"%s": a name whose own words a dash joins is still the name', (sentence, symbols, rest) => {
+      expect(cutOf(sentence)).toEqual([symbols, rest]);
+    });
   it.each([
     ['chips except Nvidia - and more', 'chips - and more'], ['chips except Nvidia-- and more', 'chips -- and more'], ['chips except Nvidia -which ones', 'chips -which ones'], ['chips except Nvidia-', 'chips'],
     ['chips except Nvidia \u2013 and banks', 'chips \u2013 and banks'], ['chips except Nvidia -and banks', 'chips -and banks'], ['chips besides Nvidia--any ideas?', 'chips --any ideas?'],
