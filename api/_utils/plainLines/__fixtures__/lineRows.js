@@ -706,6 +706,14 @@ export const ROWS = Object.freeze({
       ['boats', 'The agency has not approved Quillon\'s hull by June 30.', 'approval of the hull is held back', 'number/deadline_without_day'],
       ['boats', 'Quillon has not opened its Ohio yard by June 30.', 'the opening of the Ohio yard is put off', 'number/deadline_without_day'],
       ['boats', 'Quillon has not opened its Ohio yard by June 30.', 'the Ohio yard is behind schedule', 'number/deadline_without_day'],
+      ['boats', 'Quillon has not opened its Ohio yard by June 30.', 'the Ohio yard is running behind schedule', 'number/deadline_without_day'],
+      // the tenth read
+      ['boats', 'Quillon fails a second time in June to open its new yard.', 'Quillon Boats does not open its new yard', 'number/deadline_without_day'],
+      ['boats', 'Quillon fails twice in 2027 to open its new yard.', 'Quillon Boats does not open its new yard', 'number/deadline_without_day'],
+      ['boats', 'Quillon fails a second straight year in 2027 to open its new yard.', 'Quillon Boats does not open its new yard', 'number/deadline_without_day'],
+      ['boats', 'Quillon fails so far in 2027 to open its new yard.', 'Quillon Boats does not open its new yard', 'number/deadline_without_day'],
+      ['boats', 'Quillon fails in talks to reach a union deal in June.', 'Quillon Boats does not reach a union deal', 'number/deadline_without_day'],
+      ['boats', 'The agency has not approved Quillon\'s hull by June 30.', 'approval of the hull is withheld', 'number/deadline_without_day'],
     ],
     passes: [
       ['boats', 'The harbour board has not licensed Quillon\'s hull by June 30.', 'the harbour board has not licensed the hull by June 30', 'shown'],
@@ -818,6 +826,12 @@ export const ROWS = Object.freeze({
       ['boats', 'The agency has not approved Quillon\'s hull by June 30.', 'the agency withholds approval of the hull past June 30', 'shown'],
       ['boats', 'Quillon puts off the opening of its Ohio yard in June.', 'the opening of the Ohio yard is put off', 'shown'],
       ['boats', 'Quillon says its Ohio yard is behind schedule in its next report.', 'the Ohio yard is behind schedule', 'shown'],
+      // the tenth read
+      ['boats', 'Quillon withholds its full-year forecast at its June report.', 'Quillon Boats withholds its full-year forecast', 'shown'],
+      ['boats', 'Quillon withholds its dividend before 2028.', 'Quillon Boats withholds its dividend', 'shown'],
+      ['boats', 'India raises the withholding tax on Quillon\'s payments by June.', 'India raises the withholding tax on payments of Quillon Boats', 'shown'],
+      ['boats', 'Quillon\'s merger fails in June after a rival offers to pay more.', 'the merger does not go through', 'shown'],
+      ['boats', 'Quillon\'s new engine fails supply checks in June due to a leak.', 'the new engine does not pass supply checks', 'shown'],
     ],
   },
 });

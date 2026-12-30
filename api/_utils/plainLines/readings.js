@@ -438,7 +438,7 @@ const POINTS_BACK = new RegExp(`^ (?:(?:earlier|ago|previously)${END}|(?:before|
 
 const NOT_DONE = 'un(?:approved|sold|signed|opened|finished|built|paid|licensed|cleared|filled|named|resolved|settled|delivered|launched|decided|tested|repaired|renewed|awarded|claimed|completed|confirmed|funded|fixed|mended|answered|replaced|shipped|certified|registered|staffed)';
 /** The words by which a line says that something has not happened. "The engine fails" says that something has. */
-const NOT_HAPPENED = new RegExp(`${START}(?:not|never|no(?! longer)|none|neither|nor|nothing|nobody|without|cannot|(?:fails?|failed|failing|failure) to|unable|yet(?! again)|still|stays?|remains?|awaits?|waits?|(?:a)?waiting|lacks?|withholds?|withheld|withholding|pending|missing|${NOT_DONE})${END}|n't${END}`, 'iu');
+const NOT_HAPPENED = new RegExp(`${START}(?:not|never|no(?! longer)|none|neither|nor|nothing|nobody|without|cannot|(?:fails?|failed|failing|failure) to|unable|yet(?! again)|still|stays?|remains?|awaits?|waits?|(?:a)?waiting|lacks?|withh(?:olds?|olding|eld) (?:(?:its|their|the) )?(?:approval|consent|clearance|permission)|pending|missing|${NOT_DONE})${END}|n't${END}`, 'iu');
 /** "Has not", said of a time that is written in the stored test's own day alone. */
 const HAS_NOT_YET = /(?<![\p{L}\p{N}])(?:(?:has|have|had) (?:still )?(?:not|no)|(?:has|have|had)n't|yet to|not yet|still not)(?![\p{L}\p{N}])/iu;
 const STILL_SO = new RegExp(`${HAS_NOT_YET.source}|${START}(?:still|yet(?! again)|stays?|remains?|unable|awaits?|waits?|(?:a)?waiting|pending|${NOT_DONE})${END}`, 'iu');
@@ -449,7 +449,7 @@ const STILL_SO = new RegExp(`${HAS_NOT_YET.source}|${START}(?:still|yet(?! again
  */
 const AS_IT_STANDS = new RegExp(`${START}(?:(?:is|are|sits?|stands?|lies?|goes)(?: (?:on|as|all|both|largely|mostly|partly|currently))* (?:closed|shut|idle|empty|vacant|incomplete|outstanding|stuck|blocked|stalled|hold|pause|in limbo|in doubt|in talks|in court|(?:under|in) review|(?:up )?for sale)|goes? on|going on|continues?|drags? on|lasts?|persists?|keeps? going)${END}`, 'u');
 /** Words that may say it too, or tell of a thing that happened ("shipments are late"): they count only where the stored line names a limit ("by June 30"). */
-const MAY_STAND_SO = new RegExp(`${START}(?:is|are|sits?|stands?|lies?|goes)(?: (?:on|as|all|both|largely|mostly|partly|currently))* (?:offline|down|dark|halted|paused|suspended|frozen|delayed|overdue|late|held (?:up|back)|put off|behind schedule|out of (?:service|action|order|use))${END}`, 'u');
+const MAY_STAND_SO = new RegExp(`${START}(?:is|are|sits?|stands?|lies?|goes)(?: (?:on|as|all|both|largely|mostly|partly|currently|running))* (?:offline|down|dark|halted|paused|suspended|frozen|delayed|overdue|late|held (?:up|back)|withheld|put off|behind schedule|out of (?:service|action|order|use))${END}`, 'u');
 
 // A thing that happens at a time is marked with it: D for a deadline, R for a report, O for an occasion ("at its ~Oday").
 const A_NAME = `(?: (?!(?:${GOES_ON_WITH})${END})[\\p{L}']+){0,2}?`;
@@ -505,7 +505,7 @@ const ONLY_MEASURES = new RegExp([
 /** Why a measure does not move, where no time stands in it: "do not grow as buyers wait". What it says has not happened is waited for by nobody. */
 const A_CAUSE = new RegExp(`${START}(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*$|(?:^|, )(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*(?=,)`, 'gu');
 /** What an event leads to: ", forcing it to wait", ", so no boats ship". */
-const LEADS_TO = 'which|so|thus|forcing|leading|leaving|causing|sending|pushing|prompting|making|meaning|keeping|putting|bringing|allowing|driving|costing|cutting|ending';
+const LEADS_TO = 'which|so(?! far)|thus|forcing|leading|leaving|causing|sending|pushing|prompting|making|meaning|keeping|putting|bringing|allowing|driving|costing|cutting|ending';
 /** It is no part of the event: "fails its test in June, leaving the yard without work" says nothing has not happened. With a time of its own it may be what the test waits for ("so it is not approved by June 30"), and stays. */
 const WHAT_FOLLOWS = new RegExp(`, ?(?:${LEADS_TO})${END}[^,;~]*(?=[,;]|$)`, 'gu');
 /** "Past 2027", "beyond June": they say how long it goes on, and are no day it has not happened by. */
@@ -547,13 +547,20 @@ const mostExact = (times) => times.map(asKept).sort((a, b) => BY_EXACTNESS.index
 // "FAILS IN JUNE TO OPEN" is "fails to open in June". A time, a place, a reason or an adverb may stand between the two words, and no thing of its own ("fails its
 // audit", "fails inspection"). In doubt the "to" is that of "fails"; it is not where a new sentence, an "and" or what it leads to stands between the two, where a
 // comma does and none closes it before the "to" ("fails in June, forcing it to wait"), or where another word takes the "to" ("due to", "has to").
-const MAY_STAND_FIRST = '(?:again|once|still|even|so far|yet again|however|together|outright|altogether|later|instead|[\\p{L}]+ly|on or before|by|before|until|till|within|in|on|at|after|during|for|over|through|under|with|from|since|despite|amid|as|because|ahead of|prior to|no later than|when|while|against|contrary|like|unlike|given|due|owing|alongside|which|(?:this|every|each) time|both times|(?:all|another|this|next|last|every) (?=~))';
-const A_NEW_PART = `(?:\\. (?=\\p{L})| (?:and|but|so)${END}(?! (?:again${END}|once${END}|~)))`;
+const MAY_STAND_FIRST = `(?:${[
+  // how, and how often
+  `again|once|twice|thrice|anew|afresh|yet again|time and|(?:\\d+|${COUNT_WORDS}|many|several) times|even|ever|still|so far|(?:early|late)(?! stage)|later|soon|first|outright|overall|altogether|together|alone|however|instead|both (?:times|in|at|on|by)|[\\p{L}]+ly`,
+  // a time told without "in"
+  `(?:this|every|each|one more|another|yet another) time|(?:a|the|its|their|yet another) (?:second|third|fourth|fifth|last|final|further) (?:(?:straight|consecutive|successive|full) )?(?:time|~\\w+)|(?:all|another|this|next|last|every|each) (?=~)|~\\w+ (?:after ~\\w+|in a row|running)`,
+  // words that join a place, a reason or a condition
+  'about|above|across|after|against|ahead of|alongside|amid|among|around|as|at|because|before|behind|below|between|beyond|by|contrary|despite|due|during|following|for|from|given|if|in|inside|like|near|no later than|on|outside|over|owing|past|prior to|regardless|since|thanks|through|throughout|till|under|unless|unlike|until|upon|via|when|whenever|where|which|while|with|within|without',
+].join('|')})`;
+const A_NEW_PART = `(?:\\. (?=\\p{L})| (?:and|but|so(?! far))${END}(?! (?:again${END}|once${END}|~)))`;
 const LEADS_ON = `(?<!${START}(?:after|by|while|despite|before|since|for|of|without|in)) (?:who|${LEADS_TO})${END}`;
 /** "Quillon has to wait", "only to be filed again", "regulators move to block it", "asks Quillon to try again"; not "its plans to open". */
-const TAKES_A_TO = '(?:only|not|has|have|had|is|are|was|were|be|set|able|unable|ready|likely|free|due|owing|thanks|next|prior|close|back|according|how|whether|hard|harder|easy|easier|difficult|costly|willing|unwilling|reluctant|bound|sure|certain|slow|quick|enough|meant|led|got|made|[\\p{L}]+ed|needs?|wants?|plans?|moves?|try|tries|trying|asks?|begins?|starts?|decides?|refuses?|refusing|declines?|declining|agrees?|hopes?|hoping|vows?|waits?|leads?|intends?|expects?|aims?|seeks?|turns?|return|returns|rises?|falls?|drops?|goes|go|comes?|gets?)';
-const ITS_OWN_TO = `(?<!(?<!${START}(?:the|a|an|its|their|this|that|two|three|several|new|first|second|third|last|final|further|another|own|as|[\\p{L}]+'s)) ${TAKES_A_TO}|${START}(?:asks?|tells?|urges?|orders?|forces?|allows?|gets?|wants?) [^ ]+(?: [^ ]+)?)`;
-const FAILS_LATER_TO = new RegExp(`${START}(fails?|failed|failing)${END}(?=,? ${MAY_STAND_FIRST}${END})((?:(?!${A_NEW_PART}|${LEADS_ON})[^,;]){1,90}?${ITS_OWN_TO}|(?:(?!${A_NEW_PART})[^;]){1,90}?(?=,)),? to (?=\\p{L})(?!(?:date|the|a|an|its|their|it|them|another|others?|new|smaller|larger|bigger|cheaper|rivals?|buyers?|customers?|lenders?)${END})`, 'u');
+const TAKES_A_TO = '(?:only|not|has|have|had|is|are|was|were|be|set|able|unable|ready|likely|free|due|owing|thanks|next|prior|close|back|according|how|whether|hard|harder|easy|easier|difficult|costly|willing|unwilling|reluctant|bound|sure|certain|slow|quick|enough|meant|led|got|made|[\\p{L}]+ed|needs?|wants?|plans?|moves?|try|tries|trying|asks?|begins?|starts?|decides?|refuses?|refusing|declines?|declining|agrees?|hopes?|hoping|vows?|waits?|leads?|intends?|expects?|aims?|seeks?|turns?|return|returns|goes|go|comes?|gets?|sells?|sold|sent|flown|given|shown|brought|taken|drawn|offers?|promises?|threatens?|continues?|switch|switches|struggles?|rush|rushes|pledges?|proposes?|chooses?|opts?|prepares?|seems?|appears?)';
+const ITS_OWN_TO = `(?<!(?<!${START}(?:the|a|an|its|their|this|that|two|three|several|new|first|second|third|last|final|further|another|own|as|[\\p{L}]+'s)) ${TAKES_A_TO}|${START}(?:asks?|tells?|urges?|orders?|forces?|allows?|gets?|wants?(?! of${END})) [^ ]+(?: [^ ]+)?)`;
+const FAILS_LATER_TO = new RegExp(`${START}(fails?|failed|failing)${END}(?=,? ${MAY_STAND_FIRST}${END})((?:(?!${A_NEW_PART}|${LEADS_ON})[^,;]){1,90}?${ITS_OWN_TO}|(?:(?!${A_NEW_PART})[^;]){1,90}?(?=,)),? to (?=\\p{L})(?!(?:date|the|a|an|its|their|it|them|another|others?|new|smaller|larger|bigger|cheaper|rivals?|buyers?|customers?|lenders?|record|zero|third|fourth)${END})`, 'u');
 /** The time by which the stored test says something has not happened, or null when it gives none. */
 function deadlineOf({ text, day = null, saysNot = true, limitsOnly = false }) {
   const line = occasionsMarked(markedTimesOf(text)).replace(FAILS_LATER_TO, '$1 to$2, ');
