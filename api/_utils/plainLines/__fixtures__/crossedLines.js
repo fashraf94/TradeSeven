@@ -50,7 +50,20 @@ export const A_FAILURE = Object.freeze([['Quillon\'s new engine fails its safety
   ['Quillon\'s bid for the Navy contract fails', 'Quillon Boats does not win the Navy contract'], ['Quillon fails a federal audit', 'Quillon Boats does not pass a federal audit']]);
 export const WHEN_IT_FAILS = list('in June | in 2027 | in the first half | in the third quarter | next year | in its next report | at the June meeting');
 export const WHAT_FOLLOWS = list(`, forcing Quillon to delay the launch | , leading regulators to ground the fleet | , sending it to smaller buyers | , causing lenders to pull credit | , which leads buyers to wait | , leaving the yard without work | , so no boats ship | , meaning no boats ship
-  | , leaving no buyer for the yard | and has to delay the launch | after regulators move to block it | because it is hard to build | as lenders ask to be paid | , a blow to its plan to grow`);
+  | , leaving no buyer for the yard | and has to delay the launch | after regulators move to block it | because it is hard to build | as lenders ask to be paid | , a blow to its plan to grow
+  | , prompting it to cut jobs | only to be filed again | . Management intends to try again | , and Quillon agrees to sell the yard | as buyers turn to rivals | because lenders refuse to pay`);
+/** What may stand between "fails" and its "to": the "to" is still that of "fails", and the clause has to keep the time. */
+export const FAILS_FIRST = list(`by June 30 | by June 30, 2027, | , by June 30, | in talks with the union by June 30 | in the shareholder vote on June 30 | by June 30 and again by September | in the two years after the merger | by mid 2027, despite new funding, | before the vote | in June | at its next report
+  | when it reports in May | until 2028 | this year | , despite a new chief, by June 30, | after two tries by June 30 | under its new chief by June 30 | by June 30, as promised, | in its plans for the yard by June 30 | for lack of money by June 30 | within two years | by the June 30 deadline | , as costs rise, by June 30,`);
+export const TO_DO = Object.freeze([['to open its yard', 'the yard is not open'], ['to win approval for its hull', 'the hull is not approved'], ['to reach a deal with the union', 'Quillon Boats does not reach a deal with the union']]);
+/** A thing that goes on, and the "not" that stands in what follows it, with a time of its own. */
+export const GOES_ON = list('the review drags on | the deal slips | regulators stall | talks go on | Quillon loses its partner');
+export const SO_NOT = Object.freeze([['so the hull is not approved', 'the hull is not approved'], ['meaning the deal does not close', 'the deal does not close'], ['leaving Quillon without approval', 'Quillon Boats does not have approval'], ['which means no deal is signed', 'no deal is signed'], ['leaving the yard unsold', 'the yard is not sold']]);
+/** Events told without a "not", each with a clause that tells it with one, and a clause that does not. */
+export const TOLD_WITHOUT_NOT = Object.freeze([['the agency rejects the hull', 'the hull is not approved', 'the agency turns down the hull'], ['the agency refuses to approve the hull', 'the agency does not approve the hull', 'the agency turns down the hull'], ['the agency declines to clear the hull', 'the hull is not cleared', 'the agency turns down the hull'],
+  ['Quillon\'s bid fails', 'Quillon Boats does not win the bid', 'the bid of Quillon Boats fails'], ['Quillon loses the Navy contract', 'the Navy contract is not renewed', 'Quillon Boats loses the Navy contract'], ['the merger falls apart', 'the merger does not close', 'the merger falls apart'], ['Quillon shelves its new boat', 'the new boat is not built', 'Quillon Boats shelves its new boat'],
+  ['the Ohio yard stands idle', 'the Ohio yard has no work', 'the Ohio yard runs out of work'], ['the council blocks the Ohio yard', 'the Ohio yard is still not open', 'the council blocks the Ohio yard']]);
+export const TIMES_OF_ITS_OWN = list('by June 30 | before the vote | by the end of the year | until 2028 | by its next report | in time | in June | in the third quarter | in 2027');
 /** How long a thing stays as it is, with a time beside it: a clause that keeps how long keeps its time. */
 export const FOR_HOW_LONG = list('for two weeks | for a month | for more than two weeks | for a year or more | for half a year | for 90 days');
 /** Clauses that may say it too, or tell of a thing that happened; stored lines of things that happened, each at a time that is no limit. */
@@ -153,7 +166,9 @@ export const A_THING_OF_ITS_OWN = list(`short of its forecast | slightly short o
   | in market share | in app store charts | in customer satisfaction scores | in its credit rating | on the bestseller list | in brand value | in store traffic | in profit margin | on the app store charts | in owner surveys`);
 /** ... and a reason or a place that holds a word of measure: the same state. */
 export const A_REASON_THAT_MEASURES = list(`on weak customer retention | on fewer boat tests | on lower quality boats | on a lower share of charter buyers | on weak reviews | on a loss of market share | on slower traffic | with no new reviews | with weak retention among Navy buyers | for its test boats
-  | in its test markets | in its quality control unit | at its test yard`);
+  | in its test markets | in its quality control unit | at its test yard | on falling customer satisfaction | on thin margins | on poor test results | on its lower share | on customer retention problems`);
+/** The same measures with no word that says why: the company slips on them, and that is another thing. */
+export const SLIPS_ON = list('quality | customer satisfaction | reliability tests | its review scores | its resale value | share of wallet | retention | margins | store traffic | brand awareness | its safety ratings');
 /** How long or how much, "or more", and what may stand behind it: one figure still. */
 export const OR_MORE = list('by a year or more | by half or more | for two months or more | for three quarters or more | for a week or so | for a year or two | for ten days or more | by 40 boats or more | for six weeks or longer');
 export const BEHIND_IT = list(`past 2027 | beyond June | starting in June | beginning in May | running | in a row | into 2028 | until the strike ends | relative to its plan | next to its forecast | compared with 2026 | and buyers leave | under the new chief | but not in Ohio | near the coast`);

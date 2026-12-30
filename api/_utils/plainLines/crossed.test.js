@@ -58,6 +58,15 @@ describe('j: a deadline keeps its time', () => {
   it('the clause that keeps the time as it is written is never refused for it', () => {
     expect(over(waiting, (what, when) => !losesTime(`${what} ${when}`, plain(`${what} ${when}`)))).toEqual([[], waiting.length]);
   });
+  it('beside a limit, or the stored test\'s own day, a clause that says "not" keeps the time, however the stored line tells its event; one that says no "not" may leave it out', () => {
+    const limits = [...X.MEASURED_BY, 'before the vote', 'ahead of the launch', 'until the strike ends'];
+    const rows = X.TOLD_WITHOUT_NOT.flatMap(([event, not, same]) => limits.flatMap((when) => X.ENDS_OTHERWISE.map((end) => [event, when, end, not, same])));
+    expect(over(rows, (event, when, end, not, same) => losesTime(`${event} ${when} ${end}`, not) && !losesTime(`${event} ${when} ${end}`, `${not} ${when}`) && !losesTime(`${event} ${when} ${end}`, same))).toEqual([[], rows.length]);
+    const withDay = (event, clause) => losesItsDeadline(bare(clause), { text: bare(stop(event)), day: '2027-06-30' });
+    expect(over(X.TOLD_WITHOUT_NOT, (event, not, same) => withDay(event, not) && !withDay(event, `${not} by June 30`) && !withDay(event, same))).toEqual([[], X.TOLD_WITHOUT_NOT.length]);
+    // a time that is no limit is asked for by nothing but a "not" of the stored line's own
+    expect(over(pairs(X.TOLD_WITHOUT_NOT.slice(0, 7), X.WHEN_IT_FAILS), ([event, not], when) => !losesTime(`${event} ${when}`, not))).toEqual([[], 7 * X.WHEN_IT_FAILS.length]);
+  });
   it('a day that stands beside its limit is kept with it', () => {
     const rows = X.NOT_YET.flatMap((what) => X.DATED_LIMITS.map(([dated, undated]) => [what, dated, undated]));
     expect(over(rows, (what, dated, undated) => losesTime(`${what} ${dated}`, plain(`${what} ${undated}`)) && !losesTime(`${what} ${dated}`, plain(`${what} ${dated}`)))).toEqual([[], X.NOT_YET.length * X.DATED_LIMITS.length]);
@@ -86,11 +95,21 @@ describe('j: a deadline keeps its time', () => {
   it('a line that waits for no time asks for none', () => {
     expect(over(X.NOT_YET.map((what) => [what]), (what) => !losesTime(what, plain(what)))).toEqual([[], X.NOT_YET.length]);
     // a thing that fails happens, whatever it leads to; and what has not happened keeps its time, whatever that leads to
-    const follows = X.WHAT_FOLLOWS.map((so) => (so.startsWith(',') ? so : ` ${so}`));
+    const follows = X.WHAT_FOLLOWS.map((so) => (/^[,.]/.test(so) ? so : ` ${so}`));
     const fails = X.A_FAILURE.flatMap(([what, clause]) => pairs(X.WHEN_IT_FAILS, follows).map(([when, so]) => [`${what} ${when}${so}`, clause]));
     expect(over(fails, (stored, clause) => !losesTime(stored, clause))).toEqual([[], X.A_FAILURE.length * X.WHEN_IT_FAILS.length * follows.length]);
     expect(over(pairs(X.NOT_YET, follows), (what, so) => losesTime(`${what} by June 30${so}`, plain(what)))).toEqual([[], X.NOT_YET.length * follows.length]);
     expect(over(pairs(X.AS_IT_STANDS, X.FOR_HOW_LONG), (what, long) => !losesTime(`${what} ${long} from June`, `${what} ${long}`) && losesTime('the yard has not opened by June 30', `${what} ${long}`))).toEqual([[], X.AS_IT_STANDS.length * X.FOR_HOW_LONG.length]);
+    // the length alone is not enough where the line names a day beside it
+    expect(over(pairs(X.NOT_YET, X.FOR_HOW_LONG), (what, long) => losesTime(`${what} ${long} by June 30`, plain(`${what} ${long}`)) && losesTime(`by June 30, ${what} ${long}`, plain(`${what} ${long}`)))).toEqual([[], X.NOT_YET.length * X.FOR_HOW_LONG.length]);
+  });
+  it('the time may stand between "fails" and its "to", and the "not" in what follows a thing that goes on', () => {
+    const first = pairs(X.FAILS_FIRST, X.TO_DO).map(([when, [todo, clause]]) => [`Quillon fails${when.startsWith(',') ? '' : ' '}${when} ${todo}`, clause]);
+    expect(over(first, losesTime)).toEqual([[], X.FAILS_FIRST.length * X.TO_DO.length]);
+    const later = X.GOES_ON.flatMap((goes) => pairs(X.SO_NOT, X.TIMES_OF_ITS_OWN).map(([[so, clause], when]) => [`${goes}, ${so} ${when}`, clause]));
+    expect(over(later, losesTime)).toEqual([[], X.GOES_ON.length * X.SO_NOT.length * X.TIMES_OF_ITS_OWN.length]);
+    // and where the day stands in the stored test's own field alone
+    expect(over(pairs(X.GOES_ON, X.SO_NOT).map(([goes, [so, clause]]) => [`${goes}, ${so}`, clause]), (stored, clause) => losesItsDeadline(bare(clause), { text: bare(stop(stored)), day: '2027-06-30' }))).toEqual([[], X.GOES_ON.length * X.SO_NOT.length]);
   });
   it('what only measures may leave out the time it is measured over, and never one it has not happened by', () => {
     expect(over(pairs(X.MEASURED, X.MEASURED_OVER), (what, when) => !losesTime(`${what} ${when}`, plain(what)))).toEqual([[], X.MEASURED.length * X.MEASURED_OVER.length]);
@@ -174,6 +193,7 @@ describe('i and h: two things joined by "or"', () => {
     expect(over(pairs(X.A_STATE, ends), (stored, end) => !dropsOne(`${stored} ${end}`, grows) && !dropsOne(`${stored} ${end}`, `${grows} ${end}`) && dropsOne(`${stored} ${end}`, 'sales of Quillon Boats fall') && dropsOne(`${stored} ${end}`, `sales of Quillon Boats stay flat ${end}`))).toEqual([[], X.A_STATE.length * ends.length]);
     expect(over(pairs(X.A_STATE.slice(1, 2), X.A_THING_OF_ITS_OWN), (stored, end) => dropsOne(`${stored} ${end}`, grows))).toEqual([[], X.A_THING_OF_ITS_OWN.length]);
     expect(over(pairs(X.A_STATE, X.A_REASON_THAT_MEASURES), (stored, end) => !dropsOne(`${stored} ${end}`, grows) && dropsOne(`${stored} ${end}`, 'sales of Quillon Boats fall'))).toEqual([[], X.A_STATE.length * X.A_REASON_THAT_MEASURES.length]);
+    expect(over(pairs(['Quillon\'s sales stall or it slips on', 'Quillon\'s sales are flat, or it falls on'], X.SLIPS_ON), (stored, what) => dropsOne(`${stored} ${what}`, grows) && dropsOne(`${stored} ${what} in June`, grows))).toEqual([[], 2 * X.SLIPS_ON.length]);
     expect(over(pairs(X.OR_MORE, X.BEHIND_IT), (more, end) => !dropsOne(`Quillon's orders fall ${more} ${end}`, 'Quillon Boats does worse'))).toEqual([[], X.OR_MORE.length * X.BEHIND_IT.length]);
     expect(over(pairs(X.A_STATE, X.GROWS_LESS), (stored, less) => dropsOne(stored, `${grows} ${less}`))).toEqual([[], X.A_STATE.length * X.GROWS_LESS.length]);
     // and a price test's text

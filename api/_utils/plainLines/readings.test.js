@@ -382,14 +382,17 @@ describe('j: a deadline keeps its day, as exactly as the stored test gives it', 
   ])('%s: "%s"', (_name, text, rows) => {
     for (const [plain, answer] of rows) expect(loses(plain, text), plain).toBe(answer);
   });
-  it('the day of the stored test\'s own field counts, where its text says "has not"', () => {
+  it('the day of the stored test\'s own field counts, however its text tells the event, once the clause says "not"', () => {
     expect(loses('the yard is not open', 'The yard has not opened.', '2027-06-30')).toBe(true);
     expect(loses('the yard is not open by June 30', 'The yard has not opened.', '2027-06-30')).toBe(false);
-    expect(loses('fewer boats are not enough', 'Fewer boats sell.', '2027-06-30')).toBe(false);
+    expect(loses('the hull is not approved', 'The agency rejects the hull.', '2027-06-30')).toBe(true);
+    expect(loses('fewer boats sell', 'Fewer boats sell.', '2027-06-30')).toBe(false);
   });
-  it('a clause that says it happens, or a stored test that says something happened, has no deadline to lose', () => {
+  it('a clause that says it happens has no deadline to lose; one that says "not" of a thing that happened has, where the stored test names a limit', () => {
     expect(loses('the yard opens late', 'The yard has not opened by June 30.')).toBe(false);
-    expect(loses('the yard does not open', 'The yard closes by June 30.')).toBe(false);
+    expect(loses('the yard closes', 'The yard closes by June 30.')).toBe(false);
+    expect(loses('the yard does not open', 'The yard closes by June 30.')).toBe(true);
+    expect(loses('the yard does not open', 'The yard closes in June.')).toBe(false);
   });
 });
 
