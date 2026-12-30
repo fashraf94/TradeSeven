@@ -73,7 +73,8 @@ describe('a tap on a company the last run found', () => {
   it('the second press of a double one, on the button that has just come on, is no start; a press after it is the player\'s own', async () => {
     fill('KO');
     expect(await press({ text: 'KO' })).toBe(false);
-    clock += SAME_TAP_MS - 1;
+    // half a second in all, whatever the hook calls it
+    clock += 499;
     expect(await press({ text: 'KO' })).toBe(false);
     expect([starts(), plans.starting.error, plans.draft.current.text]).toEqual([[], null, 'KO']);
     clock += 1;

@@ -204,6 +204,14 @@ describe('how a run ended, with the companies it found kept on it', () => {
     expect(view(keptOn(run, 2), { note: 'A line for this answer.' })).toEqual({ ...view(keptOn(run, 2)), message: 'A line for this answer.' });
     expect(message).not.toBe(ONE);
   });
+  it('the line counts the companies the answer holds: one the list no longer reads back is not among them, and with none left the line is today\'s', () => {
+    const run = ENDED.find(([what]) => what === MAY_NAME[0])[1];
+    const GONE = { symbol: 'ZZZZ', name: 'A company no list has any more' };
+    const keeps = (...named) => view({ ...run, origin: { ...run.origin, run: { ...run.origin.run, named } } });
+    const [DAL] = FOUND.map(({ symbol, name }) => ({ symbol, name }));
+    expect(keeps(GONE, DAL)).toEqual({ ...view(run), message: ONE, named: FOUND.slice(0, 1) });
+    expect(keeps(GONE)).toEqual(view(run));
+  });
   it.each(GOING)('a run that goes on names none, and neither does it once it is left for a week (%s)', (_state, run) => {
     for (const at of [{}, { nowMs: NOW_MS + RUN_IDLE_MS }]) expect(view(keptOn(run, 3), at)).toEqual(view(run, at));
   });

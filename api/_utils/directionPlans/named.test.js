@@ -283,12 +283,11 @@ describe('the ones that stand', () => {
   const AIRLINES = ['UAL', 'DAL', 'LUV', 'ALK', 'JBLU'];
   const FACTS = recordOf(finding('Delta Air Lines, United Airlines, Southwest Airlines, Alaska Air Group and JetBlue Airways fly more people.'));
 
-  it('a company the first look has twice is one', () => {
-    expect(symbolsNamed(session({ sellers: ['DAL', 'DAL', 'UAL'], context: [kept('DAL'), kept('UAL')] }), recordOf(finding('Delta and United Airlines both grew.')))).toEqual(['DAL', 'UAL']);
-  });
   it('three at the most, in the order the first look named them; one that does not pass gives its place to the next', () => {
     expect(NAMED_MAX).toBe(3);
     expect(symbolsNamed(session({ sellers: AIRLINES }), FACTS)).toEqual(['UAL', 'DAL', 'LUV']);
+    // the reasons are kept in an order of their own: one that was proposed first has its reason last
+    expect(symbolsNamed(session({ sellers: AIRLINES, context: [...AIRLINES.slice(1).map((s) => kept(s)), kept('UAL', 'unsupported')] }), FACTS)).toEqual(['UAL', 'DAL', 'LUV']);
     expect(symbolsNamed(session({ sellers: AIRLINES, context: AIRLINES.map((s) => kept(s, s === 'DAL' ? 'loses' : 'area_not_proposed')) }), FACTS)).toEqual(['UAL', 'LUV', 'ALK']);
     expect(symbolsNamed(session({ sellers: ['LUV', 'LUV', 'DAL'] }), FACTS)).toEqual(['LUV', 'DAL']);
   });

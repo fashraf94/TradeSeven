@@ -62,8 +62,8 @@ let removeNav;
 let removeTokens;
 let errorSpy;
 let scrolls;
-/** How far the browser's own clock is ahead: a press a moment after a tap is the same double press. */
-let ahead;
+/** What the browser's own clock says. It moves only when a row moves it, so on a busy machine too a press right after a tap is the second half of a double one. */
+let clock;
 beforeAll(() => { removeTokens = injectTokens(); f.route = plansRoute(); });
 afterAll(() => removeTokens());
 beforeEach(async () => {
@@ -77,9 +77,8 @@ beforeEach(async () => {
   Object.assign(f, { reduced: true, reads: readsOf() });
   f.route.reset();
   mounted = null;
-  ahead = 0;
-  const now = performance.now.bind(performance);
-  vi.spyOn(performance, 'now').mockImplementation(() => now() + ahead);
+  clock = 1_000;
+  vi.spyOn(performance, 'now').mockImplementation(() => clock);
   scrolls = [];
   Element.prototype.scrollIntoView = function scrollIntoView(how) { scrolls.push([this, how]); };
   layout = installFakeLayout();
@@ -146,7 +145,7 @@ describe.each(SITES)('no plan, and companies found, in the guide at the %s site'
     expect([box().selectionStart, box().selectionEnd]).toEqual([text.length, text.length]);
     // the box itself is brought into sight, on a phone too, where it stands under the thought and the agent
     expect(scrolls.map(([el, how]) => [el === box(), how])).toEqual([[true, { block: 'center' }]]);
-    ahead += 60_000;
+    clock += 60_000;
     await settle();
     expect(f.route.calls).toHaveLength(before);
   });
@@ -155,7 +154,7 @@ describe.each(SITES)('no plan, and companies found, in the guide at the %s site'
     f.route.on.start = NEVER;
     await open(site, found());
     await go(name('KO'));
-    ahead += SAME_TAP_MS;
+    clock += SAME_TAP_MS;
     await tap('[data-hub-guide-find]');
     expect(starts()).toEqual([{ action: 'run', op: 'start', requestId: expect.any(String), text: 'KO', startedFrom: FROM_X }]);
   });
@@ -167,7 +166,7 @@ describe.each(SITES)('no plan, and companies found, in the guide at the %s site'
     await tap('[data-hub-guide-find]');
     expect(starts()).toEqual([]);
     for (let i = 0; i < 40; i += 1) {
-      ahead += 50;
+      clock += 50;
       press(box(), 'Enter', { repeat: true });
     }
     await settle();
@@ -200,7 +199,7 @@ describe.each(SITES)('no plan, and companies found, in the guide at the %s site'
     expect(said()).toBe('Not right now.');
     // a press of its own is a start, and what comes of that one is said here
     await go(name('KO'));
-    ahead += SAME_TAP_MS;
+    clock += SAME_TAP_MS;
     await tap('[data-hub-guide-find]');
     expect([starts().map((s) => s.text), said()]).toEqual([['Airlines', 'KO'], 'Not right now.']);
   });
@@ -233,10 +232,10 @@ describe.each(SITES)('no plan, and companies found, in the guide at the %s site'
     expect([thought(), box().value, document.activeElement === box()]).toEqual([own.thought, 'KO', true]);
     await tap(link('Back'));
     expect([names(), q('[data-hub-guide-screen]')]).toEqual([['DAL', 'KO', 'LUV'], null]);
-    ahead += SAME_TAP_MS;
+    clock += SAME_TAP_MS;
     f.route.on.start = NEVER;
     await go(name('KO'));
-    ahead += SAME_TAP_MS;
+    clock += SAME_TAP_MS;
     await tap('[data-hub-guide-find]');
     expect(starts().map((s) => s.startedFrom)).toEqual([own]);
   });
@@ -280,7 +279,7 @@ describe.each(SITES)('no plan, and companies found, in the guide at the %s site'
     expect([strip(), names()]).toEqual([null, ['DAL', 'KO', 'LUV']]);
     await go(name('DAL'));
     expect([q('[data-hub-plans-words]').value, document.activeElement === q('[data-hub-plans-words]')]).toEqual(['Delta Air Lines Inc', true]);
-    ahead += SAME_TAP_MS;
+    clock += SAME_TAP_MS;
     await tap('[data-hub-plans-find]');
     expect(starts().map((s) => [s.text, 'startedFrom' in s])).toEqual([['Delta Air Lines Inc', false]]);
   });

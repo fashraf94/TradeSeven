@@ -46,8 +46,8 @@ let removeNav;
 let removeTokens;
 let errorSpy;
 let scrolls;
-/** How far the browser's own clock is ahead: a press a moment after a tap is the same double press. */
-let ahead;
+/** What the browser's own clock says. It moves only when a row moves it, so on a busy machine too a press right after a tap is the second half of a double one. */
+let clock;
 beforeAll(() => { removeTokens = injectTokens(); f.route = plansRoute(); });
 afterAll(() => removeTokens());
 beforeEach(() => {
@@ -59,9 +59,8 @@ beforeEach(() => {
   Object.assign(f, { reduced: true, reads: readsOf() });
   f.route.reset();
   mounted = null;
-  ahead = 0;
-  const now = performance.now.bind(performance);
-  vi.spyOn(performance, 'now').mockImplementation(() => now() + ahead);
+  clock = 1_000;
+  vi.spyOn(performance, 'now').mockImplementation(() => clock);
   scrolls = [];
   Element.prototype.scrollIntoView = function scrollIntoView(how) { scrolls.push([this, how]); };
   layout = installFakeLayout();
@@ -170,7 +169,7 @@ describe.each(SITES)('the companies a direction\'s research found, %s', (site) =
     expect([field().value, document.activeElement === field(), find().disabled]).toEqual([text, true, false]);
     // the box is brought into sight, once, and the page is not moved by the focus itself
     expect(scrolls.map(([el, how]) => [el === field(), how])).toEqual([[true, { block: 'center' }]]);
-    ahead += 60_000;
+    clock += 60_000;
     await settle();
     expect(calls()).toEqual(before);
     // the companies stay: another one can be picked instead
@@ -182,7 +181,7 @@ describe.each(SITES)('the companies a direction\'s research found, %s', (site) =
     f.route.on.start = NEVER;
     await open(site, A.runFound);
     await go(name('KO'));
-    ahead += SAME_TAP_MS;
+    clock += SAME_TAP_MS;
     await tap(find());
     expect(starts()).toEqual([{ action: 'run', op: 'start', requestId: expect.any(String), text: 'KO' }]);
   });
@@ -202,7 +201,7 @@ describe.each(SITES)('the companies a direction\'s research found, %s', (site) =
     await open(site, A.runFound);
     await go(name('DAL'));
     for (let i = 0; i < 40; i += 1) {
-      ahead += 50;
+      clock += 50;
       press(field(), 'Enter', { repeat: true });
     }
     await settle();
@@ -222,7 +221,7 @@ describe.each(SITES)('the companies a direction\'s research found, %s', (site) =
     expect([field().value, textOf('[data-hub-plans-why]')]).toEqual([A.offers.offers[0].text, A.offers.offers[0].why]);
     await go(name('LUV'));
     expect([field().value, all('[data-hub-plans-offer][aria-pressed="true"]'), q('[data-hub-plans-why]')]).toEqual(['Southwest Airlines Company', [], null]);
-    ahead += SAME_TAP_MS;
+    clock += SAME_TAP_MS;
     await tap(find());
     expect(starts().map((s) => [s.text, 'offerId' in s])).toEqual([['Southwest Airlines Company', false]]);
   });
@@ -232,7 +231,7 @@ describe.each(SITES)('the companies a direction\'s research found, %s', (site) =
     f.route.on.start = () => new Promise((resolve) => { land = () => resolve(refused(409, { error: 'busy_elsewhere', message: 'Not right now.' })); });
     await open(site, A.runFound);
     await go(name('KO'));
-    ahead += SAME_TAP_MS;
+    clock += SAME_TAP_MS;
     await tap(find());
     expect(names().map((el) => el.disabled)).toEqual([true, true, true]);
     land();
@@ -252,7 +251,7 @@ describe.each(SITES)('the companies a direction\'s research found, %s', (site) =
     expect(said).toContain(PLANS.dropped);
     await pick();
     expect(textOf('[data-hub-plans-start-error]')).toBe(said);
-    ahead += SAME_TAP_MS;
+    clock += SAME_TAP_MS;
     await tap(all('[data-hub-plans-start-error] button').find((b) => b.textContent === PLANS.retry));
     const [first, again] = starts();
     expect(again).toMatchObject(sends);
