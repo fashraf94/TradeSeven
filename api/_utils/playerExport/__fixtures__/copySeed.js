@@ -109,6 +109,12 @@ export function copySeed(uid, tag, { day = '2026-12-19' } = {}) {
         // more of what a stored row holds, none of it for the file: a copy that took another field of the row would be seen
         direction: h(`row-direction-${n}`), name: h(`row-name-${n}`), question: h(`row-question-${n}`), test: { line: h(`row-test-${n}`) },
       },
+      // the run's own block (directionPlans/run.js), with the companies a direction that came to no plan found (named.js). A copy holds
+      // none of it: the direction, its form and what was found are in it by their own names
+      run: {
+        schema: 1, id: h(`run-id-${n}`), forms: [], open: false, ended: at('09:41'), stop: null, wait: null,
+        named: [{ symbol: h(`run-named-symbol-${n}`), name: h(`run-named-${n}`) }],
+      },
     } : {}),
     lastError: null,
     exchanges: [

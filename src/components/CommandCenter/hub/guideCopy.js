@@ -1,7 +1,7 @@
 // src/components/CommandCenter/hub/guideCopy.js
 //
-// The onboarding guide — EVERY WORD IT SAYS, in one table, as the founder approved them (Dec 24, 2026; the go's section 4). The names in the
-// comments (M1, G4, T3) are that list's. A word the hub had already is not written twice: "1 of 2 today", "Try again", "Play the pattern" and
+// The onboarding guide — EVERY WORD IT SAYS, in one table, as the founder approved them (Dec 24, 2026; the go's section 4; the three lines of G7:
+// Dec 29, 2026). The names in the comments (M1, G4, T3) are that list's. A word the hub had already is not written twice: "1 of 2 today", "Try again", "Play the pattern" and
 // the League week's checking line are read from their own tables.
 //   - `agent` is what the research agent is called where the word stands: `agentCalled` below.
 //   - A date, a count and a stock's name are handed in and never written here. The date is the server's, in the hub's own words for a day.
@@ -47,8 +47,10 @@ export const GUIDE_COPY = /* @__PURE__ */ Object.freeze({
     wait: 'While they work, watch the pattern your archetype waits for.', // G5
     /** G6: "Open one" with several plans, "Open it" with one; the chart's part only for an archetype with a pattern. */
     read: (several, archetype) => `Open ${several ? 'one' : 'it'}. You will see the idea${archetype ? `, what could go wrong, and what ${archetype} sees on the chart` : ' and what could go wrong'}.`,
-    nothing: 'Nothing this time. That happens, and it is better than a weak plan. Try another direction.', // G7
-    nothingBothUsed: 'Nothing this time. That happens, and it is better than a weak plan. You can give another direction tomorrow.',
+    nothing: 'No plan this time. That happens, and it is better than a weak plan. Try another direction.', // G7
+    /** Only while the companies the research found are buttons under it. */
+    nothingNamed: 'No plan this time. That happens, and it is better than a weak plan. Try a company the research found, or another direction.',
+    nothingBothUsed: 'No plan this time. That happens, and it is better than a weak plan. You can give another direction tomorrow.',
   }),
   places: Object.freeze({
     title: 'Where do you hear about stocks?', // P1

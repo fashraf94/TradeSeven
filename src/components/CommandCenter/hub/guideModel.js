@@ -25,7 +25,7 @@ export const hasPattern = (codeId) => GUIDE_ARCHETYPES.includes(codeId);
 
 export const GUIDE_PARTS = /* @__PURE__ */ Object.freeze({ MEET: 1, THOUGHT: 2, WORK: 3, READ: 4, FOLLOW: 5 });
 /** The strip's line, by name; the words are guideCopy.js's. */
-export const GUIDE_LINES = /* @__PURE__ */ Object.freeze({ START: 'start', NOTHING: 'nothing', NOTHING_BOTH_USED: 'nothingBothUsed', WAIT: 'wait', READ_ONE: 'readOne', READ_SEVERAL: 'readSeveral' });
+export const GUIDE_LINES = /* @__PURE__ */ Object.freeze({ START: 'start', NOTHING: 'nothing', NOTHING_NAMED: 'nothingNamed', NOTHING_BOTH_USED: 'nothingBothUsed', WAIT: 'wait', READ_ONE: 'readOne', READ_SEVERAL: 'readSeveral' });
 
 const isChoose = (row) => row.kind === 'choose';
 /**
@@ -46,11 +46,16 @@ export const canStartOf = (view) => view.blocked === null && !bothUsedOf(view);
 
 /** Did the research look to its end and find nothing that held up? */
 const foundNothing = (run) => runIsOver(run) && (run.ending === 'no_company' || run.ending === 'nothing_verified');
+/**
+ * Are the companies the last run found buttons at the places? A tap on one opens the direction's own screen beside the thought that run began with, so
+ * there has to be one; and a direction has to be possible. Else they are plain text, and the strip does not send the player to them.
+ */
+export const namesAreButtons = (view) => runIsOver(view.run) && (view.run.named ?? []).length > 0 && view.run.startedFrom !== null && canStartOf(view);
 
 function thoughtLineOf(view) {
   if (runIsOver(view.run)) {
     if (!foundNothing(view.run)) return null;
-    if (canStartOf(view)) return GUIDE_LINES.NOTHING;
+    if (canStartOf(view)) return namesAreButtons(view) ? GUIDE_LINES.NOTHING_NAMED : GUIDE_LINES.NOTHING;
     return bothUsedOf(view) ? GUIDE_LINES.NOTHING_BOTH_USED : null;
   }
   return canStartOf(view) ? GUIDE_LINES.START : null;

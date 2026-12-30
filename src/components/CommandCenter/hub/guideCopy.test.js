@@ -41,8 +41,10 @@ const LINES = [
   ['G6 one', G.strip.read(false, TF), 'Open it. You will see the idea, what could go wrong, and what Trend Follower sees on the chart.'],
   ['G6 no pattern', G.strip.read(true, null), 'Open one. You will see the idea and what could go wrong.'],
   ['G6 no pattern, one', G.strip.read(false, null), 'Open it. You will see the idea and what could go wrong.'],
-  ['G7', G.strip.nothing, 'Nothing this time. That happens, and it is better than a weak plan. Try another direction.'],
-  ['G7 both used', G.strip.nothingBothUsed, 'Nothing this time. That happens, and it is better than a weak plan. You can give another direction tomorrow.'],
+  // the founder's yes of 29 Dec 2026, letter for letter
+  ['G7', G.strip.nothing, 'No plan this time. That happens, and it is better than a weak plan. Try another direction.'],
+  ['G7 companies found', G.strip.nothingNamed, 'No plan this time. That happens, and it is better than a weak plan. Try a company the research found, or another direction.'],
+  ['G7 both used', G.strip.nothingBothUsed, 'No plan this time. That happens, and it is better than a weak plan. You can give another direction tomorrow.'],
   ['P1', G.places.title, 'Where do you hear about stocks?'],
   ['P2', G.places.tell(NOVA), 'Tell Nova'],
   ['P3', G.places.own, 'Or say it your way: my power bill keeps going up'],

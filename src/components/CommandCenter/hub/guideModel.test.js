@@ -13,7 +13,7 @@ vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: vi.fn() }));
 import { plansViewOf } from '../../../services/directionPlansService';
 import { GUIDE_COPY } from './guideCopy';
 import {
-  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, archetypeNowOf, broughtOf, canStartOf, companyOf, draftOf, guideAtOf, hasFollowed, hasPattern, lockRefusalOf, meetOf, otherPlanOf, pointName, pointsOf, stockOf, takenOf, toChooseOf, typedInto, typedOf, walkOf,
+  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, archetypeNowOf, broughtOf, canStartOf, companyOf, draftOf, guideAtOf, hasFollowed, hasPattern, lockRefusalOf, meetOf, namesAreButtons, otherPlanOf, pointName, pointsOf, stockOf, takenOf, toChooseOf, typedInto, typedOf, walkOf,
 } from './guideModel';
 
 const NOTICE = { version: 2, title: 'T', paragraphs: ['P'], button: 'Start', ready: true, accepted: true };
@@ -148,6 +148,30 @@ describe('G7, the comfort after a run with no plan', () => {
     const leftOut = [{ symbol: 'ETN', name: 'Eaton', line: 'Left out.' }];
     expect(at(ended('nothing_verified', { run: { leftOut } })).line).toBe(LINE.NOTHING);
     expect(at(ended('nothing_verified', { run: { leftOut }, blocked: { code: 'month_limit', message: 'Closed.' } })).line).toBeNull();
+  });
+});
+
+// The go of 29 Dec 2026: "its sentence with 'Try a company the research found' stands only while the names are buttons. Where they are plain text,
+// the strip says one of its other two lines."
+describe('G7 when the run found companies all the same', () => {
+  const named = [{ symbol: 'DAL', name: 'Delta Air Lines Inc', write: 'Delta Air Lines Inc' }];
+  const startedFrom = { place: 'x', thought: 'Planes are full' };
+  const found = ({ run, ...more } = {}) => viewIs({ usedToday: 1, run: runIs('done', { ending: 'no_company', message: 'The server\'s own line.', named, startedFrom, ...run }), ...more });
+  const month = { code: 'month_limit', message: 'Closed.' };
+  it.each([
+    ['a start is possible, and the run began with a thought: buttons', {}, true, 'NOTHING_NAMED'],
+    ['the run began without one: plain text', { run: { startedFrom: null } }, false, 'NOTHING'],
+    ['both of today\'s used: plain text', { usedToday: 2 }, false, 'NOTHING_BOTH_USED'],
+    ['the server says both are used: plain text', { usedToday: 2, blocked: { code: 'daily_limit', message: 'Used.' } }, false, 'NOTHING_BOTH_USED'],
+    ['no start for another reason: plain text, and no word', { blocked: month }, false, null],
+    ['the run named none', { run: { named: [] } }, false, 'NOTHING'],
+    ['a first look that was not trusted: buttons, and no word of it, as today', { run: { ending: 'first_look_failed' } }, true, null],
+  ])('%s', (_what, over, buttons, line) => {
+    const view = found(over);
+    expect([namesAreButtons(view), at(view)]).toEqual([buttons, { part: PART.THOUGHT, line: line === null ? null : LINE[line] }]);
+  });
+  it('no run, one that is going, and an answer of before the names: none are buttons', () => {
+    for (const run of [runIs('finding', { named, startedFrom }), runIs('done', { ending: 'no_company', startedFrom }), null]) expect(namesAreButtons(viewIs({ usedToday: 1, run }))).toBe(false);
   });
 });
 

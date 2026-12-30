@@ -10,7 +10,8 @@ import { HubButton } from '../HubParts';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { useGuide } from '../hub/guideContext';
 import { GUIDE_PARTS } from '../hub/guideModel';
-import { GuideStrip, handsOn } from './GuideParts';
+import { GuideStrip } from './GuideParts';
+import { handsOn } from './PlanParts';
 
 /** The row of the plan just followed takes the focus and comes on the screen (MonitoringSection.jsx). The strip over the list, which says where the player is, is then brought there with it. */
 export const endInView = (row) => row.closest('[data-hub-plans]')?.querySelector('[data-hub-guide-strip]')?.scrollIntoView?.({ block: 'nearest' });

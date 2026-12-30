@@ -49,6 +49,8 @@ export const RUNNING = more(A.runThree[1], { run: { ...A.runThree[1].run, starte
 export const DONE_THREE = more(A.runDone, { run: { ...A.runDone.run, startedFrom: FROM_X, ending: 'all_finished' }, rows: A.runDone.rows.map((r) => ({ ...r, startedFrom: FROM_X, checkDay: '2026-12-30' })) });
 export const DONE_ONE = more(A.runOneFails, { run: { ...A.runOneFails.run, startedFrom: FROM_X, ending: 'some_finished' }, rows: A.runOneFails.rows.map((r) => ({ ...r, startedFrom: FROM_X, checkDay: '2026-12-30' })) });
 export const DONE_NONE = more(A.runNoneFound, { run: { ...A.runNoneFound.run, startedFrom: FROM_X, ending: 'no_company' } });
+/** And one that came to no plan and found companies all the same. */
+export const DONE_FOUND = more(A.runFound, { run: { ...A.runFound.run, startedFrom: FROM_X } });
 
 /** The board's first plan, and the board after its Follow: the plan followed is in the other half. */
 export const FIRST = 'run-form-1';

@@ -137,6 +137,12 @@ const runOf = (over) => ({
 });
 const inRun = (over, rest = {}) => answer({ runs: { usedToday: 1, perDay: 2 }, run: runOf(over), ...rest });
 const ended = (over) => ({ state: 'done', endedAt: '2026-12-22T15:03:00.000Z', ...over });
+/** Companies a run found and made no plan for, as the server sends them: real ones, because their names on the real list are the matter here. The second is one whose tap writes its ticker. */
+const NAMED = [
+  { symbol: 'DAL', name: 'Delta Air Lines Inc', write: 'Delta Air Lines Inc' },
+  { symbol: 'KO', name: 'The Coca-Cola Company', write: 'KO' },
+  { symbol: 'LUV', name: 'Southwest Airlines Company', write: 'Southwest Airlines Company' },
+];
 /** The rows a run's finished plans become: the same plans, by the run's own session ids, marked new. */
 const LANDED = [NORTHLINE, COPPERVALE, HALDEN].map((r, i) => ({ ...r, sessionId: `run-form-${i + 1}`, direction: 'Power for data centers', isNew: true }));
 const [NORTHLINE_RUN] = LANDED;
@@ -178,6 +184,9 @@ export const PLANS_ANSWERS = Object.freeze({
   // a finished run, as the end of runThree leaves the board
   runDone: inRun(ended({ forms: [0, 1, 2].map((i) => formOf(i, 5)), finished: 3 }), { rows: LANDED, counts: { toChoose: 3, following: 0, max: 5 } }),
   runNoneFound: inRun(ended({ message: 'No company on the list is paid in this idea\'s money flow.' })),
+  // no plan, and companies of the area found all the same: three, and one
+  runFound: inRun(ended({ direction: 'Airlines', ending: 'no_company', message: 'The research found companies in this direction, but did not make a plan for any of them.', named: NAMED })),
+  runFoundOne: inRun(ended({ direction: 'Airlines', ending: 'no_company', message: 'The research found a company in this direction, but did not make a plan for it.', named: NAMED.slice(0, 1) })),
   runLeftOut: inRun(ended({
     forms: [formOf(0, 5), formOf(1, 5)], finished: 2, leftOut: [{ symbol: 'HLDN', name: 'Halden Cooling', line: 'Left out: it is already on your list.' }],
   }), { rows: LANDED.slice(0, 2), counts: { toChoose: 2, following: 0, max: 5 } }),

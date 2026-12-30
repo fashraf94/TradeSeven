@@ -39,7 +39,7 @@ import { MONITORING_TAB, NOTICE_STATES, PLANS_SHEETS, PLANS_TAB, isPlansSection,
 import useRunTicks from '../hub/useRunTicks';
 import { Card, HubButton, HubLink, Label } from '../HubParts';
 import NoticeSheet from '../NoticeSheet';
-import DirectionBox from './DirectionBox';
+import DirectionBox, { fillerOf, goToBox } from './DirectionBox';
 import { FollowingLine } from './FollowedShort';
 import GuidedNotice from './GuideMeet';
 import GuidedPage from './GuidedPage';
@@ -112,14 +112,6 @@ function NoticeCard({ onRead }) {
   );
 }
 
-/** The box a direction is given in, for "Start a new idea" in the row of a plan that ended. While it is off its own line says why, so it is shown, and the panel has the focus. */
-function goToBox(from) {
-  const panel = from.closest('[data-hub-book-panel]');
-  const box = panel?.querySelector('[data-hub-plans-words]') ?? null;
-  (box ?? panel)?.scrollIntoView?.({ block: box ? 'center' : 'start' });
-  (box && !box.disabled ? box : panel)?.focus({ preventScroll: true });
-}
-
 /** What the player picked on the board, until they do. */
 const BOARD_AT_FIRST = /* @__PURE__ */ Object.freeze({ sort: 'confidence' });
 
@@ -182,7 +174,7 @@ function PlansWork({ plans, sheet, onSelectTab, reducedMotion }) {
   return (
     <>
       {ONBOARDING_GUIDE_ENABLED ? <GuidedWork plans={plans} sheet={sheet} queue={queue} lit={lit} reducedMotion={reducedMotion} /> : <DirectionBox plans={plans} />}
-      {ONBOARDING_GUIDE_ENABLED ? null : view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} reducedMotion={reducedMotion} /> : null}
+      {ONBOARDING_GUIDE_ENABLED ? null : view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} onName={fillerOf(plans)} reducedMotion={reducedMotion} /> : null}
       {view.counts.following > 0 ? <FollowingLine n={view.counts.following} onOpen={() => onSelectTab(MONITORING_TAB)} /> : null}
       {plansAnyYet(view) ? (
         <PlanBoard

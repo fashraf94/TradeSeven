@@ -140,7 +140,9 @@ describe('a field added later never reaches a player until it is named', () => {
       open: '[{sessionId,question,state,lastTurnAt,findingsCount}]',
       // plans from a direction, session 1: the run, the screens' contract v1.1 section 2, field by field
       // (`startedFrom` and `ending`: the plan thread's go of 24 Dec 2026, Part 4, items 1 and 3)
-      run: '{runId,direction,startedFrom{place,thought},state,startedAt,endedAt,movedAt,finishesAlone,forms[{sessionId,symbol,name,state,parts[{key,state}],line}],leftOut[{symbol,name,line}],finished,ending,message}',
+      run: '{runId,direction,startedFrom{place,thought},state,startedAt,endedAt,movedAt,finishesAlone,forms[{sessionId,symbol,name,state,parts[{key,state}],line}],leftOut[{symbol,name,line}],finished,ending,message,'
+        // (`named`: the companies a run that came to no plan found; the go of 29 Dec 2026: "added by name to what an invited player is sent")
+        + 'named[{symbol,name,write}]}',
       busy: '',
       // plans from a direction, session 2: the Plans tab's one read, the screens' contract v1.1 sections 1 and 3, field
       // by field (`path` is cut from this build, so it is not named); a row's `startedFrom` and `checkDay` are items 1 and
@@ -222,6 +224,7 @@ describe('the Plans tab\'s read, through the view', () => {
     run: {
       runId: 'r-1', direction: 'Data centers are short of power.', startedFrom: { place: 'x', thought: 'A post said the grid is full.' }, state: 'done', startedAt: 'a', endedAt: 'b', movedAt: 'c',
       finishesAlone: false, forms: [], leftOut: [], finished: 0, ending: 'no_company', message: null,
+      named: [{ symbol: 'DAL', name: 'Delta Air Lines Inc', write: 'Delta Air Lines Inc' }, { symbol: 'KO', name: 'The Coca-Cola Company', write: 'KO' }],
     },
     rows: [choose, followed], counts: { toChoose: 1, following: 1, max: 5 }, blocked: { code: 'daily_limit', message: 'A line.' },
   };
