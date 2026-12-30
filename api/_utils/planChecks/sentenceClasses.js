@@ -35,12 +35,17 @@ const any = (...lists) => `(?:${listOf(...lists).sort((a, b) => b.length - a.len
 const ingOf = (...lists) => `(?:${listOf(...lists).map((v) => v.replace(/^\w+/, (w) => { const s = w.replace(/e$/, ''); return `${s}${s.at(-1)}?ing`; })).join('|')})`;
 /** Each verb of a list, and the same with an "s": "close" finds "closes", "lay off" finds "lays off". */
 const sOf = (...lists) => `(?:${listOf(...lists).map((v) => v.replace(/^\w+/, (w) => (/(?:s|sh|ch|x)$/.test(w) ? `${w}(?:es)?` : `${w}s?`))).join('|')})`;
+/**
+ * An optional group, "(…)?", is made as "(…|)?". It finds the same: a turn that takes nothing is no turn. But V8 then keeps one copy
+ * of what stands behind the group where it wrote up to ten, and the first sentence of a run costs half.
+ */
+const lean = (source) => source.replace(/(?<!\\)\)(?=\?|\{0,[123]\})/g, '|)');
 /** A form, blind to capitals. Never put \p{Lu} in one: blind to capitals, it is any letter. */
-const rx = (source) => new RegExp(source, 'i');
+const rx = (source) => new RegExp(lean(source), 'i');
 /** The same, for every place it stands. */
-const each = (source) => new RegExp(source, 'gi');
+const each = (source) => new RegExp(lean(source), 'gi');
 /** A form where a capital letter counts. */
-const cased = (source, flags = '') => new RegExp(source, `u${flags}`);
+const cased = (source, flags = '') => new RegExp(lean(source), `u${flags}`);
 
 // ------------------------------------------------------------------------------------------------- the lists of words
 
@@ -608,6 +613,7 @@ const CALENDAR = any('January, February, March, April, May, June, July, August, 
 const ABOUT_THE_COMPANY = rx(`${A_START}(?:${THE_STOCK}\\b(?! (?:analyst|broker|trader|holder|market|exchange))|(?:[\\w'%$.,-]+ ){0,2}?${ITS_OWNER} (?:[\\w'%$.,-]+ ){0,4}?(?:${any(WORDS.figure, WORDS.thing, WORDS.people)}|${MANY})\\b`
   + `|(?:[\\w'%$.,-]+ ){0,4}?(?:${any(WORDS.figure, WORDS.thing, WORDS.people)}|${MANY})\\b[^;]*\\b${ITS_OWNER}(?![\\w-]))`);
 /** And one in it who may be the "it" as well: "X's biggest customer", "a bank", "the union"; "X's sales to Y", "Y's orders". */
+const STARTS_ON_A_VERB = rx(`^(?:(?:and|but|or|so|that|then|also|now|still) )*${any(WORDS.say, WORDS.sayThat, WORDS.expect, WORDS.modal, WORDS.past, WORDS.either)}\\b`);
 const oneWho = (whose) => rx(`\\b${whose} (?:[\\w-]+ ){0,3}?(?:${any(WORDS.one)}|(?<!\\bthe (?:[\\w-]+ ){0,3}?)${any(WORDS.maker)})\\b(?!'s? \\w)`);
 const ONE_WHO_SPEAKS = oneWho(`(?:an?|the|one|another|its|their|${CO}(?:'s)?|the company's)`);
 const A_STRANGER = oneWho('(?:an?|the|one|another)');
@@ -626,7 +632,7 @@ const A_MOVE_IT = rx(`^(?:an?|the|one|something|part) (?:(?!${any(WORDS.say)}\\b
  * only an "it": `thing` says so. "X's sales fell and will fall again" is told of the sales.
  */
 function doerOf(part, ctx) {
-  if (/^["']?(?:(?:and|but|or|so|that|then|also|now|still|because|since|as|if|unless|until|when|after|before|where|while|although|though|which|whom) )*(?:it|\w+ing|\w+ed|(?:not|never) \w+)\b/i.test(part) || A_MOVE_IT.test(part) || rx(`^(?:(?:and|but|or|so|that|then|also|now|still) )*${any(WORDS.say, WORDS.sayThat, WORDS.expect, WORDS.modal, WORDS.past, WORDS.either)}\\b`).test(part)) return undefined;
+  if (/^["']?(?:(?:and|but|or|so|that|then|also|now|still|because|since|as|if|unless|until|when|after|before|where|while|although|though|which|whom) )*(?:it|\w+ing|\w+ed|(?:not|never) \w+)\b/i.test(part) || A_MOVE_IT.test(part) || STARTS_ON_A_VERB.test(part)) return undefined;
   const m = [...part.matchAll(DOES)].find((x) => !SMALL_WORDS.has(x[1].toLowerCase()));
   const doer = m && LEADS_IN.test(part.slice(0, m.index).trim()) ? named(part, m, ctx) : { who: null };
   // "Shares of X" is no other company's name
@@ -685,6 +691,8 @@ function usedAsAName(name, item) {
 /** What may stand between "will" and an act, and nothing else: "will probably close", "will reportedly close" and "will ultimately close" are the writer's. */
 const BETWEEN = `(?: ${any('not, also, now, first, then, soon, instead, only, no longer, later, still, again, permanently, temporarily, fully, partly, partially, gradually, immediately, initially, formally, officially, voluntarily, jointly, separately, completely, entirely, shortly, directly, indefinitely, briefly, mostly, mainly, largely, publicly, privately')})*`;
 const WILL_ACT = '(?:to|will|\'ll|won\'t|would|wouldn\'t|shall|(?:plans?|planned|intends?|intended|aims?|wants?|hopes?) to|(?:is|are|was|were) (?:set |due |about |ready |preparing |planning |scheduled |looking |going )?to)';
+const STARTS_ON_WILL = rx(`^${WILL_ACT}${BETWEEN} `);
+const WILL_DO = each(`\\b(?:${any(WORDS.modal)}|to)${BETWEEN} ((?:be|have|get|take|make|keep|stay|remain) \\w+|\\w+)`);
 /** What a business makes or loses, and never "its sales office" or "a loss-making plant". */
 const RESULTS = '(?:sales|revenues?|profits?|earnings|income|loss(?:es)?|margins?|volumes?|orders|demand|growth|share|ground|value|momentum|guidance|forecasts?|outlook|doubts?|questions?|worries|pressure|risks?|fears?)\\b(?!-| (?:offices?|force|staff|teams?|units?|people|taxe?s?|reps|cent(?:er|re)s?|workers|agents|hubs?|divisions?|departments?|managers?|chief|head|networks?|outlets?|rooms?)\\b)';
 /** After the verb of an act, what makes it none: a price or a result ("will open lower", "will sell fewer washers", "will cut into profit"). */
@@ -708,6 +716,7 @@ const NO_REAL_ACT = rx(`^(?!defend(?:ing)? itself (?:in court|against (?:the|a|a
 const A_JOB = any(WORDS.job);
 /** What no plain name of a unit or a job holds: "a leaner company", "a growing business". */
 const COMPARED = any(WORDS.judgment, 'leaner, smaller, larger, bigger, healthier, faster, slower, richer, poorer, tougher, happier, shrinking, growing, struggling, troubled, failing, sinking, ailing, winning, losing');
+const IS_COMPARED = rx(`\\b${COMPARED}\\b`);
 /**
  * What someone does in a job, by the verb and what may stand behind it: "will step down in June", "will succeed her", "will
  * become its finance chief", "will leave at the end of the year". Never "will leave it weaker", "will lead it out of trouble",
@@ -786,7 +795,7 @@ const UP_TO_WHERE = rx(`^(?: (?!(?:in|on|at|for|from|to|by|with|after|before|dur
 const isNoFigure = (same) => !/^[\d.%]+$/.test(same[0]);
 const headsOf = (object) => (object.replace(/^ (?:work|construction) (?:on|of)(?= )/i, '').match(UP_TO_WHERE)?.[0] ?? '').split(/ of /i).map((text) => thingsOf(text).filter(isNoFigure).at(-1)).filter(Boolean);
 const printsWhatItIsDoneTo = (object, { item }) => {
-  const [judged] = object.match(UP_TO_WHERE)?.[0].match(rx(`\\b${COMPARED}\\b`)) ?? [];
+  const [judged] = object.match(UP_TO_WHERE)?.[0].match(IS_COMPARED) ?? [];
   if (judged !== undefined && !rx(`\\b${escaped(judged)}\\b`).test(item)) return false; // "the best pump in its class"
   const heads = headsOf(object);
   return heads.length === 0 || heads.some((same) => cased(`(?<![\\p{L}\\p{N}])(?:${same.map((w) => escaped(w)).join('|')})`, 'i').test(item));
@@ -1336,7 +1345,7 @@ function excusesOf(part, { speakers, start, attributed, covered }, ctx) {
   // a change of people, when the item tells of one too
   const inAJob = ({ at: found }) => {
     const at = startOf(found);
-    const m = part.slice(at).match(rx(`^${WILL_ACT}${BETWEEN} `));
+    const m = part.slice(at).match(STARTS_ON_WILL);
     const does = m && part.slice(at + m[0].length);
     if (m === null || !ctx.sentences.some((s) => JOB_CHANGE.test(s.text) && HAS_A_JOB.test(s.text))) return false;
     // "… and recover", "… and take the growth with her"
@@ -1523,7 +1532,7 @@ const AN_OUTLOOK = rx(`(?<!(?:^|[.!?:;)] ?)["'(]?(?=see\\b))\\b${any(WORDS.expec
 function holdsAnOutlook(item, view) {
   const told = without(item, NO_FUTURE);
   return AN_OUTLOOK.test(told) || WILL_BE.test(told)
-    || [...view.matchAll(each(`\\b(?:${any(WORDS.modal)}|to)${BETWEEN} ((?:be|have|get|take|make|keep|stay|remain) \\w+|\\w+)`))].some((m) => rx(`\\b(?:${any(WORDS.modal)}|(?:plans?|intends?|set|due) to)${BETWEEN} ${escaped(m[1])}\\b`).test(told));
+    || [...view.matchAll(WILL_DO)].some((m) => rx(`\\b(?:${any(WORDS.modal)}|(?:plans?|intends?|set|due) to)${BETWEEN} ${escaped(m[1])}\\b`).test(told));
 }
 /**
  * Why this sentence may not be shown, or null. Asked after the shared rules, of the sentence as it will be stored
