@@ -50,7 +50,12 @@ describe('who gets what (the accepted table, one row each)', () => {
     ['good once, then a refresh failed: the founder keeps the tab', BOOK, { ...OWNER, error }, book(true)],
     ['good once, then a refresh failed: a pilot player keeps the hub', OFF, { ...PILOT, error }, pilot],
     ['invited, later given a book', BOOK, PILOT, book(true)],
-    ['the test account: no book, admitted, not a pilot player', OFF, OWNER, today()],
+    // The founder's answer of 29 Dec 2026: with no book, an account on the server's own list (the marker `false`) gets an invited player's hub.
+    ['the test account: on the server\'s own list, no book (404)', OFF, OWNER, pilot],
+    ['on the server\'s own list: no book (none yet)', NO_BOOK, OWNER, pilot],
+    ['on the server\'s own list: the book read failed — nothing can be said without an answer', FAILED, OWNER, today()],
+    ['on the server\'s own list: the book still loading', LOADING, OWNER, today()],
+    ['on the server\'s own list, good once, then a refresh failed: it keeps the hub', OFF, { ...OWNER, error }, pilot],
     ['anyone else: 404, no book', OFF, P_OFF, today()],
     ['anyone else: 404, a book', BOOK, P_OFF, book(false)],
   ])('%s', (_who, bookRead, plansRead, expected) => {
@@ -60,19 +65,32 @@ describe('who gets what (the accepted table, one row each)', () => {
   it('"no book" is known only from an answer, and stands while the app stays loaded; a book always wins', () => {
     expect([OFF, NO_BOOK, BOOK, LOADING, FAILED, { status: 'idle', book: null }, null].map(noBookOf)).toEqual([true, true, false, null, null, null, null]);
     for (const read of [LOADING, FAILED, { status: 'idle', book: null }]) {
-      expect(hubStateOf({ book: read, plans: PILOT, hadNoBook: true }), read.status).toEqual(pilot);
-      expect(hubStateOf({ book: read, plans: PILOT, hadNoBook: false }), read.status).toEqual(today());
-      expect(hubStateOf({ book: read, plans: OWNER, hadNoBook: true }), read.status).toEqual(today());
+      for (const [who, answer] of [['invited', PILOT], ['on the server\'s own list', OWNER]]) {
+        expect(hubStateOf({ book: read, plans: answer, hadNoBook: true }), `${who}, ${read.status}`).toEqual(pilot);
+        expect(hubStateOf({ book: read, plans: answer, hadNoBook: false }), `${who}, ${read.status}`).toEqual(today());
+      }
     }
-    expect(hubStateOf({ book: BOOK, plans: PILOT, hadNoBook: true })).toEqual(book(true));
+    for (const answer of [PILOT, OWNER]) expect(hubStateOf({ book: BOOK, plans: answer, hadNoBook: true })).toEqual(book(true));
     // While the plans are still out the page may yet change, so the League door's loadout intent waits, the book's read failed or not.
     for (const read of [LOADING, FAILED]) expect(hubStateOf({ book: read, plans: { status: 'loading', view: null }, hadNoBook: true }), read.status).toEqual(today(true));
   });
 
-  it('a pilot marker with no tab beside it, or a tab with no marker, makes nobody a pilot player', () => {
-    for (const body of [{ pilot: true }, { plansTab: true }, { plansTab: 'true', pilot: true }, { plansTab: true, pilot: 'true' }]) {
+  it('a pilot marker with no tab beside it makes nobody a pilot player', () => {
+    for (const body of [{ pilot: true }, { pilot: false }, { plansTab: 'true', pilot: true }]) {
       expect(hubStateOf({ book: OFF, plans: plans(body) }), JSON.stringify(body)).toEqual(today());
     }
+  });
+
+  // Handed over as it is. The plans' service reads a missing marker as `false` (services/directionPlansService.js), so through it such an answer would
+  // be a listed account's: the app rests on the server, which always sends the marker (api/forge/shared-research.invitedPlayers.route.test.js).
+  it('a tab with no marker makes nobody a pilot player: only the marker itself does, in both its values', () => {
+    const marked = (marker) => ({ status: 'ready', view: { plansTab: true, pilot: marker }, error: null });
+    for (const none of [undefined, null, 'true', 'false', 1, 0]) {
+      expect(hubStateOf({ book: OFF, plans: marked(none) }), `${typeof none} ${none}`).toEqual(today());
+      expect(hubStateOf({ book: BOOK, plans: marked(none) }), `a book, ${typeof none} ${none}`).toEqual(book(true));
+    }
+    expect(hubStateOf({ book: OFF, plans: { status: 'ready', view: { plansTab: true }, error: null } })).toEqual(today());
+    for (const marker of [true, false]) expect(hubStateOf({ book: OFF, plans: marked(marker) }), String(marker)).toEqual(pilot);
   });
 
   it('with nothing read, today\'s hub', () => {
