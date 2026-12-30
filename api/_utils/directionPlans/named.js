@@ -45,8 +45,8 @@ const shownAs = (symbol) => shortNameOf(displayNameOf(symbol)).toLowerCase();
 // ── 1 and 2: the area's own companies, on the list, kept for a reason that says nothing against them ──────────────────
 
 /**
- * The symbols of a direction's own companies that a run with no plan may name, in the first look's order. Two with one short
- * name are one here too: a company the first look marked as losing is not named under its other share class.
+ * The symbols of a direction's own companies that a run with no plan may name, in the first look's order. A company the
+ * first look marked as losing is not among them under its other share class either.
  */
 export function areaFoundIn(session) {
   const form = session?.form;
