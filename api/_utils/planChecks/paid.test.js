@@ -414,17 +414,21 @@ describe('a sentence that holds a character nobody can see is refused, never str
     expect(lineOf(line)).toEqual(refused(line));
   });
 
-  it('WRITTEN LIMITS, held here so that nobody reads more into the rule than it does: a look-alike letter, and an invisible character of neither class, are not refused', () => {
-    // each of these hides "your plan has" from the plan's-words rule and is KEPT today. A row here that goes red
-    // means the limit was closed: change the row, and the build record's list of limits, together.
+  it('WRITTEN LIMIT, held here so that nobody reads more into the rule than it does: a look-alike letter is not refused', () => {
+    // it hides "your plan has" from the plan's-words rule and is KEPT today. A row here that goes red means the limit
+    // was closed: change the row, and the build record's list of limits, together.
     const CYRILLIC_O = cp(0x43e);
     const CYRILLIC_A = cp(0x430);
+    expect(lineOf(`Deere dealers said y${CYRILLIC_O}ur pl${CYRILLIC_A}n has more cancelled orders.`).removed).toEqual([]);
+  });
+
+  it('a mark that draws nothing, of neither class: the limit of 24 Dec 2026, closed by the word round (29 Dec 2026)', () => {
+    // each of these hid "your plan has" from the plan's-words rule, and was kept until then
     const hidden = [
-      ['look-alike letters from another alphabet', `Deere dealers said y${CYRILLIC_O}ur pl${CYRILLIC_A}n has more cancelled orders.`],
       ['a variation selector (a combining mark, not a format character)', `Deere dealers said y${cp(0xfe0f)}our pl${cp(0xfe0f)}an has more cancelled orders.`],
       ['the combining grapheme joiner (a combining mark)', `Deere dealers said y${cp(0x34f)}our pl${cp(0x34f)}an has more cancelled orders.`],
       ['a filler letter (a letter that draws nothing)', `Deere dealers said y${cp(0x3164)}our pl${cp(0x3164)}an has more cancelled orders.`],
     ];
-    for (const [what, line] of hidden) expect(lineOf(line).removed, what).toEqual([]);
+    for (const [what, line] of hidden) expect(lineOf(line), what).toEqual({ text: null, removed: [{ code: 'invisible_character', category: 'mark_in_word', length: line.length, hash: sha256(line) }] });
   });
 });

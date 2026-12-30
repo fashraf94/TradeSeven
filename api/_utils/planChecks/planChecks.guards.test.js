@@ -4,7 +4,7 @@
 // house parser (filmRoom/__fixtures__/jsSource.js), so a comment or a string cannot hide or fake a finding:
 //   1. the folder's shipped files, by name, and what each may import, by name;
 //   2. pure: no clock, no environment, no network, no store, no log line, no timer, no random number. The pure check
-//      (check, free, lines, model, paid, replay, spend, night, gate) names none of them. Of the job's files, three are
+//      (check, free, lines, model, paid, sentenceClasses, replay, spend, night, gate) names none of them. Of the job's files, three are
 //      named with exactly what they may touch: reader.js and store.js name a store themselves (a collection, a
 //      transaction), run.js and store.js may print a log line, run.js sets a time limit on a model turn and on a
 //      check's vendor reads. readings.js and source.js read only through other folders' readers, with the handle and
@@ -31,7 +31,7 @@ import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../filmRoom/
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
 const LIB = 'api/_utils/planChecks';
-const SHIPPED = ['check.js', 'free.js', 'gate.js', 'lines.js', 'model.js', 'night.js', 'paid.js', 'reader.js', 'readings.js', 'replay.js', 'run.js', 'source.js', 'spend.js', 'store.js', 'updates.js'];
+const SHIPPED = ['check.js', 'free.js', 'gate.js', 'lines.js', 'model.js', 'night.js', 'paid.js', 'reader.js', 'readings.js', 'replay.js', 'run.js', 'sentenceClasses.js', 'source.js', 'spend.js', 'store.js', 'updates.js'];
 const textOf = (name) => readFileSync(path.join(HERE, name), 'utf8');
 const codeOf = (name, text = textOf(name)) => stripComments(text, name);
 /** Code with every string and template literal emptied, so a word inside a line a player reads is not read as code. */
@@ -51,7 +51,9 @@ describe('1. the folder: its shipped files and what each imports, by name', () =
     ['free.js', ['../planWakes/earnings.js', '../sharedResearch/formSchedule.js', '../sharedResearch/session.js', './model.js', './source.js']],
     // sessionUniverse.js and stepSchema.js: the research directory's symbols and the shared rule's own reading of a
     // ticker-shaped word, for a capital word of the handed item's own (the ruling of 27 Dec 2026, point 11)
-    ['paid.js', ['../evidence/publicationNames.js', '../explore/matchRule.js', '../sharedResearch/form.js', '../sharedResearch/sessionUniverse.js', '../sharedResearch/stepSchema.js', './model.js']],
+    ['paid.js', ['../evidence/publicationNames.js', '../explore/matchRule.js', '../sharedResearch/form.js', '../sharedResearch/sessionUniverse.js', '../sharedResearch/stepSchema.js', './model.js', './sentenceClasses.js']],
+    // the word round (29 Dec 2026): what the check's sentence may never say, by class. Words in, a reason out: it loads nothing
+    ['sentenceClasses.js', []],
     // updates.js: the one maker of the `read` block an update carries (the round after the Gate B sitting, section 6)
     ['check.js', ['../evidence/publicationNames.js', '../planWakes/intervals.js', '../sharedResearch/session.js', './free.js', './lines.js', './model.js', './paid.js', './updates.js']],
     ['replay.js', ['../evidence/eodhdNews.js', '../sharedResearch/companies.js', './check.js', './model.js']],
