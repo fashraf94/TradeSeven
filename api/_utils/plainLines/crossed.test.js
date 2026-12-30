@@ -14,7 +14,7 @@ import { checkPlainLine, companyOf } from './checks.js';
 import * as before from './__fixtures__/checksBefore.js';
 import { priceClauseOf } from './lines.js';
 import { withoutNames } from './numbers.js';
-import { dropsOneOfTwo, keepsParts, losesItsDeadline, onlySaysWhenDue, staleTimeOf, strayPartOf, withoutStretches } from './readings.js';
+import { dropsOneOfTwo, keepsParts, losesItsDeadline, miscountsStretch, onlySaysWhenDue, staleTimeOf, strayPartOf, withoutStretches } from './readings.js';
 import { PRICE_VALUE } from './__fixtures__/lineRows.js';
 import * as X from './__fixtures__/crossedLines.js';
 
@@ -43,12 +43,20 @@ const [three, twelve] = ['three', 'twelve'].map((count) => `Quillon Boats does w
 
 describe('j: a deadline keeps its time', () => {
   it('something has not happened by a time: the clause without the time is refused, wherever the stored line says it', () => {
-    expect(over(waiting, (what, when) => losesTime(`${what} ${when}`, plain(what)))).toEqual([[], X.NOT_YET.length * X.A_TIME.length]);
-    expect(over(waiting, (what, when) => losesTime(`${when}, ${what}`, plain(what)))[0]).toEqual([]);
     expect(waiting.length).toBeGreaterThan(3500);
+    expect(over(waiting, (what, when) => losesTime(`${what} ${when}`, plain(what)))).toEqual([[], waiting.length]);
+    expect(over(waiting, (what, when) => losesTime(`${when}, ${what}`, plain(what)))).toEqual([[], waiting.length]);
   });
   it('the clause that keeps the time as it is written is never refused for it', () => {
-    expect(over(waiting, (what, when) => !losesTime(`${what} ${when}`, plain(`${what} ${when}`)))[0]).toEqual([]);
+    expect(over(waiting, (what, when) => !losesTime(`${what} ${when}`, plain(`${what} ${when}`)))).toEqual([[], waiting.length]);
+  });
+  it('a day that stands beside its limit is kept with it', () => {
+    const rows = X.NOT_YET.flatMap((what) => X.DATED_LIMITS.map(([dated, undated]) => [what, dated, undated]));
+    expect(over(rows, (what, dated, undated) => losesTime(`${what} ${dated}`, plain(`${what} ${undated}`)) && !losesTime(`${what} ${dated}`, plain(`${what} ${dated}`)))).toEqual([[], X.NOT_YET.length * X.DATED_LIMITS.length]);
+  });
+  it('a thing said as it stands has not happened either; with the time, or where nothing is waited for, it passes', () => {
+    const stored = 'the yard has not opened by June 30';
+    expect(over(X.AS_IT_STANDS.map((clause) => [clause]), (clause) => losesTime(stored, clause) && !losesTime(stored, `${clause} on June 30`) && !losesTime('Quillon shuts the yard', clause))).toEqual([[], X.AS_IT_STANDS.length]);
   });
   it('a line that waits for no time asks for none', () => {
     expect(over(X.NOT_YET.map((what) => [what]), (what) => !losesTime(what, plain(what)))).toEqual([[], X.NOT_YET.length]);
@@ -66,6 +74,31 @@ describe('e: three months are one quarter, twelve months one year', () => {
   it('it is one year: twelve months pass, three do not', () => {
     expect(over(pairs(X.FALLS, X.ONE_YEAR), (what, when) => letsStretchBy(`${what} ${when}`, twelve) && !letsStretchBy(`${what} ${when}`, three))).toEqual([[], X.FALLS.length * X.ONE_YEAR.length]);
   });
+  it('a result of a quarter or a year is of one, however it goes', () => {
+    const [ofQuarters, ofYears] = [X.OF_A_QUARTER, X.OF_A_YEAR].map((times) => pairs(times, X.A_RESULT).flatMap(([time, result]) => [...X.GOES.map((does) => `Quillon's ${time} ${result} ${does}`), ...X.SHOWN_GOING.map((does) => `Quillon reports ${time} ${result} ${does}`)]).map((stored) => [stored]));
+    expect(over(ofQuarters, (stored) => letsStretchBy(stored, three) && !letsStretchBy(stored, twelve))).toEqual([[], X.OF_A_QUARTER.length * X.A_RESULT.length * (X.GOES.length + X.SHOWN_GOING.length)]);
+    expect(over(ofYears, (stored) => letsStretchBy(stored, twelve) && !letsStretchBy(stored, three))).toEqual([[], X.OF_A_YEAR.length * X.A_RESULT.length * (X.GOES.length + X.SHOWN_GOING.length)]);
+  });
+  it('a line that counts them, or the reports that tell of them, lets neither by, whatever numbers it holds', () => {
+    const miscounts = (stored, clause) => miscountsStretch(bare(clause), bare(stop(stored)));
+    const counted = [...X.COUNTED_QUARTERS.map((stored) => [stored, three]), ...X.COUNTED_YEARS.map((stored) => [stored, twelve]), ...X.SEVERAL_REPORTS.flatMap((where) => [[`Quillon's quarterly sales fall in ${where}`, three], [`Quillon's annual sales fall in ${where}`, twelve]])];
+    expect(over(counted, (stored, clause) => !letsStretchBy(stored, clause) && miscounts(stored, clause))).toEqual([[], X.COUNTED_QUARTERS.length + X.COUNTED_YEARS.length + X.SEVERAL_REPORTS.length * 2]);
+    expect(over(X.ONE_REPORT.map((where) => [`Quillon's quarterly sales fall in ${where}`]), (stored) => letsStretchBy(stored, three) && !miscounts(stored, three))).toEqual([[], X.ONE_REPORT.length]);
+  });
+  it('"three months before" and "twelve months before" pass only where the stored line compares with the quarter or the year before', () => {
+    const than = (count) => [`Quillon Boats sells less than in the ${count} months before`, `Quillon Boats sells less than ${count} months earlier`];
+    const every = (stored, count) => than(count).every((clause) => letsStretchBy(stored, clause));
+    const none = (stored, count) => than(count).every((clause) => !letsStretchBy(stored, clause));
+    expect(over(X.FROM_THE_QUARTER_BEFORE.map((stored) => [stored]), (stored) => every(stored, 'three') && none(stored, 'twelve'))).toEqual([[], X.FROM_THE_QUARTER_BEFORE.length]);
+    expect(over(X.NOT_THE_QUARTER_BEFORE.map((stored) => [stored]), (stored) => none(stored, 'three'))).toEqual([[], X.NOT_THE_QUARTER_BEFORE.length]);
+    expect(over(X.FROM_THE_YEAR_BEFORE.map((stored) => [stored]), (stored) => every(stored, 'twelve') && none(stored, 'three'))).toEqual([[], X.FROM_THE_YEAR_BEFORE.length]);
+    expect(over(X.NOT_THE_YEAR_BEFORE.map((stored) => [stored]), (stored) => none(stored, 'twelve'))).toEqual([[], X.NOT_THE_YEAR_BEFORE.length]);
+    // the quarter before is one quarter, however many reports tell of it
+    expect(over(X.SEVERAL_REPORTS.map((where) => [`Quillon's sales fall from the quarter before in ${where}`]), (stored) => every(stored, 'three'))).toEqual([[], X.SEVERAL_REPORTS.length]);
+  });
+  it('a thing paid or sold by the quarter or the year is no stretch of the event', () => {
+    expect(over(X.PAID_BY_IT, (stored, count) => !letsStretchBy(stored, count === 'three' ? three : twelve))).toEqual([[], X.PAID_BY_IT.length]);
+  });
   it('it is neither, or the line names no stretch: none passes', () => {
     const rows = [...pairs(X.FALLS, X.NO_ONE_STRETCH), ...X.FALLS.map((what) => [what, 'again'])];
     expect(over(rows, (what, when) => [three, twelve].every((clause) => !letsStretchBy(`${what} ${when}`, clause)))).toEqual([[], X.FALLS.length * (X.NO_ONE_STRETCH.length + 1)]);
@@ -80,9 +113,16 @@ describe('i and h: two things joined by "or"', () => {
   it('an "or" that only widens a figure is no second event', () => {
     expect(over(X.ONE_EVENT_WITH_OR.map((stored) => [stored]), (stored) => !dropsOne(stored, 'Quillon Boats does worse'))).toEqual([[], X.ONE_EVENT_WITH_OR.length]);
   });
+  it('"flat or lower" is one state: a clause that says the thing does not grow holds it, one that holds a half does not', () => {
+    const clause = (text) => plain(text.replace(/^sales/, 'sales of Quillon'));
+    expect(over(pairs(X.FLAT_OR_LOWER, X.HOLDS_BOTH), (stored, says) => !dropsOne(stored, clause(says)))).toEqual([[], X.FLAT_OR_LOWER.length * X.HOLDS_BOTH.length]);
+    expect(over(pairs(X.FLAT_OR_LOWER, X.HOLDS_ONE), (stored, says) => dropsOne(stored, clause(says)))).toEqual([[], X.FLAT_OR_LOWER.length * X.HOLDS_ONE.length]);
+  });
   it('a price test speaks of the stock by any of its names and any of its moves, and of nothing else', () => {
     expect(over(pairs(X.THE_STOCK, X.ITS_MOVE), (what, does) => hasPriceLine(`${what} ${does}`))).toEqual([[], X.THE_STOCK.length * X.ITS_MOVE.length]);
     expect(over(pairs(X.NOT_THE_STOCK, X.A_FALL), (what, does) => !hasPriceLine(`${what} ${does}`))).toEqual([[], X.NOT_THE_STOCK.length * X.A_FALL.length]);
+    expect(over(X.NO_PRICE.map((text) => [text]), (text) => !hasPriceLine(text))).toEqual([[], X.NO_PRICE.length]);
+    expect(over(X.A_PRICE.map((text) => [text]), hasPriceLine)).toEqual([[], X.A_PRICE.length]);
   });
   it('and none is shown over a text that names a second event, on either side of the "or"', () => {
     const rows = X.EVENTS.flatMap(([event]) => ['the stock falls 15%', 'its shares drop 15% from the latest close'].flatMap((move) => [[`${event} or ${move}`], [`${move} or ${event}`], [`${move}, or ${event}`]]));
@@ -124,7 +164,7 @@ describe('f: a part of a whole, and a place in a row', () => {
     expect(over(pairs(X.ORDINALS, X.WHOLES), (o, whole) => !saysPart(`${whole} drop a ${o} or more`, `${whole} fall by a ${o}`) && saysPart(`${whole} drop a ${o} or more`, `${whole} fall by two ${o}s`))).toEqual([[], X.ORDINALS.length * X.WHOLES.length]);
   });
   it('and the row is told of each part a clause leaves out', () => {
-    expect(over(parts, (stored) => !keepsParts('it does worse', stop(stored)) && keepsParts(stored, stop(stored)))[0]).toEqual([]);
+    expect(over(parts, (stored) => !keepsParts('it does worse', stop(stored)) && keepsParts(stored, stop(stored)))).toEqual([[], parts.length]);
   });
 });
 
@@ -154,9 +194,14 @@ describe('the door the app uses, over a share of the same lines', () => {
     expect(over(lines, (stored, clause, answer) => answerOf({ checkPlainLine }, stored, clause) === answer)).toEqual([[], lines.length]);
     expect(lines.length).toBeGreaterThan(300);
   });
-  it('and the rules before this build showed what is refused now, but for a stretch; and refused nothing here but a stretch that is shown now', () => {
-    const was = lines.map(([stored, clause, is]) => [stored, clause, answerOf(before, stored, clause), is]);
-    expect(was.filter(([, , old, is]) => old !== is && !(old === 'shown' && [NO_DAY, ONE_OF_TWO, DUE, STALE, PART].includes(is)) && !(old === NUMBER && is === 'shown')).map((row) => row.join(' | '))).toEqual([]);
-    expect(was.filter(([, , old, is]) => old === 'shown' && is !== 'shown').length).toBeGreaterThan(100);
+  it('what changed since the rules before this build is what the page brought: new refusals of a line they showed, and a stretch they refused', () => {
+    const both = lines.map(([stored, clause]) => [stored, clause, answerOf(before, stored, clause), answerOf({ checkPlainLine }, stored, clause)]);
+    const changed = both.filter(([, , old, is]) => old !== is);
+    const [refusedNow, shownNow] = [changed.filter(([, , old]) => old === 'shown'), changed.filter(([, , , is]) => is === 'shown')];
+    expect(changed.length).toBe(refusedNow.length + shownNow.length);
+    expect([...new Set(refusedNow.map(([, , , is]) => is))].sort()).toEqual([DUE, ONE_OF_TWO, NO_DAY, PART, STALE].sort());
+    expect(shownNow.filter(([, clause, old]) => old !== NUMBER || !/ (?:three|twelve) months/.test(clause))).toEqual([]);
+    expect(refusedNow.length).toBeGreaterThan(150);
+    expect(shownNow.length).toBeGreaterThan(30);
   });
 });

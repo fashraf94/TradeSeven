@@ -156,11 +156,14 @@ describe('WHAT PASSED BEFORE STILL PASSES, but for the new refusals', () => {
     ...ofModel.flatMap((rule) => [...ROWS[rule].refused, ...ROWS[rule].passes]).map((row) => [row.slice(0, 3).join(' | '), rowThrough(before, row), rowThrough(now, row)]),
     ...PAGE_ROWS.map(([stored, plain]) => [`${stored} | ${plain}`, rowThrough(before, ['washers', stored, plain]), rowThrough(now, ['washers', stored, plain])]),
   ];
-  it('a line that was shown is shown, or refused by a rule of b, f, g, i or j; and by the letter of e, one line', () => {
+  it('a line that was shown is shown, or refused by a rule of b, f, g, i or j; and by the letter of e, "three months" beside a three the stored line counts with', () => {
     const stopped = all.filter(([, was, is]) => was === 'shown' && is !== 'shown');
-    // e's own letter: "it does not pass when the stored line counts quarters". The old rules let this one by, because "three straight quarters" holds a three
+    // e's own letter: "it does not pass when the stored line counts quarters". The old rules let these by, because "three straight quarters" holds a three
     const byLetterE = stopped.filter(([, , is]) => !NEW_REFUSALS.includes(is));
-    expect(byLetterE).toEqual([['boats | Quillon ships fewer boats for three straight quarters. | Quillon Boats sells fewer boats for three months', 'shown', 'number/written_out']]);
+    expect(byLetterE).toEqual([
+      ['Quillon ships fewer boats for three straight quarters.', 'Quillon Boats sells fewer boats for three months'], ['Quillon\'s sales fall in each of its next three quarterly reports.', 'Quillon Boats sells less for three months'],
+      ['Quillon\'s sales fall in each of its next three reports.', 'Quillon Boats sells less for three months'], ['Quillon\'s boat sales fall for another quarter, after three poor ones.', 'Quillon Boats sells fewer boats for three months'],
+    ].map(([stored, plain]) => [`boats | ${stored} | ${plain}`, 'shown', 'number/written_out']));
     // each new refusal but the model's own "none" stops lines the old rules showed
     expect([...new Set(stopped.map(([, , is]) => is))].sort()).toEqual([...NEW_REFUSALS.filter((r) => r !== 'no_event/said_none'), 'number/written_out'].sort());
     expect(all.filter(([, was]) => was === 'shown').length).toBeGreaterThan(300);
@@ -174,7 +177,7 @@ describe('WHAT PASSED BEFORE STILL PASSES, but for the new refusals', () => {
       ROWS[rule].refused.filter((row) => rowThrough(before, row) === 'shown').length,
       ROWS[rule].passes.filter((row) => rowThrough(before, row) !== 'shown').length,
     ]]));
-    expect(count).toEqual({ a: [0, 7], b: [11, 0], c: [0, 9], d: [0, 10], e: [1, 23], f: [19, 0], g: [10, 2], i: [19, 0], j: [40, 0] });
+    expect(count).toEqual({ a: [0, 7], b: [11, 0], c: [0, 9], d: [0, 10], e: [4, 30], f: [20, 0], g: [10, 2], i: [21, 0], j: [47, 0] });
   });
 });
 

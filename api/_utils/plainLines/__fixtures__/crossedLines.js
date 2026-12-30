@@ -33,12 +33,19 @@ export const A_TIME = list(`by June 30 | by June 30, 2027 | by 2027-06-30 | by J
   | by the end of fiscal 2027 | by Thanksgiving | by Labor Day`);
 /** What only measures: a state nobody waits for. */
 export const MEASURED = list(`sales do not grow | orders do not recover | prices do not improve | Quillon does not sell more boats | Quillon does not beat its forecast | sales stay flat | Quillon shows no growth | sales are not higher | Quillon does not make a profit
-  | Quillon fails to grow | orders remain weak | Quillon does not meet its own forecast | sales have not recovered | demand does not pick up | Quillon reports no growth in orders | sales fail to rise`);
+  | Quillon fails to grow | orders remain weak | Quillon does not meet its own forecast | sales have not recovered | demand does not pick up | Quillon reports no growth in orders | sales fail to rise | Quillon does not grow sales
+  | Quillon does not grow its order book | Quillon does not increase its profit | Quillon does not improve its output | Quillon fails to add customers`);
 /** The time it is measured over or against: a line may leave it out. */
 export const MEASURED_OVER = list(`in June | in the third quarter | in 2027 | in the next quarter | next quarter | this year | for the year | over the next two quarters | at its next report | in its next report | from a year before | from June | compared with June
   | for two quarters | in the first half | during the holidays | year over year`);
 /** The time it has not happened by, also for what only measures. */
 export const MEASURED_BY = list('by June 30 | by June | by the end of the year | by its next report | before 2028 | by the third quarter | until 2028');
+/** The yard has not opened by a day: what a clause may say of it with no "not" is as true on the plan's first day. */
+export const AS_IT_STANDS = list(`the yard is closed | the yard is shut | the yard is offline | the yard is down | the yard is idle | the yard sits empty | the yard sits dark | the yard is on hold | the yard is halted | the yard is suspended | the yard is out of service | the yard is overdue
+  | the yard stands still | the yard is awaiting its permit | the yard is under review | the yard goes unopened | the yard lies idle | work at the yard is paused | the strike at the yard goes on | the talks about the yard continue`);
+/** A limit that holds a day of its own, and the same limit without the day. */
+export const DATED_LIMITS = Object.freeze([['by its next report, June 30', 'by its next report'], ['before the vote on June 30', 'before the vote'], ['by the end of the quarter, June 30', 'by summer'], ['before the holidays, by December 20', 'before the holidays'],
+  ['by the next meeting, on June 12', 'by the next meeting'], ['by its next report in June', 'by its next report']]);
 
 // ── (e) ──────────────────────────────────────────────────────────────────────
 
@@ -56,6 +63,35 @@ export const NO_ONE_STRETCH = list(`in June | in the first half | by the end of 
   | in three of the next four quarters | on the last day of the quarter | for one more quarter | late in the year | early in the quarter | until next quarter | before next year | at the start of the quarter | in the first month of the quarter
   | in the first nine months of the year | for the fourth quarter running | for the first time in two years | by the third quarter | by next year | in the second and third quarters | in Q2 and Q3 | at a quarter of its yards | by a quarter | at year-end`);
 
+/** A result of one quarter, or of one year, and how it goes: "third-quarter revenue declines" is the verb, and one quarter. */
+export const OF_A_QUARTER = list('third-quarter | quarterly | Q3 | fourth-quarter | next-quarter');
+export const OF_A_YEAR = list('annual | full-year | fiscal 2027 | yearly');
+export const A_RESULT = list('revenue | profit | output | boat revenue | income from ferries');
+export const GOES = list(`falls | declines | drops | decreases | slips | shrinks | misses its forecast | misses estimates | weakens | comes in below its forecast | is lower | is down 5% | falls short of its forecast | slows | is weaker than expected | fails to grow | stays flat | disappoints`);
+export const SHOWN_GOING = list('falling | down | down 5% | lower than its forecast | declining | weaker than expected | shrinking');
+/** Lines that count quarters, or years, each in its own way: more than one, or one more. */
+export const COUNTED_QUARTERS = list(`Quillon's sales fall in each of its next two quarterly reports | Quillon's sales fall in either of its next two quarterly reports | Quillon's next two quarterly reports show falling sales | Quillon reports lower sales in two of its next four quarterly reports
+  | Quillon reports lower sales in back-to-back quarterly reports | Quillon's sales fall in each of its next three quarterly reports | Quillon posts a second quarterly loss | Quillon posts its third straight quarterly loss | Quillon posts another quarterly loss
+  | Quillon posts one more quarterly decline in sales | Quillon posts several quarterly losses | Quillon posts further quarterly declines in sales | Quillon posts quarterly losses | Quillon's quarterly reports show falling sales | Quillon's sales fall this quarter and next
+  | Quillon's sales fall in the quarter and the following one | Quillon posts its second weak quarter | Quillon's sales fall through the third quarter | Quillon's sales fall in every quarterly report | Quillon's sales fall in the second and third quarterly reports
+  | Quillon's sales fall in this quarterly report and the next | Quillon's sales fall in Q3 and again in Q4 | Quillon's sales fall in Q3 as well as Q4 | Quillon's sales fall in the third quarter and again in the fourth | Quillon's sales fall in the third quarter, then in the fourth
+  | Quillon's sales fall in any quarter | Quillon's sales swing from quarter to quarter | Quillon's sales fall in the summer quarter of each year | Quillon's sales fall in the first three quarters | Quillon's sales fall in the next few quarterly updates`);
+export const COUNTED_YEARS = list(`Quillon's sales fall in each of its next two annual reports | Quillon posts a second annual loss | Quillon posts its third straight annual loss | Quillon posts another annual loss | Quillon's annual reports show falling sales | Quillon's sales fall this year and next
+  | Quillon's sales fall in fiscal 2027 and fiscal 2028 | Quillon posts two more annual losses | Quillon's sales fall in fiscal 2027 and again in 2028 | Quillon's sales fall in the year and the following one | Quillon's sales fall in every annual report | Quillon's sales fall in the next few years`);
+/** One report tells of one quarter or year; several, of several. */
+export const ONE_REPORT = list('its next report | its next quarterly report | the third-quarter report | its next earnings call | its next trading update | one report');
+export const SEVERAL_REPORTS = list('each of its next two reports | both reports | two of its next four earnings calls | either of its next two reports | three straight reports | every report | its next two updates | back-to-back reports | each earnings report | 3 reports');
+/** Set against the quarter before, or the year before; and lines that compare with something else, or with nothing. */
+export const FROM_THE_QUARTER_BEFORE = list(`Quillon's third-quarter sales fall from the second quarter | Quillon's sales are lower in Q3 than in Q2 | Quillon's sales fall sequentially | Quillon's sales fall sequentially in its next report | Quillon's sales decline in the third quarter from the second
+  | Quillon's Q1 sales fall below Q4 | Quillon's Q3 2027 sales fall below Q2 2027 | Quillon's sales fall quarter over quarter | Quillon's sales fall from the quarter before | Quillon sells less than in the prior quarter | Quillon's sales fall below last quarter`);
+export const NOT_THE_QUARTER_BEFORE = list(`Quillon's second-quarter sales fall below the third quarter | Quillon's Q3 2027 sales fall below Q2 2026 | Quillon's third-quarter sales fall from the first quarter | Quillon's third-quarter sales fall | Quillon's Q3 sales fall from a year earlier
+  | Quillon's September sales fall sequentially | Quillon's annual sales fall sequentially | Quillon's Q4 sales fall from Q1 | Quillon cuts its quarterly forecast | Quillon's third-quarter sales miss its forecast`);
+export const FROM_THE_YEAR_BEFORE = list(`Quillon's annual sales fall below the year before | Quillon's annual sales fall from a year earlier | Quillon's sales fall below last year | Quillon's fiscal 2027 sales fall below fiscal 2026 | Quillon's annual sales fall year over year
+  | Quillon's annual sales fall | Quillon's full-year sales decline by 10% | Quillon's sales drop in fiscal 2027 | Quillon sells fewer boats for the year | Quillon reports lower annual sales`);
+export const NOT_THE_YEAR_BEFORE = list(`Quillon cuts its annual sales forecast | Quillon's annual sales fall short of its forecast | Quillon's fiscal 2027 sales miss its own target | Quillon's annual sales growth falls | Quillon's annual sales fall below its target | Quillon's annual sales disappoint | Quillon sells fewer boats for the year than it planned | Quillon's third-quarter sales fall from the second quarter`);
+/** Paid or sold by the quarter or the year: the event has no such stretch. */
+export const PAID_BY_IT = Object.freeze([['Quillon cuts its quarterly dividend', 'three'], ['Quillon\'s annual dividend is cut', 'twelve'], ['Quillon raises its annual fee', 'twelve'], ['Quillon loses annual subscribers', 'twelve'], ['Quillon ends its quarterly payout', 'three']]);
+
 // ── (h and i) ────────────────────────────────────────────────────────────────
 
 /** Events, each as a stored line says it and as a plain line would. */
@@ -71,12 +107,22 @@ export const ONE_EVENT_WITH_OR = list(`Quillon's sales fall 20% or more | Quillo
   | Quillon shuts one or two yards | Quillon shuts two or more yards | Quillon loses a third or more of its buyers | orders fall 5 to 10 percent or more | Quillon delivers 40 boats or fewer | Quillon delivers 40 or fewer boats | Quillon delivers 40 boats or so
   | growth is 0% or lower | Quillon opens the yard on or after June 30 | Quillon shuts the yard for a day or two | orders fall for two quarters or more | orders fall for two or three quarters | the margin is 6% or 7% | the yard opens in June or July
   | a boat costs $40 or $50 more | orders are 20% or more below the year before | sales come in at $62.3 billion or lower | the backlog falls to 40 boats or below | one or more yards shut | one or both yards shut | whether or not the Navy pays, orders fall
-  | Quillon sells half or less of its boats`);
+  | Quillon sells half or less of its boats | Quillon's sales fall 20% or more from last year | Quillon loses 20% or more of its buyers | Quillon's sales fall 20% or more this quarter | Quillon's sales fall 5% or more annually`);
+/** One state said by its two halves; clauses that hold both of them, and clauses that hold one or neither. */
+export const FLAT_OR_LOWER = list(`sales are flat or lower | sales are flat or slightly down | sales are flat or somewhat lower | sales are flat or even lower | sales are lower or flat | sales stay flat or fall | sales stay flat or fall slightly | sales are unchanged or worse | Quillon reports flat or slightly lower sales
+  | sales stop growing or start to shrink | sales do not grow or even fall`);
+export const HOLDS_BOTH = list('sales do not grow | Quillon does not grow its sales | sales stop growing | sales are not up | sales are not higher | Quillon sells no more boats than before | sales are flat or fall | Quillon does not sell more boats');
+export const HOLDS_ONE = list('sales fall | sales stay flat | sales are lower | Quillon sells fewer boats | sales never recover | sales do not grow as fast | Quillon gets no more orders | sales are not up as much');
 export const THE_STOCK = list(`the stock | Quillon's stock | its shares | the shares | shares | the share price | its stock price | Quillon stock | Quillon shares | the common stock | the company's stock | the price of the stock | the stock price | shares of Quillon | stock`);
 export const ITS_MOVE = list(`falls 15% | falls 15% from its latest close | drops 15 percent or more | closes 15% lower | loses 15% | is 15% below its December 9 close | sinks to $34 | trades below $34 | slides 15% in a week | hits $34 | is down 15% | closes at $34 or lower
   | has fallen 15% | ends a day 15% under the December 9 close | breaks below $34 | gives up 15% | drops | moves 15% lower | comes down 15%`);
 export const NOT_THE_STOCK = list(`boat sales | the backlog | its market share | Quillon's market share | dealers' stock | a rival's stock | the stock of unsold boats | its stock of boats | dealer stock | earnings per share | the dividend per share | boat prices | the oil price
   | the margin | stock levels | its share of the market | its share of Navy orders | orders | a rival's share price | too much stock | the number of its shares`);
+/** Whole texts of a price test: of goods, or of another thing's move; and of the stock, said less plainly. */
+export const NO_PRICE = list(`Quillon trims its stock by 15% | Quillon reduces the stock it holds by 15% | stock at hand falls 15% | Quillon shares in a 15% drop in boat sales | Quillon's stock-in-trade ferry line shrinks | the shares are pledged and boat orders fall 15% | the stock is widely held while sales fall 15%
+  | Quillon cuts its stock and margins fall 15%`);
+export const A_PRICE = list(`shares in the company fall 15% | shares in Quillon fall 15% | investors sell the stock and it drops 15% | the stock is weak and closes 15% lower | the shares slip and end 15% down | the stock falls 15% as orders fall | the stock, which has doubled, drops 15% | the shares, already weak, drop 15%
+  | a broker cuts the stock's rating and it falls 15% | holders of the stock lose 15%`);
 export const A_FALL = list('falls 15% | falls 15% from a year before | drops 15 percent or more | loses 15% | sinks to $34 | is down 15% | rises 15% | falls below 40');
 
 // ── (b) ──────────────────────────────────────────────────────────────────────

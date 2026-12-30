@@ -420,6 +420,10 @@ describe('what the plans row is told about a part and a stretch: a plain line th
     expect(keepsParts('a third of its boats leak', 'Two thirds of its boats leak.')).toBe(false);
     expect(keepsParts('boats leak', 'Boats leak.')).toBe(true);
   });
+  it('what stands beside a thing in a row may be a part or a place: the clause keeps it, whichever it is', () => {
+    expect(keepsParts('Quillon Boats loses a boat buyer', 'Quillon loses a third boat buyer.')).toBe(false);
+    expect(keepsParts('Quillon Boats loses a third boat buyer', 'Quillon loses a third boat buyer.')).toBe(true);
+  });
 });
 
 describe('no reading is slow, whatever a long answer holds', () => {
