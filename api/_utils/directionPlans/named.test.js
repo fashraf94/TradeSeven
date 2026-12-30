@@ -22,10 +22,11 @@ import { RESEARCH_SESSION_UNIVERSE, symbolsHoldingWord } from '../sharedResearch
 // here as the server loads it, and is never mocked.
 import { NAMED_MAX, NAMED_REASONS, areaFoundIn, nameStandsIn, namedIn, namedViewOf, tapTextOf, textsReadIn } from './named.js';
 
-// The wider list, as it ships; one row turns it back.
-const flags = vi.hoisted(() => ({ universe: 'on' }));
+// The wider list, as it ships; one row turns it back. And each company by its listed name; one row lists a company under another one's.
+const flags = vi.hoisted(() => ({ universe: 'on', listedAs: {} }));
 vi.mock('../../../src/config/sharedResearchFlags.js', async (importOriginal) => ({ ...(await importOriginal()), get SHARED_RESEARCH_UNIVERSE_MODE() { return flags.universe; } }));
-beforeEach(() => { flags.universe = 'on'; });
+vi.mock('../sharedResearch/form.js', async (importOriginal) => { const form = await importOriginal(); return { ...form, displayNameOf: (symbol) => flags.listedAs[symbol] ?? form.displayNameOf(symbol) }; });
+beforeEach(() => { Object.assign(flags, { universe: 'on', listedAs: {} }); });
 
 const UID = 'u1';
 const URLS = [1, 2, 3].map((n) => `https://news${n}.example.com/story`);
@@ -165,6 +166,8 @@ describe('3 · its name stands in what was read, not only its ticker', () => {
     ['VERX', 'Vertex Pharmaceuticals and Moderna raised their forecasts.', false],
     ['VERX', 'Vertex raised its forecast.', true],
     ['VERX', 'Vertex, Inc. raised its forecast.', true],
+    // and it is a name only as it is written
+    ['VERX', 'The vertex of the price curve moved.', false],
     ['XYZ', 'H&R Block, Inc. raised its forecast.', false],
     ['XYZ', 'Block, Inc. raised its forecast.', true],
     // a name that is the ticker letter for letter says no more than the ticker
@@ -261,6 +264,12 @@ describe('4 · what a tap writes', () => {
     expect(tapTextOf(symbol, UID)).toBe(text);
     expect(readBack(text)).toMatchObject({ read: 'ticker', symbol });
   });
+  it('a listed name that is read as another company is never written: the ticker stands in its place', () => {
+    // no company of the list has such a name (the row over all of them); a new list can bring one
+    flags.listedAs = { AAL: 'Delta Air Lines Inc' };
+    expect(readBack('Delta Air Lines Inc')).toMatchObject({ read: 'ticker', symbol: 'DAL' });
+    expect([tapTextOf('AAL', UID), tapTextOf('DAL', UID)]).toEqual(['AAL', 'Delta Air Lines Inc']);
+  });
   it('a company that no text is read back as is not named: a player whose starts read the game\'s own list', () => {
     const [s, facts] = [session({ sellers: ['DAL', 'NVDA'] }), recordOf(finding('Delta Air Lines and NVIDIA both grew.'))];
     expect(symbolsNamed(s, facts)).toEqual(['DAL', 'NVDA']);
@@ -274,6 +283,9 @@ describe('the ones that stand', () => {
   const AIRLINES = ['UAL', 'DAL', 'LUV', 'ALK', 'JBLU'];
   const FACTS = recordOf(finding('Delta Air Lines, United Airlines, Southwest Airlines, Alaska Air Group and JetBlue Airways fly more people.'));
 
+  it('a company the first look has twice is one', () => {
+    expect(symbolsNamed(session({ sellers: ['DAL', 'DAL', 'UAL'], context: [kept('DAL'), kept('UAL')] }), recordOf(finding('Delta and United Airlines both grew.')))).toEqual(['DAL', 'UAL']);
+  });
   it('three at the most, in the order the first look named them; one that does not pass gives its place to the next', () => {
     expect(NAMED_MAX).toBe(3);
     expect(symbolsNamed(session({ sellers: AIRLINES }), FACTS)).toEqual(['UAL', 'DAL', 'LUV']);

@@ -58,7 +58,7 @@ export function areaFoundIn(session) {
     const reasons = context.filter((c) => c.symbol === symbol).map((c) => c.reason);
     return reasons.length > 0 && reasons.every((reason) => NAMED_REASONS.includes(reason));
   };
-  return [...new Set(listOf(form.areaSellers).map((c) => c?.symbol))]
+  return listOf(form.areaSellers).map((c) => c?.symbol)
     .filter((symbol) => typeof symbol === 'string' && universe.has(symbol) && kept(symbol) && !losing.includes(shownAs(symbol)));
 }
 
