@@ -1,6 +1,6 @@
 # Build record: a direction that ends with no plan names the companies the research found
 
-**Date:** Wednesday, December 30, 2026, 1:25 AM CT. **Branch:** `claude/companies-found-no-plan`, a draft pull request on Hold, cut from `origin/main` at `fbe228f51`, with main taken in at `041936fb1` (the directions switch, pull request 1267). **The code is frozen at** `e6dc091e2143ceed1ba1b08f66a17b064627672b`; what follows it changes this record alone. "The page" is the build page of 29 Dec 2026, 4:07 PM CT. "The go" is the page of 29 Dec 2026, 6:30 PM CT, which wins where the two differ and holds the founder's yes to the seven lines. **Cost:** $0: no model call, no database, no request to the live app.
+**Date:** Wednesday, December 30, 2026, 1:35 AM CT. **Branch:** `claude/companies-found-no-plan`, a draft pull request on Hold, cut from `origin/main` at `fbe228f51`, with main taken in at `041936fb1` (the directions switch, pull request 1267). **The code is frozen at** `e6dc091e2143ceed1ba1b08f66a17b064627672b`; what follows it changes this record alone. "The page" is the build page of 29 Dec 2026, 4:07 PM CT. "The go" is the page of 29 Dec 2026, 6:30 PM CT, which wins where the two differ and holds the founder's yes to the seven lines. **Cost:** $0: no model call, no database, no request to the live app.
 
 No switch is touched. The form's switch (`SHARED_RESEARCH_FORM_MODE`) decides who has directions at all, and it stays as main has it: `'allowlist'`, which is the founder's accounts today (ASSUMED: the comment beside the switch says so; the live setting was not read). So they see this on the merge, and an invited player gets it with the form. The guide's switch is off on main, so its half of this build is drawn for nobody yet.
 
@@ -10,10 +10,10 @@ Lines are those of `e6dc091e2`, and each was read in this session (VERIFIED). Wh
 |---|---|
 | The line, the names, the tap (page 3; go 3 and 4) | **Done.** The seven approved lines stand letter for letter, and there is no other new word for a player (section 1) |
 | Which companies may be named (page 4; go 2 and 3) | **Done**, by code alone, and counted over all 2,469 companies of the wider list (section 3) |
-| Where the names are kept | On the run, by the write that closes it. That write never waits longer than 1.5 seconds and never fails for the names (section 3) |
+| Where the names are kept (go 3) | On the run, by the write that closes it. That write never fails for the names. **It can wait for them, 1.5 seconds at the most, where the go says never:** section 5 |
 | Every other ending | **As it was**, letter for letter (section 2) |
 | What must not move (page 5) | **None of it moved** (section 4) |
-| The guide's screen and its strip (go 1 and 3) | **Built.** Drawn for nobody until the guide's switch goes on |
+| The guide's screen and its strip (go 1 and 3) | **Built.** Drawn for nobody until the guide's switch goes on. **In three cases the strip says neither of the lines the go names:** section 5 |
 | Tests, planted faults, keyboard, pictures (page 7; go 5) | **Done** (sections 6 and 8) |
 | Review (go 1) | **Done**: nine readers, 27 findings, none left without a decision (section 7) |
 | The area's words, any switch | **Left out**, as the go says |
@@ -81,19 +81,25 @@ Of two companies with one short name the first stands. Three at the most, in the
 - **The removal of a player** deletes the session whole. `api/_utils/playerRemoval/firestore.test.js` shows it for a session with such a run.
 - **An invited player** is sent `named` because `api/_utils/invitedPlayers/playerView.js:146` names it, field by field.
 
-## 5. Chosen where the page left it open
+## 5. Two departures from the go's letter, and what was chosen where the pages left it open
+
+**Two places where this build does not keep to the go's letter.** Both are the founder's to overrule.
+
+1. **The close can wait, for 1.5 seconds at the most.** The go says "Closing the run never waits on the names." It also accepts that the names are "written once by the closing write", and the facts they are read in stand in another document. So that document has to be read before the run can close. It is read only for the one ending that can name companies, and only when the first look found any. When it is late, missing or broken, the run closes without names, and names nobody later either. The 1.5 seconds are the limit the tab has for its offers, and they hold for the whole close, however often the store runs the closing write again. What the wait can cost stands in section 9. The way without any wait is to close the run first and to add the names in a second write.
+2. **The guide's strip says neither of its other two lines in three cases where the names are plain text.** The go says "Where they are plain text, the strip says one of its other two lines." In all three the strip does what it does on main. With older plans to choose from, the guide is at its next part, and the strip speaks of those plans. Where no direction can be given for another reason than today's two being used (the month's research is used up, or paid research is off), it is silent: "Try another direction." and "You can give another direction tomorrow." would both be untrue. Where a search of the first look failed (`first_look_failed`), it is silent: its words are for a look that came to its end. The guide's switch is off, so nobody sees any of this yet.
+
+**Chosen where the two pages left it open.**
 
 1. **What stands on a button.** The ticker first and in bold, then the short name: "**DAL** Delta Air Lines". Where the short name is the ticker, the ticker once. A screen reader hears what stands on the button and then the whole listed name.
 2. **A double press.** A tap takes the focus to the box, beside the button that starts a direction. So any start within half a second after a tap is held back, whatever it was pressed with, and a return key still held down from the tap sends nothing (`src/hooks/useHubPlans.js:77`).
 3. **The whole listed name counts only where it is no part of another company's.** "Vertex" in "Vertex Pharmaceuticals" and "Block, Inc." in "H&R Block, Inc." name nobody by the first of the page's two ways. The second way, the reader the page names, stands to the letter.
 4. **A company the first look marked as losing is not named under its other share class** either.
-5. **The wait at the close** is 1.5 seconds in all, as long as the tab waits for its offers, however often the store runs the closing write again. A run whose record came later than that names nobody for good.
-6. **The record is read beside the closing transaction**, not through it: a read that fails inside one can take the close down with it (`api/_utils/directionPlans/store.js:263`).
-7. **In the guide.** With older plans to choose from, the strip speaks of those plans, and the companies are plain text. Where the first look was not trusted (`first_look_failed`), the strip stays silent as it did, and the names still show. A tap takes the place of a newer thought typed at the same place and not sent. In the guide's box the caret stands after the company, as in today's box. The small bar of a run over the guide's example says the line without the names.
-8. **While a start is on its way** the names stay, as buttons that cannot be pressed, with the line over them: the offered directions do the same.
-9. **After a start that did not go through** its line stays under the box when a company is tapped, as it does when an offered direction is picked. "Try again" then sends the company, as a press of its own.
-10. **A run that ended before this build, or whose closing write never came,** shows the line it always had.
-11. **35 files, where the page counted about eight:** 19 of code, 16 of tests and made-up data. The go added the guide's own screens, the view of an invited player, and the tests of the copy and the removal of a player's data.
+5. **The record is read beside the closing transaction**, not through it: a read that fails inside one can take the close down with it (`api/_utils/directionPlans/store.js:263`).
+6. **In the guide.** The names also show after a first look in which a search failed. A tap takes the place of a newer thought typed at the same place and not sent. In the guide's box the caret stands after the company, as in today's box. The small bar of a run over the guide's example says the line without the names.
+7. **While a start is on its way** the names stay, as buttons that cannot be pressed, with the line over them: the offered directions do the same.
+8. **After a start that did not go through** its line stays under the box when a company is tapped, as it does when an offered direction is picked. "Try again" then sends the company, as a press of its own.
+9. **A run that ended before this build, or whose closing write never came,** shows the line it always had.
+10. **35 files, where the page counted about eight:** 19 of code, 16 of tests and made-up data. The go added the guide's own screens, the view of an invited player, and the tests of the copy and the removal of a player's data.
 
 ## 6. Tests and planted faults
 
@@ -109,7 +115,7 @@ Of two companies with one short name the first stands. Three at the most, in the
 | `src/components/CommandCenter/CommandCenterHub.plansNamed.jsdom.test.jsx` | 46 | Today's screen: the lines, the buttons, the focus, plain text while no start is possible |
 | `src/components/CommandCenter/CommandCenterHub.guideNamed.jsdom.test.jsx` | 34 | The guide's screen: the strip, the tap, the thought beside the box |
 
-**The faults planted on purpose.** Each is put in as its module is loaded, so no file on disk is changed and there is nothing to undo. A fault counts as seen only when a row fails by its own words, never by running out of time, and a run with nothing planted passes all 657 rows. 156 were planted on the last code, and 155 were seen. The one that was not changes nothing: it asks for names on a run that opened plans, and such a run never comes to the step that names any.
+**The faults planted on purpose.** Each is put in as its module is loaded, so no file on disk is changed and there is nothing to undo. A fault counts as seen only when a row fails by its own words, never by running out of time, and never by a row that only the fault itself put there (a list read from the code grows by one, and so do its rows). A run with nothing planted passes all 657 rows. 157 were planted on the last code, and 156 were seen. The one that was not changes nothing: it asks for names on a run that opened plans, and such a run never comes to the step that names any.
 
 The five the page names:
 
@@ -117,13 +123,13 @@ The five the page names:
 |---|---|---|
 | A ticker alone passes | 22 | found only by its ticker, which a source wrote for another company: the line as it was, and nothing kept |
 | A payer passes | 2 | kept as payer: never, also where another entry has one of the five |
-| A company marked as losing passes | 2 | the five, and every other reason the form knows |
+| A company marked as losing passes | 8 | proposed, and the link did not hold up: named; marked as losing on the way: never |
 | A tap starts a run, in today's box | 12 | a tap on DAL: "Delta Air Lines Inc" is in the box, the focus with it, and nothing is asked of the server |
 | The same, with the wait for a double press taken out as well | 32 | the second press of a double one, on the button that has just come on, is no start; a press after it is the player's own |
 | A tap starts a run, in the guide | 12 | a tap on DAL: the direction's own screen, "Delta Air Lines Inc" in its box, the focus there, and the thought the run began with beside it; nothing is sent |
 | A fourth name | 1 | three at the most, in the order the first look named them; one that does not pass gives its place to the next |
 
-What the planted faults taught here: two pieces of the rule were seen by no row. One was a check for companies that are on the list but not traded any more, the other took out a company that the first look has twice. Neither decided anything: what a tap writes is empty for such a company, and of two companies with one short name the later step keeps the first. Both were taken out and not given a test.
+What the planted faults taught here: two pieces of the rule were seen by no row. One was a check for companies that are on the list but not traded any more, the other took out a company that the first look has twice. Neither decided anything: what a tap writes is empty for such a company, and of two companies with one short name the later step keeps the first. Both were taken out and not given a test. The page's third fault was planted in one place at first, the list of reasons, and the company stayed out all the same, because a second place keeps a losing company out too. Only the row that names the five reasons saw it. Planted in both places it lets the company through, and eight rows see it, two of them on the real route by the names a player would get.
 
 ## 7. The review
 
@@ -178,7 +184,7 @@ What the readers checked and found right: the seven approved lines letter for le
 | Lint gate on every file this change touches | Clean on all 35 files; no hidden character and no mixed line ends in any of them |
 | `vite build` on a clean copy of `e6dc091e2` | Passes, 4,358 modules, with the four CSS warnings main has. With the hashes in the file names taken out, one of 65 output files differs from a build of main: the Command Center's own, 2.4 kB larger. The CSS is the same |
 | Every other ending against main | Of 195 whole answers written down on main's code, none differs by a letter (section 2) |
-| Planted faults on the last code | 156 were planted on the last code, and 155 were seen. The one that was not changes nothing: it asks for names on a run that opened plans, and such a run never comes to the step that names any |
+| Planted faults on the last code | 157 were planted on the last code, and 156 were seen. The one that was not changes nothing: it asks for names on a run that opened plans, and such a run never comes to the step that names any |
 | Keyboard and mouse, in Edge, at 390, 768 and 1440 px | 402 checks, 134 at each width, none other than wanted. Tab goes through the companies in their order, and back. Enter, a click and a double click put the company in the box, with the focus there and the caret after it, and send nothing. No button is lower than 44 px, and nothing is cut. Run on `9590817e2`; no file that draws a screen has changed since |
 | Touch, in Edge as a phone (390 px) and a tablet (768 px) | 90 checks, none other than wanted. One tap puts the company in the box, with the focus and the caret, and sends nothing. A double tap on the company sends nothing, and neither does a second tap where the box's button stands, 52 to 89 ms after the first. A tap on that button later is one start. With the half second taken out on purpose, 12 of the 90 fail: each time a direction was started |
 | Pictures, from made-up data | 54, 18 states at each width: one, three and very long names; both directions used; a tap that writes the name and one that writes the ticker; beside offered directions and beside older plans; the guide's screens; and the screen as it was before. Taken on `7353bc602`; after it only the words of a comment changed |
@@ -203,7 +209,7 @@ It takes two faults at once to show a wrong name: the first look must have named
 **Moments in which today's line shows although companies were found.**
 - A read of the tab that falls between the last step's write and the closing write. The device that ran the direction has the names from its own answer; another one has them when it reads again.
 - After "Discard" or "This answered my question" in the older research sheet, which only the founder's accounts have. Those give an ended run another line on main too.
-- When the store cannot be read for 1.5 seconds at the moment of the close. Where the first look's last step had used nearly all of its request's 30 seconds, that wait can also cost the request its closing write. The next request, or the job that finishes runs, then closes it, as after any closing write that is lost on main.
+- When the store cannot be read for 1.5 seconds at the moment of the close. That run names nobody, then or later. The first look's last step may also use up to 28 of its request's 30 seconds (`api/forge/shared-research.js:149`). Where it did, and the store is slow as well, the wait can cost the request its closing write. The run then still reads as ended, with today's line, as after any closing write that is lost on main. The player's next direction closes it (`api/_utils/directionPlans/store.js:160`), and that write looks for no names. The job that finishes runs would close it sooner, and it is switched off on main (`src/config/directionPlansFlags.js:26`).
 
 **A mark that is kept nowhere.** The second step of the first look is asked about the companies the first step proposed. If its answer also marks another company of the area as losing, no document keeps that mark, so the company can still be named. The page's rule asks for the reason the form keeps, and is met. The lines never say that a company gains. Keeping the mark would take a new field on the stored form, written in `api/forge/shared-research.js` or in `api/_utils/sharedResearch/form.js`.
 
