@@ -825,8 +825,9 @@ function doerOf(part, ctx) {
   const nobody = doer.who === null || (doer.name ?? '').split(' ').includes(CO);
   return nobody && ABOUT_THE_COMPANY.test(part) && !ONE_WHO_SPEAKS.test(part) && !ANOTHER_PARTY.test(part) ? { who: 'own', thing: true } : doer;
 }
-/** The company a match of DOES names. */
+/** The company a match of DOES names. "The Denver store employs 300" names none. */
 function named(part, m, ctx) {
+  if (isAThingsName(m[1].replace(/^(?:[Tt]he|[Ii]ts|[Aa]n?|[Bb]oth) /, ''), part)) return { who: null };
   const s = subjectOf(part.slice(0, m.index + m[1].length), ctx, part.slice(m.index + m[1].length + 1));
   return s.who === 'it' || s.who === 'and' ? { who: null } : s;
 }
@@ -1042,6 +1043,8 @@ function isDoneToIt(verb, object, ctx, start, from, verbs) {
   if (heads.length === 0) return true;
   const isAThing = DONE_TO_A_THING.has(verb.toLowerCase());
   const behind = objectBehind(ctx, from, verbs).replace(/^ to (?:\p{Lu}[\p{L}\p{N}&'._-]* ){1,5}(?=(?:its|the|an?|one|two|three|some|all|\d+)\b)/u, ' ').replace(/^ (?:work|construction) (?:on|of)(?= )/i, '');
+  // "The Salem depot will close" is told of the depot
+  if (NO_OBJECT_THERE.test(behind) && A_THING.test(subjectBefore(start, ctx).trim())) return isItsSubject(object, { index: start }, ctx);
   const before = item.slice(0, start).split(SENTENCE_END);
   const holds = (text, same) => cased(`(?<![\\p{L}\\p{N}])(?:${same.map((w) => escaped(w)).join('|')})`, 'i').exec(text);
   // a payment, a price or a ruling may be told in the item's other words, or elsewhere, and is only lost where the item sets it aside: "will raise its fees, not its prices", "It will not raise its prices"
@@ -1263,7 +1266,9 @@ const WHOSE_WORD_FIRST = new RegExp(`(?:^|[:;] |\\b(?:and|but) )((?!(?:and|but|t
 /** Told beside it or behind it, and nothing else in that piece: "…, Reuters reported on Monday", "…, according to a union official". */
 const WHOSE_WORD_BESIDE = new RegExp(`^(?:(?:according to|citing|per) (.+?)|((?!(?:and|but|which|who|that|while|as|when|where|a (?:move|step|plan|deal|decision|cut|change))\\b).+?) (${SAID_SO})(?: (?:so|it|this|that|them|him|her|us|reporters|investors|workers|employees|staff|lawmakers))?(?: (?:on|in|late|early|earlier|at|to|from|this|last|today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b.*)?)[.!?]?$`, 'iu');
 const isOutsidersPiece = (piece, item) => { const m = piece.trim().match(WHOSE_WORD_BESIDE); return m !== null && (!/^(?:citing|per) /i.test(m[0]) || AN_OUTSIDER.test(m[1]) || AN_OUTLET.test(m[1])) && isAnOutsider((m[1] ?? m[2]).replace(/ (?:on|late|early) \w+$/, ''), m[3], item); };
-const startsOnAnOutsidersWord = (clause, item) => { const m = clause.trim().match(WHOSE_WORD_FIRST); return m !== null && isAnOutsider(m[1], m[2], item); };
+/** "Workers were told": they heard it, and it is no word of theirs. */
+const WERE_TOLD = /\b(?:workers|employees|staff|crews|managers|dealers|customers|suppliers|holders|shareholders|tenants) (?:was|were|have been|had been)$/i;
+const startsOnAnOutsidersWord = (clause, item) => { const m = clause.trim().match(WHOSE_WORD_FIRST); return m !== null && !WERE_TOLD.test(m[1]) && isAnOutsider(m[1], m[2], item); };
 /** The pieces behind an act that still speak of it, up to one that tells something of its own: "…, and orders fell, dealers said". */
 const piecesBehind = (rest) => { const all = rest.split(/, (?!\d{3}\b)/).slice(1); const end = all.findIndex((x) => !WHOSE_WORD_BESIDE.test(x.trim()) && TELLS_ITS_OWN.test(x)); return end < 0 ? all : all.slice(0, end); };
 const TELLS_ITS_OWN = /^(?:and|but|so|while|though|although) /i;
@@ -1302,6 +1307,8 @@ const A_DECISIONS_DATE = each('\\b(decision|ruling|verdict|vote|hearing|judgment
 const AN_OUTSIDERS_WORD = 'an outsider said';
 /** A text cut at a form, each piece with its place. */
 const cutAt = (text, form) => { let from = 0; const out = []; for (const m of text.matchAll(form)) { out.push({ at: from, text: text.slice(from, m.index) }); from = m.index + m[0].length; } return [...out, { at: from, text: text.slice(from) }]; };
+/** The first of a list of things that all do the same: "The Lima plant | and the Salem depot will close". */
+const LISTED_BEFORE = /^ *(?:both (?:the|its)?|the|its|an?|two|three|four|\d+)\b/i;
 /**
  * The item clause by clause, each with its place, the kinds of its words and what makes it no settled one: "holders may get",
  * "the company expects repairs to take eight weeks", "…, an analyst predicted", "… if a judge agrees". A clause with no verb of its
@@ -1316,7 +1323,7 @@ const clausesOf = (item, named = new Set()) => cutAt(item, EACH_SENTENCE).flatMa
   if (k === 0) named = new Set();
   return cutAt(plain, EACH_CLAUSE).map((c, i, all) => {
     const says = WHOSE_WORD_BESIDE.test(c.text.trim());
-    const joined = before !== '' && !says && (!A_CLAUSE_OF_ITS_OWN.test(` ${c.text}`) || !HAS_A_VERB.test(c.text) || A_BARE_VERB.test(c.text));
+    const joined = before !== '' && !says && (LISTED_BEFORE.test(before) && !HAS_A_VERB.test(before) && /(?:,| and) $/.test(plain.slice(0, c.at)) || !A_CLAUSE_OF_ITS_OWN.test(` ${c.text}`) || !HAS_A_VERB.test(c.text) || A_BARE_VERB.test(c.text));
     const text = joined ? `${before} ${c.text}` : c.text;
     if (!joined && !says) from = c.at;
     if (!says) before = text;
@@ -1327,7 +1334,7 @@ const clausesOf = (item, named = new Set()) => cutAt(item, EACH_SENTENCE).flatMa
     const opens = plain.slice(0, from).split(', ').some((x) => OPENS_ON_WHOSE_WORD.test(x.trim()) && isOutsidersPiece(x, item)); // "According to Reuters, holders will"
     const onlyIf = A_CONDITION.test(plain.slice(c.at).split(SOMETHING_ELSE_TOLD)[0]) || OPENS_ON_A_CONDITION.test(plain.slice(0, c.at).split(': ').at(-1));
     const holds = new Set(wordsAndCounts(text).flatMap(onesOf));
-    named = new Set([...holds, ...(/\bthe company\b/i.test(text) ? kindsOf(CO) : []), ...(/\bdividends?\b|\b(?:an?|per|each) share\b/i.test(text) ? onesOf('holders') : []), ...(GOES_ON_WITH.test(c.text.trim()) ? named : [])]);
+    named = new Set([...holds, ...(/\bthe company\b/i.test(text) ? kindsOf(CO) : []), ...(/\bdividends?\b|\b(?:an?|per|each) share\b/i.test(text) ? onesOf('holders') : []), ...(GOES_ON_WITH.test(c.text.trim()) || / (?:it|them)\b/i.test(c.text) ? named : [])]);
     return {
       at: s.at + c.at, end: s.at + c.at + c.text.length, text, holds, speaksOf: named, turned: TURNED.test(text),
       doubts: [...guessed, ...behind.filter((x) => A_GUESS_BESIDE.test(x)).map((x) => x.replace(/[.!?]$/, '')), ...(beside || opens || startsOnAnOutsidersWord(`${led} ${text}`, item) || behind.some((x) => isOutsidersPiece(x, item)) ? [AN_OUTSIDERS_WORD] : []), ...(UNDER_WHAT.test(plain.slice(0, c.at + c.text.length)) && A_REQUEST.test(sentences[k - 1]?.text ?? '') ? ['proposed'] : []), ...[...text.replace(A_DECISIONS_DATE, '$1$2 $3 due ').matchAll(IN_DOUBT), ...text.replace(A_DECISIONS_DATE, '$1$2 $3 due ').matchAll(UNSETTLED), ...text.matchAll(A_DRAFT), ...led.matchAll(A_RUMOR), ...led.matchAll(A_DRAFT)].map((m) => m[0]).filter((w) => !(said && /^would$/i.test(w))), ...(onlyIf ? ['if'] : []), ...(opened ? [opened] : [])],
@@ -1415,7 +1422,7 @@ const AN_ADJUNCT = / (?:with|next|near|to|along|from|under|over|through|against|
  * "its beer line", where it drops the seltzer line, "to Orrin", where it sells to Halden? `its` is what stands behind the item's verb.
  */
 function isAnotherOne(whole, { item, sentences }, its, start) {
-  const object = whole.replace(/^(\s*)(\p{Lu}\p{Ll}[\p{L}'-]*)/u, (m, gap, first) => (cased(`(?<!\\p{L})${escaped(first.toLowerCase())}(?!\\p{L})`).test(item) ? gap + first.toLowerCase() : m)); // a capital at the start makes no name
+  const object = whole.replace(/^(\s*)(\p{Lu}\p{Ll}[\p{L}'-]*)/u, (m, gap, first) => (SMALL_WORDS.has(first.toLowerCase()) || cased(`(?<!\\p{L})${escaped(first.toLowerCase())}(?!\\p{L})`).test(item) ? gap + first.toLowerCase() : m)); // a capital at the start makes no name
   const [[told, ...toldTo], [own, ...ownTo]] = [object.split(/[,;:]/)[0].split(ITS_NEXT_ACT)[0], its.split(A_SIDE_THOUGHT)[0]].map((text) => text.split(PARTIES));
   if ([[namesIn(told), namesIn(own)], [partiesIn(toldTo), partiesIn(ownTo)]].some(([there, here]) => there.length > 0 && here.length > 0 && !there.some((name) => isNamed(here, name)))) return true;
   // "will end its pump line in Salem", where the act names no place for it: its own sentence has to, or another one that tells of the same thing.
@@ -1454,18 +1461,49 @@ const A_TIME_SET_APART = /^(?:(?:but|and) )?(?:only )?(?:temporarily|for (?:abou
 const ofTheAct = (told) => { const [act, ...beside] = told.split(A_COMMA_BEHIND_IT); return [act, ...beside.filter((x) => A_TIME_SET_APART.test(x.trim()))].join(', '); };
 const isStoppedOtherwise = (verb, told, sentence) => (FOR_GOOD.has(verb.toLowerCase()) && FOR_A_TIME.test(told) && !FOR_A_TIME.test(sentence)) || (A_PAUSE.has(verb.toLowerCase()) && !FOR_A_TIME.test(told) && !/\b(?:halt|stop)/i.test(told));
 const isAPlace = (name, item) => [...item.matchAll(IN_A_PLACE)].some((m) => (m[1] ?? m[2]) === name);
+const BUSY_WITH = '(?:is|are|has been|have been) (?:also |now |still )?(?:cutting|closing|opening|building|buying|selling|raising|hiring|laying|expanding|shutting|moving|launching|adding|making|losing|shedding|restructuring|planning|slashing|trimming|spending|investing|seeking|shrinking|growing|struggling|retooling|reorganizing|overhauling)';
 /** Right behind its name, what a company says or does on its own account. "Boeing ordered 40 of its pumps" and "The FDA approved it" tell of the plan's company. */
-const A_COMPANY_DOES = rx(`^(?:,? ${LEGAL_WORD}\\b[._]?)?(?:, [^,;]{2,60},)? (?:(?:also|now|still|then|later|recently|already) )?(?:(?:said|says|told|announced|agreed|makes|posted|reported(?! (?:the|that|on|it)\\b)|intends|wants|expects|(?:plans|planned|decided|will|(?:has|have) (?:agreed|said|told|announced|decided|planned)(?: to)?|is (?:set|planning|preparing) to)(?: to)?(?! (?:become|succeed|serve|retire|resign|step|join|stay on|start as|return as|take over as|lead the|run the)\\b))\\b|(?:bought|acquired|opened|closed|raised|cut|hired|laid off|builds|built|owns|operates|runs|lost|won|sells|employs|competes|supplies|produces)\\b(?![^;]*\\bits?\\b))`);
+const A_COMPANY_DOES = rx(`^(?:,? ${LEGAL_WORD}\\b[._]?)?(?:, [^,;]{2,60},)? (?:(?:also|now|still|then|later|recently|already) )?(?:(?:said|says|told|announced|agreed|makes|posted|reported(?! (?:the|that|on|it)\\b)|intends|wants|expects|(?:plans|planned|decided|will|(?:has|have) (?:agreed|said|told|announced|decided|planned)(?: to)?|is (?:set|planning|preparing) to)(?: to)?(?! (?:become|succeed|serve|retire|resign|step|join|stay on|start as|return as|take over as|lead the|run the)\\b))\\b|(?:${BUSY_WITH}|bought|acquired|opened|closed|raised|cut|hired|laid off|builds|built|owns|operates|runs|lost|won|sells|employs|competes|supplies|produces)\\b(?![^;]*\\bits?\\b))`);
 /** Someone the item gives a job to, by the last name: "Chief Executive Ana Ruiz", "Ana Ruiz, its plant manager". */
 const isAPerson = (name, item) => { const last = escaped(name.split(' ').at(-1)); return cased(`(?:${A_TITLE}|[Mm]anager|[Dd]irector|[Aa]nalyst|[Ll]awyer|[Aa]ttorney|[Mm]ayor|[Gg]overnor|[Ss]enator|[Jj]udge|[Ss]ecretary|Mr[._]|Ms[._]|Mrs[._]|Dr[._]) (?:[\\p{L}._'-]+ ){0,2}${last}(?!\\p{L})|(?<!\\p{L})${last}, (?:[\\p{L}'-]+ ){1,6}(?:${A_TITLE}|manager|director|analyst|lawyer|attorney)(?!\\p{L})`).test(item); };
+const NOT_BEHIND = '(?!(?:with|to|from|for|of|by|at|in|on|and|or|than|between|against|the|its|an?|another|one)\\b)';
+/** Others an item tells of by what they are: "a rival", "its biggest customer", "another pump maker". "The pump maker" may be the company. */
+const OTHERS = `(?:(?:an?|another|one(?: of (?:its|the|their))?|two|three|some|several|many|most|its|their|(?:the )?other) (?:${NOT_BEHIND}[\\w'-]+ ){0,3}?${any('maker, makers, company, companies, retailer, retailers, builder, builders, firm, firms, bank, banks, lender, lenders, broker, brokers, fund, funds, chain, chains, carrier, carriers, airline, airlines, operator, operators, rival, rivals, competitor, competitors, peer, peers, dealer, dealers, supplier, suppliers, customer, customers, buyer, buyers, seller, sellers, landlord, landlords, partner, partners')}`
+  + `|the (?:${NOT_BEHIND}[\\w'-]+ ){0,2}?${any('rival, competitor, peer, dealer, supplier, customer, buyer, seller, landlord, partner')})`;
+const ONE_OF_THEM = each(`(?<![\\w'-])${OTHERS}(?![\\w'-])`);
+/** Does a piece of the item tell what another company says or does on its own account, and not name this one? */
+const isToldOfOthers = (told, ctx) => !namesThisOne(told, ctx) && ([...told.matchAll(ONE_OF_THEM)].some((x) => !BEHIND_A_PREPOSITION.test(told.slice(0, x.index)) && A_COMPANY_DOES.test(told.slice(x.index + x[0].length))) || tellsWhatOneDoes(told, ctx));
+const namesThisOne = (told, ctx) => NAMES_THE_COMPANY.test(told) || (told.match(A_NAME) ?? []).some((name) => ctx.isOwn(name.replace(/'s$/, '')));
+/** "Halden's Lima plant", "a rival's Lima plant", "the Lima plant of a rival", "at Halden, the Lima plant". And "its Lima plant", where "its" is another company's. */
+const ANOTHERS_NAME = `(?!(?:${CO}|${CALENDAR})\\b)\\p{Lu}[\\p{L}\\p{N}&._-]*(?: (?!${CO}\\b)\\p{Lu}[\\p{L}\\p{N}&._-]*)*`;
+const THEIR_OWN = [cased(`(?<![\\p{L}\\p{N}])${ANOTHERS_NAME}(?:'s|(?<=s)') `), rx(`(?<![\\w'-])${OTHERS}(?:'s|') `), cased(` of (?:${OTHERS}|${ANOTHERS_NAME}) *$`)];
+const AT_THEIRS = cased(`^ *[Aa]t (?:${OTHERS}|${ANOTHERS_NAME}), `);
+function isAnothersThing(at, ctx) {
+  const own = subjectBefore(at, ctx);
+  const before = ctx.item.slice(0, at).split(SENTENCE_END);
+  const head = before.at(-1);
+  if (AT_THEIRS.test(head) || THEIR_OWN.some((form) => form.test(own))) return true;
+  if (!/^ *(?:(?:both|all|one|two|three|some) (?:of )?)?its\b/i.test(own)) return false;
+  const lead = head.slice(0, head.toLowerCase().lastIndexOf('its ')).trimEnd();
+  if (namesThisOne(lead, ctx)) return false;
+  return isToldOfOthers(lead, ctx) || isAnothersSentence(before.slice(0, -1), ctx);
+}
 /** "Halden makes valves. It will close a plant.": the last sentence before the "It" that tells of any company tells of another one, and does not name this one. */
 function isAnothersSentence(before, ctx) {
   for (const told of before.toReversed()) {
-    if (NAMES_THE_COMPANY.test(told) || (told.match(A_NAME) ?? []).some((name) => ctx.isOwn(name.replace(/'s$/, '')))) return false;
-    if ([...told.matchAll(A_NAME)].some((x) => { const before = told.slice(0, x.index); return !BEHIND_A_PREPOSITION.test(before) && !SMALL_WORDS.has(x[0].toLowerCase()) && A_COMPANY_DOES.test(told.slice(x.index + x[0].length)) && usedAsAName(x[0], ctx.item) && !isAPlace(x[0], ctx.item) && !A_BODY.test(before + x[0]) && !isAPerson(x[0], ctx.item); })) return true; // "Work will begin in May" tells of nobody
+    if (namesThisOne(told, ctx)) return false;
+    if (isToldOfOthers(told, ctx)) return true; // "Work will begin in May" tells of nobody
   }
   return false;
 }
+/** "Halden is cutting costs": a word with a capital that starts a sentence, and is none of those a sentence of business news starts on ("Demand is falling"). */
+const STARTS_A_SENTENCE = rx(`^(?:${OF_THINGS}|${any(WORDS.figure, WORDS.people, WORDS.crowd)}|\\w+ing|\\w+tion|\\w+ment)$`);
+const isNoWord = (name, item) => /^\p{Lu}[\p{L}&]+$/u.test(name) && !SMALL_WORDS.has(name.toLowerCase()) && !A_KIND_OF_PEOPLE.test(name) && !STARTS_A_SENTENCE.test(name) && !cased(`(?<!\\p{L})${escaped(name.toLowerCase())}(?!\\p{L})`).test(item);
+const tellsWhatOneDoes = (told, ctx) => [...told.matchAll(A_NAME)].some((x) => { const before = told.slice(0, x.index); return !BEHIND_A_PREPOSITION.test(before) && !SMALL_WORDS.has(x[0].toLowerCase()) && A_COMPANY_DOES.test(told.slice(x.index + x[0].length)) && (usedAsAName(x[0], ctx.item) || (isNoWord(x[0], ctx.item) && rx(`^ ${BUSY_WITH}\\b`).test(told.slice(x.index + x[0].length)))) && !isAPlace(x[0], ctx.item) && !A_BODY.test(before + x[0]) && !isAPerson(x[0], ctx.item); });
+/** "The Vega pump", "its Lima plant": a thing with a name, and no one who does anything. */
+const isAThingsName = (name, text) => cased(`\\b(?:[Tt]he|[Ii]ts|[Aa]n?) (?:[a-z]+ )?${escaped(name)} ${any(WORDS.thing)}\\b(?!'| (?:the|its|an?|some|all|more|\\d))`).test(text);
+const A_THING_ALONE = rx(`^${any(WORDS.thing)}$`);
+const doesSomething = (name, item) => [...item.matchAll(DOES)].some((m) => m[1] === name && !A_THING_ALONE.test(m[0].slice(name.length + 1)));
 /** Is the act told as one of two: "will close its depot or its mill", "will either close it or sell it"? "Will repair or replace the pumps" is one act by two verbs. */
 const tellsOneOfTwo = (m, verbs, { item, sentence }) => {
   if (ORS.test(sentence)) return false;
@@ -1523,10 +1561,11 @@ function itemPrints(verb, ctx, { object = '', form = '', doer = null } = {}) {
     // "X and Halden agreed to develop a chip": the other one's act as well
     if (!isOwn(doer) && doer.name !== undefined && TOGETHER.test(isTo && its >= 0 ? before.slice(0, its).trimEnd() : before)) return before.includes(doer.name);
     if (by.who === null && /^["'\s]*(?:it|they)\b/i.test(head) && isAnothersSentence(item.slice(0, m.index).split(SENTENCE_END).slice(0, -1), ctx)) return !isOwn(doer);
+    if (by.who === null && isOwn(doer) && isAnothersThing(m.index, ctx)) return false;
     if (by.who === null) {
       // "It will pay Halden $40 million and will build a plant": behind an "and" it is whoever does the first, and no one it is done to
       const lead = s.who === 'and' || s.who === 'it' ? head.split(ITS_FIRST_VERB)[0] : head;
-      const names = [...lead.matchAll(A_NAME)].filter((x) => !BEHIND_A_PREPOSITION.test(lead.slice(0, x.index))).map((x) => x[0].replace(/'s$/, '')).filter((n) => !SMALL_WORDS.has(n.toLowerCase()) && usedAsAName(n, item));
+      const names = [...lead.matchAll(A_NAME)].filter((x) => !BEHIND_A_PREPOSITION.test(lead.slice(0, x.index))).map((x) => x[0].replace(/'s$/, '').replace(/^(?:The|Its|An?) (?=\p{Lu})/u, '')).filter((n) => !SMALL_WORDS.has(n.toLowerCase()) && usedAsAName(n, item) && !OF_THE_CROWD.test(n) && !A_KIND_OF_PEOPLE.test(n) && !isAPerson(n, item) && !(isAThingsName(n, lead) && !doesSomething(n, item)));
       return !isOwn(doer) || names.length === 0 || names.some((n) => n.split(' ').includes(CO) || /^the company$/i.test(n) || ctx.isOwn(n));
     }
     return isOwn(by) ? isOwn(doer) : !isOwn(doer) && (doer.name === undefined || by.name.includes(doer.name) || doer.name.includes(by.name));
@@ -1542,9 +1581,8 @@ function itemPrints(verb, ctx, { object = '', form = '', doer = null } = {}) {
 /** Where the first act of a list has its verb: whoever stands before it does them all. */
 const ITS_FIRST_VERB = rx(` (?<!\\b(?:the|an?|its|their|this|that|new) )(?:${any(WORDS.modal, WORDS.past, WORDS.either)}|is|are|was|were|has|have|had|plans?|agreed|\\w+(?<!e)ed)\\b`);
 /** Someone else, with no name, right before the act or right before the "it" that does it: "a rival will", "the town plans to", "dealers said they will". Never "the deal with a rival will". */
-const NOT_BEHIND = '(?!(?:with|to|from|for|of|by|at|in|on|and|or|than|between|against|the|its|an?|another|one)\\b)';
 const NOT_THE_COMPANY = rx(`(?<!\\b(?:with|to|from|for|of|by|at|in|on|and|or|than|between|against) )(?<![\\w'-])(?:(?:an?|another|one|its|the other) (?:${NOT_BEHIND}[\\w'-]+ ){0,3}?${any('rival, competitor, peer, dealer, supplier, customer, retailer, builder, maker, company, firm, bank, lender, buyer, seller, holder, investor, broker, analyst, fund, chain, carrier, airline, union, landlord, partner')}`
-  + `|the (?:${NOT_BEHIND}[\\w'-]+ ){0,2}?${any('union, town, city, county, state, government, rival, competitor, supplier, customer, landlord')}`
+  + `|the (?:${NOT_BEHIND}[\\w'-]+ ){0,2}?${any('union, town, city, county, state, government, rival, competitor, supplier, customer, landlord, buyer, seller, dealer, partner')}`
   + `|(?:(?:the|its|some|many|most|several|two|three|other) )?(?:${NOT_BEHIND}[\\w'-]+ ){0,2}?${any('dealers, analysts, brokers, traders, investors, holders, shareholders, builders, retailers, suppliers, customers, shoppers, consumers, workers, unions, banks, funds, owners, buyers, sellers, rivals, competitors, peers, farms, farmers, households, families, homeowners, makers')})`
   + `(?:$| (?:(?:also|has|have|had|later|now|each|all) )*(?:${SAID_SO}|plans?|agreed)(?: that)? (?:it|they)$)`);
 const TOGETHER = cased(`(?:^|[\\s"'(])(?:${CO}|[Tt]he company) and (?:the )?\\p{Lu}[\\p{L}\\p{N}&'._ -]*$`);
@@ -1569,22 +1607,31 @@ const TOLD_OTHERWISE = [
   ['start, begin, resume, restart, stop, halt, end, finish, complete', '\\b(?:construction|work|production|drilling|testing|shipments|deliveries|sales|service|flights|operations|building|mining|trials?|tests?|talks|hiring|clean-?up|repairs) (?:(?:will|(?:is|are) (?:due|set|scheduled|expected|planned) to) )?(?:start|begin|resume|restart|end|finish|stop)s?\\b(?! (?:with|in the red|weak|strong)\\b)'],
 ];
 /** And told of the thing it is done to: "existing policies will be renewed" prints "will renew existing policies". Whose act it is stands in no other name behind it. */
-const TOLD_OF_THE_THING = each(`\\b(?:will|(?:is|are) (?:due |set |scheduled )?to) (?:also |then |later |\\w+ly )?be (?:\\w+ly )?(\\w+)\\b(?! by (?!(?:${CO}|the company|it)\\b))`);
+const TOLD_OF_THE_THING = each(`\\b(?:will|(?:is|are) (?:due |set |scheduled )?to) (?:also |then |later |\\w+ly )?be (?:\\w+ly )?(\\w+)\\b`);
+const BY_ANOTHER = cased(`^ by (?:${OTHERS}|${any('dealers, suppliers, customers, retailers, rivals, lenders, banks, regulators, unions')}\\b|(?!(?:${CO}|${CALENDAR})\\b)\\p{Lu})`);
 /** What stands beside a thing and is not it: ", not the Lima plant,", "next to the Lima plant", "larger than the Lima plant"; and what is told of another time, or for another's sake. */
 const BESIDE_IT = cased(`(?:,| -| \\()? (?:(?:and|but|though) )?(?:not|nor|rather than|instead of|in place of|unlike|except|excluding|other than|apart from|near|next to|close to|across from|which|who|(?<!\\b(?:more|less|fewer) )than|(?:before|after|while|whereas|until|since|because|now that|ahead of)|to (?:make room for|protect|save|spare|help))\\b[^,;)]*[,)]?`, 'g');
-const LAST_VERB = rx(`^.*\\b(?:${any(WORDS.say, WORDS.past, WORDS.either, WORDS.modal)}|is|are|was|were|has|have|had|that|\\w+(?<!e)ed) `);
+const LAST_VERB = rx(`^.*\\b(?:${any(WORDS.say, WORDS.past, WORDS.either, WORDS.modal)}|is|are|was|were|has|have|had|that|\\w+(?<!e)ed),? `);
 /** "The site", "it", "both": named in the sentence before. */
 const A_WORD_FOR_IT = /^ *(?:it|they|both|all|(?:the )?(?:first|last|rest|others?|new ones?|ones?)(?: (?:ones?|of (?:it|them|these|those|the \w+)))?|(?:the|both|all|that|this|these|those) (?:site|unit|business|company|plant|two|pair|building|property|facility|product|model|work|project|deal|move|pumps?|stores?|jobs?)s?|which|that)? *$/i;
-/** Is a passive of the item told of this thing: "the Salem depot, not the Lima plant, will be closed" is not told of the plant? */
+/** "Under the plan, | the Lima plant will be closed", "In May, | …". */
+const OPENS_BEFORE_IT = /^ *(?:(?:under|in|at|on|by|after|before|as|with|for|from|since|because|when|while|although|though|despite|starting|beginning|once|if|to|instead|also|then|later|next|separately|meanwhile)\b[^,;]*,|(?:and|but|so)) (?=(?:the|its|an?|both|all|each|two|three|four|\p{Lu}|\d)\b)/iu;
+const FIRST_VERB = rx(` (?:${any(WORDS.say, WORDS.past, WORDS.either, WORDS.modal)}|is|are|was|were|has|have|had|\\w+(?<!e)ed) `);
+const SHARES_ITS_SUBJECT = /(?:,| and| but| so| then)+ *$/i;
+/** What stands right before a verb of the item: the thing or the things it is told of. */
+function subjectBefore(at, { item }) {
+  const lead = ` ${item.slice(0, at).split(SENTENCE_END).at(-1)}`.replace(/,? (?:which|that|who) $/, '').replace(/ (?:is|are|was|were)(?: \w+)? $/, '').replace(OPENS_BEFORE_IT, ' ');
+  const beside = lead.replace(BESIDE_IT, '');
+  // "The plant is old and | will be closed" goes on with the plant; "… is slow, and the hose unit": only a list has more than its last one
+  return (SHARES_ITS_SUBJECT.test(beside) ? beside.split(FIRST_VERB)[0] : beside.replace(LAST_VERB, ' ')).trimEnd().split(/(?<=[\p{L}\d]),? (?:and|but|so) (?=(?:the|its|an?|both|\p{Lu}|\d))/u).filter((one, i, all) => i === all.length - 1 || /^ *(?:the|its|an?|both|\p{Lu}|\d)/u.test(one)).join(' and ');
+}
+/** Is a passive of the item, or what a thing does by itself, told of this thing: "the Salem depot, not the Lima plant, will be closed" is not told of the plant? */
 function isItsSubject(thing, m, ctx) {
   const heads = headsOf(` ${thing.trim()}`);
   if (heads.length === 0) return true;
-  const before = ctx.item.slice(0, m.index).split(SENTENCE_END);
-  const lead = ` ${before.at(-1)}`.replace(/,? (?:which|that|who) $/, '').replace(/ (?:is|are|was|were)(?: \w+)? $/, '');
-  // "… is slow, and the hose unit": only a list has more than its last one
-  const own = lead.replace(BESIDE_IT, '').replace(LAST_VERB, ' ').trimEnd().split(/(?<=[\p{L}\d]),? (?:and|but|so) (?=(?:the|its|an?|both|\p{Lu}|\d))/u).filter((one, i, all) => i === all.length - 1 || /^ *(?:the|its|an?|both|\p{Lu}|\d)/u.test(one)).join(' and ');
+  const own = subjectBefore(m.index, ctx);
   if (/\b(?:or|either)\b/i.test(own) && !ORS.test(ctx.sentence)) return false;
-  if (A_WORD_FOR_IT.test(own) && !heads.some((one) => holdsWord(own, one))) return heads.some((one) => holdsWord(`${before.at(-2) ?? ''} ${before.at(-1)}`, one));
+  if (A_WORD_FOR_IT.test(own) && !heads.some((one) => holdsWord(own, one))) return heads.some((one) => holdsWord(ctx.item.slice(0, m.index).split(SENTENCE_END).slice(-2).join(' '), one));
   return heads.some((one) => holdsWord(own, one)) && !isAnotherOne(` ${thing.trim()}`, ctx, ` ${own.trim()}`, m.index);
 }
 /** "The Lima plant will be closed", where the item tells by that verb of something else only: "will close its Salem depot and keep the Lima plant". With no such verb it tells it in other words. */
@@ -1598,8 +1645,6 @@ function isToldOfAnother(thing, participle, part, ctx) {
   if (passives.length === 0 && !rx(`\\b(?:will|would|shall|to)\\b[^.;]{0,160}\\b(?:${verbs.join('|')})\\b`).test(ctx.item)) return false;
   return !passives.some((m) => isSettledAt(m.index, part, ctx) && isItsSubject(thing, m, ctx)) && !itemPrints(verb, ctx, { object: ` ${thing.trim()}` });
 }
-/** "The Vega pump": a thing with a name, and no one who does anything. */
-const isAThingsName = (name, text) => cased(`\\b(?:[Tt]he|[Ii]ts|[Aa]n?) (?:[a-z]+ )?${escaped(name)} ${any(WORDS.thing)}\\b(?!')`).test(text);
 /** Does the item tell the act that way, near a word of what it is done to, and as no other company's? One it finished, stopped or dropped is none to come. */
 function itemTellsOtherwise(verb, object, ctx) {
   const things = thingsOf(object);
@@ -1609,9 +1654,10 @@ function itemTellsOtherwise(verb, object, ctx) {
   return told.some(([m, isPassive]) => {
     const head = ctx.item.slice(0, m.index).split(SENTENCE_END).at(-1);
     const by = whoseIt([head.split(NEW_CLAUSE).at(-1), head], ctx);
-    if (!isSettledAt(m.index, '', ctx) || /\b(?:complet|finish|end|suspend|halt|paus|dropp|stopp|scrapp|cancel)\w*(?: [\w$.,'-]+){0,5} ?$/i.test(head) || (by.who === 'other' && !by.name.split(' ').includes(CO) && !(isPassive && isAThingsName(by.name, head)))) return false;
+    if (!isSettledAt(m.index, '', ctx) || /\b(?:complet|finish|end|suspend|halt|paus|dropp|stopp|scrapp|cancel)\w*(?: [\w$.,'-]+){0,5} ?$/i.test(head) || (by.who === 'other' && !by.name.split(' ').includes(CO) && usedAsAName(by.name.replace(/'s$/, ''), ctx.item) && !(isPassive && isAThingsName(by.name, head)))) return false;
     const before = ctx.item.slice(0, m.index).split(SENTENCE_END);
     const near = `${GOES_ON_WITH.test(head) ? before.at(-2) ?? '' : ''} ${head}${m[0]}${m[0].endsWith('.') ? '' : ctx.item.slice(m.index + m[0].length).split(SENTENCE_END)[0]}`;
+    if (isAnothersThing(m.index, ctx) || BY_ANOTHER.test(ctx.item.slice(m.index + m[0].length))) return false;
     if (isPassive) return isItsSubject(object, m, ctx);
     return things.length === 0 || things.some((same) => holdsWord(near.replace(BESIDE_IT, ''), same));
   });

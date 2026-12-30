@@ -1481,6 +1481,35 @@ describe('3j. an item that sets a thing aside prints no act for it', () => {
   it.each([['Corvane will spin off its glass unit.', 'Corvane will spin off its parts unit.'], ['Corvane will scale back its hotel business.', 'Corvane will scale back its timeshare business.'], ['Corvane will sell its toy brand.', 'Corvane will sell its shoe brand.']])('refused: %s on: %s', (line, itemText) => {
     expect(reasonOf(line, { itemText })).toBe(BF);
   });
+  /** What a thing does by itself, or has done to it: it is told of that thing, and a thing's name is no company's. */
+  const ON_THE_PLANT = ['The Lima plant will close in May.', 'Its Lima plant will close in May.', 'The Lima plant is due to close in May.', 'The Lima plant will close in May, Corvane said.', 'The Lima plant employs 300 people and will close in May.', 'The Lima plant is old and will be closed in May.',
+    'Under the plan, the Lima plant will be closed in May.', 'Sales fell, and the Lima plant will be closed in May.', 'Workers were told the Lima plant will be closed in May.', 'The Lima plant and the Salem depot will be closed in May.', 'The Salem depot will stay and the Lima plant will close in May.',
+    'Its Lima plant lost money last year. Corvane will close it in May.', 'Chief Executive Ana Ruiz said the Lima plant will close in May.'];
+  it.each(ON_THE_PLANT)('what a thing does by itself, on: %s', (told) => {
+    const itemText = `${told} Corvane makes pumps in Ohio.`;
+    expect(['The Lima plant will close in May.', 'The Lima plant will be closed in May.', 'Corvane will close its Lima plant in May.'].filter((line) => reasonOf(line, { itemText }) !== 'kept')).toEqual([]);
+  });
+  it.each(['The Salem depot will close in May. The Lima plant is old.', 'The Salem depot or the Lima plant will close in May.', 'The Salem depot, not the Lima plant, will close in May.', 'The Salem depot next to the Lima plant will close in May.', 'The Salem depot will close in May. Workers fear the Lima plant will close too.',
+    'Analysts say the Lima plant will close in May.', 'The Lima plant may close in May.', 'The Lima plant will close in May if sales fall.', 'The Lima plant will not close in May.'])('and of no other, on: %s', (told) => {
+    const itemText = `${told} Corvane makes pumps in Ohio.`;
+    expect(['The Lima plant will close in May.', 'The Lima plant will be closed in May.', 'Corvane will close its Lima plant in May.'].filter((line) => reasonOf(line, { itemText }) === 'kept')).toEqual([]);
+  });
+  /** Another company's act, told of its own thing: no act of this one's. */
+  it.each(["Halden's {t} will be {p} in May.", "A rival's {t} will be {p} in May.", "One of its dealers' {t} will be {p} in May.", 'The {t} of a rival will be {p} in May.', 'At Halden, the {t} will be {p} in May.', 'The {t} will be {p} by Halden in May.', 'The {t} will be {p} by its rival in May.', 'Halden said its {t} will be {p} in May.', 'A rival said its {t} will be {p} in May.',
+    'Halden is cutting costs, and its {t} will be {p} in May.', 'Halden is cutting costs. Its {t} will be {p} in May.', 'Halden is cutting costs. It will {v} its {t} in May.', 'A rival is cutting costs. It will {v} its {t} in May.', "Halden's {t} is old and will be {p} in May.", "In May, a rival's {t} will be {p}.", 'The buyer will {v} its {t} in May.'])('another company, on: %s', (told) => {
+    expect([['Lima plant', 'close', 'closed'], ['valve unit', 'sell', 'sold'], ['Vega pumps', 'recall', 'recalled']].filter(([thing, v, p]) => reasonOf(`Corvane will ${v} its ${thing} in May.`, { itemText: `Corvane makes pumps in Ohio. ${told.replaceAll('{t}', thing).replaceAll('{v}', v).replaceAll('{p}', p)}` }) === 'kept')).toEqual([]);
+  });
+  it.each(['Corvane is cutting costs. Its Lima plant will be closed in May.', 'Demand is falling. Its Lima plant will be closed in May.', 'A dealer sued it. Its Lima plant will be closed in May.', 'The pump maker is cutting costs. It will close its Lima plant in May.', 'Its Lima plant will be closed by June.'])('and its own, on: %s', (told) => {
+    expect(reasonOf('Corvane will close its Lima plant.', { itemText: `Corvane is a pump maker in Ohio. ${told}` })).toBe('kept');
+  });
+  it.each([
+    ['Corvane will buy Halden for $2 billion.', 'kept', 'Corvane will pay $2 billion for Halden.'], ['Corvane will buy Halden for $2 billion.', 'kept', 'Corvane will pay $2 billion in cash for Halden.'],
+    ['Corvane will buy its share for $40 million.', BF, 'Corvane will pay $40 million for its share of the cleanup.'],
+    ['The judge will decide whether to reject the offer.', 'kept', 'The judge will decide whether to reject the offer.'], ['The judge will rule on the fine in May.', BF, 'The judge will rule on the merger in May.'],
+    ['Corvane will open its Denver store in May.', 'kept', 'The Denver store employs 300 people and will open in May.'], ['Corvane will open its Denver store in May.', 'kept', 'Its Denver store will be opened in May.'],
+  ])('%s -> %s on: %s', (line, wanted, itemText) => {
+    expect(reasonOf(line, { itemText: `${itemText} Corvane makes pumps.` })).toBe(wanted);
+  });
 });
 
 describe('4. what must keep passing: near misses, class by class', () => {
