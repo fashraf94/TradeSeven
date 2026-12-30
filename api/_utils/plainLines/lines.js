@@ -44,7 +44,7 @@
 import { FORM_WRONG_IF_CHECKS, FORM_PRICE_DIRECTIONS, FORM_PRICE_MOVE_PERCENTS } from '../../../src/constants/sharedResearch.js';
 import { cameFromOf } from '../directionPlans/row.js';
 import { ROUTE_WORDS, companyOf } from './checks.js';
-import { MONTH_NAMES, dayOf, withoutNames } from './numbers.js';
+import { MONTH_NAMES, OWN_NAME_WORD, dayOf, withoutNames } from './numbers.js';
 import { keepsParts, namesTwoEvents, speaksOfTheStock, withoutStretches } from './readings.js';
 import { PLAIN_LINES_SCHEMA, ROW_CASES, rowCaseOf, testHashOf, questionHashOf } from './view.js';
 
@@ -100,6 +100,10 @@ export function closeDayWordsOf(day) {
   return `${names[1] ?? names[0]} ${d.day}`;
 }
 
+/** A price test's own text without the company's name: as it is written, by its symbol, or by one word of it ("Micron stock falls"). */
+const priceTextOf = (text, company) => withoutNames(text, [...company.written, company.symbol])
+  .replace(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]*/gu, (word) => (company.words.has(word.toLowerCase()) ? OWN_NAME_WORD : word));
+
 /**
  * The plain test of a `price` test, as a clause (no full stop), or why there is none: code cannot write it (the line is
  * `missing`), or the stored text is about more than the price (`reason: 'no_event'`).
@@ -114,7 +118,7 @@ export function priceClauseOf({ company, test }) {
   if (day === null) return { why: 'no_close_day' };
   // the approved words are "{company}'s stock ...": a name that already ends in "'s" has no approved form (the build's report)
   if (!company.short || /['\u2019]s$/i.test(company.short)) return { why: 'name_ends_in_s_mark' };
-  const text = withoutNames(test.text, company.written);
+  const text = priceTextOf(test.text, company);
   if (!speaksOfTheStock(text) || namesTwoEvents(text)) return { reason: 'no_event', why: 'not_only_the_stock' };
   return { clause: `${company.short}'s stock ${v.direction} ${v.percent}% from its ${day} close` };
 }

@@ -8,7 +8,8 @@
 // Below the tables: what each reading answers where a table's row cannot show it alone; what the plans row is told
 // about a part and a stretch (lines.js `keeps`); and that no reading is slow on a long line.
 //
-// Whether a line that passed before this build still passes is oldAndNew.test.js's.
+// Lines made by crossing one list with another are crossed.test.js's; whether a line that passed before this build still
+// passes is oldAndNew.test.js's.
 
 import { describe, it, expect } from 'vitest';
 import { checkPlainLine, companyOf, REFUSALS } from './checks.js';
@@ -309,14 +310,14 @@ describe('h and i: the stock alone, and two events', () => {
   });
 });
 
-describe('i: "flat or lower" is one state, and "falls" alone drops its flat half', () => {
+describe('i: "flat or lower" is one state, that nothing grows, and a clause that says one half of it drops the other', () => {
   it.each([
     'Boat sales are flat or lower.', 'Boat sales are lower or flat.', 'Boat sales are unchanged or fall.', 'Boat sales fall or stay flat.', 'Boat sales stay flat, or fall.', 'Boat sales do not grow, or decline.', 'Boat sales don\'t grow or they fall.',
     'Boat sales stop growing or drop from a year before.', 'Boat sales stall or shrink.', 'Growth is zero or negative.',
   ])('"%s"', (stored) => {
     expect(namesTwoEvents(stored)).toBe(false);
-    for (const whole of ['boat sales do not grow', 'Quillon Boats sells no more boats than before', 'boat sales stop growing', 'boat sales fail to rise', 'boat sales are flat', 'boat sales don\'t increase', 'boat sales stay the same or fall']) expect(dropsOneOfTwo(whole, stored), whole).toBe(false);
-    for (const half of ['boat sales fall', 'Quillon Boats sells fewer boats', 'boat buyers leave']) expect(dropsOneOfTwo(half, stored), half).toBe(true);
+    for (const whole of ['boat sales do not grow', 'Quillon Boats sells no more boats than before', 'boat sales stop growing', 'boat sales fail to rise', 'boat sales don\'t increase', 'boat sales stay the same or fall']) expect(dropsOneOfTwo(whole, stored), whole).toBe(false);
+    for (const half of ['boat sales fall', 'boat sales are flat', 'boat sales stay flat', 'Quillon Boats sells fewer boats', 'Quillon Boats gets no more orders', 'boat sales do not grow as fast', 'boat buyers leave']) expect(dropsOneOfTwo(half, stored), half).toBe(true);
   });
   it('a second thing that only begins like one is an event', () => {
     for (const stored of [
@@ -345,7 +346,7 @@ describe('j: a deadline keeps its day, as exactly as the stored test gives it', 
   });
   it.each([
     ['The yard is still shut in June.', 'the yard is not open by June'], ['The yard stays shut in 2027.', 'the yard stays shut in 2027'], ['At its next report the yard is still shut.', 'the yard is still shut at its next report'],
-    ['The yard is not approved at the agency\'s June 30 meeting.', 'the yard is not approved at the agency\'s next meeting'], ['The yard is not open this year.', 'the yard is not open by the end of the year'], ['No buyer for the yard is named in June.', 'no buyer for the yard is named in June'],
+    ['The yard is not approved at the agency\'s June 30 meeting.', 'the yard is not approved at the June 30 meeting'], ['The yard is not open this year.', 'the yard is not open by the end of the year'], ['No buyer for the yard is named in June.', 'no buyer for the yard is named in June'],
     ['The yard is not open 90 days after the filing.', 'the yard is not open 90 days after the filing'], ['The yard does not open for two years.', 'the yard does not open for years'], ['The yard does not open in the summer.', 'the yard does not open in the summer'],
     ['Quillon misses its deadline for the yard.', 'the yard is not open by its deadline'], ['Quillon delays its yard until after the summer.', 'the yard is not open before the end of summer'], ['The yard is unfinished by year end.', 'the yard is not ready by the end of the year'],
   ])('a month, a year or a time in words, of a state that goes on: "%s"', (text, kept) => {

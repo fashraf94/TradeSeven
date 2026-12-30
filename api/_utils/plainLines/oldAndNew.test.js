@@ -174,7 +174,7 @@ describe('WHAT PASSED BEFORE STILL PASSES, but for the new refusals', () => {
       ROWS[rule].refused.filter((row) => rowThrough(before, row) === 'shown').length,
       ROWS[rule].passes.filter((row) => rowThrough(before, row) !== 'shown').length,
     ]]));
-    expect(count).toEqual({ a: [0, 7], b: [11, 0], c: [0, 9], d: [0, 10], e: [1, 15], f: [16, 0], g: [10, 2], i: [12, 0], j: [23, 0] });
+    expect(count).toEqual({ a: [0, 7], b: [11, 0], c: [0, 9], d: [0, 10], e: [1, 23], f: [19, 0], g: [10, 2], i: [19, 0], j: [40, 0] });
   });
 });
 
