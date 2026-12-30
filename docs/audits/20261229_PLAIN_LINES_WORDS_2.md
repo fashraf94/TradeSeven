@@ -46,7 +46,8 @@ Every made-up line in this record is about a made-up company or is one of the pa
 | `030d2c806` | five comments, no code |
 | `782f37f08` | this record |
 | `204ed57b6` | the sheet takes its small line through the board's model (section 6); **the last commit that changes code** |
-| the last one | the last runs, into this record |
+| `9f8642d2e` | the last runs, into this record |
+| the last one | three sentences of this record put right: the pins that moved (section 3), the four rows and the "IT" of section 4.3 |
 
 ## 2. The words, as the model reads them
 
@@ -178,7 +179,7 @@ Both are counted by the call's own code with every stored field at its own limit
 
 Two things have to come together before a request is too large: the four fields hold nearly all the 540 characters they may, and more than 83 of those are two-byte letters, or more than 41 are three-byte ones. Then no call is made, the record says `request_too_large`, and the player reads today's lines. A usual plan's fields are far from full.
 
-The tests that hold the two numbers and moved: `call.test.js` (the limit, the largest request, the tokens and the dollars) and `shared-research.plainLines.route.test.js` (what the route sets aside).
+The tests that hold the two numbers and moved: `api/_utils/plainLines/call.test.js` (the limit, the largest request, the tokens and the dollars), `api/_utils/plainLines/writers.test.js` (the dollars) and `scripts/plain-lines/heldOutPass.test.js` (the tokens and the dollars, also as the pass tool prints them).
 
 ## 4. What code checks (section 4 of the page)
 
@@ -245,10 +246,10 @@ Two principles run through the new file. **A word is read where it stands, not o
 
 Two kinds of line pass today and are refused now, although the page's list of new refusals does not name them. **Both are for the exam's owner to say yes or no to.**
 
-1. **By the letter of e:** "three months" beside a stored line that counts quarters ("three straight quarters", "each of its next three reports"). It passed before because the stored line holds a "three". The page's row 6 and its words under e both say that it does not pass, so it is refused, as `number`, `written_out`. In the tables four such rows are marked "by the letter of e".
+1. **By the letter of e:** "three months" beside a stored line that counts quarters ("three straight quarters", "each of its next three reports"). It passed before because the stored line holds a "three". The page's row 6 and its words under e both say that it does not pass, so it is refused, as `number`, `written_out`. Four such rows of the tables are listed by name in `oldAndNew.test.js`.
 2. **By the general rule of j:** beside a limit ("by June 30", "before the vote", "until 2028") a clause with a "not" has to keep the time, also when the stored line tells an event and never says "has not happened". "Quillon drops its hybrid line by June 30" told as "Quillon Boats makes no more hybrids" is refused, and so is "Quillon's bid for the Navy contract fails before the vote" told as "Quillon Boats does not win the Navy contract". The page's letter of j speaks only of a stored test that says something has not happened by a day. The rule stays wider because the narrow one let wrong lines by three times (the reader's X-1, X-2 and X-3): code cannot tell for sure whether a stored line says a "not". A refused line shows today's exact test.
 
-Two smaller things go past the page's letter too: a clause that begins with "IT" in capitals is refused as a short form, not for its shape; and the plurals of the short forms that were on the word list before (EBITDAs, CAGRs, ARPUs and the like) are read as those forms.
+Two smaller things go past the page's letter too: a clause that begins with "IT" in capitals is no longer refused for its shape: like any short form it is shown when the stored line holds it ("Quillon ends its IT service" told as "IT service ends at Quillon") and refused as `abbreviation` when it does not; and the plurals of the short forms that were on the word list before (EBITDAs, CAGRs, ARPUs and the like) are read as those forms.
 
 ## 5. The switch: off, the question alone, or both
 
