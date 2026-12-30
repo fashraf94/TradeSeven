@@ -30,18 +30,25 @@
 //   what follows      the phrase counts when the sentence ends after the last name, when a mark follows, or when one of
 //                     ASIDE_FOLLOWING_WORDS follows. With any other word it does not, and the sentence stays as it is
 //                     today: "Apple's suppliers" leaves out the suppliers and not Apple, and in "Intel is cheap" the
-//                     name begins a claim. A hyphen that ties the next word on is no mark ("Apple Inc.-linked"), and
-//                     neither is a comma before a company-form or share-type tail the name does not own ("Nvidia,
-//                     Inc.", "Nvidia, Class A").
+//                     name begins a claim. A hyphen or a dash that ties the next word on with no space is no mark
+//                     ("Apple Inc.-linked"), and neither is a comma before a company-form or share-type tail the name
+//                     does not own ("Nvidia, Inc.", "Nvidia, Class A").
+//   what stands before  a word that says no (SAYS_NO) before the phrase, with no mark between them and outside an
+//                     earlier phrase's cut: "not excluding Nvidia", "nothing other than Nvidia", "no chip stocks
+//                     except Nvidia". The phrase may mean the opposite there, so it does not count, and the sentence
+//                     stays as it is today. A mark between them keeps the phrase ("I don't want banks, so chips other
+//                     than Nvidia").
 //   share classes     the other classes of a company left out are left out too (shareClassNames.js): "Google" is read
 //                     as GOOGL alone, and GOOG is on the game's list as well.
 //
 // TWO TEXTS COME BACK. `rest` is the sentence without the phrase, its two sides joined with no stray comma or bracket
-// and no mark twice: it is stored, and the search is asked with it. `masked` is the sentence with every letter of the
-// phrase made into a letter no listed name holds: the test "names a listed company" runs on it. The list's reader drops
-// every mark, so in `rest` a comma would not keep the words on the two sides of the cut from joining into a company's
-// name; in `masked` the phrase's words still stand between them. Its capitals are the sentence's own, word for word, so
-// the rule on a capital that carries no information (formRoute.js) reads the same sentence it read before.
+// and no mark twice (a bracket that held the phrase alone goes with it, with a mark the phrase ended on inside it; an
+// "and" or "or" that stood only between two phrases, or alone before the first, goes with them): it is stored, and the
+// search is asked with it. `masked` is the sentence with every letter of the phrase made into a letter no listed name
+// holds: the test "names a listed company" runs on it. The list's reader drops every mark, so in `rest` a comma would
+// not keep the words on the two sides of the cut from joining into a company's name; in `masked` the phrase's words
+// still stand between them. Its capitals are the sentence's own, word for word, so the rule on a capital that carries
+// no information (formRoute.js) reads the same sentence it read before.
 //
 // THE AREA WORDS the model wrote get the same cut (areaWithoutOf), for the companies the player's own sentence left out
 // and no other, and there alone "not" and "without" are phrases too.
@@ -51,7 +58,10 @@
 // does not give the company ("Nvidia Inc." for NVIDIA Corporation), and a name of more than NAME_WORDS_MAX words leave
 // the sentence as it is today. After "Inc.", "Corp.", "Co." or "Ltd." the period is the form's, so a new sentence that
 // begins right there with any other word leaves it as it is today too. The list's reader reads a whole listed name in
-// small letters ("waste management", "bank of america"), so such a name after a phrase is that company, left out.
+// small letters ("waste management", "bank of america"), so such a name after a phrase is that company, left out; and
+// it reads a capital word as the company whose name holds it ("Real Estate" as Alexandria Real Estate Equities), so a
+// sector written so is that company, left out. A reversal with no word that says no ("instead of excluding Nvidia") is
+// read as leaving the company out. Quotation marks that held the phrase alone stay.
 // Nothing here calls a model, reads a store or reads a clock.
 
 import { gameUniverse } from './companies.js';
@@ -123,10 +133,12 @@ const COMMA_INSIDE = /^,\s+$/;
 const ENDS_SHORT = /^(?:inc|corp|co|ltd|(?:\p{L}\.)+\p{L})$/iu;
 /** Between a name and its own symbol or name in brackets: the opening bracket. */
 const OPENS_BRACKET = /^\s*([([])\s*\$?$/;
-/** A hyphen that ties the next word on, with no space: no mark. */
-const TIES_ON = /^[-\u2010\u2011]+$/;
+/** A hyphen or a dash that ties the next word on, with no space, as WORD ties two parts of one word: no mark. */
+const TIES_ON = /^[-\u2010-\u2015]+$/;
 /** A "but" that stands right before a phrase. */
 const BUT_BEFORE = /(?<![\p{L}\p{N}])but\s+$/iu;
+/** Nothing but one joining word that may follow a name ("and", "or": ASIDE_FOLLOWING_WORDS), with or without a comma. */
+const ONLY_A_JOINING_WORD = /^[\s,]*(?:and|or)[\s,]*$/iu;
 
 const EVERYDAY_KEYS = new Map();
 for (const [name, symbol] of EVERYDAY_NAMES) EVERYDAY_KEYS.set(symbol, [...(EVERYDAY_KEYS.get(symbol) ?? []), lookupKeyOf(name)]);
@@ -171,8 +183,8 @@ function ownsRun(spellings, { symbol, name }, research) {
     || (EVERYDAY_KEYS.get(symbol) ?? []).includes(key) || key === lookupKeyOf(symbol))
     && tail.every((w) => (own ??= ownWordsOf(name)).has(tailWordOf(w))));
 }
-/** The longest company-form or share-type tail the list's spelling drops, in words ("Class A Ordinary Shares"). */
-const FORM_TAIL_WORDS_MAX = 5;
+/** The longest company-form or share-type tail the list's spelling drops, in words ("New York Registry Shares"). */
+const FORM_TAIL_WORDS_MAX = 4;
 /**
  * Do the words from `k` on begin with what the list's spelling drops from the end of a name: "Inc", "Holdings", "plc",
  * "Class A", "common stock", "American Depositary Shares"?
@@ -284,27 +296,46 @@ function followsWell(text, words, end, pos) {
   return !(/^\s*,\s*$/.test(between) && formTailAt(text, words, end));
 }
 
+/**
+ * A word that says no. A leave-out phrase with one before it in its own clause may mean the opposite: "not excluding
+ * Nvidia", "nothing other than Nvidia", "no chip stocks except Nvidia", "I don't want anything except Nvidia". A word
+ * that only holds one is none ("notable", "piano", "no-brainer", "non-US").
+ */
+const SAYS_NO = /(?<![\p{L}\p{N}'\u2019-])(?:no|not|never|none|nothing|nobody|neither|nor|without|cannot|\p{L}+n['\u2019]t|dont|doesnt|didnt|isnt|arent|wasnt|werent|cant|wont)(?![\p{L}\p{N}'\u2019-])/iu;
+/** The words right before a place, back to the last mark: the clause a phrase stands in. */
+const CLAUSE_BEFORE = /[\p{L}\p{N}\s'\u2019&$-]*$/u;
+/** Does a word that says no stand in the clause right before `upTo`, after `from` (where the last cut ended)? */
+const saysNoBefore = (text, from, upTo) => SAYS_NO.test(CLAUSE_BEFORE.exec(text.slice(from, upTo))[0]);
+
 const TRAILING = /[\s,;:\u2013\u2014-]+$/u;
 const LEADING = /^[\s,;:.\u2013\u2014-]+/u;
 const CLOSES = Object.freeze({ '(': ')', '[': ']', '{': '}' });
+/** The marks a phrase ended on, right before the bracket that closes ("(other than Nvidia.)"). */
+const MARKS_BEFORE_A_CLOSER = /^[\s,;:.?!\u2013\u2014-]+(?=[)\]}])/u;
+/** Nothing but marks. */
+const ONLY_MARKS = /^[\s,;:.?!\u2013\u2014-]+$/u;
+/** A quotation mark that closes: the end, white space or a mark comes after it. */
+const CLOSING_QUOTE = /^["'\u201d\u2019](?=$|[\s,.;:?!)\]}])/u;
 /**
- * The two sides of a cut, joined as a person would write them: the mark before the phrase goes with it, a bracket that
- * held the phrase alone goes with it, no stray comma or bracket is left behind, and where the left side ends a
- * sentence the right side brings no second mark ("chip stocks. Other than Nvidia. What else?").
+ * The two sides of a cut, joined as a person would write them: the mark before the phrase goes with it; a bracket that
+ * held the phrase alone goes with it, with a mark the phrase ended on inside it; where nothing but marks is left on the
+ * right, only a mark that ends the sentence stays; and where the left side ends a sentence the right side brings no
+ * second mark ("chip stocks. Other than Nvidia. What else?"). No stray comma or bracket is left behind.
  */
 function joinedOf(left, right) {
   let l = left.replace(TRAILING, '');
-  let r = right.replace(/^\s+/, '');
+  let r = right.replace(/^\s+/, '').replace(MARKS_BEFORE_A_CLOSER, '');
   while (l && r && CLOSES[l.at(-1)] === r[0]) {
     l = l.slice(0, -1).replace(TRAILING, '');
     r = r.slice(1).replace(/^\s+/, '');
   }
   if (!l) return r.replace(LEADING, '');
+  if (ONLY_MARKS.test(r)) r = r.replace(/[^.?!]/g, '');
   if (!r) return l;
   if (Object.hasOwn(CLOSES, l.at(-1))) return `${l}${r.replace(LEADING, '')}`;
   if (/[.?!]$/.test(l)) r = r.replace(/^[,.;:?!]+\s*/, '');
   if (!r) return l;
-  return /^[,.;:?!)\]}]/.test(r) ? `${l}${r}` : `${l} ${r}`;
+  return /^[,.;:?!)\]}]/.test(r) || CLOSING_QUOTE.test(r) ? `${l}${r}` : `${l} ${r}`;
 }
 const maskedOf = (s) => s.replace(/\p{L}/gu, (c) => (c !== c.toLowerCase() ? ASIDE_MASK_LETTER.toUpperCase() : ASIDE_MASK_LETTER)).replace(/\p{N}/gu, '0');
 
@@ -345,14 +376,18 @@ export function asideFromOf(sentence, { universe = gameUniverse, among = null } 
     const after = m.index + m[0].length;
     const first = words.findIndex((w) => w.start >= after);
     const list = first >= 0 && AFTER_PHRASE.test(text.slice(after, words[first].start)) ? listAt(text, words, first, ctx) : null;
-    if (!list || !followsWell(text, words, list.end, list.pos) || (among && !list.companies.every((c) => among.has(c.symbol)))) {
+    if (!list || !followsWell(text, words, list.end, list.pos) || (among && !list.companies.every((c) => among.has(c.symbol))) || saysNoBefore(text, cuts.at(-1)?.to ?? 0, m.index)) {
       // this phrase does not count: the next is looked for from its second letter on ("but not including Nvidia")
       phrases.lastIndex = m.index + 1;
       continue;
     }
     // a "but" right before the phrase goes with it: "but not including Nvidia" leaves no "but" behind
+    const last = cuts.at(-1)?.to ?? 0;
     const but = BUT_BEFORE.exec(text.slice(0, m.index));
-    const from = but && but.index >= (cuts.at(-1)?.to ?? 0) ? but.index : m.index;
+    const start = but && but.index >= last ? but.index : m.index;
+    // a joining word that stood only between two phrases, or alone before the first, goes with them: "other than
+    // Nvidia and other than AMD", "And other than Nvidia, which chip stocks?"
+    const from = ONLY_A_JOINING_WORD.test(text.slice(last, start)) ? last : start;
     // `ended`: the cut ends with a short form's own period ("Nvidia Corp.")
     cuts.push({ from, to: list.pos, ended: text[list.pos - 1] === '.' && list.pos > words[list.end - 1].end, companies: list.companies });
     phrases.lastIndex = list.pos;

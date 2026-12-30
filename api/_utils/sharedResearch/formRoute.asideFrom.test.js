@@ -235,6 +235,34 @@ describe.each(LISTS)('a name\'s end, at the route (%s)', (_list, universe) => {
   });
 });
 
+// Review round 2 (ASD2-2 to ASD2-4, ASD2-6), at the route.
+describe.each(LISTS)('a word that says no before the phrase, a dash that ties a word on, and no stray bracket, at the route (%s)', (_list, universe) => {
+  it.each([
+    'chip stocks, not excluding Nvidia', 'chip stocks without excluding Nvidia', 'chip stocks, never excluding Nvidia', 'nothing other than Nvidia', 'none other than Nvidia', 'no chip stocks except Nvidia',
+    'I don\'t want anything except Nvidia', 'nothing besides Nvidia and its peers', 'chip stocks other than Apple Inc.\u2013linked names', 'chip stocks other than Nvidia (NVDA)\u2014linked names',
+  ])('"%s" stays an idea, stored as before', (sentence) => {
+    const r = direction(sentence, universe);
+    expect(r).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
+    expect(Object.keys(r).sort()).toEqual([...KEYS].sort());
+  });
+  it.each([
+    ['Chip stocks (other than Nvidia.)', 'Chip stocks'],
+    ['Which chip stocks (besides Nvidia?) should I see?', 'Which chip stocks should I see?'],
+    ['chip stocks excluding: NVDA, AMD,.', 'chip stocks.'],
+  ])('"%s" is a direction; what stays, and is searched with: "%s"', (sentence, rest) => {
+    expect(direction(sentence, universe)).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest } });
+  });
+  it.each([
+    ['chip stocks (other than Nvidia.)', 'chip stocks'],
+    ['chip stocks (excluding Nvidia and AMD.)', 'chip stocks'],
+    ['chip stocks (not Nvidia!)', 'chip stocks'],
+    // a word that says no before the phrase: the words are stored as the model wrote them, and Nvidia does not count as named there
+    ['chip stocks, not excluding Nvidia', 'chip stocks, not excluding Nvidia'],
+  ])('the founder\'s sentence with the area words "%s": a direction, its area stored as "%s"', (area, stored) => {
+    expect(direction(FOUNDERS, universe, area)).toMatchObject({ kind: 'direction', overrode: null, area: stored });
+  });
+});
+
 describe.each(LISTS)('a sentence with no such phrase is stored as before (%s)', (_list, universe) => {
   it.each([
     ['I like AI stocks. How can we play them?', 'direction', 'AI chips and servers'],

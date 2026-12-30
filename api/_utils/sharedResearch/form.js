@@ -951,10 +951,13 @@ function passOneOf(kind, output, x) {
   // A direction that leaves companies out (the plan thread's page of 29 Dec 2026; asideFrom.js, stored on the route
   // block by formRoute.js): a company the player's sentence left out, or its other share class, is never a candidate
   // and is always filed as `named_by_player`, whichever way the answer brings it — as a candidate, as one of the area's
-  // companies or as a context name, by its symbol or by its name alone. A name companyOf gives no symbol ("Nvidia
-  // Corporation (NVDA)", "AMD Inc") is read by the list's own reader: where every company it reads there was left out,
-  // the entry is that company (the first of them, in the order the sentence left them out). A form with no such field
-  // sets none aside, and runs as before
+  // companies or as a context name, by its symbol or by its name alone. A written name companyOf gave no symbol
+  // ("Nvidia Corporation (NVDA)", "AMD Inc") is a company left out only where the name IS that company: the list's own
+  // reader reads there no company but ones left out, and companyOf itself would keep that company's symbol for this
+  // name (its identity rule: the name, or the name outside its brackets), or the name outside its brackets is that
+  // symbol with a company form after it. A name that only describes itself by a company left out is not that company,
+  // and is filed as before ("Foxconn (Apple supplier)", "Nvidia rivals", "Meta Materials (META)"). A form with no such
+  // field sets none aside, and runs as before
   const setAsideInOrder = direction ? [...(form.route.asideFrom?.companies ?? []), ...(form.route.asideFrom?.classes ?? [])].map((c) => c.symbol) : [];
   const setAside = new Set(setAsideInOrder);
   /** The entry as the company left out that it is, or null: by its symbol, or by its written name alone. */
@@ -963,8 +966,11 @@ function passOneOf(kind, output, x) {
     if (c.symbol) return setAside.has(c.symbol) ? c : null;
     const read = companiesNamedBy(c.name, { universe, names });
     if (read.length === 0 || !read.every((n) => setAside.has(n.symbol))) return null;
-    const first = setAsideInOrder.find((symbol) => read.some((n) => n.symbol === symbol));
-    return { ...c, symbol: first, name: read.find((n) => n.symbol === first).name };
+    const core = coreNameOf(outsideBracketsOf(c.name));
+    // of several (the classes of one company), the first in the order the sentence left them out
+    const first = setAsideInOrder.find((symbol) => read.some((n) => n.symbol === symbol)
+      && (core === symbol || companyOf({ name: c.name, symbol }, { universe, names }).symbol === symbol));
+    return first ? { ...c, symbol: first, name: read.find((n) => n.symbol === first).name } : null;
   };
   const placed = () => [...candidates, ...context];
   const addContext = (c, reason, extra = {}) => {

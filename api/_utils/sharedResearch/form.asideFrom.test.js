@@ -220,6 +220,47 @@ describe.each(LISTS)('a company left out, brought under a written name with no s
   it.each(['Nvidia and Intel', 'Schneider Electric', 'Intel Corporation (INTC)', 'Nvidia (INTC)'])('"%s" reads a company that was not left out, or none: filed as before, with the field or without it', (name) => {
     for (const [way, out] of Object.entries(ways(name))) expect(strip(runArea(form, WIDE, out, universe).form), way).toBe(strip(runArea(asBefore(form), WIDE, out, universe).form));
   });
+  // Review round 2 (ASD2-1): a name that only describes itself by a company left out is not that company
+  it.each([
+    'Foxconn (Nvidia supplier)', 'Samsung (Nvidia supplier)', 'TSMC (Nvidia foundry)', 'Waymo (Google)', 'Mellanox, part of Nvidia', 'OpenAI partner AMD', 'Nvidia rivals', 'Nvidia\'s suppliers', 'the Nvidia ecosystem',
+    'Google Cloud', 'AMD and Nvidia', 'Nvidia or AMD', 'Foxconn (NVDA)', 'Nvidia supplier (Foxconn)', 'AMD rivals Inc', 'Mellanox (now Nvidia), Inc.',
+  ])('"%s" only describes itself by a company left out, or names two: it is not that company, and is filed as before', (name) => {
+    expect(companiesNamedBy(name, { universe }).some((n) => form.route.asideFrom.companies.some((c) => c.symbol === n.symbol)), 'the list\'s reader reads a company left out there').toBe(true);
+    for (const [way, out] of Object.entries(ways(name))) {
+      const r = runArea(form, WIDE, out, universe);
+      expect(strip(r.form), way).toBe(strip(runArea(asBefore(form), WIDE, out, universe).form));
+      // no entry is one of the companies left out: nothing was filed under their names
+      expect(r.form.context.filter((c) => c.symbol !== null).map((c) => c.symbol), way).toEqual([]);
+    }
+  });
+  it('two names that describe themselves by one company left out keep their own entries and their own lines', () => {
+    const out = areaOut({ ...base, sellers: [...base.sellers, { name: 'Foxconn (Nvidia partner)', symbol: null }], context: [{ name: 'Samsung (Nvidia supplier)', symbol: null, why: 'Samsung sells memory chips.' }, { name: 'SK Hynix (Nvidia supplier)', symbol: null, why: 'SK Hynix sells high bandwidth memory.' }] });
+    const r = runArea(form, WIDE, out, universe);
+    expect(r.form.context.map((c) => [c.symbol, c.name, c.reason, c.line])).toEqual([
+      [null, 'Samsung (Nvidia supplier)', 'off_list', 'Samsung sells memory chips.'], [null, 'SK Hynix (Nvidia supplier)', 'off_list', 'SK Hynix sells high bandwidth memory.'],
+    ]);
+    expect(strip(r.form)).toBe(strip(runArea(asBefore(form), WIDE, out, universe).form));
+  });
+  it.each([['Google (Alphabet)', 'GOOGL'], ['AMD Inc (chips)', 'AMD'], ['AMD, Inc.', 'AMD'], ['NVDA Corp', 'NVDA'], ['Nvidia (the chip maker)', 'NVDA'], ['Broadcom (AVGO, chips)', 'AVGO']])(
+    '"%s" is the company left out, by the name outside its brackets: set aside as %s', (name, as) => {
+      for (const [way, out] of Object.entries(ways(name))) {
+        expect(runArea(form, WIDE, out, universe).form.context.map((c) => [c.symbol, c.reason]), way).toEqual([[as, 'named_by_player']]);
+      }
+    });
+  it('"Meta Materials" is not Meta Platforms, with its symbol in brackets or without: the identity test companyOf uses decides', () => {
+    const OBS = 'social media stocks other than Meta';
+    const meta = directionOf(OBS, 'social media companies', universe);
+    expect(meta.route.asideFrom.companies.map((c) => c.symbol)).toEqual(['META']);
+    for (const name of ['Meta Materials', 'Meta Materials (META)', 'Meta rivals']) {
+      expect(companiesNamedBy(name, { universe }).map((n) => n.symbol), name).toEqual(['META']);
+      for (const [way, out] of Object.entries(ways(name))) expect(strip(runArea(meta, OBS, out, universe).form), `${name}: ${way}`).toBe(strip(runArea(asBefore(meta), OBS, out, universe).form));
+    }
+    // the company itself, under a written name its lookup gives no symbol, is set aside
+    for (const name of ['Meta Platforms (Facebook)', 'META Inc', 'Meta Platforms, Inc. (META)']) {
+      const r = runArea(meta, OBS, ways(name)['a context name'], universe);
+      expect(r.form.context.map((c) => [c.symbol, c.reason]), name).toEqual([['META', 'named_by_player']]);
+    }
+  });
   it('one company brought twice, by its symbol and under a written name, is one entry', () => {
     const r = runArea(form, WIDE, areaOut({ ...base, sellers: [...base.sellers, { name: 'Nvidia', symbol: 'NVDA' }], context: [{ name: 'Nvidia Corporation (NVDA)', symbol: null, why: 'Nvidia sells graphics chips.' }] }), universe);
     expect(r.form.context.map((c) => [c.symbol, c.reason])).toEqual([['NVDA', 'named_by_player']]);

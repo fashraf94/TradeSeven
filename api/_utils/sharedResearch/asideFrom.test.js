@@ -193,6 +193,8 @@ describe.each(LISTS)('a name is read whole, by the list\'s own reader (%s)', (_l
     ['JPMorgan Chase', ['JPM']], ['Johnson and Johnson', ['JNJ']], ['Johnson & Johnson', ['JNJ']], ['Nvidia\'s', ['NVDA']], ['Bank of America', ['BAC']],
     ['the Home Depot', ['HD']], ['Nvidia Corporation', ['NVDA']], ['Eli Lilly and Company', ['LLY']], ['Procter and Gamble', ['PG']], ['Exxon Mobil', ['XOM']],
     ['Coca-Cola', ['KO']], ['Amazon.com', ['AMZN']], ['Amazon', ['AMZN']], ['Lowe\'s', ['LOW']], ['AT&T', ['T']], ['J&J', ['JNJ']], ['nvda', ['NVDA']], ['Alphabet', ['GOOG', 'GOOGL']],
+    // "&" typed for a listed "and", and "and" typed for a listed "&", where no everyday name gives the other spelling
+    ['Air Products & Chemicals', ['APD']], ['Air Products & Chemicals Inc', ['APD']], ['Freeport-McMoran Copper and Gold', ['FCX']], ['International Flavors and Fragrances', ['IFF']],
   ])('"%s" is the whole name of %j: nothing of it is left standing', (name, symbols) => {
     const cut = asideFromOf(`big companies other than ${name}`, { universe });
     expect(symbolsOf(cut)).toEqual(symbols);
@@ -211,7 +213,7 @@ describe.each(LISTS)('a name is read whole, by the list\'s own reader (%s)', (_l
     // "and" may follow the last name, so here the phrase counts, and "friends" stays
     expect(asideFromOf('chip stocks other than Nvidia and friends', { universe }).rest).toBe('chip stocks and friends');
   });
-  it('a comma never stands inside a name: the list\'s reader would read one company across it, the phrase reads none', () => {
+  it('a comma never stands between the words of a name (only before a company-form tail): the list\'s reader would read one company across it, the phrase reads none', () => {
     for (const [run, symbol] of [['General, Motors', 'GM'], ['Texas, Instruments', 'TXN'], ['Morgan, Stanley', 'MS'], ['Union, Pacific', 'UNP']]) {
       expect(read(run, universe), run).toContain(symbol);
       expect(asideFromOf(`stocks other than ${run}`, { universe }), run).toBeNull();
@@ -257,7 +259,7 @@ describe.each(LISTS)('a name\'s end: company-form words, their period, a comma b
     ['Nvidia Inc', 'NVDA'], ['Nvidia, Inc.', 'NVDA'], ['Nvidia Co., Ltd.', 'NVDA'], ['Apple Corp', 'AAPL'],
     // a tail of several words, after a comma too: no part of it is a mark's other side
     ['Nvidia, Class A', 'NVDA'], ['Nvidia, class a.', 'NVDA'], ['Nvidia, common stock', 'NVDA'], ['Nvidia, American Depositary Shares', 'NVDA'], ['Nvidia, Class A Ordinary Shares', 'NVDA'],
-    ['Apple, ordinary shares', 'AAPL'], ['Apple, ADR', 'AAPL'], ['Apple, plc', 'AAPL'], ['Apple, Holdings', 'AAPL'],
+    ['Apple, ordinary shares', 'AAPL'], ['Apple, ADR', 'AAPL'], ['Apple, plc', 'AAPL'], ['Apple, Holdings', 'AAPL'], ['Nvidia, New York Registry Shares', 'NVDA'],
   ])('"%s": a company-form word the listed name does not hold is any other word, so the sentence stays as it is', (run, symbol) => {
     // the list's reader finds the company in the run, so only the rule on the name's own words keeps it out
     expect(read(run, universe)).toContain(symbol);
@@ -274,6 +276,8 @@ describe.each(LISTS)('a name\'s end: company-form words, their period, a comma b
     'chip makers other than Apple Inc. suppliers', 'chip stocks other than Nvidia Corp. customers', 'chip stocks other than Nvidia co. is cheap', 'drug companies besides Pfizer Inc. partners',
     'chip stocks other than Nvidia Ltd. rivals', 'banks other than JPMorgan Chase & Co. clients', 'retailers other than Amazon.com, Inc. sellers', 'chip stocks other than Apple Inc.-linked names',
     'chip stocks other than Nvidia Inc.-linked names', 'chip stocks other than Nvidia Corp. Intel is cheap', 'chip stocks other than Broadcom Inc. Smaller ones are fine',
+    // a dash of any kind that ties the next word on, as a hyphen does
+    'chip stocks other than Apple Inc.\u2013linked names', 'chip stocks other than Apple Inc.\u2014linked names', 'chip stocks other than Apple Inc.\u2010linked names',
   ])('"%s": the period of a short company form is the form\'s own, never the mark that follows the name', (sentence) => {
     expect(asideFromOf(sentence, { universe })).toBeNull();
   });
@@ -310,6 +314,12 @@ describe.each(LISTS)('a name\'s end: company-form words, their period, a comma b
     expect(symbolsOf(asideFromOf('chip stocks other than NVDA/AMD/INTC', { universe }))).toEqual(['NVDA', 'AMD', 'INTC']);
     expect(symbolsOf(asideFromOf('stocks other than Apple/Google', { universe }))).toEqual(['AAPL', 'GOOGL']);
   });
+  it('a dash that ties the next word on is no mark after brackets either; a dash with a space on each side is the mark it was', () => {
+    expect(asideFromOf('chip stocks other than Nvidia (NVDA)\u2013linked names', { universe })).toBeNull();
+    expect(asideFromOf('chip stocks other than Nvidia (NVDA)-linked names', { universe })).toBeNull();
+    expect(asideFromOf('chip stocks other than Nvidia \u2014 the rest is fine', { universe }).rest).toBe('chip stocks \u2014 the rest is fine');
+    expect(asideFromOf('chip stocks other than Apple Inc. \u2013 the rest is fine', { universe }).rest).toBe('chip stocks \u2013 the rest is fine');
+  });
   it('a comma before any other word is the mark it was: "Nvidia, which ones", "Nvidia, class leaders are few"', () => {
     expect(asideFromOf('chip stocks other than Nvidia, class leaders are few', { universe }).rest).toBe('chip stocks, class leaders are few');
     expect(asideFromOf('chip stocks other than Nvidia, common ones', { universe }).rest).toBe('chip stocks, common ones');
@@ -342,6 +352,99 @@ describe.each(LISTS)('a name\'s end: company-form words, their period, a comma b
     // one pair of brackets, never a bracket inside a bracket
     const nested = asideFromOf('chip stocks other than Nvidia (NVDA (NVDA))', { universe });
     expect([symbolsOf(nested), nested.rest, read(nested.masked, universe)]).toEqual([['NVDA'], 'chip stocks (NVDA (NVDA))', ['NVDA']]);
+  });
+});
+
+// Review round 2 (ASD2-2, ASD2-4): a word that says no before the phrase.
+describe.each(LISTS)('a word that says no before the phrase, in its own clause: it may mean the opposite, so the sentence stays as it is (%s)', (_list, universe) => {
+  it.each([
+    'chip stocks, not excluding Nvidia', 'chip stocks without excluding Nvidia', 'chip stocks, never excluding Nvidia', 'chip stocks, not other than Nvidia', 'chip stocks no excluding Nvidia',
+    'chip stocks, no longer excluding Nvidia', 'chip stocks, I\'m not excluding Nvidia', 'chip stocks, not only besides Nvidia', 'nothing other than Nvidia', 'none other than Nvidia', 'no chip stocks except Nvidia',
+    'I don\'t want anything except Nvidia', 'I don\u2019t want anything except Nvidia', 'I dont want anything except Nvidia', 'nothing besides Nvidia and its peers', 'no one other than Nvidia', 'never anything besides Nvidia',
+    'only chip stocks, nothing except Nvidia', 'chip stocks that aren\'t banks other than Nvidia', 'neither banks nor chip stocks other than Nvidia', 'I cannot think of chip stocks other than Nvidia', 'NOT excluding Nvidia',
+    'nobody wants chip stocks other than Nvidia', 'chip stocks but not excluding Nvidia', 'I don\'t want to see any chip stocks except Nvidia', 'stocks not in the S&P 500 other than Nvidia', 'no-brainers, never anything but not Nvidia',
+  ])('"%s"', (sentence) => {
+    expect(read(sentence, universe)).toContain('NVDA');
+    expect(asideFromOf(sentence, { universe })).toBeNull();
+  });
+  it.each([
+    'no', 'not', 'never', 'none', 'nothing', 'nobody', 'neither', 'nor', 'without', 'cannot', 'don\'t', 'doesn\u2019t', 'isn\'t', 'won\u2019t', 'can\'t', 'shouldn\'t',
+    'dont', 'doesnt', 'didnt', 'isnt', 'arent', 'wasnt', 'werent', 'cant', 'wont', 'Not', 'NEVER',
+  ])('"%s" alone in the phrase\'s clause is a word that says no', (word) => {
+    expect(asideFromOf(`chip stocks, ${word} those other than Nvidia`, { universe })).toBeNull();
+    // the same clause without it: the phrase counts
+    expect(asideFromOf('chip stocks, those other than Nvidia', { universe }).rest).toBe('chip stocks, those');
+  });
+  it('the phrases that begin with "not" are phrases still, and a word that only holds a "no" is none', () => {
+    for (const [sentence, rest] of [['chip stocks, not including Nvidia', 'chip stocks'], ['chip stocks not counting Nvidia', 'chip stocks'], ['chip stocks but not Nvidia', 'chip stocks'], ['chip stocks, but not including Nvidia', 'chip stocks'],
+      ['Not counting Nvidia, which chip stocks are there?', 'which chip stocks are there?'], ['no-brainer chip stocks other than Nvidia', 'no-brainer chip stocks'], ['non-US notable piano makers other than Nvidia', 'non-US notable piano makers'],
+      ['northern chip stocks other than Nvidia', 'northern chip stocks'], ['Nothing-special chip stocks other than Nvidia', 'Nothing-special chip stocks'],
+      ['want front point amount chip stocks other than Nvidia', 'want front point amount chip stocks'], ['casino and volcano stocks other than Nvidia', 'casino and volcano stocks']]) {
+      expect(asideFromOf(sentence, { universe })?.rest, sentence).toBe(rest);
+    }
+  });
+  it.each([
+    ['I don\'t want the big names, so semis other than NVDA, AVGO and AMD', ['NVDA', 'AVGO', 'AMD'], 'I don\'t want the big names, so semis'],
+    ['Not sure what to buy. Chip stocks other than Nvidia?', ['NVDA'], 'Not sure what to buy. Chip stocks?'],
+    ['chip stocks that aren\'t banks, other than Nvidia', ['NVDA'], 'chip stocks that aren\'t banks'],
+    ['chip stocks. Not banks. Other than Nvidia', ['NVDA'], 'chip stocks. Not banks.'],
+    ['no banks; chip stocks other than Nvidia', ['NVDA'], 'no banks; chip stocks'],
+    ['nothing in banks (chip stocks other than Nvidia)', ['NVDA'], 'nothing in banks (chip stocks)'],
+    ['No. 1 chip stocks other than Nvidia', ['NVDA'], 'No. 1 chip stocks'],
+  ])('a mark between the word that says no and the phrase keeps the phrase: "%s"', (sentence, symbols, rest) => {
+    const cut = asideFromOf(sentence, { universe });
+    expect([symbolsOf(cut), cut.rest]).toEqual([symbols, rest]);
+  });
+  it.each([
+    ['chip stocks other than Nvidia and other than AMD', ['NVDA', 'AMD'], 'chip stocks'],
+    ['chip stocks other than Nvidia or besides AMD', ['NVDA', 'AMD'], 'chip stocks'],
+    ['chip stocks other than Nvidia, and other than AMD', ['NVDA', 'AMD'], 'chip stocks'],
+    ['chip stocks not counting Nvidia and other than AMD please', ['NVDA', 'AMD'], 'chip stocks please'],
+    ['chip stocks other than Nvidia and AMD and excluding Intel, now', ['NVDA', 'AMD', 'INTC'], 'chip stocks, now'],
+    ['chip stocks other than Nvidia Corp. and other than AMD', ['NVDA', 'AMD'], 'chip stocks'],
+    // alone before the first phrase too
+    ['And other than Nvidia, which chip stocks?', ['NVDA'], 'which chip stocks?'],
+    ['or, excluding Nvidia, which chip stocks?', ['NVDA'], 'which chip stocks?'],
+    // a word of the sentence's own between the two phrases stays, with its joining word
+    ['chip stocks other than Nvidia and banks other than JPMorgan', ['NVDA', 'JPM'], 'chip stocks and banks'],
+    ['chip stocks other than Nvidia and then other than AMD', ['NVDA', 'AMD'], 'chip stocks and then'],
+  ])('a joining word that stood only between two phrases goes with them: "%s"', (sentence, symbols, rest) => {
+    const cut = asideFromOf(sentence, { universe });
+    expect([symbolsOf(cut), cut.rest]).toEqual([symbols, rest]);
+    expect(cut.masked).toHaveLength(sentence.length);
+    expect(read(cut.masked, universe)).toEqual([]);
+  });
+  it('"&" is no word that may follow a name, so a phrase that ends on it does not count, and its company stays named', () => {
+    const cut = asideFromOf('chip stocks other than Nvidia & excluding AMD', { universe });
+    expect([symbolsOf(cut), cut.rest]).toEqual([['AMD'], 'chip stocks other than Nvidia &']);
+    expect(read(cut.masked, universe)).toEqual(['NVDA']);
+  });
+  it('a word that says no after the phrase, or inside an earlier phrase that counts, changes nothing', () => {
+    expect(asideFromOf('Aside from Nvidia, which chip stocks are not too expensive?', { universe }).rest).toBe('which chip stocks are not too expensive?');
+    const two = asideFromOf('chip stocks but not Nvidia, excluding AMD', { universe });
+    expect([symbolsOf(two), two.rest]).toEqual([['NVDA', 'AMD'], 'chip stocks']);
+    const three = asideFromOf('chip stocks not counting Nvidia, other than AMD, besides Intel', { universe });
+    expect([symbolsOf(three), three.rest]).toEqual([['NVDA', 'AMD', 'INTC'], 'chip stocks']);
+  });
+  it('a phrase that does not count leaves its "not" standing, so a later phrase in the same clause does not count either', () => {
+    expect(asideFromOf('chip stocks not including banks other than Nvidia', { universe })).toBeNull();
+    expect(asideFromOf('chip stocks not including banks, other than Nvidia', { universe }).rest).toBe('chip stocks not including banks');
+    // "excluding" is no word that may follow a name, so the first phrase does not count, and its "not" stops the second
+    expect(asideFromOf('chip stocks but not Nvidia excluding AMD', { universe })).toBeNull();
+    // two phrases that count with no mark between them: the first one's "not" is cut with it, and does not stop the second
+    const both = asideFromOf('chip stocks but not Nvidia and excluding AMD', { universe });
+    expect([symbolsOf(both), both.rest]).toEqual([['NVDA', 'AMD'], 'chip stocks']);
+    // and one word that says no between two phrases stops the second alone
+    const first = asideFromOf('chip stocks other than Nvidia, and nothing besides AMD', { universe });
+    expect([symbolsOf(first), first.rest]).toEqual([['NVDA'], 'chip stocks, and nothing besides AMD']);
+  });
+  it('in the area words too, where "not" is itself a phrase: "not Nvidia" is cut, "not excluding Nvidia" stays as written', () => {
+    const left = new Set(['NVDA', 'AMD']);
+    expect(areaWithoutOf('chip stocks, not Nvidia', left, { universe })).toBe('chip stocks');
+    expect(areaWithoutOf('chip stocks, not Nvidia, not AMD', left, { universe })).toBe('chip stocks');
+    expect(areaWithoutOf('chip stocks without Nvidia, excluding AMD', left, { universe })).toBe('chip stocks');
+    expect(areaWithoutOf('chip stocks, not excluding Nvidia', left, { universe })).toBe('chip stocks, not excluding Nvidia');
+    expect(areaWithoutOf('chip stocks without excluding Nvidia', left, { universe })).toBe('chip stocks without excluding Nvidia');
   });
 });
 
@@ -498,6 +601,28 @@ describe.each(LISTS)('the two texts that come back (%s)', (_list, universe) => {
     ['chip stocks! Besides Nvidia, which ones?', 'chip stocks! which ones?'],
     ['Other than Nvidia Corp. What else is there?', 'What else is there?'],
     ['chip stocks other than Nvidia Please show the rest', 'chip stocks Please show the rest'],
+    // a bracket that held the phrase alone goes with it, with the mark the phrase ended on inside it
+    ['Chip stocks (other than Nvidia.)', 'Chip stocks'],
+    ['chip stocks (other than Nvidia,) now ok', 'chip stocks now ok'],
+    ['Which chip stocks (besides Nvidia?) should I see?', 'Which chip stocks should I see?'],
+    ['chip stocks (except Nvidia!) please', 'chip stocks please'],
+    ['chip stocks [other than Nvidia.]', 'chip stocks'],
+    ['chip stocks (other than Nvidia...)', 'chip stocks'],
+    ['chip stocks (other than Nvidia Corp..)', 'chip stocks'],
+    ['chip stocks (other than Nvidia) .', 'chip stocks.'],
+    ['chip stocks (large, other than Nvidia.)', 'chip stocks (large)'],
+    // nothing but marks left on the right: a mark that ends the sentence stays, a comma or a dash does not
+    ['chip stocks excluding: NVDA, AMD,.', 'chip stocks.'],
+    ['chip stocks, other than Nvidia,', 'chip stocks'],
+    ['chip stocks; other than Nvidia;', 'chip stocks'],
+    ['chip stocks other than Nvidia.,', 'chip stocks.'],
+    ['chip stocks other than Nvidia!?', 'chip stocks!?'],
+    ['chip stocks - other than Nvidia -', 'chip stocks'],
+    ['chip stocks. Other than Nvidia,', 'chip stocks.'],
+    // a quotation mark that closes stands right after the last word
+    ['"chip stocks other than Nvidia"', '"chip stocks"'],
+    ['\u201cchip stocks other than Nvidia\u201d', '\u201cchip stocks\u201d'],
+    ['chip stocks other than Nvidia "the rest" is fine', 'chip stocks "the rest" is fine'],
     ['chip stocks other than Nvidia Corp. please', 'chip stocks please'],
   ])('"%s": what stays is "%s", with no stray bracket or comma and no mark twice', (sentence, rest) => {
     expect(asideFromOf(sentence, { universe }).rest).toBe(rest);
@@ -532,6 +657,12 @@ describe.each(LISTS)('the model\'s area words (%s)', (_list, universe) => {
     ['semiconductor stocks, not Nvidia (NVDA)', 'semiconductor stocks'],
     ['semiconductor stocks (excluding Nvidia [NVDA], AMD)', 'semiconductor stocks'],
     ['semiconductor stocks (excluding Nvidia Corporation (NVDA), Broadcom Inc. (AVGO), and Advanced Micro Devices, Inc. (AMD))', 'semiconductor stocks'],
+    ['chip stocks (other than Nvidia.)', 'chip stocks'],
+    ['chip stocks (excluding Nvidia and AMD.)', 'chip stocks'],
+    ['chip stocks (excluding Nvidia, AMD.)', 'chip stocks'],
+    ['chip stocks (not Nvidia.)', 'chip stocks'],
+    ['chip stocks (without Nvidia!)', 'chip stocks'],
+    ['chip stocks, excluding Nvidia,', 'chip stocks'],
   ])('"%s" becomes "%s"', (area, rest) => {
     expect(areaWithoutOf(area, founders, { universe })).toBe(rest);
   });
