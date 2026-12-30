@@ -11,7 +11,7 @@
 //
 //   onlySaysWhenDue       (b) does a stored test only say that something is not expected, due, planned or scheduled before
 //                         or until a time ("slated for 2028 at the earliest" says the same)? Then it names no event. IN
-//                         DOUBT IT IS AN EVENT: a line that says anything more, or whose time is not made of the time words
+//                         DOUBT IT IS AN EVENT: a line that says a second thing, or whose time is not made of the time words
 //                         listed here, is not caught. A deadline that passes ("has not approved it by June 30") and an
 //                         expectation that changes ("is no longer expected by June") are events.
 //   speaksOfTheStock      (h) does the stored text of a price test speak of the stock, the shares or the close? IN DOUBT IT
@@ -52,6 +52,12 @@
 //                         in a row is none ("its third plant", "a third plant"). IN DOUBT IT IS A PART ("a third drop", "a
 //                         third market value").
 //   staleTimeOf           (g) words of time that are true only on the day they are written.
+//
+// WHAT THE EVENT WOULD MEAN IS NO PART OF IT. (b), (i) and (h)'s question about a second event read the stored test without a
+// tail that says so: ", so the shortage lasts", ", which would hurt sales", ", showing that demand is weak", ", as its report
+// states". It begins right after a comma, and ends at the next comma or semicolon, or where its sentence ends. A second thing
+// (", and orders fall") and a cause (", as retailers cut orders") are no such tail. IN DOUBT THERE IS NONE, and the line is
+// read as it stands. The plain line is always read whole; (j) has a reading of its own for what an event leads to.
 //
 // EVERY LINE IS READ WITHOUT THE COMPANY'S OWN NAME: the caller takes it out first (numbers.js withoutNames), so a word
 // of the name is no word of the line. Pure: reads its arguments.
@@ -97,6 +103,17 @@ const wordingOf = (text) => withoutInitialPoints(text).replace(/[\u2018\u2019]/g
 /** The same with a joining hyphen read as a space: "full-year" is "full year". */
 const openWordingOf = (text) => wordingOf(text).replace(/-/g, ' ').replace(/ +/g, ' ');
 
+// ── the tail that says what an event would mean (b, h and i) ─────────────────
+
+/** What an event leads to: ", forcing it to wait", ", so no boats ship". */
+const LEADS_TO = 'which|so(?! far)|thus|forcing|leading|leaving|causing|sending|pushing|prompting|making|meaning|keeping|putting|bringing|allowing|driving|costing|cutting|ending';
+/** The report that says so: ", as its report states", ", as its third-quarter report shows", ", as Quillon's next report says". */
+const AS_ITS_REPORT_STATES = `as (?:its|the|their|[^ ,;]+'s?) (?:[^ ,;]+ ){0,2}report (?:states|says|shows|reports)`;
+/** The whole tail, from its comma on. The end of a sentence ends it too: a second sentence says a thing of its own. */
+const ITS_TAIL = new RegExp(`, ?(?:${LEADS_TO}|showing|${AS_ITS_REPORT_STATES})${END}(?:(?![.!?](?: |$))[^,;])*`, 'gu');
+/** A line, worded by one of the two above, without its tail. */
+const withoutItsTail = (line) => line.replace(ITS_TAIL, '');
+
 // ── (b) a line that only says when something is due ──────────────────────────
 
 /** "Set" only with a "to" after it ("set to open"): a price that "is not set before June" is an event. */
@@ -120,7 +137,7 @@ const isTimeWord = (w) => TIME_WORDS.has(w) || /^\d/.test(w) || /^(?:q[1-4]|h[12
 
 /** Does this stored test only say that something is not expected, due, planned or scheduled before or until a time? */
 export function onlySaysWhenDue(text) {
-  const line = wordingOf(text).replace(/[.!]+$/, '');
+  const line = withoutItsTail(wordingOf(text)).replace(/[.!]+$/, '');
   const said = NOT_DUE.exec(line) ?? NONE_DUE.exec(line) ?? DUE_NO_SOONER.exec(line) ?? AT_THE_EARLIEST.exec(line) ?? DUE_ONLY_IN.exec(line);
   if (said === null) return false;
   const { what, todo, when } = said.groups;
@@ -325,8 +342,11 @@ function joinsIn(text) {
   });
 }
 
-/** Does this line join two events, or two things one event is about, with "or"? */
-export const namesTwoEvents = (text) => joinsIn(text).includes('event');
+/** The same for a stored test's own event: an "or" in what it would mean joins nothing the test asks for. */
+const joinsInItsEvent = (storedText) => joinsIn(withoutItsTail(openWordingOf(storedText)));
+
+/** Does this stored test join two events, or two things one event is about, with "or"? */
+export const namesTwoEvents = (text) => joinsInItsEvent(text).includes('event');
 
 /** What may follow "do not grow" when it says no more than that. "Do not grow as fast", "by 10%" and "at the same pace" tell of a slower growth. */
 const NOT_GROWING_ENDS = `(?=$|[^\\p{L}\\p{N} ]| (?:at all|any more|than|and|in(?! line)|on|at(?! (?:(?:the|a|an|its|this|that) )?(?:[\\p{L}]+ )?(?:pace|speed|rate|clip)${END})|with(?= (?:no|fewer|less)${END})|for(?! long)|under the|${WHEN_OR_WHY})${END}| (?:${OF_A_TIME})|${AS_IT_HAPPENS})`;
@@ -341,7 +361,7 @@ const HOLDS_BOTH_HALVES = new RegExp(`(?:${START}(?:${DOES_NOT_GROW}|no growth|(
 
 /** Does the stored test join two things with "or", and the clause keep only one of them? */
 export function dropsOneOfTwo(clause, storedText) {
-  const stored = joinsIn(storedText);
+  const stored = joinsInItsEvent(storedText);
   if (stored.length === 0 || joinsIn(clause).length > 0) return false;
   return stored.includes('event') || !HOLDS_BOTH_HALVES.test(openWordingOf(clause));
 }
@@ -504,9 +524,7 @@ const ONLY_MEASURES = new RegExp([
 
 /** Why a measure does not move, where no time stands in it: "do not grow as buyers wait". What it says has not happened is waited for by nobody. */
 const A_CAUSE = new RegExp(`${START}(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*$|(?:^|, )(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*(?=,)`, 'gu');
-/** What an event leads to: ", forcing it to wait", ", so no boats ship". */
-const LEADS_TO = 'which|so(?! far)|thus|forcing|leading|leaving|causing|sending|pushing|prompting|making|meaning|keeping|putting|bringing|allowing|driving|costing|cutting|ending';
-/** It is no part of the event: "fails its test in June, leaving the yard without work" says nothing has not happened. With a time of its own it may be what the test waits for ("so it is not approved by June 30"), and stays. */
+/** What an event leads to is no part of it: "fails its test in June, leaving the yard without work" says nothing has not happened. With a time of its own it may be what the test waits for ("so it is not approved by June 30"), and stays. */
 const WHAT_FOLLOWS = new RegExp(`, ?(?:${LEADS_TO})${END}[^,;~]*(?=[,;]|$)`, 'gu');
 /** "Past 2027", "beyond June": limits like the others, but they say how long it goes on, so a clause that keeps a length ("for two weeks") may leave them out. */
 const GOES_PAST = new RegExp(`${START}(?:past|beyond|through|(?:longer|later) than)${BETWEEN_THEM} $`, 'u');

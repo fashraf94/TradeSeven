@@ -184,6 +184,18 @@ describe('i and h: two things joined by "or"', () => {
     const rows = both.flatMap(([a, b]) => X.JOINED.map((join) => [join(a[0], b[0]), a[1], b[1]]));
     expect(over(rows, (stored, one, other) => dropsOne(stored, one) && dropsOne(stored, other) && !dropsOne(stored, `${one} or ${other}`))).toEqual([[], both.length * X.JOINED.length]);
   });
+  it('an "or" in what an event would mean is no second event; one before that tail, behind it or in a sentence of its own is', () => {
+    expect(over(pairs(X.EVENTS, X.WOULD_MEAN), ([event, clause], so) => !dropsOne(`${event}${so}`, clause))).toEqual([[], X.EVENTS.length * X.WOULD_MEAN.length]);
+    const two = pairs(both.filter((_, i) => i % 5 === 0), X.WOULD_MEAN).flatMap(([[a, b], so]) => [`${a[0]} or ${b[0]}${so}`, `${a[0]}${so}, or ${b[0]}`, `${a[0]}${so}; or ${b[0]}`, `${a[0]}${so}. Or ${b[0]}`].map((stored) => [stored, a[1], b[1]]));
+    expect(over(two, (stored, one, other) => dropsOne(stored, one) && dropsOne(stored, other) && !dropsOne(stored, `${one} or ${other}`))).toEqual([[], Math.ceil(both.length / 5) * X.WOULD_MEAN.length * 4]);
+    // "flat or lower" before the tail is still one state, and in the tail it is nothing the test asks for
+    expect(over(pairs(X.A_STATE, X.WOULD_MEAN), (stored, so) => !dropsOne(`${stored}${so}`, 'sales of Quillon Boats do not grow') && dropsOne(`${stored}${so}`, 'sales of Quillon Boats fall'))).toEqual([[], X.A_STATE.length * X.WOULD_MEAN.length]);
+    expect(over(pairs(X.EVENTS, X.A_STATE), ([event, clause], state) => !dropsOne(`${event}, so ${state}`, clause))).toEqual([[], X.EVENTS.length * X.A_STATE.length]);
+    // a price test's text
+    const moves = ['the stock falls 15% or more', 'the shares drop 15%', 'its stock closes 15% lower'];
+    expect(over(pairs(moves, X.WOULD_MEAN), (text, so) => hasPriceLine(`${text}${so}`) && !hasPriceLine(`${text}${so}, or the Ohio yard shuts`) && !hasPriceLine(`the Ohio yard shuts or ${text}${so}`))).toEqual([[], moves.length * X.WOULD_MEAN.length]);
+    expect(over(X.WOULD_MEAN.map((so) => [so]), (so) => !hasPriceLine(`Quillon's sales fall 15%${so}`))).toEqual([[], X.WOULD_MEAN.length]);
+  });
   it('an "or" that only widens a figure is no second event', () => {
     expect(over(X.ONE_EVENT_WITH_OR.map((stored) => [stored]), (stored) => !dropsOne(stored, 'Quillon Boats does worse'))).toEqual([[], X.ONE_EVENT_WITH_OR.length]);
   });
@@ -237,6 +249,16 @@ describe('b: a line that only says when a thing is due', () => {
   it('names no event, whatever the thing, the word and the time', () => {
     const rows = pairs(X.A_THING, X.NOT_DUE).flatMap(([what, due]) => X.BEFORE_A_TIME.map((when) => [`${what} ${due} ${when}`]));
     expect(over(rows, dueOnly)).toEqual([[], X.A_THING.length * X.NOT_DUE.length * X.BEFORE_A_TIME.length]);
+  });
+  it('nor with a tail that says what it would mean; a second thing, a cause or a second sentence makes it an event', () => {
+    const forms = ['is not expected before 2028', 'isn\'t due until late 2027', 'is expected no earlier than June 2027', 'is slated for 2028 at the earliest', 'is only expected in 2028', 'has not been scheduled before the end of the year'];
+    const due = [...pairs(X.A_THING, forms).map(([what, is]) => `${what} ${is}`), 'no ruling is expected before June 30, 2027', 'nothing is planned until next year'];
+    expect(over(due.map((stored) => [stored]), dueOnly)).toEqual([[], X.A_THING.length * forms.length + 2]);
+    expect(over(pairs(due, X.WOULD_MEAN), (stored, so) => dueOnly(`${stored}${so}`))).toEqual([[], due.length * X.WOULD_MEAN.length]);
+    expect(over(pairs(due, X.NO_SUCH_TAIL), (stored, more) => !dueOnly(`${stored}${more}`) && !dueOnly(`${stored}, so buyers wait${more}`))).toEqual([[], due.length * X.NO_SUCH_TAIL.length]);
+    // an event stays one, whatever tail it has
+    const events = pairs(X.A_THING, X.HAPPENS).map(([what, does], i) => `${what} ${does} ${X.BY_A_TIME[i % X.BY_A_TIME.length]}`);
+    expect(over(pairs(events, X.WOULD_MEAN), (stored, so) => !dueOnly(`${stored}${so}`))).toEqual([[], events.length * X.WOULD_MEAN.length]);
   });
   it('a deadline that passes, a delay and an expectation that changes are events', () => {
     const rows = pairs(X.A_THING, X.HAPPENS).flatMap(([what, does]) => X.BY_A_TIME.map((when) => [`${what} ${does} ${when}`]));
@@ -292,6 +314,8 @@ describe('the door the app uses, over a share of the same lines', () => {
     ...share(both, 7).map(([a, b]) => [`${a[0]} or ${b[0]}`, a[1], ONE_OF_TWO]),
     ...X.ONE_EVENT_WITH_OR.map((stored) => [stored, worse, 'shown']),
     ...share(pairs(X.A_THING, X.NOT_DUE), 5).map(([what, due], i) => [`${what} ${due} ${X.BEFORE_A_TIME[i % X.BEFORE_A_TIME.length]}`, worse, DUE]),
+    ...share(pairs(X.A_THING, X.WOULD_MEAN), 5).map(([what, so], i) => [`${what} is not expected ${X.BEFORE_A_TIME[i % X.BEFORE_A_TIME.length]}${so}`, worse, DUE]),
+    ...share(pairs(X.EVENTS, X.WOULD_MEAN), 7).map(([[event], so]) => [`${event}${so}`, worse, 'shown']),
     ...share(pairs(X.POINTS, X.TIMES), 5).map(([which, time]) => ['Quillon sells fewer boats', `Quillon Boats sells fewer boats in the ${which} ${time}`, STALE]),
     ...share(pairs(X.ORDINALS, X.COUNTED_THINGS), 5).map(([o, thing], i) => ['Quillon does worse', X.A_PLACE[i % X.A_PLACE.length](o, thing), 'shown']),
     // "two thirds" holds a number word too, and the number rule names it first

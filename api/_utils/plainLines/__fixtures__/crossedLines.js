@@ -152,6 +152,17 @@ export const ENDS_OTHERWISE = list(`so far | amid weak demand | amid a selloff |
   | as interest rates stay high | as the strike goes on | because buyers wait | because of the recall | after the recall | since the recall | despite lower prices | while costs rise | even as prices fall | even after price cuts | once the contract ends | at every yard | at its Ohio yard | across its yards | in Ohio | in the U.S.
   | in Europe and Asia | outside the U.S. | among Navy buyers | for its largest boats | with no new Navy order | without a rebound | on weak demand | again | due to the strike | owing to the strike | thanks to lower prices`);
 
+// ── the tail that says what an event would mean (b, h and i) ─────────────────
+
+/** At least one for each word that begins such a tail. Most hold an "or" of their own, which joins no two events. */
+export const WOULD_MEAN = list(`, which would mean tariffs or weak demand | , so buyers wait or leave | , thus it sells or shuts a yard | , forcing it to cut jobs or shut a yard | , leading buyers to wait or leave | , leaving the yard with one boat or none | , causing lenders or partners to leave
+  | , sending buyers to rivals or to other boats | , pushing the launch to 2028 or beyond it | , prompting it to cut jobs or prices | , making boats cost more or sell less | , meaning costs rise or buyers leave | , keeping the yard idle or half full | , putting the yard or the dock at risk
+  | , bringing in tariffs or higher costs | , allowing a rival to grow or to cut prices | , driving buyers or partners away | , costing it jobs or buyers | , cutting jobs or pay | , ending its work with the Navy or the Coast Guard | , showing that tariffs or weak demand hurt it
+  | , as its report states for boats or ferries | , as its next report says of boats or ferries | , as the third-quarter report shows for boats or ferries | , as Quillon's annual sales report reports for boats or ferries
+  | , as its report states | , so buyers wait | , which would cost it $1.2 billion | , so buyers wait or leave, which would mean idle docks or fewer jobs`);
+/** What stands behind a comma, or behind a full stop, and is no such tail: a second thing, a cause, a sentence of its own. */
+export const NO_SUCH_TAIL = list(`, and boat orders fall | , but buyers leave | , while boat orders fall | , as buyers wait | , as retailers cut orders | , as trade shows close | , as its report disappoints | , as planned | , a blow to the yard | . Boat orders fall`);
+
 // ── (h and i) ────────────────────────────────────────────────────────────────
 
 /** Events, each as a stored line says it and as a plain line would. */

@@ -1,7 +1,7 @@
 // api/_utils/plainLines/__fixtures__/lineRows.js
 //
 // Plain plan ideas, words version 2: MADE-UP LINES for the rules the build page of 29 Dec 2026 brought (its section 4, a to
-// j), and the page's own rows (its section 7). Every company, stored line and plain line here is invented: none is a
+// j), the page's own rows (its section 7), and those of the plan thread's word of 30 Dec 2026. Every company, stored line and plain line here is invented: none is a
 // plan's, a player's or a model's, and none is of any exam.
 //
 // Read by readings.test.js (each row through the app's own door) and by oldAndNew.test.js (each through the rules before
@@ -71,6 +71,14 @@ export const ROWS = Object.freeze({
       // the same said by the earliest time
       ['boats', 'First deliveries of the hull are slated for 2028 at the earliest.', 'the new hull does not arrive', 'no_event/only_when_due'],
       ['boats', 'The hull is only expected in 2028.', 'the new hull does not arrive', 'no_event/only_when_due'],
+      // what it would mean is no part of it (the plan thread's word of 30 Dec 2026)
+      ['boats', 'The new hull is not expected before 2028, so the old one sails on.', 'the new hull arrives well before 2028', 'no_event/only_when_due'],
+      ['kettles', 'The glass kettle isn\'t due until spring 2028, leaving hotels without one.', 'the glass kettle goes on sale early', 'no_event/only_when_due'],
+      ['kettles', 'The glass kettle is expected no earlier than 2028, as Marrowby\'s next report says.', 'the glass kettle goes on sale before 2028', 'no_event/only_when_due'],
+      ['lamps', 'No decision on the lamp is expected before June, showing that the agency is slow or short of staff.', 'the agency decides on the lamp before June', 'no_event/only_when_due'],
+      ['lamps', 'The garden lamp is slated for 2028 at the earliest, which would leave the works idle.', 'the garden lamp goes on sale before 2028', 'no_event/only_when_due'],
+      ['ferries', 'The new ferry is only expected in 2028, so the old one sails on, which would cost more fuel.', 'the new ferry sails before 2028', 'no_event/only_when_due'],
+      ['ferries', 'The new ferry is not expected before 2028, as its third-quarter report shows.', 'the new ferry sails before 2028', 'no_event/only_when_due'],
     ],
     passes: [
       // a deadline that passes, and an expectation that changes: the page's two near misses
@@ -89,6 +97,12 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon is only expected to sell 40 boats in 2028.', 'Quillon Boats sells only 40 boats', 'shown'],
       // the word none inside a line is a word
       ['ferries', 'Oddmoor sells none of its old boats.', 'none of the old boats sell', 'shown'],
+      // a second thing, a cause and a second sentence are no such tail; nor is a "not expected" that stands in one
+      ['boats', 'The new hull is not expected before 2028, and orders for the old one fall.', 'Quillon Boats gets fewer orders for its old hull', 'shown'],
+      ['boats', 'The new hull is not expected before 2028, so the old one sails on, and orders for it fall.', 'Quillon Boats gets fewer orders for its old hull', 'shown'],
+      ['kettles', 'The glass kettle is not expected before 2028, as hotels cut orders.', 'hotels order fewer glass kettles', 'shown'],
+      ['kettles', 'The glass kettle is not expected before 2028, so hotels wait. Marrowby loses its hotel contract.', 'Marrowby Kettles loses its hotel contract', 'shown'],
+      ['lamps', 'The agency turns down the garden lamp, so it is not expected before 2028.', 'the agency turns down the garden lamp', 'shown'],
     ],
   },
 
@@ -431,6 +445,12 @@ export const ROWS = Object.freeze({
       ['boats', 'The stock falls 15%, or fewer yards open.', 'no_event/not_only_the_stock'],
       // the sixth read
       ['boats', 'The stock falls 15% in June, or more of its boats are returned.', 'no_event/not_only_the_stock'],
+      // a second event before the tail, behind it, and in a sentence of its own (the plan thread's word of 30 Dec 2026)
+      ['boats', 'Boat sales fall, or the stock falls 15%, which would mean weak demand.', 'no_event/not_only_the_stock'],
+      ['boats', 'The stock falls 15%, which would mean weak demand, or the ferry contract ends.', 'no_event/not_only_the_stock'],
+      ['lamps', 'The stock falls 15%, so its owners sell. Or the glass contract is lost.', 'no_event/not_only_the_stock'],
+      ['kettles', 'The stock falls 15%, as hotels cut orders or turn to a rival.', 'no_event/not_only_the_stock'],
+      ['kettles', 'Kettle sales fall, which would mean tariffs or weak demand.', 'no_event/not_only_the_stock'],
     ],
     passes: [
       ['boats', 'Quillon shares fall 15% from their latest close.', 'shown'],
@@ -468,6 +488,13 @@ export const ROWS = Object.freeze({
       ['boats', 'The stock falls 15%, or more, amid a selloff.', 'shown'],
       // the sixth read
       ['boats', 'The stock falls by half or more relative to its December close.', 'shown'],
+      // an "or" in what the move would mean is no second event
+      ['boats', 'The stock falls 15% from its latest close, which would mean tariffs or weak demand.', 'shown'],
+      ['kettles', 'Marrowby shares fall 15%, showing that buyers or lenders lost faith.', 'shown'],
+      ['lamps', 'The stock drops 15%, so Fennick shuts a shop or cuts jobs.', 'shown'],
+      ['lamps', 'The stock drops 15%, as its report shows for shops or hotels.', 'shown'],
+      // whether the text speaks of the stock is asked of the whole line, tail and all
+      ['ferries', 'Oddmoor loses its dock, which would send the stock down 15%.', 'shown'],
     ],
   },
 
@@ -527,6 +554,13 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon\'s boat sales stall or it slips on share of wallet.', 'boat sales of Quillon Boats do not grow', 'no_event/one_of_two'],
       ['boats', 'Quillon\'s boat sales stall or it slips in market share past 2027.', 'boat sales of Quillon Boats do not grow', 'no_event/one_of_two'],
       ['boats', 'Quillon\'s profit on each boat is flat or lower.', 'Quillon Boats keeps no more than its partner on each boat', 'no_event/one_of_two'],
+      // a second event behind the tail, before it, and in a sentence of its own (the plan thread's word of 30 Dec 2026)
+      ['boats', 'Quillon loses the ferry contract, which would hurt sales, or closes its river yard.', 'Quillon Boats loses its ferry contract', 'no_event/one_of_two'],
+      ['boats', 'Quillon loses the ferry contract or closes its river yard, which would hurt sales.', 'Quillon Boats closes its river yard', 'no_event/one_of_two'],
+      ['kettles', 'Marrowby loses a hotel contract, so its sales fall. Or it closes its works.', 'Marrowby Kettles loses a hotel contract', 'no_event/one_of_two'],
+      ['kettles', 'Kettle sales are flat or lower, which would mean that hotels buy elsewhere.', 'Marrowby Kettles sells fewer kettles', 'no_event/one_of_two'],
+      // a cause is no such tail
+      ['lamps', 'Lamp sales fall, as shops cut orders or turn to a rival.', 'Fennick Lamps sells fewer lamps', 'no_event/one_of_two'],
     ],
     passes: [
       ['boats', 'Quillon loses the ferry contract, or closes its river yard.', 'Quillon Boats loses its ferry contract or closes its river yard', 'shown'],
@@ -581,6 +615,12 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon\'s boat sales are flat or down on poor boat reviews.', 'boat sales of Quillon Boats do not grow', 'shown'],
       ['boats', 'Quillon\'s boat sales stay flat or fall on slowing customer traffic.', 'boat sales of Quillon Boats do not grow', 'shown'],
       ['boats', 'Quillon\'s boat sales are flat or lower on a loss of market share.', 'boat sales of Quillon Boats do not grow', 'shown'],
+      // an "or" in what the event would mean is no second event
+      ['boats', 'Quillon loses the ferry contract, which would mean idle docks or fewer jobs.', 'Quillon Boats loses its ferry contract', 'shown'],
+      ['boats', 'Boat orders fall, showing that fuel costs or weak demand hurt it.', 'Quillon Boats gets fewer orders', 'shown'],
+      ['kettles', 'Kettle sales fall, so Marrowby shuts a shop or cuts jobs.', 'Marrowby Kettles sells fewer kettles', 'shown'],
+      ['lamps', 'Lamp sales fall, as Fennick\'s next report shows for shops or hotels.', 'Fennick Lamps sells fewer lamps', 'shown'],
+      ['ferries', 'Oddmoor loses its dock, so its sales are flat or lower.', 'Oddmoor Ferries loses its dock', 'shown'],
     ],
   },
 
@@ -865,3 +905,23 @@ export const PAGE_ROWS = Object.freeze([
 ]);
 /** The page's last row: a price test, whose line is code's. */
 export const PAGE_PRICE_ROW = Object.freeze(['Whirlpool\'s washer sales fall, or the stock falls 15%', 'no_event/not_only_the_stock']);
+/**
+ * The rows of the plan thread's word of 30 Dec 2026, as they stand there: a stored test is read without the tail that says
+ * what its event would mean. Where a row says "anything", the plain line here is the one that turned the test around.
+ */
+export const TAIL_ROWS = Object.freeze([
+  ['Whirlpool\'s new line is not expected before 2028, so the shortage lasts', 'Whirlpool\'s new line opens well before 2028', 'no_event/only_when_due'],
+  ['Whirlpool\'s new line is not expected before 2028, which would keep the shortage', 'Whirlpool\'s new line opens well before 2028', 'no_event/only_when_due'],
+  ['Whirlpool\'s new line is not expected before 2028, as its report states', 'Whirlpool\'s new line opens well before 2028', 'no_event/only_when_due'],
+  ['Whirlpool\'s new line is not expected before 2028, showing that the shortage lasts', 'Whirlpool\'s new line opens well before 2028', 'no_event/only_when_due'],
+  ['Whirlpool\'s new line is not expected before 2028, and orders fall', 'Whirlpool gets fewer orders', 'shown'],
+  ['Whirlpool\'s washer sales fall, which would mean tariffs or weak demand', 'Whirlpool sells fewer washers', 'shown'],
+  ['Whirlpool\'s washer sales fall, showing that tariffs or weak demand hurt it', 'Whirlpool sells fewer washers', 'shown'],
+  ['Whirlpool loses the hotel contract, which would hurt sales, or closes its Iowa plant', 'Whirlpool loses its hotel contract', 'no_event/one_of_two'],
+  ['The agency has not approved Whirlpool\'s filter by June 30, so sales wait', 'the agency has not approved Whirlpool\'s filter', 'number/deadline_without_day'],
+]);
+/** Its two rows of a price test, whose line is code's. */
+export const TAIL_PRICE_ROWS = Object.freeze([
+  ['Whirlpool\'s stock falls 15% from its close, which would mean tariffs or weak demand', 'shown'],
+  ['Whirlpool\'s washer sales fall, or the stock falls 15%, which would mean weak demand', 'no_event/not_only_the_stock'],
+]);

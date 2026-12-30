@@ -22,7 +22,7 @@ import { companiesNamedBy } from '../sharedResearch/form.js';
 import { gameUniverse } from '../sharedResearch/companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js';
 import { formOf } from './__fixtures__/forms.js';
-import { COMPANIES, PAGE_PRICE_ROW, PAGE_ROWS, PRICE_VALUE, ROWS } from './__fixtures__/lineRows.js';
+import { COMPANIES, PAGE_PRICE_ROW, PAGE_ROWS, PRICE_VALUE, ROWS, TAIL_PRICE_ROWS, TAIL_ROWS } from './__fixtures__/lineRows.js';
 
 // The long made-up lines take about 2 seconds alone: near the default 5 seconds on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -101,6 +101,47 @@ describe('the build page\'s own rows (its section 7)', () => {
     for (const plain of ['Whirlpool delays its new line', 'Whirlpool\'s new line comes late', 'the new line is not ready', 'Whirlpool\'s new line is not expected before 2028']) {
       expect(answerOf('washers', stored, plain), plain).toBe('no_event/only_when_due');
     }
+  });
+});
+
+describe('the plan thread\'s word of 30 Dec 2026: b, h and i read a stored test without the tail that says what its event would mean', () => {
+  it.each(TAIL_ROWS)('"%s", written "%s": %s', (stored, plain, answer) => {
+    expect(answerOf('washers', stored, plain)).toBe(answer);
+  });
+  it.each(TAIL_PRICE_ROWS)('a price test, "%s": %s', (text, answer) => {
+    expect(priceAnswerOf('washers', text)).toBe(answer);
+  });
+  it('where the word says "anything", whatever is written is refused', () => {
+    const due = TAIL_ROWS.filter(([, , answer]) => answer === 'no_event/only_when_due').map(([stored]) => stored);
+    expect(due).toHaveLength(4);
+    for (const stored of due) {
+      for (const plain of ['Whirlpool\'s new line opens well before 2028', 'Whirlpool delays its new line', 'the shortage lasts', 'Whirlpool\'s new line is not expected before 2028']) expect(answerOf('washers', stored, plain), `${stored} | ${plain}`).toBe('no_event/only_when_due');
+    }
+  });
+  it('the tail begins right after a comma, with one of its words, and ends at a comma, a semicolon or the end of its sentence', () => {
+    const due = 'The new hull is not expected before 2028';
+    for (const tail of [
+      ', so the old one sails on.', ',so the old one sails on', ', which would cost it $1.2 billion.', ', so the old one sails on, which would cost fuel.', ', as its Q3 report shows.', ', as the report shows.', ', as its own annual report says in June.',
+    ]) expect(onlySaysWhenDue(due + tail), tail).toBe(true);
+    for (const tail of [
+      // a second thing, wherever it stands
+      ', and orders fall.', ', so buyers wait, and orders fall.', ', so buyers wait; orders fall.', ', so buyers wait. Orders fall.', ', so buyers wait! Orders fall.',
+      // a cause, and words that only begin like a tail
+      ', as retailers cut orders.', ', as its report disappoints.', ', as trade shows close.', ', so far as it says.', ', soon after the vote.', ', showings of it stop.',
+      // no comma before it: left as it was (the record of the build, its written limits)
+      ' so the old one sails on.', ' - which would keep the old one sailing.',
+    ]) expect(onlySaysWhenDue(due + tail), tail).toBe(false);
+  });
+  it('the plain line is read whole: its own "or" counts wherever it stands, and h asks the whole text whether it speaks of the stock', () => {
+    expect(dropsOneOfTwo('it loses the contract', 'It loses the contract, so buyers wait or leave.')).toBe(false);
+    expect(dropsOneOfTwo('it loses the contract, so buyers wait or leave', 'It loses the contract or shuts a yard.')).toBe(false);
+    expect(speaksOfTheStock('It loses the contract, which would send the stock down 15%.')).toBe(true);
+    expect(namesTwoEvents('The stock falls 15%, which would mean tariffs or weak demand.')).toBe(false);
+  });
+  it('j keeps its own reading of what an event leads to: it knows neither ", showing ..." nor ", as its report states ..."', () => {
+    const [test, clause] = ['The hull fails its test in June', 'the hull does not pass its test'];
+    expect(losesItsDeadline(clause, { text: `${test}, leaving the yard with no work.` })).toBe(false);
+    for (const tail of [', showing that the yard has no plan.', ', as its report states with no date.']) expect(losesItsDeadline(clause, { text: test + tail }), tail).toBe(true);
   });
 });
 

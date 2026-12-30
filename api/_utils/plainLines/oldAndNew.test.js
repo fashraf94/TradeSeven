@@ -25,7 +25,7 @@ import * as before from './__fixtures__/checksBefore.js';
 import { closeDayWordsOf, plainInputOf, priceClauseOf } from './lines.js';
 import { FORM_PRICE_DIRECTIONS, FORM_PRICE_MOVE_PERCENTS } from '../../../src/constants/sharedResearch.js';
 import { STORED_QUESTION, STORED_TESTS, formOf } from './__fixtures__/forms.js';
-import { COMPANIES, PAGE_PRICE_ROW, PAGE_ROWS, PRICE_VALUE, ROWS } from './__fixtures__/lineRows.js';
+import { COMPANIES, PAGE_PRICE_ROW, PAGE_ROWS, PRICE_VALUE, ROWS, TAIL_PRICE_ROWS, TAIL_ROWS } from './__fixtures__/lineRows.js';
 
 // Each recorded line goes through both sets of rules, about 3 seconds alone: near the default 5 seconds on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -153,11 +153,11 @@ describe('every line of the folder\'s tests, by the old rules and by the new one
 });
 
 describe('WHAT PASSED BEFORE STILL PASSES, but for the new refusals', () => {
-  /** Every line there is: the recorded ones, the tables of the rules, and the page's own rows. */
+  /** Every line there is: the recorded ones, the tables of the rules, and the plan thread's own rows. */
   const all = [
     ...[...recorded.onMain, ...recorded.since].map((line) => [JSON.stringify(line), saidOf(checked(before, line)), saidOf(checked(now, line))]),
     ...ofModel.flatMap((rule) => [...ROWS[rule].refused, ...ROWS[rule].passes]).map((row) => [row.slice(0, 3).join(' | '), rowThrough(before, row), rowThrough(now, row)]),
-    ...PAGE_ROWS.map(([stored, plain]) => [`${stored} | ${plain}`, rowThrough(before, ['washers', stored, plain]), rowThrough(now, ['washers', stored, plain])]),
+    ...[...PAGE_ROWS, ...TAIL_ROWS].map(([stored, plain]) => [`${stored} | ${plain}`, rowThrough(before, ['washers', stored, plain]), rowThrough(now, ['washers', stored, plain])]),
   ];
   it('a line that was shown is shown, or refused by a rule of b, f, g, i or j; and by the letter of e, "three months" beside a three the stored line counts with', () => {
     const stopped = all.filter(([, was, is]) => was === 'shown' && is !== 'shown');
@@ -180,7 +180,7 @@ describe('WHAT PASSED BEFORE STILL PASSES, but for the new refusals', () => {
       ROWS[rule].refused.filter((row) => rowThrough(before, row) === 'shown').length,
       ROWS[rule].passes.filter((row) => rowThrough(before, row) !== 'shown').length,
     ]]));
-    expect(count).toEqual({ a: [0, 7], b: [11, 0], c: [0, 9], d: [0, 10], e: [4, 50], f: [20, 0], g: [10, 2], i: [44, 0], j: [118, 0] });
+    expect(count).toEqual({ a: [0, 7], b: [18, 0], c: [0, 9], d: [0, 10], e: [4, 50], f: [20, 0], g: [10, 2], i: [49, 0], j: [118, 0] });
   });
 });
 
@@ -209,7 +209,7 @@ describe('h: a price test, whose line is code\'s', () => {
     }
   });
   it('the old rule wrote its line whatever the text said; the new one writes the same line, or none', () => {
-    const texts = [...ROWS.h.refused, ...ROWS.h.passes, ['washers', ...PAGE_PRICE_ROW]];
+    const texts = [...ROWS.h.refused, ...ROWS.h.passes, ...[PAGE_PRICE_ROW, ...TAIL_PRICE_ROWS].map((row) => ['washers', ...row])];
     for (const [who, text, answer] of texts) {
       const about = { company: now.companyOf(COMPANIES[who]), test: { check: 'price', text, value: PRICE_VALUE } };
       const was = priceClauseBefore(about);
