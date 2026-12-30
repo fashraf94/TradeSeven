@@ -30,7 +30,8 @@
 //                         gives it: "by June" does not keep June 30. Where the "not" only measures ("sales do not grow in
 //                         June", "does not grow its sales in June"), only a time it has not happened BY counts; so it does
 //                         for a clause that may tell of a thing that happened ("shipments are late", "the yard is halted"),
-//                         with the time of a "has not yet" and the stored test's own day.
+//                         with the time of a "has not yet" and the stored test's own day. What an event leads to is no
+//                         "not" of its own ("fails its test in June, leaving the yard without work").
 //   holdsUnitedStates, withoutUnitedStates, withoutInitialPoints
 //                         (d) "U.S.", "US" and "United States" are one place; the points of a run of single capitals, each
 //                         with its point, end no sentence.
@@ -240,14 +241,16 @@ function countsUp(before, after) {
 const MORE_OR_LESS = /^(?:more|less|fewer)(?![\p{L}\p{N}]| than(?![\p{L}\p{N}]))/u;
 const ANY_COMPARED = /^(?:more|less|fewer|lower|higher|greater|better|worse|larger|smaller|bigger|longer|shorter|later|earlier|sooner|deeper|steeper|further|above|below|beneath|under|over|beyond)(?![\p{L}\p{N}])(?<rest>.*)$/u;
 /** What may follow such a word when it stands alone: the line's end, a mark, or a word that begins no thing of its own ("or more than 5 shops close" is one). */
-const ALONE_FROM_HERE = `(?:$|\\s*[,.;:]| (?:${WHEN_OR_WHY}|${HOW}|from|in|by|for|at|on|of|to|as|if|and|with|against|compared|versus|vs|below|above|under)${END})`;
+const ALONE_FROM_HERE = `(?:$|\\s*[,.;:]| (?:${WHEN_OR_WHY}|${HOW}|from|in|by|for|at|on|of|to|as|if|and|with|against|compared|versus|vs|below|above|under|past|beyond|into|until|till|near|next to|behind|ahead|relative|running|straight|starting|beginning|but|or|although|though|where|which|that)${END})`;
 const STANDS_ALONE = new RegExp(`^${ALONE_FROM_HERE}`, 'u');
-/** A time is widened by "later", never by "more": "in June, or more boats are returned" is a second event. "For two quarters or more" stands alone. */
-const TIME_RIGHT_BEFORE = new RegExp(`${START}(?:(?:${MONTHS.join('|')})(?: \\d{1,2})?|(?:${MONTHS.join('|')}|q[1-4]|in|fiscal|by|for|of|during|until|before|since|through|half|quarter|year) (?:19|20)\\d\\d|q[1-4]|halves|half|quarters?)$`, 'u');
+/** A date is widened by "later", never by "more": "in June or more boats are returned" is a second event. "By half" and "three quarters" are amounts. */
+const A_DATE = `(?:${MONTHS.join('|')})(?: \\d{1,2})?(?:,? (?:19|20)\\d\\d)?|${WEEKDAY_NAMES.join('|')}|(?:${SEASONS}|q[1-4]|in|fiscal|by|for|of|during|until|before|after|since|through|half|quarter|year|early|late|mid|end) (?:19|20)\\d\\d|q[1-4]|(?:the|this|next|last|coming|first|second|third|fourth|final|holiday|fiscal|${MONTHS.join('|')}|${SEASONS}) (?:quarter|half)`;
+const TIME_RIGHT_BEFORE = new RegExp(`${START}(?:${A_DATE})$`, 'u');
+const OF_THEM = /^(?:more|less|fewer) of(?![\p{L}\p{N}])/u;
 /** Pairs that say one thing: [what stands before the "or", what stands after it]. */
 const ONE_THING = Object.freeze([
-  // "in June or later"
-  [new RegExp(`${START}(?:${MONTHS.join('|')}|${SEASONS}|year|half|quarter|month|week|season|day)$`, 'u'), new RegExp(`^(?:later|earlier|sooner|beyond|thereafter)(?=$|[^\\p{L}\\p{N} ]| (?:${WHEN_OR_WHY}|${HOW}|than|in|on|at|by|from|for|with|and|that|this|if|as)${END})`, 'u')],
+  // "in June or later", "on June 30 or later", "in 2028 or beyond"
+  [new RegExp(`${START}(?:${A_DATE}|${SEASONS}|year|half|quarter|month|week|season|day|end|report|meeting)$`, 'u'), new RegExp(`^(?:later|earlier|sooner|beyond|thereafter)(?=$|[^\\p{L}\\p{N} ]| (?:${WHEN_OR_WHY}|${HOW}|than|in|on|at|by|from|for|with|and|that|this|if|as)${END})`, 'u')],
   [/(?<![\p{L}\p{N}])(?:at|to|on|in|by|near|around)$/u, /^(?:below|above|before|after|under|over|near|past|around|beyond)(?![\p{L}\p{N}])/u],
   [/(?<![\p{L}\p{N}])more$/u, /^less(?![\p{L}\p{N}])/u],
   [/(?<![\p{L}\p{N}])one$/u, /^(?:both|all|several)(?![\p{L}\p{N}])/u],
@@ -260,12 +263,15 @@ const ONE_THING = Object.freeze([
 
 /** Does this "or" only widen one figure, and so name no second event? "15% or even more" does. */
 function widensOneFigure(before, after, comma) {
+  // "or more of its boats are returned" is an event behind a comma or a date
+  if (comma && OF_THEM.test(after)) return false;
   if (ONE_THING.some(([ahead, behind]) => ahead.test(before) && behind.test(after))) return true;
   const compared = ANY_COMPARED.exec(after);
-  const alone = compared !== null && STANDS_ALONE.test(compared.groups.rest);
-  if (FIGURE_RIGHT_BEFORE.test(before) && MORE_OR_LESS.test(after) && (alone || !(comma || TIME_RIGHT_BEFORE.test(before)))) return true;
+  const alone = compared !== null && STANDS_ALONE.test(compared.groups.rest) && !OF_THEM.test(after);
+  const undated = before.replace(TIME_RIGHT_BEFORE, '').trimEnd();
+  if (undated === before && FIGURE_RIGHT_BEFORE.test(before) && MORE_OR_LESS.test(after) && (alone || !comma)) return true;
   if (SECOND_FIGURE.some(([first, second]) => first.test(before) && second.test(after)) || countsUp(before, after)) return true;
-  return alone && FIGURE_NEAR_BEFORE.test(before);
+  return alone && FIGURE_NEAR_BEFORE.test(undated);
 }
 
 // "FLAT OR LOWER" IS ONE STATE, as "15% or lower" is: the thing does not grow. Only these forms of it; whatever else an "or" joins is two
@@ -278,8 +284,10 @@ const OF_A_TIME = `(?:from|versus|vs|against|on|compared (?:with|to)) (?:(?:a|th
   + `|(?:in|for|over|during|at|by) (?:(?:the|its|next|this|that|a|end of|first|second|third|fourth|fiscal|full|half|quarterly|annual|${MONTHS.join('|')}) )*(?:quarter|year|half|month|period|season|report|results|q[1-4]|${MONTHS.join('|')}|(?:19|20)\\d\\d)${END}`;
 /** "As costs rise", "as the strike goes on". "As fast", "as expected" and "as a share of sales" measure. */
 const AS_IT_HAPPENS = ` as (?:(?:the|its) (?:[\\p{L}]+ )?[\\p{L}]+ (?:${CHANGES}|${OTHER_VERBS})${END}|(?!(?:${HOW}|much|many|fast|quick|far|low|high|hard|well|strong|expected|planned|hoped|promised|forecast|before|it|if|a|an|the|its)${END})[\\p{L}']+ [\\p{L}\\d])`;
-/** What a company may slip in beside its sales: "slips in market share" is no half of "sales stall". */
-const ANOTHER_MEASURE = 'rankings?|ranks?|ratings?|polls?|lists?|tables?|standings|surveys?|eyes|charts?|scores?|share|satisfaction|popularity|quality|reliability|reputation|awareness|retention|reviews?|tests?|(?:brand|resale|book) value';
+/** What a company may slip in beside its sales: "slips in market share" is no half of "sales stall". "Down on weak retention" and "lower in its test markets" are the same sales. */
+const A_LIST_OF_THEM = 'rankings?|ranks?|ratings?|polls?|lists?|tables?|standings|surveys?|charts?';
+const ANOTHER_MEASURE = `${A_LIST_OF_THEM}|eyes|scores?|traffic|margins?|share|satisfaction|popularity|quality|reliability|reputation|awareness|retention|reviews?|tests?|(?:brand|resale|book) value`;
+const measuredBy = (what) => `(?! (?:(?:the|its|their|a|an) )?(?:(?!(?:${JOINS_ON})${END})[\\p{L}']+ ){0,3}(?:${what})(?=$|[^\\p{L}\\p{N} ]| (?:${JOINS_ON}|${WHEN_OR_WHY}|${HOW}|past|relative|compared|starting|beginning|next to)${END}))`;
 /**
  * What may follow the second half: the line's end, a mark, a time, or a circumstance of the state. "Falls short of its forecast", "falls from first
  * place", "slips in the rankings" and "drops its dividend" are things of their own; so is what stands after an adverb and is no time ("falls
@@ -287,7 +295,7 @@ const ANOTHER_MEASURE = 'rankings?|ranks?|ratings?|polls?|lists?|tables?|standin
  */
 const HALF_ENDS = `(?=$|[^\\p{L}\\p{N} ]| (?:than|further|${WHEN_OR_WHY})${END}| (?:${OF_A_TIME})|${AS_IT_HAPPENS}`
   + `| (?:slightly|somewhat|modestly|marginally|sharply|steadily|steeply|a little|a bit)(?=$|[^\\p{L}\\p{N} ]| (?:${A_TIME_OR_A_REASON})${END}| (?:${OF_A_TIME})|${AS_IT_HAPPENS})`
-  + `| (?:in|on|at|for|with)${END}(?! (?:(?:the|its|their|a|an) )?(?:(?!(?:${JOINS_ON})${END})[\\p{L}']+ ){0,3}(?:${ANOTHER_MEASURE})${END})`
+  + `| (?:for|with)${END}| (?:on|at)${END}${measuredBy(A_LIST_OF_THEM)}| in${END}${measuredBy(ANOTHER_MEASURE)}`
   + `| (?:to|by) (?:(?:about|around|at least|up to|more than|less than|nearly) )?\\p{Sc}?\\d)`;
 /** The two halves of a state, either one first: how the line ends before the "or", and how it goes on after it. */
 const halvesOf = (one, other, ending = '') => Object.freeze([[one, other], [other, one]].map(([a, b]) => [new RegExp(`${START}(?:${a})$`, 'u'), new RegExp(`^${THEN_IS}(?:${b})${ending}${HALF_ENDS}`, 'u')]));
@@ -324,7 +332,8 @@ const NOT_GROWING_ENDS = `(?=$|[^\\p{L}\\p{N} ]| (?:at all|any more|than|and|in(
  * one each, "does not grow faster" neither, and "gets no more orders" says that the orders stop.
  */
 const HOLDS_BOTH_HALVES = new RegExp(`(?:${START}(?:${DOES_NOT_GROW}|no growth|(?:is|are|was|were) (?:not|no) (?:up|higher))|(?:is|are|was|were)n't (?:up|higher))(?: (?:(?:its|the|any|their) )?(?:[\\p{L}]+ )?(?:${GROWN_THINGS})(?! (?:as|any) (?:fast|quick|much)))?${NOT_GROWING_ENDS}`
-  + `|${START}(?:sells?|earns?|makes?|takes? in|brings? in|ships?|carr(?:y|ies)|gets?|builds?) no more(?: [\\p{L}']+){0,3}? than${END}`
+  + `|${START}(?:sells?|earns?|makes?|takes? in|brings? in|ships?|carr(?:y|ies)|gets?|builds?) no more(?: [\\p{L}']+){0,5}? than${END}`
+  + `|${START}(?:keeps? no|(?:do|does|did|will) not keep(?: any| a)?) (?:more|larger|bigger|higher|greater)(?! than)(?: [\\p{L}']+){0,5}?${NOT_GROWING_ENDS}`
   + `|(?:${START}(?:do|does|did|will) not|n't) (?:sell|earn|make|take in|bring in|ship|carry|get|build) (?:any )?more(?: [\\p{L}']+){0,3}?${NOT_GROWING_ENDS}`, 'u');
 
 /** Does the stored test join two things with "or", and the clause keep only one of them? */
@@ -490,7 +499,12 @@ const ONLY_MEASURES = new RegExp([
 ].join('|'), 'gu');
 
 /** Why a measure does not move, where no time stands in it: "do not grow as buyers wait". What it says has not happened is waited for by nobody. */
-const A_CAUSE = new RegExp(`${START}(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*$|^(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*(?=,)`, 'gu');
+const A_CAUSE = new RegExp(`${START}(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*$|(?:^|, )(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*(?=,)`, 'gu');
+/** What an event leads to is no part of it: "fails its test in June, leaving the yard without work" says nothing has not happened. */
+const WHAT_FOLLOWS = /, ?(?:which|so|thus|forcing|leading|leaving|causing|sending|pushing|prompting|making|meaning|keeping|putting|bringing|costing|cutting|ending)(?![\p{L}\p{N}])[^,;]*/gu;
+/** "Stays shut for two weeks in June": the event is how long, and a clause that keeps that keeps its time. */
+const FOR_HOW_LONG = new RegExp(`${START}for (?:(?:at least|more than|over|about|up to|another) )?((?:half )?(?:a|an|one|\\d+|${COUNT_WORDS})(?: (?:full|whole|straight))? (?:day|week|month|quarter|season|year)s?)${END}`, 'u');
+const howLongOf = (text) => FOR_HOW_LONG.exec(openWordingOf(text))?.[1];
 /** The same said without a "not": "opens after June 30", "delays its ferry until 2028", "misses its June 30 deadline". */
 const HAPPENS_LATER = Object.freeze([
   new RegExp(`${START}after${BETWEEN_THEM} ~(day|month|(?:fiscal|quarter|half|end|season)?dated)${ALONE}`, 'u'),
@@ -522,12 +536,17 @@ const BY_EXACTNESS = ['day', 'month', 'year', 'words'];
 const asKept = ({ kind, behind }) => ({ exact: exactly(kind), said: `${kind} ${/^ ([\p{L}']+)/u.exec(behind)?.[1] ?? ''}` });
 const mostExact = (times) => times.map(asKept).sort((a, b) => BY_EXACTNESS.indexOf(a.exact) - BY_EXACTNESS.indexOf(b.exact))[0];
 
-/** "Fails by June 30 to open", "fails, before the vote, to approve it": what stands between the two words goes behind them. */
-const FAILS_LATER_TO = new RegExp(`${START}(fails?|failed|failing)(?! to${END})((?:,? (?:by|before|until|till|in time|on schedule)${END}[^;]{0,60}?|[^;]{0,60}?~\\w[^;]{0,30}?))(?<! (?:due|owing|thanks|compared|close|next|prior|back|according)) to (?=\\p{L})(?!(?:date|the|a|an|its|their)${END})`, 'u');
+/** A time that stands between "fails" and its "to", with nothing else beside it. */
+const A_TIME_AND_NO_MORE = `(?:(?:again|once more|still) )?(?:on or before|by|before|until|till|within|in|on|at|after|during|for|over|through|as of|ahead of|prior to|no later than|when|once|all|another|this|next)${END}`
+  + `(?:(?! (?:after|because|as|since|while|and|but|so|which|who|if|unless|though|although|when|once|before|until|where|with|without|amid|despite|due|owing|thanks|on|from|by)${END})[^,;]){0,60}?`;
+/** Words that take a "to" of their own: "fails in June. Quillon has to wait". */
+const TAKES_A_TO = 'has|have|had|is|are|was|were|be|set|forced|able|unable|ready|likely|needs?|wants?|plans?|moves?|tries|asks?|begins?|starts?|decides?|refuses?|agrees?|hopes?|vows?|waits?|leads?|led|compared|close|back|according';
+/** "Fails by June 30 to open", "fails, before the vote, to approve it": the time goes behind the "to". "Fails its test in June, forcing it to wait" is a thing that happens. */
+const FAILS_LATER_TO = new RegExp(`${START}(fails?|failed|failing)(, ${A_TIME_AND_NO_MORE},| ${A_TIME_AND_NO_MORE}(?<! (?:${TAKES_A_TO}))) to (?=\\p{L})(?!(?:date|the|a|an|its|their)${END})`, 'u');
 /** The time by which the stored test says something has not happened, or null when it gives none. */
 function deadlineOf({ text, day = null, limitsOnly = false }) {
-  const line = occasionsMarked(markedTimesOf(text)).replace(FAILS_LATER_TO, '$1 to$2 ');
-  if (!NOT_HAPPENED.test(line)) {
+  const line = occasionsMarked(markedTimesOf(text)).replace(FAILS_LATER_TO, '$1 to$2, ');
+  if (!NOT_HAPPENED.test(line.replace(WHAT_FOLLOWS, ' '))) {
     const late = HAPPENS_LATER.map((way) => way.exec(line)).find((m) => m !== null);
     return late ? { exact: exactly(late[1]), said: '' } : null;
   }
@@ -563,6 +582,7 @@ function saysTheTime(clause, { exact, said }) {
 export function losesItsDeadline(clause, { text, day = null }) {
   const surely = NOT_HAPPENED.test(clause) || AS_IT_STANDS.test(openWordingOf(clause));
   if (!surely && !MAY_STAND_SO.test(openWordingOf(clause))) return false;
+  if (howLongOf(clause) !== undefined && howLongOf(clause) === howLongOf(text)) return false;
   const deadline = deadlineOf({ text, day, limitsOnly: !surely });
   return deadline !== null && !saysTheTime(clause, deadline);
 }

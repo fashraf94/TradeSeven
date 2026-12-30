@@ -45,6 +45,14 @@ export const MEASURED_BY = list('by June 30 | by June | by the end of the year |
 /** The yard has not opened by a day: what a clause may say of it with no "not" is as true on the plan's first day. */
 export const AS_IT_STANDS = list(`the yard is closed | the yard is shut | the yard is offline | the yard is down | the yard is idle | the yard sits empty | the yard sits dark | the yard is on hold | the yard is halted | the yard is suspended | the yard is out of service | the yard is overdue
   | the yard stands still | the yard is awaiting its permit | the yard is under review | the yard goes unopened | the yard lies idle | work at the yard is paused | the strike at the yard goes on | the talks about the yard continue`);
+/** Events that fail at a time that is no limit, each with a clause that says so with a "not"; and what a line may say they lead to. */
+export const A_FAILURE = Object.freeze([['Quillon\'s new engine fails its safety test', 'the new engine does not pass its safety test'], ['Quillon\'s hull fails inspection', 'the hull does not pass inspection'],
+  ['Quillon\'s bid for the Navy contract fails', 'Quillon Boats does not win the Navy contract'], ['Quillon fails a federal audit', 'Quillon Boats does not pass a federal audit']]);
+export const WHEN_IT_FAILS = list('in June | in 2027 | in the first half | in the third quarter | next year | in its next report | at the June meeting');
+export const WHAT_FOLLOWS = list(`, forcing Quillon to delay the launch | , leading regulators to ground the fleet | , sending it to smaller buyers | , causing lenders to pull credit | , which leads buyers to wait | , leaving the yard without work | , so no boats ship | , meaning no boats ship
+  | , leaving no buyer for the yard | and has to delay the launch | after regulators move to block it | because it is hard to build | as lenders ask to be paid | , a blow to its plan to grow`);
+/** How long a thing stays as it is, with a time beside it: a clause that keeps how long keeps its time. */
+export const FOR_HOW_LONG = list('for two weeks | for a month | for more than two weeks | for a year or more | for half a year | for 90 days');
 /** Clauses that may say it too, or tell of a thing that happened; stored lines of things that happened, each at a time that is no limit. */
 export const MAY_HAVE_HAPPENED = list('the yard is halted | the launch is late | the yard is offline | the new line is delayed | the work is suspended | prices are down | the line is paused | the bill is overdue | the yard is out of service | the permit is held up | the money is frozen');
 export const HAPPENED = list(`Quillon's shipments are late in 2027 | Quillon halts the yard in 2027 | Quillon's sales are down in its next report | Quillon's boat prices are down in the third quarter | the Navy delays its order in June`);
@@ -134,17 +142,29 @@ export const ONE_EVENT_WITH_OR = list(`Quillon's sales fall 20% or more | Quillo
 /** One state said by its two halves; clauses that hold both of them, and clauses that hold one or neither. */
 export const FLAT_OR_LOWER = list(`sales are flat or lower | sales are flat or slightly down | sales are flat or somewhat lower | sales are flat or even lower | sales are lower or flat | sales stay flat or fall | sales stay flat or fall slightly | sales are unchanged or worse | Quillon reports flat or slightly lower sales
   | sales stop growing or start to shrink | sales do not grow or even fall`);
-export const HOLDS_BOTH = list('sales do not grow | Quillon does not grow its sales | sales stop growing | sales are not up | sales are not higher | Quillon sells no more boats than before | sales are flat or fall | Quillon does not sell more boats');
-export const HOLDS_ONE = list('sales fall | sales stay flat | sales are lower | Quillon sells fewer boats | sales never recover | sales do not grow as fast | Quillon gets no more orders | sales are not up as much');
+export const HOLDS_BOTH = list(`sales do not grow | Quillon does not grow its sales | sales stop growing | sales are not up | sales are not higher | Quillon sells no more boats than before | sales are flat or fall | Quillon does not sell more boats
+  | Quillon keeps no more of each sale | Quillon does not keep more of each sale | Quillon keeps no more profit from each sale than before | Quillon does not keep a larger share of each sale | Quillon makes no more profit on each boat than before`);
+export const HOLDS_ONE = list('sales fall | sales stay flat | sales are lower | Quillon sells fewer boats | sales never recover | sales do not grow as fast | Quillon gets no more orders | sales are not up as much | Quillon keeps less of each sale | Quillon keeps more of each sale | Quillon keeps as much of each sale');
 /** A figure that is widened, and a state said by its two halves, each to be ended in every way above. */
 export const WIDENED = list(`Quillon's sales fall 20% or more | Quillon's margin falls 2 points or more | Quillon loses 40 boats or more | Quillon's sales fall by $2 billion or more | orders fall by 10 percent or more | Quillon's sales fall by a third or more`);
 export const A_STATE = list('sales are flat or lower | sales stay flat or fall | sales are flat or slightly down | sales do not grow or fall');
 /** Behind the second half: a thing of its own, so the line joins two events after all. */
 export const A_THING_OF_ITS_OWN = list(`short of its forecast | slightly short of its forecast | somewhat short of its forecast | sharply at its Ohio dealers | sharply from first place | sharply behind rivals in the rankings | in the rankings | behind its rivals | from first place | below its forecast
-  | in market share | in app store charts | in customer satisfaction scores | in its credit rating | on the bestseller list | in brand value`);
+  | in market share | in app store charts | in customer satisfaction scores | in its credit rating | on the bestseller list | in brand value | in store traffic | in profit margin | on the app store charts | in owner surveys`);
+/** ... and a reason or a place that holds a word of measure: the same state. */
+export const A_REASON_THAT_MEASURES = list(`on weak customer retention | on fewer boat tests | on lower quality boats | on a lower share of charter buyers | on weak reviews | on a loss of market share | on slower traffic | with no new reviews | with weak retention among Navy buyers | for its test boats
+  | in its test markets | in its quality control unit | at its test yard`);
+/** How long or how much, "or more", and what may stand behind it: one figure still. */
+export const OR_MORE = list('by a year or more | by half or more | for two months or more | for three quarters or more | for a week or so | for a year or two | for ten days or more | by 40 boats or more | for six weeks or longer');
+export const BEHIND_IT = list(`past 2027 | beyond June | starting in June | beginning in May | running | in a row | into 2028 | until the strike ends | relative to its plan | next to its forecast | compared with 2026 | and buyers leave | under the new chief | but not in Ohio | near the coast`);
 /** A time right before the "or", which "more" does not widen; events that begin with a word that compares; and what puts a number close before a state. */
-export const TIMES_BEFORE_OR = list(`in June | in 2027 | in Q3 | in Q3 2027 | in fiscal 2027 | in the third quarter | next quarter | by June 30 | in its next report | in the second half | this year | in the first half of 2027 | by the end of 2027 | in June 2027 | for two quarters | for a year | in its next two reports`);
-export const EVENTS_THAT_COMPARE = list(`more boats are returned | fewer yards open | less cash comes in | lower prices hurt its profit | higher costs cut its margin | worse weather shuts the yard | longer delays hit the new boat | more than 5 boats are returned | later deliveries upset buyers | two yards shut`);
+export const TIMES_BEFORE_OR = list(`in June | in 2027 | in Q3 | in Q3 2027 | in fiscal 2027 | in the third quarter | next quarter | by June 30 | in its next report | in the second half | this year | in the first half of 2027 | by the end of 2027 | in June 2027 | in its next two reports | in the June quarter | this quarter | by June 30, 2027 | in late 2027 | in the summer of 2027 | on Friday`);
+export const LENGTHS_BEFORE_OR = list('for a year | for two quarters | for ten days | by a third');
+/** Dates that "or later" does widen. */
+export const A_DATE = list(`on June 30 | on June 30, 2027 | by June 30 | in June | in June 2027 | in 2028 | by 2028 | in late 2027 | in fiscal 2028 | in Q3 | in Q3 2027 | in the third quarter | in the third quarter of 2027 | in the second half | at the end of 2027 | by year-end | next year
+  | in summer | in the summer of 2027 | on Friday | at its next report | in the week of June 12`);
+export const OR_LATER = list('later | sooner | earlier | beyond | thereafter | later than planned');
+export const EVENTS_THAT_COMPARE = list(`more boats are returned | fewer yards open | less cash comes in | lower prices hurt its profit | higher costs cut its margin | worse weather shuts the yard | longer delays hit the new boat | more than 5 boats are returned | later deliveries upset buyers | two yards shut | more of its boats are returned | fewer of its yards open`);
 export const A_NUMBER_AHEAD = list(`in 2027, | in Q3, | its 2027 | its fiscal 2027 | its Q3 | at its 3 yards, | in its next two reports,`);
 /** "Do not grow" with what makes it a slower growth, or no answer at all. */
 export const GROWS_LESS = list('as fast | as much | as quickly | as strongly | faster | much | enough | by 10% | to 40 | beyond 40 | as expected | as planned | as before | for long | at the same pace | at a fast pace | with the market | in line with the market | like last time');

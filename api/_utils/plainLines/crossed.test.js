@@ -85,10 +85,18 @@ describe('j: a deadline keeps its time', () => {
   });
   it('a line that waits for no time asks for none', () => {
     expect(over(X.NOT_YET.map((what) => [what]), (what) => !losesTime(what, plain(what)))).toEqual([[], X.NOT_YET.length]);
+    // a thing that fails happens, whatever it leads to; and what has not happened keeps its time, whatever that leads to
+    const follows = X.WHAT_FOLLOWS.map((so) => (so.startsWith(',') ? so : ` ${so}`));
+    const fails = X.A_FAILURE.flatMap(([what, clause]) => pairs(X.WHEN_IT_FAILS, follows).map(([when, so]) => [`${what} ${when}${so}`, clause]));
+    expect(over(fails, (stored, clause) => !losesTime(stored, clause))).toEqual([[], X.A_FAILURE.length * X.WHEN_IT_FAILS.length * follows.length]);
+    expect(over(pairs(X.NOT_YET, follows), (what, so) => losesTime(`${what} by June 30${so}`, plain(what)))).toEqual([[], X.NOT_YET.length * follows.length]);
+    expect(over(pairs(X.AS_IT_STANDS, X.FOR_HOW_LONG), (what, long) => !losesTime(`${what} ${long} from June`, `${what} ${long}`) && losesTime('the yard has not opened by June 30', `${what} ${long}`))).toEqual([[], X.AS_IT_STANDS.length * X.FOR_HOW_LONG.length]);
   });
   it('what only measures may leave out the time it is measured over, and never one it has not happened by', () => {
     expect(over(pairs(X.MEASURED, X.MEASURED_OVER), (what, when) => !losesTime(`${what} ${when}`, plain(what)))).toEqual([[], X.MEASURED.length * X.MEASURED_OVER.length]);
     expect(over(pairs(X.MEASURED, X.MEASURED_BY), (what, when) => losesTime(`${what} ${when}`, plain(what)))).toEqual([[], X.MEASURED.length * X.MEASURED_BY.length]);
+    // a cause may stand between them: "sales do not grow, as buyers wait, in June"
+    expect(over(pairs(X.MEASURED, X.MEASURED_OVER), (what, when) => !losesTime(`${what}, as buyers wait, ${when}`, plain(what)))).toEqual([[], X.MEASURED.length * X.MEASURED_OVER.length]);
   });
 });
 
@@ -165,6 +173,8 @@ describe('i and h: two things joined by "or"', () => {
     // the state, with the same words after it in the plain line or without them; and either half alone
     expect(over(pairs(X.A_STATE, ends), (stored, end) => !dropsOne(`${stored} ${end}`, grows) && !dropsOne(`${stored} ${end}`, `${grows} ${end}`) && dropsOne(`${stored} ${end}`, 'sales of Quillon Boats fall') && dropsOne(`${stored} ${end}`, `sales of Quillon Boats stay flat ${end}`))).toEqual([[], X.A_STATE.length * ends.length]);
     expect(over(pairs(X.A_STATE.slice(1, 2), X.A_THING_OF_ITS_OWN), (stored, end) => dropsOne(`${stored} ${end}`, grows))).toEqual([[], X.A_THING_OF_ITS_OWN.length]);
+    expect(over(pairs(X.A_STATE, X.A_REASON_THAT_MEASURES), (stored, end) => !dropsOne(`${stored} ${end}`, grows) && dropsOne(`${stored} ${end}`, 'sales of Quillon Boats fall'))).toEqual([[], X.A_STATE.length * X.A_REASON_THAT_MEASURES.length]);
+    expect(over(pairs(X.OR_MORE, X.BEHIND_IT), (more, end) => !dropsOne(`Quillon's orders fall ${more} ${end}`, 'Quillon Boats does worse'))).toEqual([[], X.OR_MORE.length * X.BEHIND_IT.length]);
     expect(over(pairs(X.A_STATE, X.GROWS_LESS), (stored, less) => dropsOne(stored, `${grows} ${less}`))).toEqual([[], X.A_STATE.length * X.GROWS_LESS.length]);
     // and a price test's text
     const moves = ['the stock falls 15% or more', 'the shares drop 15%', 'its stock closes 15% lower'];
@@ -174,7 +184,10 @@ describe('i and h: two things joined by "or"', () => {
   it('a time is widened by no "more", a number close by does not hide a state, and a cause in front changes nothing', () => {
     const second = pairs(X.TIMES_BEFORE_OR, X.EVENTS_THAT_COMPARE).flatMap(([time, event]) => [' or ', ', or '].map((or) => `${time}${or}${event}`));
     expect(over(second.map((rest) => [rest]), (rest) => dropsOne(`Quillon's sales fall ${rest}`, 'Quillon Boats sells less') && !hasPriceLine(`the stock falls 15% ${rest}`))).toEqual([[], X.TIMES_BEFORE_OR.length * X.EVENTS_THAT_COMPARE.length * 2]);
-    expect(over(X.EVENTS_THAT_COMPARE.map((event) => [event]), (event) => dropsOne(`Quillon's sales fall 20%, or ${event}`, 'Quillon Boats sells less'))).toEqual([[], X.EVENTS_THAT_COMPARE.length]);
+    const later = pairs(X.A_DATE, X.OR_LATER).flatMap(([date, or]) => ['', ' because of the strike', ', as costs rise'].map((end) => `Quillon opens the yard ${date} or ${or}${end}`));
+    expect(over(later.map((stored) => [stored]), (stored) => !dropsOne(stored, 'Quillon Boats opens the yard'))).toEqual([[], X.A_DATE.length * X.OR_LATER.length * 3]);
+    const lengths = ['20%', ...X.LENGTHS_BEFORE_OR];
+    expect(over(pairs(lengths, X.EVENTS_THAT_COMPARE), (long, event) => dropsOne(`Quillon's sales fall ${long}, or ${event}`, 'Quillon Boats sells less'))).toEqual([[], lengths.length * X.EVENTS_THAT_COMPARE.length]);
     const [grows, falls, flat] = ['do not grow', 'fall', 'stay flat'].map((does) => `sales of Quillon Boats ${does}`);
     expect(over(pairs(X.A_NUMBER_AHEAD, X.A_STATE).map(([ahead, state]) => [`${ahead} ${state}`]), (stored) => !dropsOne(stored, grows) && dropsOne(stored, falls) && dropsOne(stored, flat))).toEqual([[], X.A_NUMBER_AHEAD.length * X.A_STATE.length]);
     expect(over(pairs(X.WIDENED, X.ENDS_OTHERWISE), (stored, end) => !dropsOne(`${end}, ${stored}`, 'Quillon Boats does worse'))).toEqual([[], X.WIDENED.length * X.ENDS_OTHERWISE.length]);
