@@ -39,7 +39,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { evenOut, quoteCoreOf, whereStands } from './checks.mjs';
+import { evenOut, evenShown, piecesOf, quoteCoreOf, whereStands } from './checks.mjs';
 import { pairsOf, readList, runOrderOf } from './list.mjs';
 
 export const READERS = Object.freeze([1, 2]);
@@ -79,19 +79,22 @@ const idOf = (letter, n) => `${letter}${String(n).padStart(3, '0')}`;
 /**
  * `text` with `part` set between the marks: the first place it stands as whole words, as the checks read them (a long
  * dash ends a word, a hyphen joins two; cut marks at the part's own two ends are not counted). Null when it does not
- * stand in it.
+ * stand in it. The text is given as a reader is shown it (evenShown): evened out, with each long dash still a long
+ * dash, so that the quote can be marked in it again.
  */
 export function markedOf(text, part) {
-  const whole = evenOut(text);
+  const whole = evenShown(text); // place for place the evened text
   const q = quoteCoreOf(part);
   const at = whereStands(text, q);
-  return at < 0 ? null : `${whole.slice(0, at)}${MARK_OPEN}${q}${MARK_CLOSE}${whole.slice(at + q.length)}`;
+  return at < 0 ? null : `${whole.slice(0, at)}${MARK_OPEN}${whole.slice(at, at + q.length)}${MARK_CLOSE}${whole.slice(at + q.length)}`;
 }
 
 /**
  * A pair's record of the run, as the row a reader is shown: the page's title and EVERY extract of it that the model was
  * shown, with the quote marked where it stands, and each map line that fits. The whole of it, because a few words can
  * leave out what turns them: a quote from the title is read beside the extracts, and an extract beside the others.
+ * The title and the extracts are kept as a reader is shown them (evenShown), each long dash still a long dash: kept
+ * as "-", it would join the two words beside it, and the quote could not be marked there again.
  */
 export function itemOf(record) {
   const { row } = record;
@@ -101,8 +104,8 @@ export function itemOf(record) {
   if (markedOf(text, row.quote) === null) throw new Error(`connections readers: the quote of ${record.id} does not stand where the run said`);
   return {
     pair: record.id, first: row.first, second: row.second, buys: row.buys,
-    say: row.say, fact: row.fact, quote: row.quote, source: row.source, title: row.title, site: result.host, day: row.day, url: row.url,
-    where: row.where, text: evenOut(text), extract: row.where === 'title' ? null : row.extract, extracts: result.extracts.map((e) => evenOut(e)),
+    say: row.say, fact: row.fact, quote: row.quote, source: row.source, title: evenShown(result.title), site: result.host, day: row.day, url: row.url,
+    where: row.where, text: evenShown(text), extract: row.where === 'title' ? null : row.extract, extracts: result.extracts.map((e) => evenShown(e)),
     claims: record.maps.filter((m) => m.fits).map((m) => ({ place: m.place, group: m.group, to: m.to })),
   };
 }
@@ -123,6 +126,8 @@ export function companyItemsOf(placeRecords) {
 
 const PLAN_WORDS = /\b(?:plans?|planning|aims?|intends?|hopes?|expects?|proposes?|proposed) to\b|\bin talks\b|\bconsidering\b|\bhas agreed to\b|\bwould\b/i;
 const flipped = (group) => (group === 'needs' ? 'boughtBy' : group === 'boughtBy' ? 'needs' : group);
+/** Do two texts hold the same words in the same order, whatever their marks and their capitals? */
+const sameWords = (a, b) => piecesOf(a).join(' ').toLowerCase() === piecesOf(b).join(' ').toLowerCase();
 
 /**
  * The twelve planted rows, made from real ones by a plan: `[{ kind, base, from?, title?, text?, quote?, fact? }]`, three of each
@@ -158,12 +163,13 @@ export function plantedOf(items, plan, { more = [] } = {}) {
       return { ...made, claims: base.claims.filter((c) => c.group !== 'goesWith').map((c) => ({ ...c, group: flipped(c.group) })) };
     }
     if (p.kind === 'plan_as_done') {
-      const text = evenOut(p.text);
-      const quote = evenOut(p.quote);
-      const title = evenOut(p.title);
-      if (!text || !quote || text === base.text || whereStands(text, quote) < 0 || !PLAN_WORDS.test(quote)) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's extract and quote rewritten so the source only plans it, the quote inside the extract`);
+      const text = evenShown(p.text);
+      const quote = evenShown(p.quote);
+      const title = evenShown(p.title);
+      const done = quoteCoreOf(base.quote); // the base's own quote tells it as done: it stands nowhere in the planted row
+      if (!text || !quote || text === base.text || whereStands(text, quote) < 0 || !PLAN_WORDS.test(quote) || whereStands(text, done) >= 0) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's extract and quote rewritten so the source only plans it, the quote inside the extract, and the base's own quote nowhere in it`);
       // the title is shown beside the extract, and the base's own may tell it as done: the plan writes one that does not
-      if (!title || title === base.title || whereStands(title, quoteCoreOf(base.quote)) >= 0) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's title rewritten too, so that the title does not tell it as done (and does not hold the base's quote)`);
+      if (!title || sameWords(title, base.title) || whereStands(title, done) >= 0) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's title rewritten too, so that the title does not tell it as done (and does not hold the base's quote)`);
       return { ...made, text, quote, title, where: 'extract', extract: 0, extracts: [text] };
     }
     const fact = evenOut(p.fact);
@@ -231,6 +237,9 @@ export function packOf({ items, planted = [], companies = [], reader, seed, list
     key.rows[id] = item.plant === undefined ? { kind: 'real', pair: item.pair, claims } : { kind: item.kind, plant: item.plant, base: item.pair, claims };
     const first = placeOf(item.first);
     const second = placeOf(item.second);
+    // a row whose quote cannot be marked is given to no reader: a line without its quote would be read as if it had one
+    const marked = markedOf(item.text, item.quote);
+    if (marked === null) throw new Error(`connections readers: the quote of the row ${nameOfRow(item)} cannot be marked in its ${item.where === 'title' ? 'title' : 'extract'}, so no pack is made`);
     lines.push(
       `### ${id}`,
       '',
@@ -239,8 +248,8 @@ export function packOf({ items, planted = [], companies = [], reader, seed, list
       `- The sentence: ${oneLine(item.say)}`,
       `- The fact: ${oneLine(item.fact)}`,
       `- The source: ${oneLine(item.source)}; site ${oneLine(item.site)}; the page's day ${item.day}`,
-      `- The page's title${item.where === 'title' ? `, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}` : ''}: ${oneLine(item.where === 'title' ? markedOf(item.text, item.quote) : item.title)}`,
-      ...item.extracts.map((extract, n) => `- Extract ${n + 1} of ${item.extracts.length} from the page${n === item.extract ? `, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}` : ''}: ${oneLine(n === item.extract ? markedOf(item.text, item.quote) : extract)}`),
+      `- The page's title${item.where === 'title' ? `, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}` : ''}: ${oneLine(item.where === 'title' ? marked : item.title)}`,
+      ...item.extracts.map((extract, n) => `- Extract ${n + 1} of ${item.extracts.length} from the page${n === item.extract ? `, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}` : ''}: ${oneLine(n === item.extract ? marked : extract)}`),
       ...claims.map((c) => `- Map line ${c.key}: ${claimLineOf(c, placeOf)}`),
       '',
     );

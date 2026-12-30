@@ -100,8 +100,8 @@ describe('the run\'s settings', () => {
   });
 
   it('reads the parts, the other search words and the ids for a run for the gaps', () => {
-    expect(askedOf({ CN_PARTS: 'pairs', CN_WORDING: '2', CN_PAIRS: 'chips__memory, water__cooling', CN_PLACES: 'water', CN_EXTRA: 'extra.json' })).toMatchObject({
-      parts: 'pairs', wording: 2, pairIds: ['chips__memory', 'water__cooling'], placeIds: ['water'], extraFile: 'extra.json',
+    expect(askedOf({ CN_PARTS: 'both', CN_WORDING: '2', CN_PAIRS: 'chips__memory, water__cooling', CN_PLACES: 'water', CN_EXTRA: 'extra.json' })).toMatchObject({
+      parts: 'both', wording: 2, pairIds: ['chips__memory', 'water__cooling'], placeIds: ['water'], extraFile: 'extra.json',
     });
     expect(() => askedOf({ CN_PARTS: 'all' })).toThrow(/CN_PARTS must be pairs, places or both/);
     expect(() => askedOf({ CN_WORDING: '3' })).toThrow(/CN_WORDING must be 1 or 2/);
@@ -822,5 +822,28 @@ describe('mended after the second review: the run', () => {
       for (const c of asked) expect(c.why, `${p.id} ${c.symbol}`).toBe('model_failed');
     }
     expect(out.ledger.calls).toBe(4);
+  });
+});
+
+describe('mended after the third review: the run', () => {
+  const firstPair = order[0].id;
+
+  it('PLANTED (review PB-3): settings that say two things are refused before anything is made: places named for a run of pairs alone, pairs named for a run of places alone', async () => {
+    expect(() => askedOf({ CN_OUT: 'x', CN_PARTS: 'pairs', CN_PLACES: 'water' })).toThrow(/places are named, and the parts are pairs alone: no place would be read/);
+    expect(() => askedOf({ CN_OUT: 'x', CN_PARTS: 'pairs', CN_PAIRS: firstPair, CN_PLACES: 'water' })).toThrow(/places are named, and the parts are pairs alone/);
+    expect(() => askedOf({ CN_OUT: 'x', CN_PARTS: 'pairs', CN_PLACES: 'no-such-place' })).toThrow(/places are named, and the parts are pairs alone/);
+    expect(() => askedOf({ CN_OUT: 'x', CN_PARTS: 'places', CN_PAIRS: firstPair })).toThrow(/pairs are named, and the parts are places alone: no pair would be looked up/);
+    expect(() => askedOf({ CN_OUT: 'x', CN_PARTS: 'places', CN_PAIRS: firstPair, CN_PLACES: 'water' })).toThrow(/pairs are named, and the parts are places alone/);
+    // what says one thing is taken as before
+    expect(askedOf({ CN_OUT: 'x', CN_PARTS: 'both', CN_PAIRS: firstPair, CN_PLACES: 'water' })).toMatchObject({ parts: 'both', pairIds: [firstPair], placeIds: ['water'] });
+    expect(askedOf({ CN_OUT: 'x', CN_PAIRS: firstPair, CN_PLACES: 'water' })).toMatchObject({ parts: 'both' });
+    expect(askedOf({ CN_OUT: 'x', CN_PARTS: 'pairs', CN_PAIRS: firstPair })).toMatchObject({ parts: 'pairs', placeIds: null });
+    expect(askedOf({ CN_OUT: 'x', CN_PARTS: 'pairs' })).toMatchObject({ parts: 'pairs', pairIds: null, placeIds: null });
+    expect(askedOf({ CN_OUT: 'x', CN_PARTS: 'places' })).toMatchObject({ parts: 'places', pairIds: null });
+    // the run itself refuses them too, whoever calls it, and makes no folder: not one of the 100 pairs is looked up
+    const parent = tempParent();
+    await expect(dryRun({ parent, name: 'clash-1', parts: 'pairs', placeIds: ['water'] })).rejects.toThrow(/places are named, and the parts are pairs alone/);
+    await expect(dryRun({ parent, name: 'clash-2', parts: 'places', pairIds: [firstPair] })).rejects.toThrow(/pairs are named, and the parts are places alone/);
+    expect(readdirSync(parent)).toEqual([]);
   });
 });

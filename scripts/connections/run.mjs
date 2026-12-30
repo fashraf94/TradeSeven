@@ -18,13 +18,14 @@
 //     CN_CAP_USD          a lower cap than the build's own; never a higher one
 //     CN_PARTS            pairs, places or both. With none said: a run that names only pairs runs no place, a run that
 //                         names only places runs no pair, and any other run runs both
-//     CN_PAIRS, CN_PLACES ids, with commas: only these (a run for the gaps)
+//     CN_PAIRS, CN_PLACES ids, with commas: only these (a run for the gaps). Places named for a run of pairs alone, or
+//                         pairs named for a run of places alone, are refused: they would be passed over
 //     CN_WORDING          1 (the default) or 2: the search's other words
 //     CN_EXTRA            a JSON file of companies the list does not hold, by place: { "place-id": [{ "symbol", "name" }] }
 //                         Each place it names must be one this run reads, or the run is refused before it starts
 //
-// A WHOLE RUN (no pair named) starts with ten pairs from different places. If fewer than FIRST_PASS_MIN of them give a
-// row that passes code's checks, it ends by itself: no other pair and no place is run.
+// A WHOLE RUN (no pair named, and pairs among its parts) starts with ten pairs from different places. If fewer than
+// FIRST_PASS_MIN of them give a row that passes code's checks, it ends by itself: no other pair and no place is run.
 //
 // WHAT IT TOUCHES. Three hosts in a real run (the model's, the search's, the price vendor's), none in a dry run; the
 // run's folder, OUTSIDE the repository. No database, no Firebase, not the live site.
@@ -94,6 +95,8 @@ export function askedOf(env) {
   const placeIds = idsOf(env.CN_PLACES, 'CN_PLACES');
   const parts = env.CN_PARTS ?? partsFor(pairIds, placeIds);
   if (!PARTS.includes(parts)) throw new Error('connections run: CN_PARTS must be pairs, places or both');
+  const clash = partsClashOf(parts, pairIds, placeIds);
+  if (clash) throw new Error(`connections run: ${clash}`);
   const wording = Number(env.CN_WORDING ?? 1);
   if (!WORDINGS.includes(wording)) throw new Error('connections run: CN_WORDING must be 1 or 2');
   return { mode, capUsd, name: env.CN_OUT, founderSaidGo: mode === 'real' && founderSaidGo, parts, wording, pairIds, placeIds, extraFile: env.CN_EXTRA || null };
@@ -104,6 +107,18 @@ export function askedOf(env) {
  * runs no pair, so a run for the gaps asks for nothing it did not name. With neither named, or both, it runs both.
  */
 export const partsFor = (pairIds, placeIds) => (pairIds !== null && placeIds === null ? 'pairs' : placeIds !== null && pairIds === null ? 'places' : 'both');
+
+/**
+ * Settings that say two things: places named for a run of pairs alone, or pairs named for a run of places alone. Such a
+ * run would pass the named ones over without a word (and, with no pair named, look up every pair), so it is refused
+ * before anything is made.
+ * @returns {string|null} what is wrong, or null
+ */
+export function partsClashOf(parts, pairIds, placeIds) {
+  if (parts === 'pairs' && placeIds !== null) return 'places are named, and the parts are pairs alone: no place would be read. Say both parts, or name no place';
+  if (parts === 'places' && pairIds !== null) return 'pairs are named, and the parts are places alone: no pair would be looked up. Say both parts, or name no pair';
+  return null;
+}
 
 /** The run's day, in US Central time: the day the file is read on, and the day the 36 months are counted back from. */
 export const centralDayOf = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
@@ -165,6 +180,8 @@ export async function runConnections(deps, opts) {
   if (!dry && founderSaidGo !== true) throw new Error('connections run: a real run needs the founder\'s own typed "go"');
   capOf(capUsd);
   if (!PARTS.includes(parts)) throw new Error('connections run: the parts must be pairs, places or both');
+  const clash = partsClashOf(parts, pairIds, placeIds);
+  if (clash) throw new Error(`connections run: ${clash}`);
   if (!WORDINGS.includes(wording)) throw new Error('connections run: the wording must be 1 or 2');
   const dir = outDirOf({ name, parent, repoRoot: REPO_ROOT });
   if (!dry && !underTheRunsFolder(dir)) throw new Error('connections run: a real run\'s folder is made under the one runs\' folder, so the cap counts every real run');

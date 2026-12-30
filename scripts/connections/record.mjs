@@ -15,10 +15,16 @@
 // and is taken only with one fresh reader's yes to questions 2 and 4. Nothing is repaired: a changed sentence that
 // fails a check is refused, and so is the whole record.
 //
-// THE DESIGN THREAD'S ANSWER BELONGS TO ONE RUN'S SHEET. What it takes out of run 1's sheet, takes off one map or
-// rewords is a row of run 1: the answer touches that run's rows alone. So a row taken out of run 1 stays out, and a new
-// source that run 2 finds for the same pair is read and judged on its own, never thrown out by the old answer and never
-// given the old row's reworded sentence. The file:
+// THE DESIGN THREAD'S ANSWER IS WRITTEN TO ONE RUN'S SHEET. What it takes out of run 1's sheet, takes off one map or
+// rewords is a row of run 1, and every pair it names must have a living row in that run. A new source that run 2 finds
+// for the same pair is read and judged on its own, never thrown out by the old answer and never given the old row's
+// reworded sentence.
+//
+// ONE SOURCE, ONE VERDICT, WHICHEVER RUN. A pair's source is its link and its quote (the quote's words in their order:
+// the marks at its ends do not count). When two runs find the same source for a pair, a "no" to it in either run, a
+// reader's or the design thread's, takes it out of both, whichever run came first; a map taken off it in one run is off
+// it in both; and a sentence the design thread changed for it stands in both, until the design thread changes it again.
+// The file:
 //   { "rows": { "<run's name>": { "dropPairs": [...], "dropMaps": {...}, "say": {...} } }, "dropCompanies": {...}, "dropPlaces": [...] }
 //
 // THE COMPANIES. The companies that are left in a place (code's checks, both readers, the design thread) are put in
@@ -33,7 +39,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  DOES_MAX, QUOTE_WORDS, evenOut, factFailsAgainstSource, factFailsOf, isDay, noWordsIn, orderByValue, realWordsOf, sayFailsOf, sourceFailsOf,
+  DOES_MAX, QUOTE_WORDS, evenOut, factFailsAgainstSource, factFailsOf, isDay, noWordsIn, orderByValue, piecesOf, realWordsOf, sayFailsOf, sourceFailsOf,
 } from './checks.mjs';
 import { BIG_MAX, BUYS, GROUPS, GROUP_MAX, SMALLER_MAX, fitsGroup, pairIdOf, pairsOf, readList } from './list.mjs';
 import { loadRun } from './readers.mjs';
@@ -84,8 +90,11 @@ export const NOT_READ = Object.freeze(['read_failed', 'not_sent', 'model_failed'
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** A run's name: the one its summary carries. */
 export const nameOfRun = (run, n = 0) => String(run?.name ?? run?.summary?.name ?? `run ${n + 1}`);
-/** Are two rows one source: the same link and the same quote? */
-const sameSource = (a, b) => a.url === b.url && evenOut(a.quote) === evenOut(b.quote);
+/**
+ * One source of a pair, as it is told apart from another: the pair, the link, and the quote's words in their order
+ * (piecesOf: a cut mark or a period at the quote's end, a quote mark or a possessive do not make it another source).
+ */
+const sourceKeyOf = (pairId, row) => [pairId, row.url, piecesOf(row.quote).join(' ')].join('\n');
 
 // ── the design thread's answer, and what lives over the runs ────────────────────────────────────────────────────────────
 
@@ -133,13 +142,18 @@ function answerOf(decisions, { runs, places, pairById }) {
 
 /**
  * What lives over the runs, the first run first, once each run's readers and the design thread's answer are counted.
- *   A PAIR'S ROW is taken from the last run in which it lives: passed by code and by both readers in that run, and not
- *     taken out by the design thread's answer TO THAT RUN'S SHEET. That answer touches that run's rows alone, and every
- *     pair it names must have a living row in that run (an answer written under the wrong run must not leave a row in).
- *     A "NO" TO THE SAME SOURCE COUNTS AGAINST THE EARLIER ROW TOO. When a later run finds a pair's row again from the
- *     same link with the same quote, and a reader of that run or the design thread's answer to it takes it out, the row
- *     an earlier run left of that pair goes with it: one "no" takes a row out, whichever run it was read in. A later
- *     row from another source that is taken out leaves the earlier row as it was.
+ *   A PAIR'S ROW lives in a run when code and both readers passed it there and the design thread's answer TO THAT RUN'S
+ *     SHEET did not take it out. Every pair that answer names must have a living row in that run (an answer written
+ *     under the wrong run must not leave a row in).
+ *   ONE SOURCE, ONE VERDICT. A row's source is its pair, its link and its quote (sourceKeyOf). A "no" to a source in
+ *     any run takes it out of every run that found it, whichever run came first and in whatever order the runs are
+ *     given: a reader's "no" (a row the readers' score does not name is not passed either), and the design thread
+ *     taking the row, or its last map, out. A map taken off a source in one run, by a reader or by the design thread,
+ *     is off it in every run. A sentence the design thread changed for a source stands for it in every run, the last
+ *     change counting. Another source for the same pair is judged on its own: a "no" to it leaves this one as it was,
+ *     and it is never given this one's reworded sentence.
+ *   WHERE A PAIR HAS MORE THAN ONE LIVING SOURCE, the one the last run found counts; where that one is out, what an
+ *     earlier run left of the pair from another source stays.
  *   A COMPANY is read as the last run that read it read it; a run that could not read it (NOT_READ) read nothing, so
  *     what an earlier run read of it stays. A company the design thread took out of a place stays out of it.
  * It does not ask whether a run's readers passed their own check: the record does (recordOf), a sheet need not.
@@ -149,6 +163,8 @@ function answerOf(decisions, { runs, places, pairById }) {
  * @param {object} p.list          the list
  * @returns {{
  *   pairs: Map<string, { item: object, on: Array<{ place: string, group: string }>, say: string, run: string }>,
+ *   outElsewhere: Array<{ run: string, pair: string, whole: boolean, maps: object[] }>,   what a row that lives in its
+ *                                                   own run lost to a "no" said in another: all of it, or these maps
  *   companies: Map<string, Map<string, object>>,   by place id, every company a run read for it, by ticker
  *   kept: string[],                                 the places that are not left out
  *   dropCompanies: object,
@@ -158,7 +174,9 @@ export function livingOver({ runs, decisions = {}, list }) {
   const { places, names } = list;
   const pairById = new Map(pairsOf(places).map((p) => [p.id, p]));
   const answer = answerOf(decisions, { runs, places, pairById });
-  const pairs = new Map();
+  const readings = []; // each run's rows that live in that run, the first run first
+  const noTo = new Set(); // the sources that got a "no" in any run
+  const mapsOff = new Map(); // by source, the maps taken off it in any run
   runs.forEach((run, n) => {
     const name = answer.names[n];
     const { dropPairs, dropMaps, say } = answer.rowsOf(name);
@@ -166,28 +184,46 @@ export function livingOver({ runs, decisions = {}, list }) {
     for (const id of [...dropPairs, ...Object.keys(dropMaps), ...Object.keys(say)]) {
       if (!here.has(id)) throw new Error(`connections record: the answer for the run "${name}" names ${id}, which has no living row in that run`);
     }
-    // a "no" to the same source: a row of this run that is taken out takes the pair's earlier row with it when the two
-    // are one source (the same link and the same quote)
-    const dropSameSource = (id, row) => { const before = pairs.get(id); if (before && sameSource(before.item.row, row)) pairs.delete(id); };
-    for (const record of run.pairRecords) if (record.outcome === 'row' && !here.has(record.id)) dropSameSource(record.id, record.row); // taken out by a reader
-    for (const item of here.values()) {
-      const on = dropPairs.includes(item.pair) ? [] : item.claims.filter((c) => !(dropMaps[item.pair] ?? []).some((d) => same(d, c))).map(({ place, group }) => ({ place, group }));
+    for (const record of run.pairRecords) {
+      if (record.outcome !== 'row') continue;
+      const key = sourceKeyOf(record.id, record.row);
+      const item = here.get(record.id);
+      if (!item) { noTo.add(key); continue; } // taken out by a reader of this run
+      const dropped = dropMaps[item.pair] ?? [];
+      // the maps taken off this source in this run: by a reader (they fit, and the readers left them out), by the design thread
+      const off = [...record.maps.filter((m) => m.fits && !item.claims.some((c) => same(c, m))), ...dropped];
+      if (off.length > 0) mapsOff.set(key, [...(mapsOff.get(key) ?? []), ...off]);
+      const on = dropPairs.includes(item.pair) ? [] : item.claims.filter((c) => !dropped.some((d) => same(d, c)));
       const changed = say[item.pair];
       if (on.length === 0) {
         if (changed !== undefined) throw new Error(`connections record: the answer changes the sentence of ${item.pair}, which has no living row`);
-        dropSameSource(item.pair, item.row); // taken out by the design thread
-        continue; // what an earlier run left of this pair from another source, if anything, stays
+        noTo.add(key); // taken out by the design thread
+        continue;
       }
-      let sentence = item.row.say;
+      let sentence = null;
       if (changed !== undefined) {
         if (changed?.reader?.q2 !== 'yes' || changed?.reader?.q4 !== 'yes') throw new Error(`connections record: the changed sentence of ${item.pair} has no fresh reader's yes to questions 2 and 4`);
         const fails = sayFailsOf(changed.say, names);
         if (fails.length > 0) throw new Error(`connections record: the changed sentence of ${item.pair} fails ${fails.join(', ')}`);
         sentence = evenOut(changed.say);
       }
-      pairs.set(item.pair, { item, on, say: sentence, run: name }); // a later run's row counts first
+      readings.push({ run: name, key, item, on, sentence });
     }
   });
+  const pairs = new Map();
+  const outElsewhere = [];
+  for (const reading of readings) {
+    const { key, item } = reading;
+    const off = mapsOff.get(key) ?? [];
+    const on = noTo.has(key) ? [] : reading.on.filter((c) => !off.some((d) => same(d, c)));
+    // what this row lost to a "no" said in another run (its own run's are counted in `reading.on` already)
+    const lost = reading.on.filter((c) => !on.includes(c));
+    if (lost.length > 0) outElsewhere.push({ run: reading.run, pair: item.pair, whole: on.length === 0, maps: lost });
+    if (on.length === 0) continue; // what another run left of this pair from another source, if anything, stays
+    const changed = readings.findLast((r) => r.key === key && r.sentence !== null);
+    // a later run's row counts first
+    pairs.set(item.pair, { item, on: on.map(({ place, group }) => ({ place, group })), say: changed ? changed.sentence : item.row.say, run: reading.run });
+  }
   const companies = new Map(places.map((place) => {
     const read = new Map();
     for (const run of runs) {
@@ -203,7 +239,7 @@ export function livingOver({ runs, decisions = {}, list }) {
     for (const symbol of answer.dropCompanies[place.id] ?? []) if (!read.has(symbol)) throw new Error(`connections record: the answer takes ${String(symbol)} out of ${place.id}, and no run read that company for that place (a company by its ticker)`);
     return [place.id, read];
   }));
-  return { pairs, companies, kept: places.map((p) => p.id).filter((id) => !answer.dropPlaces.includes(id)), dropCompanies: answer.dropCompanies };
+  return { pairs, outElsewhere, companies, kept: places.map((p) => p.id).filter((id) => !answer.dropPlaces.includes(id)), dropCompanies: answer.dropCompanies };
 }
 
 // ── the record made ─────────────────────────────────────────────────────────────────────────────────────────────────────

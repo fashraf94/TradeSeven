@@ -576,3 +576,96 @@ describe('mended after the second review: the record', () => {
     expect(existsSync(file)).toBe(false);
   });
 });
+
+describe('mended after the third review: the record', () => {
+  const okScore = (pairs, verdicts = {}) => ({ planted: { ok: true }, rows: pairs.map((pair) => ({ pair, out: verdicts[pair]?.out === true, claimsOut: verdicts[pair]?.claimsOut ?? [] })), companies: [] });
+  const rowOf = (record, pair) => record.connections.find((c) => idOf(c) === pair);
+  const yes = { q2: 'yes', q4: 'yes' };
+  /** A run that found one pair's row: the first run's own page and quote, unless `change` gives it another. */
+  const runOf = (name, pair, { change = {}, score } = {}) => {
+    const again = structuredClone(world.run.pairRecords.find((r) => r.id === pair));
+    Object.assign(again.row, change);
+    return { name, pairRecords: [again], placeRecords: [], score: score ?? okScore([pair]) };
+  };
+  const refusedBy = (pair) => okScore([pair], { [pair]: { out: true } });
+  const other = { url: 'https://made-up-times.example/deals/later' };
+
+  it('PLANTED (review PC-2): a "no" said first holds: the same source found again by a later run does not live, whoever passes it there', () => {
+    const two = items.find((i) => i.claims.length === 2);
+    const { pair } = two;
+    // a reader of the first run said no; the second run finds the same link and quote, and its readers pass it
+    const refusedFirst = runWith(scoreWith({ no1: (key) => ({ [idOfPair(key, pair)]: ['q1'] }) }));
+    expect(rowOf(makeWith({}, [refusedFirst]), pair)).toBe(undefined);
+    expect(rowOf(makeWith({}, [refusedFirst, runOf('dry-2', pair)]), pair)).toBe(undefined);
+    expect(makeWith({}, [refusedFirst, runOf('dry-2', pair)]).connections).toHaveLength(15);
+    // the design thread took it out of the first run's sheet
+    const dropped = { rows: { 'dry-1': { dropPairs: [pair] } } };
+    expect(rowOf(makeWith(dropped, [runWith(), runOf('dry-2', pair)]), pair)).toBe(undefined);
+    // ... or took its last map off it there
+    const noMaps = { rows: { 'dry-1': { dropMaps: { [pair]: two.claims.map(({ place, group }) => ({ place, group })) } } } };
+    expect(rowOf(makeWith(noMaps, [runWith(), runOf('dry-2', pair)]), pair)).toBe(undefined);
+    // the same link and quote under another sentence and another fact is the same source
+    expect(rowOf(makeWith(dropped, [runWith(), runOf('dry-2', pair, { change: { say: 'A later made-up line stands here.' } })]), pair)).toBe(undefined);
+    // the order the runs are given in changes nothing about a "no"
+    expect(rowOf(makeWith({}, [runOf('dry-2', pair, { score: refusedBy(pair) }), runWith()]), pair)).toBe(undefined);
+    expect(rowOf(makeWith({}, [runOf('dry-2', pair), refusedFirst]), pair)).toBe(undefined);
+    // another source the later run finds for the pair is judged on its own, as before
+    expect(rowOf(makeWith({}, [refusedFirst, runOf('dry-2', pair, { change: other })]), pair)).toMatchObject(other);
+    expect(rowOf(makeWith(dropped, [runWith(), runOf('dry-2', pair, { change: other })]), pair)).toMatchObject(other);
+    // with no "no" anywhere the row stands, from the later run
+    expect(livingOver({ runs: [runWith(), runOf('dry-2', pair)], decisions: {}, list }).pairs.get(pair).run).toBe('dry-2');
+  });
+
+  it('PLANTED (review PC-2): a map taken off a source in one run is off it in every run, and a changed sentence stands for it in every run', () => {
+    const two = items.find((i) => i.claims.length === 2);
+    const { pair } = two;
+    const [a, b] = two.claims.map(({ place, group }) => ({ place, group }));
+    // a reader of the first run said no to the second map; the second run's readers pass both
+    const mapRefused = runWith(scoreWith({ no2: (key) => ({ [idOfPair(key, pair)]: ['q3b'] }) }));
+    expect(rowOf(makeWith({}, [mapRefused]), pair).on).toEqual([a]);
+    expect(rowOf(makeWith({}, [mapRefused, runOf('dry-2', pair)]), pair).on).toEqual([a]);
+    expect(rowOf(makeWith({}, [runOf('dry-2', pair), mapRefused]), pair).on).toEqual([a]);
+    // the design thread took the first map off it in its answer to the first run's sheet
+    const firstOff = { rows: { 'dry-1': { dropMaps: { [pair]: [a] } } } };
+    expect(rowOf(makeWith(firstOff, [runWith(), runOf('dry-2', pair)]), pair).on).toEqual([b]);
+    // each run took one map off: nothing is left of it
+    expect(rowOf(makeWith(firstOff, [runWith(), runOf('dry-2', pair, { score: okScore([pair], { [pair]: { claimsOut: [two.claims[1]] } }) })]), pair)).toBe(undefined);
+    // what a row lost to a "no" said in another run is named, for the sheet
+    const over = livingOver({ runs: [mapRefused, runOf('dry-2', pair)], decisions: {}, list });
+    expect(over.outElsewhere).toEqual([{ run: 'dry-2', pair, whole: false, maps: [two.claims[1]] }]);
+    expect(livingOver({ runs: [runWith(), runOf('dry-2', pair)], decisions: {}, list }).outElsewhere).toEqual([]);
+    // a sentence the design thread changed for the first run's row stands when the second run finds the same source again
+    const reworded = { rows: { 'dry-1': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } };
+    expect(rowOf(makeWith(reworded, [runWith(), runOf('dry-2', pair, { change: { say: 'A later made-up line stands here.' } })]), pair).say).toBe('A reworded made-up line stands here.');
+    // until it changes it again
+    const twice = { rows: { ...reworded.rows, 'dry-2': { say: { [pair]: { say: 'A second reworded made-up line.', reader: yes } } } } };
+    expect(rowOf(makeWith(twice, [runWith(), runOf('dry-2', pair)]), pair).say).toBe('A second reworded made-up line.');
+    // and never over another source
+    expect(rowOf(makeWith(reworded, [runWith(), runOf('dry-2', pair, { change: { ...other, say: 'A later made-up line stands here.' } })]), pair).say).toBe('A later made-up line stands here.');
+  });
+
+  it('PLANTED (review PC-3): the same quote with a cut mark or a period at its end is the same source', () => {
+    const { pair } = items[0];
+    const { quote } = world.run.pairRecords.find((r) => r.id === pair).row;
+    const dropped = { rows: { 'dry-1': { dropPairs: [pair] } } };
+    for (const again of [`${quote}...`, `...${quote}`, `${quote}.`, `${quote} [...]`, `${quote}${String.fromCodePoint(0x2026)}`, `"${quote}"`]) {
+      expect(rowOf(makeWith({}, [runWith(), runOf('dry-2', pair, { change: { quote: again }, score: refusedBy(pair) })]), pair), again).toBe(undefined);
+      expect(rowOf(makeWith(dropped, [runWith(), runOf('dry-2', pair, { change: { quote: again } })]), pair), again).toBe(undefined);
+    }
+    // other words are another source
+    expect(rowOf(makeWith({}, [runWith(), runOf('dry-2', pair, { change: { quote: `${quote} again` }, score: refusedBy(pair) })]), pair)).toMatchObject({ quote });
+    expect(rowOf(makeWith(dropped, [runWith(), runOf('dry-2', pair, { change: { quote: `${quote} again` } })]), pair)).toMatchObject({ quote: `${quote} again` });
+  });
+
+  it('PLANTED (review PC-4): a "no" to a later source leaves the pair\'s earlier living source, however many runs there are', () => {
+    const { pair } = items[0];
+    const old = world.run.pairRecords.find((r) => r.id === pair).row;
+    const runs = [runWith(), runOf('dry-2', pair, { change: other }), runOf('dry-3', pair, { change: other, score: refusedBy(pair) })];
+    expect(rowOf(makeWith({}, runs.slice(0, 2)), pair)).toMatchObject(other);
+    expect(rowOf(makeWith({}, runs), pair)).toMatchObject({ url: old.url, quote: old.quote });
+    const over = livingOver({ runs, decisions: {}, list });
+    expect(over.pairs.get(pair).run).toBe('dry-1');
+    expect(over.outElsewhere).toEqual([{ run: 'dry-2', pair, whole: true, maps: items[0].claims }]);
+    expect(makeWith({}, runs).connections).toHaveLength(16);
+  });
+});

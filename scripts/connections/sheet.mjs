@@ -13,7 +13,9 @@
 // ones together, once the design thread's answer to the earlier sheets is counted (record.mjs livingOver): a run for
 // the gaps looks up a few pairs, and counted alone it would call nearly every place a gap. A company's side, the spares
 // and the companies that changed sides are told as the file will hold them, over every run so far and with the design
-// thread's answer counted: a company it took out is told as taken out, and not as "big".
+// thread's answer counted: a company it took out is told as taken out, and not as "big". A row of this run whose
+// source (the same link and quote) got a "no" in another run is not among the rows that live, whatever this run's
+// readers said: it is named under what fell out, and so is a map taken off the same source in another run.
 //
 // WHAT IS NEVER ON IT: the price vendor's descriptions and the market values. A company's row holds its short name,
 // its ticker, its side and its line, and the order alone tells its size. Planted rows are never on it either: the
@@ -75,8 +77,8 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const nameOf = (id) => placeOf(id)?.name ?? id;
   const scored = new Map((score?.rows ?? []).map((r) => [r.pair, r]));
   const passed = pairRecords.filter((r) => r.outcome === 'row');
-  const living = livingOf({ pairRecords, score });
-  const livingIds = new Set(living.map((l) => l.pair));
+  const readHere = livingOf({ pairRecords, score }); // this run's rows as its own readers left them
+  const readIds = new Set(readHere.map((l) => l.pair));
   // what lives over this run and the ones before it: the gaps are counted over all of them
   const over = livingOver({
     runs: [...earlier.map((e) => ({ name: e.run.summary.name, pairRecords: e.run.pairRecords, placeRecords: e.run.placeRecords, score: e.score })), { name: summary.name, pairRecords, placeRecords, score }],
@@ -85,6 +87,12 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const overRows = [...over.pairs.values()].filter(({ item }) => { const [a, b] = item.pair.split('__'); return over.kept.includes(a) && over.kept.includes(b); });
   const overOrders = new Map(list.places.map((p) => [p.id, orderOf({ companies: [...over.companies.get(p.id).values()] }, over.dropCompanies[p.id] ?? [])]));
   const runsCounted = earlier.length === 0 ? 'this run' : `this run and the ${earlier.length === 1 ? 'one' : earlier.length} before it`;
+  // this run's rows as the file will take them: a source that got a "no" in another run is out here too, whatever this
+  // run's readers said, and a map taken off it there is off it here (record.mjs: one source, one verdict)
+  const lostElsewhere = new Map(over.outElsewhere.filter((x) => x.run === summary.name).map((x) => [x.pair, x]));
+  const lostMap = (pair, c) => (lostElsewhere.get(pair)?.maps ?? []).some((d) => d.place === c.place && d.group === c.group);
+  const living = readHere.filter((l) => !lostElsewhere.get(l.pair)?.whole).map((l) => ({ ...l, claims: l.claims.filter((c) => !lostMap(l.pair, c)) }));
+  const livingIds = new Set(living.map((l) => l.pair));
 
   /** A pair's row of the table, over the maps given. */
   const rowOf = (record, claims) => {
@@ -97,7 +105,9 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const HEADS = ['Place', 'Group', 'Place', 'Sentence', 'Fact', 'Quote', 'Source', 'Day', 'Link', 'Reader 1', 'Reader 2'];
   const livingRows = passed.filter((r) => livingIds.has(r.id)).map((r) => rowOf(r, living.find((l) => l.pair === r.id).claims));
   const fitting = (record) => record.maps.filter((m) => m.fits);
-  const takenOut = passed.filter((r) => !livingIds.has(r.id)).map((r) => rowOf(r, fitting(r)));
+  const takenOut = passed.filter((r) => !readIds.has(r.id)).map((r) => rowOf(r, fitting(r)));
+  const outElsewhere = passed.filter((r) => lostElsewhere.get(r.id)?.whole);
+  const mapsOutElsewhere = passed.filter((r) => livingIds.has(r.id)).flatMap((r) => (lostElsewhere.get(r.id)?.maps ?? []).map((c) => `${cell(nameOf(c.place))} ${GROUP_WORDS[c.group]} ${cell(nameOf(c.to))}`));
   const mapsOut = passed.filter((r) => livingIds.has(r.id)).flatMap((r) => (scored.get(r.id)?.claimsOut ?? []).map((c) => `${cell(nameOf(c.place))} ${GROUP_WORDS[c.group]} ${cell(nameOf(c.to))}`));
 
   // the companies: this run's lines, each with the side the file will give it once every run so far, the readers' "no"
@@ -134,7 +144,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const other = pairRecords.filter((r) => !['row', 'refused', 'not_shown'].includes(r.outcome));
   // a company this run could not read stays as an earlier run read it (record.mjs NOT_READ), and its line says so
   const stillRead = (p, c) => NOT_READ.includes(c.why) && over.kept.includes(p.id) && !droppedAt(p.id).includes(c.symbol) && over.companies.get(p.id).get(c.symbol)?.outcome === 'belongs';
-  const leftOut = placeRecords.flatMap((p) => p.companies.filter((c) => c.outcome === 'left_out').map((c) => `${cell(c.symbol)} in ${cell(nameOf(p.id))} (${cell(c.why)}${c.fails.length ? `: ${c.fails.map((f) => cell(f)).join(', ')}` : ''})${stillRead(p, c) ? ', kept as an earlier run read it' : ''}`));
+  const leftOut = placeRecords.flatMap((p) => p.companies.filter((c) => c.outcome === 'left_out').map((c) => `${cell(c.symbol)} in ${cell(nameOf(p.id))} (${cell(c.why)}${c.fails.length ? `: ${c.fails.map((f) => cell(f)).join(', ')}` : ''})${stillRead(p, c) ? `, kept as an earlier run read it: ${sideIn(overOrders.get(p.id), c.symbol)}` : ''}`));
   // a company an earlier run read for a place this run read, which this run was not asked for: it is in the order all the same
   const keptBefore = placeRecords.filter((p) => over.kept.includes(p.id)).flatMap((p) => {
     const order = overOrders.get(p.id);
@@ -185,6 +195,8 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     `- No result that may be shown, a failed search, a failed model turn or a call not sent: ${other.map((r) => `${cell(r.id)} (${cell(r.outcome)})`).join(', ') || 'none'}.`,
     `- Search results dropped before the model saw them: ${countsOf(summary.results.dropped)}.`,
     `- A living pair left off one of its maps because the group does not fit what the source shows: ${summary.maps.leftOut.map((m) => cell(m)).join('; ') || 'none'}.`,
+    ...(outElsewhere.length ? [`- Out, whatever this run's readers said, because the same source (the same link and the same quote) got a "no" in another run: ${outElsewhere.map((r) => cell(r.id)).join(', ')}.`] : []),
+    ...(mapsOutElsewhere.length ? [`- One map's row taken off the same source in another run, and so off it here: ${mapsOutElsewhere.join('; ')}.`] : []),
     ...(score ? [`- Taken out by a reader: ${takenOut.length} pairs (the table above) and ${firmsOut.length} companies${firmsOut.length ? ` (${firmsOut.map((c) => `${cell(c.symbol)} in ${cell(nameOf(c.place))}`).join(', ')})` : ''}.`] : []),
     `- Companies left out by code: ${leftOut.join('; ') || 'none'}.`,
     `- Spares, left in between and not in the file${overNote}: ${inFile.flatMap((p) => overOrders.get(p.id).spare.map((s) => `${cell(s)} in ${cell(p.name)}`)).join('; ') || 'none'}.`,

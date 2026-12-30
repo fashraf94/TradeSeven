@@ -5,9 +5,9 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  DOES_MAX, DOES_SHARED_MAX, EXTRACT_CHARS_MAX, LEFT_OUT_SITES, NO_WORDS, PLAIN_WORD_NAMES, SAY_ONLY_WORDS, TITLE_CHARS_MAX, checkCompany, checkConnection, companiesNamedInSay, cutWhole, dayOf, dropReasonOf, evenOut,
-  factFailsAgainstSource, factFailsOf, hostNamesOf, isOneSentence, longestSharedRun, monthsBefore, noWordsIn, orderByValue, piecesInHost, quoteStandsIn,
-  realWordsOf, sayFailsOf, siteKindOf, siteKindOfLink, sourceFailsOf, standsInHost, standsWhole, usableResultsOf, withoutControls,
+  DOES_MAX, DOES_SHARED_MAX, EXTRACT_CHARS_MAX, LEFT_OUT_SITES, NO_WORDS, PLAIN_WORD_NAMES, SAY_ONLY_WORDS, TITLE_CHARS_MAX, checkCompany, checkConnection, companiesNamedInSay, cutWhole, dayOf, dropReasonOf, evenOut, evenShown,
+  factFailsAgainstSource, factFailsOf, hostNamesOf, isOneSentence, longestSharedRun, monthsBefore, noWordsIn, orderByValue, piecesInHost, piecesOf, quoteStandsIn,
+  realWordsOf, sayFailsOf, siteKindOf, siteKindOfLink, sourceFailsOf, standsInHost, standsWhole, usableResultsOf, whereStands, withoutControls,
 } from './checks.mjs';
 import { readList } from './list.mjs';
 
@@ -651,7 +651,8 @@ describe('mended after the second review: numbers, cuts, dashes and plain words'
     expect(factFailsAgainstSource('Talen supplied Amazon for five years.', joined)).toEqual(['fact_number_not_in_source:five']);
     expect(factFailsAgainstSource('Talen supplied Amazon for 5 years.', joined)).toEqual(['fact_number_not_in_source:5']);
     expect(factFailsAgainstSource('Talen supplied Amazon for 25 years.', joined)).toEqual([]);
-    expect(factFailsAgainstSource('Talen supplied Amazon for twenty five years.', joined)).toEqual([]);
+    // written with a space, the two words are read together as their own words, and are no 25 (review PA-1)
+    expect(factFailsAgainstSource('Talen supplied Amazon for twenty five years.', joined)).toEqual(['fact_number_not_in_source:twenty five']);
     expect(factFailsAgainstSource('Talen supplied Amazon for twenty-five years.', joined)).toEqual([]);
     // and the other way round: digits in the source, words in the fact
     const digits = { ...src, quote: 'Talen has supplied power to Amazon data centers for 25 years' };
@@ -766,5 +767,120 @@ describe('the price vendor\'s own site', () => {
     const { kept, dropped } = usableResultsOf([{ ...result, url: 'https://eodhd.com/a' }, { ...result, url: 'https://made-up.example/a' }], { today: TODAY });
     expect(kept.map((r) => r.host)).toEqual(['made-up.example']);
     expect(dropped).toEqual([{ host: 'eodhd.com', why: 'site_price_vendor' }]);
+  });
+});
+
+describe('mended after the third review: numbers told in words, and a text kept with its long dashes', () => {
+  const src = { quote: 'Talen supplies power to the Amazon data centers', title: 'Talen and Amazon', url: 'https://made-up.example/a' };
+  const fails = (fact, quote) => factFailsAgainstSource(fact, { ...src, quote });
+
+  it.each([
+    ['a bracket', 'Talen runs twenty (five of them new) plants for Amazon data centers'],
+    ['a hyphen with spaces around it', 'Talen runs twenty - five of them new - plants for Amazon data centers'],
+    ['a long dash', `Talen runs twenty${ch(0x2014)}five of them new${ch(0x2014)}plants for Amazon data centers`],
+    ['a slash', 'Talen runs twenty/five plants for Amazon data centers'],
+    ['a mark that stands alone', 'Talen runs twenty & five plants for Amazon data centers'],
+    ['a cut mark', 'Talen runs twenty ... five plants for Amazon data centers'],
+    ['a comma', 'Talen runs twenty, five of them new, plants for Amazon data centers'],
+  ])('PLANTED (review PA-1): a tens word and a unit word with %s between them are two numbers, never one', (_, quote) => {
+    expect(fails('Talen runs 25 plants.', quote)).toEqual(['fact_number_not_in_source:25']);
+    expect(fails('Talen runs twenty-five plants.', quote)).toEqual(['fact_number_not_in_source:twenty five']);
+    expect(fails('Talen runs 20 plants.', quote)).toEqual([]);
+    expect(fails('Talen runs 5 plants.', quote)).toEqual([]);
+  });
+
+  it('PLANTED (review PA-1): number words side by side with only a space between them lend no number: they are read together, as their own words', () => {
+    const quotes = [
+      'Talen signed twenty five-year deals to supply Amazon data centers',
+      'Talen signed twenty five year deals to supply Amazon data centers',
+      'Talen signed twenty one-year deals to supply Amazon data centers',
+    ];
+    for (const quote of quotes) {
+      for (const n of ['25', '21', '20', '5', '1']) expect(fails(`Talen signed ${n} deals.`, quote), `${n} in ${quote}`).toEqual([`fact_number_not_in_source:${n}`]);
+    }
+    // the same words on both sides stand
+    expect(fails('Talen signed twenty five-year deals.', quotes[0])).toEqual([]);
+    expect(fails('Talen signed twenty-five deals.', quotes[0])).toEqual(['fact_number_not_in_source:twenty five']);
+    // with a hyphen between them the two are one number, as before
+    expect(fails('Talen signed 25 deals.', 'Talen signed twenty-five deals to supply Amazon data centers')).toEqual([]);
+    expect(fails('Talen signed a 25-year deal.', 'Talen signed a twenty-five-year deal to supply Amazon data centers')).toEqual([]);
+    expect(fails('Talen signed 20 deals.', 'Talen signed twenty-five deals to supply Amazon data centers')).toEqual(['fact_number_not_in_source:20']);
+    expect(fails('Talen signed 5 deals.', 'Talen signed twenty-five deals to supply Amazon data centers')).toEqual(['fact_number_not_in_source:5']);
+  });
+
+  it('PLANTED (review PA-2): a place in a row lends no count: "twenty-first" and "21st" are no 20 and no 21', () => {
+    const quotes = [
+      'Talen supplies Amazon data centers in the twenty-first century',
+      'Talen opened a twenty-fifth plant for Amazon data centers',
+      'Talen supplies Amazon data centers in the twenty first century',
+    ];
+    for (const quote of quotes) {
+      for (const fact of ['Talen runs 20 plants.', 'Talen runs twenty plants.', 'Talen runs 21 plants.', 'Talen runs 25 plants.', 'Talen runs 1 plant.', 'Talen runs 5 plants.']) {
+        expect(fails(fact, quote), `${fact} in ${quote}`).not.toEqual([]);
+      }
+    }
+    // the same place in a row on both sides stands, and another does not
+    expect(fails('Talen opened a twenty-fifth plant.', quotes[1])).toEqual([]);
+    expect(fails('Talen opened a twenty-fourth plant.', quotes[1])).toEqual(['fact_number_not_in_source:twenty fourth']);
+    // in digits too: the 21 of "21st" is no number of the source's, and "21st" stands only as that piece
+    const digits = 'Talen opened its 21st plant for Amazon data centers';
+    expect(fails('Talen runs 21 plants.', digits)).toEqual(['fact_number_not_in_source:21']);
+    expect(fails('Talen opened its 21st plant.', digits)).toEqual([]);
+    expect(fails('Talen opened its 21st plant.', 'Talen opened 21 plants on Main St for Amazon data centers')).toEqual(['fact_number_not_in_source:21st']);
+    for (const end of ['1st', '2nd', '3rd', '4th', '20TH', '121st']) {
+      const n = String(parseInt(end, 10));
+      expect(fails(`Talen runs ${n} plants.`, `Talen opened its ${end} plant for Amazon data centers`), end).toEqual([`fact_number_not_in_source:${n}`]);
+    }
+    expect(fails('Talen runs 12 plants.', 'Talen opened its 121st plant for Amazon data centers')).toEqual(['fact_number_not_in_source:12']);
+    // a number with other letters after it lends its number, as before
+    expect(fails('Talen supplies 20 units.', 'Talen supplies 20MW to the Amazon data centers')).toEqual([]);
+    expect(fails('Talen supplies 20MW.', 'Talen supplies 20 MW to the Amazon data centers')).toEqual([]);
+  });
+
+  it('PLANTED (review PA-3): "one hundred twenty-five" lends neither 25 nor 1, and "hundred" by itself is still a word of size', () => {
+    const quote = 'Talen supplies power from one hundred twenty-five plants to Amazon data centers';
+    for (const n of ['25', '1', '100', '20', '5', '125']) expect(fails(`Talen runs ${n} plants.`, quote), n).toEqual([`fact_number_not_in_source:${n}`]);
+    expect(fails('Talen runs one hundred twenty-five plants.', quote)).toEqual([]);
+    expect(fails('Talen runs one hundred plants.', quote)).toEqual(['fact_number_not_in_source:one hundred']);
+    expect(fails('Talen runs twenty-five plants.', quote)).toEqual(['fact_number_not_in_source:twenty five']);
+    const others = [
+      'Talen supplies power from one hundred and twenty-five plants to Amazon',
+      'Talen supplies power from two thousand five hundred plants to Amazon',
+      'Talen supplies power from twelve hundred plants to Amazon',
+    ];
+    for (const other of others) {
+      for (const n of ['1', '2', '5', '12', '25', '100', '500']) expect(fails(`Talen runs ${n} plants.`, other), `${n} in ${other}`).toEqual([`fact_number_not_in_source:${n}`]);
+    }
+    expect(fails('Talen runs one hundred and twenty-five plants.', others[0])).toEqual([]);
+    // a comma parts them: "one hundred, and twenty-five of them" is "one hundred", and then 25
+    expect(fails('Talen runs 25 plants.', 'Talen runs one hundred, and twenty-five of them supply Amazon data centers')).toEqual([]);
+    // "hundred" with no number word beside it is a word of size, as before; so is "million" after a number word
+    expect(fails('Talen runs a hundred plants.', src.quote)).toEqual(['fact_number_not_in_source:hundred']);
+    expect(fails('Talen runs a hundred plants.', 'Talen runs a hundred plants for Amazon data centers')).toEqual([]);
+    expect(fails('Talen supplies five million homes.', 'Talen supplies five million homes near Amazon data centers')).toEqual([]);
+    expect(fails('Talen supplies five million homes.', 'Talen supplies five homes near Amazon data centers')).toEqual(['fact_number_not_in_source:million']);
+  });
+
+  it('the pieces of a text are what they were: split at spaces, hyphens, slashes and long dashes, the marks and a possessive taken off', () => {
+    expect(piecesOf(`Talen's 20-year deal (signed 2026) and/or more${ch(0x2014)}"much" more, U.S. - wide.`)).toEqual(['Talen', '20', 'year', 'deal', 'signed', '2026', 'and', 'or', 'more', 'much', 'more', 'U.S', 'wide']);
+    expect(piecesOf('')).toEqual([]);
+    expect(piecesOf(' ... ')).toEqual([]);
+  });
+
+  it('PLANTED (review PC-1): a text kept to be looked into again keeps each long dash a long dash, place for place', () => {
+    const dash = ch(0x2014);
+    const text = `  Talen  may yet fall through${dash}Made Up Co buys sample parts${ch(0x2015)}if "regulators" agree${ch(0x2013)}or not. `;
+    const shown = evenShown(text);
+    expect(shown).toBe(`Talen may yet fall through${dash}Made Up Co buys sample parts${dash}if "regulators" agree-or not.`);
+    expect(shown).toHaveLength(evenOut(text).length);
+    expect(evenOut(shown)).toBe(evenOut(text));
+    expect(evenShown(shown)).toBe(shown);
+    // the quote stands beside the long dash in the kept text as it did in the page's, and not once the dash is a hyphen
+    expect(whereStands(text, 'Made Up Co buys sample parts')).toBeGreaterThan(0);
+    expect(whereStands(shown, 'Made Up Co buys sample parts')).toBe(whereStands(text, 'Made Up Co buys sample parts'));
+    expect(whereStands(evenOut(text), 'Made Up Co buys sample parts')).toBe(-1);
+    // a two-em dash of the page's own is no long dash of ours, and stays what it was
+    expect(evenShown(`a${ch(0x2E3A)}b`)).toBe(`a${ch(0x2E3A)}b`);
+    expect(evenShown(null)).toBe('');
   });
 });

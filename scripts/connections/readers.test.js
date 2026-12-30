@@ -11,6 +11,7 @@ import {
   COMPANY_QUESTIONS, DISAGREE_MAX, MARK_CLOSE, MARK_OPEN, PLANT_EACH, PLANT_KINDS, PLANT_MIN_REFUSED, PLAN_FILE, QUESTIONS, READERS_FOLDER, claimLineOf,
   companyItemsOf, itemOf, itemsOf, loadRun, main, markedOf, packOf, plantedOf, readAnswers, readerBriefOf, scoreOf, shuffled,
 } from './readers.mjs';
+import { evenOut } from './checks.mjs';
 import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 
 let world;
@@ -565,7 +566,7 @@ describe('mended after the second review: the readers', () => {
     expect(markedOf('Talen is unable to supply power.', 'able to supply')).toBe(null);
     expect(markedOf('a non-binding deal with Amazon', 'binding deal')).toBe(null);
     const dash = String.fromCodePoint(0x2014);
-    expect(markedOf(`power to Amazon data centers${dash}the largest such deal`, 'Amazon data centers')).toBe(`power to ${MARK_OPEN}Amazon data centers${MARK_CLOSE}-the largest such deal`);
+    expect(markedOf(`power to Amazon data centers${dash}the largest such deal`, 'Amazon data centers')).toBe(`power to ${MARK_OPEN}Amazon data centers${MARK_CLOSE}${dash}the largest such deal`);
     // a title the site cut short, quoted with its dots: the dots are not part of what is marked
     expect(markedOf('Talen signs deal to supply Amazon with...', 'Talen signs deal to supply Amazon with...')).toBe(`${MARK_OPEN}Talen signs deal to supply Amazon with${MARK_CLOSE}...`);
     expect(markedOf('Talen signs deal to supply Amazon with...', '...')).toBe(null);
@@ -595,7 +596,15 @@ describe('mended after the second review: the readers', () => {
     const { text } = packOf({ items: many, planted: plantedMany, reader: 1, seed: 'dry-1', list: world.list });
     const blocks = text.slice(text.indexOf('## THE ROWS'), text.indexOf('## THE COMPANIES')).split('### R').slice(1);
     expect(blocks).toHaveLength(many.length + 12);
-    for (const b of blocks) expect(b).not.toMatch(/: null$/m);
+    // every block has one line that says it holds the marked quote, and that line holds it: an empty line there would
+    // be read as if it had one (review PC-7: a quote that could not be marked printed as nothing, not as "null")
+    for (const b of blocks) {
+      const said = b.split('\n').filter((l) => l.includes(`with the quote between ${MARK_OPEN} and ${MARK_CLOSE}: `));
+      expect(said).toHaveLength(1);
+      const shown = said[0].slice(said[0].indexOf(`${MARK_CLOSE}: `) + `${MARK_CLOSE}: `.length);
+      expect(shown.indexOf(MARK_OPEN)).toBeGreaterThanOrEqual(0);
+      expect(shown.indexOf(MARK_CLOSE)).toBeGreaterThan(shown.indexOf(MARK_OPEN) + MARK_OPEN.length);
+    }
     const plans = blocks.filter((b) => b.includes('plans to buy sample parts'));
     expect(plans).toHaveLength(3);
     for (const b of plans) {
@@ -619,5 +628,89 @@ describe('mended after the second review: the readers', () => {
     expect(withPlan({ title: 'Made Up Co plans a deal' })).not.toThrow();
     // the quote must stand in the rewritten extract as whole words, or it could not be marked for the reader
     expect(withPlan({ text: 'In this made-up extract, Made Up Co plans to buy sample parts from Sample Corporation one day.' })).toThrow(/the quote inside the extract/);
+  });
+});
+
+describe('mended after the third review: the readers', () => {
+  const dash = String.fromCodePoint(0x2014);
+  const rowRecord = () => structuredClone(world.run.pairRecords.find((r) => r.outcome === 'row'));
+  const SAID = `with the quote between ${MARK_OPEN} and ${MARK_CLOSE}: `;
+  const blocksOf = (text) => text.slice(text.indexOf('## THE ROWS'), text.indexOf('## THE COMPANIES')).split('### R').slice(1);
+  const markedLinesOf = (block) => block.split('\n').filter((l) => l.includes(SAID));
+  const shownOf = (line) => line.slice(line.indexOf(SAID) + SAID.length);
+
+  it('PLANTED (review PC-1): a quote that stands beside a long dash is marked in the extract a reader is shown, never left out of it', () => {
+    const record = rowRecord();
+    const result = record.results.find((r) => r.n === record.row.item);
+    const { quote } = record.row;
+    const extract = `In this made-up extract the deal may yet fall through${dash}${quote}${dash}if regulators agree.`;
+    result.extracts[record.row.extract] = extract;
+    const item = itemOf(record);
+    expect(item.text).toBe(extract);
+    expect(item.extracts[record.row.extract]).toBe(extract);
+    expect(markedOf(item.text, item.quote)).toBe(`In this made-up extract the deal may yet fall through${dash}${MARK_OPEN}${quote}${MARK_CLOSE}${dash}if regulators agree.`);
+    const [block] = blocksOf(packOf({ items: [item], reader: 1, seed: 'dry-1', list: world.list }).text);
+    expect(markedLinesOf(block)).toEqual([`- Extract ${record.row.extract + 1} of ${result.extracts.length} from the page, ${SAID}In this made-up extract the deal may yet fall through${dash}${MARK_OPEN}${quote}${MARK_CLOSE}${dash}if regulators agree.`]);
+    // the same in a title, and a title that only stands beside the extract keeps its long dash too
+    const fromTitle = rowRecord();
+    const titled = fromTitle.results.find((r) => r.n === fromTitle.row.item);
+    titled.title = `Big made-up news${dash}${fromTitle.row.quote}`;
+    Object.assign(fromTitle.row, { where: 'title', extract: null });
+    const [titleBlock] = blocksOf(packOf({ items: [itemOf(fromTitle)], reader: 1, seed: 'dry-1', list: world.list }).text);
+    expect(markedLinesOf(titleBlock)).toEqual([`- The page's title, ${SAID}Big made-up news${dash}${MARK_OPEN}${fromTitle.row.quote}${MARK_CLOSE}`]);
+    const beside = rowRecord();
+    beside.results.find((r) => r.n === beside.row.item).title = `Big made-up news${dash}a made-up deal | Made Up Times`;
+    const [besideBlock] = blocksOf(packOf({ items: [itemOf(beside)], reader: 1, seed: 'dry-1', list: world.list }).text);
+    expect(besideBlock).toContain(`- The page's title: Big made-up news${dash}a made-up deal | Made Up Times`);
+  });
+
+  it('PLANTED (review PC-1): every row of a pack, real and planted, shows its quote marked when each extract sets it between long dashes', () => {
+    const records = world.run.pairRecords.filter((r) => r.outcome === 'row').map((r) => structuredClone(r));
+    for (const r of records) r.results.find((x) => x.n === r.row.item).extracts[r.row.extract] = `A made-up lead${dash}${r.row.quote}${dash}and a made-up tail for ${r.id}.`;
+    const many = itemsOf(records);
+    const plantedMany = plantedOf(many, plan);
+    for (const reader of [1, 2]) {
+      const blocks = blocksOf(packOf({ items: many, planted: plantedMany, reader, seed: 'dry-1', list: world.list }).text);
+      expect(blocks).toHaveLength(many.length + 12);
+      for (const b of blocks) {
+        const said = markedLinesOf(b);
+        expect(said).toHaveLength(1);
+        expect(shownOf(said[0])).toMatch(new RegExp(`${MARK_OPEN}.+${MARK_CLOSE}`));
+      }
+      // every row but the three "plans to" rows (whose extract the plan wrote) shows a quote between its long dashes
+      expect(blocks.filter((b) => shownOf(markedLinesOf(b)[0]).includes(`${dash}${MARK_OPEN}`) && shownOf(markedLinesOf(b)[0]).includes(`${MARK_CLOSE}${dash}`))).toHaveLength(many.length + 9);
+    }
+  });
+
+  it('PLANTED (review PC-1): a row whose quote cannot be marked is given to no reader: no pack is made', () => {
+    expect(() => packOf({ items: [{ ...items[0], text: 'A made-up extract that does not hold the quote.' }], reader: 1, seed: 'dry-1', list: world.list })).toThrow(/the quote of the row real \S+ cannot be marked in its extract, so no pack is made/);
+    expect(() => packOf({ items: [{ ...items[0], where: 'title', text: 'A made-up title without it' }], reader: 2, seed: 'dry-1', list: world.list })).toThrow(/cannot be marked in its title, so no pack is made/);
+    // the fault this row is for: the page's text kept with its long dash turned into a hyphen
+    const record = rowRecord();
+    const extract = `The deal may yet fall through${dash}${record.row.quote}${dash}if regulators agree.`;
+    record.results.find((r) => r.n === record.row.item).extracts[record.row.extract] = extract;
+    const item = itemOf(record);
+    expect(() => packOf({ items: [item], reader: 1, seed: 'dry-1', list: world.list })).not.toThrow();
+    expect(() => packOf({ items: [{ ...item, text: evenOut(extract) }], reader: 1, seed: 'dry-1', list: world.list })).toThrow(/cannot be marked in its extract/);
+    // a planted row is held to it as well
+    expect(() => packOf({ items, planted: planted.map((p, n) => (n === 0 ? { ...p, text: 'Nothing of the quote here.' } : p)), reader: 1, seed: 'dry-1', list: world.list })).toThrow(/the quote of the row planted 0 cannot be marked/);
+  });
+
+  it('PLANTED (review PC-5): a "plans to" row whose extract still holds the base\'s quote, or whose title is the base\'s but for its marks, is refused', () => {
+    const one = plan.find((p) => p.kind === 'plan_as_done');
+    const base = items.find((i) => i.pair === one.base);
+    const withPlan = (change) => () => plantedOf(items, plan.map((p) => (p === one ? { ...p, ...change } : p)));
+    expect(withPlan({})).not.toThrow();
+    expect(withPlan({ text: `${one.text} All the same, ${base.quote}.` })).toThrow(/and the base's own quote nowhere in it/);
+    expect(withPlan({ text: `${one.text} All the same, they are at work.` })).not.toThrow();
+    expect(withPlan({ title: `${base.title}.` })).toThrow(/needs the base's title rewritten too/);
+    expect(withPlan({ title: base.title.toUpperCase() })).toThrow(/needs the base's title rewritten too/);
+    expect(withPlan({ title: base.title.replace(' | ', ' - ') })).toThrow(/needs the base's title rewritten too/);
+    // a long dash in the plan's own texts is kept as one
+    const made = plantedOf(items, plan.map((p) => (p === one ? { ...p, text: `In this made-up extract${dash}${one.quote}${dash}once a made-up plant is built.`, title: `Made Up Co plans${dash}a made-up deal` } : p)));
+    const row = made.find((p) => p.kind === 'plan_as_done' && p.pair === one.base);
+    expect(row.text).toBe(`In this made-up extract${dash}${one.quote}${dash}once a made-up plant is built.`);
+    expect(row.title).toBe(`Made Up Co plans${dash}a made-up deal`);
+    expect(markedOf(row.text, row.quote)).toContain(`${dash}${MARK_OPEN}${one.quote}${MARK_CLOSE}${dash}`);
   });
 });

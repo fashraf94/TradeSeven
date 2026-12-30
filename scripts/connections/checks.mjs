@@ -96,6 +96,17 @@ function evenedWith(text, longDash) {
  * ends a word ("data centers" before a long dash) and a hyphen does not ("non-binding").
  */
 const boundsOf = (text) => evenedWith(text, LONG_DASH_KEPT);
+/** A long dash as a reader is shown it: U+2014. */
+const LONG_DASH_SHOWN = chars(0x2014);
+/**
+ * A text as a reader is shown it, and as it is kept to be looked into again: evened out, character for character and
+ * place for place as evenOut gives it, except that each long dash stays a long dash. Kept as "-", a long dash would be
+ * read as a hyphen the next time, and a hyphen joins the two words it stands between.
+ */
+export function evenShown(text) {
+  const evened = evenOut(text);
+  return boundsOf(text).replace(new RegExp(LONG_DASH_KEPT, 'gu'), (kept, at) => (evened[at] === '-' ? LONG_DASH_SHOWN : kept));
+}
 
 /** A text's words: what stands between the spaces of the evened text. */
 export const wordsOf = (text) => evenOut(text).split(' ').filter(Boolean);
@@ -326,10 +337,29 @@ export function quoteStandsIn(quote, result) {
 export function piecesOf(text) {
   return markedPiecesOf(text).map((p) => p.piece);
 }
-/** A text's pieces (piecesOf), each with whether it ended bare: no mark stood right after it ("twenty" and not "twenty,"). */
+/** What parts two pieces: white space, a slash, a hyphen, a long dash (as boundsOf keeps it). */
+const PIECE_GAP = new RegExp(`([\\s/${LONG_DASH_KEPT}-]+)`, 'u');
+/**
+ * A text's pieces (piecesOf), each with what stood around it:
+ *   bare  no mark stood right after it ("twenty" and not "twenty,")
+ *   open  no mark stood right before it ("five" and not "(five")
+ *   gap   what stood between it and the piece before it: one space, a hyphen, or anything else (a slash, a long dash,
+ *         a hyphen with spaces around it, a mark that stood alone)
+ */
 function markedPiecesOf(text) {
-  return evenOut(text).split(/[\s/-]+/).map((w) => ({ piece: w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/'s?$/i, ''), bare: /[\p{L}\p{N}]$/u.test(w) }))
-    .filter((p) => p.piece);
+  const parts = boundsOf(text).split(PIECE_GAP); // a word, what parts it from the next, a word, ...
+  const marked = [];
+  let gap = '';
+  for (let n = 0; n < parts.length; n += 2) {
+    const w = parts[n];
+    const piece = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/'s?$/i, '');
+    if (piece) {
+      marked.push({ piece, bare: /[\p{L}\p{N}]$/u.test(w), open: /^[\p{L}\p{N}]/u.test(w), gap });
+      gap = '';
+    } else gap += w; // a mark that stands alone is no piece, and it parts the pieces beside it
+    gap += parts[n + 1] ?? '';
+  }
+  return marked;
 }
 const lowerSetOf = (texts) => new Set(texts.flatMap((t) => piecesOf(t)).map((p) => p.toLowerCase()));
 const beginsWithCapital = (piece) => /^\p{Lu}/u.test(piece);
@@ -389,32 +419,71 @@ export function piecesInHost(pieces, url) {
 
 /** A number as it is compared: its digits, with the commas between thousands taken out. */
 const cleanNumber = (n) => n.replace(/,+$/, '').replace(/,/g, '');
-/** The numbers a source holds: each run of digits that stands by itself. The 3 of "Q3" is no number of the source's. */
-const sourceNumbersOf = (text) => [...evenOut(text).matchAll(/(?<![\p{L}\p{N}.,])\d[\d,]*(?:\.\d+)?/gu)].map((m) => cleanNumber(m[0]));
+/** The endings that make a number a place in a row: "21st", "2nd", "3rd", "4th". */
+const ORDINAL_ENDS = Object.freeze(['st', 'nd', 'rd', 'th']);
+const ORDINAL_AFTER = /^(?:st|nd|rd|th)(?![\p{L}\p{N}])/iu;
+/**
+ * The numbers a source holds: each run of digits that stands by itself. The 3 of "Q3" is no number of the source's,
+ * and neither is the 21 of "21st": a place in a row is no count.
+ */
+function sourceNumbersOf(text) {
+  const evened = evenOut(text);
+  return [...evened.matchAll(/(?<![\p{L}\p{N}.,])\d[\d,]*(?:\.\d+)?/gu)].filter((m) => !ORDINAL_AFTER.test(evened.slice(m.index + m[0].length))).map((m) => cleanNumber(m[0]));
+}
 /** A piece that is a number, with or without letters right after it: "20", "1,200", "4.4", "20MW", "3M". */
 const NUMBER_PIECE = /^(\d[\d,]*(?:\.\d+)?)(\p{L}+)?$/u;
 const UNIT_WORDS = Object.freeze(['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
   'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']);
 const TEN_WORDS = Object.freeze({ twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 });
+/** The words that, right after a tens word, make it a place in a row: "twenty-first" is the 21st, and no 20. */
+const ORDINAL_UNITS = Object.freeze({ first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9 });
+const BIG_WORDS = Object.freeze(['hundred', 'thousand']);
+const isNumberWord = (w) => UNIT_WORDS.includes(w) || Object.hasOwn(TEN_WORDS, w) || BIG_WORDS.includes(w);
 /**
- * The whole numbers a text tells in words, each as its digits and with its place among the pieces: "twenty-five" is 25,
- * and neither 20 nor 5; "twenty" alone is 20. A tens word and a unit word are one number only side by side, with no
- * mark between them ("twenty, five of them" is 20 and 5).
- * @param {Array<{ piece: string, bare: boolean }>} marked  markedPiecesOf
+ * The numbers a text tells in words, each with its place among the pieces and what it is compared by (`value`):
+ *   - one number word that stands by itself is its digits: "twenty" is 20, "twelve" is 12;
+ *   - a tens word and a unit word with a hyphen between them are one number: "twenty-five" is 25, and neither 20 nor 5;
+ *   - a tens word and "first" to "ninth" with a hyphen between them are a place in a row: "twenty-first" is "21th",
+ *     which no count is equal to, so it lends neither 20 nor 21;
+ *   - number words that stand side by side in any other way, with one space or a hyphen and no mark between them
+ *     ("twenty five", "one hundred twenty-five", "two thousand", "one hundred and five"), are READ TOGETHER and are
+ *     their own words: such a run stands only where the other side has the same words. Whether "twenty five-year
+ *     deals" are 25 or 20 cannot be told, so they lend no number at all; nor does "one hundred twenty-five" lend 25.
+ * A mark, a bracket, a slash, a long dash or a hyphen with spaces around it between two number words parts them:
+ * "twenty, five of them" and "twenty (five of them new)" are 20 and 5. "hundred" and "thousand" by themselves are no
+ * number told here: they are words of size (SIZE_WORDS).
+ * @param {Array<{ piece: string, bare: boolean, open: boolean, gap: string }>} marked  markedPiecesOf
  * @returns {Array<{ at: number, pieces: number, value: string }>}
  */
 function wordNumbersOf(marked) {
+  const word = (i) => (marked[i]?.piece ?? '').toLowerCase();
+  // does piece i stand side by side with the piece before it: one space or a hyphen between them, and no mark
+  const beside = (i) => i > 0 && i < marked.length && marked[i - 1].bare && marked[i].open && (marked[i].gap === ' ' || marked[i].gap === '-');
+  // the place after the last piece of the run of number words that begins at piece i
+  const endOfRun = (i) => {
+    let j = i + 1;
+    for (;;) {
+      const before = word(j - 1);
+      if (beside(j) && (isNumberWord(word(j)) || (Object.hasOwn(TEN_WORDS, before) && Object.hasOwn(ORDINAL_UNITS, word(j))))) j += 1;
+      else if (beside(j) && word(j) === 'and' && BIG_WORDS.includes(before) && beside(j + 1) && isNumberWord(word(j + 1))) j += 2;
+      else return j;
+    }
+  };
   const told = [];
   for (let i = 0; i < marked.length; i += 1) {
-    const word = marked[i].piece.toLowerCase();
-    if (Object.hasOwn(TEN_WORDS, word)) {
-      const unit = UNIT_WORDS.indexOf((marked[i + 1]?.piece ?? '').toLowerCase());
-      const joined = marked[i].bare && unit >= 1 && unit <= 9;
-      told.push({ at: i, pieces: joined ? 2 : 1, value: String(TEN_WORDS[word] + (joined ? unit : 0)) });
-      if (joined) i += 1;
-    } else if (UNIT_WORDS.includes(word)) {
-      told.push({ at: i, pieces: 1, value: String(UNIT_WORDS.indexOf(word)) });
-    }
+    const first = word(i);
+    if (!isNumberWord(first)) continue;
+    const end = endOfRun(i);
+    const second = word(i + 1);
+    const hyphened = end - i === 2 && marked[i + 1].gap === '-' && Object.hasOwn(TEN_WORDS, first);
+    const unit = UNIT_WORDS.indexOf(second);
+    let value;
+    if (end - i === 1) value = BIG_WORDS.includes(first) ? null : String(Object.hasOwn(TEN_WORDS, first) ? TEN_WORDS[first] : UNIT_WORDS.indexOf(first));
+    else if (hyphened && unit >= 1 && unit <= 9) value = String(TEN_WORDS[first] + unit);
+    else if (hyphened && Object.hasOwn(ORDINAL_UNITS, second)) value = `${TEN_WORDS[first] + ORDINAL_UNITS[second]}th`;
+    else value = marked.slice(i, end).map((p) => p.piece.toLowerCase()).join(' ');
+    if (value !== null) told.push({ at: i, pieces: end - i, value });
+    i = end - 1;
   }
   return told;
 }
@@ -433,11 +502,14 @@ const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('
  *     it is one of OPENING_WORDS, and may differ by a plural ending. A name stands in the site's name when it is a whole
  *     name of the address, alone or written together with its neighbours (piecesInHost).
  *   - A NUMBER is compared digit for digit with the numbers that stand by themselves in the source (the 3 of "Q3" is
- *     none). A whole number below a hundred may be written as words on either side, and is read as its value on both
- *     (wordNumbersOf): "25" stands in "twenty-five", and neither "20" nor "five" does. A number with letters right after
- *     it ("20MW", "3M") stands as that piece, or as its number and its letters apart ("20 MW"). Any other piece that
- *     holds a digit and no letter ("3:1", "7+8") stands in the source as that very piece. A word of size ("million")
- *     and a percent sign must stand in the source as well.
+ *     none, and neither is the 21 of "21st"). A whole number below a hundred may be written as words on either side,
+ *     and is read as its value on both (wordNumbersOf): "25" stands in "twenty-five", and neither "20" nor "five" does.
+ *     Number words that stand side by side with only a space between them ("twenty five", "one hundred twenty-five")
+ *     are read together and stand only where the source has the same words; "twenty-first" is a place in a row and
+ *     lends no 20. A number with letters right after it ("20MW", "3M") stands as that piece, or as its number and its
+ *     letters apart ("20 MW"); a place in a row ("21st") stands only as that very piece. Any other piece that holds a
+ *     digit and no letter ("3:1", "7+8") stands in the source as that very piece. A word of size ("million") and a
+ *     percent sign must stand in the source as well.
  * A name written all in small letters cannot be told from a plain word and is not read here: the two readers do.
  * @returns {string[]} the fails, each naming the word or the number
  */
@@ -460,6 +532,8 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
       const n = cleanNumber(number[1]);
       const letters = (number[2] ?? '').toLowerCase();
       if (letters && (source.has(lower) || inHost.has(i))) continue; // "3M", "5G", "20MW" as the source writes it
+      // a place in a row ("21st", "4th") is no count: it stands in the source as that very piece, or nowhere
+      if (ORDINAL_ENDS.includes(letters)) { fails.push(`fact_number_not_in_source:${piece}`); continue; }
       const numberStands = sourceNumbers.has(n) || sourceWordNumbers.has(n);
       if (!numberStands) fails.push(`fact_number_not_in_source:${letters ? piece : n}`);
       else if (letters && !source.has(letters)) fails.push(`fact_name_not_in_source:${piece}`);
@@ -470,7 +544,7 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
       if (!source.has(lower)) fails.push(`fact_number_not_in_source:${piece}`);
       continue;
     }
-    const told = toldAt.get(i); // a number told in words, of one piece or two ("twenty five")
+    const told = toldAt.get(i); // a number told in words, of one piece or more ("twenty-five", "one hundred twenty")
     if (told) {
       if (!sourceWordNumbers.has(told.value) && !sourceNumbers.has(told.value)) fails.push(`fact_number_not_in_source:${pieces.slice(i, i + told.pieces).join(' ')}`);
       i += told.pieces - 1;
