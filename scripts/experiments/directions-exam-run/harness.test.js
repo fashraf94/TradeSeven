@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
 import { noCallOf, plainLinesFrom } from '../../../api/_utils/plainLines/call.js';
 import { REFUSALS } from '../../../api/_utils/plainLines/checks.js';
@@ -161,13 +161,15 @@ describe('the counts page\'s words', () => {
       // checks.js: a shape's or a rule's category as its function answers it, or as the refusal is made
       ...said('checks.js', /\breturn '([a-z0-9_]+)'/g, /\? null : '([a-z0-9_]+)'/g, /\brefuse\('[a-z_]+', '([a-z0-9_]+)'\)/g, /\? '([a-z0-9_]+)' : '([a-z0-9_]+)'\)/g, /\bmissingLineOf\('([a-z0-9_]+)'\)/g),
       ...said('numbers.js', /\bcategory: '([a-z0-9_]+)'/g), ...said('lines.js', /\bwhy: '([a-z0-9_]+)'/g), ...said('stage.js', /\bnoCallOf\('([a-z0-9_]+)'/g),
+      // readings.js: what a word of time that goes stale is called, as its function answers it
+      ...said('readings.js', /\breturn '([a-z0-9_]+)'/g, /\? '([a-z0-9_]+)' : null/g),
       // call.js: why no call was made, and what a call that failed is called
-      ...said('call.js', /\bnoCallOf\('([a-z0-9_]+)'/g, /\?\? '([a-z0-9_]+)'/g, /=== 'aborted' \? '([a-z0-9_]+)'/g, /\? '([a-z0-9_]+)' : '([a-z0-9_]+)'\)/g),
+      ...said('call.js', /\bnoCallOf\('([a-z0-9_]+)'/g, /\bmissingLineOf\('([a-z0-9_]+)'\)/g, /\?\? '([a-z0-9_]+)'/g, /=== 'aborted' \? '([a-z0-9_]+)'/g, /\? '([a-z0-9_]+)' : '([a-z0-9_]+)'\)/g),
     ];
     expect([...new Set(words)].filter((w) => !KNOWN.has(w))).toEqual([]);
     // the reading found them: one of each kind, and as many as there are
-    for (const w of ['line_break', 'no_capital', 'over_90', 'over_140', 'player', 'first_person', 'capital_and_figure', 'capital_word', 'honesty', 'left_out', 'weekday', 'name_ends_in_s_mark', 'spend_refused', 'request_too_large', 'timeout', 'model_error', 'bad_answer', 'no_call']) expect(words, w).toContain(w);
-    expect(new Set(words).size).toBe(54);
+    for (const w of ['line_break', 'no_capital', 'over_120', 'over_140', 'said_none', 'only_when_due', 'one_of_two', 'not_only_the_stock', 'moving_stretch', 'today', 'part_in_words', 'deadline_without_day', 'question_alone', 'player', 'first_person', 'capital_and_figure', 'capital_word', 'honesty', 'left_out', 'weekday', 'name_ends_in_s_mark', 'spend_refused', 'request_too_large', 'timeout', 'model_error', 'bad_answer', 'no_call']) expect(words, w).toContain(w);
+    expect(new Set(words).size).toBe(65);
   });
 });
 
@@ -187,11 +189,23 @@ describe('the plain wording, in one file', () => {
     expect(wordingFlagsGiven()).toBe(given);
   });
   it('its switch is the app\'s own: the file holds the one name known here and no other, and held it is on whatever is committed', async () => {
-    expect([NAMES, WORDING_FLAGS_FILE]).toEqual([{ mode: 'PLAIN_LINES_ENABLED', on: true }, 'src/config/plainLinesFlags.js']);
+    expect([NAMES, WORDING_FLAGS_FILE]).toEqual([{ mode: 'PLAIN_LINES_MODE', on: 'both' }, 'src/config/plainLinesFlags.js']);
     const real = await import('../../../src/config/plainLinesFlags.js');
     expect(Object.keys(real)).toEqual([NAMES.mode]);
-    for (const committed of [{ ...real }, { [NAMES.mode]: true }, { [NAMES.mode]: false }]) expect(wordingStateOf({ fileExists: true, flags: holdWordingOn(committed) })).toMatchObject({ state: 'held_on', mayRunForReal: true });
-    expect(wordingStateOf({ fileExists: true, flags: { [NAMES.mode]: false } })).toMatchObject({ state: 'not_held', mayRunForReal: false });
+    for (const committed of [{ ...real }, { [NAMES.mode]: 'both' }, { [NAMES.mode]: 'question' }, { [NAMES.mode]: 'off' }]) expect(wordingStateOf({ fileExists: true, flags: holdWordingOn(committed) })).toMatchObject({ state: 'held_on', mayRunForReal: true });
+    for (const setting of ['off', 'question', true, false, 'on', 'BOTH']) expect(wordingStateOf({ fileExists: true, flags: { [NAMES.mode]: setting } }), String(setting)).toMatchObject({ state: 'not_held', mayRunForReal: false });
+    // a build that still has the old switch, or another one, is not taken for this one: a real run does not start
+    for (const flags of [{ PLAIN_LINES_ENABLED: true }, { PLAIN_LINES_MODES: 'both' }, {}]) expect(wordingStateOf({ fileExists: true, flags: holdWordingOn(flags) })).toMatchObject({ state: 'not_recognised', mayRunForReal: false });
+  });
+  it('IT HOLDS BOTH LINES, NEVER THE QUESTION ALONE: what it holds is what the app\'s own gate reads as both plain tests and plain questions on', async () => {
+    // the setting this harness would hold, given to the app's gate as the app reads its switch
+    vi.resetModules();
+    vi.doMock('../../../src/config/plainLinesFlags.js', () => holdWordingOn({ [NAMES.mode]: 'question' }));
+    try {
+      const gate = await import('../../../api/_utils/plainLines/gate.js');
+      expect([gate.plainTestsOn(), gate.plainQuestionsOn()]).toEqual([true, true]);
+    } finally { vi.doUnmock('../../../src/config/plainLinesFlags.js'); vi.resetModules(); }
+    expect(NAMES.on).not.toBe('question');
   });
 
   // THE STORED BLOCK, AS THE APP ITSELF WRITES IT: each block below is made by the app's own builder and checks from a made-up form, so a
@@ -204,7 +218,7 @@ describe('the plain wording, in one file', () => {
   const storedFrom = (wrongIf, outcome) => {
     const form = formOf(wrongIf);
     const input = plainInputOf(form);
-    return { form, plainLines: storedLinesOf({ form, input, ...plainLinesFrom({ input, outcome }), call: outcome.call, wordsVersion: 3, startedAt: 'a', at: 'b' }) };
+    return { form, plainLines: storedLinesOf({ form, input, ...plainLinesFrom({ input, tests: true, outcome }), call: outcome.call, wordsVersion: 3, startedAt: 'a', at: 'b' }) };
   };
   const LINES = { plainTest: 'the made-up sales come in lower than before', plainQuestion: 'Do the made-up sales keep growing?' };
 

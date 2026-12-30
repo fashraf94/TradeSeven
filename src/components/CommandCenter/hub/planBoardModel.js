@@ -15,6 +15,8 @@
 //                 hubCopy.js's; nothing is stored, and nothing is sent anywhere.
 // And what could go wrong, in plain words (plain plan ideas, Part B; dark behind the server's own switch):
 //   - testLineOf       the three named cases of a row's line and of the guide's sheet's, and what each shows;
+//   - titledTestOf     a row's words when the plain clause leaves a number or a day out;
+//   - watchedTestOf    what stands small under the sheet's sentence then: the exact test, in the plan page's words;
 //   - plainSentenceOf  the plain clause as the card shows it, with its capital and its full stop.
 // Reads only its arguments. No clock, no I/O.
 
@@ -241,29 +243,25 @@ export function openingOf(row, { most = null } = {}) {
 // switch: a row that was sent no plain test is today's row.
 
 /**
- * THE THREE CASES of the line on what could go wrong, on a row of the board and on the guide's sheet. There the exact test is not beside
- * the line, so the plain clause stands only when it drops no number and no day of the stored test (the server decides which; this names it):
- *   KEEPS_ALL       the plain clause keeps every number and day of the stored test (or the stored test holds none);
- *   LEAVES_ONE_OUT  the plain clause leaves one out;
- *   NO_PLAIN_LINE   there is no plain line: it was refused or is missing, the plan is an older one, or the switch is off.
+ * THE THREE CASES of the line on what could go wrong, on a row and on the guide's sheet (the server decides which; this names it):
+ *   KEEPS_ALL       the plain clause keeps every number and day of the stored test (or the stored test holds none): it stands after "Wrong if";
+ *   LEAVES_ONE_OUT  the plain clause leaves one out, so it never stands after "Wrong if" (the founder's yes of Dec 29, 2026). A row says it after
+ *                   the card's own title. The guide's sheet, whose head says that title already, shows it as a sentence with the exact test under it;
+ *   NO_PLAIN_LINE   there is no plain line: it was refused or is missing, the plan is an older one, or the switch sends none. Today's line.
  */
 export const TEST_CASES = /* @__PURE__ */ Object.freeze({ KEEPS_ALL: 'keeps_all', LEAVES_ONE_OUT: 'leaves_one_out', NO_PLAIN_LINE: 'no_plain_line' });
 
 /**
- * What a case shows: the plain clause after "Wrong if"; today's line; or, A DRAFT, the plain clause after the card's own title. Each is a
- * plain word of its own, so a build with the form's switch off drops them all (a value read off the table would keep the table).
+ * What a case shows: the plain clause after "Wrong if"; today's line; or the plain clause under the card's own title. Each is a plain word of
+ * its own, so a build with the form's switch off drops them all (a value read off the table would keep the table).
  */
 const SHOWS_PLAIN = 'plain';
 const SHOWS_TODAY = 'today';
 const SHOWS_TITLED = 'titled';
 export const TEST_SHOWS = /* @__PURE__ */ Object.freeze({ PLAIN: SHOWS_PLAIN, TODAY: SHOWS_TODAY, TITLED: SHOWS_TITLED });
 
-/**
- * WHAT CASE 2 SHOWS: today's line.
- * `SHOWS_TITLED` IS A DRAFT, NOT APPROVED AND NOT SHOWN TO A PLAYER: the row and the sheet would lead with the card's own title,
- * "What could go wrong: ", and then the plain clause, in place of "Wrong if". Approving it is this one line.
- */
-export const LEAVES_ONE_OUT_SHOWS = SHOWS_TODAY;
+/** WHAT CASE 2 SHOWS: the plain clause under the card's own title, in place of "Wrong if" (the founder's yes of Dec 29, 2026). This one line decides it. */
+export const LEAVES_ONE_OUT_SHOWS = SHOWS_TITLED;
 
 /** Which of the three cases a row is. A plain test that names no case this file knows is no plain line. */
 export function testCaseOf(row) {
@@ -275,7 +273,7 @@ export function testCaseOf(row) {
 /**
  * The line on what could go wrong of a row (the board's, and the guide's sheet's): its case, what that case shows, and the clause to show,
  * which is the plain one or today's stored line. Null for a row with no test line: nothing is drawn, as today.
- * @param {string} [leavesOneOut]  what case 2 shows; the shipped answer unless a test or the build's local page asks for the draft
+ * @param {string} [leavesOneOut]  what case 2 shows; the shipped answer unless a test asks for another
  * @returns {{ case: string, shows: string, clause: string } | null}
  */
 export function testLineOf(row, leavesOneOut = LEAVES_ONE_OUT_SHOWS) {
@@ -286,12 +284,15 @@ export function testLineOf(row, leavesOneOut = LEAVES_ONE_OUT_SHOWS) {
   return { case: which, shows, clause: shows === TEST_SHOWS.TODAY ? row.test.line : row.plainTest.clause };
 }
 
-/** THE DRAFT's words for case 2, not approved: the card's own title, then the plain clause. Reached only while `LEAVES_ONE_OUT_SHOWS` says so. */
-export const draftTitledOf = (clause) => `${PLANS.chart.risk}: ${clause}`;
+/** Case 2 on a row: the card's own title, then the plain clause with its small first letter. A row's line has no end mark, so none is put here. */
+export const titledTestOf = (clause) => `${PLANS.chart.risk}: ${clause}`;
+
+/** Case 2 on the guide's sheet, small under the sentence: what the agent watches for, the exact test, in the plan page's own words. */
+export const watchedTestOf = (agent, line) => PLANS.chart.watches(agent, line);
 
 /**
- * The plain clause as the card "What could go wrong" shows it: the card puts the capital on its first letter and the full stop at its end.
- * A clause is stored with neither. One that ends in a mark already (it cannot, by the server's rule) gets no second one.
+ * The plain clause as the card "What could go wrong" shows it, and the guide's sheet in case 2: a capital on its first letter and a full stop
+ * at its end. A clause is stored with neither. One that ends in a point already (the server lets a clause end in "U.S.") gets no second one.
  */
 export function plainSentenceOf(clause) {
   const words = typeof clause === 'string' ? clause.trim() : '';

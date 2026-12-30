@@ -3,7 +3,7 @@
 // Plain plan ideas, Part B, THROUGH A RUN'S ADVANCE (the review of 28 Dec 2026: no row ran the second call through a
 // run, where three forms finish side by side in one request). The route's own handler, with `run` `start` and `run`
 // `advance` only, on the store double that keeps a transaction's conflicts and the read-before-write rule; the model
-// and the search are fakes (no network). The plain lines' switch is a double, so both states run whatever ships.
+// and the search are fakes (no network). The plain lines' switch is a double, so its three settings run whatever ships.
 // What is held:
 //   - SWITCH ON: each of a direction's three forms gets its own second call, after its own form is stored complete,
 //     under its own reservation; all three are settled and nothing stays open; the run ends as it does today;
@@ -14,6 +14,8 @@
 //   - THE JOB that finishes a run after the app closes (api/cron/direction-plans-job.js) takes the route's own step, so
 //     a run moved only by the job's pass gets the same call. The pass is run here as the cron file wires it, with
 //     stepFormClosing itself; the job's own switch is the cron file's to read and is not part of this;
+//   - THE QUESTION ALONE (the switch's middle setting): each form's call asks for the question alone and no plain test is
+//     stored, on a screen or by the job;
 //   - SWITCH OFF: a run makes no such call and stores no plain line, on a screen or by the job.
 // The model fake answers by what it is asked (the step's schema), never by the order of the calls. Every sentence here
 // is made up; the plain lines are filler about kettles and lanterns. The companies are the stock list's own, as in the
@@ -23,9 +25,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeRaceFirestore } from '../_utils/directionPlans/__fixtures__/raceFirestore.js';
 import { makeMaskedDb } from '../_utils/directionPlans/__fixtures__/maskedFirestore.js';
 
-const state = vi.hoisted(() => ({ plain: false, user: { uid: 'u1' }, db: null, turns: [], answer: null, retrievals: [], logs: [], onRetrieval: null }));
+const state = vi.hoisted(() => ({ plain: 'off', user: { uid: 'u1' }, db: null, turns: [], answer: null, retrievals: [], logs: [], onRetrieval: null }));
 
-vi.mock('../../src/config/plainLinesFlags.js', () => ({ get PLAIN_LINES_ENABLED() { return state.plain; } }));
+vi.mock('../../src/config/plainLinesFlags.js', () => ({ get PLAIN_LINES_MODE() { return state.plain; } }));
 vi.mock('../../src/config/directionPlansFlags.js', () => ({ DIRECTION_PLANS_JOB_ENABLED: false }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -70,7 +72,7 @@ const { default: handler, stepFormClosing } = await import('./shared-research.js
 const { runJobPass, jobStepOf, JOB_STALLED_MS } = await import('../_utils/directionPlans/job.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { FORM_SCHEMAS, FORM_READ_SCHEMA, FORM_AREA_SCHEMA } = await import('../_utils/sharedResearch/formSchema.js');
-const { PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION, PLAIN_SYSTEM_BOTH } = await import('../_utils/plainLines/prompt.js');
+const { PLAIN_SCHEMA_BOTH, PLAIN_SCHEMA_QUESTION, PLAIN_SYSTEM_BOTH, PLAIN_SYSTEM_QUESTION } = await import('../_utils/plainLines/prompt.js');
 const { PLAIN_LINES_SCHEMA } = await import('../_utils/plainLines/lines.js');
 
 const UID = 'u1';
@@ -156,12 +158,12 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW_MS);
   env = makeRaceFirestore({ 'agents/agent-1': AGENT });
-  Object.assign(state, { plain: false, user: { uid: UID }, db: makeMaskedDb(env.db).db, turns: [], retrievals: [], logs: [], answer: answers, onRetrieval: null });
+  Object.assign(state, { plain: 'off', user: { uid: UID }, db: makeMaskedDb(env.db).db, turns: [], retrievals: [], logs: [], answer: answers, onRetrieval: null });
 });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('SWITCH ON: a direction\'s three forms, finished side by side in one request', () => {
-  beforeEach(() => { state.plain = true; });
+  beforeEach(() => { state.plain = 'both'; });
 
   it('each form gets its own second call under its own reservation; all are settled, nothing stays open, and the run ends as it does today', async () => {
     const { run, posts } = await drive();
@@ -257,7 +259,7 @@ describe('THE JOB THAT FINISHES A RUN AFTER THE APP CLOSES takes the route\'s ow
   }
 
   it('SWITCH ON: every form the job finishes gets its second call, counted from the function\'s own start, and its money is closed', async () => {
-    state.plain = true;
+    state.plain = 'both';
     const { passes, run } = await finishedByTheJob();
     expect(run.open).toBe(false);
     expect(passes.every((c) => c.failed === 0)).toBe(true);
@@ -283,7 +285,7 @@ describe('THE JOB THAT FINISHES A RUN AFTER THE APP CLOSES takes the route\'s ow
     ['the function had run 4 seconds, and 16 more pass: the 6 seconds are whole', 4_000, 16_000, 6000],
     ['the function had run 4 seconds, and 20.5 more pass: 2 seconds are left, under the least, so no call is made', 4_000, 20_500, null],
   ])('SWITCH ON, THE JOB\'S CLOCK IS THE FUNCTION\'S OWN START: %s', async (_what, beganAgoMs, passedMs, budgetMs) => {
-    state.plain = true;
+    state.plain = 'both';
     // the first search of the pass that fills the forms (the run's start made the one before it)
     let moved = false;
     state.onRetrieval = () => {
@@ -305,6 +307,15 @@ describe('THE JOB THAT FINISHES A RUN AFTER THE APP CLOSES takes the route\'s ow
     expect(env.doc(`playerSpend/${UID}`).open).toEqual({});
   });
 
+  it('THE QUESTION ALONE: the job\'s step asks for the question alone, and stores no plain test', async () => {
+    state.plain = 'question';
+    const { run } = await finishedByTheJob();
+    expect(run.open).toBe(false);
+    expect(state.turns.filter(isPlainTurn).map((t) => t.schema === PLAIN_SCHEMA_QUESTION)).toEqual([true, true, true]);
+    const stored = sessions().filter((x) => x.form?.state === 'complete');
+    expect(stored.map((x) => [x.plainLines.test.refused, x.plainLines.test.shown, x.plainLines.question.shown])).toEqual(Array(3).fill([{ reason: 'missing', category: 'question_alone' }, null, ASKED]));
+  });
+
   it('SWITCH OFF: the job fills the three forms as it does today, makes no such call and stores no plain line', async () => {
     const { passes, run } = await finishedByTheJob();
     expect(run.open).toBe(false);
@@ -314,6 +325,32 @@ describe('THE JOB THAT FINISHES A RUN AFTER THE APP CLOSES takes the route\'s ow
     expect(sessions().filter((x) => x.form?.state === 'complete')).toHaveLength(3);
     expect(state.turns.filter(isPlainTurn)).toHaveLength(0);
     expect(JSON.stringify([...env.store.entries()])).not.toMatch(/plainLines|plain_lines/);
+  });
+});
+
+describe('THE QUESTION ALONE: a direction\'s three forms', () => {
+  it('each form\'s call asks for the question alone; what the model writes of a test all the same is not kept; the money is closed as with both lines', async () => {
+    state.plain = 'question';
+    const { run, posts } = await drive();
+    expect([run.state, run.finished, posts]).toEqual(['done', 3, 4]);
+    const calls = state.turns.filter(isPlainTurn);
+    expect(calls).toHaveLength(3);
+    for (const t of calls) {
+      expect(t.schema).toBe(PLAIN_SCHEMA_QUESTION);
+      expect(t.system).toBe(PLAIN_SYSTEM_QUESTION);
+      expect(t.user).toMatch(/^Company: [^\n]+\nWhere the plan came from: area\nStored question: [^\n]+$/);
+    }
+    // the model double answers with a plain test too: it is stored nowhere
+    const stored = sessions();
+    expect(stored).toHaveLength(3);
+    for (const s of stored) {
+      expect(s.plainLines.test).toMatchObject({ by: 'model', written: null, shown: null, refused: { reason: 'missing', category: 'question_alone' } });
+      expect(s.plainLines.question).toMatchObject({ shown: ASKED, refused: null });
+    }
+    expect(JSON.stringify([...env.store.entries()])).not.toContain(LINE);
+    expect(plainOps()).toHaveLength(3);
+    expect(ops().every((o) => o.state === 'settled')).toBe(true);
+    expect(env.doc(`playerSpend/${UID}`).open).toEqual({});
   });
 });
 

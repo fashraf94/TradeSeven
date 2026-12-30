@@ -5,11 +5,12 @@
 // heldOutPass.js beside it (read its header first). This file only hands it the arguments, the environment and the
 // terminal.
 //
-//   node scripts/plain-lines/held-out-pass.mjs --out <a folder outside the repository> [--cap <dollars, at most 2>]
+//   node scripts/plain-lines/held-out-pass.mjs --out <a folder outside the repository> [--setting <both or question>] [--cap <dollars, at most 2>]
 //
-// It stops to ask for the held-out records folders (typed there, one a line), for the symbols to mark, and for the
-// typed word of the go. ONE PASS ONLY, after the words version is pinned. The build's chat never runs this file: its
-// dry run on made-up forms is a test row (heldOutPass.test.js).
+// It stops to ask for the setting when none was given (both lines, or the plain question alone), for the held-out
+// records folders (typed there, one a line), for the symbols to mark, and for the typed word of the go. ONE PASS ONLY,
+// after the words version is pinned. The build's chat never runs this file: its dry run on made-up forms is a test row
+// (heldOutPass.test.js).
 
 import { main } from './heldOutPass.js';
 

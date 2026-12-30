@@ -1,7 +1,7 @@
 // api/_utils/plainLines/plainLines.dark.test.js
 //
 // Plain plan ideas, Part B: THE SWITCH AS IT SHIPS, OFF, ON THE REAL MODULES (the build prompt's rule 6: "With it off
-// no call is made and every screen shows today's words"). Nothing is mocked: PLAIN_LINES_ENABLED is the shipped value,
+// no call is made and every screen shows today's words"). Nothing is mocked: PLAIN_LINES_MODE is the shipped value,
 // and the gate, the Plans tab's read, the plan's builder and the plan's page are the real modules. The store below
 // HOLDS plain lines (as it would if the switch had been on and was turned off again), and none of them is asked for,
 // copied or sent. The flip turns this file round, in the flip's own commit.
@@ -11,8 +11,8 @@
 // plainLines.guards.test.js.
 
 import { describe, it, expect } from 'vitest';
-import { PLAIN_LINES_ENABLED } from '../../../src/config/plainLinesFlags.js';
-import { plainLinesFlagOn } from './gate.js';
+import { PLAIN_LINES_MODE } from '../../../src/config/plainLinesFlags.js';
+import { plainQuestionsOn, plainTestsOn } from './gate.js';
 import { plainInputOf, plainLinesOf, followedCopyOf, plainViewOf } from './lines.js';
 import { formOf } from './__fixtures__/forms.js';
 import { ROW_FIELDS, PLAN_FIELDS, readPlansTab } from '../directionPlans/tab.js';
@@ -36,15 +36,15 @@ const recordOf = (form) => plainLinesOf({
 });
 
 describe('the switch off, unmocked', () => {
-  it('ships OFF, and the gate says so', () => {
+  it('ships OFF, and the gate says so to both its questions', () => {
     // THE ROW A FLIP MOVES, with plainLinesFlags.test.js's, in the flip commit itself.
-    expect(PLAIN_LINES_ENABLED).toBe(false);
-    expect(plainLinesFlagOn()).toBe(false);
+    expect(PLAIN_LINES_MODE).toBe('off');
+    expect([plainQuestionsOn(), plainTestsOn()]).toEqual([false, false]);
   });
 
   it('the lines in the store below are real ones: a view of them would show both', () => {
     const form = formOf({ kind: 'news' });
-    expect(plainViewOf({ plainLines: recordOf(form), wrongIf: form.fields.wrongIf, question: form.fields.question })).toEqual({
+    expect(plainViewOf({ plainLines: recordOf(form), wrongIf: form.fields.wrongIf, question: form.fields.question, tests: true })).toEqual({
       test: { clause: LINE, case: 'keeps_all' }, question: { line: ASKED },
     });
   });
@@ -60,7 +60,7 @@ describe('the switch off, unmocked', () => {
         schema: 'fantasytrades.plan/1', planId: 's-followed', userId: UID, rev: 2, status: 'following', ended: null, choice: { symbol: 'ZNTB', name: 'Zentrobe Sheds, Inc.' },
         health: { state: 'holding', at: AT, reason: 'nothing_new', strainedChecks: 0, calmChecks: 1 }, story: [], nextCheck: { date: '2026-12-30', rule: 'interval' },
         lastCheck: { night: '2026-12-22', checkId: 'check-1', at: AT, result: 'quiet' }, createdAt: AT, updatedAt: AT,
-        research: { fields: { wrongIf: form.fields.wrongIf } }, plainLines: followedCopyOf(recordOf(form), form),
+        research: { fields: { wrongIf: form.fields.wrongIf } }, plainLines: followedCopyOf(recordOf(form), form, { tests: true }),
       },
     }).db);
     const out = await readPlansTab(masked.db, { uid: UID, nowMs: NOW_MS });
@@ -84,7 +84,7 @@ describe('the switch off, unmocked', () => {
     expect(withLines).toEqual(bare);
     expect(Object.hasOwn(withLines.plan, 'plainLines')).toBe(false);
     // a plan that holds a copy all the same (followed while the switch was on): the page leaves it out and adds nothing
-    const stored = { ...bare.plan, plainLines: followedCopyOf(lines, made.form) };
+    const stored = { ...bare.plan, plainLines: followedCopyOf(lines, made.form, { tests: true }) };
     expect(stored.plainLines.test.shown).toBe(LINE);
     const page = pagePlanOf(stored, '2026-12-17');
     expect(Object.hasOwn(page, 'plainLines')).toBe(false);

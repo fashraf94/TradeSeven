@@ -38,11 +38,12 @@ export const KNOWN = Object.freeze(new Set([
   // the plain wording (wording.mjs): who wrote a line, the row's case, the state it was read in
   'code', 'model', 'keeps_all', 'leaves_one_out', 'no_plain_line', 'not_on_this_build', 'not_recognised', 'held_on', 'not_held', 'no_block',
   // why a plain line was refused: the app's reason, then its category (`too_long`, `day` and `month` are above)
-  'missing', 'shape', 'speaks_of_player', 'abbreviation', 'other_company', 'number', 'trade_word',
+  'missing', 'no_event', 'shape', 'speaks_of_player', 'abbreviation', 'other_company', 'stale_time', 'number', 'trade_word',
+  'said_none', 'only_when_due', 'one_of_two', 'not_only_the_stock', 'moving_stretch', 'today', 'part_in_words', 'deadline_without_day',
   'line_break', 'invisible', 'quote_mark', 'bracket', 'end_mark', 'colon', 'semicolon', 'mark', 'begins_with_mark', 'ends_with_mark', 'no_words', 'begins_with', 'no_question_mark', 'more_than_one_sentence', 'no_capital',
-  'over_90', 'over_140', 'player', 'first_person', 'capitals', 'capital_and_figure', 'listed', 'capital_word', 'digit', 'written_out', 'weekday', 'list', 'honesty',
-  // why a plain line never came: no call was made, the call failed, the answer left it out, or code could not write the price line
-  'no_time', 'spend_refused', 'request_too_large', 'timeout', 'model_error', 'bad_answer', 'not_a_price_test', 'no_percent', 'no_direction', 'no_close_day', 'name_ends_in_s_mark',
+  'over_120', 'over_140', 'player', 'first_person', 'capitals', 'capital_and_figure', 'listed', 'capital_word', 'digit', 'written_out', 'weekday', 'list', 'honesty',
+  // why a plain line never came: no plain test was wanted, no call was made, the call failed, the answer left it out, or code could not write the price line
+  'question_alone', 'no_time', 'spend_refused', 'request_too_large', 'timeout', 'model_error', 'bad_answer', 'not_a_price_test', 'no_percent', 'no_direction', 'no_close_day', 'name_ends_in_s_mark',
   // why nothing more was sent
   'cap_usd', 'no_price', 'halted', 'no_case', 'guard_refused', 'guard_no_cap_check', 'ledger_not_saved', 'model_over_largest', 'search_over_largest', 'search_no_key', 'model_errors_in_a_row', 'search_errors_in_a_row',
   'day_changed',

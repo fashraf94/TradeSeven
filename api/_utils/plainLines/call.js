@@ -24,7 +24,7 @@ import { createHash } from 'node:crypto';
 import { MODELS, runTurn } from '../sharedResearch/modelTurn.js';
 import { OUTPUT_FORMAT_ALLOWANCE_TOKENS, FORM_SPEND_LINE, utf8BytesOf, ledgerUsageOf } from '../sharedResearch/formSpend.js';
 import { PLAIN_END, PLAIN_OUTPUT_TOKENS, PLAIN_SCHEMA_BOTH, plainRequestOf } from './prompt.js';
-import { checkPlainLine, missingLineOf } from './checks.js';
+import { checkPlainLine, missingLineOf, unwrittenLineOf } from './checks.js';
 import { priceClauseOf } from './lines.js';
 
 /** The most the call gets. */
@@ -43,7 +43,7 @@ export const PLAIN_SPEND_PURPOSE = 'plain_lines';
  * sent (the lines are `missing`): the set-aside is sized on it. call.test.js renders the largest request the stored
  * fields allow and holds it under this.
  */
-export const PLAIN_REQUEST_MAX_BYTES = 6_500;
+export const PLAIN_REQUEST_MAX_BYTES = 7_000;
 const OP_ID_SCHEMA = 'plainLines/1';
 
 /** How long the call may take, in milliseconds, or 0 when there is no time for one. */
@@ -99,13 +99,14 @@ const failureOf = (reason) => (reason === 'aborted' ? 'timeout' : /^model_error_
  * Make the call, once, under its clock. Never throws.
  * @param {object} a
  * @param {object} a.input  lines.js plainInputOf(form)
+ * @param {boolean} a.tests  is a plain test wanted? Anything but true asks for the question alone, for every kind of test
  * @param {number} a.budgetMs  callBudgetOf(...): the call is cut off after it
  * @param {Function} [a.turn]  the model adapter (default: the research form's own runTurn)
  * @returns {Promise<{ call: object, usage: object|null, output: object|null }>}
  */
-export async function runPlainCall({ input, budgetMs, turn = runTurn, now = Date.now }) {
+export async function runPlainCall({ input, tests, budgetMs, turn = runTurn, now = Date.now }) {
   if (!(budgetMs >= PLAIN_CALL_MIN_MS)) return noCallOf('no_time', 0);
-  const request = plainRequestOf({ company: input.company.short, route: input.route, test: input.test, question: input.question.text });
+  const request = plainRequestOf({ company: input.company.short, route: input.route, test: input.test, question: input.question.text, tests });
   if (utf8BytesOf(request.system) + utf8BytesOf(request.user) > PLAIN_REQUEST_MAX_BYTES) return noCallOf('request_too_large', budgetMs);
   const started = now();
   const cut = new AbortController();
@@ -143,22 +144,26 @@ export async function runPlainCall({ input, budgetMs, turn = runTurn, now = Date
 
 /**
  * The two lines of one plan, from the call's outcome: the test (code's for a `price` test, else the model's, checked)
- * and the question (the model's, checked). A line that never came is `missing`, with why.
+ * and the question (the model's, checked). A line that never came is `missing`, with why. `tests` as in runPlainCall:
+ * when it is not true NO PLAIN TEST IS WRITTEN, by the model or by code, and the record says `question_alone`, so a count
+ * tells it from a failure.
  * @returns {{ test: object, testBy: 'code'|'model', question: object }}
  */
-export function plainLinesFrom({ input, outcome, names = {} }) {
+export function plainLinesFrom({ input, tests, outcome, names = {} }) {
   const whyMissing = outcome.call.made !== true ? outcome.call.why ?? 'no_call' : outcome.call.failed;
   const about = { company: input.company, route: input.route, names };
   const question = outcome.output === null
     ? missingLineOf(whyMissing ?? 'bad_answer')
     : checkPlainLine('question', outcome.output.plainQuestion, { ...about, stored: { text: input.question.text } });
-  if (input.test.check === 'price') {
+  const testBy = input.test.check === 'price' ? 'code' : 'model';
+  if (tests !== true) return { test: missingLineOf('question_alone'), testBy, question };
+  if (testBy === 'code') {
     const price = priceClauseOf(input);
-    const test = price.clause ? { written: null, trimmed: null, refused: null, shown: price.clause } : missingLineOf(price.why);
-    return { test, testBy: 'code', question };
+    const test = price.clause ? { written: null, trimmed: null, refused: null, shown: price.clause } : unwrittenLineOf(price.reason ?? 'missing', price.why);
+    return { test, testBy, question };
   }
   const test = outcome.output === null
     ? missingLineOf(whyMissing ?? 'bad_answer')
     : checkPlainLine('test', outcome.output.plainTest, { ...about, stored: { text: input.test.text, figure: input.test.figure, day: input.test.day } });
-  return { test, testBy: 'model', question };
+  return { test, testBy, question };
 }

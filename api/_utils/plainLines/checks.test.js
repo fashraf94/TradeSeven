@@ -1,7 +1,9 @@
 // api/_utils/plainLines/checks.test.js
 //
 // Plain plan ideas, Part B: WHAT CODE REFUSES (checks.js; the build prompt's B5; the go of 27 Dec 2026, section 3). One
-// table for each reason, the order a line meets them in, and what a stored line lets through.
+// table for each reason, the order a line meets them in, and what a stored line lets through. The rules the words' version 2
+// brought (the build page of 29 Dec 2026, section 4, a to j) have their own tables in readings.test.js; every line of this
+// file runs through the old rules and the new ones in oldAndNew.test.js.
 //
 // NO EXAMPLE OF A PLAIN LINE STANDS HERE (the go's first paragraph). The company is made up, the stored test and the
 // stored question are made up, and every line checked is filler about kettles and lanterns: it is there to meet a rule
@@ -27,10 +29,10 @@ const ch = (codePoint) => String.fromCodePoint(codePoint);
 
 describe('the rules\' own numbers', () => {
   it('the reasons, in the order a line meets them', () => {
-    expect(REFUSALS).toEqual(['missing', 'shape', 'too_long', 'speaks_of_player', 'abbreviation', 'other_company', 'number', 'trade_word']);
+    expect(REFUSALS).toEqual(['missing', 'no_event', 'shape', 'too_long', 'speaks_of_player', 'abbreviation', 'other_company', 'stale_time', 'number', 'trade_word']);
   });
-  it('90 characters for the clause; today\'s length of the stored question, 140, for the question', () => {
-    expect(PLAIN_TEST_MAX).toBe(90);
+  it('120 characters for the clause; today\'s length of the stored question, 140, for the question', () => {
+    expect(PLAIN_TEST_MAX).toBe(120);
     expect(PLAIN_QUESTION_MAX).toBe(INVESTIGATION_QUESTION_MAX);
     expect(PLAIN_QUESTION_MAX).toBe(140);
   });
@@ -65,7 +67,7 @@ describe('a line that passes every rule is shown as it was written', () => {
     const long = `${LINE} ${'x'.repeat(1500)}`;
     const out = clause(long);
     expect(out.written).toBe(long.slice(0, WRITTEN_KEEP_MAX));
-    expect(outcomeOf(out)).toBe('too_long/over_90');
+    expect(outcomeOf(out)).toBe('too_long/over_120');
     expect(out.shown).toBeNull();
   });
 });
@@ -133,7 +135,6 @@ describe('shape: the clause', () => {
     ['begins with wrong', 'wrong when the kettle boils', 'begins_with'],
     ['begins with Wrong', 'Wrong if the kettle boils', 'begins_with'],
     ['begins with it', 'it boils more slowly than before', 'begins_with'],
-    ['begins with IT', 'IT boils more slowly than before', 'begins_with'],
     ['begins with it\'s', 'it\'s boiling more slowly than before', 'begins_with'],
     ['begins with that', 'that kettle boils more slowly', 'begins_with'],
     ['begins with That', 'That kettle boils more slowly', 'begins_with'],
@@ -222,13 +223,14 @@ describe('shape: the question', () => {
   });
 });
 
-describe('too_long: over 90 for the clause, over 140 for the question, counted in characters', () => {
+describe('too_long: over 120 for the clause, over 140 for the question, counted in characters', () => {
   const padded = (start, length) => `${start}${'x'.repeat(length - start.length)}`;
-  it('the clause: 90 passes, 91 does not', () => {
-    const at90 = padded('the kettle boils more slowly than ', 90);
-    expect([...at90]).toHaveLength(90);
-    expect(outcomeOf(clause(at90))).toBe('shown');
-    expect(outcomeOf(clause(`${at90}x`))).toBe('too_long/over_90');
+  it('the clause: 91 passes, 120 passes, 121 does not', () => {
+    const at120 = padded('the kettle boils more slowly than ', 120);
+    expect([...at120]).toHaveLength(120);
+    expect(outcomeOf(clause(at120.slice(0, 91)))).toBe('shown');
+    expect(outcomeOf(clause(at120))).toBe('shown');
+    expect(outcomeOf(clause(`${at120}x`))).toBe('too_long/over_120');
   });
   it('the question: 140 passes, 141 does not', () => {
     const at140 = `${padded('Does the lantern still burn through the ', 139)}?`;
@@ -238,19 +240,21 @@ describe('too_long: over 90 for the clause, over 140 for the question, counted i
   });
   it('a letter outside the basic plane counts once', () => {
     const letter = ch(0x1d41a);
-    const at90 = `the kettle ${letter.repeat(79)}`;
-    expect(at90.length).toBeGreaterThan(90);
-    expect([...at90]).toHaveLength(90);
-    expect(outcomeOf(clause(at90))).toBe('shown');
-    expect(outcomeOf(clause(`${at90}${letter}`))).toBe('too_long/over_90');
+    const at120 = `the kettle ${letter.repeat(109)}`;
+    expect(at120.length).toBeGreaterThan(120);
+    expect([...at120]).toHaveLength(120);
+    expect(outcomeOf(clause(at120))).toBe('shown');
+    expect(outcomeOf(clause(`${at120}${letter}`))).toBe('too_long/over_120');
   });
   it('the company\'s own name counts toward the length', () => {
-    const at90 = padded('Zentrobe Sheds keeps its kettle ', 90);
-    expect(outcomeOf(clause(at90))).toBe('shown');
-    expect(outcomeOf(clause(`${at90}x`))).toBe('too_long/over_90');
+    const at120 = padded('Zentrobe Sheds keeps its kettle ', 120);
+    expect(outcomeOf(clause(at120))).toBe('shown');
+    expect(outcomeOf(clause(`${at120}x`))).toBe('too_long/over_120');
   });
   it('"Wrong if" is not counted: the clause never holds it', () => {
-    expect(outcomeOf(clause(padded('the kettle boils ', 90 - 'Wrong if '.length + 9)))).toBe('shown');
+    const with9 = padded('the kettle boils ', 120);
+    expect([...`Wrong if ${with9}`].length).toBe(129);
+    expect(outcomeOf(clause(with9))).toBe('shown');
   });
 });
 
@@ -422,7 +426,8 @@ describe('number: a number or a day only when the stored line holds it', () => {
   ];
   const EXPECTED = {
     figure: ['shown', 'shown', 'shown', 'number/day', 'number/day', 'shown', 'shown', 'number/digit'],
-    date: ['shown', 'number/digit', 'number/digit', 'shown', 'shown', 'shown', 'number/written_out', 'number/digit'],
+    // the stored test says something has not happened by a day: a month alone does not keep that day
+    date: ['shown', 'number/digit', 'number/digit', 'shown', 'shown', 'number/deadline_without_day', 'number/written_out', 'number/digit'],
     news: ['shown', 'number/digit', 'number/digit', 'number/day', 'number/day', 'number/month', 'number/written_out', 'number/digit'],
   };
   const STORED = { figure: FIGURE_TEST, date: DATE_TEST, news: NEWS_TEST };
@@ -472,11 +477,14 @@ describe('number: a number or a day only when the stored line holds it', () => {
   ])('A DAY\'S NUMBERS ANSWER FOR NO FIGURE: the stored day lends a plain line no number but itself: %s', (_name, line) => {
     expect(outcomeOf(clause(line, { stored: DATE_TEST }))).toBe('number/digit');
   });
-  it('the stored day itself, its month, and its year written as a year pass', () => {
+  it('the stored day itself passes; its month, and its year written as a year, are no numbers of the line\'s own', () => {
     expect(outcomeOf(clause('the lantern is not lit by June 30', { stored: DATE_TEST }))).toBe('shown');
     expect(outcomeOf(clause('the lantern is not lit by 30 June', { stored: DATE_TEST }))).toBe('shown');
-    expect(outcomeOf(clause('the lantern is not lit by June', { stored: DATE_TEST }))).toBe('shown');
-    expect(outcomeOf(clause('the lantern is not lit in 2027', { stored: DATE_TEST }))).toBe('shown');
+    expect(outcomeOf(clause('the lantern goes out in June', { stored: DATE_TEST }))).toBe('shown');
+    expect(outcomeOf(clause('the lantern goes out in 2027', { stored: DATE_TEST }))).toBe('shown');
+    // but a line that says something has NOT happened must keep the stored day whole: a month or a year is a wider time
+    expect(outcomeOf(clause('the lantern is not lit by June', { stored: DATE_TEST }))).toBe('number/deadline_without_day');
+    expect(outcomeOf(clause('the lantern is not lit in 2027', { stored: DATE_TEST }))).toBe('number/deadline_without_day');
     expect(outcomeOf(clause('the lantern is not lit by June 30, 2027', { stored: DATE_TEST }))).toBe('shown');
     expect(outcomeOf(clause('the lantern is not lit by June 30, 2028', { stored: DATE_TEST }))).toBe('number/day');
   });
@@ -920,11 +928,12 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['the same, written with the size', CODE_BEFORE_EACH, `the kettle brings in less than ${EURO}1.2 billion`, 'shown'],
     ['a stored "5 billion Abu Dhabi dirhams", written as dollars (MB-1)', WHOSE_AFTER_A_SIZE, 'the kettle brings in more than $5 billion', 'number/digit'],
     ['a stored "$1.2 billion ARR", written without the letters: they are no money code (the exam owner\'s ruling, point 1)', DOLLARS_AND_THREE_CAPITALS, 'the kettle brings in less than $1.2 billion', 'shown'],
-    ['the same, written with the letters: the door refuses them', DOLLARS_AND_THREE_CAPITALS, 'the kettle brings in less than $1.2 billion ARR', 'abbreviation/capitals'],
+    ['the same, written with the letters: the stored line holds them, and the word list refuses them', DOLLARS_AND_THREE_CAPITALS, 'the kettle brings in less than $1.2 billion ARR', 'trade_word/list'],
     ['the same, another number', DOLLARS_AND_THREE_CAPITALS, 'the kettle brings in less than $1.3 billion', 'number/digit'],
     ['a stored euro sign and "50 million FCF", written without the letters (MB-3)', EUROS_AND_THREE_CAPITALS, `the kettle brings in less than ${EURO}50 million`, 'shown'],
     ['a stored "$5 billion HKD", written "$5 billion": three capitals after the dollar may say which dollar (MD-1)', WHICH_DOLLAR, 'the kettle brings in less than $5 billion', 'number/digit'],
-    ['the same, written with the capitals: the door refuses them, so today\'s words show (MD-1)', WHICH_DOLLAR, 'the kettle brings in less than $5 billion HKD', 'abbreviation/capitals'],
+    ['the same, written with the capitals: the stored line holds them, so the line may say which dollar (rule c of version 2; MD-1)', WHICH_DOLLAR, 'the kettle brings in less than $5 billion HKD', 'shown'],
+    ['the same, another dollar\'s letters', WHICH_DOLLAR, 'the kettle brings in less than $5 billion CAD', 'abbreviation/capitals'],
     ['a stored "5 billion dollars HKD", written "$5 billion" (MD-1)', WHICH_DOLLAR_IN_WORDS, 'the kettle brings in less than $5 billion', 'number/digit'],
     ['a stored "$5 billion in HKD", written "$5 billion": which dollar, behind "in" (ME-1)', WHICH_DOLLAR_BEHIND_IN, 'the kettle brings in less than $5 billion', 'number/digit'],
     ['a stored "$1.2 billion of ARR", written "$1.2 billion": the closed list tells it from the row above (the ruling, point 1)', A_MEASURE_BEHIND_OF, 'the kettle brings in less than $1.2 billion', 'shown'],
@@ -939,16 +948,17 @@ describe('number: a number or a day only when the stored line holds it', () => {
   ])('the ninth review, at the door: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
-  // the twelfth review (MF-4, MF-5): what the build's own addition to point 5 costs, three capitals of the money-code list
-  // before a dollar sign. They are read as the money, and a plain line may write no three capitals: today's words show
+  // the twelfth review (MF-4, MF-5): three capitals of the money-code list before a dollar sign are read as the money. Since
+  // version 2 a plain line may write the three capitals the stored line holds (rule c), so the amount can be kept
   const A_CODE_BEFORE_THE_SIGN = { text: 'Zentrobe Sheds sells below CAD $50 million.', figure: null, day: null };
   it.each([
     ['the bare dollar', 'the kettle brings in less than $50 million', 'number/digit'],
-    ['the code as it is written', 'the kettle brings in less than CAD $50 million', 'abbreviation/capitals'],
+    ['the code as it is written', 'the kettle brings in less than CAD $50 million', 'shown'],
+    ['another code', 'the kettle brings in less than USD $50 million', 'abbreviation/capitals'],
     ['the dollar\'s name in words', 'the kettle brings in less than 50 million Canadian dollars', 'other_company/capital_word'],
     ['the letter joined to the sign', 'the kettle brings in less than C$50 million', 'other_company/capital_word'],
     ['no amount at all', 'the kettle brings in less than before', 'shown'],
-  ])('a stated limit: against a stored amount with a money code before its sign no line that keeps the amount passes, however it writes it (MF-4): %s', (_name, line, expected) => {
+  ])('against a stored amount with a money code before its sign, only the line that writes the same code keeps the amount (MF-4, and rule c of version 2): %s', (_name, line, expected) => {
     expect(outcomeOf(clause(line, { stored: A_CODE_BEFORE_THE_SIGN }))).toBe(expected);
   });
   it('a stated limit: the company\'s own ticker is no name of it, so one that is a money code too says whose dollar it is, right before the sign (MF-5)', () => {
@@ -1094,10 +1104,11 @@ describe('THE ORDER: a line that breaks several rules takes the first', () => {
   // one fragment that breaks one rule each, in the order of the rules
   const BREAKS = [
     ['shape/semicolon', ';'],
-    ['too_long/over_90', pad],
+    ['too_long/over_120', pad],
     ['speaks_of_player/first_person', ' for us'],
     ['abbreviation/capitals', ' and the CEO'],
     ['other_company/capital_word', ' in Harrowgate'],
+    ['stale_time/moving_stretch', ' this year'],
     ['number/digit', ' with 40 cups'],
     ['trade_word/list', ' and less revenue'],
   ];
@@ -1106,7 +1117,7 @@ describe('THE ORDER: a line that breaks several rules takes the first', () => {
   });
   it('the fragments together, without the padding, are a line short enough to be read by every rule', () => {
     const all = `${BASE}${BREAKS.filter(([, fragment]) => fragment !== pad).map(([, fragment]) => fragment).join('')}`;
-    expect([...all].length).toBeLessThanOrEqual(90);
+    expect([...all].length).toBeLessThanOrEqual(PLAIN_TEST_MAX);
   });
   it.each(BREAKS.map(([expected], i) => [expected, i]))('with every later rule broken too: %s', (expected, i) => {
     const line = `${BASE}${BREAKS.slice(i).map(([, fragment]) => fragment).reverse().join('')}`;
@@ -1118,9 +1129,28 @@ describe('THE ORDER: a line that breaks several rules takes the first', () => {
     ['speaks_of_player/player', (s) => `${s.slice(0, -1)} for you?`],
     ['abbreviation/capital_and_figure', (s) => `${s.slice(0, -1)} in Q3?`],
     ['other_company/listed', (s) => `${s.slice(0, -1)} at costco?`],
+    ['stale_time/today', (s) => `${s.slice(0, -1)} today?`],
     ['number/written_out', (s) => `${s.slice(0, -1)} twice?`],
     ['trade_word/honesty', (s) => `${s.slice(0, -1)} as a sure thing?`],
   ];
+  // the plain test's own reason comes before the shape: whatever else the line breaks, a stored test that names no event, or
+  // names two where the line keeps one, is refused for that
+  it.each([
+    ['no_event/said_none', NEWS_TEST, 'none'],
+    ['no_event/only_when_due', { text: 'Zentrobe Sheds\' second yard is not expected before 2028.', figure: null, day: null }, null],
+    ['no_event/one_of_two', { text: 'Zentrobe Sheds loses its yard, or stops selling sheds.', figure: null, day: null }, null],
+  ])('no_event before every other rule: %s', (expected, stored, only) => {
+    const line = only ?? `${BASE}${BREAKS.map(([, fragment]) => fragment).reverse().join('')}`;
+    expect(outcomeOf(clause(line, { stored }))).toBe(expected);
+    // a line that never came is missing, whatever the stored test says
+    expect(outcomeOf(clause('', { stored }))).toBe('missing/left_out');
+  });
+  it('no_event is the plain test\'s alone: the question of a plan whose stored question reads the same is judged by its own rules', () => {
+    for (const text of ['Zentrobe Sheds\' second yard is not expected before 2028.', 'Does Zentrobe Sheds keep its yard, or sell more sheds?']) {
+      expect(outcomeOf(asked(ASKED, { stored: { text } }))).toBe('shown');
+    }
+    expect(outcomeOf(asked('none', { stored: QUESTION }))).toBe('shape/no_question_mark');
+  });
   it.each(ASKED_BREAKS)('the question, alone: %s', (expected, broken) => {
     expect(outcomeOf(asked(broken(ASKED)))).toBe(expected);
   });

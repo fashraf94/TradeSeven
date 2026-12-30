@@ -72,6 +72,7 @@ function world({ kind = 'figure', session, elapsed = 9_000, reserve = { ok: true
   };
   const inTurn = async (work) => { inside += 1; try { return await work(); } finally { inside -= 1; } };
   const run = () => runPlainStage({
+    tests: true,
     db: { fake: true }, uid: UID, sessionId: S, stepId: STEP, attempt: ATTEMPT, t0: T0, session: sess, store, turn, now: () => nowMs,
     ...(ownTurn === null ? {} : { inTurn }),
   });
@@ -383,11 +384,11 @@ describe('IT NEVER THROWS, and money set aside is closed whatever happens after'
     const session = { userId: UID, status: 'open', form };
     const base = { db: {}, uid: UID, sessionId: S, stepId: STEP, attempt: ATTEMPT, t0: T0, session };
     const { out } = await linesOf(() => Promise.all([
-      runPlainStage({ ...base, store: {}, now: () => T0 }),
-      runPlainStage({ ...base, store: undefined, now: () => T0 }),
-      runPlainStage({ ...base, store: { reservePlainLines: () => { throw null; } }, now: () => T0 }),
-      runPlainStage({ ...base, store: { reservePlainLines: async () => ({ ok: true }) }, now: () => { throw new Error('no clock'); } }),
-      runPlainStage({ ...base, attempt: null, store: {}, now: () => T0 }),
+      runPlainStage({ tests: true, ...base, store: {}, now: () => T0 }),
+      runPlainStage({ tests: true, ...base, store: undefined, now: () => T0 }),
+      runPlainStage({ tests: true, ...base, store: { reservePlainLines: () => { throw null; } }, now: () => T0 }),
+      runPlainStage({ tests: true, ...base, store: { reservePlainLines: async () => ({ ok: true }) }, now: () => { throw new Error('no clock'); } }),
+      runPlainStage({ tests: true, ...base, attempt: null, store: {}, now: () => T0 }),
     ]));
     expect(out).toEqual([{ state: 'failed' }, { state: 'failed' }, { state: 'failed' }, { state: 'failed' }, { state: 'failed' }]);
   });
@@ -434,7 +435,7 @@ describe('THE STEP\'S ANSWER NEVER WAITS FOR THE STAGE PAST THE STEP\'S OWN DEAD
     };
     const turn = () => { calls.push(['turn', Date.now() - T0]); return new Promise((resolve) => { setTimeout(() => resolve(ANSWER), callMs); }); };
     const turnstile = inTurn ?? (async (work) => { w.inside += 1; try { return await work(); } finally { w.inside -= 1; } });
-    runPlainStage({ db: {}, uid: UID, sessionId: S, stepId: STEP, attempt: ATTEMPT, t0: T0, session, store, turn, inTurn: turnstile }).then((out) => { w.out = out; });
+    runPlainStage({ tests: true, db: {}, uid: UID, sessionId: S, stepId: STEP, attempt: ATTEMPT, t0: T0, session, store, turn, inTurn: turnstile }).then((out) => { w.out = out; });
     return w;
   }
   const saidOf = () => errors.mock.calls.map((args) => args.join(' '));

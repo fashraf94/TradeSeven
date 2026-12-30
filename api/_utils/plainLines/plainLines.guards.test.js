@@ -2,7 +2,8 @@
 //
 // Plain plan ideas, Part B: THE BUILD'S OWN FENCES, held by reading its source (the build prompt's rules 3 to 7):
 //   - the folder's files, and what each one loads, by name: a new file or a new import shows here first;
-//   - ONE READER OF THE SWITCH on the server (gate.js); no screen file reads it;
+//   - ONE READER OF THE SWITCH on the server (gate.js); no screen file reads it; each reader of the gate, with which of
+//     its two questions it asks;
 //   - no file of the plain lines loads the ledger, a store, the event record, a logger or the search;
 //   - the only two log lines, and what they can hold;
 //   - THE FILL STEP DOES NOT KNOW THE PLAIN LINES: no file of the research form but its store names them, the store
@@ -11,7 +12,7 @@
 //   - what the call is given is built from the stored test, the stored question, the company's name and one word.
 // It reads files under `api` and `src` only.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,9 @@ import { runPlainCall } from './call.js';
 import { TYPED_WORDS, formOf } from './__fixtures__/forms.js';
 import { formRouteOf, threwRouteOf } from '../sharedResearch/formRoute.js';
 import { FORM_NONE_KINDS } from '../../../src/constants/sharedResearch.js';
+
+// It reads every source file of api/ and src/, about 2 seconds alone: near the default 5 seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
@@ -47,13 +51,14 @@ const LOADS = {
   'call.js': ['node:crypto', '../sharedResearch/modelTurn.js', '../sharedResearch/formSpend.js', './prompt.js', './checks.js', './lines.js'],
   'checks.js': [
     '../../../src/constants/sharedResearch.js', '../../../src/constants/companyShortName.js', '../sharedResearch/form.js', '../sharedResearch/companies.js',
-    '../sharedResearch/sessionUniverse.js', './tail.js', './tradeWords.js', './numbers.js',
+    '../sharedResearch/sessionUniverse.js', './tail.js', './tradeWords.js', './numbers.js', './readings.js',
   ],
   'gate.js': ['../../../src/config/plainLinesFlags.js'],
-  'lines.js': ['../../../src/constants/sharedResearch.js', '../directionPlans/row.js', './checks.js', './numbers.js', './view.js', './view.js'],
+  'lines.js': ['../../../src/constants/sharedResearch.js', '../directionPlans/row.js', './checks.js', './numbers.js', './readings.js', './view.js', './view.js'],
   'moneyCodes.js': [],
   'numbers.js': ['./moneyCodes.js'],
   'prompt.js': ['./tradeWords.js'],
+  'readings.js': ['./numbers.js'],
   'stage.js': ['./prompt.js', './lines.js', './call.js'],
   'tail.js': [],
   'tradeWords.js': [],
@@ -61,7 +66,7 @@ const LOADS = {
 };
 
 describe('the folder: its files, and what each one loads', () => {
-  it('eleven files, by name', () => {
+  it('twelve files, by name', () => {
     expect(readdirSync(HERE).filter((n) => /\.js$/.test(n) && !isTest(n)).sort()).toEqual(Object.keys(LOADS).sort());
   });
   it.each(Object.entries(LOADS))('%s loads these and no other', (name, loads) => {
@@ -94,15 +99,27 @@ describe('the folder: its files, and what each one loads', () => {
 describe('ONE READER OF THE SWITCH', () => {
   const all = [...sourcesUnder(path.join(ROOT, 'api')), ...sourcesUnder(path.join(ROOT, 'src'))];
   it('on the server only gate.js loads the switch\'s module; no screen file loads it or names the switch', () => {
-    const named = all.filter((f) => !isTest(path.basename(f)) && /plainLinesFlags|PLAIN_LINES_ENABLED/.test(codeOf(readFileSync(f, 'utf8')))).map(rel).sort();
+    const named = all.filter((f) => !isTest(path.basename(f)) && /plainLinesFlags|PLAIN_LINES_MODE|PLAIN_LINES_ENABLED/.test(codeOf(readFileSync(f, 'utf8')))).map(rel).sort();
     expect(named).toEqual(['api/_utils/plainLines/gate.js', 'src/config/plainLinesFlags.js']);
     expect(all.length).toBeGreaterThan(1000);
   });
-  it('every reader of the gate, by name: the route, the tab\'s read, the plan\'s builder, the plan\'s page', () => {
-    const readers = all.filter((f) => !isTest(path.basename(f)) && /plainLinesFlagOn/.test(codeOf(readFileSync(f, 'utf8')))).map(rel).sort();
+  it('every reader of the gate, by name, with each question it asks and how often: the route, the tab\'s read, the plan\'s builder, the plan\'s page', () => {
+    const readers = all.filter((f) => !isTest(path.basename(f)) && rel(f) !== 'api/_utils/plainLines/gate.js').flatMap((f) => {
+      const asked = [...codeOf(readFileSync(f, 'utf8')).matchAll(/\b(plainQuestionsOn|plainTestsOn|plainLinesFlagOn)\(/g)].map((m) => m[1]);
+      return asked.length === 0 ? [] : [[rel(f), ...asked]];
+    }).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     expect(readers).toEqual([
-      'api/_utils/directionPlans/pageCheckDay.js', 'api/_utils/directionPlans/tab.js', 'api/_utils/ideaPlans/model.js', 'api/_utils/plainLines/gate.js', 'api/forge/shared-research.js',
+      // the page and the followed copy hold the question too; what they show of the test asks for plain TESTS
+      ['api/_utils/directionPlans/pageCheckDay.js', 'plainQuestionsOn', 'plainTestsOn'],
+      // a row holds a plain test and never the question
+      ['api/_utils/directionPlans/tab.js', 'plainTestsOn'],
+      ['api/_utils/ideaPlans/model.js', 'plainQuestionsOn', 'plainTestsOn'],
+      // the read-back, and the stage
+      ['api/forge/shared-research.js', 'plainQuestionsOn', 'plainTestsOn', 'plainQuestionsOn', 'plainTestsOn'],
     ]);
+  });
+  it('no file of the folder but gate.js asks the gate: the switch is handed to each function by its caller', () => {
+    for (const name of Object.keys(LOADS).filter((n) => n !== 'gate.js')) expect(codeOf(read(`api/_utils/plainLines/${name}`)), name).not.toMatch(/plainQuestionsOn|plainTestsOn|gate\.js/);
   });
   it('every file outside the folder that loads one of its modules, by name, with the module', () => {
     const outside = all.filter((f) => !isTest(path.basename(f)) && !rel(f).startsWith('api/_utils/plainLines/'));
@@ -181,8 +198,8 @@ describe('THE ROUTE: two gated lines', () => {
   it('the stage is called once, after the finishing save, behind the switch and only for a complete form; its answer is not read', () => {
     expect((code.match(/runPlainStage\(/g) ?? []).length).toBe(1);
     expect(code).toContain(
-      '  if (plainLinesFlagOn() && saved.session?.form?.state === \'complete\') {\n'
-      + '    await runPlainStage({ db, uid, sessionId, stepId, attempt, t0, session: saved.session, inTurn, store: { reservePlainLines, recordPlainLines } });\n'
+      '  if (plainQuestionsOn() && saved.session?.form?.state === \'complete\') {\n'
+      + '    await runPlainStage({ db, uid, sessionId, stepId, attempt, t0, session: saved.session, tests: plainTestsOn(), inTurn, store: { reservePlainLines, recordPlainLines } });\n'
       + '  }\n',
     );
     const at = code.indexOf('runPlainStage(');
@@ -193,22 +210,27 @@ describe('THE ROUTE: two gated lines', () => {
   });
   it('the read-back\'s view is worked out once, behind the switch, and sent beside the form only when there is one', () => {
     expect((code.match(/plainViewOf\(/g) ?? []).length).toBe(1);
-    expect(code).toContain('const plain = plainLinesFlagOn() ? plainViewOf({ plainLines: session.plainLines, wrongIf: session.form?.fields?.wrongIf, question: session.form?.fields?.question }) : null;');
+    expect(code).toContain(
+      '    const plain = plainQuestionsOn()\n'
+      + '      ? plainViewOf({ plainLines: session.plainLines, wrongIf: session.form?.fields?.wrongIf, question: session.form?.fields?.question, tests: plainTestsOn() })\n'
+      + '      : null;\n',
+    );
     expect(code).toContain('...(plain ? { plain } : {})');
     expect((code.match(/reservePlainLines|recordPlainLines/g) ?? []).length).toBe(4); // the import's two names, and the two handed to the stage
   });
   it('EVERY LINE OF THE ROUTE THAT NAMES THE PLAIN LINES, word for word: a stored plain line read anywhere else in the route shows here first', () => {
     // the route also makes the fill step's prompt, the question's proposal and the log record: none of them may be handed a plain line
-    const naming = code.split('\n').filter((line) => /plainLines|PlainLines|plainView|\bplain\b/.test(line)).map((line) => line.trim());
+    const naming = code.split('\n').filter((line) => /plainLines|PlainLines|plainView|plainQuestions|plainTests|\bplain\b/.test(line)).map((line) => line.trim());
     expect(naming).toEqual([
-      'import { plainLinesFlagOn } from \'../_utils/plainLines/gate.js\';',
+      'import { plainQuestionsOn, plainTestsOn } from \'../_utils/plainLines/gate.js\';',
       'import { runPlainStage } from \'../_utils/plainLines/stage.js\';',
       'import { plainViewOf } from \'../_utils/plainLines/view.js\';',
       'import { reservePlainLines, recordPlainLines } from \'../_utils/sharedResearch/store.js\';',
-      'const plain = plainLinesFlagOn() ? plainViewOf({ plainLines: session.plainLines, wrongIf: session.form?.fields?.wrongIf, question: session.form?.fields?.question }) : null;',
+      'const plain = plainQuestionsOn()',
+      '? plainViewOf({ plainLines: session.plainLines, wrongIf: session.form?.fields?.wrongIf, question: session.form?.fields?.question, tests: plainTestsOn() })',
       '...(plain ? { plain } : {}),',
-      'if (plainLinesFlagOn() && saved.session?.form?.state === \'complete\') {',
-      'await runPlainStage({ db, uid, sessionId, stepId, attempt, t0, session: saved.session, inTurn, store: { reservePlainLines, recordPlainLines } });',
+      'if (plainQuestionsOn() && saved.session?.form?.state === \'complete\') {',
+      'await runPlainStage({ db, uid, sessionId, stepId, attempt, t0, session: saved.session, tests: plainTestsOn(), inTurn, store: { reservePlainLines, recordPlainLines } });',
     ]);
   });
   it('every server file outside the folder that names the stored field, by name: a new reader of a stored plain line shows here first', () => {
@@ -230,7 +252,7 @@ describe('WHAT THE CALL IS GIVEN: the stored test, the stored question, the comp
     for (const route of ['idea', 'direction', 'one_company']) {
       const form = formOf({ kind, route });
       const input = plainInputOf(form, { offerId: route === 'direction' ? 'a-made-up-offer XYZZY-OFFER' : null });
-      const request = plainRequestOf({ company: input.company.short, route: input.route, test: input.test, question: input.question.text });
+      const request = plainRequestOf({ company: input.company.short, route: input.route, test: input.test, question: input.question.text, tests: true });
       const sent = `${request.system}\n${request.user}\n${JSON.stringify(request.schema)}`;
       for (const never of [TYPED_WORDS, 'XYZZY', 'ZNTB', 'QQZA', 'Quillfeather', 'example.test', '33.2', '41.5', '0.0421']) expect(sent, `${kind} ${route} ${never}`).not.toContain(never);
       expect(request.user).toContain('Zentrobe Sheds');
@@ -288,7 +310,7 @@ describe('WHAT THE CALL IS GIVEN: the stored test, the stored question, the comp
         const form = formOf({ kind, route });
         const handed = [];
         const turn = async (args) => { handed.push(args); return { ok: false, reason: 'aborted', usage: null }; };
-        await runPlainCall({ input: plainInputOf(form, { offerId }), budgetMs: 6_000, turn });
+        await runPlainCall({ input: plainInputOf(form, { offerId }), tests: true, budgetMs: 6_000, turn });
         expect(handed).toHaveLength(1);
         const { signal: _signal, ...rest } = handed[0];
         expect(Object.keys(rest).sort()).toEqual(['deadlineAt', 'kind', 'maxOutputTokens', 'schema', 'system', 'user']);

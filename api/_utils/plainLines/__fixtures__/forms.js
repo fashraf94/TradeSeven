@@ -24,6 +24,62 @@ export const STORED_QUESTION = Object.freeze({ state: 'filled', text: 'Does Zent
 export const TYPED_WORDS = 'garden sheds are selling out everywhere this spring XYZZY-TYPED';
 
 /**
+ * A made-up complete form AS THE FORM STEP STORED ONE ON 11 DEC 2026 (commit 9b6974cb7: sharedResearch/form.js
+ * openingFormOf, checkFormTurn and settleFormStep). The older sittings hold forms of that age, and the held-out pass
+ * reads them. Its shape is taken from that day's CODE in the repository's history, never from a record on a disk:
+ * every key stands where that code puts it. It holds NO `route`: a sentence was not yet read as an idea, an area or a
+ * company, so such a form goes out with the route word `area` (directionPlans/row.js cameFromOf).
+ * @param {object} [o]
+ * @param {'figure'|'date'|'news'|'price'} [o.kind]  the stored test's kind
+ * @param {'sentence'|'ticker'} [o.read]  what was typed
+ */
+export function formOfDecember11({ kind = 'figure', read = 'sentence', over = {} } = {}) {
+  const typed = read === 'ticker' ? ZENTROBE.symbol : TYPED_WORDS;
+  const finding = (n) => `f_00000000-0000-4000-8000-00000000000${n}`;
+  const step = (n, pass, name) => ({ stepId: `00000000-0000-4000-8000-00000000001${n}`, pass, kind: name, searched: true, calls: 1, costUsd: 0.03, elapsedMs: 9000, at: '2026-12-11T15:00:05.000Z' });
+  const { state, check, text, value } = STORED_TESTS[kind];
+  return {
+    schema: 'research-form/v1',
+    wordsVersion: 3,
+    input: { text: typed, read, symbol: read === 'ticker' ? ZENTROBE.symbol : null },
+    list: 'research',
+    premise: read === 'ticker' ? null : { claim: 'event', claimSaid: null, stateSaid: 'not_applicable', forcedBy: null, lastConfirmed: null, state: 'not_applicable', findingId: null, date: null, ageDays: null, reason: null, line: 'This is a general trend, not one event XYZZY-PREMISE.' },
+    flow: read === 'ticker' ? null : { payers: [], bought: 'sheds', paid: [{ name: ZENTROBE.name, symbol: ZENTROBE.symbol }] },
+    candidates: read === 'ticker' ? [] : [{
+      symbol: ZENTROBE.symbol, name: ZENTROBE.name, role: 'Supplier', sells: 'a made-up line on what it sells XYZZY-SELLS', ifRight: 'gains', sellsReplaced: false, sellsRemoved: null,
+      findingId: finding(1), linkFindingId: finding(2), support: 'this_step', linkFound: 'find_step', nullLink: false, marks: { namedByPlayer: false, findingNamesPlayerCompany: false },
+    }],
+    pending: [],
+    context: [],
+    blocked: null,
+    choice: { symbol: ZENTROBE.symbol, name: ZENTROBE.name, by: read === 'ticker' ? 'ticker' : 'agent', fromContext: false },
+    fields: {
+      question: { ...STORED_QUESTION, reason: null, findingIds: [], askedShorter: false },
+      fact: { state: 'filled', reason: null, text: 'a made-up finding XYZZY-FACT', findingId: finding(3), url: 'https://example.test/XYZZY-SOURCE', publishedDate: '2026-12-01' },
+      wrongIf: { state, reason: null, text, check, value: structuredClone(value), findingIds: [finding(3)], awaitingClose: false },
+      peers: {
+        state: 'filled', reason: null, dropped: [],
+        items: [{ symbol: 'QQZA', name: 'Quillfeather Lanterns', relation: 'competitor', why: 'a made-up line XYZZY-PEER', findingId: finding(4) }, { symbol: 'QQZB', name: 'Dunmarrow Gates', relation: 'supplier', why: 'another made-up line XYZZY-PEER', findingId: finding(5) }],
+      },
+      nextCheck: { state: 'filled', reason: null, date: '2026-12-18', rule: 'first_check', what: 'a made-up next check XYZZY-NEXT', firstCheckSessions: 5, reviewSessions: 10, earningsWithin15: [], earningsRead: 'ok', earningsSymbol: null },
+    },
+    match: { ok: true, symbol: ZENTROBE.symbol, findingCompany: ZENTROBE.symbol, sellerRole: read === 'ticker' ? null : 'Supplier', failedField: null, reason: null },
+    state: 'complete',
+    pass: 2,
+    next: 'done',
+    steps: read === 'ticker' ? [step(1, 2, 'fill')] : [step(1, 1, 'find'), step(2, 2, 'fill')],
+    failedSteps: [],
+    stepsUsed: read === 'ticker' ? 1 : 2,
+    searches: read === 'ticker' ? 1 : 2,
+    costUsd: read === 'ticker' ? 0.03 : 0.06,
+    notes: [],
+    createdAt: '2026-12-11T15:00:00.000Z',
+    updatedAt: '2026-12-11T15:00:05.000Z',
+    ...over,
+  };
+}
+
+/**
  * A made-up complete form.
  * @param {object} [o]
  * @param {'figure'|'date'|'news'|'price'} [o.kind]  the stored test's kind

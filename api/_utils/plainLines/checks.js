@@ -1,32 +1,50 @@
 // api/_utils/plainLines/checks.js
 //
-// Plain plan ideas, Part B: WHAT CODE REFUSES (the build prompt's B5; the go of 27 Dec 2026, section 3). The model
-// writes two lines: the plain test, a clause that will be read after "Wrong if", and the plain question. Each is checked
-// ALONE; one refused line never refuses the other. A refused line is never shown: the screens keep today's words.
+// Plain plan ideas, Part B: WHAT CODE REFUSES (the build prompt's B5; the go of 27 Dec 2026, section 3; and for the words
+// version 2 the build page of 29 Dec 2026, section 4, whose letters stand below). The model writes two lines: the plain
+// test, a clause that will be read after "Wrong if", and the plain question. Each is checked ALONE; one refused line never
+// refuses the other. A refused line is never shown: the screens keep today's words.
 //
 // ORDER. First the end of the model's own answer is dropped (tail.js), counted with its category. Then the line meets
 // the checks in this order and takes the FIRST reason it meets, with a category under it:
 //
-//   missing            no line came (the caller's: no call, a failed call, a field left out). Here: an empty field.
+//   missing            no line came (the caller's: no call, a failed call, a field left out, or no plain test was asked
+//                      for, call.js). Here: an empty field.
+//   no_event           THE PLAIN TEST ONLY (b, i). The model wrote the one word "none" (category `said_none`); the stored
+//                      test only says that something is not due before a time (`only_when_due`, whatever the model wrote);
+//                      the stored test names two events with "or" and the clause has no "or" (`one_of_two`). And code's
+//                      own line for a price test, when the stored text is about more than the price (h:
+//                      `not_only_the_stock`, lines.js priceClauseOf).
 //   shape              the clause: a line break, a character nobody sees, a quote mark, a bracket, an end mark (a point
-//                      inside a figure is none), a colon, a semicolon, any other mark with no place in a plain line,
-//                      a mark at its beginning or at its end (a comma, a dash, an apostrophe: the screens add a full
-//                      stop after it), a first word of If, Wrong, It or That, or fewer than two words.
+//                      inside a figure is none, and none of the points of a run of single capitals, "U.S.": d), a colon, a
+//                      semicolon, any other mark with no place in a plain line, a mark at its beginning or at its end (a
+//                      comma, a dash, an apostrophe: the screens add a full stop after it), a first word of If, Wrong, It
+//                      or That ("IT" in capitals is another word), or fewer than two words.
 //                      the question: the same, but a colon and a semicolon may stand; it must end in a question mark
 //                      and hold no other end mark (exactly one sentence), with no mark before the question mark; and
 //                      it begins with a capital letter (or with the company's own name, as that is written).
-//   too_long           the clause over 90 characters (not counting "Wrong if"); the question over 140.
+//   too_long           the clause over 120 characters (a; not counting "Wrong if"); the question over 140. The words ask
+//                      for less than either (prompt.js ASKED_LENGTHS).
 //   speaks_of_player   you, your, yours, yourself, yourselves (category `player`); we, our, ours, ourselves, us, I, my,
 //                      myself, me (category `first_person`; whole words; "us" in small letters only, "I" as a capital
 //                      only); and for a plan from an area or from only a company: idea, view, observation (category
 //                      `player`).
 //   abbreviation       a word with two or more capital letters, or a capital letter joined to a figure, that is no
-//                      word of the company's own name.
+//                      word of the company's own name and that the stored line does not hold, written the same way (c).
+//                      THE PLAN'S OWN STOCK SYMBOL is refused whatever the stored line holds.
 //   other_company      a listed company the line names that is not the plan's own and that the stored line does not
 //                      name (category `listed`); or a word written with a capital that neither the company's name
 //                      nor the stored line holds (category `capital_word`): in the question, not its first word.
+//                      Where the stored line holds "U.S.", "US" or "United States", each of the three passes this rule
+//                      and the one before (d).
+//   stale_time         a word of time that is true only on the day it is written (g): this, last, next, past, coming or
+//                      current before a year, month, week or season (`moving_stretch`), today and currently (`today`),
+//                      unless the stored line says it in the same words.
 //   number             a figure, a day, a month, a number in words or a day of the week that the stored line does not
-//                      hold (numbers.js). A figure in the company's own name is no number of the stored line.
+//                      hold (numbers.js). A figure in the company's own name is no number of the stored line. "Three
+//                      months" for one quarter and "twelve months" for one year are none either (e). A part of a whole in
+//                      words that the stored line does not hold (f: `part_in_words`). And in the plain test, something
+//                      that has not happened by a day, without that day (j: `deadline_without_day`).
 //   trade_word         a word or a phrase of the closed list (tradeWords.js, category `list`), or a wording the form's
 //                      own honesty rules refuse in every line the model writes (form.js wordsFailOf: advice, a
 //                      forecast, a named price; category `honesty`).
@@ -35,7 +53,8 @@
 // before ANY check reads it (the length alone counts it), and each of its words passes the rules that read one word.
 //
 // WHAT CODE DOES NOT JUDGE: whether the plain test says the same condition as the stored test, in the same direction.
-// The held-out pass and the exam are for that (the build prompt, section 5).
+// The held-out pass and the exam are for that (the build prompt, section 5). The readings of b and d to j are
+// readings.js's, by closed lists of words: what each cannot tell is written there.
 //
 // Pure: reads its arguments. Nothing here logs, stores or sends a line.
 
@@ -47,11 +66,17 @@ import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js'
 import { withoutAnswersEnd } from './tail.js';
 import { tradeWordIn } from './tradeWords.js';
 import { MONTH_NAMES, OWN_NAME_WORD, storedHoldingsOf, strayNumberOf, withoutNames } from './numbers.js';
+import {
+  dropsOneOfTwo, holdsUnitedStates, losesItsDeadline, miscountsStretch, onlySaysWhenDue, staleTimeOf, strayPartOf, withoutInitialPoints, withoutStretches,
+  withoutUnitedStates,
+} from './readings.js';
 
 /** The reasons, in the order a line meets them. */
-export const REFUSALS = Object.freeze(['missing', 'shape', 'too_long', 'speaks_of_player', 'abbreviation', 'other_company', 'number', 'trade_word']);
+export const REFUSALS = Object.freeze([
+  'missing', 'no_event', 'shape', 'too_long', 'speaks_of_player', 'abbreviation', 'other_company', 'stale_time', 'number', 'trade_word',
+]);
 /** The clause's length, not counting "Wrong if". */
-export const PLAIN_TEST_MAX = 90;
+export const PLAIN_TEST_MAX = 120;
 /** The question's length: today's rule for the stored question. */
 export const PLAIN_QUESTION_MAX = INVESTIGATION_QUESTION_MAX;
 /** The words the route may be: where the plan came from, as the call is told (the go's ruling B2). */
@@ -119,7 +144,8 @@ function clauseShapeOf(s) {
   if (!ENDS_PLAIN.test(s)) return 'ends_with_mark';
   const words = wordsOf(s);
   if (words.length < 2) return 'no_words';
-  if (NOT_FIRST.has(words[0].toLowerCase())) return 'begins_with';
+  // "IT" in capitals is a word of its own, for the rule of abbreviations
+  if (NOT_FIRST.has(words[0].toLowerCase()) && capitalsIn(words[0]) < 2) return 'begins_with';
   return null;
 }
 
@@ -159,9 +185,17 @@ function speaksOfPlayerOf(s, route) {
 
 // ── abbreviation ─────────────────────────────────────────────────────────────
 
-function abbreviationOf(s, company) {
+/** Is this word the plan's own stock symbol, or does it hold it ("WHR/ZNTB")? A symbol with a point is read by its parts. */
+function holdsOwnSymbol(word, company) {
+  const parts = (company.symbol ?? '').toUpperCase().split(/[^\p{L}\p{N}]+/u).filter((p) => p.length > 1);
+  return word.toUpperCase().split(/[&/]/).some((w) => parts.includes(w));
+}
+
+function abbreviationOf(s, company, storedText) {
+  const held = new Set([...storedText.matchAll(JOINED_WORD)].map((m) => m[0]));
   for (const [word] of s.matchAll(JOINED_WORD)) {
     if (company.words.has(word.toLowerCase())) continue;
+    if (held.has(word) && !holdsOwnSymbol(word, company)) continue;
     if (capitalsIn(word) >= 2) return 'capitals';
     if (/\p{Lu}/u.test(word) && /\p{N}/u.test(word)) return 'capital_and_figure';
   }
@@ -195,8 +229,13 @@ function otherCompanyOf(s, { company, storedText, question, names }) {
 
 // ── the checks, in order ─────────────────────────────────────────────────────
 
+/** A line that is not there, with why: by its reason and its category. */
+export const unwrittenLineOf = (reason, category) => ({ written: null, trimmed: null, refused: { reason, category }, shown: null });
 /** A line that never came, with why: the caller's (no call, a failed call), or a field the answer left out. */
-export const missingLineOf = (category) => ({ written: null, trimmed: null, refused: { reason: 'missing', category }, shown: null });
+export const missingLineOf = (category) => unwrittenLineOf('missing', category);
+
+/** The model's own word for "this stored test names no event" (prompt.js, the plain test's first rule). */
+const SAID_NONE = /^none\.?$/i;
 
 const refusedOf = (written, trimmed, reason, category) => ({ written, trimmed, refused: { reason, category }, shown: null });
 
@@ -220,23 +259,39 @@ export function checkPlainLine(kind, field, { company, route, stored, names = {}
   // plain spaces at either end are no part of a line; any other white space there is refused below, never stripped
   const line = cut.text.replace(/^ +| +$/g, '');
   const refuse = (reason, category) => refusedOf(written, cut.dropped, reason, category);
-  // the company's own name passes every rule: the checks read the line without it
+  // the company's own name passes every rule: the checks read the line without it, and the stored line without it too
   const read = withoutOwnName(line, company);
+  const storedOwn = [stored.text, stored.figure].map((t) => withoutOwnName(t, company));
+  const storedRead = storedOwn.filter(hasText).join(' ; ');
 
-  const shape = question ? questionShapeOf(read) : clauseShapeOf(read);
+  if (!question) {
+    if (SAID_NONE.test(line)) return refuse('no_event', 'said_none');
+    if (onlySaysWhenDue(storedOwn[0])) return refuse('no_event', 'only_when_due');
+    if (dropsOneOfTwo(read, storedOwn[0])) return refuse('no_event', 'one_of_two');
+  }
+  // the points of "U.S." end nothing: the shape, and the words that speak of the player, are read without them
+  const unpointed = withoutInitialPoints(read);
+  const shape = question ? questionShapeOf(unpointed) : clauseShapeOf(unpointed);
   if (shape) return refuse('shape', shape);
-  if (lengthOf(line) > (question ? PLAIN_QUESTION_MAX : PLAIN_TEST_MAX)) return refuse('too_long', question ? 'over_140' : 'over_90');
-  const speaks = speaksOfPlayerOf(read, route);
+  if (lengthOf(line) > (question ? PLAIN_QUESTION_MAX : PLAIN_TEST_MAX)) return refuse('too_long', question ? 'over_140' : 'over_120');
+  const speaks = speaksOfPlayerOf(unpointed, route);
   if (speaks) return refuse('speaks_of_player', speaks);
-  const short = abbreviationOf(read, company);
-  if (short) return refuse('abbreviation', short);
   const storedText = [stored.text, stored.figure].filter(hasText).join(' ');
-  const other = otherCompanyOf(read, { company, storedText, question, names });
+  // a stored line that names the United States lets the plain line name it in any of its three spellings
+  const placed = holdsUnitedStates(storedRead, company) ? withoutUnitedStates(read) : read;
+  const short = abbreviationOf(placed, company, storedText);
+  if (short) return refuse('abbreviation', short);
+  const other = otherCompanyOf(placed, { company, storedText, question, names });
   if (other) return refuse('other_company', other);
+  const stale = staleTimeOf(read, storedRead);
+  if (stale) return refuse('stale_time', stale);
   // the stored line's numbers are read without the company's own name too: a figure in a name is no number of the test
-  const held = storedHoldingsOf({ texts: [stored.text, stored.figure].map((t) => withoutOwnName(t, company)), day: stored.day ?? null });
-  const number = strayNumberOf(read, held);
+  const held = storedHoldingsOf({ texts: storedOwn, day: stored.day ?? null });
+  const number = strayNumberOf(withoutStretches(read, storedRead), held);
   if (number) return refuse('number', number.category);
+  if (miscountsStretch(read, storedRead)) return refuse('number', 'written_out');
+  if (strayPartOf(read, storedRead) !== null) return refuse('number', 'part_in_words');
+  if (!question && losesItsDeadline(read, { text: storedOwn[0], day: stored.day ?? null })) return refuse('number', 'deadline_without_day');
   if (tradeWordIn(read) !== null) return refuse('trade_word', 'list');
   if (wordsFailOf(read) !== null) return refuse('trade_word', 'honesty');
   return { written, trimmed: cut.dropped, refused: null, shown: line };
