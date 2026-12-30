@@ -17,7 +17,7 @@
 // THE LENGTHS THE WORDS ASK FOR ARE SHORTER THAN THE ONES CODE HOLDS (checks.js), on purpose: version 1 asked for the
 // very length code refused above, and most of what the model wrote ran past it.
 //
-// WHAT THE MODEL IS GIVEN (plainUserOf), field by field, and nothing else: the company's short name; ONE WORD for
+// WHAT THE MODEL IS GIVEN (plainRequestOf), field by field, and nothing else: the company's short name; ONE WORD for
 // where the plan came from (idea, area, company); for a test the model rewrites (kinds figure, date, news): its kind,
 // its text, and its figure or its day; the stored question. For a `price` test the test is not sent at all: code
 // writes that line (lines.js priceClauseOf). WHERE THE CALLER WANTS NO PLAIN TEST (the switch at 'question', gate.js) the
@@ -30,7 +30,7 @@
 // the last field is not a line.
 //
 // This module imports the closed word list and nothing else, so nothing of a player's can reach it but through
-// plainUserOf's own arguments. Pure.
+// plainRequestOf's own arguments. Pure.
 
 import { TRADE_WORDS } from './tradeWords.js';
 

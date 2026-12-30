@@ -67,7 +67,7 @@ import { withoutAnswersEnd } from './tail.js';
 import { tradeWordIn } from './tradeWords.js';
 import { MONTH_NAMES, OWN_NAME_WORD, storedHoldingsOf, strayNumberOf, withoutNames } from './numbers.js';
 import {
-  holdsUnitedStates, losesItsDeadline, miscountsStretch, namesTwoEvents, onlySaysWhenDue, staleTimeOf, strayPartOf, withoutInitialPoints, withoutStretches,
+  dropsOneOfTwo, holdsUnitedStates, losesItsDeadline, miscountsStretch, onlySaysWhenDue, staleTimeOf, strayPartOf, withoutInitialPoints, withoutStretches,
   withoutUnitedStates,
 } from './readings.js';
 
@@ -267,7 +267,7 @@ export function checkPlainLine(kind, field, { company, route, stored, names = {}
   if (!question) {
     if (SAID_NONE.test(line)) return refuse('no_event', 'said_none');
     if (onlySaysWhenDue(storedOwn[0])) return refuse('no_event', 'only_when_due');
-    if (namesTwoEvents(storedOwn[0]) && !namesTwoEvents(read)) return refuse('no_event', 'one_of_two');
+    if (dropsOneOfTwo(read, storedOwn[0])) return refuse('no_event', 'one_of_two');
   }
   // the points of "U.S." end nothing: the shape, and the words that speak of the player, are read without them
   const unpointed = withoutInitialPoints(read);

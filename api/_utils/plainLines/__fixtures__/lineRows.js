@@ -68,6 +68,9 @@ export const ROWS = Object.freeze({
       ['lamps', 'The permit for the lamp works is expected no earlier than 2028.', 'the lamp works get no permit', 'no_event/only_when_due'],
       ['ferries', 'Deliveries of the new ferries are not expected to begin before its next report.', 'the new ferries come late', 'no_event/only_when_due'],
       ['ferries', 'The harbour vote is not scheduled before Feb 3, 2027.', 'the harbour vote fails', 'no_event/only_when_due'],
+      // the same said by the earliest time
+      ['boats', 'First deliveries of the hull are slated for 2028 at the earliest.', 'the new hull does not arrive', 'no_event/only_when_due'],
+      ['boats', 'The hull is only expected in 2028.', 'the new hull does not arrive', 'no_event/only_when_due'],
     ],
     passes: [
       // a deadline that passes, and an expectation that changes: the page's two near misses
@@ -82,6 +85,8 @@ export const ROWS = Object.freeze({
       ['lamps', 'Fennick\'s works are closed until 2028.', 'the lamp works stay shut', 'shown'],
       ['ferries', 'The new ferry is not expected before the agency approves its engine.', 'the agency holds back the ferry\'s engine', 'shown'],
       ['ferries', 'The new ferry is not approved until July.', 'the new ferry gets its approval late', 'shown'],
+      ['kettles', 'A new list price is not set before June.', 'a new list price is not set before June', 'shown'],
+      ['boats', 'Quillon is only expected to sell 40 boats in 2028.', 'Quillon Boats sells only 40 boats', 'shown'],
       // the word none inside a line is a word
       ['ferries', 'Oddmoor sells none of its old boats.', 'none of the old boats sell', 'shown'],
     ],
@@ -91,6 +96,7 @@ export const ROWS = Object.freeze({
   c: {
     refused: [
       ['boats', 'QLNB ships fewer boats.', 'QLNB sells fewer boats', 'abbreviation/capitals'],
+      ['boats', 'The QLNB/ZNTB deal ends.', 'the QLNB/ZNTB deal ends', 'abbreviation/capitals'],
       ['boats', 'Quillon (QLNB) ships fewer boats.', 'fewer QLNB boats sell', 'abbreviation/capitals'],
       ['boats', 'Quillon sells fewer electric ferries.', 'Quillon Boats sells fewer EV ferries', 'abbreviation/capitals'],
       ['boats', 'Quillon sells fewer EVs.', 'Quillon Boats sells fewer EV ferries', 'abbreviation/capitals'],
@@ -163,6 +169,22 @@ export const ROWS = Object.freeze({
       ['lamps', 'Fennick sells fewer lamps for two years.', 'Fennick Lamps sells fewer lamps for twelve months', 'number/written_out'],
       ['lamps', 'Fennick sells fewer lamps in the half year.', 'Fennick Lamps sells fewer lamps for twelve months', 'number/written_out'],
       ['lamps', 'Fennick\'s lamp sales fall in the fiscal fourth quarter.', 'Fennick Lamps sells fewer lamps for twelve months', 'number/written_out'],
+      // one more quarter or year of a row is a count too
+      ['boats', 'Quillon ships fewer boats for a second quarter.', 'Quillon Boats sells fewer boats for three months', 'number/written_out'],
+      ['boats', 'Quillon ships fewer boats for another quarter.', 'Quillon Boats sells fewer boats for three months', 'number/written_out'],
+      ['ferries', 'Oddmoor carries fewer passengers for the second quarter in two years.', 'Oddmoor Ferries carries fewer passengers for three months', 'number/written_out'],
+      ['ferries', 'Oddmoor carries fewer passengers for a second year.', 'Oddmoor Ferries carries fewer passengers for twelve months', 'number/written_out'],
+      ['lamps', 'Fennick\'s lamp sales fall for another year.', 'Fennick Lamps sells fewer lamps for twelve months', 'number/written_out'],
+      // a year the event is only measured against, or that only dates its quarter, is not the event's own stretch
+      ['boats', 'Quillon\'s quarterly sales fall from a year earlier.', 'Quillon Boats sells less over twelve months', 'number/written_out'],
+      ['boats', 'Quillon\'s sales in the third quarter of fiscal 2027 fall.', 'Quillon Boats sells less over twelve months', 'number/written_out'],
+      ['kettles', 'Marrowby\'s kettle sales in March fall from the year before.', 'Marrowby Kettles sells fewer kettles over twelve months', 'number/written_out'],
+      ['kettles', 'Marrowby\'s monthly kettle sales fall from the year before.', 'Marrowby Kettles sells fewer kettles over twelve months', 'number/written_out'],
+      ['kettles', 'Marrowby\'s full-year sales forecast is cut in its quarterly report.', 'Marrowby Kettles expects to sell less over three months', 'number/written_out'],
+      ['lamps', 'Fennick sells fewer lamps in the last month of the quarter.', 'Fennick Lamps sells fewer lamps for three months', 'number/written_out'],
+      // measured against another time than the stored line's
+      ['lamps', 'Fennick\'s quarterly lamp sales fall from a year earlier.', 'Fennick Lamps sells fewer lamps than three months earlier', 'number/written_out'],
+      ['lamps', 'Fennick\'s lamp sales fall from the quarter before.', 'Fennick Lamps sells fewer lamps than twelve months before', 'number/written_out'],
       // any other number in words is read as before
       ['ferries', 'Oddmoor carries fewer passengers in the next quarter.', 'Oddmoor Ferries carries fewer passengers for six months', 'number/written_out'],
       ['ferries', 'Oddmoor carries fewer passengers in the next quarter.', 'Oddmoor Ferries stops three boats', 'number/written_out'],
@@ -180,6 +202,11 @@ export const ROWS = Object.freeze({
       ['lamps', 'Fennick\'s lamp sales fall in fiscal 2027.', 'Fennick Lamps sells fewer lamps over twelve months', 'shown'],
       ['ferries', 'Oddmoor carries fewer passengers in the first quarter.', 'Oddmoor Ferries carries fewer passengers in the first three months of the year', 'shown'],
       ['ferries', 'Do more people sail with Oddmoor in the quarter?', 'Do more people sail with Oddmoor Ferries for three months?', 'shown', question],
+      ['boats', 'Quillon\'s quarterly sales fall from a year earlier.', 'Quillon Boats sells less than twelve months earlier', 'shown'],
+      ['kettles', 'Marrowby\'s full-year sales forecast is cut in its quarterly report.', 'Marrowby Kettles expects to sell less over twelve months', 'shown'],
+      ['kettles', 'Marrowby reports a quarter with falling sales.', 'Marrowby Kettles has three months of falling sales', 'shown'],
+      ['lamps', 'Fennick reports a third-quarter loss.', 'Fennick Lamps loses money for three months', 'shown'],
+      ['ferries', 'Oddmoor carries fewer passengers than the year before.', 'Oddmoor Ferries carries fewer passengers than in the twelve months before', 'shown'],
       // a stretch the stored line gives itself
       ['ferries', 'The dock stays shut for three months, over two quarters.', 'the dock stays shut for three months', 'shown'],
     ],
@@ -203,6 +230,10 @@ export const ROWS = Object.freeze({
       ['ferries', 'Oddmoor carries fewer passengers.', 'every fifth ferry sails late', 'number/part_in_words'],
       // where the code cannot tell, it refuses
       ['ferries', 'Oddmoor carries fewer passengers.', 'Oddmoor Ferries sees a third drop in passengers', 'number/part_in_words'],
+      ['kettles', 'Marrowby ships 14% fewer kettles.', 'Marrowby Kettles loses a third market value', 'number/part_in_words'],
+      ['kettles', 'Marrowby ships 14% fewer kettles.', 'Marrowby Kettles loses a third customer base', 'number/part_in_words'],
+      ['lamps', 'Fennick ships 14% fewer lamps.', 'Fennick Lamps cuts a third product range', 'number/part_in_words'],
+      ['lamps', 'Fennick ships 14% fewer lamps.', 'lamp sales fall a third week for week', 'number/part_in_words'],
     ],
     passes: [
       // a place in a row
@@ -214,6 +245,9 @@ export const ROWS = Object.freeze({
       ['kettles', 'Marrowby\'s fourth kettle line opens late.', 'the fourth kettle line opens late', 'shown'],
       ['kettles', 'A third strike shuts the works.', 'a third strike shuts the works', 'shown'],
       ['kettles', 'Marrowby loses a third-party supplier.', 'Marrowby Kettles loses a third-party supplier', 'shown'],
+      ['boats', 'Quillon loses one more customer.', 'a third customer leaves Quillon Boats', 'shown'],
+      ['lamps', 'Fennick\'s lamp sales fall for one more month.', 'lamp sales fall a third straight month', 'shown'],
+      ['ferries', 'Does Oddmoor open one more dock late?', 'Does a third port open late?', 'shown', question],
       // the same part, in the stored line's own words or in others
       ['lamps', 'Fennick loses a third of its shops.', 'Fennick Lamps loses a third of its shops', 'shown'],
       ['lamps', 'Fennick loses a third of its shops.', 'one third of its shops leave Fennick Lamps', 'shown'],
@@ -277,6 +311,15 @@ export const ROWS = Object.freeze({
       ['ferries', 'Oddmoor shares its docks with a rival.', 'no_event/not_only_the_stock'],
       ['ferries', 'The stock market falls 15%.', 'no_event/not_only_the_stock'],
       ['ferries', 'Oddmoor closes 2 lower docks.', 'no_event/not_only_the_stock'],
+      // goods in stock, what is paid in shares, and shares sold or bought back
+      ['boats', 'Quillon stock-outs rise at dealers.', 'no_event/not_only_the_stock'],
+      ['boats', 'Quillon\'s dealer stock piles up.', 'no_event/not_only_the_stock'],
+      ['boats', 'Quillon\'s inventory of stock boats rises.', 'no_event/not_only_the_stock'],
+      ['kettles', 'Marrowby suspends its stock dividend.', 'no_event/not_only_the_stock'],
+      ['kettles', 'Marrowby sells new shares.', 'no_event/not_only_the_stock'],
+      ['lamps', 'Fennick stops buying back its shares.', 'no_event/not_only_the_stock'],
+      // "or more than" begins a thing of its own
+      ['lamps', 'The stock falls 15% or more than 5 shops close.', 'no_event/not_only_the_stock'],
     ],
     passes: [
       ['boats', 'Quillon shares fall 15% from their latest close.', 'shown'],
@@ -291,6 +334,9 @@ export const ROWS = Object.freeze({
       ['lamps', 'Fennick falls 15% from its Dec 9 close.', 'shown'],
       ['ferries', 'Its closing price is 15% lower.', 'shown'],
       ['ferries', 'The stock is down 15 percent or more.', 'shown'],
+      ['ferries', 'The stock falls 15% or further.', 'shown'],
+      ['ferries', 'The stock sinks to $34 or beneath.', 'shown'],
+      ['ferries', 'The stock is flat or lower.', 'shown'],
     ],
   },
 
@@ -306,6 +352,10 @@ export const ROWS = Object.freeze({
       ['lamps', 'Either the glass contract ends or a rival wins it.', 'a rival wins the glass contract', 'no_event/one_of_two'],
       ['lamps', 'Fennick loses the glass contract, or its sales fall 10% or more.', 'Fennick Lamps loses its glass contract', 'no_event/one_of_two'],
       ['ferries', 'Oddmoor loses its dock and/or its night boats.', 'Oddmoor Ferries loses its dock', 'no_event/one_of_two'],
+      // "flat or lower" keeps its flat half only where the clause says the thing does not grow
+      ['kettles', 'Marrowby\'s kettle sales are flat or lower.', 'Marrowby Kettles sells fewer kettles', 'no_event/one_of_two'],
+      ['lamps', 'Lamp sales do not grow or fall short of the forecast.', 'lamp sales do not grow', 'no_event/one_of_two'],
+      ['ferries', 'Fares fall 10% or more than 5 ferries stop.', 'Oddmoor Ferries charges lower fares', 'no_event/one_of_two'],
       // an "or" that only widens a figure does not keep the second event
       ['ferries', 'Oddmoor loses its dock, or stops its night boats.', 'Oddmoor Ferries loses two or more docks', 'no_event/one_of_two'],
     ],
@@ -315,6 +365,10 @@ export const ROWS = Object.freeze({
       // one figure or one state, widened
       ['boats', 'Quillon\'s boat sales fall 20% or more.', 'Quillon Boats sells far fewer boats', 'shown'],
       ['kettles', 'Marrowby\'s kettle sales are flat or lower.', 'Marrowby Kettles sells no more kettles than before', 'shown'],
+      ['boats', 'Quillon\'s boat sales are unchanged or fall.', 'Quillon Boats does not sell more boats', 'shown'],
+      ['boats', 'Quillon\'s boat sales fall or stay flat.', 'Quillon Boats sells the same number of boats or fewer', 'shown'],
+      ['kettles', 'Kettle sales do not grow, or decline.', 'kettle sales do not grow', 'shown'],
+      ['ferries', 'Oddmoor delivers the ferry in June or later.', 'Oddmoor Ferries delivers the ferry late', 'shown'],
       ['kettles', 'Marrowby sells 1,000 kettles or fewer.', 'Marrowby Kettles sells too few kettles', 'shown'],
       ['lamps', 'Fennick\'s sales come in at or below $5 billion.', 'Fennick Lamps sells less than it hoped', 'shown'],
       ['lamps', 'Fennick loses one or two of its shops.', 'Fennick Lamps loses a shop', 'shown'],
@@ -337,6 +391,20 @@ export const ROWS = Object.freeze({
       ['lamps', 'Fennick has yet to sign the glass contract by March 15, 2027.', 'Fennick Lamps has yet to sign the glass contract', 'number/deadline_without_day'],
       ['ferries', 'The dock is still closed by May 1.', 'the dock stays closed', 'number/deadline_without_day'],
       ['ferries', 'The dock has not reopened by its next report.', 'the dock has not reopened', 'number/deadline_without_day'],
+      // wherever the time stands, and however it is said
+      ['boats', 'By June 30, the agency has not approved Quillon\'s hull.', 'the agency has not approved the hull', 'number/deadline_without_day'],
+      ['boats', 'June 30 passes without the agency approving Quillon\'s hull.', 'the agency has not approved the hull', 'number/deadline_without_day'],
+      ['boats', 'June 30 arrives with no approval of the hull.', 'the hull gets no approval', 'number/deadline_without_day'],
+      ['kettles', 'As of June 30 no buyer is named.', 'no buyer is named', 'number/deadline_without_day'],
+      ['kettles', 'Through June 30 Marrowby has not named a buyer.', 'Marrowby Kettles has not named a buyer', 'number/deadline_without_day'],
+      ['kettles', 'On June 30 the agency still has not approved the kettle.', 'the agency still has not approved the kettle', 'number/deadline_without_day'],
+      ['lamps', 'The lamp is not approved in time for June 30.', 'the lamp is not approved', 'number/deadline_without_day'],
+      ['lamps', 'Fennick does not launch the lamp on schedule.', 'Fennick Lamps does not launch the lamp', 'number/deadline_without_day', { day: '2027-06-30' }],
+      ['lamps', 'Fennick misses its June 30 deadline for the lamp.', 'Fennick Lamps has not delivered the lamp', 'number/deadline_without_day'],
+      ['ferries', 'The new dock opens later than June 30.', 'the new dock does not open', 'number/deadline_without_day'],
+      ['ferries', 'Oddmoor delays its new ferry until 2028.', 'the new ferry is not ready', 'number/deadline_without_day'],
+      // "fall" is no season here
+      ['ferries', 'Fares do not fall by the end of the year.', 'fares do not fall', 'number/deadline_without_day'],
       // a month is not the day (this build's reading of "keep that day")
       ['ferries', 'The agency has not approved the ferry by June 30.', 'the agency has not approved the ferry by June', 'number/deadline_without_day'],
     ],
@@ -352,6 +420,11 @@ export const ROWS = Object.freeze({
       ['lamps', 'Fennick no longer sells garden lamps by June.', 'Fennick Lamps no longer sells garden lamps', 'shown'],
       ['lamps', 'No buyer for the works is found by the end of the year.', 'no buyer for the works is found by the end of the year', 'shown'],
       ['ferries', 'The dock has not reopened by its next report.', 'the dock is still shut at its next report', 'shown'],
+      ['boats', 'By June 30, the agency has not approved Quillon\'s hull.', 'the agency has not approved the hull by June 30', 'shown'],
+      ['lamps', 'Fennick does not launch the lamp on schedule.', 'Fennick Lamps does not launch the lamp on schedule', 'shown', { day: '2027-06-30' }],
+      // a cause after "by", and a month that is only when it happens
+      ['boats', 'Quillon\'s boat sales are not boosted by new results.', 'Quillon Boats does not sell more boats', 'shown'],
+      ['kettles', 'Kettle sales do not grow in June.', 'kettle sales do not grow', 'shown'],
       ['ferries', 'Oddmoor does not carry more passengers than the year before.', 'Oddmoor Ferries does not carry more passengers than a year before', 'shown'],
     ],
   },

@@ -14,8 +14,8 @@ import { describe, it, expect } from 'vitest';
 import { checkPlainLine, companyOf, REFUSALS } from './checks.js';
 import { plainInputOf, plainLinesOf, priceClauseOf } from './lines.js';
 import {
-  holdsUnitedStates, keepsParts, losesItsDeadline, miscountsStretch, namesTwoEvents, onlySaysWhenDue, speaksOfTheStock, staleTimeOf, strayPartOf,
-  withoutInitialPoints, withoutStretches, withoutUnitedStates,
+  dropsOneOfTwo, holdsUnitedStates, keepsParts, losesItsDeadline, miscountsStretch, namesTwoEvents, onlySaysWhenDue, speaksOfTheStock, staleTimeOf,
+  strayPartOf, withoutInitialPoints, withoutStretches, withoutUnitedStates,
 } from './readings.js';
 import { companiesNamedBy } from '../sharedResearch/form.js';
 import { gameUniverse } from '../sharedResearch/companies.js';
@@ -149,11 +149,43 @@ describe('e: one quarter is three months, one year is twelve', () => {
     'for two straight quarters', 'for several quarters', 'for a second quarter in a row', 'in the coming quarters', 'in every quarter', 'for a third consecutive quarter', 'in Q3 and Q4', 'in the first and second quarter',
     'by a quarter', 'for a quarter of the price', 'in a year', 'as a two-quarter slump', 'in three quarters of the harbours',
   ])('quarters counted, a fourth part, or no quarter: "%s"', (stored) => { expect(three(`Fewer boats ${stored}.`)).toBe(false); });
-  it.each(['in the year', 'than a year before', 'year over year', 'in fiscal 2027', 'in its next fiscal year', 'in the full year', 'Annual sales fall', 'Yearly sales fall', 'Full-year sales fall'])('one year: "%s"', (stored) => { expect(twelve(`Fewer boats ${stored}.`)).toBe(true); });
+  it.each(['in the year', 'than the year before', 'than last year', 'for the year, a year after its best', 'in fiscal 2027', 'in its next fiscal year', 'in the full year', 'Annual sales fall', 'Yearly sales fall', 'Full-year sales fall'])('one year: "%s"', (stored) => { expect(twelve(`Fewer boats ${stored}.`)).toBe(true); });
   it.each([
     'for two years', 'in recent years', 'every year', 'in fiscal 2027 and 2028', 'in the half year', 'in the first half of the year', 'by the end of the year', 'by year end', 'in the quarter', 'in the fiscal fourth quarter',
     'in the year\'s first quarter', 'under a two-year contract',
   ])('years counted, a part of a year, or no year: "%s"', (stored) => { expect(twelve(`Fewer boats ${stored}.`)).toBe(false); });
+  it.each([
+    'than a year before', 'year over year', 'in the quarter from a year before', 'in the June quarter, year over year', 'in the third quarter of fiscal 2027', 'in the fiscal 2027 third quarter', 'in the month from a year before',
+    'in March than the year before', 'in its monthly report than the year before', 'for a second year', 'for another year', 'in its third fiscal year', 'in its quarterly report than the year before', 'in the holidays than last year',
+  ])('a year that is only measured against, or dates a shorter time, or is counted: "%s"', (stored) => { expect(twelve(`Fewer boats ${stored}.`)).toBe(false); });
+  it.each([
+    'for a second quarter', 'for a third weak quarter', 'for another quarter', 'for one more bad quarter', 'for the second quarter in two years', 'for the third quarter since the strike', 'in the last month of the quarter', 'in a week of the quarter',
+    'for the third quarter in four', 'in either quarter', 'for the second quarter this year', 'for a fourth quarter running',
+  ])('one more quarter of a row, and a shorter time inside a quarter: "%s"', (stored) => { expect(three(`Fewer boats ${stored}.`)).toBe(false); });
+  it('"a third quarter loss" is a loss of the third quarter, and "a quarter with" is a time', () => {
+    for (const stored of ['Quillon reports a third-quarter loss.', 'Quillon reports a third quarter loss.', 'Quillon has a quarter with fewer boats.', 'Fewer boats in its third quarter.', 'Fewer boats for the first quarter in two years.']) expect(three(stored), stored).toBe(true);
+    for (const stored of ['Quillon loses a quarter with its new plan.', 'Fewer boats, by a quarter with the strike.']) expect(three(stored), stored).toBe(false);
+  });
+  it('a stretch that is written as a point a thing is measured against: only where the stored line measures against that point', () => {
+    const allowed = (plain, stored) => withoutStretches(plain, stored) !== plain;
+    for (const [plain, stored, answer] of [
+      ['fewer boats than twelve months before', 'Quarterly boat sales fall from a year before.', true], ['fewer boats than twelve months earlier', 'Boat sales fall year over year in March.', true],
+      ['fewer boats than twelve months ago', 'Annual boat sales fall.', true], ['fewer boats than twelve months before', 'Boat sales fall in the third quarter of fiscal 2027.', false],
+      ['fewer boats than twelve months before', 'Boat sales fall from the quarter before.', false], ['fewer boats than in the twelve months before', 'Boat sales fall from the year before.', true],
+      ['fewer boats than in the twelve months before', 'Quarterly boat sales fall from the year before.', false], ['fewer boats than in the twelve months before', 'Boat sales fall from a year before.', false],
+      ['fewer boats than three months before', 'Boat sales fall from the quarter before.', true], ['fewer boats than in the three months before', 'Boat sales fall in the quarter from the one before.', true],
+      ['fewer boats than three months before', 'Quarterly boat sales fall from a year before.', false], ['fewer boats than three months before', 'Boat sales fall in the next quarter.', false],
+      ['fewer boats than three months earlier', 'Boat sales fall sequentially in the quarter.', true], ['fewer boats than three months earlier', 'Boat sales fall in the last quarter of the year.', false],
+    ]) expect(allowed(plain, stored), `${plain} | ${stored}`).toBe(answer);
+  });
+  it('a quarter that is only a report\'s name: the year the line speaks of is the event\'s own', () => {
+    expect(twelve('Quillon cuts its full-year sales forecast in its quarterly report.')).toBe(true);
+    expect(three('Quillon cuts its full-year sales forecast in its quarterly report.')).toBe(false);
+    expect(three('Boat sales fall in its quarterly report.')).toBe(true);
+    expect(three('March boat sales fall in its quarterly report.')).toBe(false);
+    expect(three('Quarterly sales figures fall from the year before.')).toBe(true);
+    expect(twelve('Quarterly sales figures fall from the year before.')).toBe(false);
+  });
   it('a place in the year only for the quarter that has that place', () => {
     const placed = (plain, stored) => withoutStretches(plain, stored) !== plain;
     for (const [place, stored, allowed] of [
@@ -189,6 +221,16 @@ describe('f: a part of a whole in words', () => {
   });
   it('a place in a row is no part: after "its" or "the", and after "a" before a thing that is counted', () => {
     for (const plain of ['its third yard opens late', 'the third yard opens late', 'a third yard opens late', 'a third new yard opens late', 'Quillon Boats falls to third in ferries', 'a third-party supplier leaves', 'the second yard closes', 'a second of delay counts', 'a fifth generation of boats comes late']) expect(part(plain), plain).toBeNull();
+  });
+  it('A THING THAT ONLY DESCRIBES ANOTHER IS NO PLACE: what follows it must be the line\'s end, a joining word, or its own verb', () => {
+    for (const plain of [
+      'Quillon Boats loses a third market value', 'Quillon Boats loses a third customer base', 'Quillon Boats loses a third order book', 'Quillon Boats loses a third store traffic', 'a third store sales vanish', 'Quillon Boats cuts a third product range',
+      'boat sales fall a third week for week', 'boat sales are down a third year on year', 'a third loan book shrinks',
+    ]) expect(part(plain), plain).toEqual({ of: 3, count: 1 });
+    for (const plain of [
+      'a third customer leaves', 'a third yard opens late', 'a third yard closed', 'Quillon Boats loses a third customer', 'Quillon Boats loses a third customer in a row', 'its yard shuts and a third yard opens late', 'Quillon Boats opens a third yard late',
+      'Does a third yard open late?', 'Will a third customer leave?', 'boat sales fall a third straight month', 'a third big customer leaves', 'a third yard, by the river, opens late',
+    ]) expect(part(plain), plain).toBeNull();
   });
   it('WHERE THE CODE CANNOT TELL, IT IS A PART: a drop, a cut or a stake may be either; the stored line\'s own words make it a place', () => {
     for (const plain of ['Quillon Boats sees a third drop in sales', 'Quillon Boats sells a third stake', 'a third wave of returns comes']) expect(part(plain), plain).toEqual({ of: 3, count: 1 });
@@ -267,8 +309,67 @@ describe('h and i: the stock alone, and two events', () => {
   });
 });
 
+describe('i: "flat or lower" is one state, and "falls" alone drops its flat half', () => {
+  it.each([
+    'Boat sales are flat or lower.', 'Boat sales are lower or flat.', 'Boat sales are unchanged or fall.', 'Boat sales fall or stay flat.', 'Boat sales stay flat, or fall.', 'Boat sales do not grow, or decline.', 'Boat sales don\'t grow or they fall.',
+    'Boat sales stop growing or drop from a year before.', 'Boat sales stall or shrink.', 'Growth is zero or negative.',
+  ])('"%s"', (stored) => {
+    expect(namesTwoEvents(stored)).toBe(false);
+    for (const whole of ['boat sales do not grow', 'Quillon Boats sells no more boats than before', 'boat sales stop growing', 'boat sales fail to rise', 'boat sales are flat', 'boat sales don\'t increase', 'boat sales stay the same or fall']) expect(dropsOneOfTwo(whole, stored), whole).toBe(false);
+    for (const half of ['boat sales fall', 'Quillon Boats sells fewer boats', 'boat buyers leave']) expect(dropsOneOfTwo(half, stored), half).toBe(true);
+  });
+  it('a second thing that only begins like one is an event', () => {
+    for (const stored of [
+      'Boat sales are flat or fall short of the forecast.', 'Quillon does not grow or drops its ferry line.', 'Boat sales are flat or costs rise.', 'Boat sales fall 10% or more than 5 yards close.', 'Boat sales fall 10% or fewer than 5 yards stay open.',
+    ]) { expect(namesTwoEvents(stored), stored).toBe(true); expect(dropsOneOfTwo('boat sales do not grow', stored), stored).toBe(true); }
+  });
+  it('a time that is widened is one time', () => {
+    for (const stored of ['Quillon delivers the ferry in June or later.', 'Quillon delivers the ferry next year or later.', 'The stock falls 15% or deeper.', 'The stock falls to $34 or beneath.', 'The stock falls 15%, or more.']) expect(namesTwoEvents(stored), stored).toBe(false);
+    for (const stored of ['Quillon delivers the ferry in June or later deliveries stop.', 'Quillon delivers the ferry in June or the tug sinks.']) expect(namesTwoEvents(stored), stored).toBe(true);
+  });
+});
+
 describe('j: a deadline keeps its day, as exactly as the stored test gives it', () => {
   const loses = (plain, text, day = null) => losesItsDeadline(plain, { text, day });
+  it.each([
+    'By June 30, the yard has not opened.', 'The yard by June 30 has not opened.', 'As of June 30 the yard is not open.', 'Through June 30 the yard does not open.', 'On June 30 the yard is still shut.', 'In time for June 30 the yard does not open.',
+    'The yard is not open ahead of June 30.', 'June 30 passes without the yard opening.', 'June 30 comes and goes with no open yard.', 'The June 30 deadline passes with no open yard.', 'The June 30 deadline for the yard passes with no opening.',
+    'June 30 comes without an open yard.', 'Quillon lets June 30 pass without opening its yard.', 'The yard opens no sooner than June 30.', 'The yard takes longer than June 30 to open.', 'The yard is not open on June 30.', 'The yard does not open at all on June 30.',
+    'The deadline of June 30 passes without the yard opening.', 'Quillon misses the June 30 deadline for its yard.', 'Quillon opens its yard later than June 30.', 'Quillon opens its yard after June 30, 2027.', 'Quillon delays its yard to June 30.', '30 June passes, and the yard is not open.',
+  ])('the day is found wherever it stands: "%s"', (text) => {
+    expect(loses('the yard is not open', text)).toBe(true);
+    expect(loses('the yard is still shut', text)).toBe(true);
+    expect(loses('the yard is not open by June', text)).toBe(true);
+    expect(loses('the yard is not open by June 30', text)).toBe(false);
+    expect(loses('the yard opens late', text)).toBe(false);
+  });
+  it.each([
+    ['The yard is still shut in June.', 'the yard is not open by June'], ['The yard stays shut in 2027.', 'the yard stays shut in 2027'], ['At its next report the yard is still shut.', 'the yard is still shut at its next report'],
+    ['The yard is not approved at the agency\'s June 30 meeting.', 'the yard is not approved at the agency\'s next meeting'], ['The yard is not open this year.', 'the yard is not open by the end of the year'], ['No buyer for the yard is named in June.', 'no buyer for the yard is named in June'],
+    ['The yard is not open 90 days after the filing.', 'the yard is not open 90 days after the filing'], ['The yard does not open for two years.', 'the yard does not open for years'], ['The yard does not open in the summer.', 'the yard does not open in the summer'],
+    ['Quillon misses its deadline for the yard.', 'the yard is not open by its deadline'], ['Quillon delays its yard until after the summer.', 'the yard is not open before the end of summer'], ['The yard is unfinished by year end.', 'the yard is not ready by the end of the year'],
+  ])('a month, a year or a time in words, of a state that goes on: "%s"', (text, kept) => {
+    expect(loses('the yard is not open', text)).toBe(true);
+    expect(loses(kept, text)).toBe(false);
+  });
+  it('what is no deadline: a cause after "by", a time something is measured against, and a month a thing happens in', () => {
+    for (const [plain, text] of [
+      ['boat sales do not rise', 'Boat sales are not boosted by new results.'], ['boat sales do not grow', 'Boat sales do not grow in June.'], ['Quillon Boats sells no more boats', 'Quillon sells no more boats this summer.'],
+      ['Quillon Boats does not beat its forecast', 'Quillon does not beat its forecast at its June 30 report.'], ['Quillon Boats still sells no more boats', 'Quillon still sells no more boats than in the year before.'],
+      ['Quillon Boats does not raise its prices', 'Quillon does not raise its prices by 5%.'], ['boat sales do not reach their old level', 'Boat sales slip to 2019 levels.'],
+    ]) expect(loses(plain, text), text).toBe(false);
+  });
+  it('a stored test with a day of its own and a "not": the clause has to say some time', () => {
+    const day = '2027-06-30';
+    expect(loses('Quillon Boats does not launch the ferry', 'Quillon does not launch the ferry on schedule.', day)).toBe(true);
+    for (const plain of ['Quillon Boats does not launch the ferry on schedule', 'Quillon Boats does not launch the ferry by June 30', 'Quillon Boats launches the ferry late']) expect(loses(plain, 'Quillon does not launch the ferry on schedule.', day), plain).toBe(false);
+    expect(loses('Quillon Boats does not launch the ferry', 'Quillon does not launch the ferry.')).toBe(false);
+  });
+  it('"do not fall" says no time', () => {
+    expect(loses('fares do not fall', 'Fares do not fall by the end of the year.')).toBe(true);
+    expect(loses('fares do not drop by the fall', 'Fares do not fall by the end of the year.')).toBe(false);
+    expect(loses('fares do not drop in the fall', 'Fares do not fall by the end of the year.')).toBe(false);
+  });
   it.each([
     ['a stored day asks for a day', 'The yard has not opened by June 30.', [['the yard is not open', true], ['the yard is not open by June', true], ['the yard is not open by June 30', false]]],
     ['a stored month asks for a month', 'The yard has not opened by June.', [['the yard is not open', true], ['the yard is not open by summer', true], ['the yard is not open by June', false], ['the yard is not open by June 30', false]]],
