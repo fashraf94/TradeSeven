@@ -63,6 +63,7 @@ const FORMS = {
     'its price raised to': ['Corvane price raised to $62.'],
   },
   advice: {
+    'any order: its verb stands first, and nothing is told behind it': ['Hold onto the shares.', 'Now get back into the stock.', 'Resell Corvane.'],
     'an order to trade': ['Hold Corvane for now.', 'Dealers said orders fell, so sell Corvane.'],
     'an order to trade another stock': ['Buy Halden.', 'Better to own Halden.'],
     'an order after a lead-in': ['For now, hold the shares.', 'With orders down, stay out.'],
@@ -1226,6 +1227,75 @@ describe('3f. the act is the item\'s own: its thing, its place, its party, and a
   });
 });
 
+describe('3g. an order to trade by any verb, and an act wherever its item tells it', () => {
+  const BF = 'business_forecast'; const PUMPS = 'Corvane makes pumps in Ohio.';
+  const on = (line, wanted, ...items) => items.map((itemText) => [line, wanted, itemText]);
+  const ORDERS = ['Buy back the stock now.', 'Buy back the shares.', 'Now buy back the shares.', 'Buy back Corvane now.', 'Buy back into the stock now.', 'Buy back the dip.', 'Sell off the stock now.', 'Hold onto the shares.', 'Resell the stock.', 'Shed the shares.', 'So part with the stock before it runs.', 'Time to get back into the shares.', 'Better to let go of the stock.', 'Do hang onto the shares.', 'Let\'s get back into the stock.', 'After the drop, wade into the shares.', 'The dip is over, so pile back into the stock.', 'Get out of the shares, analysts said.', 'Analysts said to shy away from the stock.', 'Clients were told to offload the shares.', 'It pays to hang onto the shares.', 'There is no need to part with the stock.', 'Don\'t swap out of the shares.', 'Put more money in the stock.'];
+  const NO_ORDERS = ['Exit costs were $3 million.', 'Hold times fell.', 'Cover prices rose 4%.', 'Trade slowed in May.', 'Demand outpaces supply.', 'Repair shops get parts in May.', 'Trade groups and Corvane backed the rule.', 'Work on the plant went on.', 'Crews put out the fire.', 'Buy one, get one free offers ended in May.', 'Corvane\'s shares remain in the S&P 500.', 'Corvane told clients to stop using the pumps.', 'The ruling covers 400 workers.', 'Corvane got out of the lease.', 'Corvane backed out of the merger.', 'It sold off the unit.', 'Corvane will close the plant or sell it.',
+    'Hold times vary by site.', 'Exit fees remain in place.', 'Trade groups oppose the rule.', 'Call centers say the rule is late.', 'Cover prices go up in the spring.', 'Pump prices differ from state to state.', 'Hedge funds bought the stock.', 'Hedge funds oppose the rule.'];
+  it.each(ORDERS)('an order: %s', (line) => {
+    expect(reasonOf(line, { itemText: PUMPS })).toBe('advice');
+    expect(reasonOf(line, { itemText: `${line} ${PUMPS}` })).toBe('advice');
+  });
+  it.each(NO_ORDERS)('no order: %s', (line) => {
+    expect(judged(line, { itemText: `${line} ${PUMPS}` })).toEqual(kept(line));
+  });
+  const ACTS = [
+    // a time in an aside is told of the plant, not of the act
+    ...on('Corvane will close its Lima plant.', 'kept', 'Corvane will close its Lima plant, temporarily idled since May.', 'Corvane will close its Lima plant, shut for two weeks in June.'), ...on('Corvane will scrap the fee.', 'kept', 'Corvane will scrap the fee, charged for six months.'), ...on('Corvane will leave Russia.', 'kept', 'Corvane will leave Russia, its market for a few months.'),
+    ...on('Corvane will close its Lima plant.', BF, 'Corvane will close its Lima plant, for two weeks.', 'Corvane will close its Lima plant, but only temporarily.', 'Corvane will close its Lima plant until further notice.'),
+    // a name that ends in "-ing" is no next act
+    ...on('Corvane will close its Wyoming plant.', 'kept', 'Corvane will close its plant in Casper, Wyoming.'), ...on('Corvane will open a Leeds store.', 'kept', 'Corvane will open stores in Boston, Reading and Leeds.'), ...on('Corvane will sell its Lyra brand.', 'kept', 'Corvane will sell its Vega, Sterling and Lyra brands.'), ...on('Corvane will close its Akron plant.', 'kept', 'Corvane will close its plants in Lima, Lansing and Akron.'),
+    // a hope, a guess or an outlook of the company's prints no plain "will"
+    ...on('Corvane will raise its prices by 5%.', BF, ...['estimates it will', 'projects that it will', 'anticipates it will', 'is confident it will', 'is on track to', 'is on course to', 'reckons it will', 'is certain it will', 'is betting it will', 'is ready to', 'said its goal is to', 'hopes to', 'may', 'is looking to', 'has yet to decide whether to'].map((x) => `Corvane ${x} raise its prices by 5%.`)),
+    ...on('Corvane will raise its prices by 5%.', 'kept', ...['will', 'said it will', 'plans to', 'is set to', 'agreed to', 'has decided to', 'intends to', 'is preparing to', 'told dealers it will'].map((x) => `Corvane ${x} raise its prices by 5%.`)),
+    // and a count of what it will sell is a forecast of sales, whatever the item calls it
+    ...on('Corvane will sell 2 million pumps this year.', BF, 'Corvane plans to sell 2 million pumps this year.', 'Corvane will sell 2 million pumps this year.'), ...on('Corvane will sell 40,000 pumps this year.', BF, 'Corvane is set to sell 40,000 pumps this year.'), ...on('Corvane will sell 3,500 towers to a fund.', 'kept', 'Corvane will sell 3,500 towers to a fund.'), ...on('Corvane said it will sell 2 million pumps this year.', 'kept', 'Corvane said it will sell 2 million pumps this year.'),
+    // behind an "and" it is whoever does the first act, and no one the first is done to
+    ...on('Corvane will close its Lima plant.', 'kept', 'It will buy Orbit for $2 billion and will close its Lima plant.', 'It will pay Norlund a $40 million milestone and will close its Lima plant.', 'It will use Halden software and will close its Lima plant.', 'It will open stores in Austin, Denver and Nashville, and it will close its Lima plant.'),
+    // each act of a list, two of one kind as well, however far behind its "will"
+    ...['spin off its parts unit', 'sell its valve unit to Halden', 'lay off 120 workers at its Lima mill', 'close its timeshare business'].map((act) => [`Corvane will ${act}.`, 'kept', 'Corvane will spin off its parts unit, sell its valve unit to Halden for $90 million, rebrand the hotels under its own name over two years, open new stores in Austin, Denver and Nashville, lay off 120 workers at its Lima mill and close its timeshare business.']),
+    ...on('Corvane will sell its valve unit to Orrin.', BF, 'Corvane will sell its valve unit to Halden for $90 million, and recall 40,000 pumps made by Orrin.'),
+    // an "it" behind another company's sentence is that one, and behind a sentence of no one's the plan's company
+    ...on('Corvane will open a plant in Cork.', BF, `${PUMPS} Orrin said it will cut 200 jobs. It will also open a plant in Cork.`, `${PUMPS} Orrin plans to buy back $100 million of its shares. It will also open a plant in Cork.`, `${PUMPS} Orrin is set to open a plant in Cork.`, `${PUMPS} Orrin plans to hire 300 people, and it will open a plant in Cork.`),
+    ...on('Corvane will open a plant in Cork.', 'kept', `${PUMPS} Work will begin next summer. It will open a plant in Cork.`, `${PUMPS} State officials approved the plan last week. It will open a plant in Cork.`, `${PUMPS} Ohio granted it $2 million. It will open a plant in Cork.`, `${PUMPS} Chief Executive Ana Ruiz spoke to workers. It will open a plant in Cork.`),
+    // "The pump will ship in May" is an act told of its thing, "looking to ship 400 pumps" is none
+    ...on('Corvane will ship the pump in May.', 'kept', 'Corvane showed a new pump. The pump will ship in May.'), ...on('Corvane will ship 400 pumps.', BF, 'Corvane is looking to ship 400 pumps.'),
+    ...on('Corvane will ship the pump this summer.', 'kept', 'Corvane showed a new pump. The pump will ship this summer.'), ...on('Corvane will ship the pump in May.', BF, 'Corvane showed a new pump. The pump will ship as early as May.'),
+    // a word of hope beside the thing is no hope of the company's
+    ...on('The plant will open in May.', 'kept', 'Corvane built a plant in Ohio. The long-anticipated plant will open in May.'),
+    // what is acted on stands near the act, and not only somewhere in the item
+    ...on('Corvane will ship valves.', BF, `Corvane will ship 400 pumps to Ohio in May. The pumps were ordered by farms in the spring, after a wet winter that kept crews out of the fields for weeks and left many of the older machines beyond repair, by the count of the state farm office, which keeps a list of them. Halden makes valves.`),
+    ...on('Corvane will buy a truck fleet.', 'kept', 'Corvane will buy cement from Halden and a truck fleet.'), ...on('Corvane will build a warehouse.', 'kept', 'Corvane will build a plant for its pumps and a warehouse.'), ...on('Corvane will cut a third of its jobs.', BF, 'Corvane will cut jobs in Ohio. It has 900 jobs.'),
+    ...on('Halden\'s plant will close in May.', BF, 'Corvane will close its plant in May, two weeks after Halden\'s plant in Ohio.'), ...on('Halden\'s Dunmore plant will close in May.', BF, 'Corvane will close its Dunmore plant in May, and Halden\'s workers will move.'), ...on('Relief will come out in May.', BF, 'Corvane will launch relief pumps in May.'),
+    ...on('Corvane plans 300 more layoffs.', BF, 'Corvane may announce 300 more layoffs.'), ...on('Corvane plans 300 more layoffs.', 'kept', 'Corvane plans 300 more layoffs.'),
+    ...on('The Dunmore plant will close in May.', BF, 'Corvane will close its Dunmore plant. A union said the Dunmore plant will close in May.'), ...on('The Dunmore plant will close.', BF, 'The Dunmore plant may close. Corvane said it will close a plant.'),
+    ...on('Corvane will close its Dunmore plant.', BF, 'Local papers had it that Corvane will close its Dunmore plant.'), ...on('The Courier reported that Corvane will close its Dunmore plant.', 'kept', 'The Courier reported that Corvane will close its Dunmore plant.'),
+  ];
+  const SET = [
+    ...on('Holders will vote on the merger in May.', BF, 'If a judge agrees, holders will vote on the merger in May.', 'Holders, analysts predict, will vote on the merger in May.'),
+    ...on('The plant will employ 400 people.', BF, 'If the state pays, the plant will employ 400 people.', 'The plant, by one estimate, will employ 400 people.', 'The plant will employ 400 people, assuming the state pays.', 'The plant will employ 400 people only when the state pays.'),
+    ...on('Ana Ruiz will step down in May.', BF, 'Ana Ruiz will step down as chief executive in May, depending on the merger.'), ...on('The FDA will rule on the use of the pump in March.', 'kept', 'The FDA will rule on the pump\'s use in March.'),
+  ];
+  it.each([...ACTS, ...SET])('%s -> %s on: %s', (line, wanted, itemText) => {
+    expect(reasonOf(line, { itemText })).toBe(wanted);
+  });
+  it.each([
+    ['Dealers will replace it free of charge.', BF], ['Holders will vote in May against the merger.', BF], ['Holders will vote on the merger in May with their feet.', BF], ['Holders will vote at the meeting for the merger.', BF], ['Holders will vote on the merger and say no.', BF], ['The FDA will decide in March and spare Corvane.', BF],
+    ['Corvane will start to earn money.', BF], ['Corvane will cut prices to outpace Halden.', BF], ['Corvane will build a plant to silence its critics.', BF], ['Corvane crushes stone for industry.', 'kept'], ['Corvane crushes rock in fields.', 'kept'],
+  ])('%s -> %s, though the item prints it', (line, wanted) => {
+    expect(reasonOf(line, { itemText: `${line} ${PUMPS}` })).toBe(wanted);
+  });
+  it('the small word of a verb may stand behind its object whatever follows', () => {
+    const FOLLOWS = ['into a separate company', 'to cut costs', 'under a new plan', 'across its plants', 'worldwide', '12 months early', 'once a judge agrees', 'or sell it', 'via a listing', 'alongside a rival', 'over two years', 'despite a strike', 'gradually'];
+    const wrong = [['spin', 'the snack unit', 'off'], ['lay', '200 workers', 'off'], ['phase', 'the chip line', 'out']].flatMap(([verb, thing, small]) => FOLLOWS.flatMap((then) => {
+      const [apart, beside] = [`Corvane will ${verb} ${thing} ${small} ${then}.`, `Corvane will ${verb} ${small} ${thing} ${then}.`];
+      return [[apart, apart], [apart, beside], [beside, apart], [beside, beside]].filter(([line, itemText]) => reasonOf(line, { itemText }) !== 'kept');
+    }));
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe('4. what must keep passing: near misses, class by class', () => {
   const NEAR = {
     plan_words: [
@@ -1308,6 +1378,16 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     ['Corvane will close its Dunmore plant.', 'kept', 'Wedbush said Corvane will close its Dunmore plant.'],
     // an act that is not the item's, told as the company's own word on an item that holds an outlook
     ['Corvane said it will close its Salem plant.', 'kept', 'Corvane said it will close its Dunmore plant in May. Its Salem plant will stay open.'],
+    // another kind of thing than the item's, when it names that kind nowhere: it may be another word for it ("couch factory" for "sofa factory"); and a number that stands elsewhere
+    ['Corvane will spin off its glass unit.', 'kept', 'Corvane will spin off its parts unit.'],
+    ['Corvane will buy back $300 million of its shares.', 'kept', 'Corvane will buy back $100 million of its shares and hire 300 people.'],
+    // a word on a part of the business that is none of its results
+    ['Corvane\'s finances are dire.', 'kept'],
+    // an order whose object is only "it", behind some of the leads
+    ['It pays to go back into it.', 'kept'],
+    // a true fact by a word the item does not use for it, or by a place it names for another
+    ['Corvane will close its Ohio plant.', 'business_forecast', 'Corvane will close its plant in Lima, about 80 miles from Dayton, Ohio.'],
+    ['Conductors will get raises totaling 18%.', 'business_forecast'],
     // beside an act: what is so while it happens, and an aim that is no result of the business
     ['Corvane will close its Dunmore plant while profit sinks.', 'kept'],
     ['Corvane will close its Dunmore plant to cut costs.', 'kept'],
