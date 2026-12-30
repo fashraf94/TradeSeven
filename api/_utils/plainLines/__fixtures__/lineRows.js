@@ -219,6 +219,16 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon\'s fiscal 2027 sales fall below fiscal 2025.', 'Quillon Boats sells less than in the twelve months before', 'number/written_out'],
       ['boats', 'Quillon\'s annual sales stop falling.', 'Quillon Boats sells less than in the twelve months before', 'number/written_out'],
       ['boats', 'Quillon\'s annual sales fall from a record.', 'Quillon Boats sells less than in the twelve months before', 'number/written_out'],
+      // the fifth read, and every list ended in every ordinary way
+      ['boats', 'Quillon\'s boat sales fall this quarter and next as demand slows.', 'Quillon Boats sells less for three months', 'number/written_out'],
+      ['boats', 'Quillon\'s boat sales fall in the third quarter and the next, by 10%.', 'Quillon Boats sells less for three months', 'number/written_out'],
+      ['boats', 'Quillon\'s boat sales fall in fiscal 2027 and the following because buyers wait.', 'Quillon Boats sells less over twelve months', 'number/written_out'],
+      ['boats', 'Quillon cuts its quarterly dividend as costs rise.', 'Quillon Boats pays its owners less for three months', 'number/written_out'],
+      ['boats', 'Quillon\'s fiscal 2027 sales fall from fiscal 2025.', 'Quillon Boats sells less than in the twelve months before', 'number/written_out'],
+      ['boats', 'Quillon\'s annual sales fall from pre-pandemic levels.', 'Quillon Boats sells less than in the twelve months before', 'number/written_out'],
+      ['boats', 'Quillon\'s annual sales disappoint as costs rise.', 'Quillon Boats sells less than in the twelve months before', 'number/written_out'],
+      ['boats', 'Quillon\'s annual sales fall to less than 10% of its costs.', 'Quillon Boats sells less than in the twelve months before', 'number/written_out'],
+      ['boats', 'Quillon\'s third-quarter sales fall at every yard year over year.', 'Quillon Boats sells less than in the twelve months before', 'number/written_out'],
     ],
     passes: [
       ['boats', 'Quillon ships fewer boats in the next quarter.', 'Quillon Boats sells fewer boats for three months', 'shown'],
@@ -264,6 +274,15 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon\'s quarterly losses grow in the third quarter.', 'Quillon Boats loses more over three months', 'shown'],
       ['boats', 'Quillon cuts its annual forecast and final dividend.', 'Quillon Boats cuts its forecast for twelve months', 'shown'],
       ['boats', 'Quillon\'s boat orders fall below 40 next quarter.', 'Quillon Boats gets fewer than 40 boat orders for three months', 'shown'],
+      // the fifth read, and every list ended in every ordinary way
+      ['boats', 'Quillon\'s quarterly losses widen in its next report.', 'Quillon Boats loses more over three months', 'shown'],
+      ['boats', 'Quillon\'s annual losses pile up as costs rise.', 'Quillon Boats loses more over twelve months', 'shown'],
+      ['boats', 'Quillon\'s sales show another drop quarter over quarter.', 'Quillon Boats sells less than three months before', 'shown'],
+      ['boats', 'Quillon\'s annual sales fall at every yard year over year.', 'Quillon Boats sells less than in the twelve months before', 'shown'],
+      ['boats', 'Quillon\'s annual sales fall more than 10%.', 'Quillon Boats sells less than in the twelve months before', 'shown'],
+      ['boats', 'Quillon\'s annual sales decline over fiscal 2027.', 'Quillon Boats sells less than in the twelve months before', 'shown'],
+      ['boats', 'As costs rise, Quillon\'s annual sales fall.', 'Quillon Boats sells less than in the twelve months before', 'shown'],
+      ['boats', 'Quillon\'s sales fall from the quarter before, net of returns.', 'Quillon Boats sells less than in the three months before', 'shown'],
     ],
   },
 
@@ -400,6 +419,9 @@ export const ROWS = Object.freeze({
       // the fourth read, and planted bugs no row saw
       ['boats', 'The stock, sales and orders fall.', 'no_event/not_only_the_stock'],
       ['boats', 'The stock falls 15% or boat sales fall amid weak demand.', 'no_event/not_only_the_stock'],
+      // the fifth read, and every list ended in every ordinary way
+      ['boats', 'The stock falls 15% by June, or more boats are returned.', 'no_event/not_only_the_stock'],
+      ['boats', 'The stock falls 15%, or fewer yards open.', 'no_event/not_only_the_stock'],
     ],
     passes: [
       ['boats', 'Quillon shares fall 15% from their latest close.', 'shown'],
@@ -432,6 +454,9 @@ export const ROWS = Object.freeze({
       ['boats', 'The stock, despite a strong year and if the market holds, ends 15% lower.', 'shown'],
       ['boats', 'The stock falls 15% or more amid a selloff.', 'shown'],
       ['boats', 'The shares drop 15% or more next week.', 'shown'],
+      // the fifth read, and every list ended in every ordinary way
+      ['boats', 'In 2027 the stock falls 15% or more.', 'shown'],
+      ['boats', 'The stock falls 15%, or more, amid a selloff.', 'shown'],
     ],
   },
 
@@ -467,6 +492,16 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon\'s boat sales are flat or fall slightly short of its forecast.', 'boat sales of Quillon Boats do not grow', 'no_event/one_of_two'],
       ['boats', 'Quillon\'s boat sales stall or fall sharply behind rivals in the rankings.', 'boat sales of Quillon Boats do not grow', 'no_event/one_of_two'],
       ['boats', 'Quillon\'s boat sales are flat or lower at its next report.', 'boat sales of Quillon Boats do not grow at the same pace', 'no_event/one_of_two'],
+      // the fifth read, and every list ended in every ordinary way
+      ['boats', 'Quillon\'s boat sales stall or it slips in market share.', 'boat sales of Quillon Boats do not grow', 'no_event/one_of_two'],
+      ['boats', 'Quillon\'s boat sales stay flat or fall in customer satisfaction scores.', 'boat sales of Quillon Boats do not grow', 'no_event/one_of_two'],
+      ['boats', 'Quillon\'s boat sales fall in June, or more boats are returned.', 'boat sales of Quillon Boats fall', 'no_event/one_of_two'],
+      ['boats', 'Quillon\'s boat sales fall in 2027 or more buyers cancel.', 'boat sales of Quillon Boats fall', 'no_event/one_of_two'],
+      ['boats', 'Quillon\'s boat sales fall this year or two yards shut.', 'boat sales of Quillon Boats fall', 'no_event/one_of_two'],
+      ['boats', 'Quillon\'s boat sales fall for two quarters, or fewer yards open.', 'boat sales of Quillon Boats fall', 'no_event/one_of_two'],
+      ['boats', 'Quillon\'s boat sales fall 20%, or more boats are returned.', 'boat sales of Quillon Boats fall', 'no_event/one_of_two'],
+      ['boats', 'Quillon\'s fiscal 2027 boat sales are flat or lower.', 'boat sales of Quillon Boats fall', 'no_event/one_of_two'],
+      ['boats', 'Sales at Quillon\'s 3 yards are flat or lower.', 'sales at the 3 yards of Quillon Boats stay flat', 'no_event/one_of_two'],
     ],
     passes: [
       ['boats', 'Quillon loses the ferry contract, or closes its river yard.', 'Quillon Boats loses its ferry contract or closes its river yard', 'shown'],
@@ -497,6 +532,14 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon\'s boat sales fall 20% or more next quarter.', 'boat sales of Quillon Boats fall', 'shown'],
       ['boats', 'Quillon\'s boat sales stay flat or fall in either of its next two reports.', 'boat sales of Quillon Boats do not grow', 'shown'],
       ['boats', 'Quillon\'s boat sales are flat or lower amid weak demand.', 'boat sales of Quillon Boats do not grow amid weak demand', 'shown'],
+      // the fifth read, and every list ended in every ordinary way
+      ['boats', 'Quillon\'s fiscal 2027 boat sales are flat or lower.', 'boat sales of Quillon Boats do not grow', 'shown'],
+      ['boats', 'Quillon\'s boat sales stay flat or fall slightly amid weak demand.', 'boat sales of Quillon Boats do not grow', 'shown'],
+      ['boats', 'Quillon\'s boat sales are flat or lower in its home market.', 'boat sales of Quillon Boats do not grow', 'shown'],
+      ['boats', 'Quillon opens its Ohio yard in June or later despite the strike.', 'Quillon Boats opens its Ohio yard late', 'shown'],
+      ['boats', 'Quillon\'s boat orders fall for two quarters or more.', 'Quillon Boats gets fewer boat orders', 'shown'],
+      ['boats', 'Quillon\'s boat sales fall 20%, or more, in its next report.', 'boat sales of Quillon Boats fall', 'shown'],
+      ['boats', 'Quillon shuts its Ohio yard for a week or two.', 'Quillon Boats shuts its Ohio yard', 'shown'],
     ],
   },
 
@@ -561,6 +604,11 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon does not add new production in Ohio in 2027.', 'Quillon Boats adds no production in Ohio', 'number/deadline_without_day'],
       ['boats', 'The state has not granted Quillon\'s water permit by July 1.', 'the water permit is held up', 'number/deadline_without_day'],
       ['boats', 'The agency has not approved Quillon\'s hull by June 30 amid a budget row.', 'the approval is late', 'number/deadline_without_day'],
+      // the fifth read, and every list ended in every ordinary way
+      ['boats', 'Quillon\'s Ohio line is still not running at the June 30 launch.', 'the Ohio line is down', 'number/deadline_without_day'],
+      ['boats', 'Quillon has not restarted its Ohio line.', 'the Ohio line is offline', 'number/deadline_without_day', { day: '2027-06-30' }],
+      ['boats', 'Quillon does not add a second shift in June.', 'Quillon Boats adds no second shift', 'number/deadline_without_day'],
+      ['boats', 'Quillon does not win new boat buyers by June 30.', 'Quillon Boats wins no new boat buyers', 'number/deadline_without_day'],
     ],
     passes: [
       ['boats', 'The harbour board has not licensed Quillon\'s hull by June 30.', 'the harbour board has not licensed the hull by June 30', 'shown'],
@@ -609,6 +657,11 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon\'s boat sales do not grow in the third quarter as buyers wait.', 'boat sales of Quillon Boats do not grow', 'shown'],
       ['boats', 'Quillon\'s profit before tax does not grow in the third quarter.', 'profit of Quillon Boats does not grow', 'shown'],
       ['boats', 'Quillon does not add customers in the third quarter.', 'Quillon Boats does not add customers', 'shown'],
+      // the fifth read, and every list ended in every ordinary way
+      ['boats', 'Quillon does not add streaming subscribers in its next report.', 'Quillon Boats adds no streaming subscribers', 'shown'],
+      ['boats', 'Quillon does not win new boat buyers in its next report.', 'Quillon Boats wins no new boat buyers', 'shown'],
+      ['boats', 'As buyers wait, Quillon\'s boat sales do not grow in the third quarter.', 'boat sales of Quillon Boats do not grow', 'shown'],
+      ['boats', 'Quillon has not restarted its Ohio line.', 'the Ohio line is still offline on June 30', 'shown', { day: '2027-06-30' }],
     ],
   },
 });

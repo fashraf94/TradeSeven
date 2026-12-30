@@ -29,7 +29,8 @@
 //                         plan's first day. IN DOUBT A TIME IS A DEADLINE. It is asked for as exactly as the stored line
 //                         gives it: "by June" does not keep June 30. Where the "not" only measures ("sales do not grow in
 //                         June", "does not grow its sales in June"), only a time it has not happened BY counts; so it does
-//                         for a clause that may tell of a thing that happened ("shipments are late", "the yard is halted").
+//                         for a clause that may tell of a thing that happened ("shipments are late", "the yard is halted"),
+//                         with the time of a "has not yet" and the stored test's own day.
 //   holdsUnitedStates, withoutUnitedStates, withoutInitialPoints
 //                         (d) "U.S.", "US" and "United States" are one place; the points of a run of single capitals, each
 //                         with its point, end no sentence.
@@ -138,7 +139,9 @@ const JOINS_ON = [
 /** ... and what the thing beside it does: verbs of change, and the plain ones a test is made of. */
 const CHANGES = 'falls?|fell|drops?|dropped|declines?|declined|sinks?|sank|slips?|slipped|slides?|slid|shrinks?|shrank|slumps?|slumped|dips?|dipped|tumbles?|tumbled|plunges?|plunged|slows?|slowed|halves|halved|crash(?:es)?|crashed|weakens?|weakened|softens?|softened|'
   + 'eases?|eased|narrows?|narrowed|contracts?|contracted|decreases?|decreased|grows?|grew|rises?|rose|climbs?|climbed|jumps?|jumped|gains?|gained|improves?|improved|expands?|expanded|increases?|increased|doubles?|doubled|triples?|surges?|surged|soars?|recovers?|'
-  + 'rebounds?|stalls?|stalled|stagnates?|flattens?|miss(?:es|ed)?|lags?|lagged|trails?|trailed|beats?|tops?|topped|exceeds?|disappoints?|collapses?|collapsed|vanish(?:es)?|dry|dries|suffers?';
+  + 'rebounds?|stalls?|stalled|stagnates?|flattens?|miss(?:es|ed)?|lags?|lagged|trails?|trailed|beats?|tops?|topped|exceeds?|disappoints?|collapses?|collapsed|vanish(?:es)?|dry|dries|suffers?|'
+  + 'widens?|widened|deepens?|deepened|mounts?|mounted|worsens?|worsened|swells?|swelled|balloons?|ballooned|(?:piles?|piled|builds?|built|picks?|picked) up|erodes?|eroded|compress(?:es|ed)?|tightens?|tightened|thins?|thinned|evaporates?|moderates?|'
+  + 'accelerates?|accelerated|deteriorates?|deteriorated|cools?|cooled|fades?|faded|dwindles?|dwindled|plateaus?';
 const OTHER_VERBS = 'pass|passes|passed|ends?|ended|closes?|closed|comes?|came|goes|go|went|arrives?|arrived|begins?|began|starts?|started|opens?|expires?|expired|lapses?|lapsed|runs?|ran|turns?|turned|brings?|brought|sees?|saw|finds?|found|leaves?|shows?|showed|'
   + 'fails?|failed|stops?|stopped|stays?|stayed|remains?|remained|sells?|sold|makes?|made|earns?|earned|takes?|took|gets?|got|holds?|held|reach(?:es)?|reached|hits?|lands?|totals?|averages?|loses?|lost|needs?|wins?|won';
 const GOES_ON_WITH = `${JOINS_ON}|${CHANGES}|${OTHER_VERBS}`;
@@ -147,12 +150,16 @@ const GROWN_THINGS = 'sales|revenues?|turnover|profits?|earnings|income|margins?
   + 'exports|backlog|occupancy|(?:market )?share|demand|usage';
 /** An adverb of how. "Supply" and "family" are none, nor are "weekly" and "costly" before a thing. */
 const HOW = '(?!(?:family|supply|assembly|italy|july|reply|ally|rally|only|early|fly|monopoly|anomaly|daily|weekly|monthly|quarterly|yearly|hourly|costly|friendly|likely|elderly)(?![\\p{L}\\p{N}]))[\\p{L}]+ly';
+/** How a result is measured: "fall from the quarter before, net of returns". */
+const MEASURED_SO = 'overall|combined|organically|intraday|net of';
 /**
  * Words that begin a circumstance of what was said, and never a thing of its own: "20% or more next quarter", "15% or lower amid weak demand", "flat
  * or lower because buyers wait". Where a line goes on with anything else, it may say a second thing.
  */
-const WHEN_OR_WHY = `(?:next|last|this) (?:year|quarter|month|week|half|season|time|holiday|${SEASONS})|a (?:year|quarter|month|week|day|share)|yoy|y/y|qoq|q/q|(?:year|quarter|month) (?:over|on) (?:year|quarter|month)|so far|again|overall|combined|organically|intraday|net of`
-  + '|over|during|within|through|throughout|across|among|amid|outside|after|before|since|until|till|once|when|while|because|despite|even|without|given|due to|owing to|thanks to|instead of|rather than|unlike|excluding|including|heading|following|per';
+const A_TIME_OR_A_REASON = `(?:next|last|this) (?:year|quarter|month|week|half|season|time|holiday|${SEASONS})|a (?:year|quarter|month|week|day|share)|yoy|y/y|qoq|q/q|(?:year|quarter|month) (?:over|on) (?:year|quarter|month)|so far|again|${MEASURED_SO}`
+  + '|during|amid|after|before|since|until|till|once|when|while|because|despite|even|without|given|due to|owing to|thanks to|instead of|rather than|excluding|including|heading|following';
+/** ... with those that may tell of a place or a kind of buyer too. */
+const WHEN_OR_WHY = `${A_TIME_OR_A_REASON}|over|within|through|throughout|across|among|outside|unlike|per`;
 
 // ── (h) does a price test's text speak of the stock? ─────────────────────────
 
@@ -233,27 +240,32 @@ function countsUp(before, after) {
 const MORE_OR_LESS = /^(?:more|less|fewer)(?![\p{L}\p{N}]| than(?![\p{L}\p{N}]))/u;
 const ANY_COMPARED = /^(?:more|less|fewer|lower|higher|greater|better|worse|larger|smaller|bigger|longer|shorter|later|earlier|sooner|deeper|steeper|further|above|below|beneath|under|over|beyond)(?![\p{L}\p{N}])(?<rest>.*)$/u;
 /** What may follow such a word when it stands alone: the line's end, a mark, or a word that begins no thing of its own ("or more than 5 shops close" is one). */
-const STANDS_ALONE = new RegExp(`^(?:$|\\s*[,.;:]| (?:${WHEN_OR_WHY}|${HOW}|from|in|by|for|at|on|of|to|as|if|and|with|against|compared|versus|vs|below|above|under)${END})`, 'u');
+const ALONE_FROM_HERE = `(?:$|\\s*[,.;:]| (?:${WHEN_OR_WHY}|${HOW}|from|in|by|for|at|on|of|to|as|if|and|with|against|compared|versus|vs|below|above|under)${END})`;
+const STANDS_ALONE = new RegExp(`^${ALONE_FROM_HERE}`, 'u');
+/** A time is widened by "later", never by "more": "in June, or more boats are returned" is a second event. "For two quarters or more" stands alone. */
+const TIME_RIGHT_BEFORE = new RegExp(`${START}(?:(?:${MONTHS.join('|')})(?: \\d{1,2})?|(?:${MONTHS.join('|')}|q[1-4]|in|fiscal|by|for|of|during|until|before|since|through|half|quarter|year) (?:19|20)\\d\\d|q[1-4]|halves|half|quarters?)$`, 'u');
 /** Pairs that say one thing: [what stands before the "or", what stands after it]. */
 const ONE_THING = Object.freeze([
   // "in June or later"
-  [new RegExp(`${START}(?:${MONTHS.join('|')}|${SEASONS}|year|half|quarter|month|week|season|day)$`, 'u'), /^(?:later|earlier|sooner|beyond|thereafter)(?=$|[^\p{L}\p{N} ]| (?:than|in|on|at|by|from|that|this|if|when|as)(?![\p{L}\p{N}]))/u],
+  [new RegExp(`${START}(?:${MONTHS.join('|')}|${SEASONS}|year|half|quarter|month|week|season|day)$`, 'u'), new RegExp(`^(?:later|earlier|sooner|beyond|thereafter)(?=$|[^\\p{L}\\p{N} ]| (?:${WHEN_OR_WHY}|${HOW}|than|in|on|at|by|from|for|with|and|that|this|if|as)${END})`, 'u')],
   [/(?<![\p{L}\p{N}])(?:at|to|on|in|by|near|around)$/u, /^(?:below|above|before|after|under|over|near|past|around|beyond)(?![\p{L}\p{N}])/u],
   [/(?<![\p{L}\p{N}])more$/u, /^less(?![\p{L}\p{N}])/u],
   [/(?<![\p{L}\p{N}])one$/u, /^(?:both|all|several)(?![\p{L}\p{N}])/u],
   [/(?<![\p{L}\p{N}])sooner$/u, /^later(?![\p{L}\p{N}])/u],
   [/(?<![\p{L}\p{N}])whether(?![\p{L}\p{N}])/u, /^not(?![\p{L}\p{N}])/u],
   [/(?<![\p{L}\p{N}])(?:all|any|some|part|most|whole)$/u, /^(?:all|some|part|most|in part)(?![\p{L}\p{N}])/u],
-  [/(?<![\p{L}\p{N}])(?:day|week|month|year)$/u, /^(?:two|so|more)(?![\p{L}\p{N}])/u],
+  [/(?<![\p{L}\p{N}])(?:a|an|one|another) (?:day|week|month|year)$/u, new RegExp(`^(?:two|so|more)${ALONE_FROM_HERE}`, 'u')],
   [/./u, /^so(?![\p{L}\p{N}])/u],
 ]);
 
 /** Does this "or" only widen one figure, and so name no second event? "15% or even more" does. */
-function widensOneFigure(before, after) {
+function widensOneFigure(before, after, comma) {
   if (ONE_THING.some(([ahead, behind]) => ahead.test(before) && behind.test(after))) return true;
-  if ((FIGURE_RIGHT_BEFORE.test(before) && MORE_OR_LESS.test(after)) || SECOND_FIGURE.some(([first, second]) => first.test(before) && second.test(after)) || countsUp(before, after)) return true;
   const compared = ANY_COMPARED.exec(after);
-  return compared !== null && FIGURE_NEAR_BEFORE.test(before) && STANDS_ALONE.test(compared.groups.rest);
+  const alone = compared !== null && STANDS_ALONE.test(compared.groups.rest);
+  if (FIGURE_RIGHT_BEFORE.test(before) && MORE_OR_LESS.test(after) && (alone || !(comma || TIME_RIGHT_BEFORE.test(before)))) return true;
+  if (SECOND_FIGURE.some(([first, second]) => first.test(before) && second.test(after)) || countsUp(before, after)) return true;
+  return alone && FIGURE_NEAR_BEFORE.test(before);
 }
 
 // "FLAT OR LOWER" IS ONE STATE, as "15% or lower" is: the thing does not grow. Only these forms of it; whatever else an "or" joins is two
@@ -266,14 +278,16 @@ const OF_A_TIME = `(?:from|versus|vs|against|on|compared (?:with|to)) (?:(?:a|th
   + `|(?:in|for|over|during|at|by) (?:(?:the|its|next|this|that|a|end of|first|second|third|fourth|fiscal|full|half|quarterly|annual|${MONTHS.join('|')}) )*(?:quarter|year|half|month|period|season|report|results|q[1-4]|${MONTHS.join('|')}|(?:19|20)\\d\\d)${END}`;
 /** "As costs rise", "as the strike goes on". "As fast", "as expected" and "as a share of sales" measure. */
 const AS_IT_HAPPENS = ` as (?:(?:the|its) (?:[\\p{L}]+ )?[\\p{L}]+ (?:${CHANGES}|${OTHER_VERBS})${END}|(?!(?:${HOW}|much|many|fast|quick|far|low|high|hard|well|strong|expected|planned|hoped|promised|forecast|before|it|if|a|an|the|its)${END})[\\p{L}']+ [\\p{L}\\d])`;
+/** What a company may slip in beside its sales: "slips in market share" is no half of "sales stall". */
+const ANOTHER_MEASURE = 'rankings?|ranks?|ratings?|polls?|lists?|tables?|standings|surveys?|eyes|charts?|scores?|share|satisfaction|popularity|quality|reliability|reputation|awareness|retention|reviews?|tests?|(?:brand|resale|book) value';
 /**
  * What may follow the second half: the line's end, a mark, a time, or a circumstance of the state. "Falls short of its forecast", "falls from first
  * place", "slips in the rankings" and "drops its dividend" are things of their own; so is what stands after an adverb and is no time ("falls
  * sharply at its Ohio dealers").
  */
 const HALF_ENDS = `(?=$|[^\\p{L}\\p{N} ]| (?:than|further|${WHEN_OR_WHY})${END}| (?:${OF_A_TIME})|${AS_IT_HAPPENS}`
-  + `| (?:slightly|somewhat|modestly|marginally|sharply|steadily|steeply|a little|a bit)(?=$|[^\\p{L}\\p{N} ]| (?:${OF_A_TIME}|again${END}))`
-  + `| (?:in|on|at|for|with)${END}(?! (?:(?:the|its|their|a) )?(?:[\\p{L}]+ )?(?:rankings?|ranks?|ratings?|polls?|lists?|tables?|standings|surveys?|eyes)${END})`
+  + `| (?:slightly|somewhat|modestly|marginally|sharply|steadily|steeply|a little|a bit)(?=$|[^\\p{L}\\p{N} ]| (?:${A_TIME_OR_A_REASON})${END}| (?:${OF_A_TIME})|${AS_IT_HAPPENS})`
+  + `| (?:in|on|at|for|with)${END}(?! (?:(?:the|its|their|a|an) )?(?:(?!(?:${JOINS_ON})${END})[\\p{L}']+ ){0,3}(?:${ANOTHER_MEASURE})${END})`
   + `| (?:to|by) (?:(?:about|around|at least|up to|more than|less than|nearly) )?\\p{Sc}?\\d)`;
 /** The two halves of a state, either one first: how the line ends before the "or", and how it goes on after it. */
 const halvesOf = (one, other, ending = '') => Object.freeze([[one, other], [other, one]].map(([a, b]) => [new RegExp(`${START}(?:${a})$`, 'u'), new RegExp(`^${THEN_IS}(?:${b})${ending}${HALF_ENDS}`, 'u')]));
@@ -291,10 +305,12 @@ const saysNoGrowth = (before, after) => (OF_GROWTH.test(`${before} ${after}`) ? 
 function joinsIn(text) {
   const line = openWordingOf(text);
   return [...line.matchAll(OR)].flatMap((m) => {
-    const before = line.slice(0, m.index).replace(/[\s,]+$/, '');
+    const ahead = line.slice(0, m.index).trimEnd();
+    const before = ahead.replace(/[\s,]+$/, '');
     const after = line.slice(m.index + 2).trimStart();
-    if (widensOneFigure(before, after.replace(/^(?:even|still|far|much) /u, ''))) return [];
-    return [saysNoGrowth(before, after) ? 'state' : 'event'];
+    // the state first: "its 2027 sales are flat or lower" holds a number that nothing widens
+    if (saysNoGrowth(before, after)) return ['state'];
+    return widensOneFigure(before, after.replace(/^(?:even|still|far|much) /u, ''), ahead.endsWith(',')) ? [] : ['event'];
   });
 }
 
@@ -403,7 +419,7 @@ const FORECASTS = 'forecasts?|guidance|outlook|targets?|goals?|estimates?|projec
 /** Words that may stand between a time and the word it hangs on: "by the end of its June", "at the agency's June". */
 const BETWEEN_THEM = '(?: (?:the|its|their|this|that|next|coming|following|upcoming|current|a|an|any|each|every|early|late|mid|end|about|around|roughly|nearly|almost|very|own|latest|last|first|second|third|fourth|final|same|full|whole|all(?: of)?|one|single|[\\p{L}]+\'s))*';
 /** "A year earlier", "the quarter before". "In the quarter before the merger" points nowhere back. */
-const POINTS_BACK = new RegExp(`^ (?:(?:earlier|ago|previously)${END}|(?:before|prior)(?=$|[^\\p{L}\\p{N}~ ]| (?!(?:the|a|an|its|it|they|their|this|these|those|that|any|each|every|all|to|${OWN_NAME_WORD})${END})(?:${JOINS_ON})${END}))`, 'u');
+const POINTS_BACK = new RegExp(`^ (?:(?:earlier|ago|previously)${END}|(?:before|prior)(?=$|[^\\p{L}\\p{N}~ ]| (?!(?:the|a|an|its|it|they|their|this|these|those|that|any|each|every|all|to|${OWN_NAME_WORD})${END})(?:${JOINS_ON}|${MEASURED_SO})${END}))`, 'u');
 
 // ── (j) a deadline that loses its day ────────────────────────────────────────
 
@@ -463,7 +479,7 @@ const AMOUNTS_OF = '(?:sell|earn|make|ship|produce|carry|serve|deliver|build|win
 const ONLY_MEASURES = new RegExp([
   `${NEGATES} (?:grow|rise|increase|improve|climb|gain|fall|drop|decline|shrink|slip|decrease|recover|rebound|accelerate|slow|pick up|break even|grown|risen|increased|improved|climbed|gained|fallen|dropped|declined|shrunk|recovered|rebounded)`
   + `(?=$|[^\\p{L}\\p{N} ]| (?:in|by|from|than|at|over|for|during|as|and|or|but|this|next|last|any|faster|further|much|enough|above|below|to|on|under|with|against|compared|versus|vs|quarter|${WHEN_OR_WHY})${END}| ~)`,
-  `${NEGATES} add(?: (?:any|new|net|more|further))* (?:users|customers|clients|buyers|subscribers|members|accounts)${END}`,
+  `${NEGATES} (?:add|gain|win|attract|draw|sign(?: up)?)(?: any)?(?: (?!(?:${JOINS_ON})${END})(?:~often|[\\p{L}']+)){0,3}? (?:users|customers|clients|buyers|subscribers|members|accounts|passengers|guests|visitors)${END}`,
   `${NEGATES} (?:grow|increase|improve|raise|lift|boost)(?: (?!(?:${JOINS_ON_BUT_ITS})${END})[\\p{L}']+){0,3}? (?:${GROWN_THINGS})(?! (?:yard|team|office|staff|line|program|programme|fees?|prices?|limits?|${FORECASTS})${END})${END}`,
   `${NEGATES} (?:beat|exceed|top|surpass|reach|meet|hit|match|achieve|attain|outpace|beaten|exceeded|topped|reached|met|matched)(?: [^ ]+){0,4}? ${AN_AMOUNT}${END}`,
   `${NEGATES} (?:make (?:a profit|money)|earn a profit|turn (?:a profit|positive|profitable)|return to (?:growth|profit)|(?:any |much )?${COMPARES}|(?:the |a )?(?:top|best|largest|biggest))${END}`,
@@ -474,7 +490,7 @@ const ONLY_MEASURES = new RegExp([
 ].join('|'), 'gu');
 
 /** Why a measure does not move, where no time stands in it: "do not grow as buyers wait". What it says has not happened is waited for by nobody. */
-const A_CAUSE = new RegExp(`${START}(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*$`, 'u');
+const A_CAUSE = new RegExp(`${START}(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*$|^(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*(?=,)`, 'gu');
 /** The same said without a "not": "opens after June 30", "delays its ferry until 2028", "misses its June 30 deadline". */
 const HAPPENS_LATER = Object.freeze([
   new RegExp(`${START}after${BETWEEN_THEM} ~(day|month|(?:fiscal|quarter|half|end|season)?dated)${ALONE}`, 'u'),
@@ -506,9 +522,11 @@ const BY_EXACTNESS = ['day', 'month', 'year', 'words'];
 const asKept = ({ kind, behind }) => ({ exact: exactly(kind), said: `${kind} ${/^ ([\p{L}']+)/u.exec(behind)?.[1] ?? ''}` });
 const mostExact = (times) => times.map(asKept).sort((a, b) => BY_EXACTNESS.indexOf(a.exact) - BY_EXACTNESS.indexOf(b.exact))[0];
 
+/** "Fails by June 30 to open", "fails, before the vote, to approve it": what stands between the two words goes behind them. */
+const FAILS_LATER_TO = new RegExp(`${START}(fails?|failed|failing)(?! to${END})((?:,? (?:by|before|until|till|in time|on schedule)${END}[^;]{0,60}?|[^;]{0,60}?~\\w[^;]{0,30}?))(?<! (?:due|owing|thanks|compared|close|next|prior|back|according)) to (?=\\p{L})(?!(?:date|the|a|an|its|their)${END})`, 'u');
 /** The time by which the stored test says something has not happened, or null when it gives none. */
 function deadlineOf({ text, day = null, limitsOnly = false }) {
-  const line = occasionsMarked(markedTimesOf(text));
+  const line = occasionsMarked(markedTimesOf(text)).replace(FAILS_LATER_TO, '$1 to$2 ');
   if (!NOT_HAPPENED.test(line)) {
     const late = HAPPENS_LATER.map((way) => way.exec(line)).find((m) => m !== null);
     return late ? { exact: exactly(late[1]), said: '' } : null;
@@ -520,7 +538,7 @@ function deadlineOf({ text, day = null, limitsOnly = false }) {
     const dated = [...limits, ...times.filter((time) => exactly(time.kind) !== 'words' && DATES_THE_LIMIT.test(time.before) && isWhenNot(time, line))];
     return dated.length > 0 ? mostExact(dated) : { exact: 'words', said: '' };
   }
-  if (limitsOnly) return null;
+  if (limitsOnly && day === null && !HAS_NOT_YET.test(line)) return null;
   // a "not" that only measures waits for nothing, and neither does what is given as its cause
   const rest = line.replace(ONLY_MEASURES, ' ');
   if (!NOT_HAPPENED.test(rest === line ? line : rest.replace(A_CAUSE, ' '))) return null;
@@ -567,15 +585,15 @@ const TOLD_IN = '(?:(?:earnings|sales|trading|financial|profit|results|business|
 const COUNTS_REPORTS = new RegExp(`${START}(?:both|several|multiple|repeated|straight|consecutive|successive|back to back|${COUNT_OF}|(?:each|every|either|any) of) ${COUNTED_AFTER}${TOLD_IN}(?:reports|updates|filings|calls|statements|releases|periods)${END}`
   + `|${START}(?:each|every|either|another) (?:[\\p{L}]+ )?${TOLD_IN}(?:report|update|filing|call|period)${END}`, 'u');
 /** The same time again, or the one after it: "this quarter and next", "in Q3 and again in Q4", "2027 to 2028". */
-const AND_ONE_MORE = `,?(?: (?:and|then|plus|but|or|as well as|followed by|to|through|until|into))+(?: (?:then|again|also|once more|in|for|during|over|the|its|fiscal))* (?:(?:next|following|coming|second|third|fourth|final|last)(?=$|[^\\p{L}\\p{N} ]| (?:quarter|year|one|report|quarterly|annual|fiscal|half))|q[1-4]|[1-4]q|(?:19|20)\\d\\d|one(?= after|$|[^\\p{L}\\p{N} ]))${END}`;
+const AND_ONE_MORE = `,?(?: (?:and|then|plus|but|or|as well as|followed by|to|through|until|into))+(?: (?:then|again|also|once more|in|for|during|over|the|its|fiscal))* (?:(?:next|following|coming|second|third|fourth|final|last)(?=$|[^\\p{L}\\p{N} ]| (?:quarter|year|one|report|quarterly|annual|fiscal|half|${JOINS_ON}|${WHEN_OR_WHY}|${HOW})${END})|q[1-4]|[1-4]q|(?:19|20)\\d\\d|one(?= after|$|[^\\p{L}\\p{N} ]))${END}`;
 /** What a line says that COUNTS a stretch, by the stretch's noun, its adjective and its other names. A count is of several, or of one more. */
 const countsOf = (noun, adjective, named) => [
   `${START}${noun}s${END}`, `${START}(?:in a row|in succession|on end)${END}`, `${START}(?:${noun} (?:running|after ${noun}|by ${noun}|of (?:each|every|both|any))|from ${noun} to ${noun})${END}`,
-  `${START}(?:${COUNTER}|${ONE_MORE}) ${COUNTED_AFTER}(?:${noun}|${adjective})${END}`, `${START}${COUNT_OF} ${COUNTED_AFTER}(?:${adjective})${END}`, `${START}(?:some|any|many) ${noun}${END}`, `${START}(?:${FROM_THE_SECOND_ON}) (?:${adjective})${END}`,
+  `${START}(?:${COUNTER}|${ONE_MORE}) ${COUNTED_AFTER}(?:${noun}(?! (?:over|on|to) (?:${noun}|date)${END})|${adjective})${END}`, `${START}${COUNT_OF} ${COUNTED_AFTER}(?:${adjective})${END}`, `${START}(?:some|any|many) ${noun}${END}`, `${START}(?:${FROM_THE_SECOND_ON}) (?:${adjective})${END}`,
   // "its second weak quarter": one more of them. "Its second fiscal quarter" has a place in the year
   `${START}(?:its|the|their) (?:${FROM_THE_SECOND_ON}) (?!(?:fiscal|calendar|financial|business|full|quarter|half|month|week|year)${END})[\\p{L}]+ ${noun}${END}`,
   // the several of what a stretch tells: "its quarterly reports", "quarterly losses", "quarterly declines in sales". "Third-quarter revenue declines" is the verb
-  `${START}(?:${noun}|${adjective}) ${TOLD_IN}(?:reports|updates|filings|calls|statements|releases|periods)${END}`, `${START}(?:${adjective}) (?:[\\p{L}]+ )?losses${END}(?! (?:grow|widen|deepen|mount|rise|increase|narrow|shrink|fall)${END})`,
+  `${START}(?:${noun}|${adjective}) ${TOLD_IN}(?:reports|updates|filings|calls|statements|releases|periods)${END}`, `${START}(?:${adjective}) (?:[\\p{L}]+ )?losses${END}(?! (?:${CHANGES})${END})`,
   `${START}(?:${adjective}) (?:declines|drops|decreases|falls|shortfalls|misses|cuts) (?:in|of|for|to|on|against)${END}`,
   `${START}(?:${noun}|${named}|(?:${adjective}) [\\p{L}]+)${AND_ONE_MORE}`,
 ];
@@ -613,7 +631,7 @@ const OF_A_FORECAST = new RegExp(`^(?:'s)?${WHAT_IS_MEASURED}{0,4}? (?:${FORECAS
 const HOW_IT_GOES = '(?:falling|declining|dropping|sliding|slipping|shrinking|sinking|slowing|weakening|easing|rising|growing|climbing|down|up|off|lower|higher|flat|weak|weaker|softer|smaller|worse|better|short|unchanged|fewer|less|more|well|far|slightly|sharply)';
 const OF_A_RESULT = new RegExp(`^(?:'s)?(?:${WHAT_IS_MEASURED}{0,4}? (?:${RESULTS})(?: (?:${RESULTS}))*(?:${ALONE}|(?= ${HOW_IT_GOES}${END}))|${WHAT_IS_MEASURED}{0,4}?(?! (?:report|update|filing|call|statement)${END})${WHAT_IS_MEASURED} (?:${CHANGES})${END})`, 'u');
 /** "Its quarterly dividend", "annual subscribers": a thing paid or sold by the quarter or the year, and no stretch of the event. */
-const PAID_BY_IT = new RegExp(`^(?: [\\p{L}']+)? (?:dividends?|distributions?|payouts?|fee|rent|bonus(?:es)?|subscriptions?|subscribers?|memberships?|members|passes|contracts?|licen[cs]es?|dues|leases?)${END}(?! (?:[\\p{L}']+ )?(?:${RESULTS})${END})`, 'u');
+const PAID_BY_IT = new RegExp(`^(?: [\\p{L}']+)? (?:dividends?|distributions?|payouts?|fee|rent|bonus(?:es)?|subscriptions?|subscribers?|memberships?|members|passes|contracts?|licen[cs]es?|dues|leases?)${END}(?! (?:(?!(?:${JOINS_ON})${END})[\\p{L}']+ )?(?:${RESULTS})${END})`, 'u');
 const TOLD_IN_A_REPORT = new RegExp(`^(?:'s)?${WHAT_IS_MEASURED}{0,2}? (?:${REPORTS})${END}`, 'u');
 const OF_AN_OCCASION = new RegExp(`^(?:'s)?(?: ~|(?: (?!(?:${JOINS_ON})${END})[\\p{L}']+){0,3}? (?:${OCCASIONS})${END})`, 'u');
 /** What the event is measured against: "than a year before", "below last quarter". "In the last quarter" alone is when it happens. */
@@ -625,7 +643,7 @@ const THE_ONE_BEFORE = new RegExp(`${START}(?:prior|previous|preceding|earlier) 
 const THE_SAME_ONE = new RegExp(`${START}same $`, 'u');
 /** The whole year before ("than the year before", "than last year"), not a point in it ("than a year before", "the year-ago quarter"). */
 const THE_WHOLE_OF_IT = new RegExp(`${START}(?:the|its) $`, 'u');
-const BACK_AND_NO_MORE = new RegExp(`^ (?:before|earlier|prior)(?=$|[^\\p{L}\\p{N}~ ]| (?:${JOINS_ON})${END})`, 'u');
+const BACK_AND_NO_MORE = new RegExp(`^ (?:before|earlier|prior)(?=$|[^\\p{L}\\p{N}~ ]| (?:${JOINS_ON}|${MEASURED_SO})${END})`, 'u');
 /** The event happens in it: "in the next quarter", "this year", "reports a weak quarter". */
 const IN_A_STRETCH = new RegExp(`${START}(?:(?:in|for|during|over|through|throughout|within|across)${BETWEEN_THEM}|after (?:a|one)|this|next|last|all|(?:the )?(?:coming|following|current)`
   + `|(?:has|have|had|reports?|reported|posts?|posted|sees?|saw|suffers?|suffered|books?|records?|delivers?|faces?|expects?|forecasts?) (?:a|an|one|its)(?: [\\p{L}]+){0,2}) $`, 'u');
@@ -663,7 +681,7 @@ const SPEAKS_OF_AMOUNTS = words(`${COMPARES}|${RESULTS}|${CHANGES}`);
 const FROM_THE_ONE_BEFORE = words('sequential(?:ly)?|the one before|than last(?=$|[^\\p{L}\\p{N} ])');
 const SEQUENTIALLY = words('sequential(?:ly)?');
 /** "From the second quarter", "than in Q2": a quarter the event is measured against, by its number. */
-const AGAINST_A_QUARTER = new RegExp(`${START}(?:than|from|below|under|beneath|against|versus|vs|compared (?:with|to))(?: (?:in|for|during|that|those|of|its|the|their|fiscal|calendar))* (?:(first|second|third|fourth)(?: (?:fiscal )?quarter${END}|(?=(?:'s)?(?:$|[^\\p{L}\\p{N}' ]| (?:${JOINS_ON})${END})))|q([1-4])(?!\\d(?!\\d))|([1-4])q)`, 'gu');
+const AGAINST_A_QUARTER = new RegExp(`${START}(?:than|from|below|under|beneath|against|versus|vs|compared (?:with|to))(?: (?:in|for|during|that|those|of|its|the|their|fiscal|calendar))* (?:(first|second|third|fourth)(?: (?:fiscal )?quarter${END}|(?=(?:'s)?(?:$|[^\\p{L}\\p{N}' ]| (?:${JOINS_ON}|${MEASURED_SO})${END})))|q([1-4])(?!\\d(?!\\d))|([1-4])q)`, 'gu');
 /** "Third-quarter sales fall from the second quarter": is the one it is measured against the one right before its own? */
 function namesTheOneBefore(stored) {
   const against = [...stored.matchAll(AGAINST_A_QUARTER)].map((m) => ORDER_OF[m[1]] ?? Number(m[2] ?? m[3]));
@@ -684,8 +702,15 @@ function namesTheYearBefore(stored) {
 const FALLS_OR_RISES = words('falls?|fell|falling|drops?|dropped|dropping|declines?|declined|declining|decreases?|decreased|shrinks?|shrank|shrinking|slips?|slipped|slides?|slid|sinks?|sank|dips?|slumps?|tumbles?|plunges?|halves|halved|weakens?|fewer|less|lower|smaller|down|'
   + 'rises?|rose|rising|climbs?|climbed|jumps?|jumped|increases?|increased|surges?|soars?|higher|more|up');
 /** What it may be set against instead: a forecast, an amount, a peak. A growth that falls and a fall that stops are no fall either. */
-const SET_AGAINST_MORE = new RegExp(`${START}(?:than|below|under|beneath|above|over|short|behind|against|versus|vs|compared|${FORECASTS.replace('plans?', 'plan')}|expect(?:s|ed|ations?)?|said|growth|grows?|growing|pace|slows?|slower|slowing|stops?|stopped|fails?|failed|not|never|cannot|no longer|flat|unchanged)${END}|n't${END}`
-  + `|${START}from (?:(?:the|its|a|an|last|this|that|same|one) )*(?:first|second|third|fourth|last|prior|previous|q[1-4]|quarter|half|year|month|peak|highs?|record|levels?|\\p{Sc}?\\d)`, 'u');
+const SET_AGAINST_MORE = new RegExp(`${START}(?:than|below|under|beneath|above|over(?! (?:(?:the|its|a|one) )?(?:fiscal|full|whole|year|next|coming|following|course)${END})|short|behind|against|versus|vs|compared|relative|${FORECASTS.replace('plans?', 'plan')}|expect(?:s|ed|ations?)?|growth|grows?|growing|pace|slows?|slower|slowing|stops?|stopped|fails?|failed|not|never|cannot|no longer|flat|unchanged)${END}|n't${END}`
+  + `|${START}from (?:(?:the|its|a|an|last|this|that|same|one) )*(?:first|second|third|fourth|last|prior|previous|q[1-4]|quarter|half|year|month|peak|highs?|record|levels?|\\p{Sc}?\\d)`
+  + `|${FALLS_OR_RISES.source}(?: [^ ,;]+){0,4}? from${END}(?! (?:fewer|lower|less|weak|weaker|lost|higher|repairs)${END})`, 'u');
+/** What only goes along with a fall, or brings it about ("as costs rise", "on lower prices"): its words tell nothing of the year's own result. */
+const GOES_ALONG = new RegExp(`(?:^| )(?:as|because|since|while|when|once|if|although|though|even|after|before|until|despite|amid|given|with(?! (?:fewer|less|lower|smaller|higher|more)${END})|without|on|due|owing|thanks)${END}[^,;]*`, 'gu');
+/** "Falls more than 10%", "by more than 10%" and "more than 10% lower" tell the size of a fall; "to less than 10%" and "is less than 10%" a level. */
+const MORE_THAN_A_SHARE = '(?:more|less) than \\d[\\d.,]*(?: ?%| percent| per cent)';
+const ITS_SIZE = new RegExp(`(?<=${START}(?:by|down|up|falls?|fell|drops?|dropped|declines?|declined|decreases?|decreased|shrinks?|slips?|slides?|slumps?|tumbles?|plunges?|rises?|rose|climbs?|jumps?|increases?|increased|surges?)) ${MORE_THAN_A_SHARE}| ${MORE_THAN_A_SHARE}(?= (?:lower|higher|fewer|less|smaller|more|down|up)${END})`, 'gu');
+const fallsOrRisesAlone = (stored) => FALLS_OR_RISES.test(stored.replace(GOES_ALONG, ' ')) && !SET_AGAINST_MORE.test(stored.replace(ITS_SIZE, ' '));
 
 /** Is the event's own stretch one quarter? */
 function isOfOneQuarter({ own, when, against, report }, stored) {
@@ -728,7 +753,7 @@ function allowsStretch(count, { place, compared, whole }, stored, parts) {
   if (COUNTS_YEARS.test(stored)) return false;
   const single = !COUNTS_QUARTERS.test(stored) && !COUNTS_REPORTS.test(stored) && isOfOneYear(parts, stored);
   if (!compared) return single;
-  if (single && FALLS_OR_RISES.test(stored) && !SET_AGAINST_MORE.test(stored)) return true;
+  if (single && fallsOrRisesAlone(stored)) return true;
   return (parts.against.some((s) => isYear(s) && s.back) || namesTheYearBefore(stored)) && (!whole || single);
 }
 
@@ -838,7 +863,9 @@ const ONE_OF_A_ROW = setOf('straight consecutive successive');
 const COUNTED_SO = setOf('new big major large small separate');
 /** What may stand right after such a thing: a joining or a helping word ... */
 const AFTER_A_THING = setOf('in on at for by to from of off with without after before until since during within under over near into as than and or but that which who where when while if because is was has had does did will would can could may might must '
-  + 'cannot never not still also again soon late early later earlier too there this online abroad instead yet now down up out away back');
+  + 'cannot never not still also again soon late early later earlier too there this online abroad instead yet now down up out away back '
+  + 'next last so amid despite given across among outside inside around behind alongside against between beyond through throughout versus vs compared following per due owing thanks rather unlike including excluding regardless combined overall yoy qoq heading net even once intraday');
+const SAID_HOW = new RegExp(`^(?:${HOW})$`, 'u');
 /** ... or its own verb, one that is seldom a thing itself. Any other word may be the thing: "a third market value", "a third store visits vanish". */
 const DONE_SO = setOf('opened closed shut left started stopped failed quit joined ended began fell dropped sank burned crashed broke went came followed said warned sued cancelled canceled pulled walked missed slipped lost won got bought sold made took raised lowered halted '
   + 'paused passed rejected approved refused withdrew entered appeared arrived');
@@ -866,7 +893,7 @@ const OF_A_YEAR = new RegExp(`^${YEAR_AFTER_OF}${END}`, 'u');
 function isPlaceInARow(tokens, i) {
   const [ahead, thing, next] = [tokens[i - 2] ?? '', tokens[i + 1] ?? '', tokens[i + 2] ?? ''];
   const ends = next === '' || /^[^\p{L}\p{N}]$/u.test(next);
-  const goesOn = AFTER_A_THING.has(next);
+  const goesOn = AFTER_A_THING.has(next) || SAID_HOW.test(next);
   if (ONE_OF_A_ROW.has(thing)) return !ends && !goesOn;
   if (thing === 'time' || /^(?:in a row|running)(?: |$)/.test(tokens.slice(i + 2, i + 5).join(' '))) return ends || goesOn || next === 'running';
   if (TAKES_AN_AMOUNT.has(ahead)) return false;
