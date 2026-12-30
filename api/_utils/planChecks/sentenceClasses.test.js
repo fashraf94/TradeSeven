@@ -1683,6 +1683,18 @@ describe('3l. a whole list of acts, and two acts or two things that share a word
     const others = ['Corvane said its dealers forecast a fall in orders.', 'Corvane said its dealers forecast, in May, that orders will fall.', 'Dealers said Corvane will miss its spending plan.', 'Corvane is likely to miss its spending plan.', 'Morgan Stanley said it expects Corvane to miss its spending plan.'];
     for (const line of others) expect(wrong(line, false, [line]), line).toEqual([]);
   });
+
+  it('guards that no other row holds', () => {
+    // a name that is an order's word, before a verb that reads the same now and then
+    expect(wrong('Chase shut two branches.', true, ['Chase shut two branches.'])).toEqual([]);
+    // a place that the item names for something else is not the plant's
+    expect(wrong('Corvane will close its plant. Work will move to Lima.', false, ['Corvane will close its Lima plant.'])).toEqual([]);
+    // "the U.S. and Canada" is one sentence of the item
+    expect(wrong('Corvane will offer refunds and stop selling the line in the U.S. and Canada.', true, ['Corvane will stop selling the line in Canada.'])).toEqual([]);
+    // written limits: who starts a job is told of that person by name, and a remedy in the item's words for it
+    expect(wrong('Corvane hired a new finance chief, who will start in March.', false, ['Corvane hired a new finance chief, who will start in March.'])).toEqual([]);
+    expect(wrong('Corvane is recalling 40,000 toaster ovens. Owners will get a free replacement or a refund.', false, ['Corvane will replace or refund the recalled ovens at no cost.'])).toEqual([]);
+  });
 });
 
 describe('3m. an act and its opposite are two acts', () => {
