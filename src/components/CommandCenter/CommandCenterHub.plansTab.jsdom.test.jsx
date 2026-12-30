@@ -198,8 +198,11 @@ describe.each(SITES)('who gets what, %s (the accepted table)', (site) => {
     expect([state(), q('[data-hub-state]').getAttribute('data-hub-layout'), tabNames(), chosen()]).toEqual(['pilot', 'book', FIVE, 'Plans']);
   });
 
-  it.each([['a 404', NONE], ['no book yet', good({ book: null })]])('invited (%s), the hub opened again: theirs from the first frame, whatever the book\'s read does then', async (_what, none) => {
-    net.book = none;
+  it.each([
+    ['invited (a 404)', NONE, A.empty], ['invited (no book yet)', good({ book: null }), A.empty],
+    ['the test account (a 404)', NONE, ownersOf(A.empty)], ['the test account (no book yet)', good({ book: null }), ownersOf(A.empty)],
+  ])('%s, the hub opened again: theirs from the first frame, whatever the book\'s read does then', async (_who, none, body) => {
+    Object.assign(net, { book: none, plans: good(body) });
     await render(site);
     expect(state()).toBe('pilot');
     for (const [book, expected] of [[NEVER, 'pilot'], [{ status: 500, body: { error: 'read_failed' } }, 'pilot'], [good({ book: BOOK }), 'book']]) {
