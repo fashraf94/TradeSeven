@@ -82,8 +82,8 @@ export function madeUpAnswerOf(pair, position, placeOf) {
 export function madeUpCompanyAnswerOf(symbol) {
   const h = hashOf(`company ${symbol}`) % 9;
   if (h === 0) return { symbol, belongs: false, does: null, words: null };
-  if (h === 1) return { symbol, belongs: true, does: 'Sample parts for the dry run', words: 'makes sample parts for another run' };
-  return { symbol, belongs: true, does: 'Sample parts for the dry run', words: 'makes sample parts for the dry run' };
+  if (h === 1) return { symbol, belongs: true, does: 'Made-up sample parts', words: 'makes sample parts for another run' };
+  return { symbol, belongs: true, does: 'Made-up sample parts', words: 'makes sample parts for the dry run' };
 }
 
 /**

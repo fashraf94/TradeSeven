@@ -6,8 +6,8 @@
 // it. No clock and no network.
 //
 //   node scripts/connections/record.mjs --check                                   is record.json what its rules allow?
-//   node scripts/connections/record.mjs --write <run folder> [<run folder> ...]   make it from the runs (the last run named counts first)
-//                                       [--decisions <file>]
+//   node scripts/connections/record.mjs --write <run folder> [<run folder> ...]   make it from the runs, the first run first
+//                                       [--decisions <file>]                      (a later run's row counts first)
 //
 // WHAT LIVES. A pair's row lives when code's checks passed it in a run, both readers said yes to it, and the design
 // thread did not take it out. It stands on each of the pair's maps whose group fits what the source shows, less any map
@@ -15,9 +15,16 @@
 // and is taken only with one fresh reader's yes to questions 2 and 4. Nothing is repaired: a changed sentence that
 // fails a check is refused, and so is the whole record.
 //
+// THE DESIGN THREAD'S ANSWER BELONGS TO ONE RUN'S SHEET. What it takes out of run 1's sheet, takes off one map or
+// rewords is a row of run 1: the answer touches that run's rows alone. So a row taken out of run 1 stays out, and a new
+// source that run 2 finds for the same pair is read and judged on its own, never thrown out by the old answer and never
+// given the old row's reworded sentence. The file:
+//   { "rows": { "<run's name>": { "dropPairs": [...], "dropMaps": {...}, "say": {...} } }, "dropCompanies": {...}, "dropPlaces": [...] }
+//
 // THE COMPANIES. The companies that are left in a place (code's checks, both readers, the design thread) are put in
 // order by market value here, from the runs' folders. THE MARKET VALUES AND THE VENDOR'S TEXT STAY THERE: the record
-// keeps the order, each company's short name and, for the smaller ones, the line.
+// keeps the order, each company's short name and, for the smaller ones, the line. A company the design thread took out
+// of a place stays out of it, whichever run reads it again.
 //
 // THE READERS' OWN CHECK. A run's rows are taken only when its readers passed the planted rows: all twelve stood in
 // both packs, each reader refused ten or more, none passed both.
@@ -26,7 +33,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  DOES_MAX, QUOTE_WORDS, evenOut, factFailsAgainstSource, factFailsOf, isDay, noWordsIn, orderByValue, sayFailsOf, sourceFailsOf, wordsOf,
+  DOES_MAX, QUOTE_WORDS, evenOut, factFailsAgainstSource, factFailsOf, isDay, noWordsIn, orderByValue, realWordsOf, sayFailsOf, sourceFailsOf,
 } from './checks.mjs';
 import { BIG_MAX, BUYS, GROUPS, GROUP_MAX, SMALLER_MAX, fitsGroup, pairIdOf, pairsOf, readList } from './list.mjs';
 import { loadRun } from './readers.mjs';
@@ -67,6 +74,127 @@ export function orderOf(placeRecord, out = []) {
 /** The tickers the readers took out of a place. */
 export const readersOutOf = (score, place) => (score?.companies ?? []).filter((c) => c.place === place && c.out).map((c) => c.symbol);
 
+/** The parts of the design thread's answer. */
+export const DECISION_KEYS = Object.freeze(['rows', 'dropCompanies', 'dropPlaces']);
+/** The parts of its answer to ONE run's sheet: the rows of that run it takes out, takes off one map, or rewords. */
+export const ROW_DECISION_KEYS = Object.freeze(['dropPairs', 'dropMaps', 'say']);
+/** Why a run left a company out when it could not read it at all: the vendor gave no answer, the call was not sent, the model's turn failed or passed it over. */
+export const NOT_READ = Object.freeze(['read_failed', 'not_sent', 'model_failed', 'not_answered', 'answered_twice']);
+
+const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** A run's name: the one its summary carries. */
+export const nameOfRun = (run, n = 0) => String(run?.name ?? run?.summary?.name ?? `run ${n + 1}`);
+
+// ── the design thread's answer, and what lives over the runs ────────────────────────────────────────────────────────────
+
+/**
+ * The design thread's answer, held to its form:
+ *   rows           by the run's name, its answer to that run's sheet, and nothing else in it (ROW_DECISION_KEYS):
+ *     dropPairs      pair ids taken out
+ *     dropMaps       `{ place, group }` of a pair's one map taken out, by pair id: { 'a__b': [{ place, group }] }; the
+ *                    place is the place's id and the group is needs, boughtBy or goesWith, as the list writes them
+ *     say            changed sentences by pair id: { 'a__b': { say, reader: { q2: 'yes', q4: 'yes' } } }
+ *   dropCompanies  tickers taken out, by place id: { 'place-id': ['SYM'] }
+ *   dropPlaces     place ids left out of the file; every row to or from one goes with it
+ * An answer that names something that is not there (a part that is no part of an answer, a run that is none of the
+ * runs, a pair or a place the list does not hold, a map the pair does not stand on) is refused whole: a misspelt name
+ * must not leave a row in.
+ */
+function answerOf(decisions, { runs, places, pairById }) {
+  if (!isMap(decisions)) throw new Error('connections record: the answer is no object');
+  for (const key of Object.keys(decisions)) if (!DECISION_KEYS.includes(key)) throw new Error(`connections record: the answer holds "${key}", which is no part of an answer (${DECISION_KEYS.join(', ')})`);
+  const { rows = {}, dropCompanies = {}, dropPlaces = [] } = decisions;
+  if (!isMap(rows) || !isMap(dropCompanies) || !Array.isArray(dropPlaces)) throw new Error('connections record: the answer\'s parts have the wrong form: rows is by the run\'s name, dropCompanies by the place\'s id, dropPlaces is a list');
+  const names = runs.map(nameOfRun);
+  if (new Set(names).size !== names.length) throw new Error(`connections record: two of the runs have one name (${names.join(', ')})`);
+  for (const [name, answer] of Object.entries(rows)) {
+    if (!names.includes(name)) throw new Error(`connections record: the answer names the run "${name}", which is none of the runs given (${names.join(', ') || 'none'})`);
+    if (!isMap(answer)) throw new Error(`connections record: the answer for the run "${name}" is no object`);
+    for (const key of Object.keys(answer)) if (!ROW_DECISION_KEYS.includes(key)) throw new Error(`connections record: the answer for the run "${name}" holds "${key}", which is no part of it (${ROW_DECISION_KEYS.join(', ')})`);
+    const { dropPairs = [], dropMaps = {}, say = {} } = answer;
+    if (!Array.isArray(dropPairs) || !isMap(dropMaps) || !isMap(say)) throw new Error(`connections record: the answer for the run "${name}" has parts of the wrong form: dropPairs is a list, dropMaps and say are by the pair's id`);
+    for (const id of [...dropPairs, ...Object.keys(dropMaps), ...Object.keys(say)]) if (!pairById.has(id)) throw new Error(`connections record: the answer names ${String(id)}, which is no pair of the list`);
+    for (const [id, maps] of Object.entries(dropMaps)) {
+      for (const d of Array.isArray(maps) && maps.length > 0 ? maps : [null]) {
+        if (!pairById.get(id).rows.some((r) => isMap(d) && same(r, d))) throw new Error(`connections record: the answer takes ${id} off the map ${String(d?.place)}.${String(d?.group)}, which is no map that pair stands on (the place by its id; the group is needs, boughtBy or goesWith)`);
+      }
+    }
+  }
+  for (const id of dropPlaces) if (!places.some((p) => p.id === id)) throw new Error(`connections record: the answer leaves out ${String(id)}, which is no place of the list`);
+  for (const [placeId, symbols] of Object.entries(dropCompanies)) {
+    if (!places.some((p) => p.id === placeId)) throw new Error(`connections record: the answer takes companies out of ${placeId}, which is no place of the list (a place by its id)`);
+    if (!Array.isArray(symbols)) throw new Error(`connections record: the companies the answer takes out of ${placeId} are no list of tickers`);
+  }
+  const rowsOf = (name) => { const { dropPairs = [], dropMaps = {}, say = {} } = rows[name] ?? {}; return { dropPairs, dropMaps, say }; };
+  return { names, rowsOf, dropCompanies, dropPlaces };
+}
+
+/**
+ * What lives over the runs, the first run first, once each run's readers and the design thread's answer are counted.
+ *   A PAIR'S ROW is taken from the last run in which it lives: passed by code and by both readers in that run, and not
+ *     taken out by the design thread's answer TO THAT RUN'S SHEET. That answer touches that run's rows alone, and every
+ *     pair it names must have a living row in that run (an answer written under the wrong run must not leave a row in).
+ *   A COMPANY is read as the last run that read it read it; a run that could not read it (NOT_READ) read nothing, so
+ *     what an earlier run read of it stays. A company the design thread took out of a place stays out of it.
+ * It does not ask whether a run's readers passed their own check: the record does (recordOf), a sheet need not.
+ * @param {object} p
+ * @param {object[]} p.runs        `{ name, pairRecords, placeRecords, score }` of each run, the first run first
+ * @param {object} [p.decisions]   the design thread's answer (answerOf)
+ * @param {object} p.list          the list
+ * @returns {{
+ *   pairs: Map<string, { item: object, on: Array<{ place: string, group: string }>, say: string, run: string }>,
+ *   companies: Map<string, Map<string, object>>,   by place id, every company a run read for it, by ticker
+ *   kept: string[],                                 the places that are not left out
+ *   dropCompanies: object,
+ * }}
+ */
+export function livingOver({ runs, decisions = {}, list }) {
+  const { places, names } = list;
+  const pairById = new Map(pairsOf(places).map((p) => [p.id, p]));
+  const answer = answerOf(decisions, { runs, places, pairById });
+  const pairs = new Map();
+  runs.forEach((run, n) => {
+    const name = answer.names[n];
+    const { dropPairs, dropMaps, say } = answer.rowsOf(name);
+    const here = new Map(livingOf(run).map((item) => [item.pair, item]));
+    for (const id of [...dropPairs, ...Object.keys(dropMaps), ...Object.keys(say)]) {
+      if (!here.has(id)) throw new Error(`connections record: the answer for the run "${name}" names ${id}, which has no living row in that run`);
+    }
+    for (const item of here.values()) {
+      const on = dropPairs.includes(item.pair) ? [] : item.claims.filter((c) => !(dropMaps[item.pair] ?? []).some((d) => same(d, c))).map(({ place, group }) => ({ place, group }));
+      const changed = say[item.pair];
+      if (on.length === 0) {
+        if (changed !== undefined) throw new Error(`connections record: the answer changes the sentence of ${item.pair}, which has no living row`);
+        continue; // taken out of this run: what an earlier run left of this pair, if anything, stays
+      }
+      let sentence = item.row.say;
+      if (changed !== undefined) {
+        if (changed?.reader?.q2 !== 'yes' || changed?.reader?.q4 !== 'yes') throw new Error(`connections record: the changed sentence of ${item.pair} has no fresh reader's yes to questions 2 and 4`);
+        const fails = sayFailsOf(changed.say, names);
+        if (fails.length > 0) throw new Error(`connections record: the changed sentence of ${item.pair} fails ${fails.join(', ')}`);
+        sentence = evenOut(changed.say);
+      }
+      pairs.set(item.pair, { item, on, say: sentence, run: name }); // a later run's row counts first
+    }
+  });
+  const companies = new Map(places.map((place) => {
+    const read = new Map();
+    for (const run of runs) {
+      const record = run.placeRecords.find((r) => r.id === place.id);
+      if (!record) continue;
+      const out = readersOutOf(run.score, place.id);
+      for (const c of record.companies) {
+        // a run that could not read a company read nothing: what an earlier run read of it stays
+        if (c.outcome !== 'belongs' && NOT_READ.includes(c.why) && read.has(c.symbol)) continue;
+        read.set(c.symbol, out.includes(c.symbol) ? { ...c, outcome: 'left_out' } : c);
+      }
+    }
+    for (const symbol of answer.dropCompanies[place.id] ?? []) if (!read.has(symbol)) throw new Error(`connections record: the answer takes ${String(symbol)} out of ${place.id}, and no run read that company for that place (a company by its ticker)`);
+    return [place.id, read];
+  }));
+  return { pairs, companies, kept: places.map((p) => p.id).filter((id) => !answer.dropPlaces.includes(id)), dropCompanies: answer.dropCompanies };
+}
+
 // ── the record made ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -74,58 +202,28 @@ export const readersOutOf = (score, place) => (score?.companies ?? []).filter((c
  * @param {object} p
  * @param {string|null} p.readOn   the day of the last run (null only for a record with no row and no company)
  * @param {object} p.list          the list (list.mjs readList)
- * @param {object[]} p.runs        `{ pairRecords, placeRecords, score }` of each real run, the first run first. A pair's
- *                                 row is taken from the last run in which it lives; a company from the last run that read it
- * @param {object} [p.decisions]   the design thread's answer:
- *   dropPairs      pair ids taken out
- *   dropMaps       `{ place, group }` of a pair's one map taken out, by pair id: { 'a__b': [{ place, group }] }
- *   say            changed sentences by pair id: { 'a__b': { say, reader: { q2: 'yes', q4: 'yes' } } }
- *   dropCompanies  tickers taken out, by place: { 'place-id': ['SYM'] }
- *   dropPlaces     place ids left out of the file; every row to or from one goes with it
+ * @param {object[]} p.runs        `{ name, pairRecords, placeRecords, score }` of each real run, the first run first
+ * @param {object} [p.decisions]   the design thread's answer (answerOf above says its form)
  */
 export function recordOf({ readOn, list, runs, decisions = {} }) {
-  const { places, names } = list;
-  const { dropPairs = [], dropMaps = {}, say = {}, dropCompanies = {}, dropPlaces = [] } = decisions;
+  const { places } = list;
+  const over = livingOver({ runs, decisions, list });
   for (const run of runs) if (run.score?.planted?.ok !== true) throw new Error('connections record: a run\'s readers have not passed their own check on the planted rows; its rows are not taken');
-  const kept = places.map((p) => p.id).filter((id) => !dropPlaces.includes(id));
-  for (const id of dropPlaces) if (!places.some((p) => p.id === id)) throw new Error(`connections record: the answer leaves out ${id}, which is no place of the list`);
-  const pairById = new Map(pairsOf(places).map((p) => [p.id, p]));
-  for (const id of [...dropPairs, ...Object.keys(dropMaps), ...Object.keys(say)]) if (!pairById.has(id)) throw new Error(`connections record: the answer names ${id}, which is no pair of the list`);
-
-  const living = new Map();
-  for (const run of runs) for (const item of livingOf(run)) living.set(item.pair, item); // a later run's row counts first
+  const { kept } = over;
   const connections = [];
-  for (const pair of pairById.values()) {
-    const item = living.get(pair.id);
-    if (!item || dropPairs.includes(pair.id) || !kept.includes(pair.first) || !kept.includes(pair.second)) continue;
-    const on = item.claims.filter((c) => !(dropMaps[pair.id] ?? []).some((d) => same(d, c))).map(({ place, group }) => ({ place, group }));
-    if (on.length === 0) continue;
-    const { row } = item;
-    let sentence = row.say;
-    const changed = say[pair.id];
-    if (changed !== undefined) {
-      if (changed?.reader?.q2 !== 'yes' || changed?.reader?.q4 !== 'yes') throw new Error(`connections record: the changed sentence of ${pair.id} has no fresh reader's yes to questions 2 and 4`);
-      const fails = sayFailsOf(changed.say, names);
-      if (fails.length > 0) throw new Error(`connections record: the changed sentence of ${pair.id} fails ${fails.join(', ')}`);
-      sentence = evenOut(changed.say);
-    }
-    connections.push({ first: pair.first, second: pair.second, buys: row.buys, say: sentence, fact: row.fact, quote: row.quote, source: row.source, title: row.title, day: row.day, url: row.url, on });
+  for (const pair of pairsOf(places)) {
+    const living = over.pairs.get(pair.id);
+    // a row to or from a place that is left out goes with the place
+    if (!living || !kept.includes(pair.first) || !kept.includes(pair.second)) continue;
+    const { row } = living.item;
+    connections.push({ first: pair.first, second: pair.second, buys: row.buys, say: living.say, fact: row.fact, quote: row.quote, source: row.source, title: row.title, day: row.day, url: row.url, on: living.on });
   }
-  for (const id of Object.keys(say)) if (!connections.some((c) => pairIdOf(c.first, c.second) === id)) throw new Error(`connections record: the answer changes the sentence of ${id}, which has no living row`);
-
   const companies = [];
   for (const place of places) {
     if (!kept.includes(place.id)) continue;
-    // every company a run read for this place, the last run's reading counting
-    const read = new Map();
-    for (const run of runs) {
-      const record = run.placeRecords.find((r) => r.id === place.id);
-      if (!record) continue;
-      const out = readersOutOf(run.score, place.id);
-      for (const c of record.companies) read.set(c.symbol, out.includes(c.symbol) ? { ...c, outcome: 'left_out' } : c);
-    }
+    const read = over.companies.get(place.id);
     if (read.size === 0) continue;
-    const order = orderOf({ companies: [...read.values()] }, dropCompanies[place.id] ?? []);
+    const order = orderOf({ companies: [...read.values()] }, over.dropCompanies[place.id] ?? []);
     const bySymbol = new Map(order.left.map((c) => [c.symbol, c]));
     if (order.smaller.length + order.big.length === 0) continue;
     companies.push({
@@ -185,7 +283,7 @@ export function recordFailsOf(record, { list, onLists }) {
     fails.push(...factFailsOf(c.fact).map(at));
     fails.push(...factFailsAgainstSource(c.fact, { quote: c.quote, title: c.title, url: c.url }).map(at));
     fails.push(...sourceFailsOf(c.source, { title: c.title, url: c.url }).map(at));
-    const quoteWords = wordsOf(c.quote).length;
+    const quoteWords = realWordsOf(c.quote).length;
     if (quoteWords < QUOTE_WORDS.min || quoteWords > QUOTE_WORDS.max) fails.push(at('quote_length'));
     if (!isDay(c.day)) fails.push(at('day'));
     if (!isHttps(c.url)) fails.push(at('no_https_link'));
@@ -233,7 +331,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log, li
   const check = argv.length === 1 && argv[0] === '--check';
   const write = argv[0] === '--write' && flags.every((f) => f === '--write' || f === '--decisions');
   if (!check && !write) {
-    log('connections record: say --check, or --write and the runs\' folders (and --decisions with a file)');
+    log('connections record: say --check, or --write and the runs\' folders, the first run first (and --decisions with a file)');
     return 2;
   }
   let listed = onLists;
@@ -253,7 +351,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log, li
       const runs = dirs.map((dir) => {
         const run = loadRun(dir, list);
         if (run.summary.mode !== 'real') throw new Error(`connections record: ${run.summary.name} is a dry run; the record is made from real runs alone`);
-        return { ...run, score: JSON.parse(readFileSync(path.join(dir, 'readers', 'score.json'), 'utf8')) };
+        return { ...run, name: run.summary.name, score: JSON.parse(readFileSync(path.join(dir, 'readers', 'score.json'), 'utf8')) };
       });
       record = recordOf({ readOn: runs.at(-1).summary.today, list, runs, decisions: decisionsFile ? JSON.parse(readFileSync(decisionsFile, 'utf8')) : {} });
     }

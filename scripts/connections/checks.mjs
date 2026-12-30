@@ -8,14 +8,31 @@
 // and nothing asks the model again.
 //
 //   1. THE QUOTE stands in that result's title or inside ONE of its extracts, never across two, letter for letter, once
-//      spaces, quote marks and dashes are evened out (evenOut). It has 6 to 30 words.
-//   2. THE FACT'S NAMES AND NUMBERS stand in the quote, the title or the site's name. Every word of the source's short
-//      name that begins with a capital stands in the title or in the site's address: the model writes that name, and
-//      nothing else checks it.
+//      spaces, quote marks and dashes are evened out (evenOut). It has 6 to 30 words. It begins and ends at whole words,
+//      never inside a word or a number ("not signed" must not be quoted as "signed"), and it never runs across a place
+//      where the extract was cut and joined ("...", CUT_MARK): words on two sides of a cut never stood side by side.
+//   2. THE FACT'S NAMES AND NUMBERS stand in the quote, the title or the site's name. A name is a word with a capital
+//      anywhere in it or a digit among its letters ("Talen", "xAI", "3M"); a number is read whole, with its letters
+//      ("20MW") and as tens and units when written in words. Every word of the source's short name that is written as a
+//      name stands in the title, or is a whole part of the site's address (never a few letters of a longer part): the
+//      model writes that name, and nothing else checks it.
 //   3. THE SENTENCE (`say`) holds no digit and names no company.
-//   4. THE WORDS. `say` and `fact` are one sentence each, end with a period and keep to their lengths. `say` has none of
-//      SAY_ONLY_WORDS, and neither has a word of NO_WORDS or a form of one.
+//   4. THE WORDS. `say` and `fact` are one sentence each, end with a period and keep to their lengths; `say` has its
+//      one period as its last letter. `say` has none of SAY_ONLY_WORDS, and neither has a word of NO_WORDS or a form
+//      of one (a longer word with "re", "un", "over" and the like in front is a form too).
 //   5. THE GROUP fits the source (list.mjs fitsGroup). A row whose group does not fit is left out of that map.
+//
+// A COMPANY'S LINE (section 4, B). `does` keeps to its length and to NO_WORDS; the description's words that say so
+// stand in it as whole words; and the line is the model's own: it shares at most DOES_SHARED_MAX words in a row with
+// the vendor's description, because the vendor's text goes into no committed file.
+//
+// WHICH RESULTS ARE SHOWN (section 4, A2). None with no day, none older than 36 months, none from a stock-tip page, a
+// forum, a social site or a video site (by the host's ending, by the host's own name, or by a forum's folder in the
+// address), and never the price vendor's own site.
+//
+// LEFT AS LIMITS, each said in the record: a name written all in small letters in a fact is not read as a name; a
+// sentence that begins with a plain word that is also a list company's short name is refused; a company that is on no
+// list of ours and is named in `say` is not seen by code (the two readers' question 4 is for that).
 //
 // WHAT "NAMES NO COMPANY" READS (check 3). The page's reading first: the research form's own name test on the wide
 // list, with the sentence's first letter made small, since a capital at the start of a sentence is not a name's
@@ -45,18 +62,25 @@ const SINGLE_MARKS = classOf(chars(0x2018, 0x2019, 0x201A, 0x201B, 0x2032, 0x00B
 /** Curved and low double quote marks, the double prime and the two angle marks: each is read as '"'. */
 const DOUBLE_MARKS = classOf(chars(0x201C, 0x201D, 0x201E, 0x201F, 0x2033, 0x00AB, 0x00BB));
 const ELLIPSIS = chars(0x2026);
+/** Characters that steer a screen and show nothing (the control characters, the line and the paragraph separator): each is read as a space. */
+const CONTROLS = classOf(span(0x0000, 0x001F) + span(0x007F, 0x009F) + chars(0x2028, 0x2029));
+
+/** A text as it is shown to the model and kept: every character that steers a screen is a space, and nothing else is changed. */
+export const withoutControls = (text) => String(text ?? '').replace(CONTROLS, ' ');
 
 /**
  * A text with its spaces, quote marks and dashes evened out, and nothing else changed: every run of white space (a line
- * break and a no-break space too) is one space, the ends are trimmed, each dash is "-", each quote mark is ' or ", and
- * characters that cannot be seen (Unicode's format characters: a zero-width space, a soft hyphen) are taken out. Letters,
- * their case, digits and every other mark stay as they are.
+ * break, a no-break space and a control character too) is one space, the ends are trimmed, each dash is "-", each quote
+ * mark is ' or ", and characters that cannot be seen (Unicode's format characters: a zero-width space, a soft hyphen) are
+ * taken out. Letters, their case, digits and every other mark stay as they are.
  */
-export const evenOut = (text) => String(text ?? '').normalize('NFC').replace(/\p{Cf}/gu, '').replace(DASHES, '-').replace(SINGLE_MARKS, '\'')
-  .replace(DOUBLE_MARKS, '"').replace(/\s+/g, ' ').trim();
+export const evenOut = (text) => String(text ?? '').normalize('NFC').replace(/\p{Cf}/gu, '').replace(CONTROLS, ' ').replace(DASHES, '-')
+  .replace(SINGLE_MARKS, '\'').replace(DOUBLE_MARKS, '"').replace(/\s+/g, ' ').trim();
 
 /** A text's words: what stands between the spaces of the evened text. */
 export const wordsOf = (text) => evenOut(text).split(' ').filter(Boolean);
+/** A text's words that hold a letter or a digit: a mark that stands alone ("-") is no word. */
+export const realWordsOf = (text) => wordsOf(text).filter((w) => /[\p{L}\p{N}]/u.test(w));
 
 // ── which results the model is shown (section 4, A2) ────────────────────────────────────────────────────────────────────
 
@@ -76,31 +100,53 @@ export const SITE_KINDS = Object.freeze({
     'marketbeat.com', 'tipranks.com', 'investing.com', '247wallst.com', 'insidermonkey.com', 'simplywall.st', 'stockanalysis.com', 'tradingview.com',
     'barchart.com', 'gurufocus.com', 'thestreet.com', 'stocknews.com', 'wallstreetzen.com', 'investors.com', 'moneymorning.com', 'stockinvest.us',
     'marketscreener.com', 'finviz.com', 'ainvest.com', 'stockstory.org', 'trefis.com', 'valuethemarkets.com', 'stocktitan.net']),
-  forum: Object.freeze(['reddit.com', 'quora.com', 'stackexchange.com', 'stackoverflow.com', 'ycombinator.com', '4chan.org', 'tapatalk.com',
+  forum: Object.freeze(['reddit.com', 'redd.it', 'quora.com', 'stackexchange.com', 'stackoverflow.com', 'ycombinator.com', '4chan.org', 'tapatalk.com',
     'discord.com', 'discord.gg', 'groups.google.com', 'hotcopper.com.au', 'advfn.com', 'elitetrader.com', 'bogleheads.org', 'stocktwits.com',
     'eng-tips.com', 'physicsforums.com']),
   social: Object.freeze(['twitter.com', 'x.com', 'facebook.com', 'linkedin.com', 'instagram.com', 'threads.net', 'threads.com', 'tiktok.com',
     'pinterest.com', 'bsky.app', 'mastodon.social', 't.me', 'telegram.org', 'weibo.com', 'snapchat.com', 'tumblr.com', 'medium.com', 'substack.com',
     'nextdoor.com', 'vk.com']),
-  video: Object.freeze(['youtube.com', 'youtu.be', 'vimeo.com', 'twitch.tv', 'rumble.com', 'dailymotion.com', 'bilibili.com']),
+  video: Object.freeze(['youtube.com', 'youtube-nocookie.com', 'youtu.be', 'vimeo.com', 'twitch.tv', 'rumble.com', 'dailymotion.com', 'bilibili.com']),
+  // the price vendor's own site: its address is taken out of every saved line, because the vendor's address carries the
+  // key, so a row could not keep its link
+  price_vendor: Object.freeze(['eodhd.com']),
+});
+/**
+ * A site's own name as one part of a host, whatever the country's ending ("pinterest.co.uk", "reddit.de"): a host that
+ * has one of these as a whole part is of that kind.
+ */
+export const SITE_NAMES = Object.freeze({
+  forum: Object.freeze(['reddit', 'quora', 'stocktwits']),
+  social: Object.freeze(['twitter', 'facebook', 'linkedin', 'instagram', 'tiktok', 'pinterest', 'snapchat', 'tumblr']),
+  video: Object.freeze(['youtube', 'vimeo', 'dailymotion']),
 });
 /** A part of a host's name that marks a forum, whatever the site. */
 export const FORUM_LABELS = Object.freeze(['forum', 'forums', 'community', 'communities', 'boards', 'discuss', 'discussion', 'discussions']);
+/** A folder in a link's path that marks a forum, whatever the site ("example.com/forum/thread"). */
+export const FORUM_FOLDERS = Object.freeze(['forum', 'forums', 'thread', 'threads', 'discussion', 'discussions', 'boards']);
 /** Every site of SITE_KINDS, for the search's own list of sites to leave out. */
 export const LEFT_OUT_SITES = Object.freeze(Object.values(SITE_KINDS).flat());
 
-/** A link's host, in small letters, without a leading "www."; '' when the link cannot be read. */
+/** A link's host, in small letters, without a leading "www." and without a dot at its end; '' when the link cannot be read. */
 export function hostOf(url) {
-  try { return new URL(String(url)).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; }
+  try { return new URL(String(url)).hostname.toLowerCase().replace(/\.+$/, '').replace(/^www\./, ''); } catch { return ''; }
 }
 const isHttps = (url) => { try { return new URL(String(url)).protocol === 'https:'; } catch { return false; } };
+/** The folders of a link's path, in small letters; [] when the link cannot be read. */
+const foldersOf = (url) => { try { return new URL(String(url)).pathname.toLowerCase().split('/').filter(Boolean); } catch { return []; } };
 
 /** The kind of site a host is, when it is one that is never a source; else null. */
 export function siteKindOf(host) {
-  const h = String(host ?? '').toLowerCase();
+  const h = String(host ?? '').toLowerCase().replace(/\.+$/, '');
   if (!h) return null;
   for (const [kind, sites] of Object.entries(SITE_KINDS)) if (sites.some((site) => h === site || h.endsWith(`.${site}`))) return kind;
-  return h.split('.').some((label) => FORUM_LABELS.includes(label)) ? 'forum' : null;
+  const labels = h.split('.');
+  for (const [kind, names] of Object.entries(SITE_NAMES)) if (labels.slice(0, -1).some((label) => names.includes(label))) return kind;
+  return labels.some((label) => FORUM_LABELS.includes(label)) ? 'forum' : null;
+}
+/** The kind of site a link is from, by its host and, for a forum, by a folder of its path too; else null. */
+export function siteKindOfLink(url) {
+  return siteKindOf(hostOf(url)) ?? (foldersOf(url).some((folder) => FORUM_FOLDERS.includes(folder)) ? 'forum' : null);
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -134,7 +180,7 @@ const dayAfter = (day) => { const [y, m, d] = day.split('-').map(Number); return
  */
 export function dropReasonOf(result, { today }) {
   if (!isHttps(result?.url)) return 'no_https_link';
-  const kind = siteKindOf(hostOf(result.url));
+  const kind = siteKindOfLink(result.url);
   if (kind) return `site_${kind}`;
   const day = dayOf(result.publishedDate);
   if (!day) return 'no_day';
@@ -147,8 +193,8 @@ export function dropReasonOf(result, { today }) {
 
 /** A result's extracts: its highlights that hold text, each cut at EXTRACT_CHARS_MAX, at most EXTRACTS_MAX. */
 function extractsOf(result) {
-  return (Array.isArray(result?.highlights) ? result.highlights : []).filter((h) => typeof h === 'string' && h.trim())
-    .map((h) => h.trim().slice(0, EXTRACT_CHARS_MAX)).slice(0, EXTRACTS_MAX);
+  return (Array.isArray(result?.highlights) ? result.highlights : []).map((h) => (typeof h === 'string' ? withoutControls(h).trim() : ''))
+    .filter(Boolean).map((h) => h.slice(0, EXTRACT_CHARS_MAX)).slice(0, EXTRACTS_MAX);
 }
 
 /**
@@ -162,7 +208,7 @@ export function usableResultsOf(results, { today }) {
   for (const r of Array.isArray(results) ? results : []) {
     const why = dropReasonOf(r, { today });
     if (why) { dropped.push({ host: hostOf(r?.url), why }); continue; }
-    kept.push({ n: kept.length + 1, title: String(r.title ?? '').trim().slice(0, TITLE_CHARS_MAX), url: String(r.url).trim(), host: hostOf(r.url), day: dayOf(r.publishedDate), extracts: extractsOf(r) });
+    kept.push({ n: kept.length + 1, title: withoutControls(r.title).trim().slice(0, TITLE_CHARS_MAX), url: String(r.url).trim(), host: hostOf(r.url), day: dayOf(r.publishedDate), extracts: extractsOf(r) });
   }
   return { kept, dropped };
 }
@@ -171,16 +217,49 @@ export function usableResultsOf(results, { today }) {
 
 export const QUOTE_WORDS = Object.freeze({ min: 6, max: 30 });
 
+const isWordChar = (ch) => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+/** Marks that join two letters or digits into one word or one number: "non-binding", "isn't", "4.4", "1,200", "and/or". */
+const JOINS = new Set(['-', '\'', '.', ',', '/']);
+/** Does a word or a number go on to the left of `at`: a letter or a digit right before it, or one joined to it by a mark? */
+const goesOnBefore = (text, at) => isWordChar(text[at]) && (isWordChar(text[at - 1]) || (JOINS.has(text[at - 1]) && isWordChar(text[at - 2])));
+/** Does a word or a number go on to the right of `end` (the place after the part's last character)? */
+const goesOnAfter = (text, end) => isWordChar(text[end - 1]) && (isWordChar(text[end]) || (JOINS.has(text[end]) && isWordChar(text[end + 1])));
+
+/**
+ * Does `part` stand in `text` as whole words: letter for letter, and neither beginning nor ending inside a word or a
+ * number? "able to supply" does not stand in "unable to supply", nor "for 20" in "for 200 days", nor "binding deal" in
+ * "non-binding deal", nor "grew 4" in "grew 4.4 percent". Both texts are compared as they are handed in.
+ */
+export function standsWhole(text, part) {
+  return whereWhole(text, part) >= 0;
+}
+/** The first place where `part` stands in `text` as whole words (standsWhole), or -1. */
+export function whereWhole(text, part) {
+  if (!part) return -1;
+  for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) {
+    if (!goesOnBefore(text, at) && !goesOnAfter(text, at + part.length)) return at;
+  }
+  return -1;
+}
+
+/** A place where a source's text was cut and joined: three dots or more, the one-character ellipsis, with or without brackets. */
+const CUT_MARK = new RegExp(`\\s*\\[?\\s*(?:\\.{3,}|${ELLIPSIS})\\s*\\]?\\s*`, 'u');
+/** A text's runs of words that stood side by side in the page: the evened text, split where it was cut and joined. */
+const runsOf = (text) => evenOut(text).split(CUT_MARK).filter(Boolean);
+/** Does a quote stand in one text: as whole words, inside one run of it, never across a cut? */
+const standsInOne = (text, q) => runsOf(text).some((run) => standsWhole(run, q));
+
 /**
  * Where a quote stands in a result, or null: inside ONE of its extracts (the first that holds it), else in its title.
- * Each text is compared whole and alone, so a quote made of words from two extracts stands nowhere.
+ * Each text is compared whole and alone, so a quote made of words from two extracts stands nowhere; nor does one that
+ * runs across a place where an extract was cut and joined ("..."), or that begins or ends inside a word or a number.
  */
 export function quoteStandsIn(quote, result) {
   const q = evenOut(quote);
   if (!q) return null;
-  const extract = (result?.extracts ?? []).findIndex((e) => evenOut(e).includes(q));
+  const extract = (result?.extracts ?? []).findIndex((e) => standsInOne(e, q));
   if (extract >= 0) return { where: 'extract', extract };
-  return evenOut(result?.title).includes(q) ? { where: 'title', extract: null } : null;
+  return standsInOne(result?.title, q) ? { where: 'title', extract: null } : null;
 }
 
 // ── check 2: the fact's names and numbers, and the source's name ────────────────────────────────────────────────────────
@@ -194,24 +273,78 @@ export function piecesOf(text) {
 }
 const lowerSetOf = (texts) => new Set(texts.flatMap((t) => piecesOf(t)).map((p) => p.toLowerCase()));
 const beginsWithCapital = (piece) => /^\p{Lu}/u.test(piece);
+/** Is a piece written as a name is: with a capital letter anywhere in it ("Talen", "xAI", "eBay"), or with a digit among its letters ("3M", "Q3")? */
+const isNamePiece = (piece) => /\p{Lu}/u.test(piece) || (/\p{N}/u.test(piece) && /\p{L}/u.test(piece));
 
 /** Words that may begin a sentence with a capital and are no name. */
 export const OPENING_WORDS = Object.freeze(['the', 'a', 'an', 'this', 'that', 'these', 'those', 'its', 'their', 'his', 'her', 'our', 'it', 'they', 'he',
   'she', 'we', 'in', 'on', 'at', 'by', 'for', 'from', 'with', 'of', 'to', 'as', 'about', 'after', 'before', 'under', 'over', 'since', 'during', 'each',
   'some', 'many', 'several', 'both', 'when', 'while', 'where', 'there', 'here', 'one']);
 
-/** Does a word stand in a site's address: for a word of four letters or more, inside a part of the host's name; for a shorter one, as a whole part. The last part (com, org) never counts. */
+/** Endings of a country's sites that are no name: the "co" of "bbc.co.uk". */
+const COUNTRY_SECOND = new Set(['co', 'com', 'org', 'net', 'gov', 'edu', 'ac', 'or', 'ne', 'go']);
+const plainOf = (word) => String(word ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * The names a site's address holds: each part of the host's name, whole, but its ending (com, org, and the "co" of
+ * "co.uk"); where a part has hyphens, each piece of it and the part written without them.
+ */
+export function hostNamesOf(url) {
+  const labels = hostOf(url).split('.').filter(Boolean);
+  const ending = labels.pop() ?? '';
+  if (ending.length === 2 && labels.length > 1 && COUNTRY_SECOND.has(labels.at(-1))) labels.pop();
+  const names = new Set();
+  for (const label of labels) {
+    const parts = label.split('-').map((p) => p.replace(/[^a-z0-9]/g, '')).filter(Boolean);
+    for (const p of parts) names.add(p);
+    if (parts.length > 1) names.add(parts.join(''));
+  }
+  return names;
+}
+
+/** Does a word stand in a site's address as a whole name of it? A word that is only a part of a longer one does not ("Meta" in "mining-metals"). */
 export function standsInHost(word, url) {
-  const w = String(word ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const labels = hostOf(url).split('.').slice(0, -1).map((l) => l.replace(/[^a-z0-9]/g, ''));
-  if (!w) return false;
-  return w.length >= 4 ? labels.some((l) => l.includes(w)) : labels.includes(w);
+  const w = plainOf(word);
+  return Boolean(w) && hostNamesOf(url).has(w);
+}
+
+/**
+ * Which of a text's pieces stand in a site's address, by their place in `pieces`: a piece that is a whole name of the
+ * address, and every piece of a run of pieces that, written together, is one ("Data Center Dynamics" at
+ * datacenterdynamics.com, "The Register" at theregister.com).
+ */
+export function piecesInHost(pieces, url) {
+  const names = hostNamesOf(url);
+  const plain = pieces.map(plainOf);
+  const found = new Set();
+  for (let i = 0; i < plain.length; i += 1) {
+    let joined = '';
+    for (let j = i; j < plain.length && j < i + 6; j += 1) {
+      joined += plain[j];
+      if (joined && names.has(joined)) for (let k = i; k <= j; k += 1) found.add(k);
+    }
+  }
+  return found;
 }
 
 /** A number as it is compared: its digits, with the commas between thousands taken out. */
-const numbersOf = (text) => (evenOut(text).match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,+$/, '').replace(/,/g, ''));
-const NUMBER_WORDS = Object.freeze({ two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12' });
-const DIGIT_WORDS = Object.freeze(Object.fromEntries(Object.entries(NUMBER_WORDS).map(([word, digit]) => [digit, word])));
+const cleanNumber = (n) => n.replace(/,+$/, '').replace(/,/g, '');
+/** The numbers a source holds: each run of digits that stands by itself. The 3 of "Q3" is no number of the source's. */
+const sourceNumbersOf = (text) => [...evenOut(text).matchAll(/(?<![\p{L}\p{N}.,])\d[\d,]*(?:\.\d+)?/gu)].map((m) => cleanNumber(m[0]));
+/** A piece that is a number, with or without letters right after it: "20", "1,200", "4.4", "20MW", "3M". */
+const NUMBER_PIECE = /^(\d[\d,]*(?:\.\d+)?)(\p{L}+)?$/u;
+const UNIT_WORDS = Object.freeze(['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
+  'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']);
+const TEN_WORDS = Object.freeze({ twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 });
+const TEN_WORD_OF = Object.freeze(Object.fromEntries(Object.entries(TEN_WORDS).map(([word, n]) => [n, word])));
+/** The words a whole number from 0 to 99 is written with ("25": twenty, five), or null. */
+function wordsOfNumber(n) {
+  if (!/^\d{1,2}$/.test(n)) return null;
+  const value = Number(n);
+  if (value < 20) return [UNIT_WORDS[value]];
+  const ten = TEN_WORD_OF[value - (value % 10)];
+  return value % 10 === 0 ? [ten] : [ten, UNIT_WORDS[value % 10]];
+}
 /** Words of size and share: a fact that holds one says a number, so the source must hold the word too (with or without its plural s). */
 export const SIZE_WORDS = Object.freeze(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'half', 'third', 'quarter', 'double', 'doubled',
   'triple', 'tripled', 'twice']);
@@ -220,38 +353,63 @@ const singular = (w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('ies') ? `${w.slice(0, -3)}y` : w, w.endsWith('y') ? `${w.slice(0, -1)}ies` : w, w.endsWith('es') ? w.slice(0, -2) : w];
 
 /**
- * What of a fact stands nowhere in its source (check 2): every word that begins with a capital, and every number, must
- * stand in the quote, the title or the site's name. Names are compared without case, piece by piece. The sentence's
- * first word is held to it too, unless it is one of OPENING_WORDS, and may differ by a plural ending. A number is
- * compared digit for digit; two to twelve may be written as a word on either side; a word of size ("million") and a
- * percent sign must stand in the source as well.
+ * What of a fact stands nowhere in its source (check 2): every name and every number must stand in the quote, the
+ * title or the site's name.
+ *   - A NAME is a piece with a capital letter anywhere in it ("Talen", "xAI", "eBay") or with a digit among its letters
+ *     ("Q3", "A320"). It is compared without case, piece by piece. The sentence's first word is held to it too, unless
+ *     it is one of OPENING_WORDS, and may differ by a plural ending. A name stands in the site's name when it is a whole
+ *     name of the address, alone or written together with its neighbours (piecesInHost).
+ *   - A NUMBER is compared digit for digit with the numbers that stand by themselves in the source (the 3 of "Q3" is
+ *     none). A whole number below a hundred may be written as words on either side ("twenty-five", "25"). A number with
+ *     letters right after it ("20MW", "3M") stands as that piece, or as its number and its letters apart ("20 MW"). A
+ *     word of size ("million") and a percent sign must stand in the source as well.
+ * A name written all in small letters cannot be told from a plain word and is not read here: the two readers do.
  * @returns {string[]} the fails, each naming the word or the number
  */
 export function factFailsAgainstSource(fact, { quote, title, url }) {
   const fails = [];
   const source = lowerSetOf([quote, title]);
-  const sourceNumbers = new Set(numbersOf(`${evenOut(quote)} ${evenOut(title)}`));
+  const sourceNumbers = new Set(sourceNumbersOf(`${evenOut(quote)} ${evenOut(title)}`));
   const pieces = piecesOf(fact);
-  pieces.forEach((piece, i) => {
-    const lower = piece.toLowerCase();
-    if (/^\d/.test(piece)) return; // a number: read below
-    if (Object.hasOwn(NUMBER_WORDS, lower)) {
-      if (!source.has(lower) && !sourceNumbers.has(NUMBER_WORDS[lower])) fails.push(`fact_number_not_in_source:${piece}`);
-      return;
+  const inHost = piecesInHost(pieces, url);
+  const lowerAt = (i) => (pieces[i] ?? '').toLowerCase();
+  for (let i = 0; i < pieces.length; i += 1) {
+    const piece = pieces[i];
+    const lower = lowerAt(i);
+    const number = NUMBER_PIECE.exec(piece);
+    if (number) {
+      const n = cleanNumber(number[1]);
+      const letters = (number[2] ?? '').toLowerCase();
+      if (letters && (source.has(lower) || inHost.has(i))) continue; // "3M", "5G", "20MW" as the source writes it
+      const words = wordsOfNumber(n);
+      const numberStands = sourceNumbers.has(n) || (words !== null && words.every((w) => source.has(w)));
+      if (!numberStands) fails.push(`fact_number_not_in_source:${letters ? piece : n}`);
+      else if (letters && !source.has(letters)) fails.push(`fact_name_not_in_source:${piece}`);
+      continue;
+    }
+    if (Object.hasOwn(TEN_WORDS, lower)) {
+      const unit = UNIT_WORDS.indexOf(lowerAt(i + 1));
+      const joined = unit >= 1 && unit <= 9; // "twenty five": one number of two words
+      const value = TEN_WORDS[lower] + (joined ? unit : 0);
+      const wordsStand = source.has(lower) && (!joined || source.has(lowerAt(i + 1)));
+      if (!wordsStand && !sourceNumbers.has(String(value))) fails.push(`fact_number_not_in_source:${joined ? `${piece} ${pieces[i + 1]}` : piece}`);
+      if (joined) i += 1;
+      continue;
+    }
+    if (UNIT_WORDS.includes(lower)) {
+      if (!source.has(lower) && !sourceNumbers.has(String(UNIT_WORDS.indexOf(lower)))) fails.push(`fact_number_not_in_source:${piece}`);
+      continue;
     }
     if (SIZE_WORDS.includes(singular(lower)) || SIZE_WORDS.includes(lower)) {
       if (!source.has(lower) && !source.has(singular(lower)) && !source.has(`${lower}s`)) fails.push(`fact_number_not_in_source:${piece}`);
-      return;
+      continue;
     }
-    if (!beginsWithCapital(piece)) return;
-    if (i === 0) {
-      if (OPENING_WORDS.includes(lower)) return;
-      if (firstWordFormsOf(lower).some((form) => source.has(form)) || standsInHost(piece, url)) return;
-    } else if (source.has(lower) || standsInHost(piece, url)) return;
+    if (!isNamePiece(piece)) continue;
+    if (i === 0 && beginsWithCapital(piece) && !/\p{N}/u.test(piece)) {
+      if (OPENING_WORDS.includes(lower)) continue;
+      if (firstWordFormsOf(lower).some((form) => source.has(form)) || inHost.has(i)) continue;
+    } else if (source.has(lower) || inHost.has(i)) continue;
     fails.push(`fact_name_not_in_source:${piece}`);
-  });
-  for (const n of numbersOf(fact)) {
-    if (!sourceNumbers.has(n) && !(Object.hasOwn(DIGIT_WORDS, n) && source.has(DIGIT_WORDS[n]))) fails.push(`fact_number_not_in_source:${n}`);
   }
   const percent = (text) => /%|\bpercent\b|\bper cent\b/i.test(evenOut(text));
   if (percent(fact) && !percent(quote) && !percent(title)) fails.push('fact_number_not_in_source:percent');
@@ -263,17 +421,24 @@ export const SOURCE_MAX = 30;
 
 /**
  * What is wrong with a source's short name (check 2), or nothing: it is there, it has at most SOURCE_MAX letters, it
- * has a word that begins with a capital (a name), and every such word stands in the title or in the site's address.
+ * has a name in it (a word with a capital letter, or with a digit among its letters: "Reuters", "nVent", "3M"), and
+ * every such word stands in the title or in the site's address (piecesInHost: "The Register" at theregister.com).
  */
 export function sourceFailsOf(source, { title, url }) {
   const s = evenOut(source);
   if (!s) return ['source_empty'];
   const fails = [];
   if ([...s].length > SOURCE_MAX) fails.push('source_too_long');
-  const names = piecesOf(s).filter(beginsWithCapital);
-  if (names.length === 0) fails.push('source_has_no_name');
+  const pieces = piecesOf(s);
+  const inHost = piecesInHost(pieces, url);
   const inTitle = lowerSetOf([title]);
-  for (const name of names) if (!inTitle.has(name.toLowerCase()) && !standsInHost(name, url)) fails.push(`source_word_nowhere:${name}`);
+  let names = 0;
+  pieces.forEach((piece, i) => {
+    if (!isNamePiece(piece)) return;
+    names += 1;
+    if (!inTitle.has(piece.toLowerCase()) && !inHost.has(i)) fails.push(`source_word_nowhere:${piece}`);
+  });
+  if (names === 0) fails.push('source_has_no_name');
   return fails;
 }
 
@@ -290,10 +455,13 @@ export const SAY_ONLY_WORDS = Object.freeze(['every', 'all', 'most', 'only', 'al
 /**
  * Neither the sentence nor the fact has one of these words, or a form of one: the page's list, each with the forms the
  * builder reads as its own (its endings, its negative, and the noun or the adjective made from it). "would" is read as
- * a form of "will". The month of May is refused with "may": the page's letter, and a gap is a good result.
+ * a form of "will" and "shall" as a form of "should". The month of May is refused with "may": the page's letter, and a
+ * gap is a good result. A word made from one of the longer words with a part in front ("reinvest", "outgrow",
+ * "unprofitable": NO_WORD_FRONTS) is a form of it too. A word that only holds one inside it and is another word
+ * ("maybe", "shareholders", "stockpiles") is not.
  */
 export const NO_WORDS = Object.freeze({
-  should: ['shouldn\'t', 'shouldnt'],
+  should: ['shouldn\'t', 'shouldnt', 'shall', 'shan\'t', 'shant'],
   must: ['mustn\'t', 'mustnt'],
   will: ['won\'t', 'wont', 'would', 'wouldn\'t', 'wouldnt'],
   may: [],
@@ -303,14 +471,14 @@ export const NO_WORDS = Object.freeze({
   likely: ['unlikely', 'likelier', 'likeliest', 'likelihood'],
   expect: ['expects', 'expected', 'expecting', 'expectation', 'expectations'],
   forecast: ['forecasts', 'forecasted', 'forecasting', 'forecaster', 'forecasters'],
-  grow: ['grows', 'grew', 'grown', 'growing', 'growth'],
-  rise: ['rises', 'rose', 'risen', 'rising'],
+  grow: ['grows', 'grew', 'grown', 'growing', 'growth', 'grower', 'growers'],
+  rise: ['rises', 'rose', 'risen', 'rising', 'riser', 'risers'],
   soar: ['soars', 'soared', 'soaring'],
   surge: ['surges', 'surged', 'surging'],
   boom: ['booms', 'boomed', 'booming'],
-  boost: ['boosts', 'boosted', 'boosting'],
+  boost: ['boosts', 'boosted', 'boosting', 'booster', 'boosters'],
   jump: ['jumps', 'jumped', 'jumping'],
-  gain: ['gains', 'gained', 'gaining'],
+  gain: ['gains', 'gained', 'gaining', 'gainer', 'gainers'],
   win: ['wins', 'won', 'winning', 'winner', 'winners'],
   best: [],
   profit: ['profits', 'profited', 'profiting', 'profitable', 'profitability'],
@@ -322,6 +490,11 @@ export const NO_WORDS = Object.freeze({
   shares: ['share', 'shared', 'sharing'],
 });
 const NO_WORD_OF = new Map(Object.entries(NO_WORDS).flatMap(([word, forms]) => [[word, word], ...forms.map((form) => [form, word])]));
+/** Parts that stand in front of a word and make a form of it: "reinvest", "unprofitable", "outgrow", "overprice". */
+export const NO_WORD_FRONTS = Object.freeze(['re', 'un', 'non', 'over', 'under', 'out', 'up', 'dis', 'mis', 'pre']);
+/** The page's words that a part in front makes a form of: the longer ones. A short one would turn another word into it ("dismay" is no form of "may"). */
+const FRONTED_WORDS = new Set(['likely', 'expect', 'forecast', 'grow', 'rise', 'soar', 'surge', 'boom', 'boost', 'jump', 'gain', 'profit', 'price', 'invest',
+  'opportunity', 'stock', 'shares']);
 
 /** A text's words in small letters, for the word lists: runs of letters, an apostrophe kept inside a word. */
 const lowerWordsOf = (text) => (evenOut(text).toLowerCase().match(/[a-z']+/g) ?? []).map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean);
@@ -332,37 +505,51 @@ export function noWordsIn(text) {
   for (const raw of lowerWordsOf(text)) {
     if (/'(?:ll|d)$/.test(raw)) found.add('will');
     const word = raw.replace(/'(?:s|ll|d|ve|re)$/, '');
-    for (const w of [raw, word]) if (NO_WORD_OF.has(w)) found.add(NO_WORD_OF.get(w));
+    for (const w of [raw, word]) {
+      if (NO_WORD_OF.has(w)) found.add(NO_WORD_OF.get(w));
+      for (const front of NO_WORD_FRONTS) {
+        const rest = w.startsWith(front) ? w.slice(front.length) : '';
+        if (NO_WORD_OF.has(rest) && FRONTED_WORDS.has(NO_WORD_OF.get(rest))) found.add(NO_WORD_OF.get(rest));
+      }
+    }
   }
   return [...found];
 }
 
 /** Short forms that end with a period and end no sentence. */
-const SHORT_FORMS = new Set(['inc.', 'corp.', 'co.', 'ltd.', 'st.', 'mt.', 'no.', 'vs.', 'dr.', 'mr.', 'mrs.', 'ms.', 'jr.', 'sr.', 'bros.']);
+const SHORT_FORMS = new Set(['inc.', 'corp.', 'co.', 'ltd.', 'st.', 'mt.', 'vs.', 'dr.', 'mr.', 'mrs.', 'ms.', 'jr.', 'sr.', 'bros.']);
+const isInitials = (w) => /^(?:\p{L}\.){2,}$/u.test(w);
 
 /**
  * Is a text one sentence that ends with a period? It ends with one period; it holds no question mark, exclamation mark
- * or run of dots; and no word inside it ends with a period, unless that word is a run of initials ("U.S.") or one of
- * SHORT_FORMS. A period with no space after it ends nothing ("4.4").
+ * or run of dots; no word inside it ends with a period, unless that word is a run of initials ("U.S.") or one of
+ * SHORT_FORMS; and no period inside a word is followed by a capital ("computers.They": a second sentence with its
+ * space left out), unless the word is a run of initials. A period between digits or before a small letter ends nothing
+ * ("4.4", "Amazon.com"). With `strict` (the sentence a player reads) the one period is the last character, and that is
+ * the only period there is.
+ * Not told apart by rule: initials that end one sentence and are followed by the next ("in the U.S. Data centers").
  */
-export function isOneSentence(text) {
+export function isOneSentence(text, { strict = false } = {}) {
   const t = evenOut(text);
   if (!t.endsWith('.') || t.endsWith('..') || /[?!]/.test(t) || t.includes(ELLIPSIS)) return false;
+  if (strict) return t.indexOf('.') === t.length - 1;
   const words = t.split(' ');
-  return words.slice(0, -1).every((raw) => {
+  return words.every((raw, i) => {
     const w = raw.replace(/["')\]]+$/, '');
-    return !w.endsWith('.') || /^(?:\p{L}\.){2,}$/u.test(w) || SHORT_FORMS.has(w.toLowerCase());
+    if (isInitials(w)) return true;
+    if (/\p{L}{2}\.\p{Lu}/u.test(w)) return false;
+    return i === words.length - 1 || !w.endsWith('.') || SHORT_FORMS.has(w.toLowerCase());
   });
 }
 
 /** What is wrong with a sentence's form (check 4), by its name in the fails: one sentence, its length. */
-function formFailsOf(text, name, maxWords) {
+function formFailsOf(text, name, maxWords, { strict = false } = {}) {
   const fails = [];
   const count = wordsOf(text).length;
   if (count === 0) return [`${name}_empty`];
-  if (!isOneSentence(text)) fails.push(`${name}_not_one_sentence`);
+  if (!isOneSentence(text, { strict })) fails.push(`${name}_not_one_sentence`);
   if (count > maxWords) fails.push(`${name}_too_long`);
-  if (count < SENTENCE_MIN_WORDS) fails.push(`${name}_too_short`);
+  if (realWordsOf(text).length < SENTENCE_MIN_WORDS) fails.push(`${name}_too_short`);
   return fails;
 }
 
@@ -370,8 +557,11 @@ function formFailsOf(text, name, maxWords) {
 
 const WIDE = Object.freeze({ universe: RESEARCH_SESSION_UNIVERSE });
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Does a text hold this name as written, with its capitals, as a word or a run of words of its own? */
-const holdsAsWritten = (text, name) => new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`, 'u').test(text);
+/**
+ * Does a text hold this name as written, with its capitals, as a word or a run of words of its own? The name with a
+ * plural or a possessive s right after it is the name too ("Nvidias chips").
+ */
+const holdsAsWritten = (text, name) => new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(?:e?s)?(?![\\p{L}\\p{N}])`, 'u').test(text);
 
 /**
  * The companies a sentence names (check 3; see the header), as `[{ symbol, by }]` by symbol, `by` saying which reading
@@ -383,6 +573,8 @@ export function companiesNamedInSay(say, listNames = {}) {
   const add = (symbol, by) => { if (!found.has(symbol)) found.set(symbol, by); };
   const small = text.charAt(0).toLowerCase() + text.slice(1);
   for (const n of companiesNamedBy(small, WIDE)) add(n.symbol, 'the wide list, first letter small');
+  // as written, at the sentence's start too: the first reading lets most of the list's names through there. The price: a
+  // sentence that begins with a plain word that is also a list company's short name is refused ("Tower owners rent space.")
   for (const [symbol, name] of Object.entries(listNames)) if (holdsAsWritten(text, name)) add(symbol, 'the list\'s own name');
   const first = piecesOf(text)[0] ?? '';
   if (first) {
@@ -395,7 +587,7 @@ export function companiesNamedInSay(say, listNames = {}) {
 
 /** What is wrong with the sentence (checks 3 and 4), or nothing. */
 export function sayFailsOf(say, listNames = {}) {
-  const fails = formFailsOf(say, 'say', SAY_MAX_WORDS);
+  const fails = formFailsOf(say, 'say', SAY_MAX_WORDS, { strict: true });
   if (fails.includes('say_empty')) return fails;
   if (/\p{N}/u.test(evenOut(say))) fails.push('say_holds_a_digit');
   for (const c of companiesNamedInSay(say, listNames)) fails.push(`say_names_company:${c.symbol}`);
@@ -439,7 +631,7 @@ export function checkConnection({ answer, results, pair, names }) {
 
   const stands = quoteStandsIn(answer.quote, result);
   if (!stands) fails.push('quote_not_in_source');
-  const quoteWords = wordsOf(answer.quote).length;
+  const quoteWords = realWordsOf(answer.quote).length;
   if (quoteWords < QUOTE_WORDS.min || quoteWords > QUOTE_WORDS.max) fails.push('quote_length');
   fails.push(...factFailsOf(answer.fact));
   fails.push(...factFailsAgainstSource(answer.fact, { quote: answer.quote, title: result.title, url: result.url }));
@@ -467,10 +659,30 @@ export function checkConnection({ answer, results, pair, names }) {
 export const DOES_MAX = 40;
 export const DOES_WORDS = Object.freeze({ min: 3, max: 40 });
 
+/** A company's line may share this many words in a row with the vendor's description, and no more: the vendor's text goes into no committed file. */
+export const DOES_SHARED_MAX = 4;
+const plainWordsOf = (text) => evenOut(text).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/** The longest run of words two texts share, counted in words, whatever the case and the marks between them. */
+export function longestSharedRun(a, b) {
+  const x = plainWordsOf(a);
+  const y = plainWordsOf(b);
+  let best = 0;
+  let row = new Array(y.length + 1).fill(0);
+  for (let i = 1; i <= x.length; i += 1) {
+    const next = new Array(y.length + 1).fill(0);
+    for (let j = 1; j <= y.length; j += 1) {
+      if (x[i - 1] === y[j - 1]) { next[j] = row[j - 1] + 1; best = Math.max(best, next[j]); }
+    }
+    row = next;
+  }
+  return best;
+}
+
 /**
  * One company's answer through its checks: it belongs to the place; its line has at most DOES_MAX letters and no word
- * of NO_WORDS (the builder's own reading: the page gives the line's length only); the words that say so stand in the
- * description the model was shown, letter for letter once evened out, 3 to 40 of them.
+ * of NO_WORDS (the builder's own reading: the page gives the line's length only), and it is not the vendor's own text
+ * (it shares at most DOES_SHARED_MAX words in a row with the description); the words that say so stand in the
+ * description the model was shown, letter for letter once evened out, as whole words, 3 to 40 of them.
  * @returns {{ outcome: 'not_belonging' } | { outcome: 'belongs' | 'refused', fails: string[], does: string | null }}
  */
 export function checkCompany({ answer, description }) {
@@ -482,9 +694,10 @@ export function checkCompany({ answer, description }) {
   const does = evenOut(answer.does);
   if ([...does].length > DOES_MAX) fails.push('does_too_long');
   for (const w of noWordsIn(does)) fails.push(`does_word:${w}`);
+  if (longestSharedRun(does, description) > DOES_SHARED_MAX) fails.push('does_is_the_vendors_text');
   const words = evenOut(answer.words);
-  if (!evenOut(description).includes(words)) fails.push('words_not_in_description');
-  const count = wordsOf(words).length;
+  if (!standsWhole(evenOut(description), words)) fails.push('words_not_in_description');
+  const count = realWordsOf(words).length;
   if (count < DOES_WORDS.min || count > DOES_WORDS.max) fails.push('words_length');
   return fails.length > 0 ? { outcome: 'refused', fails, does: null } : { outcome: 'belongs', fails, does };
 }

@@ -67,11 +67,11 @@ export const taggedVendor = () => async (symbol) => ({
  * One dry run in a temp folder of its own, with rows whose quotes differ, read back from its pages.
  * @returns {Promise<{ parent: string, out: object, run: object, list: object }>}
  */
-export async function dryRunForTests({ pairs = 16, placeIds = ['chips', 'water', 'building-crews'], list = readList(), parent = mkdtempSync(path.join(os.tmpdir(), 'cn-after-test-')), name = 'dry-1' } = {}) {
+export async function dryRunForTests({ pairs = 16, pairIds = null, placeIds = ['chips', 'water', 'building-crews'], list = readList(), parent = mkdtempSync(path.join(os.tmpdir(), 'cn-after-test-')), name = 'dry-1' } = {}) {
   const order = runOrderOf(pairsOf(list.places));
   const out = await runConnections(
     { runTurn, prices: MODEL_PRICES, list, now: () => TEST_NOW },
-    { mode: 'dry', parent, name, log: () => {}, pairIds: order.slice(0, pairs).map((p) => p.id), placeIds, dryModel: taggedModel(list), drySearch: taggedSearch(), dryVendor: taggedVendor() },
+    { mode: 'dry', parent, name, log: () => {}, parts: 'both', pairIds: pairIds ?? order.slice(0, pairs).map((p) => p.id), placeIds, dryModel: taggedModel(list), drySearch: taggedSearch(), dryVendor: taggedVendor() },
   );
   return { parent, out, run: loadRun(out.dir, list), list };
 }

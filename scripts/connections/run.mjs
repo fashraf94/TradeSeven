@@ -16,7 +16,8 @@
 //     CN_FOUNDER_SAID_GO  yes, set ONLY after the founder's own typed "go" in the chat. A real run without it is refused
 //                         before a key is read
 //     CN_CAP_USD          a lower cap than the build's own; never a higher one
-//     CN_PARTS            pairs, places or both (the default)
+//     CN_PARTS            pairs, places or both. With none said: a run that names only pairs runs no place, a run that
+//                         names only places runs no pair, and any other run runs both
 //     CN_PAIRS, CN_PLACES ids, with commas: only these (a run for the gaps)
 //     CN_WORDING          1 (the default) or 2: the search's other words
 //     CN_EXTRA            a JSON file of companies the list does not hold, by place: { "place-id": [{ "symbol", "name" }] }
@@ -30,7 +31,9 @@
 // THE VENDOR'S TEXT AND THE MARKET VALUES STAY IN THE RUN'S FOLDER, in places/<id>.json alone. No line this prints holds
 // one, and no page it writes besides those files: the other pages hold counts, tickers and the order only.
 //
-// ONE CAP OVER EVERY REAL RUN, and one real run at a time: money.mjs and runtime.mjs say how.
+// ONE CAP OVER EVERY REAL RUN, and one run at a time, a dry run too (the runs' folder is held while a run is under way):
+// money.mjs and runtime.mjs say how. Every page of the run is written with the keys' values and the price vendor's
+// address taken out of each text in it, value by value, so a page stays a page that can be read back.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -43,7 +46,7 @@ import {
   COMPANIES_MAX_TOKENS, COMPANIES_SCHEMA, COMPANIES_SYSTEM, CONNECTION_MAX_TOKENS, CONNECTION_SCHEMA, CONNECTION_SYSTEM, WORDINGS, companiesUserOf,
   connectionUserOf, questionOf, searchBodyOf, shownDescriptionOf,
 } from './prompts.mjs';
-import { KEY_NAMES, LEDGER_FILE, OUT_PARENT, earlierSpendOf, envFileOf, outDirOf, prepareEnv, scrubConsole, scrubKeys, takeRunLock, underTheRunsFolder } from './runtime.mjs';
+import { KEY_NAMES, LEDGER_FILE, OUT_PARENT, earlierSpendOf, envFileOf, outDirOf, prepareEnv, scrubConsole, scrubDeep, scrubKeys, takeRunLock, underTheRunsFolder } from './runtime.mjs';
 
 /** Of a whole run's first lookups, this many must give a row that passes code's checks, or the run ends by itself. */
 export const FIRST_PASS_MIN = 5;
@@ -86,12 +89,20 @@ export function askedOf(env) {
   const capUsd = capOf(env.CN_CAP_USD);
   const founderSaidGo = env.CN_FOUNDER_SAID_GO === 'yes';
   if (mode === 'real' && !founderSaidGo) throw new Error('connections run: a real run needs the founder\'s own typed "go" (set CN_FOUNDER_SAID_GO=yes only after it)');
-  const parts = env.CN_PARTS ?? 'both';
+  const pairIds = idsOf(env.CN_PAIRS, 'CN_PAIRS');
+  const placeIds = idsOf(env.CN_PLACES, 'CN_PLACES');
+  const parts = env.CN_PARTS ?? partsFor(pairIds, placeIds);
   if (!PARTS.includes(parts)) throw new Error('connections run: CN_PARTS must be pairs, places or both');
   const wording = Number(env.CN_WORDING ?? 1);
   if (!WORDINGS.includes(wording)) throw new Error('connections run: CN_WORDING must be 1 or 2');
-  return { mode, capUsd, name: env.CN_OUT, founderSaidGo: mode === 'real' && founderSaidGo, parts, wording, pairIds: idsOf(env.CN_PAIRS, 'CN_PAIRS'), placeIds: idsOf(env.CN_PLACES, 'CN_PLACES'), extraFile: env.CN_EXTRA || null };
+  return { mode, capUsd, name: env.CN_OUT, founderSaidGo: mode === 'real' && founderSaidGo, parts, wording, pairIds, placeIds, extraFile: env.CN_EXTRA || null };
 }
+
+/**
+ * The parts a run runs when it is not told: a run that names only pairs runs no place, and one that names only places
+ * runs no pair, so a run for the gaps asks for nothing it did not name. With neither named, or both, it runs both.
+ */
+export const partsFor = (pairIds, placeIds) => (pairIds !== null && placeIds === null ? 'pairs' : placeIds !== null && pairIds === null ? 'places' : 'both');
 
 /** The run's day, in US Central time: the day the file is read on, and the day the 36 months are counted back from. */
 export const centralDayOf = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
@@ -107,6 +118,7 @@ export function extraOf(value, { places, onLists }) {
     out[placeId] = companies.map((c) => {
       if (typeof c?.symbol !== 'string' || typeof c?.name !== 'string' || !c.name.trim() || !onLists(c.symbol)) throw new Error(`connections run: the extra company ${String(c?.symbol)} of ${placeId} is not on our lists, or has no name`);
       if ([...place.smaller, ...place.big].includes(c.symbol)) throw new Error(`connections run: ${c.symbol} is in ${placeId} already`);
+      if (companies.filter((other) => other?.symbol === c.symbol).length > 1) throw new Error(`connections run: the extra company ${c.symbol} is named twice for ${placeId}`);
       return { symbol: c.symbol, name: c.name.trim(), side: 'smaller', extra: true };
     });
   }
@@ -145,7 +157,7 @@ function scrubbedErrorOf(err) {
  */
 export async function runConnections(deps, opts) {
   const { runTurn, prices, queryExa = null, modelCreate = null, vendorRead = null, list = readList(), now = Date.now } = deps;
-  const { mode, capUsd = CAP_USD, parent = OUT_PARENT, name, founderSaidGo = false, parts = 'both', pairIds = null, placeIds = null, wording = 1, extra = {}, log = console.log, dryModel = null, drySearch = null, dryVendor = null } = opts;
+  const { mode, capUsd = CAP_USD, parent = OUT_PARENT, name, founderSaidGo = false, pairIds = null, placeIds = null, parts = partsFor(pairIds, placeIds), wording = 1, extra = {}, log = console.log, dryModel = null, drySearch = null, dryVendor = null } = opts;
   // the run's own checks, whoever calls it: the mode, the go, the cap, the folder
   if (mode !== 'dry' && mode !== 'real') throw new Error('connections run: the mode must be dry or real');
   const dry = mode === 'dry';
@@ -166,8 +178,9 @@ export async function runConnections(deps, opts) {
   if (pairs.length === 0 && placesAsked.length === 0) throw new Error('connections run: nothing to run');
   if (existsSync(dir)) throw new Error('connections run: the run\'s folder exists already; a run never writes over another');
 
-  // one real run at a time: the lock is taken before the earlier runs' spend is read, and held until this run ends
-  const release = dry ? () => {} : takeRunLock(path.dirname(dir), name);
+  // one run at a time in a runs' folder, dry or real: the lock is taken before the earlier runs' spend is read, and held
+  // until this run ends. A dry run spends nothing, and it takes the lock all the same, so that a test can hold a run to it
+  const release = takeRunLock(path.dirname(dir), name);
   // and for as long as the run is under way, every line the process prints has any key's value taken out first
   const unscrub = scrubConsole();
   try {
@@ -186,9 +199,12 @@ export async function runConnections(deps, opts) {
     mkdirSync(path.join(dir, 'places'));
     // every file of the run is written here, and nowhere else, with any key's value taken out first
     const put = (file, text) => writeFileSync(path.join(dir, file), scrubKeys(text));
+    // a page of data: each text in it has the keys' values taken out before the page is written out, so what is taken out
+    // can never break the page's own form (a quote mark's escape cut in half)
+    const putData = (file, value) => writeFileSync(path.join(dir, file), json(scrubDeep(value)));
     const say = (line) => log(scrubKeys(line));
 
-    const save = (state) => put(LEDGER_FILE, json({ mode, name, ...state, spentUsd: state.spentMicros / 1e6 }));
+    const save = (state) => putData(LEDGER_FILE, { mode, name, ...state, spentUsd: state.spentMicros / 1e6 });
     const ledger = makeLedger(capUsd, save, { spentBeforeMicros: earlier.spentMicros });
     save(ledger.state); // the ledger is in the run's folder from the first moment
     const today = centralDayOf(now());
@@ -228,9 +244,11 @@ export async function runConnections(deps, opts) {
       const { kept, dropped } = usableResultsOf(out?.results, { today });
       Object.assign(record, { returned, results: kept, dropped });
       if (kept.length === 0) return { ...record, outcome: 'no_usable_result' };
+      const callsBefore = ledger.state.calls;
       const turn = await turnOf({ system: CONNECTION_SYSTEM, user: connectionUserOf(first, second, kept), schema: CONNECTION_SCHEMA, maxOutputTokens: CONNECTION_MAX_TOKENS });
       record.turn = { ok: turn.ok, reason: turn.reason ?? null, attempts: turn.attempts, usage: turn.usage, costUsd: turn.costUsd, stopReason: turn.stopReason };
-      if (!turn.ok) return { ...record, outcome: seam.halt && /_499$/.test(String(turn.reason)) ? 'not_sent' : 'model_failed' };
+      // "not sent" only when no attempt of this turn left: a first attempt that was sent and failed is a failed call
+      if (!turn.ok) return { ...record, outcome: seam.halt && /_499$/.test(String(turn.reason)) && ledger.state.calls === callsBefore ? 'not_sent' : 'model_failed' };
       const verdict = checkConnection({ answer: turn.output, results: kept, pair, names });
       return { ...record, answer: turn.output, outcome: verdict.outcome, fails: verdict.fails ?? [], maps: verdict.maps ?? [], row: verdict.row ?? null };
     }
@@ -251,6 +269,7 @@ export async function runConnections(deps, opts) {
       const asked = read.filter((c) => c.read === 'ok');
       let turn = null;
       const answers = new Map();
+      const callsBefore = ledger.state.calls;
       if (asked.length > 0) {
         turn = await turnOf({ system: COMPANIES_SYSTEM, user: companiesUserOf(place, asked), schema: COMPANIES_SCHEMA, maxOutputTokens: COMPANIES_MAX_TOKENS });
         for (const a of turn.ok && Array.isArray(turn.output?.companies) ? turn.output.companies : []) {
@@ -259,7 +278,7 @@ export async function runConnections(deps, opts) {
       }
       const checked = read.map((c) => {
         if (c.read !== 'ok') return { ...c, outcome: 'left_out', why: c.read, answer: null, fails: [], does: null };
-        if (!turn?.ok) return { ...c, outcome: 'left_out', why: seam.halt && /_499$/.test(String(turn?.reason)) ? 'not_sent' : 'model_failed', answer: null, fails: [], does: null };
+        if (!turn?.ok) return { ...c, outcome: 'left_out', why: seam.halt && /_499$/.test(String(turn?.reason)) && ledger.state.calls === callsBefore ? 'not_sent' : 'model_failed', answer: null, fails: [], does: null };
         const given = answers.get(c.symbol) ?? [];
         if (given.length !== 1) return { ...c, outcome: 'left_out', why: given.length === 0 ? 'not_answered' : 'answered_twice', answer: null, fails: [], does: null };
         const verdict = checkCompany({ answer: given[0], description: c.shown });
@@ -275,7 +294,7 @@ export async function runConnections(deps, opts) {
         if (seam.halt) break;
         const record = await lookUp(pair);
         pairRecords.push(record);
-        put(path.join('pairs', `${pair.id}.json`), json(record));
+        putData(path.join('pairs', `${pair.id}.json`), record);
         // ids, outcomes and the names of failed checks only: no sentence of the model's, no text of a page
         say(`connections run: pair ${i + 1}/${pairs.length} ${pair.id}: ${record.outcome}${record.fails.length ? ` (${record.fails.map((f) => f.split(':')[0]).join(', ')})` : ''}; shown ${record.results.length} of ${record.returned ?? 0} results; spent by this run ${usd(ledger.state.spentMicros)}`);
         if (whole && i + 1 === FIRST_LOOKUPS && pairRecords.filter((r) => r.outcome === 'row').length < FIRST_PASS_MIN) { ended = 'first_lookups'; break; }
@@ -285,7 +304,7 @@ export async function runConnections(deps, opts) {
           if (seam.halt) break;
           const record = await readPlace(place);
           placeRecords.push(record);
-          put(path.join('places', `${place.id}.json`), json(record));
+          putData(path.join('places', `${place.id}.json`), record);
           const kept = record.companies.filter((c) => c.outcome === 'belongs').length;
           // counts and tickers only: no word of the vendor's and no market value
           say(`connections run: place ${i + 1}/${placesAsked.length} ${place.id}: ${kept} of ${record.companies.length} companies left; smaller ${record.order.smaller.length}, big ${record.order.big.length}, spare ${record.order.spare.join(' ') || 'none'}; changed sides ${record.order.moved.map((m) => `${m.symbol} to ${m.to}`).join(', ') || 'none'}; left out ${record.companies.filter((c) => c.outcome === 'left_out').map((c) => `${c.symbol} (${c.why})`).join(', ') || 'none'}`);
@@ -301,7 +320,7 @@ export async function runConnections(deps, opts) {
     const summary = summaryOf({ name, mode, today, startedAt, finishedAt: new Date(now()).toISOString(), wording, whole, pairs, placesAsked, pairRecords, placeRecords, ended, ledger: ledger.state, earlier, guard: guard.tally, crashed: crashed ? scrubKeys(String(crashed?.message ?? crashed)).slice(0, 300) : null });
     const counts = scrubKeys(countsPageOf(summary));
     try {
-      put('summary.json', json(summary));
+      putData('summary.json', summary);
       put('counts.md', counts);
     } catch (err) {
       crashed ??= err;
@@ -316,6 +335,9 @@ export async function runConnections(deps, opts) {
     release();
   }
 }
+
+/** What a company's read from the price vendor ends as when the vendor answered: its facts, or the lack of one of them. */
+export const READ_STATES = Object.freeze(['ok', 'no_description', 'no_market_value']);
 
 /** The run in numbers and ids: what its other pages are made from. No sentence, no vendor's text, no market value. */
 export function summaryOf({ name, mode, today, startedAt, finishedAt, wording, whole, pairs, placesAsked, pairRecords, placeRecords, ended, ledger, earlier, guard, crashed }) {
@@ -342,7 +364,7 @@ export function summaryOf({ name, mode, today, startedAt, finishedAt, wording, w
       asked: placesAsked.length,
       run: placeRecords.length,
       notRun: placesAsked.slice(placeRecords.length).map((p) => p.id),
-      companies: { read: companies.length, left: companies.filter((c) => c.outcome === 'belongs').length, leftOut: tally(companies.filter((c) => c.outcome === 'left_out').map((c) => c.why)) },
+      companies: { asked: companies.length, read: companies.filter((c) => READ_STATES.includes(c.read)).length, left: companies.filter((c) => c.outcome === 'belongs').length, leftOut: tally(companies.filter((c) => c.outcome === 'left_out').map((c) => c.why)) },
       leftOut: companies.filter((c) => c.outcome === 'left_out').map((c) => ({ place: c.place, symbol: c.symbol, why: c.why, fails: c.fails })),
       spares: placeRecords.flatMap((p) => p.order.spare.map((symbol) => ({ place: p.id, symbol }))),
       moved: placeRecords.flatMap((p) => p.order.moved.map((m) => ({ place: p.id, ...m }))),
@@ -369,7 +391,7 @@ export function countsPageOf(s) {
     `- Checks that refused, by name: ${linesOf(s.pairs.fails)}.`,
     `- Search results: ${s.results.returned} returned, ${s.results.shown} shown to the model. Dropped before the model: ${linesOf(s.results.dropped)}.`,
     `- Map rows of the pairs that passed: ${s.maps.fit} fit their group; left out of a map because the group does not fit: ${s.maps.leftOut.length}${s.maps.leftOut.length ? ` (${s.maps.leftOut.join('; ')})` : ''}.`,
-    `- Places read: ${s.places.run} of ${s.places.asked}. Companies read: ${s.places.companies.read}; left in their place: ${s.places.companies.left}; left out: ${linesOf(s.places.companies.leftOut)}.`,
+    `- Places run: ${s.places.run} of ${s.places.asked}. Companies asked for: ${s.places.companies.asked}; read from the price vendor: ${s.places.companies.read}; left in their place: ${s.places.companies.left}; left out: ${linesOf(s.places.companies.leftOut)}.`,
     `- Companies left out: ${s.places.leftOut.map((c) => `${c.symbol} in ${c.place} (${c.why})`).join('; ') || 'none'}.`,
     `- Spares (left in between, not in the file): ${s.places.spares.map((c) => `${c.symbol} in ${c.place}`).join('; ') || 'none'}.`,
     `- Companies that changed sides: ${s.places.moved.map((c) => `${c.symbol} in ${c.place}, to ${c.to}`).join('; ') || 'none'}.`,
@@ -382,8 +404,15 @@ export function countsPageOf(s) {
 
 // ── the command ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * The model client's settings for a real run: no retry of its own (every attempt is one money check, and the model
+ * turn's own one retry goes through the cap like any call), and every request through the process's `fetch`, where the
+ * guard stands.
+ */
+export const clientSettingsOf = (env = process.env) => ({ apiKey: env.CLAUDE_API_KEY, maxRetries: 0, fetch: (...args) => globalThis.fetch(...args) });
+
 /** The price vendor's read for a real run: the company's `General` and `Highlights`, and nothing kept of the address. */
-function vendorReadOf(env = process.env) {
+export function vendorReadOf(env = process.env) {
   return async (symbol) => {
     const address = new URL(`https://${VENDOR_HOST}/api/fundamentals/${encodeURIComponent(symbol)}.US`);
     address.search = new URLSearchParams({ api_token: env.EODHD_API_KEY ?? '', fmt: 'json', filter: 'General,Highlights' }).toString();
@@ -419,7 +448,7 @@ export async function main(env = process.env, log = console.log, { readEnvFile =
     const { queryExa } = await import('../../api/helpers/exaClient.js');
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
     // the client is built after the settings are cleared, with no retry of its own: every attempt is one money check
-    const client = new Anthropic({ apiKey: env.CLAUDE_API_KEY, maxRetries: 0, fetch: (...args) => globalThis.fetch(...args) });
+    const client = new Anthropic(clientSettingsOf(env));
     Object.assign(deps, { queryExa, modelCreate: (body, options) => client.messages.create(body, options), vendorRead: vendorReadOf(env) });
   }
   const out = await runConnections(deps, { ...asked, parent, extra, log });

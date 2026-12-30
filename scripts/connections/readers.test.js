@@ -9,7 +9,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync
 import path from 'node:path';
 import {
   COMPANY_QUESTIONS, DISAGREE_MAX, MARK_CLOSE, MARK_OPEN, PLANT_EACH, PLANT_KINDS, PLANT_MIN_REFUSED, PLAN_FILE, QUESTIONS, READERS_FOLDER, claimLineOf,
-  companyItemsOf, itemsOf, loadRun, main, markedOf, packOf, plantedOf, readAnswers, readerBriefOf, scoreOf, shuffled,
+  companyItemsOf, itemOf, itemsOf, loadRun, main, markedOf, packOf, plantedOf, readAnswers, readerBriefOf, scoreOf, shuffled,
 } from './readers.mjs';
 import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 
@@ -180,7 +180,8 @@ describe('a reader\'s pack', () => {
     expect(block).toContain(`- The sentence: ${item.say}`);
     expect(block).toContain(`- The fact: ${item.fact}`);
     expect(block).toContain('- The source: Made Up Times; site made-up-times.example; the page\'s day 2026-04-30');
-    expect(block).toContain(`- The extract, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}: ${markedOf(item.text, item.quote)}`);
+    expect(block).toContain(`- The page's title: ${item.title}`);
+    expect(block).toContain(`- Extract 1 of 1 from the page, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}: ${markedOf(item.text, item.quote)}`);
     expect(block.match(/^- Map line q3: Seen from /m)).not.toBe(null);
     expect((block.match(/^- Map line /gm) ?? []).length).toBe(item.claims.length);
     expect(key.rows[id].claims.map((c) => c.key)).toEqual(['q3', 'q3b'].slice(0, item.claims.length));
@@ -427,8 +428,133 @@ describe('the command', () => {
     expect(main([], { log })).toBe(2);
     expect(main(['pack'], { log })).toBe(2);
     expect(main(['read', world.out.dir], { log })).toBe(2);
-    expect(main(['pack', world.out.dir, 'more'], { log })).toBe(2);
-    expect(lines.every((l) => l === 'connections readers: say "pack" or "score", then the run\'s folder')).toBe(true);
+    expect(main(['score', world.out.dir, 'more'], { log })).toBe(2);
+    expect(lines.every((l) => l === 'connections readers: say "pack" or "score", then the run\'s folder (after "pack", earlier runs\' folders may follow)')).toBe(true);
     expect(main(['score', path.join(world.parent, 'no-such-run')], { log })).toBe(1);
+    // after "pack", what follows is an earlier run's folder: one that cannot be read is refused, and no pack is made
+    expect(main(['pack', world.out.dir, path.join(world.parent, 'no-such-run')], { log })).toBe(1);
+  });
+});
+
+describe('mended after the first review: the readers', () => {
+  const firstRecord = () => structuredClone(world.run.pairRecords.find((r) => r.outcome === 'row'));
+
+  it('PLANTED (review F-1): a quote from the title is shown beside every extract of the page, and an extract beside the others', () => {
+    const turned = 'In this made-up extract, the made-up deal collapsed before it was signed.';
+    // the quote stands in the title: the reader still sees every extract
+    const fromTitle = firstRecord();
+    const result = fromTitle.results.find((r) => r.n === fromTitle.row.item);
+    result.extracts = [...result.extracts, turned];
+    fromTitle.row.where = 'title';
+    fromTitle.row.extract = null;
+    fromTitle.row.quote = result.title.split(' | ')[0];
+    const item = itemOf(fromTitle);
+    expect(item).toMatchObject({ where: 'title', extract: null });
+    expect(item.extracts).toHaveLength(2);
+    const { text } = packOf({ items: [item], reader: 1, seed: 'dry-1', list: world.list });
+    const block = text.slice(text.indexOf('### R001\n'), text.indexOf('## THE COMPANIES'));
+    expect(block).toContain(`- The page's title, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}: ${MARK_OPEN}${fromTitle.row.quote}${MARK_CLOSE} | Made Up Times`);
+    expect(block).toContain(`- Extract 1 of 2 from the page: ${item.extracts[0]}`);
+    expect(block).toContain(`- Extract 2 of 2 from the page: ${turned}`);
+    expect(block).not.toContain('from the page, with the quote');
+    // the quote stands in one extract: the reader sees the others too, and the title
+    const fromExtract = firstRecord();
+    fromExtract.results.find((r) => r.n === fromExtract.row.item).extracts.push(turned);
+    const other = itemOf(fromExtract);
+    expect(other).toMatchObject({ where: 'extract', extract: 0 });
+    const pack = packOf({ items: [other], reader: 2, seed: 'dry-1', list: world.list }).text;
+    expect(pack).toContain(`- The page's title: ${other.title}`);
+    expect(pack).toContain(`- Extract 1 of 2 from the page, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}: ${markedOf(other.text, other.quote)}`);
+    expect(pack).toContain(`- Extract 2 of 2 from the page: ${turned}`);
+    expect(pack).toContain('Read all of them: another extract of the same page can turn what the quote says.');
+    expect(QUESTIONS.q1).toContain('in the title or in any extract');
+  });
+
+  it('PLANTED (review F-2): a planted row a reader did not answer is not refused by that reader', () => {
+    const [one, two] = packs();
+    const refuseAll = (key) => Object.fromEntries([...Array(12).keys()].map((plant) => [idOfPlant(key, plant), ['q1']]));
+    const full = answersOf(two.key, refuseAll(two.key));
+    // reader 2 stopped early: no planted row is answered at all
+    const stopped = structuredClone(full);
+    for (const plant of Array(12).keys()) delete stopped[idOfPlant(two.key, plant)];
+    const early = scoreOf({ keys: [one.key, two.key], answers: [answersOf(one.key, refuseAll(one.key)), stopped] });
+    expect(early.planted).toEqual({ of: 12, refused: [12, 0], passedBoth: [], ok: false });
+    expect(early.notAnswered.filter((n) => n.reader === 2).length).toBeGreaterThanOrEqual(12 * 5);
+    // an answer that is neither yes nor no is no refusal either
+    const vague = structuredClone(full);
+    for (const plant of Array(12).keys()) vague[idOfPlant(two.key, plant)] = { q1: 'maybe', q2: 'yes', q3: 'yes', q3b: 'yes', q4: 'yes', q5: 'yes' };
+    expect(scoreOf({ keys: [one.key, two.key], answers: [answersOf(one.key, refuseAll(one.key)), vague] }).planted).toEqual({ of: 12, refused: [12, 0], passedBoth: [], ok: false });
+    // three unanswered leave nine refused, which is not ten
+    const nine = structuredClone(full);
+    for (const plant of [0, 1, 2]) delete nine[idOfPlant(two.key, plant)];
+    expect(scoreOf({ keys: [one.key, two.key], answers: [answersOf(one.key, refuseAll(one.key)), nine] }).planted).toEqual({ of: 12, refused: [12, 9], passedBoth: [], ok: false });
+    // the control: one written "no" among unanswered questions is a refusal
+    const oneNo = structuredClone(full);
+    for (const plant of Array(12).keys()) oneNo[idOfPlant(two.key, plant)] = { q2: 'no' };
+    expect(scoreOf({ keys: [one.key, two.key], answers: [answersOf(one.key, refuseAll(one.key)), oneNo] }).planted).toEqual({ of: 12, refused: [12, 12], passedBoth: [], ok: true });
+    // a missing answer still takes a real row out
+    const realId = idOfPair(two.key, items[0].pair);
+    const missing = structuredClone(full);
+    delete missing[realId];
+    expect(scoreOf({ keys: [one.key, two.key], answers: [answersOf(one.key, refuseAll(one.key)), missing] }).rows.find((r) => r.pair === items[0].pair).out).toBe(true);
+  });
+
+  it('PLANTED (review F-5): a run with fewer than twelve rows can still be given its twelve planted rows', () => {
+    const few = items.slice(0, 5);
+    const withBuyer = few.filter((i) => i.buys !== 'together');
+    expect(withBuyer.length).toBeGreaterThanOrEqual(3);
+    const smallPlan = [
+      ...[0, 1, 2].map((n) => ({ kind: 'other_quote', base: few[n].pair, from: few[n + 1].pair })),
+      ...withBuyer.slice(0, 3).map((i) => ({ kind: 'switched', base: i.pair })),
+      ...[0, 1, 2].map((n) => ({ kind: 'plan_as_done', base: few[n].pair, text: 'In this made-up extract, Made Up Co plans to buy sample parts from Sample Corp once a made-up plant is built.', quote: 'Made Up Co plans to buy sample parts from Sample Corp' })),
+      ...[2, 3, 4].map((n) => ({ kind: 'one_as_all', base: few[n].pair, fact: 'Made Up Co and its whole trade buy sample parts from Sample Corp.' })),
+    ];
+    const made12 = plantedOf(few, smallPlan);
+    expect(made12).toHaveLength(12);
+    expect(new Set(made12.map((p) => p.pair)).size).toBeLessThan(12);
+    // no two planted rows of one kind from the same row
+    expect(() => plantedOf(few, smallPlan.map((p, n) => (n === 1 ? { ...p, base: few[0].pair, from: few[2].pair } : p)))).toThrow(/no two planted rows of one kind are made from the same real row/);
+    // with twelve rows or more to make them from, each planted row is still made from a row of its own
+    expect(() => plantedOf(items, smallPlan)).toThrow(/each planted row is made from a real row of its own/);
+    // an earlier run's rows may be the ones a planted row is made from
+    expect(() => plantedOf(few, plan)).toThrow(/is no row the run let through|needs another real row's quote/);
+    const fromEarlier = plantedOf(few, plan, { more: items });
+    expect(fromEarlier).toHaveLength(12);
+    expect(new Set(fromEarlier.map((p) => p.pair)).size).toBe(12);
+    const packed = packOf({ items: few, planted: fromEarlier, reader: 1, seed: 'dry-2', list: world.list });
+    expect(Object.values(packed.key.rows).filter((e) => e.kind === 'real')).toHaveLength(5);
+    expect(Object.values(packed.key.rows).filter((e) => e.kind !== 'real')).toHaveLength(12);
+  });
+
+  it('the command makes a small run\'s planted rows from an earlier run\'s folder when it is named', async () => {
+    const small = await dryRunForTests({ pairs: 3, placeIds: ['water'], name: 'dry-2' });
+    made.push(small.parent);
+    const folder = path.join(small.out.dir, READERS_FOLDER);
+    mkdirSync(folder);
+    writeFileSync(path.join(folder, PLAN_FILE), JSON.stringify(plan));
+    const lines = [];
+    const log = (l) => lines.push(l);
+    expect(main(['pack', small.out.dir], { log, list: world.list })).toBe(1);
+    expect(lines[0]).toMatch(/is no row the run let through|needs another real row's quote/);
+    expect(readdirSync(folder)).toEqual([PLAN_FILE]);
+    expect(main(['pack', small.out.dir, world.out.dir], { log, list: world.list })).toBe(0);
+    expect(lines[1]).toMatch(/^connections readers: two packs made, each with 3 real rows, 12 planted rows and \d+ companies$/);
+    expect(readdirSync(folder).sort()).toEqual(['key-1.json', 'key-2.json', 'pack-1.md', 'pack-2.md', PLAN_FILE].sort());
+  });
+
+  it('PLANTED (review T-10): what a reader is told is the pack\'s path and the same fixed words, whatever the pack holds', () => {
+    const [one] = packs();
+    const folder = path.join(world.parent, 'brief-check');
+    mkdirSync(folder, { recursive: true });
+    const packFile = path.join(folder, 'pack-1.md');
+    writeFileSync(packFile, one.text);
+    const brief = readerBriefOf({ packFile, reader: 1 });
+    expect(brief.split(packFile).join('<the pack>')).toBe(readerBriefOf({ packFile: '<the pack>', reader: 1 }));
+    expect(readerBriefOf({ packFile, reader: 1, text: one.text, items, pack: one })).toBe(brief);
+    // no line of the pack's rows is in it: not a sentence, a fact, a quote, a title or a description
+    const dataLines = readFileSync(packFile, 'utf8').split('\n').filter((l) => /^- (The sentence|The fact|The source|The page's title|Extract \d|The line|The description|Company)/.test(l));
+    expect(dataLines.length).toBeGreaterThan(100);
+    for (const line of dataLines) expect(brief).not.toContain(line.slice(line.indexOf(': ') + 2));
+    for (const item of items) for (const words of [item.quote, item.say, item.fact, item.title]) expect(brief).not.toContain(words);
   });
 });

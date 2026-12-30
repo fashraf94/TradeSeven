@@ -14,8 +14,9 @@ import { RESEARCH_SESSION_UNIVERSE } from '../../api/_utils/sharedResearch/sessi
 import { DRY_KINDS, MADE_UP_EXTRACT, MADE_UP_FACT, MADE_UP_QUOTE, MADE_UP_SOURCE, madeUpAnswerOf, madeUpCompanyAnswerOf, madeUpModel, madeUpSayOf, madeUpSearch, madeUpVendor } from './fakes.mjs';
 import { BIG_MAX, FIRST_LOOKUPS, SMALLER_MAX, companiesOf, fitsGroup, pairsOf, readList, runOrderOf } from './list.mjs';
 import { CAP_USD, SEARCH_LARGEST_USD } from './money.mjs';
-import { KEY_NAMES, LEDGER_FILE, LOCK_FILE } from './runtime.mjs';
-import { FIRST_PASS_MIN, PARTS, askedOf, capLineOf, capOf, centralDayOf, extraOf, main, runConnections, vendorFactsOf } from './run.mjs';
+import { loadRun } from './readers.mjs';
+import { KEY_NAMES, LEDGER_FILE, LOCK_FILE, VENDOR_ADDRESS_WORDS, takeRunLock } from './runtime.mjs';
+import { FIRST_PASS_MIN, PARTS, askedOf, capLineOf, capOf, centralDayOf, clientSettingsOf, extraOf, main, partsFor, runConnections, vendorFactsOf, vendorReadOf } from './run.mjs';
 
 const list = readList();
 const { places, names } = list;
@@ -288,7 +289,7 @@ describe('a dry run, whole', () => {
     ].sort());
     expect(JSON.parse(readFileSync(path.join(run.out.dir, LEDGER_FILE), 'utf8'))).toMatchObject({ mode: 'dry', name: 'dry-1', spentMicros: 0, spentUsd: 0, searches: 100 });
     expect(readFileSync(path.join(run.out.dir, 'counts.md'), 'utf8')).toBe(run.out.counts);
-    expect(existsSync(path.join(run.parent, LOCK_FILE))).toBe(false); // a dry run takes no lock
+    expect(existsSync(path.join(run.parent, LOCK_FILE))).toBe(false); // the run gave the runs' folder back when it ended
   });
 
   it('keeps the price vendor\'s text and the market values in the place pages alone: in no other page and in no printed line', () => {
@@ -309,12 +310,12 @@ describe('a dry run, whole', () => {
 
   it('prints ids, outcomes, the names of failed checks, tickers and counts: no sentence of the model\'s and no text of a page', () => {
     const printed = [...run.lines, run.out.counts].join('\n');
-    for (const words of [MADE_UP_QUOTE, MADE_UP_FACT, MADE_UP_EXTRACT, 'made-up line', 'Made Up Co', 'Sample parts', MADE_UP_SOURCE]) expect(printed).not.toContain(words);
+    for (const words of [MADE_UP_QUOTE, MADE_UP_FACT, MADE_UP_EXTRACT, 'made-up line', 'Made Up Co', 'sample parts', MADE_UP_SOURCE]) expect(printed).not.toContain(words);
     expect(run.lines).toHaveLength(1 + 100 + 28);
     expect(run.lines[0]).toBe('connections run: real runs before this one: 0, which spent $0.0000 of the cap; left for this run: $6.0000');
     expect(run.lines[1]).toMatch(/^connections run: pair 1\/100 [a-z-]+__[a-z-]+: not_shown; shown 2 of 8 results; spent by this run \$0\.0000$/);
     expect(run.lines[2]).toMatch(/: refused \(quote_not_in_source\); shown 2 of 8 results/);
-    expect(run.lines[101]).toMatch(/^connections run: place 1\/28 chips: \d of 6 companies left; smaller \d, big \d, spare [A-Z ]+|none; changed sides /);
+    expect(run.lines[101]).toMatch(/^connections run: place 1\/28 chips: \d of 6 companies left; smaller \d, big \d, spare (?:[A-Z ]+|none); changed sides /);
   });
 
   it('says the plain facts on its counts page', () => {
@@ -322,7 +323,7 @@ describe('a dry run, whole', () => {
     expect(counts).toMatch(/^# Connections run "dry-1": a DRY run, every answer made up, nothing sent\n/);
     expect(counts).toContain(`- The run's day: ${TODAY}. It ended: at its end.`);
     expect(counts).toContain(`- Pairs looked up: 100 of 100 (search wording 1). A row that passed code's checks: ${summary.pairs.outcomes.row}. The model's own no: 10. Refused by a check: ${summary.pairs.outcomes.refused}.`);
-    expect(counts).toContain('- Places read: 28 of 28. Companies read: 135;');
+    expect(counts).toContain('- Places run: 28 of 28. Companies asked for: 135; read from the price vendor: 135;');
     expect(counts).toContain('- Requests that left this machine: 0. Refused by the guard: 0.');
     expect(counts).toContain('this run spent $0.0000');
     expect(summary.pairs.outcomes.row + summary.pairs.outcomes.refused + summary.pairs.outcomes.not_shown).toBe(100);
@@ -498,7 +499,7 @@ describe('what a failed lookup leaves', () => {
     const failing = await dryRun({ parts: 'places', placeIds: ['water'], dryVendor, dryModel: async () => { throw Object.assign(new Error('bad request'), { status: 400 }); } });
     expect(failing.out.placeRecords[0].companies.map((c) => [c.symbol, c.outcome, c.why])).toEqual([['FLS', 'left_out', 'model_failed'], ['XYL', 'left_out', 'model_failed'], ['ECL', 'left_out', 'model_failed']]);
     expect(failing.out.ended).toBe('halted: model_400');
-    const good = (symbol) => ({ symbol, belongs: true, does: 'Sample parts for the dry run', words: 'makes sample parts for the dry run' });
+    const good = (symbol) => ({ symbol, belongs: true, does: 'Made-up sample parts', words: 'makes sample parts for the dry run' });
     const odd = await dryRun({ parts: 'places', placeIds: ['water'], dryVendor, dryModel: async () => answerOf({ companies: [good('FLS'), good('FLS'), good('ECL'), good('ZZZZ')] }) });
     expect(odd.out.placeRecords[0].companies.map((c) => [c.symbol, c.outcome, c.why])).toEqual([['FLS', 'left_out', 'answered_twice'], ['XYL', 'left_out', 'not_answered'], ['ECL', 'belongs', null]]);
     expect(odd.out.placeRecords[0].order).toMatchObject({ smaller: [], big: ['ECL'], spare: [] });
@@ -643,5 +644,139 @@ describe('a dry run reaches no host', () => {
     } finally {
       vi.stubGlobal('fetch', fetchSpy);
     }
+  });
+});
+
+describe('mended after the first review: the run', () => {
+  const firstPair = order[0].id;
+
+  it('PLANTED (review T-1): a run holds the runs\' folder while it is under way and gives it back, and a run that finds it held makes nothing', async () => {
+    const parent = tempParent();
+    const base = madeUpSearch({ today: TODAY });
+    const seen = [];
+    const drySearch = async (...args) => { seen.push(existsSync(path.join(parent, LOCK_FILE))); return base(...args); };
+    const { out } = await dryRun({ parent, pairIds: [firstPair], drySearch });
+    expect(seen).toEqual([true]);
+    expect(out.ended).toBe('to_the_end');
+    expect(existsSync(path.join(parent, LOCK_FILE))).toBe(false);
+    const release = takeRunLock(parent, 'another-run');
+    await expect(dryRun({ parent, name: 'dry-2', pairIds: [firstPair] })).rejects.toThrow(/holds the runs' folder/);
+    expect(existsSync(path.join(parent, 'dry-2'))).toBe(false);
+    release();
+    expect(existsSync(path.join(parent, LOCK_FILE))).toBe(false);
+  });
+
+  it('PLANTED (review T-2): a dry run from the command reads no key file', async () => {
+    const readEnvFile = vi.fn(() => 'CLAUDE_API_KEY=never-read-0123456789');
+    const lines = [];
+    const parent = tempParent();
+    const out = await main({ CN_OUT: 'dry-1', CN_PAIRS: firstPair }, (line) => lines.push(line), { readEnvFile, parent });
+    expect(readEnvFile).not.toHaveBeenCalled();
+    for (const name of KEY_NAMES) expect(lines[1]).toContain(`${name} not read (dry run)`);
+    expect(lines.join('\n')).not.toContain('never-read');
+    expect(out.summary).toMatchObject({ mode: 'dry', pairs: { asked: 1, run: 1 }, places: { asked: 0, run: 0 } });
+  });
+
+  it('PLANTED (review R-2): a run that names only pairs runs no place, and one that names only places runs no pair', async () => {
+    expect(askedOf({ CN_OUT: 'x', CN_PAIRS: firstPair })).toMatchObject({ parts: 'pairs', pairIds: [firstPair], placeIds: null });
+    expect(askedOf({ CN_OUT: 'x', CN_PLACES: 'water' })).toMatchObject({ parts: 'places', pairIds: null, placeIds: ['water'] });
+    expect(askedOf({ CN_OUT: 'x' })).toMatchObject({ parts: 'both' });
+    expect(askedOf({ CN_OUT: 'x', CN_PAIRS: firstPair, CN_PLACES: 'water' })).toMatchObject({ parts: 'both' });
+    expect(askedOf({ CN_OUT: 'x', CN_PAIRS: firstPair, CN_PARTS: 'both' })).toMatchObject({ parts: 'both' });
+    expect([partsFor(null, null), partsFor(['a'], null), partsFor(null, ['a']), partsFor(['a'], ['b'])]).toEqual(['both', 'pairs', 'places', 'both']);
+    const onlyPlace = await dryRun({ placeIds: ['water'] });
+    expect(onlyPlace.out.summary).toMatchObject({ pairs: { asked: 0, run: 0 }, places: { asked: 1, run: 1 } });
+    expect(onlyPlace.out.ledger).toMatchObject({ searches: 0, calls: 1 });
+    const onlyPair = await dryRun({ pairIds: [firstPair] });
+    expect(onlyPair.out.summary).toMatchObject({ pairs: { asked: 1, run: 1 }, places: { asked: 0, run: 0 } });
+    expect(onlyPair.out.ledger).toMatchObject({ searches: 1, vendorReads: 0 });
+  });
+
+  it('PLANTED (review R-3): a call that was sent and then failed is a failed call, never "not sent"', async () => {
+    const ids = order.slice(30, 35).map((p) => p.id);
+    let turns = 0;
+    // three answers of 500, then a network error: that fourth call was sent, and the halt refuses only its second try
+    const dryModel = async () => { turns += 1; if (turns <= 3) throw Object.assign(new Error('server error'), { status: 500 }); throw new Error('socket hang up'); };
+    const { out } = await dryRun({ pairIds: ids, dryModel });
+    expect(out.pairRecords.map((r) => r.outcome)).toEqual(['model_failed', 'model_failed', 'model_failed', 'model_failed']);
+    expect(out.pairRecords[3].turn).toMatchObject({ ok: false, reason: 'model_error_499', attempts: 2 });
+    expect(out.ledger.calls).toBe(4);
+    expect(out.summary.pairs.outcomes).toEqual({ model_failed: 4 });
+    expect(out.counts).toContain('Model failed: 4.');
+  });
+
+  it('PLANTED (review R-4): the counts page tells the companies asked for apart from the ones the price vendor read', async () => {
+    const dryVendor = async () => { throw Object.assign(new Error('the price vendor refused'), { status: 403 }); };
+    const { out } = await dryRun({ placeIds: ['chips', 'water'], dryVendor });
+    expect(out.summary.places.companies.read).toBe(0);
+    expect(out.summary.places.companies.asked).toBe(out.placeRecords.reduce((n, p) => n + p.companies.length, 0));
+    expect(out.summary.places.companies.asked).toBeGreaterThan(0);
+    expect(out.counts).toContain(`Companies asked for: ${out.summary.places.companies.asked}; read from the price vendor: 0; left in their place: 0;`);
+    expect(out.counts).not.toContain('Companies read:');
+    expect(out.counts).not.toContain('Places read:');
+  });
+
+  it('PLANTED (review R-5): the same extra company named twice for a place is refused', () => {
+    const onLists = () => true;
+    const one = { symbol: 'XTRA', name: 'Extra Co' };
+    expect(extraOf({ water: [one] }, { places, onLists })).toEqual({ water: [{ symbol: 'XTRA', name: 'Extra Co', side: 'smaller', extra: true }] });
+    expect(() => extraOf({ water: [one, { ...one }] }, { places, onLists })).toThrow(/XTRA is named twice for water/);
+  });
+
+  it('PLANTED (review M-1): a page whose text quotes the price vendor\'s address is still a page that can be read back', async () => {
+    const base = madeUpSearch({ today: TODAY });
+    const drySearch = async (...args) => {
+      const out = await base(...args);
+      return { ...out, results: out.results.map((r) => ({ ...r, title: `${r.title} "https://eodhd.com/api/x" and api_token=demo"`, highlights: (r.highlights ?? []).map((h) => `${h} See "https://eodhd.com/api/fundamentals/X?api_token=abc" here.`) })) };
+    };
+    const { out } = await dryRun({ pairIds: [firstPair], drySearch });
+    const text = readFileSync(path.join(out.dir, 'pairs', `${firstPair}.json`), 'utf8');
+    const page = JSON.parse(text);
+    expect(page.id).toBe(firstPair);
+    expect(page.results.length).toBeGreaterThan(0);
+    expect(text).not.toContain('eodhd.com');
+    expect(text).not.toContain('api_token=demo');
+    expect(text).not.toContain('api_token=abc');
+    expect(text).toContain(VENDOR_ADDRESS_WORDS);
+    expect(loadRun(out.dir, list).pairRecords).toHaveLength(1);
+    for (const file of filesOf(out.dir).filter((f) => f.rel.endsWith('.json'))) expect(() => JSON.parse(file.text), file.rel).not.toThrow();
+  });
+
+  it('PLANTED (review T-5): the price vendor\'s read keeps nothing of its address, in an answer or in an error, and the model client retries nothing by itself', async () => {
+    const env = { EODHD_API_KEY: 'planted.vendor.key.42', CLAUDE_API_KEY: 'planted-model-key-0123456789' };
+    const read = vendorReadOf(env);
+    const calls = [];
+    try {
+      fetchSpy.mockImplementationOnce(async (address, init) => { calls.push([String(address), init?.method]); return new Response(JSON.stringify({ General: { Description: 'A made-up company.' }, Highlights: { MarketCapitalization: 5 } }), { status: 200 }); });
+      expect(vendorFactsOf(await read('MADE'))).toEqual({ description: 'A made-up company.', value: 5 });
+      expect(calls).toEqual([['https://eodhd.com/api/fundamentals/MADE.US?api_token=planted.vendor.key.42&fmt=json&filter=General%2CHighlights', 'GET']]);
+      fetchSpy.mockImplementationOnce(async () => new Response('the vendor\'s own words', { status: 403 }));
+      await expect(read('MADE')).rejects.toMatchObject({ message: 'the price vendor refused', status: 403 });
+      fetchSpy.mockImplementationOnce(async (address) => { throw new Error(`no answer from ${address}`); });
+      const err = await read('MADE').catch((e) => e);
+      expect(err).toMatchObject({ message: 'the price vendor gave no answer', status: null });
+      expect(`${err.message} ${err.stack ?? ''} ${String(err.cause ?? '')}`).not.toContain('planted.vendor.key.42');
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      fetchSpy.mockClear();
+    }
+    const settings = clientSettingsOf(env);
+    expect(settings).toMatchObject({ apiKey: env.CLAUDE_API_KEY, maxRetries: 0 });
+    expect(Object.keys(settings).sort()).toEqual(['apiKey', 'fetch', 'maxRetries']);
+  });
+
+  it('PLANTED (review T-9): the message the model is sent holds the results that are kept, and nothing of a dropped one', async () => {
+    const sent = [];
+    const base = madeUpModel({ places });
+    const dryModel = async (body) => { sent.push(String(body.messages[0].content)); return base(body); };
+    const { out } = await dryRun({ pairIds: [firstPair], dryModel });
+    const [record] = out.pairRecords;
+    expect(sent).toHaveLength(1);
+    expect(record.dropped).toHaveLength(6);
+    expect(record.results).toHaveLength(2);
+    for (const d of record.dropped) expect(sent[0], d.host).not.toContain(d.host);
+    const shown = sent[0].split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
+    expect(shown).toHaveLength(record.results.length);
+    expect(shown.map((r) => r.title)).toEqual(record.results.map((r) => r.title));
   });
 });

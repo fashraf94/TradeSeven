@@ -2,7 +2,7 @@
 //
 // Connections, first build: THE RUN'S PROCESS. Its settings before the first call (every database, proxy and SDK setting
 // cleared, the three keys read by name), where its pages are written (outside the repository), what the earlier real
-// runs spent (read from their saved ledgers, so one cap covers them all), and the lock that lets only one real run be
+// runs spent (read from their saved ledgers, so one cap covers them all), and the lock that lets only one run be
 // alive at a time. The method is the offered directions' run stop's; the code is this folder's own.
 //
 // THE KEYS. A real run reads three names, CLAUDE_API_KEY, EXA_API_KEY and EODHD_API_KEY, from the main folder's
@@ -42,7 +42,9 @@ export function loadKeys(text, target = process.env, names = KEY_NAMES) {
     const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
     if (!m || !names.includes(m[1])) continue;
     let v = m[2].trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith('\'') && v.endsWith('\''))) v = v.slice(1, -1);
+    // a value in quotes is what stands between them, and a comment may follow; a bare value ends where a comment begins
+    const quoted = /^(["'])(.*?)\1\s*(?:#.*)?$/.exec(v);
+    v = quoted ? quoted[2] : v.replace(/\s+#.*$/, '').trim();
     if (v) found[m[1]] = v;
   }
   const status = {};
@@ -83,6 +85,14 @@ export function scrubKeys(text, source = process.env, names = KEY_NAMES) {
     if (typeof v === 'string' && v.length >= 8) out = out.split(v).join(`(${n}, taken out)`).split(encodeURIComponent(v)).join(`(${n}, taken out)`);
   }
   return out.replace(VENDOR_ADDRESS, VENDOR_ADDRESS_WORDS).replace(TOKEN_SETTING, '$1(taken out)');
+}
+
+/** A value with the keys' values taken out of every text in it: each string, at any depth, and each name of a field. Nothing else is changed. */
+export function scrubDeep(value, source = process.env, names = KEY_NAMES) {
+  if (typeof value === 'string') return scrubKeys(value, source, names);
+  if (Array.isArray(value)) return value.map((v) => scrubDeep(v, source, names));
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [scrubKeys(k, source, names), scrubDeep(v, source, names)]));
+  return value;
 }
 
 const CONSOLE_METHODS = Object.freeze(['log', 'info', 'warn', 'error', 'debug']);
@@ -185,17 +195,19 @@ export function earlierSpendOf(parent, { except = null } = {}) {
   return out;
 }
 
-// ── one real run at a time ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── one run at a time ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The lock's file, in the runs' folder. */
-export const LOCK_FILE = 'real-run.lock';
+export const LOCK_FILE = 'run.lock';
 
 /**
- * Take the runs' folder for one real run, or throw. The earlier runs' spend is read once, when a run starts: two real
- * runs alive together would each count only its own spend from there, and could together pass the cap. So a real run
- * first makes the lock's file, with the system's own "make it only if it is not there". The run gives it back when it
- * ends, however it ends. A run that is killed leaves its lock; its spend is still counted from its own folder, so once
- * that run is known to be dead the lock's file alone is removed by hand.
+ * Take the runs' folder for one run, or throw. The earlier runs' spend is read once, when a run starts: two real runs
+ * alive together would each count only its own spend from there, and could together pass the cap. So a run first
+ * makes the lock's file, with the system's own "make it only if it is not there". Every run takes it, a dry run too:
+ * the lock is then held by the same code in the dry run that is walked before every real one, and a dry run never
+ * starts beside a real run. The run gives it back when it ends, however it ends. A run that is killed leaves its lock;
+ * its spend is still counted from its own folder, so once that run is known to be dead the lock's file alone is
+ * removed by hand.
  * @returns {() => void} gives the lock back (only if it is still this run's)
  */
 export function takeRunLock(parent, name) {

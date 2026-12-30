@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { MODELS, MODEL_PRICES } from '../../api/_utils/sharedResearch/modelTurn.js';
-import { DOES_MAX, FACT_MAX_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_MAX_WORDS, SAY_ONLY_WORDS, SOURCE_MAX } from './checks.mjs';
+import { DOES_MAX, DOES_SHARED_MAX, FACT_MAX_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_MAX_WORDS, SAY_ONLY_WORDS, SOURCE_MAX } from './checks.mjs';
 import { pairsOf, readList } from './list.mjs';
 import { CAP_USD, largestModelUsdOf, SEARCH_LARGEST_USD } from './money.mjs';
 import {
@@ -119,7 +119,13 @@ describe('the turn for a place', () => {
     expect(COMPANIES_SYSTEM).toContain('If the description does not say so, answer false, even if you know better. "No" is a good answer.');
     expect(COMPANIES_SYSTEM).toContain(`at most ${DOES_MAX} letters`);
     expect(DOES_MAX).toBe(40);
-    expect(COMPANIES_SYSTEM).toContain('copied letter for letter');
+    expect(COMPANIES_SYSTEM).toContain('copied letter for letter, beginning and ending at whole words');
+    // what the mended checks hold the model to, it is told (the first review)
+    expect(COMPANIES_SYSTEM).toContain(`in your own plain words and at most ${DOES_MAX} letters`);
+    expect(COMPANIES_SYSTEM).toContain(`never more than ${DOES_SHARED_MAX} of the description's words in a row`);
+    expect(CONNECTION_SYSTEM).toContain('Begin and end at whole words, never inside a word or a number, and never run across a place where an extract was cut ("...").');
+    expect(CONNECTION_SYSTEM).toContain('Its one period is its last letter.');
+    expect(CONNECTION_SYSTEM).toContain('must stand in the title, or be a whole part of the web address.');
   });
 
   it('gives each company as one line of data, with its description and never its market value', () => {

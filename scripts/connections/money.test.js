@@ -450,3 +450,31 @@ describe('the guard on every request', () => {
     expect(target.fetch).toBe(original);
   });
 });
+
+describe('mended after the first review: the money', () => {
+  it('PLANTED (review T-3): a call\'s largest charge is on the saved ledger at the moment it is sent, for the model and for the search', async () => {
+    const atSend = [];
+    const world = seamOf({
+      model: async () => { atSend.push(world.saved.at(-1)?.reservedMicros); return answerOf(1000, 100); },
+      search: async () => { atSend.push(world.saved.at(-1)?.reservedMicros); return { results: [], costDollars: { total: 0.01 } }; },
+    });
+    const body = bodyOf();
+    await world.seam.sendModel(body, {}, null);
+    await world.seam.sendSearch({ query: 'q' }, { timeoutMs: 5 }, null);
+    expect(atSend).toEqual([Math.round(largestModelUsdOf(body, PRICES) * 1e6), 60_000]);
+    expect(world.saved.at(-1).reservedMicros).toBe(0);
+  });
+
+  it('PLANTED (review T-6): a ticket that a search or a read from the price vendor did not use is no later request\'s', async () => {
+    const world = seamOf(); // the made-up search and vendor send nothing, so the ticket each was handed is not used
+    await world.seam.sendSearch({ query: 'q' }, { timeoutMs: 5 }, null);
+    expect(world.seam.ticket).toBe(null);
+    await world.seam.readVendor('MADE', null);
+    expect(world.seam.ticket).toBe(null);
+    const failing = seamOf({ search: async () => { throw new Error('early'); }, vendor: async () => { throw new Error('early'); } });
+    await expect(failing.seam.sendSearch({ query: 'q' }, { timeoutMs: 5 }, null)).rejects.toThrow();
+    expect(failing.seam.ticket).toBe(null);
+    await expect(failing.seam.readVendor('MADE', null)).rejects.toThrow();
+    expect(failing.seam.ticket).toBe(null);
+  });
+});

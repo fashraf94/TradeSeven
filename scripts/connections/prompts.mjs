@@ -9,7 +9,7 @@
 // ones checks.mjs holds it to, taken from that file, so the two cannot drift apart.
 
 import {
-  DOES_MAX, DOES_WORDS, FACT_MAX_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_MAX_WORDS, SAY_ONLY_WORDS, SOURCE_MAX, monthsBefore,
+  DOES_MAX, DOES_SHARED_MAX, DOES_WORDS, FACT_MAX_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_MAX_WORDS, SAY_ONLY_WORDS, SOURCE_MAX, monthsBefore,
 } from './checks.mjs';
 import { questionCompaniesOf } from './list.mjs';
 
@@ -109,11 +109,11 @@ export const CONNECTION_SYSTEM = [
   '',
   'When shown is true:',
   '- item: the number of the one result that shows it.',
-  `- quote: ${QUOTE_WORDS.min} to ${QUOTE_WORDS.max} words copied from that result letter for letter, from its title or from inside ONE of its extracts. Never join words from two extracts. Change nothing, leave nothing out, add no dots. Choose the words that show the connection.`,
+  `- quote: ${QUOTE_WORDS.min} to ${QUOTE_WORDS.max} words copied from that result letter for letter, from its title or from inside ONE of its extracts. Never join words from two extracts. Change nothing, leave nothing out, add no dots. Begin and end at whole words, never inside a word or a number, and never run across a place where an extract was cut ("..."). Choose the words that show the connection.`,
   '- buys: "first" if the first area buys from, uses or runs on the second. "second" if the second area buys from, uses or runs on the first. "together" if the two are bought, used or built side by side and neither is the other\'s buyer. Go by what the source says, not by what is usual.',
   `- fact: what this one source says, in one sentence of at most ${FACT_MAX_WORDS} words that ends with a period. Every name and every number in it must stand in the quote, in the title or in the site's name. Begin it with a word the quote holds.`,
-  `- say: the connection in general, in one sentence of at most ${SAY_MAX_WORDS} words that ends with a period, in words a twelve-year-old knows. It must read well from both areas. It names no company and holds no number.`,
-  `- source: the short name of the source, at most ${SOURCE_MAX} letters, spelled as its title or its web address spells it (a company's name, a paper's name). Every word of it that begins with a capital must stand in the title or in the web address.`,
+  `- say: the connection in general, in one sentence of at most ${SAY_MAX_WORDS} words that ends with a period, in words a twelve-year-old knows. It must read well from both areas. It names no company and holds no number. Its one period is its last letter.`,
+  `- source: the short name of the source, at most ${SOURCE_MAX} letters, spelled as its title or its web address spells it (a company's name, a paper's name). Every word of it that begins with a capital must stand in the title, or be a whole part of the web address.`,
   '',
   'Three things a source does not show:',
   '- What a source only plans is not done. If the result only says that someone plans to, aims to, hopes to, has agreed to or is in talks to do it, answer false.',
@@ -132,8 +132,8 @@ export const COMPANIES_SYSTEM = [
   'Answer in the fixed form, once for every company you are given, by its symbol.',
   '',
   '- belongs: true only if the description itself says that the company makes, sells, runs or builds what the area names. If the description does not say so, answer false, even if you know better. "No" is a good answer.',
-  `- does: when it belongs, what the company does for this area, in plain words and at most ${DOES_MAX} letters (for example "Sensor chips for cars"). Null when it does not belong.`,
-  `- words: when it belongs, the words of the description that say so, ${DOES_WORDS.min} to ${DOES_WORDS.max} words in a row, copied letter for letter. Null when it does not belong.`,
+  `- does: when it belongs, what the company does for this area, in your own plain words and at most ${DOES_MAX} letters (for example "Sensor chips for cars"). Do not copy it out of the description: never more than ${DOES_SHARED_MAX} of the description's words in a row. Null when it does not belong.`,
+  `- words: when it belongs, the words of the description that say so, ${DOES_WORDS.min} to ${DOES_WORDS.max} words in a row, copied letter for letter, beginning and ending at whole words. Null when it does not belong.`,
   '',
   `The line does not forecast, praise or advise. Use none of these words, in any form: ${NO_WORDS_LINE}.`,
 ].join('\n');

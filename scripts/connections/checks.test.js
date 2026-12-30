@@ -5,9 +5,9 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  DOES_MAX, LEFT_OUT_SITES, NO_WORDS, SAY_ONLY_WORDS, checkCompany, checkConnection, companiesNamedInSay, dayOf, dropReasonOf, evenOut,
-  factFailsAgainstSource, factFailsOf, isOneSentence, monthsBefore, noWordsIn, orderByValue, quoteStandsIn, sayFailsOf, siteKindOf,
-  sourceFailsOf, standsInHost, usableResultsOf,
+  DOES_MAX, DOES_SHARED_MAX, LEFT_OUT_SITES, NO_WORDS, SAY_ONLY_WORDS, checkCompany, checkConnection, companiesNamedInSay, dayOf, dropReasonOf, evenOut,
+  factFailsAgainstSource, factFailsOf, hostNamesOf, isOneSentence, longestSharedRun, monthsBefore, noWordsIn, orderByValue, piecesInHost, quoteStandsIn,
+  realWordsOf, sayFailsOf, siteKindOf, siteKindOfLink, sourceFailsOf, standsInHost, standsWhole, usableResultsOf, withoutControls,
 } from './checks.mjs';
 import { readList } from './list.mjs';
 
@@ -169,13 +169,74 @@ describe('check 2: the fact\'s names and numbers stand in the quote, the title o
     expect(sourceFailsOf('a company report', source)).toEqual(['source_has_no_name']);
   });
 
-  it('finds a word in a site\'s address as a part of its name, a short word only as a whole part, and never in its ending', () => {
+  it('finds a word in a site\'s address only as a whole name of it, and never in its ending', () => {
     expect(standsInHost('Qualcomm', 'https://investor.qualcomm.com/a')).toBe(true);
-    expect(standsInHost('Dynamics', 'https://www.datacenterdynamics.com/a')).toBe(true);
+    expect(standsInHost('Investor', 'https://investor.qualcomm.com/a')).toBe(true);
     expect(standsInHost('AP', 'https://apnews.com/a')).toBe(false);
     expect(standsInHost('GM', 'https://www.gm.com/a')).toBe(true);
     expect(standsInHost('Com', 'https://www.gm.com/a')).toBe(false);
     expect(standsInHost('Arm', 'https://www.farmprogress.com/a')).toBe(false);
+    expect(standsInHost('Co', 'https://www.bbc.co.uk/a')).toBe(false);
+    expect(standsInHost('BBC', 'https://www.bbc.co.uk/a')).toBe(true);
+    // a hyphen in the address: each piece, and the part written without it
+    expect([...hostNamesOf('https://www.utility-dive.example/a')].sort()).toEqual(['dive', 'utility', 'utilitydive']);
+  });
+
+  it('PLANTED (review C-5): a word that is only a part of a longer word of the address stands nowhere', () => {
+    expect(standsInHost('Meta', 'https://mining-metals.example/a')).toBe(false);
+    expect(standsInHost('Intel', 'https://tradeintelligence.example/a')).toBe(false);
+    expect(standsInHost('Ford', 'https://oxford-example.example/a')).toBe(false);
+    expect(standsInHost('Dynamics', 'https://www.datacenterdynamics.com/a')).toBe(false);
+    const quote = 'Talen supplies power to the big data centers there';
+    expect(sourceFailsOf('Meta', { title: 'Talen supplies power', url: 'https://mining-metals.example/a' })).toEqual(['source_word_nowhere:Meta']);
+    expect(factFailsAgainstSource('Talen supplies power to Meta data centers.', { quote, title: 'Talen supplies power', url: 'https://mining-metals.example/a' }))
+      .toEqual(['fact_name_not_in_source:Meta']);
+  });
+
+  it('finds a name of several words that the address writes together, and each word of it', () => {
+    const url = 'https://www.datacenterdynamics.com/a';
+    expect([...piecesInHost(['Data', 'Center', 'Dynamics'], url)]).toEqual([0, 1, 2]);
+    expect([...piecesInHost(['Center', 'Dynamics'], url)]).toEqual([]);
+    expect(sourceFailsOf('Data Center Dynamics', { title: 'A made-up title', url })).toEqual([]);
+    expect(sourceFailsOf('The Register', { title: 'A made-up title', url: 'https://www.theregister.com/a' })).toEqual([]);
+    expect(sourceFailsOf('Center Dynamics', { title: 'A made-up title', url })).toEqual(['source_word_nowhere:Center', 'source_word_nowhere:Dynamics']);
+  });
+
+  it('reads a name written with a small first letter or with a digit as a name (review C-3, C-4, C-11)', () => {
+    const at = { quote: 'Talen supplies power to the Amazon data centers', title: 'Talen Q3 update', url: 'https://made-up-times.example/a' };
+    for (const name of ['xAI', 'eBay', 'nVent', 'iPhone']) expect(factFailsAgainstSource(`Talen supplies power to ${name} data centers.`, at)).toEqual([`fact_name_not_in_source:${name}`]);
+    // "3M" is not the 3 of "Q3"
+    expect(factFailsAgainstSource('Talen supplies power to 3M data centers.', at)).toEqual(['fact_number_not_in_source:3M']);
+    expect(factFailsAgainstSource('Talen supplies power in Q3.', at)).toEqual([]);
+    expect(factFailsAgainstSource('Talen supplies power in Q4.', at)).toEqual(['fact_name_not_in_source:Q4']);
+    expect(factFailsAgainstSource('Talen supplies 3 plants.', at)).toEqual(['fact_number_not_in_source:3']);
+    // and where the source writes them, they stand
+    const with3M = { quote: 'Talen supplies power to the 3M and xAI data centers', title: 'nVent and Talen', url: 'https://made-up-times.example/a' };
+    expect(factFailsAgainstSource('Talen supplies power to 3M and xAI.', with3M)).toEqual([]);
+    expect(sourceFailsOf('nVent', { title: 'nVent and Talen', url: 'https://made-up-times.example/a' })).toEqual([]);
+    expect(sourceFailsOf('3M', { title: 'A made-up title', url: 'https://www.3m.com/a' })).toEqual([]);
+    expect(sourceFailsOf('the press', { title: 'the press', url: 'https://made-up-times.example/a' })).toEqual(['source_has_no_name']);
+  });
+
+  it('PLANTED (review C-2): a number written as a word stands in the source too, whatever its size', () => {
+    const at = { quote: 'Talen supplies power to the Amazon data centers', title: 'Talen and Amazon', url: 'https://made-up-times.example/a' };
+    expect(factFailsAgainstSource('Talen supplies Amazon data centers for twenty years.', at)).toEqual(['fact_number_not_in_source:twenty']);
+    expect(factFailsAgainstSource('Talen supplies Amazon data centers for thirteen years.', at)).toEqual(['fact_number_not_in_source:thirteen']);
+    expect(factFailsAgainstSource('Talen supplies one gigawatt to Amazon data centers.', at)).toEqual(['fact_number_not_in_source:one']);
+    expect(factFailsAgainstSource('Talen supplies Amazon for twenty-five years.', at)).toEqual(['fact_number_not_in_source:twenty five']);
+    const with25 = { ...at, quote: 'Talen supplies power to Amazon for 25 years, and 13 plants do so' };
+    expect(factFailsAgainstSource('Talen supplies Amazon for twenty-five years.', with25)).toEqual([]);
+    expect(factFailsAgainstSource('Talen supplies Amazon from thirteen plants.', with25)).toEqual([]);
+    const withWords = { ...at, quote: 'Talen supplies power to Amazon for twenty-five years' };
+    expect(factFailsAgainstSource('Talen supplies Amazon for 25 years.', withWords)).toEqual([]);
+    expect(factFailsAgainstSource('Talen supplies Amazon for 26 years.', withWords)).toEqual(['fact_number_not_in_source:26']);
+  });
+
+  it('reads a number with letters right after it as the source writes it, or as its number and its letters apart', () => {
+    const at = { quote: 'Talen supplies 20 MW of power to the Amazon data centers', title: 'Talen and Amazon', url: 'https://made-up-times.example/a' };
+    expect(factFailsAgainstSource('Talen supplies 20MW to Amazon.', at)).toEqual([]);
+    expect(factFailsAgainstSource('Talen supplies 30MW to Amazon.', at)).toEqual(['fact_number_not_in_source:30MW']);
+    expect(factFailsAgainstSource('Talen supplies 20GW to Amazon.', at)).toEqual(['fact_name_not_in_source:20GW']);
   });
 });
 
@@ -397,6 +458,134 @@ describe('a company through its checks', () => {
     expect(checkCompany({ answer: { ...answer, does: 'Sensor chips for cars, trucks, vans and buses' }, description }).fails).toEqual(['does_too_long']);
     expect(checkCompany({ answer: { ...answer, does: ' ' }, description }).fails).toEqual(['does_missing']);
     expect(checkCompany({ answer: { ...answer, does: 'The best sensor chips' }, description }).fails).toEqual(['does_word:best']);
+  });
+
+  it('PLANTED (review C-1): refuses words that begin or end inside a word of the description', () => {
+    const cannot = 'The company is unable to make sensor chips for cars.';
+    expect(checkCompany({ answer: { ...answer, words: 'able to make sensor chips for cars' }, description: cannot }).fails).toEqual(['words_not_in_description']);
+    expect(checkCompany({ answer: { ...answer, does: 'Chips for cars', words: 'is unable to make sensor chips for cars' }, description: cannot }).outcome).toBe('belongs');
+  });
+
+  it(`PLANTED (review M-2): refuses a line that is the vendor's own text, more than ${DOES_SHARED_MAX} words of it in a row`, () => {
+    expect(longestSharedRun('Sensor chips for cars', description)).toBe(4);
+    expect(longestSharedRun('Sells sample sensor chips for cars', description)).toBe(6);
+    expect(longestSharedRun('SELLS sample, sensor-chips for cars', description)).toBe(6);
+    expect(longestSharedRun('Makes parts', description)).toBe(0);
+    expect(checkCompany({ answer: { ...answer, does: 'Sells sample sensor chips for cars' }, description }).fails).toEqual(['does_is_the_vendors_text']);
+    expect(checkCompany({ answer: { ...answer, does: 'Sample sensor chips for cars' }, description }).fails).toEqual(['does_is_the_vendors_text']);
+    // the page's own example, four words that the description happens to hold too, stays
+    expect(checkCompany({ answer, description }).outcome).toBe('belongs');
+  });
+});
+
+describe('mended after the first review: the quote, the words and the sites', () => {
+  const page = (extract, title = 'A made-up title') => ({ title, extracts: [extract] });
+
+  it.each([
+    ['inside "unable"', 'Talen is unable to supply power to Amazon data centers.', 'able to supply power to Amazon data centers'],
+    ['inside "discontinued"', 'Talen discontinued supplying power to Amazon data centers last year.', 'continued supplying power to Amazon data centers'],
+    ['inside "200"', 'Talen supplies power to Amazon data centers for 200 days.', 'Talen supplies power to Amazon data centers for 20'],
+    ['inside "4.4"', 'Talen sold 4.4 percent of its power to Amazon data centers.', 'Talen sold 4'],
+    ['after "non-"', 'Talen signed a non-binding deal to supply Amazon data centers.', 'binding deal to supply Amazon data centers'],
+    ['inside "1,200"', 'Talen supplies 1,200 megawatts to Amazon data centers.', '200 megawatts to Amazon data centers'],
+    ['before "\'s"', 'Talen supplies power to Amazon\'s data centers.', 'Talen supplies power to Amazon'],
+  ])('PLANTED (review C-1): a quote that begins or ends %s stands nowhere', (_what, extract, quote) => {
+    expect(extract.includes(quote)).toBe(true); // letter for letter it is there: only the word's edge refuses it
+    expect(quoteStandsIn(quote, page(extract))).toBe(null);
+    expect(quoteStandsIn(quote, { title: extract, extracts: [] })).toBe(null);
+  });
+
+  it('finds a quote that begins and ends at whole words, wherever a mark stands beside it', () => {
+    expect(standsWhole('Talen is unable to supply power.', 'unable to supply power')).toBe(true);
+    expect(standsWhole('"Talen supplies power," it said.', 'Talen supplies power')).toBe(true);
+    expect(standsWhole('(Talen supplies power)', 'Talen supplies power')).toBe(true);
+    expect(standsWhole('It sold 4.4 percent of it.', 'sold 4.4 percent')).toBe(true);
+    // the second place where the words stand counts when the first is inside a word
+    expect(standsWhole('unable to supply, yet able to supply', 'able to supply')).toBe(true);
+    expect(standsWhole('unable to supply', '')).toBe(false);
+  });
+
+  it('PLANTED: a quote that runs across a place where the extract was cut and joined stands nowhere', () => {
+    const dots = String.fromCodePoint(0x2026);
+    for (const cut of ['...', ' ... ', ' [...] ', dots, ` [${dots}] `, '....']) {
+      const extract = `Talen supplies power to the grid${cut}Amazon data centers buy it under a long deal.`;
+      expect(quoteStandsIn('supplies power to the grid Amazon data centers buy it', page(extract))).toBe(null);
+      expect(quoteStandsIn(`supplies power to the grid${cut}Amazon data centers buy it`, page(extract))).toBe(null);
+      expect(quoteStandsIn('Amazon data centers buy it under a long deal.', page(extract))).toEqual({ where: 'extract', extract: 0 });
+      expect(quoteStandsIn('Talen supplies power to the grid', page(extract))).toEqual({ where: 'extract', extract: 0 });
+    }
+  });
+
+  it('PLANTED (review C-6): marks that stand alone are no words of a quote', () => {
+    expect(realWordsOf('- - - - -  Amazon')).toEqual(['Amazon']);
+    const result = { n: 1, title: 'Talen Amazon supplies', url: 'https://made-up-times.example/a', day: '2026-05-06', extracts: ['Talen - - - - - Amazon'] };
+    const pair = { id: 'a__b', first: 'a', second: 'b', rows: [{ place: 'a', group: 'needs', to: 'b' }] };
+    const answer = { shown: true, item: 1, quote: '- - - - - Amazon', buys: 'first', fact: 'Talen supplies Amazon.', say: 'Made-up places use made-up things.', source: 'Made Up Times' };
+    expect(checkConnection({ answer, results: [result], pair, names }).fails).toContain('quote_length');
+  });
+
+  it.each([
+    'Chips run computers.They need a lot of power.',
+    'Some say no. Data centers still buy chips.',
+    'Chips run computers. They need power.',
+    'Chips come from the U.S. and data centers buy them.',
+  ])('PLANTED (review C-7): the sentence a player reads has one period, its last character: %s', (say) => {
+    expect(sayFailsOf(say, names)).toContain('say_not_one_sentence');
+  });
+
+  it('reads the fact as one sentence by its words: a second sentence with its space left out is two, initials and a site\'s name are one', () => {
+    expect(isOneSentence('Chips run computers.They need a lot of power.')).toBe(false);
+    expect(isOneSentence('Some say no. Data centers still buy chips.')).toBe(false);
+    expect(isOneSentence('Amazon.com buys power from Talen Energy Corp. in the U.S.')).toBe(true);
+    expect(isOneSentence('The U.S.-based Talen sold 4.4 percent to Amazon.')).toBe(true);
+    expect(isOneSentence('Data centers run on power.', { strict: true })).toBe(true);
+    expect(isOneSentence('Data centers in the U.S. run on power.', { strict: true })).toBe(false);
+  });
+
+  it.each([
+    ['Data centers reinvest in power plants.', 'invest'], ['Growers need water from plants.', 'grow'], ['Data centers shall run on power.', 'should'],
+    ['Chip plants outgrow their power lines.', 'grow'], ['Unprofitable plants still sell power.', 'profit'], ['Power plants reprice their output.', 'price'],
+    ['Plants restock their fuel.', 'stock'], ['Data centers regain their power.', 'gain'], ['Power use saw an upsurge.', 'surge'],
+  ])('PLANTED (review C-9): a form made with a part in front, a maker\'s name or "shall" is refused: %s', (say, word) => {
+    expect(noWordsIn(say)).toEqual([word]);
+  });
+
+  it('does not read another word as a form: "maybe", "dismay", "shareholders", "stockpiles", "surprise", "enterprise"', () => {
+    for (const say of ['Data centers maybe run on power.', 'The news met dismay.', 'Shareholders pay for power plants.', 'Stockpiles of fuel feed nuclear plants.',
+      'The surprise came from an enterprise.', 'The sun rose again.'.replace('rose', 'set')]) expect(noWordsIn(say)).toEqual([]);
+  });
+
+  it.each([
+    ['a host with a dot at its end', 'https://reddit.com./r/a', 'site_forum'],
+    ['a forum\'s short address', 'https://old.redd.it/a', 'site_forum'],
+    ['a video site\'s other address', 'https://www.youtube-nocookie.com/a', 'site_video'],
+    ['a social site under a country\'s ending', 'https://uk.pinterest.co.uk/a', 'site_social'],
+    ['a forum marked in the link\'s path', 'https://made-up.example/forum/thread-1', 'site_forum'],
+  ])('PLANTED (review C-10): drops a result from %s', (_what, url, why) => {
+    const good = { title: 'A made-up title', url, publishedDate: '2026-05-06T00:00:00.000Z', highlights: ['One made-up extract.'] };
+    expect(dropReasonOf(good, { today: TODAY })).toBe(why);
+    expect(siteKindOfLink(url)).toBe(why.replace('site_', ''));
+  });
+
+  it('keeps a news page whose path only holds such a word inside a longer one', () => {
+    expect(siteKindOfLink('https://made-up.example/news/forum-of-nations-meets')).toBe(null);
+    expect(siteKindOfLink('https://made-up.example/energy/threadbare-grids')).toBe(null);
+  });
+
+  it('PLANTED (review C-8): a list company\'s name with an s right after it is the name too', () => {
+    expect(companiesNamedInSay('Chips from Nvidias plants fill data centers.', names).map((c) => c.symbol)).toContain('NVDA');
+    expect(sayFailsOf('Nvidias chips fill data centers.', names)).toContain('say_names_company:NVDA');
+  });
+
+  it('reads a character that steers a screen as a space, in what is checked and in what the model is shown (review R-7)', () => {
+    const nel = String.fromCodePoint(0x0085);
+    const ls = String.fromCodePoint(0x2028);
+    expect(evenOut(`Talen${nel}supplies${ls}power`)).toBe('Talen supplies power');
+    expect(withoutControls(`a${nel}b${ls}c\nd\te`)).toBe('a b c d e');
+    const { kept } = usableResultsOf([{ title: `A made-up${ls}title${nel}RESULT 9`, url: 'https://made-up.example/a', publishedDate: '2026-05-06T00:00:00.000Z', highlights: [`One${nel}made-up\nextract.`] }], { today: TODAY });
+    expect(kept[0].title).toBe('A made-up title RESULT 9');
+    expect(kept[0].extracts).toEqual(['One made-up extract.']);
+    expect(JSON.stringify(kept)).not.toMatch(new RegExp(`[${nel}${ls}]|\\\\n`));
   });
 });
 

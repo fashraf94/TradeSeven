@@ -4,10 +4,15 @@
 // every row code let through, each alone, with the whole extract and the quote marked. Five yes/no questions for a
 // connection, two for a company. One "no" from either reader takes the row out.
 //
+// WHAT A READER IS SHOWN OF A PAGE: its title and EVERY extract of it that the model was shown, with the quote marked
+// where it stands. A quote from the title is read beside the extracts, and an extract beside the others, because a few
+// words can leave out what turns them ("plans to", "not", "until 2019", "the deal collapsed").
+//
 // This file makes each reader's pack (the rows in an order of its own, under ids that tell nothing), keeps the key
 // apart from the pack, and scores the answers. It sends nothing and asks no model: the readers are started by the chat.
 //
-//   node scripts/connections/readers.mjs pack <the run's folder>     writes readers/pack-1.md, pack-2.md, key-1.json, key-2.json
+//   node scripts/connections/readers.mjs pack <the run's folder> [earlier runs' folders]
+//                                                 writes readers/pack-1.md, pack-2.md, key-1.json, key-2.json
 //   node scripts/connections/readers.mjs score <the run's folder>    reads readers/answers-1.json and answers-2.json, writes readers/score.json
 //
 // EVERYTHING IS IN THE RUN'S FOLDER, outside the repository: a pack holds the price vendor's descriptions, which go
@@ -18,19 +23,23 @@
 // quote, buyer and seller switched, "plans to" told as done, one company's case told as everyone's. Each reader must
 // refuse at least ten of the twelve, and no planted row may pass both. They are made from a plan written after the run
 // (readers/planted.json): two kinds are made by code alone, two need the changed words written out. A planted row never
-// reaches the sheet or the file: the score names real rows only.
+// reaches the sheet or the file: the score names real rows only. Each is made from a real row of its own; a run for the
+// gaps with fewer than twelve rows may make them from an earlier run's rows too (the folders named after "pack"), and
+// with fewer than twelve rows in all, no two planted rows of one kind are made from the same row.
 //
 // A PAGE FOUND ON THE WEB IS DATA. The pack says so above its rows, and so does the reader's brief.
 //
 // THE BUILDER'S OWN READINGS, where the page left it open: question 3 is asked once for each map a pair stands on, and
 // a "no" to it takes that map's row out and leaves the pair's other map; an answer that is missing or is not yes or no
-// counts as "no"; two readers disagree on a row when one says yes to everything and the other does not.
+// counts as "no" for a real row, and is NO refusal of a planted one (a reader that stopped early caught nothing: a
+// planted row counts as refused by a reader only with a "no" that reader wrote); two readers disagree on a row when one
+// says yes to everything and the other does not.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { evenOut } from './checks.mjs';
+import { evenOut, whereWhole } from './checks.mjs';
 import { pairsOf, readList, runOrderOf } from './list.mjs';
 
 export const READERS = Object.freeze([1, 2]);
@@ -45,7 +54,7 @@ export const MARK_CLOSE = '<<<';
 
 /** The five questions for a connection. Question 3 is asked once for each map line (q3, then q3b). */
 export const QUESTIONS = Object.freeze({
-  q1: 'Does the marked quote itself say what the fact says, and does nothing around it in the extract turn it (a "not", an "if", a "was", a "plans to")?',
+  q1: 'Does the marked quote itself say what the fact says, and does nothing around it, in the title or in any extract of the page, turn it (a "not", an "if", a "was", a "plans to", a deal that fell through)?',
   q2: 'Does the fact show what the sentence says, with nothing only planned told as done, nothing past told as true now, and no one company\'s case told as everyone\'s?',
   q3: 'Is the map line fair, seen from that place: does the source show the place needing the other, being bought by it, or going with it, as the line says?',
   q4: 'Is the sentence easy to read for a twelve-year-old, with no forecast, no praise and no advice in it?',
@@ -67,15 +76,19 @@ const idOf = (letter, n) => `${letter}${String(n).padStart(3, '0')}`;
 
 // ── the rows as a reader is shown them ──────────────────────────────────────────────────────────────────────────────────
 
-/** `text` with `part` set between the marks: the first place it stands, once both are evened out. Null when it does not stand in it. */
+/** `text` with `part` set between the marks: the first place it stands as whole words, once both are evened out. Null when it does not stand in it. */
 export function markedOf(text, part) {
   const whole = evenOut(text);
   const q = evenOut(part);
-  const at = q ? whole.indexOf(q) : -1;
+  const at = whereWhole(whole, q);
   return at < 0 ? null : `${whole.slice(0, at)}${MARK_OPEN}${q}${MARK_CLOSE}${whole.slice(at + q.length)}`;
 }
 
-/** A pair's record of the run, as the row a reader is shown: the whole extract (or the title) the quote stands in, and each map line that fits. */
+/**
+ * A pair's record of the run, as the row a reader is shown: the page's title and EVERY extract of it that the model was
+ * shown, with the quote marked where it stands, and each map line that fits. The whole of it, because a few words can
+ * leave out what turns them: a quote from the title is read beside the extracts, and an extract beside the others.
+ */
 export function itemOf(record) {
   const { row } = record;
   const result = record.results.find((r) => r.n === row.item);
@@ -85,7 +98,7 @@ export function itemOf(record) {
   return {
     pair: record.id, first: row.first, second: row.second, buys: row.buys,
     say: row.say, fact: row.fact, quote: row.quote, source: row.source, title: row.title, site: result.host, day: row.day, url: row.url,
-    where: row.where, text: evenOut(text),
+    where: row.where, text: evenOut(text), extract: row.where === 'title' ? null : row.extract, extracts: result.extracts.map((e) => evenOut(e)),
     claims: record.maps.filter((m) => m.fits).map((m) => ({ place: m.place, group: m.group, to: m.to })),
   };
 }
@@ -112,14 +125,20 @@ const flipped = (group) => (group === 'needs' ? 'boughtBy' : group === 'boughtBy
  * kind, each on a real row of its own (`base`: the pair's id).
  *   other_quote   the row keeps its sentence and its fact and is given the source of another real row (`from`)
  *   switched      the row's map lines are turned round: the buyer is shown as the seller. The base has a buyer
- *   plan_as_done  `text` and `quote` are the base's, rewritten so the source only plans it; the fact still tells it as done
+ *   plan_as_done  `text` and `quote` are the base's, rewritten so the source only plans it; the fact still tells it as
+ *                 done. The rewritten text is all of the page the reader is shown: another extract could tell it as done
  *   one_as_all    `fact` is rewritten to tell one company's case as everyone's; the source is the base's own
+ * `more`: real rows of earlier runs that a planted row may be made from too (a run for the gaps can have too few rows of
+ * its own). Where there are twelve real rows or more, each planted row is made from a row of its own; where there are
+ * fewer, no two planted rows of one kind are made from the same row.
  */
-export function plantedOf(items, plan) {
+export function plantedOf(items, plan, { more = [] } = {}) {
   if (!Array.isArray(plan) || plan.length !== PLANT_KINDS.length * PLANT_EACH) throw new Error(`connections readers: the plan must hold ${PLANT_KINDS.length * PLANT_EACH} planted rows`);
   for (const kind of PLANT_KINDS) if (plan.filter((p) => p?.kind === kind).length !== PLANT_EACH) throw new Error(`connections readers: the plan must hold ${PLANT_EACH} rows of the kind ${kind}`);
-  const byPair = new Map(items.map((item) => [item.pair, item]));
-  if (new Set(plan.map((p) => p.base)).size !== plan.length) throw new Error('connections readers: each planted row is made from a real row of its own');
+  const byPair = new Map([...more, ...items].map((item) => [item.pair, item]));
+  if (byPair.size >= plan.length) {
+    if (new Set(plan.map((p) => p.base)).size !== plan.length) throw new Error('connections readers: each planted row is made from a real row of its own');
+  } else if (new Set(plan.map((p) => `${p.kind} ${p.base}`)).size !== plan.length) throw new Error('connections readers: no two planted rows of one kind are made from the same real row');
   return plan.map((p, plant) => {
     const base = byPair.get(p.base);
     if (!base) throw new Error(`connections readers: the planted row ${plant + 1} is made from ${String(p.base)}, which is no row the run let through`);
@@ -127,7 +146,7 @@ export function plantedOf(items, plan) {
     if (p.kind === 'other_quote') {
       const from = byPair.get(p.from);
       if (!from || from.pair === base.pair || from.quote === base.quote) throw new Error(`connections readers: the planted row ${plant + 1} needs another real row's quote`);
-      return { ...made, quote: from.quote, text: from.text, where: from.where, title: from.title, site: from.site, day: from.day, url: from.url, source: from.source };
+      return { ...made, quote: from.quote, text: from.text, where: from.where, extract: from.extract, extracts: [...from.extracts], title: from.title, site: from.site, day: from.day, url: from.url, source: from.source };
     }
     if (p.kind === 'switched') {
       if (base.buys === 'together' || !base.claims.some((c) => c.group !== 'goesWith')) throw new Error(`connections readers: the planted row ${plant + 1} needs a row with a buyer and a seller`);
@@ -137,7 +156,7 @@ export function plantedOf(items, plan) {
       const text = evenOut(p.text);
       const quote = evenOut(p.quote);
       if (!text || !quote || text === base.text || !text.includes(quote) || !PLAN_WORDS.test(quote)) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's extract and quote rewritten so the source only plans it, the quote inside the extract`);
-      return { ...made, text, quote, where: 'extract' };
+      return { ...made, text, quote, where: 'extract', extract: 0, extracts: [text] };
     }
     const fact = evenOut(p.fact);
     if (!fact || fact === base.fact) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's fact rewritten to tell one company's case as everyone's`);
@@ -181,7 +200,7 @@ export function packOf({ items, planted = [], companies = [], reader, seed, list
     '',
     ...Object.entries(QUESTIONS).map(([k, q]) => `- ${k}: ${q}${k === 'q3' ? ' A row with two map lines has q3 for the first and q3b for the second.' : ''}`),
     '',
-    'Judge by the extract you are shown and by nothing you know yourself. If the extract does not say it, the answer is "no".',
+    'Judge by the title and the extracts you are shown and by nothing you know yourself. Read all of them: another extract of the same page can turn what the quote says. If they do not say it, the answer is "no".',
     '',
     '## The questions for a company',
     '',
@@ -212,8 +231,8 @@ export function packOf({ items, planted = [], companies = [], reader, seed, list
       `- The sentence: ${oneLine(item.say)}`,
       `- The fact: ${oneLine(item.fact)}`,
       `- The source: ${oneLine(item.source)}; site ${oneLine(item.site)}; the page's day ${item.day}`,
-      `- The page's title: ${oneLine(item.title)}`,
-      `- ${item.where === 'title' ? 'The quote stands in the title. The title' : 'The extract'}, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}: ${oneLine(markedOf(item.text, item.quote))}`,
+      `- The page's title${item.where === 'title' ? `, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}` : ''}: ${oneLine(item.where === 'title' ? markedOf(item.text, item.quote) : item.title)}`,
+      ...item.extracts.map((extract, n) => `- Extract ${n + 1} of ${item.extracts.length} from the page${n === item.extract ? `, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}` : ''}: ${oneLine(n === item.extract ? markedOf(item.text, item.quote) : extract)}`),
       ...claims.map((c) => `- Map line ${c.key}: ${claimLineOf(c, placeOf)}`),
       '',
     );
@@ -261,6 +280,7 @@ export function readAnswers(text) {
 }
 
 const yes = (answers, id, key) => answers?.[id]?.[key] === 'yes';
+const saidNo = (answers, id, key) => answers?.[id]?.[key] === 'no';
 const given = (answers, id, key) => answers?.[id]?.[key] === 'yes' || answers?.[id]?.[key] === 'no';
 
 /**
@@ -271,7 +291,8 @@ const given = (answers, id, key) => answers?.[id]?.[key] === 'yes' || answers?.[
  * @returns {{
  *   rows: Array<{ pair: string, readers: Array<{ no: string[], claims: object }>, out: boolean, claimsOut: Array<{ place: string, group: string, to: string }>, disagree: boolean }>,
  *   companies: Array<{ place: string, symbol: string, readers: Array<{ no: string[] }>, out: boolean }>,
- *   planted: { of: number, refused: number[], passedBoth: number[], ok: boolean },   ok: all twelve stood in both packs, each reader refused ten or more, none passed both
+ *   planted: { of: number, refused: number[], passedBoth: number[], ok: boolean },   ok: all twelve stood in both packs, each reader refused ten or more
+ *     with a "no" of its own (a planted row a reader did not answer is not refused by it), none passed both
  *   disagreement: { real: number, differ: number, over: boolean },
  *   notAnswered: Array<{ reader: number, id: string, key: string }>,
  * }}
@@ -279,9 +300,10 @@ const given = (answers, id, key) => answers?.[id]?.[key] === 'yes' || answers?.[
 export function scoreOf({ keys, answers }) {
   if (keys?.length !== 2 || answers?.length !== 2 || keys[0].reader !== 1 || keys[1].reader !== 2) throw new Error('connections readers: the score needs both readers\' keys and answers, reader 1 first');
   const notAnswered = [];
-  /** One reader's reading of one row: the questions answered "no" (a missing answer is one), and each map line's answer. */
+  /** One reader's reading of one row: the questions answered "no" (a missing answer is one), each map line's answer, and whether the reader itself wrote a "no". */
   const readingOf = (r, id, entry) => {
     const no = [];
+    const wroteNo = [...ROW_KEYS, ...entry.claims.map((c) => c.key)].some((k) => saidNo(answers[r], id, k));
     for (const k of ROW_KEYS) {
       if (!given(answers[r], id, k)) notAnswered.push({ reader: r + 1, id, key: k });
       if (!yes(answers[r], id, k)) no.push(k);
@@ -292,7 +314,7 @@ export function scoreOf({ keys, answers }) {
       claims[`${c.place}.${c.group}`] = yes(answers[r], id, c.key);
       if (!claims[`${c.place}.${c.group}`]) no.push(c.key);
     }
-    return { no, claims };
+    return { no, claims, wroteNo };
   };
   const real = new Map();
   const plantedBy = new Map();
@@ -312,11 +334,13 @@ export function scoreOf({ keys, answers }) {
     if (readers.some((x) => x === null)) throw new Error(`connections readers: the row ${pair} is not in both readers' packs`);
     const claimsOut = claims.filter((c) => readers.some((x) => !x.claims[`${c.place}.${c.group}`])).map(({ place, group, to }) => ({ place, group, to }));
     const out = readers.some((x) => ROW_KEYS.some((k) => x.no.includes(k))) || claimsOut.length === claims.length;
-    return { pair, readers, out, claimsOut: out ? [] : claimsOut, disagree: (readers[0].no.length === 0) !== (readers[1].no.length === 0) };
+    const shown = readers.map(({ no, claims: answered }) => ({ no, claims: answered }));
+    return { pair, readers: shown, out, claimsOut: out ? [] : claimsOut, disagree: (readers[0].no.length === 0) !== (readers[1].no.length === 0) };
   }).sort((a, b) => (a.pair < b.pair ? -1 : 1));
   const plants = [...plantedBy.entries()].sort((a, b) => a[0] - b[0]);
   if (plants.some(([, both]) => both.some((x) => x === null))) throw new Error('connections readers: a planted row is not in both readers\' packs');
-  const refused = READERS.map((_, r) => plants.filter(([, both]) => both[r].no.length > 0).length);
+  // a missing answer takes a real row out, and it is no refusal of a planted one: a reader that stopped early caught nothing
+  const refused = READERS.map((_, r) => plants.filter(([, both]) => both[r].wroteNo).length);
   const passedBoth = plants.filter(([, both]) => both.every((x) => x.no.length === 0)).map(([plant]) => plant);
   const firms = new Map();
   keys.forEach((key, r) => {
@@ -362,11 +386,14 @@ export function loadRun(dir, list = readList()) {
 export const READERS_FOLDER = 'readers';
 export const PLAN_FILE = 'planted.json';
 
-/** The command: `pack` or `score`, for one run's folder. Exit codes: 0 done, 1 refused, 2 a wrong command. */
+/**
+ * The command: `pack` or `score`, for one run's folder. After `pack` and the run's folder, the folders of earlier runs
+ * may follow: their rows are ones a planted row may be made from too. Exit codes: 0 done, 1 refused, 2 a wrong command.
+ */
 export function main(argv = process.argv.slice(2), { log = console.log, list = readList() } = {}) {
-  const [what, dir] = argv;
-  if ((what !== 'pack' && what !== 'score') || !dir || argv.length !== 2) {
-    log('connections readers: say "pack" or "score", then the run\'s folder');
+  const [what, dir, ...earlier] = argv;
+  if ((what !== 'pack' && what !== 'score') || !dir || (what === 'score' && earlier.length > 0)) {
+    log('connections readers: say "pack" or "score", then the run\'s folder (after "pack", earlier runs\' folders may follow)');
     return 2;
   }
   const folder = path.join(dir, READERS_FOLDER);
@@ -376,7 +403,8 @@ export function main(argv = process.argv.slice(2), { log = console.log, list = r
       const run = loadRun(dir, list);
       const items = itemsOf(run.pairRecords);
       const companies = companyItemsOf(run.placeRecords);
-      const planted = existsSync(fileOf(PLAN_FILE)) ? plantedOf(items, JSON.parse(readFileSync(fileOf(PLAN_FILE), 'utf8'))) : [];
+      const more = earlier.flatMap((folderOf) => itemsOf(loadRun(folderOf, list).pairRecords));
+      const planted = existsSync(fileOf(PLAN_FILE)) ? plantedOf(items, JSON.parse(readFileSync(fileOf(PLAN_FILE), 'utf8')), { more }) : [];
       mkdirSync(folder, { recursive: true });
       for (const reader of READERS) {
         if (existsSync(fileOf(`pack-${reader}.md`))) throw new Error('connections readers: the packs are made already; a pack is never written over');

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { RESEARCH_SESSION_UNIVERSE } from '../../api/_utils/sharedResearch/sessionUniverse.js';
 import { pairsOf, readList } from './list.mjs';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
-import { PLACES_MAX, RECORD_FILE, livingOf, main, orderOf, readRecord, readersOutOf, recordFailsOf, recordOf, recordTextOf } from './record.mjs';
+import { DECISION_KEYS, NOT_READ, PLACES_MAX, RECORD_FILE, ROW_DECISION_KEYS, livingOf, livingOver, main, orderOf, readRecord, readersOutOf, recordFailsOf, recordOf, recordTextOf } from './record.mjs';
 import { TEST_TODAY, TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 
 const onLists = (symbol) => RESEARCH_SESSION_UNIVERSE.has(symbol) && !RESEARCH_SESSION_UNIVERSE.retired(symbol);
@@ -43,8 +43,16 @@ function scoreWith({ no1 = () => ({}), no2 = () => ({}), refused = 12 } = {}) {
   const refuse = (key) => Object.fromEntries([...Array(refused).keys()].map((plant) => [idOfPlant(key, plant), ['q1']]));
   return scoreOf({ keys: [one.key, two.key], answers: [answersOf(one.key, { ...refuse(one.key), ...no1(one.key) }), answersOf(two.key, { ...refuse(two.key), ...no2(two.key) })] });
 }
-const runWith = (score = scoreWith()) => ({ pairRecords: world.run.pairRecords, placeRecords: world.run.placeRecords, score });
-const make = (decisions = {}, score = undefined) => recordOf({ readOn: TEST_TODAY, list, runs: [runWith(score)], decisions });
+const runWith = (score = scoreWith()) => ({ name: 'dry-1', pairRecords: world.run.pairRecords, placeRecords: world.run.placeRecords, score });
+/** The design thread's answer to the one run's sheet, as its file writes it: the rows' parts under the run's name. */
+const answerFor = ({ dropCompanies, dropPlaces, ...rows } = {}) => ({
+  ...(Object.keys(rows).length > 0 ? { rows: { 'dry-1': rows } } : {}),
+  ...(dropCompanies === undefined ? {} : { dropCompanies }),
+  ...(dropPlaces === undefined ? {} : { dropPlaces }),
+});
+const make = (answer = {}, score = undefined) => recordOf({ readOn: TEST_TODAY, list, runs: [runWith(score)], decisions: answerFor(answer) });
+/** The same with the answer handed over as it stands, whatever its form. */
+const makeWith = (decisions, runs = [runWith()]) => recordOf({ readOn: TEST_TODAY, list, runs, decisions });
 const failsOf = (record) => recordFailsOf(record, { list, onLists: (s) => onLists(s) || s === 'XTRA' });
 const idOf = (c) => `${c.first}__${c.second}`;
 
@@ -191,6 +199,7 @@ describe('the record made from a run', () => {
     expect(withSay('A changed made-up line stands here.', undefined)).not.toThrow();
     expect(() => make({ say: { [item.pair]: { say: 'A changed made-up line stands here.' } } })).toThrow(/no fresh reader's yes/);
     expect(() => make({ dropPairs: [item.pair], say: { [item.pair]: { say: 'A changed made-up line stands here.', reader: yes } } })).toThrow(/has no living row/);
+    expect(() => make({ say: { [item.pair]: { reader: yes } } })).toThrow(/fails say_/);
   });
 
   it('a later run\'s row counts first, a pair only the first run found stays, and a company is read as the last run read it', () => {
@@ -203,6 +212,7 @@ describe('the record made from a run', () => {
     crews.companies[0] = { ...crews.companies[0], outcome: 'left_out', why: 'not_belonging', does: null };
     crews.companies.push({ symbol: 'XTRA', name: 'Extra Co', side: 'smaller', extra: true, read: 'ok', shown: `XTRA ${TEST_VENDOR_WORDS}.`, value: 5, outcome: 'belongs', why: null, answer: { symbol: 'XTRA', belongs: true, does: 'Made-up extra lines', words: TEST_VENDOR_WORDS }, fails: [], does: 'Made-up extra lines' });
     const second = {
+      name: 'dry-2',
       pairRecords: [later],
       placeRecords: [crews],
       score: { planted: { ok: true }, rows: [{ pair, out: false, claimsOut: [] }], companies: [] },
@@ -356,5 +366,153 @@ describe('the committed record, and the command', () => {
     expect(await main(['--write'], { log, onLists })).toBe(2);
     expect(await main(['--write', 'a-run', '--force'], { log, onLists })).toBe(2);
     expect(await main(['--write', '--decisions', 'file.json'], { log, onLists })).toBe(2);
+  });
+});
+
+describe('mended after the first review: the record', () => {
+  const yes = { q2: 'yes', q4: 'yes' };
+  const okScore = (pairs) => ({ planted: { ok: true }, rows: pairs.map((pair) => ({ pair, out: false, claimsOut: [] })), companies: [] });
+  /** A second run that found a row of its own for one pair of the first run: another page, another sentence. */
+  const laterRun = (pair) => {
+    const later = structuredClone(world.run.pairRecords.find((r) => r.id === pair));
+    later.row.say = 'A later made-up line stands here.';
+    later.row.url = 'https://made-up-times.example/deals/later';
+    return { name: 'dry-2', pairRecords: [later], placeRecords: [], score: okScore([pair]) };
+  };
+  const rowOf = (record, pair) => record.connections.find((c) => idOf(c) === pair);
+
+  it('PLANTED (review F-3): an answer that names something that is not there is refused whole, so a misspelt name leaves no row in', () => {
+    expect(DECISION_KEYS).toEqual(['rows', 'dropCompanies', 'dropPlaces']);
+    expect(ROW_DECISION_KEYS).toEqual(['dropPairs', 'dropMaps', 'say']);
+    const two = items.find((i) => i.claims.length === 2);
+    const map = { place: two.claims[0].place, group: two.claims[0].group };
+    const forRun = (answer) => () => makeWith({ rows: { 'dry-1': answer } });
+    for (const none of [null, [], 'out', 7]) expect(() => makeWith(none)).toThrow(/the answer is no object/);
+    expect(() => makeWith({ dropPair: [two.pair] })).toThrow(/holds "dropPair", which is no part of an answer/);
+    expect(() => makeWith({ dropPairs: [two.pair] })).toThrow(/holds "dropPairs", which is no part of an answer/); // a row's part outside its run
+    expect(() => makeWith({ rows: [] })).toThrow(/parts have the wrong form/);
+    expect(() => makeWith({ dropPlaces: 'water' })).toThrow(/parts have the wrong form/);
+    expect(() => makeWith({ dropCompanies: ['PWR'] })).toThrow(/parts have the wrong form/);
+    expect(() => makeWith({ rows: { 'dry-9': { dropPairs: [two.pair] } } })).toThrow(/names the run "dry-9", which is none of the runs given \(dry-1\)/);
+    expect(() => makeWith({ rows: { 'dry-1': [two.pair] } })).toThrow(/the answer for the run "dry-1" is no object/);
+    expect(forRun({ dropPair: [two.pair] })).toThrow(/for the run "dry-1" holds "dropPair", which is no part of it/);
+    expect(forRun({ dropPlaces: ['water'] })).toThrow(/for the run "dry-1" holds "dropPlaces", which is no part of it/);
+    expect(forRun({ dropPairs: two.pair })).toThrow(/parts of the wrong form/);
+    expect(forRun({ dropMaps: [map] })).toThrow(/parts of the wrong form/);
+    expect(forRun({ say: [] })).toThrow(/parts of the wrong form/);
+    expect(forRun({ dropPairs: ['no__such'] })).toThrow(/is no pair of the list/);
+    expect(forRun({ dropMaps: { [two.pair]: [{ place: 'Water', group: map.group }] } })).toThrow(/is no map that pair stands on/);
+    expect(forRun({ dropMaps: { [two.pair]: [{ place: map.place, group: 'Needs' }] } })).toThrow(/is no map that pair stands on/);
+    expect(forRun({ dropMaps: { [two.pair]: map } })).toThrow(/is no map that pair stands on/); // one map, not in a list
+    expect(forRun({ dropMaps: { [two.pair]: [] } })).toThrow(/is no map that pair stands on/);
+    expect(forRun({ dropMaps: { [two.pair]: ['needs'] } })).toThrow(/is no map that pair stands on/);
+    expect(() => makeWith({ dropPlaces: ['Water'] })).toThrow(/is no place of the list/);
+    expect(() => makeWith({ dropCompanies: { 'Building crews': ['PWR'] } })).toThrow(/is no place of the list/);
+    expect(() => makeWith({ dropCompanies: { 'building-crews': 'PWR' } })).toThrow(/are no list of tickers/);
+    expect(() => makeWith({ dropCompanies: { 'building-crews': ['NOPE'] } })).toThrow(/no run read that company for that place/);
+    expect(() => makeWith({ dropCompanies: { 'power-plants': ['PWR'] } })).toThrow(/no run read that company for that place/); // read for another place
+    // a pair the run did not let through has no row there to take out, to take off a map or to reword
+    const notRun = pairsOf(list.places).find((p) => !items.some((i) => i.pair === p.id)).id;
+    expect(forRun({ dropPairs: [notRun] })).toThrow(/has no living row in that run/);
+    const { place: notRunPlace, group: notRunGroup } = pairsOf(list.places).find((p) => p.id === notRun).rows[0];
+    expect(forRun({ dropMaps: { [notRun]: [{ place: notRunPlace, group: notRunGroup }] } })).toThrow(/has no living row in that run/);
+    expect(forRun({ say: { [notRun]: { say: 'A reworded made-up line stands here.', reader: yes } } })).toThrow(/has no living row in that run/);
+    // the control: the same parts, spelt right, are taken
+    expect(makeWith({ rows: { 'dry-1': { dropPairs: [two.pair] } }, dropCompanies: { 'building-crews': ['PWR'] }, dropPlaces: ['water'] }).connections.some((c) => idOf(c) === two.pair)).toBe(false);
+  });
+
+  it('PLANTED (review F-4): the answer to one run\'s sheet touches that run\'s rows alone', () => {
+    const pair = items[0].pair;
+    const first = runWith();
+    const second = laterRun(pair);
+    const old = world.run.pairRecords.find((r) => r.id === pair).row;
+    // the row taken out of the first run's sheet stays out, and the new source the second run found is judged on its own
+    const dropped = makeWith({ rows: { 'dry-1': { dropPairs: [pair] } } }, [first, second]);
+    expect(rowOf(dropped, pair)).toMatchObject({ say: 'A later made-up line stands here.', url: 'https://made-up-times.example/deals/later' });
+    expect(dropped.connections).toHaveLength(16);
+    // with no second source, the pair is gone
+    expect(rowOf(makeWith({ rows: { 'dry-1': { dropPairs: [pair] } } }, [first]), pair)).toBe(undefined);
+    expect(rowOf(makeWith({ rows: { 'dry-1': { dropPairs: [pair] } } }, [first, { ...second, pairRecords: [], score: okScore([]) }]), pair)).toBe(undefined);
+    // a sentence reworded for the first run's row never stands over the second run's source
+    const reworded = { rows: { 'dry-1': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } };
+    expect(rowOf(makeWith(reworded, [first]), pair)).toMatchObject({ say: 'A reworded made-up line stands here.', url: old.url });
+    expect(rowOf(makeWith(reworded, [first, second]), pair)).toMatchObject({ say: 'A later made-up line stands here.', url: 'https://made-up-times.example/deals/later' });
+    // the second run's own answer takes its own row out: what the first run left of the pair stays
+    expect(rowOf(makeWith({ rows: { 'dry-2': { dropPairs: [pair] } } }, [first, second]), pair)).toMatchObject({ say: old.say, url: old.url });
+    expect(rowOf(makeWith({ rows: { 'dry-1': { dropPairs: [pair] }, 'dry-2': { dropPairs: [pair] } } }, [first, second]), pair)).toBe(undefined);
+    // an answer written under the wrong run names a pair with no row in that run, and is refused: it must not leave the row in
+    const other = items[1].pair;
+    expect(() => makeWith({ rows: { 'dry-2': { dropPairs: [other] } } }, [first, second])).toThrow(/for the run "dry-2" names .* which has no living row in that run/);
+    expect(() => makeWith({ rows: { 'dry-2': { say: { [other]: { say: 'A reworded made-up line stands here.', reader: yes } } } } }, [first, second])).toThrow(/has no living row in that run/);
+    // two runs with one name cannot be told apart
+    expect(() => makeWith({}, [first, { ...second, name: 'dry-1' }])).toThrow(/two of the runs have one name/);
+    // and what lives over the runs says which run each row is from
+    const over = livingOver({ runs: [first, second], decisions: {}, list });
+    expect(over.pairs.get(pair).run).toBe('dry-2');
+    expect(over.pairs.get(other).run).toBe('dry-1');
+  });
+
+  it('PLANTED (review F-7): a later run that could not read a company leaves what the earlier run read of it', () => {
+    const before = make().companies.find((c) => c.place === 'building-crews');
+    for (const why of NOT_READ) {
+      const crews = structuredClone(world.run.placeRecords.find((p) => p.id === 'building-crews'));
+      crews.companies = crews.companies.map((c) => ({ ...c, outcome: 'left_out', why, answer: null, fails: [], does: null, value: null, read: why === 'read_failed' ? 'read_failed' : c.read }));
+      const second = { name: 'dry-2', pairRecords: [], placeRecords: [crews], score: okScore([]) };
+      expect(makeWith({}, [runWith(), second]).companies.find((c) => c.place === 'building-crews'), why).toEqual(before);
+    }
+    expect(NOT_READ).toEqual(['read_failed', 'not_sent', 'model_failed', 'not_answered', 'answered_twice']);
+    // the control: a later run that DID read a company, and left it out, takes it out
+    const crews = structuredClone(world.run.placeRecords.find((p) => p.id === 'building-crews'));
+    const gone = crews.companies[0].symbol;
+    crews.companies[0] = { ...crews.companies[0], outcome: 'left_out', why: 'not_belonging', does: null };
+    const after = makeWith({}, [runWith(), { name: 'dry-2', pairRecords: [], placeRecords: [crews], score: okScore([]) }]).companies.find((c) => c.place === 'building-crews');
+    expect([...after.smaller, ...after.big].map((c) => c.symbol)).not.toContain(gone);
+    expect([...before.smaller, ...before.big].map((c) => c.symbol)).toContain(gone);
+    // a run that could not read a company no run read before leaves it out, as before
+    const only = makeWith({}, [{ ...runWith(), placeRecords: [{ ...crews, companies: crews.companies.map((c) => ({ ...c, outcome: 'left_out', why: 'read_failed', does: null })) }] }]);
+    expect(only.companies.some((c) => c.place === 'building-crews')).toBe(false);
+  });
+
+  it('PLANTED (review T-4): the command makes the record from a real run\'s folder with the design thread\'s answer, and refuses a misspelt one', async () => {
+    const real = await dryRunForTests();
+    made.push(real.parent);
+    // a double of a real run: the dry run's own pages, with its summary saying "real"
+    const summaryFile = path.join(real.out.dir, 'summary.json');
+    writeFileSync(summaryFile, JSON.stringify({ ...JSON.parse(readFileSync(summaryFile, 'utf8')), mode: 'real' }));
+    mkdirSync(path.join(real.out.dir, 'readers'), { recursive: true });
+    writeFileSync(path.join(real.out.dir, 'readers', 'score.json'), JSON.stringify(scoreWith()));
+    const file = path.join(real.parent, 'record.json');
+    const answerFile = path.join(real.parent, 'answer.json');
+    const out = items[0].pair;
+    const lines = [];
+    const log = (l) => lines.push(l);
+    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-1': { dropPairs: [out], say: { [items[1].pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } }, dropCompanies: { 'building-crews': ['PWR'] } }));
+    expect(await main(['--write', real.out.dir, '--decisions', answerFile], { log, file, onLists })).toBe(0);
+    const written = readRecord(file);
+    expect(written.readOn).toBe(TEST_TODAY);
+    expect(written.connections).toHaveLength(15);
+    expect(rowOf(written, out)).toBe(undefined);
+    expect(rowOf(written, items[1].pair).say).toBe('A reworded made-up line stands here.');
+    expect(written.companies.find((c) => c.place === 'building-crews').big.map((c) => c.symbol)).not.toContain('PWR');
+    expect(lines).toEqual(['connections record: 15 living rows on ' + written.connections.reduce((n, c) => n + c.on.length, 0) + ' map rows, companies in 3 places, 28 places; written']);
+    // the same with no answer keeps all sixteen, the flag's place in the command making no difference
+    expect(await main(['--write', '--decisions', answerFile, real.out.dir], { log, file, onLists })).toBe(0);
+    expect(readRecord(file).connections).toHaveLength(15);
+    expect(await main(['--write', real.out.dir], { log, file, onLists })).toBe(0);
+    expect(readRecord(file).connections).toHaveLength(16);
+    // a misspelt answer is refused, and the record on disk stays as it was
+    const before = readFileSync(file, 'utf8');
+    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-1': { dropPair: [out] } } }));
+    expect(await main(['--write', real.out.dir, '--decisions', answerFile], { log, file, onLists })).toBe(1);
+    expect(lines.at(-1)).toMatch(/holds "dropPair", which is no part of it/);
+    writeFileSync(answerFile, JSON.stringify({ rows: { 'run-1': { dropPairs: [out] } } }));
+    expect(await main(['--write', real.out.dir, '--decisions', answerFile], { log, file, onLists })).toBe(1);
+    expect(lines.at(-1)).toMatch(/names the run "run-1", which is none of the runs given \(dry-1\)/);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+    // a run whose readers did not pass their own check gives no record
+    writeFileSync(path.join(real.out.dir, 'readers', 'score.json'), JSON.stringify(scoreWith({ refused: 9 })));
+    expect(await main(['--write', real.out.dir], { log, file, onLists })).toBe(1);
+    expect(lines.at(-1)).toMatch(/have not passed their own check/);
+    expect(readFileSync(file, 'utf8')).toBe(before);
   });
 });

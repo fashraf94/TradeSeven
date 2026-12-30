@@ -4,6 +4,7 @@
 // and how the run reads it.
 
 import { describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { RESEARCH_SESSION_UNIVERSE } from '../../api/_utils/sharedResearch/sessionUniverse.js';
 import { BIG_MAX, GROUPS, GROUP_MAX, LIST_FILE, SMALLER_MAX, companiesOf, firstLookupsOf, fitsGroup, pairsOf, questionCompaniesOf, readList, runOrderOf } from './list.mjs';
@@ -147,5 +148,15 @@ describe('the group fits the source (check 5)', () => {
 
   it('fits nothing when the answer names no buyer the form knows', () => {
     for (const group of GROUPS) expect(fitsGroup(row('a', group), pair, 'neither')).toBe(false);
+  });
+});
+
+describe('mended after the first review: the list', () => {
+  it('PLANTED (review T-8): the founder\'s words are held to the page: the file is the text that was copied, to the letter', () => {
+    // the hash of the file as it was compared with the page's section 10, letter for letter, on 30 Dec 2026 (line ends
+    // read as one kind). A change to any name, direction or company is a change to this number, and is the founder's to make.
+    const text = readFileSync(LIST_FILE, 'utf8').replace(/\r\n/g, '\n');
+    expect(text.length).toBe(10993);
+    expect(createHash('sha256').update(text, 'utf8').digest('hex')).toBe('36ec90c57cc29a27e6b5555a59b1cb3a43556c0a5e2c30dd7b67e627a797736b');
   });
 });

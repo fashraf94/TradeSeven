@@ -2,7 +2,7 @@
 //
 // Connections, first build: the run's process. The keys are read by name and never shown; a key's value is taken out
 // of every text; the run's folder is outside every repository; the earlier real runs' spend is read from their own
-// ledgers; one real run at a time.
+// ledgers; one run at a time.
 
 import { afterAll, describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -222,7 +222,7 @@ describe('what the earlier real runs spent', () => {
   });
 });
 
-describe('one real run at a time', () => {
+describe('one run at a time', () => {
   it('a second run cannot take the runs\' folder while the first holds it, and is told who holds it', () => {
     const parent = path.join(tempDir(), 'runs');
     const release = takeRunLock(parent, 'run-1');
@@ -244,5 +244,34 @@ describe('one real run at a time', () => {
     expect(() => takeRunLock(parent, 'run-3')).toThrow(/a run whose name cannot be read holds the runs' folder/);
     writeFileSync(path.join(parent, LOCK_FILE), JSON.stringify({ name: 'a name\nwith a line of its own' }));
     expect(() => takeRunLock(parent, 'run-3')).toThrow(/a run whose name cannot be read/);
+  });
+});
+
+describe('mended after the first review: the keys\' file and the pages', () => {
+  it('PLANTED (review M-3): reads a key as an env file writes it: in quotes, with a comment after it, or bare', async () => {
+    const { loadKeys, scrubKeys } = await import('./runtime.mjs');
+    const target = {};
+    const text = [
+      'CLAUDE_API_KEY="planted-model-key-0123456789" # the model\'s',
+      'EXA_API_KEY=planted-search-key-0123456789   # the search\'s',
+      'export EODHD_API_KEY=\'planted.vendor.key.42\'',
+    ].join('\n');
+    expect(loadKeys(text, target)).toEqual({ CLAUDE_API_KEY: 'present', EXA_API_KEY: 'present', EODHD_API_KEY: 'present' });
+    expect(target).toEqual({ CLAUDE_API_KEY: 'planted-model-key-0123456789', EXA_API_KEY: 'planted-search-key-0123456789', EODHD_API_KEY: 'planted.vendor.key.42' });
+    // so the bare key is what is taken out of a line
+    expect(scrubKeys('sent planted-model-key-0123456789 back', target)).toBe('sent (CLAUDE_API_KEY, taken out) back');
+    const hashed = {};
+    expect(loadKeys('CLAUDE_API_KEY=abc#def-0123456789\nEXA_API_KEY="with # inside 0123456789"\nEODHD_API_KEY=""  # empty', hashed)).toEqual({ CLAUDE_API_KEY: 'present', EXA_API_KEY: 'present', EODHD_API_KEY: 'missing' });
+    expect(hashed).toEqual({ CLAUDE_API_KEY: 'abc#def-0123456789', EXA_API_KEY: 'with # inside 0123456789' });
+  });
+
+  it('PLANTED (review M-1): takes the keys\' values out of every text of a page, value by value, and leaves its form whole', async () => {
+    const { scrubDeep, VENDOR_ADDRESS_WORDS } = await import('./runtime.mjs');
+    const keys = { CLAUDE_API_KEY: 'planted-model-key-0123456789' };
+    const page = { title: 'see "https://eodhd.com/api/x" here', nested: [{ text: 'use api_token=demo" today', n: 3, none: null, yes: true }], 'planted-model-key-0123456789': 'a key as a field\'s name' };
+    const out = scrubDeep(page, keys);
+    expect(out).toEqual({ title: `see "${VENDOR_ADDRESS_WORDS}" here`, nested: [{ text: 'use api_token=(taken out)" today', n: 3, none: null, yes: true }], '(CLAUDE_API_KEY, taken out)': 'a key as a field\'s name' });
+    expect(JSON.parse(JSON.stringify(out, null, 2))).toEqual(out);
+    expect(page.title).toBe('see "https://eodhd.com/api/x" here'); // the value handed in is not changed
   });
 });

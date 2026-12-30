@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
-import { GROUP_WORDS, ROWS_MIN, SMALLER_MIN, cell, linkCell, main, sheetOf } from './sheet.mjs';
+import { pairsOf, readList, runOrderOf } from './list.mjs';
+import { GROUP_WORDS, NO_LINK, ROWS_MIN, SMALLER_MIN, cell, linkCell, main, sheetOf } from './sheet.mjs';
 import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 
 let world;
@@ -56,7 +57,7 @@ describe('a cell', () => {
     expect(cell('a | b')).toBe('a \\| b');
     expect(cell('line one\nline two\r\n  three')).toBe('line one line two three');
     expect(cell('<script>alert(1)</script>')).toBe('&lt;script&gt;alert(1)&lt;/script&gt;');
-    expect(cell('[click](http://evil.example) ![x](y)')).toBe('\\[click\\](http://evil.example) !\\[x\\](y)');
+    expect(cell('[click](http://evil.example) ![x](y)')).toBe(`\\[click\\](http${NO_LINK}://evil.example) !\\[x\\](y)`);
     expect(cell('*bold* _it_ `code` ~~no~~ back\\slash')).toBe('\\*bold\\* \\_it\\_ \\`code\\` \\~\\~no\\~\\~ back\\\\slash');
     expect(cell('AT&T &amp; co')).toBe('AT&amp;T &amp;amp; co');
     expect(cell(null)).toBe('');
@@ -235,7 +236,7 @@ describe('a web page\'s text on the sheet', () => {
     for (const line of table.slice(2)) expect(cellsOf(line)).toHaveLength(11);
     expect(text.split('\n').filter((l) => /^#+ /.test(l))).toEqual(sheetOf({ run: world.run, score: null, list: world.list }).split('\n').filter((l) => /^#+ /.test(l)));
     expect(text).not.toContain('<img');
-    expect(text).toContain('&lt;img src=x onerror=alert(1)&gt; \\[click\\](https://evil.example)');
+    expect(text).toContain(`&lt;img src=x onerror=alert(1)&gt; \\[click\\](https${NO_LINK}://evil.example)`);
     expect(cellsOf(table[2])[8]).toBe('[link](https://made-up-times.example/a%7Cb%29c)');
   });
 });
@@ -257,8 +258,119 @@ describe('the command', () => {
     const log = (l) => lines.push(l);
     expect(main([], { log })).toBe(2);
     expect(main(['--write'], { log })).toBe(2);
-    expect(main(['a', 'b'], { log })).toBe(2);
+    expect(main(['a', '--decisions'], { log })).toBe(2);
+    expect(main(['--decisions', 'answer.json'], { log })).toBe(2);
+    expect(lines.slice(0, 4)).toEqual(Array(4).fill('connections sheet: say the run\'s folder, then the earlier runs\' folders if there are any (and --decisions with a file)'));
     expect(main([path.join(world.parent, 'no-such-run')], { log })).toBe(1);
-    expect(lines.slice(0, 3)).toEqual(Array(3).fill('connections sheet: say the run\'s folder'));
+    expect(main([world.out.dir, path.join(world.parent, 'no-such-run')], { log })).toBe(1); // an earlier run's folder that cannot be read
+  });
+});
+
+describe('mended after the first review: the sheet', () => {
+  it('PLANTED (review F-8): a bare address in a page\'s text stays text: GitHub is given nothing to make a link of', () => {
+    expect(NO_LINK).toBe('<span></span>');
+    expect(cell('see https://made-up.example/a and http://made-up.example')).toBe(`see https${NO_LINK}://made-up.example/a and http${NO_LINK}://made-up.example`);
+    expect(cell('see www.made-up.example and WWW.made-up.example/path')).toBe(`see www${NO_LINK}.made-up.example and WWW${NO_LINK}.made-up.example/path`);
+    expect(cell('write to someone@made-up.example or mailto:someone@made-up.example')).toBe(`write to someone${NO_LINK}@made-up.example or mailto:someone${NO_LINK}@made-up.example`);
+    expect(cell('the time 10:30 and a ratio 3:1')).toBe('the time 10:30 and a ratio 3:1');
+    const run = structuredClone(world.run);
+    const record = run.pairRecords[0];
+    record.row.quote = 'Read it at https://evil.example/now or www.evil.example today';
+    record.row.say = 'Write to someone@evil.example for more.';
+    record.row.source = 'Evil www.evil.example Times';
+    record.row.fact = 'A fact with ftp://evil.example in it.';
+    const text = sheetOf({ run, score: null, list: world.list });
+    // every address that is left on the sheet is a source's own link, in the link column
+    const withoutLinkCells = text.replace(/\[link\]\(https:\/\/[^)\s]*\)/g, '[link]');
+    expect(withoutLinkCells).not.toMatch(/(?<!<span><\/span>):\/\//);
+    expect(withoutLinkCells).not.toMatch(/www\./i);
+    expect(withoutLinkCells).not.toMatch(/(?<!<span><\/span>)@/);
+    expect(text).toContain(`Read it at https${NO_LINK}://evil.example/now or www${NO_LINK}.evil.example today`);
+    expect(tableAfter(text, '## The rows that live')).toHaveLength(2 + 16);
+  });
+
+  describe('a later run\'s sheet', () => {
+    let second;
+    let firstScore;
+    const order = runOrderOf(pairsOf(readList().places));
+    beforeAll(async () => {
+      // a run for the gaps: three pairs the first run did not look up (none to or from chips or water), and one place it did not read
+      const gaps = order.slice(16).filter((p) => ![p.first, p.second].some((id) => id === 'chips' || id === 'water')).slice(0, 3);
+      second = await dryRunForTests({ pairIds: gaps.map((p) => p.id), placeIds: ['power-plants'], name: 'dry-2' });
+      made.push(second.parent);
+      firstScore = scoreWith();
+    });
+    const sectionOf = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to));
+    const rowsSection = (text) => sectionOf(text, '## Places with fewer than 3 rows', '## Places with fewer than 2 smaller companies');
+    const smallerSection = (text) => sectionOf(text, '## Places with fewer than 2 smaller companies', '## What was spent');
+
+    it('PLANTED (review F-9): counts the places with too few rows over every run so far, not over the gaps\' run alone', () => {
+      const laterItems = itemsOf(second.run.pairRecords);
+      expect(laterItems).toHaveLength(3);
+      const rowsAt = (id, all) => all.reduce((n, i) => n + i.claims.filter((c) => c.place === id).length, 0);
+      const alone = sheetOf({ run: second.run, score: null, list: world.list });
+      const both = sheetOf({ run: second.run, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
+      expect(rowsSection(alone)).toContain('Counted over this run.');
+      expect(rowsSection(both)).toContain('Counted over this run and the one before it.');
+      const fewAlone = world.list.places.filter((p) => rowsAt(p.id, laterItems) < 3);
+      const fewBoth = world.list.places.filter((p) => rowsAt(p.id, [...items, ...laterItems]) < 3);
+      expect(fewBoth.length).toBeLessThan(fewAlone.length);
+      expect(rowsSection(alone).split('\n').filter((l) => l.startsWith('- '))).toHaveLength(fewAlone.length);
+      expect(rowsSection(both).split('\n').filter((l) => l.startsWith('- '))).toHaveLength(fewBoth.length);
+      for (const p of fewBoth) expect(rowsSection(both)).toContain(`- ${p.name}: ${rowsAt(p.id, [...items, ...laterItems])} (`);
+      expect(rowsSection(alone)).toContain('- Chips: ');
+      expect(rowsSection(both)).not.toContain('- Chips: '); // chips has its rows from the first run
+      expect(both).toContain(`- Over this run and the one before it, once the design thread's answer so far is counted: ${items.length + 3} pairs live, on ${[...items, ...laterItems].reduce((n, i) => n + i.claims.length, 0)} map rows.`);
+      expect(alone).not.toContain('- Over this run');
+      // the tables hold this run's rows alone: they are the rows to read
+      expect(tableAfter(both, '## The rows that live')).toHaveLength(2 + 3);
+    });
+
+    it('counts a place\'s smaller companies as the last run that read the place left them', () => {
+      const alone = sheetOf({ run: second.run, score: null, list: world.list });
+      const both = sheetOf({ run: second.run, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
+      expect(smallerSection(alone)).toContain('- Water: not read (the list names 1)');
+      expect(smallerSection(both)).toContain('- Water: 1 (the list names 1)'); // read by the first run
+      expect(smallerSection(both)).not.toContain('- Power plants: not read'); // read by this run
+      expect(smallerSection(both)).toMatch(/^- Power plants: [01] \(the list names 1\)$/m);
+      expect(smallerSection(both)).not.toContain('- Chips:');
+      expect(smallerSection(alone)).toContain('- Chips: not read');
+    });
+
+    it('counts the design thread\'s answer to the earlier sheet: a row it took out is a gap again, and a place it left out is named', () => {
+      const earlier = [{ run: world.run, score: firstScore }];
+      const chipsRows = items.filter((i) => i.claims.some((c) => c.place === 'chips'));
+      const decisions = { rows: { 'dry-1': { dropPairs: chipsRows.map((i) => i.pair) } }, dropPlaces: ['water'] };
+      const text = sheetOf({ run: second.run, score: null, list: world.list, earlier, decisions });
+      const laterItems = itemsOf(second.run.pairRecords);
+      // a row to or from the place that is left out goes with it
+      const left = laterItems.filter((i) => !i.pair.split('__').includes('water')).reduce((n, i) => n + i.claims.filter((c) => c.place === 'chips').length, 0);
+      expect(rowsSection(text)).toContain(`- Chips: ${left} (`);
+      expect(rowsSection(text)).toContain('- Water: left out of the file by the design thread');
+      expect(smallerSection(text)).not.toContain('- Water:');
+      // an answer that names a run the sheet was not given is refused, as the record refuses it
+      expect(() => sheetOf({ run: second.run, score: null, list: world.list, decisions })).toThrow(/names the run "dry-1", which is none of the runs given \(dry-2\)/);
+    });
+
+    it('the command takes the earlier runs\' folders and the answer\'s file, and counts no earlier run that has no readers\' score', () => {
+      const lines = [];
+      const log = (l) => lines.push(l);
+      const scoreFile = path.join(world.out.dir, 'readers', 'score.json');
+      mkdirSync(path.join(world.out.dir, 'readers'), { recursive: true });
+      writeFileSync(scoreFile, JSON.stringify(firstScore));
+      const answerFile = path.join(second.parent, 'answer.json');
+      const decisions = { rows: { 'dry-1': { dropPairs: [items[0].pair] } } };
+      writeFileSync(answerFile, JSON.stringify(decisions));
+      expect(main([second.out.dir, world.out.dir, '--decisions', answerFile], { log, list: world.list })).toBe(0);
+      expect(lines[0]).toBe(sheetOf({ run: second.run, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }], decisions }));
+      expect(main(['--decisions', answerFile, second.out.dir, world.out.dir], { log, list: world.list })).toBe(0);
+      expect(lines[1]).toBe(lines[0]);
+      expect(main([second.out.dir, world.out.dir], { log, list: world.list })).toBe(0);
+      expect(lines[2]).toBe(sheetOf({ run: second.run, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }] }));
+      expect(lines[2]).not.toBe(lines[0]);
+      rmSync(scoreFile);
+      expect(main([second.out.dir, world.out.dir], { log, list: world.list })).toBe(1);
+      expect(lines[3]).toBe('connections sheet: the earlier run dry-1 has no readers\' score, so its rows cannot be counted');
+    });
   });
 });
