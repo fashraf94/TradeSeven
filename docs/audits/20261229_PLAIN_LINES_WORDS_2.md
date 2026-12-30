@@ -53,7 +53,8 @@ Every made-up line in this record is about a made-up company or is one of the pa
 | `0a8a6ad8a` | main `ef092806c` merged in (the Plans tab for a listed account with no idea book, pull request 1268) |
 | `f31f09379` | the word's change: b, h and i read a stored test without its tail |
 | `cc760e6f5` | mends after the reader's look at it; **the last commit that changes code** |
-| the last one | this record brought up to date |
+| `464c9124d` | this record brought up to date |
+| the last one | each line whose answer changed (section 4.4), and three sentences of sections 4.4 and 10.1 put right |
 
 ## 2. The words, as the model reads them
 
@@ -269,7 +270,7 @@ About a third of the real stored tests end in such a tail, says the word: ", whi
 
 - **It begins** right after a comma, with one of the words rule j knew already ("which", "so", "thus", "forcing", "leaving", "causing" and the like), with "showing", or with "as its report states" (also says, shows, reports).
 - **It ends** at the next comma or semicolon. For b that is all, as the word has it: a point inside it ends nothing ("so the St. Louis yard stays shut"), and a second sentence goes with it.
-- **For h and i the end of a sentence ends it too. This is the one place where the code leaves the word's letter.** By the letter, "Quillon loses the ferry contract, which would hurt sales. Or it closes its Ohio yard." names one event, and "Quillon Boats loses its ferry contract" would be shown. It was refused before, and it still is. This can only refuse more than the letter does.
+- **For h and i the end of a sentence ends it too. This is the one place where the code leaves the word's letter.** By the letter, "Quillon loses the ferry contract, which would hurt sales. Or it closes its Ohio yard." names one event, and "Quillon Boats loses its ferry contract" would be shown. It was refused before, and it still is. Beside a figure this ending can also refuse less than the letter, and rightly: "... which would hurt sales. The yard stands idle for two weeks, or more." names one event, where the letter's ending would leave ", or more" behind the event.
 - **Only the stored test is read without it.** The plain line is read whole. h asks the whole text whether it speaks of the stock. j keeps its own reading: its list of words moved up in the file and did not change, and it learned neither "showing" nor "as its report states".
 
 **How I read ", as its report states":** it names a report. Before "report" stands "its", "the", "their" or a name with its "'s", and at most two words more ("its third-quarter report"); behind it stands one of the four words. ", as the company says", ", as Quillon reports" and ", as its filing states" are other wordings, so they are limits (section 11.4).
@@ -294,7 +295,38 @@ Where the word says "anything", the tests try three more plain lines beside this
 
 - **1,510 lines of the folder's tests** (every recorded line, every row of the tables, the page's rows and the word's): 26 changed. Each has a tail, and each is a new row. Of the lines that stood before, none changed.
 - **18,145 made-up stored lines** of the crossed lists as they stood before, through all 13 readings of the file: nothing moved.
-- **What can move, and how:** any answer to `only_when_due` (b); `one_of_two` or `not_only_the_stock` to shown (i and h). Rarely i and h go the other way, from shown to refused: in "so the yard stands idle for two weeks, or more" the figure goes with the tail, and ", or more" is then read as a second thing.
+- **What can move, and how.** b: any answer but `said_none` to `only_when_due`. i: `one_of_two` to shown, or to whichever later check refuses the line, because i is asked before the shape, the length, the numbers and the trade words. A clause that is also above 120 characters now reads `too_long`. h: `not_only_the_stock` to shown. Rarely i and h go the other way: in "so the yard stands idle for two weeks, or more" the figure goes with the tail, and ", or more" is then read as a second thing.
+
+Every line whose answer changed, the word's own rows first:
+
+| Point | Stored line | Plain line | At `22df6c841` | Now |
+|---|---|---|---|---|
+| the word | Whirlpool's new line is not expected before 2028, so the shortage lasts | Whirlpool's new line opens well before 2028 | shown | `no_event`, `only_when_due` |
+| the word | Whirlpool's new line is not expected before 2028, which would keep the shortage | Whirlpool's new line opens well before 2028 | shown | `no_event`, `only_when_due` |
+| the word | Whirlpool's new line is not expected before 2028, as its report states | Whirlpool's new line opens well before 2028 | shown | `no_event`, `only_when_due` |
+| the word | Whirlpool's new line is not expected before 2028, showing that the shortage lasts | Whirlpool's new line opens well before 2028 | shown | `no_event`, `only_when_due` |
+| the word | Whirlpool's washer sales fall, which would mean tariffs or weak demand | Whirlpool sells fewer washers | `no_event`, `one_of_two` | shown |
+| the word | Whirlpool's washer sales fall, showing that tariffs or weak demand hurt it | Whirlpool sells fewer washers | `no_event`, `one_of_two` | shown |
+| the word | Whirlpool's stock falls 15% from its close, which would mean tariffs or weak demand | code's own line | `no_event`, `not_only_the_stock` | shown |
+| b | The new hull is not expected before 2028, so the old one sails on. | the new hull arrives well before 2028 | shown | `no_event`, `only_when_due` |
+| b | The glass kettle isn't due until spring 2028, leaving hotels without one. | the glass kettle goes on sale early | `number`, `deadline_without_day` | `no_event`, `only_when_due` |
+| b | The glass kettle is expected no earlier than 2028, as Marrowby's next report says. | the glass kettle goes on sale before 2028 | shown | `no_event`, `only_when_due` |
+| b | No decision on the lamp is expected before June, showing that the agency is slow or short of staff. | the agency decides on the lamp before June | `no_event`, `one_of_two` | `no_event`, `only_when_due` |
+| b | The garden lamp is slated for 2028 at the earliest, which would leave the works idle. | the garden lamp goes on sale before 2028 | shown | `no_event`, `only_when_due` |
+| b | The new ferry is only expected in 2028, so the old one sails on, which would cost more fuel. | the new ferry sails before 2028 | shown | `no_event`, `only_when_due` |
+| b | The new ferry is not expected before 2028, as its third-quarter report shows. | the new ferry sails before 2028 | shown | `no_event`, `only_when_due` |
+| b | The new hull is not expected before 2028, which would keep the St. Louis yard idle. | the new hull arrives well before 2028 | shown | `no_event`, `only_when_due` |
+| b | The garden lamp is not expected before 2028, which would leave Fennick at No. 3 or lower. | the garden lamp goes on sale before 2028 | shown | `no_event`, `only_when_due` |
+| b | The glass kettle is not expected before 2028, so hotels wait. That hurts sales. | the glass kettle goes on sale before 2028 | shown | `no_event`, `only_when_due` |
+| h | The stock falls 15% from its latest close, which would mean tariffs or weak demand. | code's own line | `no_event`, `not_only_the_stock` | shown |
+| h | Marrowby shares fall 15%, showing that buyers or lenders lost faith. | code's own line | `no_event`, `not_only_the_stock` | shown |
+| h | The stock drops 15%, so Fennick shuts a shop or cuts jobs. | code's own line | `no_event`, `not_only_the_stock` | shown |
+| h | The stock drops 15%, as its report shows for shops or hotels. | code's own line | `no_event`, `not_only_the_stock` | shown |
+| i | Quillon loses the ferry contract, which would mean idle docks or fewer jobs. | Quillon Boats loses its ferry contract | `no_event`, `one_of_two` | shown |
+| i | Boat orders fall, showing that fuel costs or weak demand hurt it. | Quillon Boats gets fewer orders | `no_event`, `one_of_two` | shown |
+| i | Kettle sales fall, so Marrowby shuts a shop or cuts jobs. | Marrowby Kettles sells fewer kettles | `no_event`, `one_of_two` | shown |
+| i | Lamp sales fall, as Fennick's next report shows for shops or hotels. | Fennick Lamps sells fewer lamps | `no_event`, `one_of_two` | shown |
+| i | Oddmoor loses its dock, so its sales are flat or lower. | Oddmoor Ferries loses its dock | `no_event`, `one_of_two` | shown |
 
 ## 5. The switch: off, the question alone, or both
 
@@ -523,7 +555,7 @@ A Sonnet 5.6 reader that had not seen the build, read-only, without the built-in
 
 It graded three more groups as limits, and they are in section 11.4: an "or" with no comma before it goes with the tail; tails that b still does not see; right lines that stay hidden. It also sent 15,600 stored lines through the code before the change and after it: no other rule moved.
 
-**No reader has seen the mends** in `cc760e6f5`. The word asks for one look and says to stop there. Each mend has rows of its own and a planted bug of its own.
+**No reader has seen the mends** in `cc760e6f5`. The word asks for one look and says to stop there. Each mend has rows of its own, and a planted bug that undoes it. For R-1 that is the wider one, in which h and i take the second sentence along.
 
 ## 11. The limits, written down
 
