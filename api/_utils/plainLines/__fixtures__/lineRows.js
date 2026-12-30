@@ -714,6 +714,10 @@ export const ROWS = Object.freeze({
       ['boats', 'Quillon fails so far in 2027 to open its new yard.', 'Quillon Boats does not open its new yard', 'number/deadline_without_day'],
       ['boats', 'Quillon fails in talks to reach a union deal in June.', 'Quillon Boats does not reach a union deal', 'number/deadline_without_day'],
       ['boats', 'The agency has not approved Quillon\'s hull by June 30.', 'approval of the hull is withheld', 'number/deadline_without_day'],
+      ['boats', 'Quillon fails in 2027 to record a profit.', 'Quillon Boats does not make a profit', 'number/deadline_without_day'],
+      ['boats', 'Quillon fails in 2027 to zero out its debt.', 'Quillon Boats does not pay off its debt', 'number/deadline_without_day'],
+      ['boats', 'Quillon has not won approval for its new hull by June 30.', 'regulators withhold final approval of the new hull', 'number/deadline_without_day'],
+      ['boats', 'Quillon has not won approval for its new hull by June 30.', 'regulators withhold the new hull\'s approval', 'number/deadline_without_day'],
     ],
     passes: [
       ['boats', 'The harbour board has not licensed Quillon\'s hull by June 30.', 'the harbour board has not licensed the hull by June 30', 'shown'],
@@ -832,6 +836,8 @@ export const ROWS = Object.freeze({
       ['boats', 'India raises the withholding tax on Quillon\'s payments by June.', 'India raises the withholding tax on payments of Quillon Boats', 'shown'],
       ['boats', 'Quillon\'s merger fails in June after a rival offers to pay more.', 'the merger does not go through', 'shown'],
       ['boats', 'Quillon\'s new engine fails supply checks in June due to a leak.', 'the new engine does not pass supply checks', 'shown'],
+      ['boats', 'Quillon\'s bid fails in June as its costs rise to record levels.', 'Quillon Boats does not win the bid', 'shown'],
+      ['boats', 'Quillon has not won approval for its new hull by June 30.', 'regulators withhold final approval of the new hull past June 30', 'shown'],
     ],
   },
 });
