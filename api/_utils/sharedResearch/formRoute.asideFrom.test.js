@@ -239,7 +239,7 @@ describe.each(LISTS)('a name\'s end, at the route (%s)', (_list, universe) => {
 describe.each(LISTS)('a word that says no before the phrase, a dash that ties a word on, and no stray bracket, at the route (%s)', (_list, universe) => {
   it.each([
     'chip stocks, not excluding Nvidia', 'chip stocks without excluding Nvidia', 'chip stocks, never excluding Nvidia', 'nothing other than Nvidia', 'none other than Nvidia', 'no chip stocks except Nvidia',
-    'I don\'t want anything except Nvidia', 'nothing besides Nvidia and its peers', 'chip stocks other than Apple Inc.\u2013linked names', 'chip stocks other than Nvidia (NVDA)\u2014linked names',
+    'I don\'t want anything except Nvidia', 'nothing besides Nvidia and its peers', 'chip stocks other than Apple Inc.\u2013linked names', 'chip stocks other than Nvidia (NVDA)\u2013linked names',
   ])('"%s" stays an idea, stored as before', (sentence) => {
     const r = direction(sentence, universe);
     expect(r).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
@@ -325,5 +325,38 @@ describe('the rule on a capital that carries no information reads the same sente
     expect(direction('Uranium Stocks Other Than Nvidia', research).kind).toBe('direction');
     expect(direction('Stocks Other Than Nvidia In Uranium', research).kind).toBe('direction');
     expect(direction('stocks other than Nvidia in Uranium', research)).toMatchObject({ kind: 'idea', overrode: 'names_company' });
+  });
+});
+
+// Review round 3 (ASD3-1 to ASD3-5, ASD3-8, ASD3V-1), at the route.
+describe.each(LISTS)('review round 3 at the route: the words that say no and their clause, an em dash, quotation marks (%s)', (_list, universe) => {
+  it.each([
+    'I wouldnt hold anything except Nvidia', 'I don\x60t want anything except Nvidia', 'nowhere to go besides Nvidia', 'no U.S. chip stocks except Nvidia', 'no 5.5 rated chips except Nvidia',
+    'I don\'t want any (large) chip stocks except Nvidia', 'no chip stocks w/ fabs except Nvidia', 'no chip stocks, except Nvidia', 'no chip stocks (other than Nvidia)',
+  ])('"%s" stays an idea, stored as before', (sentence) => {
+    const r = direction(sentence, universe);
+    expect(r).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
+    expect(Object.keys(r).sort()).toEqual([...KEYS].sort());
+  });
+  it.each([
+    ['chips besides Nvidia\u2014which ones?', 'chips \u2014which ones?'],
+    ['chips besides Nvidia--any ideas?', 'chips --any ideas?'],
+    ['the \u201cbesides Nvidia, chips\u201d list', 'the \u201cchips\u201d list'],
+    ['chip stocks "other than Nvidia"', 'chip stocks'],
+    ['chips (besides Nvidia) and (besides AMD)', 'chips'],
+    ['chips (besides Nvidia) or [besides AMD]', 'chips'],
+    ['chips, "other than Nvidia," he said', 'chips he said'],
+    ['chips \'other than Nvidia\' and more', 'chips and more'],
+    ['chips (other than Nvidia', 'chips'],
+    ['I don\'t like banks. Other than Nvidia, which chips are good?', 'I don\'t like banks. which chips are good?'],
+  ])('"%s" is a direction; what stays, and is searched with: "%s"', (sentence, rest) => {
+    expect(direction(sentence, universe)).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest } });
+  });
+  it.each([
+    ['chip stocks (other than Nvidia', 'chip stocks'],
+    ['chip stocks (not Nvidia', 'chip stocks'],
+    ['chip stocks "excluding Nvidia"', 'chip stocks'],
+  ])('the founder\'s sentence with the area words "%s": a direction, its area stored as "%s"', (area, stored) => {
+    expect(direction(FOUNDERS, universe, area)).toMatchObject({ kind: 'direction', overrode: null, area: stored });
   });
 });

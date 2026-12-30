@@ -30,21 +30,23 @@
 //   what follows      the phrase counts when the sentence ends after the last name, when a mark follows, or when one of
 //                     ASIDE_FOLLOWING_WORDS follows. With any other word it does not, and the sentence stays as it is
 //                     today: "Apple's suppliers" leaves out the suppliers and not Apple, and in "Intel is cheap" the
-//                     name begins a claim. A hyphen or a dash that ties the next word on with no space is no mark
-//                     ("Apple Inc.-linked"), and neither is a comma before a company-form or share-type tail the name
-//                     does not own ("Nvidia, Inc.", "Nvidia, Class A").
-//   what stands before  a word that says no (SAYS_NO) before the phrase, with no mark between them and outside an
-//                     earlier phrase's cut: "not excluding Nvidia", "nothing other than Nvidia", "no chip stocks
-//                     except Nvidia". The phrase may mean the opposite there, so it does not count, and the sentence
-//                     stays as it is today. A mark between them keeps the phrase ("I don't want banks, so chips other
-//                     than Nvidia").
+//                     name begins a claim. A hyphen or an en dash that ties the next word on with no space is no
+//                     mark ("Apple Inc.-linked"), and neither is a comma before a company-form or share-type tail the
+//                     name does not own ("Nvidia, Inc.", "Nvidia, Class A").
+//   what stands before  a word that says no (ASIDE_NO_WORDS, or a verb with n't) before the phrase, in the phrase's
+//                     own clause and outside an earlier phrase's cut: "not excluding Nvidia", "nothing other than
+//                     Nvidia", "no chip stocks, except Nvidia". The phrase may mean the opposite there, so it does not
+//                     count, and the sentence stays as it is today. The clause runs back to the last mark that ends
+//                     one (CLAUSE_END): "I don't want banks, so chips other than Nvidia" keeps its phrase. A mark
+//                     right before the phrase only sets the phrase off, and an aside in brackets or double quotation
+//                     marks is skipped. This rule is the build's own: the page has no word on it.
 //   share classes     the other classes of a company left out are left out too (shareClassNames.js): "Google" is read
 //                     as GOOGL alone, and GOOG is on the game's list as well.
 //
 // TWO TEXTS COME BACK. `rest` is the sentence without the phrase, its two sides joined with no stray comma or bracket
-// and no mark twice (a bracket that held the phrase alone goes with it, with a mark the phrase ended on inside it; an
-// "and" or "or" that stood only between two phrases, or alone before the first, goes with them): it is stored, and the
-// search is asked with it. `masked` is the sentence with every letter of the phrase made into a letter no listed name
+// and no mark twice (a bracket or a pair of quotation marks that held the phrase alone goes with it, with a mark the
+// phrase ended on inside it; an "and" or "or" that stood only between two phrases, or alone before the first, goes with
+// them): it is stored, and the search is asked with it. `masked` is the sentence with every letter of the phrase made into a letter no listed name
 // holds: the test "names a listed company" runs on it. The list's reader drops every mark, so in `rest` a comma would
 // not keep the words on the two sides of the cut from joining into a company's name; in `masked` the phrase's words
 // still stand between them. Its capitals are the sentence's own, word for word, so the rule on a capital that carries
@@ -60,8 +62,15 @@
 // begins right there with any other word leaves it as it is today too. The list's reader reads a whole listed name in
 // small letters ("waste management", "bank of america"), so such a name after a phrase is that company, left out; and
 // it reads a capital word as the company whose name holds it ("Real Estate" as Alexandria Real Estate Equities), so a
-// sector written so is that company, left out. A reversal with no word that says no ("instead of excluding Nvidia") is
-// read as leaving the company out. Quotation marks that held the phrase alone stay.
+// sector written so is that company, left out. A reversal said with any other word than the ones that say no ("instead
+// of excluding Nvidia", "hardly anything besides Nvidia"), with a word that says no mistyped ("don t", "nobodys"), or
+// with it after the phrase ("Except for Nvidia, I don't want any chip stocks"), or two marks back ("no chip stocks,
+// e.g. memory, except Nvidia"), is read as leaving the company out. A period ends a clause only before a capital and
+// after three small letters, so a word that says no in the sentence before still stops the phrase where the player
+// typed all in small letters or the sentence ended on capitals ("GPUs."): that sentence stays as it is today. An "and"
+// or "or" right before a phrase stays ("software and besides Nvidia"), and so does a closing bracket the sentence
+// never opened. Single quotation marks around a phrase whose last word is not the name itself ("'other than Nvidia
+// stock'") leave the sentence as it is today: the closing mark is read as part of that word.
 // Nothing here calls a model, reads a store or reads a clock.
 
 import { gameUniverse } from './companies.js';
@@ -106,11 +115,11 @@ const SENTENCE_PHRASES = sourceOf(ASIDE_PHRASES);
 const AREA_PHRASES = sourceOf([...ASIDE_PHRASES, ...ASIDE_AREA_PHRASES]);
 
 /**
- * A word as it is typed: letters, digits, "&" and apostrophes, and the parts a period or a hyphen joins with no space
- * ("AT&T", "Lowe's", "Amazon.com", "Coca-Cola", "Nvidia-linked"). A name is made of whole words, so "Nvidia-linked" is
- * none. A "&" that stands alone is a word.
+ * A word as it is typed: letters, digits, "&" and apostrophes, and the parts a period, a hyphen or an en dash joins
+ * with no space ("AT&T", "Lowe's", "Amazon.com", "Coca-Cola", "Nvidia-linked"). A name is made of whole words, so
+ * "Nvidia-linked" is none. An em dash joins nothing: it is a mark. A "&" that stands alone is a word.
  */
-const WORD = /[\p{L}\p{N}&'\u2018\u2019]+(?:[.\u2010-\u2015-][\p{L}\p{N}&'\u2018\u2019]+)*/gu;
+const WORD = /[\p{L}\p{N}&'\u2018\u2019]+(?:[.\u2010-\u2013-][\p{L}\p{N}&'\u2018\u2019]+)*/gu;
 const wordsOf = (text) => [...text.matchAll(WORD)].map((m) => ({ start: m.index, end: m.index + m[0].length, word: m[0].toLowerCase() }));
 /** What may stand between two words: white space, with a "$" written before a symbol. */
 const OPEN = /^\s+\$?$/;
@@ -133,12 +142,21 @@ const COMMA_INSIDE = /^,\s+$/;
 const ENDS_SHORT = /^(?:inc|corp|co|ltd|(?:\p{L}\.)+\p{L})$/iu;
 /** Between a name and its own symbol or name in brackets: the opening bracket. */
 const OPENS_BRACKET = /^\s*([([])\s*\$?$/;
-/** A hyphen or a dash that ties the next word on, with no space, as WORD ties two parts of one word: no mark. */
-const TIES_ON = /^[-\u2010-\u2015]+$/;
+/**
+ * A hyphen or an en dash that ties the next word on, with no space, as WORD ties two parts of one word: no mark. An em
+ * dash and two hyphens are a mark ("Nvidia\u2014which ones?", "Nvidia--any ideas?").
+ */
+const TIES_ON = /^[-\u2010-\u2013]$/;
 /** A "but" that stands right before a phrase. */
 const BUT_BEFORE = /(?<![\p{L}\p{N}])but\s+$/iu;
-/** Nothing but one joining word that may follow a name ("and", "or": ASIDE_FOLLOWING_WORDS), with or without a comma. */
-const ONLY_A_JOINING_WORD = /^[\s,]*(?:and|or)[\s,]*$/iu;
+/**
+ * Nothing but one joining word that may follow a name ("and", "or": ASIDE_FOLLOWING_WORDS; "and/or"), with or without
+ * a comma, between the brackets or quotation marks that closed around the phrase before it and open around the one
+ * after it ("(besides Nvidia) and (besides AMD)"). Its first group is what stands before the word, its second the word.
+ */
+const ONLY_A_JOINING_WORD = /^([\s,)\]}"'\u201d\u2019\u00bb]*)(and\/or|and|or)[\s,([{"'\u201c\u2018\u00ab]*$/iu;
+/** A single quotation mark that opened right before the phrase: the start, white space or an opening bracket comes before it. */
+const QUOTED_BEFORE = /(?:^|[\s([{])['\u2018]\s*$/u;
 
 const EVERYDAY_KEYS = new Map();
 for (const [name, symbol] of EVERYDAY_NAMES) EVERYDAY_KEYS.set(symbol, [...(EVERYDAY_KEYS.get(symbol) ?? []), lookupKeyOf(name)]);
@@ -297,42 +315,85 @@ function followsWell(text, words, end, pos) {
 }
 
 /**
- * A word that says no. A leave-out phrase with one before it in its own clause may mean the opposite: "not excluding
- * Nvidia", "nothing other than Nvidia", "no chip stocks except Nvidia", "I don't want anything except Nvidia". A word
- * that only holds one is none ("notable", "piano", "no-brainer", "non-US").
+ * The words that say no. A leave-out phrase with one before it in its own clause may mean the opposite: "not excluding
+ * Nvidia", "nothing other than Nvidia", "no chip stocks except Nvidia", "I don't want anything except Nvidia".
  */
-const SAYS_NO = /(?<![\p{L}\p{N}'\u2019-])(?:no|not|never|none|nothing|nobody|neither|nor|without|cannot|\p{L}+n['\u2019]t|dont|doesnt|didnt|isnt|arent|wasnt|werent|cant|wont)(?![\p{L}\p{N}'\u2019-])/iu;
-/** The words right before a place, back to the last mark: the clause a phrase stands in. */
-const CLAUSE_BEFORE = /[\p{L}\p{N}\s'\u2019&$-]*$/u;
-/** Does a word that says no stand in the clause right before `upTo`, after `from` (where the last cut ended)? */
-const saysNoBefore = (text, from, upTo) => SAYS_NO.test(CLAUSE_BEFORE.exec(text.slice(from, upTo))[0]);
+export const ASIDE_NO_WORDS = Object.freeze(['no', 'not', 'never', 'none', 'nothing', 'nobody', 'nowhere', 'noone', 'no-one', 'neither', 'nor', 'without', 'cannot']);
+/**
+ * The verbs "n't" joins, for the forms typed with no apostrophe: "dont", "wouldnt", "aint". With an apostrophe, any
+ * word that ends in n't says no.
+ */
+export const ASIDE_NT_VERBS = Object.freeze(['do', 'does', 'did', 'is', 'are', 'was', 'were', 'ca', 'wo', 'would', 'could', 'should', 'have', 'has', 'had', 'ai', 'must', 'need', 'might', 'sha', 'dare', 'ought']);
+/** An apostrophe as people type it: straight, curly (either way), a low quotation mark, a modifier letter, a backtick, an acute accent, a prime, a full-width one. */
+const APOSTROPHES = "'\u2018\u2019\u201a\u02bc`\u00b4\u2032\uff07";
+/**
+ * A word that says no, whole: a word that only holds one is none ("notable", "piano", "no-brainer", "non-US"), and
+ * neither is the "No." of a number ("No. 1"). "nobody's" says no.
+ */
+const SAYS_NO = new RegExp(`(?<![\\p{L}\\p{N}-])(?:${ASIDE_NO_WORDS.join('|')}|\\p{L}+n[${APOSTROPHES}]t|(?:${ASIDE_NT_VERBS.join('|')})nt)(?![\\p{L}\\p{N}-]|\\.\\s?\\p{N})`, 'iu');
+/** An aside that opened and closed: a pair of brackets or of double quotation marks, with what it holds. */
+const ASIDE_PAIR = /\([^()]*\)|\[[^[\]]*\]|\{[^{}]*\}|"[^"]*"|\u201c[^\u201c\u201d]*\u201d|\u00ab[^\u00ab\u00bb]*\u00bb/gu;
+/**
+ * Where a clause ends: a question or exclamation mark, a line break, a period that plainly ends a sentence (after three
+ * small letters or more, with a space and a capital after it), a comma, a semicolon, a colon, an opening bracket, and a
+ * dash (an en or em dash, two hyphens, a hyphen with a space on each side). Any other period is a word's own ("U.S.",
+ * "St. Louis", "5.5", "Inc. Apple"), and so is every other sign ("and/or", "50%", "S&P", "$5", "P/E").
+ */
+const CLAUSE_END = /[?!\r\n,;:([{\u2013\u2014]|\s-\s|--|(?<=\p{Ll}{3})\.(?=\s+\p{Lu})/gu;
+/** A comma, a semicolon, a colon, a dash or an opening bracket right before the phrase: it sets the phrase off from its own clause, and ends none. */
+const SETS_OFF = /[\s,;:([{\u2013\u2014-]+$/u;
+/**
+ * Does a word that says no stand before `upTo`, in the same clause, after `from` (where the last cut ended)? An aside
+ * that opened and closed before the phrase is skipped: it is no part of the clause, and ends none ("I don't want any
+ * (large) chip stocks except Nvidia").
+ */
+function saysNoBefore(text, from, upTo) {
+  const before = text.slice(from, upTo).replace(ASIDE_PAIR, (pair) => ' '.repeat(pair.length));
+  const own = before.replace(SETS_OFF, '').length;
+  // one letter more, so the capital that begins the phrase is seen after a period ("... banks. Other than Nvidia")
+  let start = 0;
+  for (const m of `${before}${text.slice(upTo, upTo + 1)}`.matchAll(CLAUSE_END)) if (m.index < own) start = m.index + m[0].length;
+  return SAYS_NO.test(before.slice(start));
+}
 
 const TRAILING = /[\s,;:\u2013\u2014-]+$/u;
 const LEADING = /^[\s,;:.\u2013\u2014-]+/u;
 const CLOSES = Object.freeze({ '(': ')', '[': ']', '{': '}' });
+/** The quotation mark that closes each one that opens. */
+const CLOSES_QUOTE = Object.freeze({ '"': '"', "'": "'", '\u201c': '\u201d', '\u2018': '\u2019', '\u00ab': '\u00bb' });
+/** A quotation mark that opens, at the end of the left side: the start, white space or an opening bracket comes before it. */
+const OPENING_QUOTE = /(?:^|[\s([{])["'\u201c\u2018\u00ab]$/u;
 /** The marks a phrase ended on, right before the bracket that closes ("(other than Nvidia.)"). */
 const MARKS_BEFORE_A_CLOSER = /^[\s,;:.?!\u2013\u2014-]+(?=[)\]}])/u;
 /** Nothing but marks. */
 const ONLY_MARKS = /^[\s,;:.?!\u2013\u2014-]+$/u;
+const LEADING_MARKS = /^[\s,;:.?!\u2013\u2014-]+/u;
 /** A quotation mark that closes: the end, white space or a mark comes after it. */
 const CLOSING_QUOTE = /^["'\u201d\u2019](?=$|[\s,.;:?!)\]}])/u;
 /**
- * The two sides of a cut, joined as a person would write them: the mark before the phrase goes with it; a bracket that
- * held the phrase alone goes with it, with a mark the phrase ended on inside it; where nothing but marks is left on the
- * right, only a mark that ends the sentence stays; and where the left side ends a sentence the right side brings no
- * second mark ("chip stocks. Other than Nvidia. What else?"). No stray comma or bracket is left behind.
+ * The two sides of a cut, joined as a person would write them: the mark before the phrase goes with it; a bracket or
+ * a pair of quotation marks that held the phrase alone goes with it, with a mark the phrase ended on inside it, and so
+ * does one that opened for the phrase and never closed; where nothing but marks is left on the right, only a mark that
+ * ends the sentence stays; no mark stands right after an opening bracket or quotation mark; and where the left side
+ * ends a sentence the right side brings no second mark ("chip stocks. Other than Nvidia. What else?"). No stray comma
+ * or bracket is left behind.
  */
 function joinedOf(left, right) {
   let l = left.replace(TRAILING, '');
   let r = right.replace(/^\s+/, '').replace(MARKS_BEFORE_A_CLOSER, '');
-  while (l && r && CLOSES[l.at(-1)] === r[0]) {
+  const opens = () => Object.hasOwn(CLOSES, l.at(-1)) || OPENING_QUOTE.test(l);
+  // the pair that held the phrase alone, with a mark the phrase ended on inside it; and the opener of one that never
+  // closed, where nothing but marks follows
+  while (l && opens()) {
+    const inside = r.replace(LEADING_MARKS, '');
+    if (inside && inside[0] !== (CLOSES[l.at(-1)] ?? CLOSES_QUOTE[l.at(-1)])) break;
     l = l.slice(0, -1).replace(TRAILING, '');
-    r = r.slice(1).replace(/^\s+/, '');
+    if (inside) r = inside.slice(1).replace(/^\s+/, '');
   }
   if (!l) return r.replace(LEADING, '');
   if (ONLY_MARKS.test(r)) r = r.replace(/[^.?!]/g, '');
   if (!r) return l;
-  if (Object.hasOwn(CLOSES, l.at(-1))) return `${l}${r.replace(LEADING, '')}`;
+  if (opens()) return `${l}${r.replace(LEADING, '')}`;
   if (/[.?!]$/.test(l)) r = r.replace(/^[,.;:?!]+\s*/, '');
   if (!r) return l;
   return /^[,.;:?!)\]}]/.test(r) || CLOSING_QUOTE.test(r) ? `${l}${r}` : `${l} ${r}`;
@@ -385,11 +446,16 @@ export function asideFromOf(sentence, { universe = gameUniverse, among = null } 
     const last = cuts.at(-1)?.to ?? 0;
     const but = BUT_BEFORE.exec(text.slice(0, m.index));
     const start = but && but.index >= last ? but.index : m.index;
-    // a joining word that stood only between two phrases, or alone before the first, goes with them: "other than
-    // Nvidia and other than AMD", "And other than Nvidia, which chip stocks?"
-    const from = ONLY_A_JOINING_WORD.test(text.slice(last, start)) ? last : start;
+    // a joining word that stood only between two phrases, or alone before the first, goes with them, as a cut of its
+    // own: "other than Nvidia and other than AMD", "And other than Nvidia, which chip stocks?". The brackets or
+    // quotation marks around each phrase stay beside their own phrase, and go with it there.
+    const joining = ONLY_A_JOINING_WORD.exec(text.slice(last, start));
+    if (joining) cuts.push({ from: last + joining[1].length, to: last + joining[1].length + joining[2].length, ended: false, companies: [] });
+    // a single quotation mark that opened right before the phrase closes right after its last name: the word pattern
+    // took it for the name's own, and it is the sentence's ("'other than Nvidia' and banks")
+    const to = /['\u2019]$/.test(text.slice(start, list.pos)) && QUOTED_BEFORE.test(text.slice(0, start)) ? list.pos - 1 : list.pos;
     // `ended`: the cut ends with a short form's own period ("Nvidia Corp.")
-    cuts.push({ from, to: list.pos, ended: text[list.pos - 1] === '.' && list.pos > words[list.end - 1].end, companies: list.companies });
+    cuts.push({ from: start, to, ended: text[list.pos - 1] === '.' && list.pos > words[list.end - 1].end, companies: list.companies });
     phrases.lastIndex = list.pos;
   }
   if (cuts.length === 0) return null;
