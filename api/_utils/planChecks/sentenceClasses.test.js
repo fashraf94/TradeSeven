@@ -125,7 +125,7 @@ const FORMS = {
     'any part of the business looks so': ['The order book looks weak.', 'Its line of new pumps looks thin.'],
     'what looks so to a judge, and what hurts': ['The order looks reckless now.', 'Closing the Ohio plant hurts.', 'The loss comes as no surprise.', 'The bid seems desperate.'],
     'what was done, as a figure of speech': ['Corvane has landed a whale.', 'Corvane has struck a sweet deal.', 'Corvane cooked its books.', 'Corvane is dumping its retirees.', 'Corvane has been kneecapped.', 'The board of Corvane is asleep at the wheel.'],
-    'what only a living body does': ['Corvane is licking its wounds.', 'Corvane has bitten off a lot.', 'It is limping along.', 'Corvane has gone off the rails.', 'The company has run aground.', 'Corvane threw good money away.', 'Its board blinked.'],
+    'what only a living body does': ['It is limping along.', 'Corvane squandered its lead.', 'Its board dithered.', 'Corvane gobbled up Halden.', 'Corvane flinched.', 'The company threw good money away.', 'Its rivals shuddered.', 'Corvane has painted itself into the story.'],
     'a figure of speech: body': ['Corvane took it on the chin.', 'Corvane has the upper hand.', 'Corvane got cold feet.'],
     'a figure of speech: beasts': ['Corvane is a paper tiger.', 'The deal is a can of worms.', 'Corvane is the underdog.'],
     'a figure of speech: home': ['Corvane is hanging by a thread.', 'The union has thrown in the towel.', 'The order moves the needle.'],
@@ -363,7 +363,8 @@ describe('3. who may speak of the future', () => {
     ['Everyone expects its pump sales to fall.', 'business_forecast'],
     ['Wall Street expects its pump sales to fall.', 'business_forecast'],
     ['Halden will build a plant in Ohio.', 'kept', 'Halden said it will build a plant in Ohio.'],
-    ['Halden will build a plant in Ohio.', 'kept', 'Dealers of Halden were told it will build a plant.'],
+    ['Halden will build a plant in Ohio.', 'kept', 'Dealers of Halden were told it will build a plant in Ohio.'],
+    ['Halden will build a plant in Ohio.', 'business_forecast', 'Dealers of Halden were told it will build a plant.'], // the item names no place
     ['Halden will build a plant in Ohio.', 'business_forecast', 'Halden will build a plant in Ohio.'], // WRITTEN LIMIT: nothing else says it is a name
     ['Halden will build a plant in Iowa.', 'business_forecast', 'Halden will build a plant in Ohio. Corvane makes pumps.'],
     ['Demand will drop.', 'business_forecast', 'Pump Maker Sees Slump as Demand Will Drop. Dealers said demand will drop.'],
@@ -1126,6 +1127,15 @@ describe('3e. words an item may mean as they stand: a figure of speech where the
     ['Corvane sells toy dinosaurs.', 'Corvane sells toy dinosaurs and trucks.', 'Corvane is a dinosaur.'],
     ['A bellwether trial over the pumps opened in Ohio.', 'A trial over the pumps opened in Ohio, one of the first of 400 cases.', 'Corvane is a bellwether for farms.'],
     ['The union wants hot water in the kitchen.', 'The union wants hot water in the kitchen at the Ohio plant.', 'The board threw the kitchen sink at the problem.'],
+    ['Corvane makes a fifth wheel trailer.', 'Corvane makes a fifth wheel trailer in Iowa.', 'Corvane is a fifth wheel at the talks.'],
+    ['Corvane added money to its rainy day fund.', 'Corvane added $20 million to its rainy day fund.', 'Corvane has saved for a rainy day.'],
+    ['Corvane opened a fast lane at its stores.', 'Corvane opened a fast lane for returns at its stores.', 'Corvane is in the fast lane.'],
+    ['Corvane will expand its fiber backbone to 40 cities.', 'Corvane will expand its fiber backbone to 40 cities by June.', 'The pump line is the backbone of Corvane.'],
+    ['Corvane drew blood from 200 donors.', 'Corvane drew blood from 200 donors for the test.', 'Halden drew blood in the price fight.'],
+    ['Corvane recalled the deck chairs.', 'Corvane recalled the deck chairs it sold in May.', 'The cuts are deck chairs on a ship.'],
+    ['Corvane will release a drama in May.', 'Corvane will release a drama in May and a comedy in June.', 'The board fight is a drama.'],
+    ['Corvane sold its minor league team.', 'Corvane sold its minor leagues team in Ohio.', 'Halden plays in the minor leagues.'],
+    ['Corvane brews a small beer for the summer.', 'Corvane brews a small beer for the summer months.', 'The cuts are small beer.'],
   ])('%s', (plain, item, figure) => {
     expect(judged(plain, { itemText: `${item} Corvane makes pumps in Ohio.` })).toEqual(kept(plain));
     expect(reasonOf(figure, { itemText: 'Corvane makes pumps in Ohio. Sales fell in the quarter.' })).toBe('value_word');
@@ -1140,6 +1150,62 @@ describe('3e. words an item may mean as they stand: a figure of speech where the
       ['A Corvane ship ran aground off Florida.', 'A Corvane freighter grounded off Florida.'],
       ['Corvane\'s drug beat chemotherapy in a trial of 640 cancer patients.', 'A trial of 640 oncology patients found the drug of Corvane worked better than chemotherapy.'],
     ]) expect(judged(plain, { itemText: item }), plain).toEqual(kept(plain));
+  });
+});
+
+describe('3f. the act is the item\'s own: its thing, its place, its party, and an end only where the item tells one', () => {
+  const DUNMORE = 'Corvane said it will close its Dunmore plant in May. Its Salem plant will stay open.';
+  const LINES = 'Corvane said it will end its pump line in May. Its valve line made a profit. Its plant in Salem has 40 workers.';
+  const IDLE = 'Corvane will idle its sofa plant in Ohio for two weeks. About 400 workers will be furloughed.';
+  it.each([
+    // another place, another kind, another party: the item holds the word, and not for this act
+    ['Corvane will close its plant in Dunmore.', 'kept', DUNMORE], ['Corvane will close its Salem plant.', 'business_forecast', DUNMORE], ['Corvane will close its plant in Salem.', 'business_forecast', DUNMORE], ['The Salem plant will close in May.', 'business_forecast', DUNMORE],
+    ['Corvane will end its pump line in May.', 'kept', LINES], ['Corvane will end its valve line in May.', 'business_forecast', LINES], ['Corvane will end its pump line in Salem.', 'business_forecast', LINES],
+    ['Corvane will sell its pump unit to Halden.', 'kept', 'Corvane agreed to sell its pump unit to Halden. Orrin had bid for it too.'], ['Corvane will sell its pump unit to Orrin.', 'business_forecast', 'Corvane agreed to sell its pump unit to Halden. Orrin had bid for it too.'],
+    // a place the item does not name, by any of its names
+    ['Corvane will close its Texas plant.', 'business_forecast', DUNMORE], ['Corvane will build a German plant.', 'kept', 'Corvane will build a plant in Germany.'],
+    // the only place an item names is the place of what it tells; a capital at the start of the sentence makes no name
+    ['Corvane is drilling two more wells off Namibia next year.', 'kept', 'Corvane found oil off the coast of Namibia. It will drill two more wells next year.'],
+    ['Production will move to Ohio in June.', 'kept', 'Corvane will close its Dunmore plant in May and open a plant in Texas in 2028. Corvane will move production to Ohio in June.'],
+    // a stop for a time is no end, and an end is no stop for a time
+    ['Corvane will idle its sofa plant for two weeks.', 'kept', IDLE], ['Corvane will close its sofa plant for two weeks.', 'kept', IDLE], ['Corvane will close its sofa plant.', 'business_forecast', IDLE], ['The sofa plant will close in May.', 'business_forecast', IDLE],
+    ['Corvane will idle its Dunmore plant.', 'business_forecast', DUNMORE],
+    // an act the item tells behind another one: by its "-ing", and across a figure's point
+    ['Corvane will cut 650 jobs.', 'kept', 'Corvane will close its Dunmore plant in May, cutting 650 jobs.'],
+    // someone else's act, with a name or with none
+    ...['A rival is cutting', 'Its rival will cut', 'The union will cut', 'Dealers will cut', 'Another pump maker will cut', 'The town plans to cut', 'A supplier said it will cut', 'Halden will cut'].map((act) => ['Corvane will cut 650 jobs.', 'business_forecast', `Corvane closed its Dunmore plant. ${act} 650 jobs.`]),
+    ...['It will cut', 'It said it will cut', 'The pump maker will cut', 'The closing will cut', 'The deal with a supplier will cut', 'After talks with a union it will cut'].map((act) => ['Corvane will cut 650 jobs.', 'kept', `Corvane closed its Dunmore plant. ${act} 650 jobs.`]),
+    ['Corvane will use the cash to repay debt.', 'kept', 'Corvane will sell its towers to a fund for $1.8 billion and use the cash to repay debt.'],
+  ])('%s -> %s on: %s', (line, wanted, itemText) => {
+    expect(reasonOf(line, { itemText })).toBe(wanted);
+  });
+  // the small word of a verb may stand behind what the act is done to, in the item or in the sentence
+  it.each([
+    ['lay off 200 workers', 'lay 200 workers off'], ['spin off its snack unit', 'spin its snack unit off'], ['phase out the chip line', 'phase the chip line out'], ['wind down the unit', 'wind the unit down'], ['pay back the loan', 'pay the loan back'], ['take over the Ohio line', 'take the Ohio line over'], ['break up the snack unit', 'break the snack unit up'],
+  ])('"will %s" and "will %s" are one act', (beside, apart) => {
+    for (const [line, itemText] of [[apart, apart], [beside, apart], [apart, beside]].map((two) => two.map((act) => `Corvane will ${act} in May.`))) expect(judged(line, { itemText }), `${line} on: ${itemText}`).toEqual(kept(line));
+    expect(reasonOf(`Corvane will ${apart} in May.`, { itemText: 'Corvane makes pumps in Ohio. It has 200 workers.' })).toBe('business_forecast');
+  });
+  it('a name in full and by its first letters is one name', () => {
+    for (const [line, itemText, wanted] of [
+      ['Corvane will ask the FDA for approval.', 'Corvane will ask the Food and Drug Administration for approval.', 'kept'], ['Corvane will ask the Food and Drug Administration for approval.', 'Corvane will ask the FDA for approval.', 'kept'],
+      ['Corvane will ask the FDA for approval.', 'Corvane will ask the Food and Drug Administration (FDA) for approval.', 'kept'], ['Corvane will ask the FTC for approval.', 'Corvane will ask the Food and Drug Administration for approval.', 'business_forecast'],
+      ['The FDA will rule on the pump in March.', 'The Food and Drug Administration will rule on the pump in March.', 'kept'], ['The DOJ will decide on the merger in March.', 'The Department of Justice will decide on the merger in March.', 'kept'],
+      ['The FDA turned the pump down, and it will send more data by June.', 'The Food and Drug Administration turned down the pump. Corvane said it will send more data by June.', 'kept'], ['Halden bought a mill, and it will send more data by June.', 'Halden bought a mill. Corvane said it will send more data by June.', 'business_forecast'],
+    ]) expect(reasonOf(line, { itemText }), `${line} on: ${itemText}`).toBe(wanted);
+  });
+  it('"sell 30 warehouses and lease them back" tells a lease back', () => {
+    const itemText = 'Corvane agreed to sell 30 warehouses to a pension fund for $700 million and lease them back for 15 years.';
+    for (const [line, wanted] of [['Corvane will lease the warehouses back for 15 years.', 'kept'], ['Corvane will lease back the warehouses for 15 years.', 'kept'], ['Corvane will win the market back.', 'business_forecast']]) expect(reasonOf(line, { itemText }), line).toBe(wanted);
+  });
+  it('a word that is a noun behind the company\'s name is no verb of its', () => {
+    for (const line of ['Corvane founder Ana Ruiz stepped down.', 'The company founder Ana Ruiz stepped down.', 'Corvane nurses voted to join a union.', 'Its union nurses filed a grievance.', 'Corvane clawed back $5 million in bonuses.', 'Corvane nails were recalled.', 'Corvane trails were closed after a storm.', 'A Corvane ship drifted for two days.']) expect(judged(line), line).toEqual(kept(line));
+    for (const line of ['Corvane nailed the quarter.', 'Corvane trails its rivals.', 'Corvane stumbled through the quarter.']) expect(reasonOf(line), line).toBe('value_word');
+  });
+  it('one who only writes, counts or talks tells nothing that is set', () => {
+    const line = 'Corvane will close its Dunmore plant.';
+    for (const who of ['the columnist', 'the consultancy', 'the tracker', 'the nonprofit', 'the weekly', 'the pollster', 'a researcher', 'a professor', 'a former manager', 'sources']) for (const itemText of [`Corvane will close its Dunmore plant, ${who} said.`, `${who[0].toUpperCase()}${who.slice(1)} said Corvane will close its Dunmore plant.`]) expect(reasonOf(line, { itemText }), itemText).toBe('business_forecast');
+    for (const who of ['the company', 'the pump maker', 'its chief executive', 'state officials', 'the board']) for (const itemText of [`Corvane will close its Dunmore plant, ${who} said.`, `${who[0].toUpperCase()}${who.slice(1)} said Corvane will close its Dunmore plant.`]) expect(judged(line, { itemText }), itemText).toEqual(kept(line));
   });
 });
 
@@ -1219,6 +1285,10 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     ['About 900 workers will return to the Dunmore plant in May.', 'business_forecast'],
     ['An outside firm will review Corvane\'s lending.', 'business_forecast'],
     ['Corvane will lose 22 repair shops from its network.', 'business_forecast'],
+    // whose word it is, when the one who tells it goes by a name: a broker's or a rival's "will" is printed too, as an analyst's "expects" is
+    ['Corvane will close its Dunmore plant.', 'kept', 'Wedbush said Corvane will close its Dunmore plant.'],
+    // an act that is not the item's, told as the company's own word on an item that holds an outlook
+    ['Corvane said it will close its Salem plant.', 'kept', 'Corvane said it will close its Dunmore plant in May. Its Salem plant will stay open.'],
     // beside an act: what is so while it happens, and an aim that is no result of the business
     ['Corvane will close its Dunmore plant while profit sinks.', 'kept'],
     ['Corvane will close its Dunmore plant to cut costs.', 'kept'],
