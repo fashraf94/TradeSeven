@@ -756,6 +756,9 @@ const IS_SAYING = rx(`^${any(WORDS.say, WORDS.sayThat)}$`);
 const NOT_SPEAKING = /(?:\b(?:its|the|a|an|their|his|own|no|any|sales|profit|earnings|revenue|annual|full-year|cost|new|of|price|to|is|are|was|were|be|been)|'re)$/i;
 /** Verbs of expecting that are nouns too, after "'s". */
 const A_NOUN_TOO = /^(?:forecasts?|estimates?|projects?|plans?|aims?|targets?|guides?|hopes?|fears?|bets?|doubts?)$/i;
+/** "To meet its spending plan", "its pension plans": what the company has, and no one who plans. "Its dealers plan to" is one who does. */
+const ITS_KIND_OF = /\bits (?:[\w-]+ )?(?:[\w-]*[a-rt-z]|sales|savings|earnings)$/i;
+const ENDS_ON_THE_NOUN = /^\w+(?=$|[.,;:!?]| of\b)/;
 
 const GOES_ON = `${any(WORDS.modal, WORDS.expect, 'that, has, had, is, was, said, says, also, then, now, not, to')}\\b`;
 /** "As chief executive in June" goes with the verb before it; "as its chief executive leaves" is a clause of its own. */
@@ -765,7 +768,7 @@ const AS_A_JOB = `(?:(?:its|the|an?) )?(?:[\\w-]+ ){0,3}?${any(WORDS.job)}\\b(?!
  * at an "and" with a new subject behind it. ", and will…" goes on with the same subject and is not cut.
  */
 const A_PLACE_MORE = '(?!and (?:the )?\\p{Lu}[\\p{L}\\p{N}&\'._-]*(?: \\p{Lu}[\\p{L}\\p{N}&\'._-]*){0,3},? and (?:will|would|shall|\'ll)\\b)';
-const JOINT = cased(`\\s*[;:()]\\s*|\\s-+\\s|(?<!\\ball),?\\s(?=(?:but|yet) (?!${GOES_ON}))|,?\\s(?=(?:while|whereas|although|though|so|because|since|unless|until|after|before|when|if|which|who|where|even as|even though)\\s)|(?<!\\b[Aa]s \\w+),?\\s(?=as(?! (?:(?:\\w+ as|much|many|high|low|far|long|well)\\b|(?:the|a|an|its) (?:[\\w-]+ )?[\\w-]+(?:[.,;!?]|$)|${AS_A_JOB}))\\s)|,\\s(?=${A_PLACE_MORE}(?:and|or) (?!${GOES_ON}))|(?<!\\b(?:said|says|expects?|that) (?:[\\w-]+ )?[\\w-]+|(?:^|[,;] )(?:${CO}|[Tt]he company|(?:[Tt]he )?\\p{Lu}[\\p{L}\\p{N}&'._-]*(?: \\p{Lu}[\\p{L}\\p{N}&'._-]*){0,3}))\\s(?=${A_PLACE_MORE}and (?:${CO}|\\p{Lu}|(?:the company|its|the|${listOf(WORDS.crowd).join('|')})\\b))|,\\s(?=(?:a|an|the|one|another) (?!company\\b))|,\\s(?=\\w+ing\\b)|,\\s(?=(?:said|says) )|,\\s(?=[^,;]{1,60} (?:said|says)[.,!?]?(?:$| ))`);
+const JOINT = cased(`\\s*[;:()]\\s*|\\s-+\\s|(?<!\\ball),?\\s(?=(?:but|yet) (?!${GOES_ON}))|,?\\s(?=(?:while|whereas|although|though|so|because|since|unless|until|after|before|when|if|which|who|where|even as|even though)\\s)|(?<!\\b[Aa]s \\w+),?\\s(?=as(?! (?:(?:\\w+ as|much|many|high|low|far|long|well|part of)\\b|(?:the|a|an|its) (?:[\\w-]+ )?[\\w-]+(?:[.,;!?]|$)|${AS_A_JOB}))\\s)|,\\s(?=${A_PLACE_MORE}(?:and|or) (?!${GOES_ON}))|(?<!\\b(?:said|says|expects?|that) (?:[\\w-]+ )?[\\w-]+|(?:^|[,;] )(?:${CO}|[Tt]he company|(?:[Tt]he )?\\p{Lu}[\\p{L}\\p{N}&'._-]*(?: \\p{Lu}[\\p{L}\\p{N}&'._-]*){0,3}))\\s(?=${A_PLACE_MORE}and (?:${CO}|\\p{Lu}|(?:the company|its|the|${listOf(WORDS.crowd).join('|')})\\b))|,\\s(?=(?:a|an|the|one|another) (?!company\\b))|,\\s(?=\\w+ing\\b)|,\\s(?=(?:said|says) )|,\\s(?=[^,;]{1,60} (?:said|says)[.,!?]?(?:$| ))`);
 /** A part that goes on with what a company said before it, so the same words cover it. */
 const GOES_WITH = /^(?:because|since|as|if|unless|until|when|after|before|where)\b/i;
 const OPENS_WITH_A_CLAUSE = /^["']?(?:now that|given that|since|because|as|after|when|once|while|although|though|even though|even if|if|before|until|with)\b[^,;]*, /i;
@@ -792,7 +795,7 @@ const SAID_OF_ONE = rx(`^(?:says|${listOf(WORDS.expect, WORDS.sayThat).filter((v
 const SAID_OF_MANY = rx(`^(?:say|${listOf(WORDS.expect).filter((v) => !/(?:s|ed|ing|forecast)$/.test(v)).join('|')})\\b`);
 const TWO_OF_THEM = cased(`(?:^|[,;] |\\b(?:and|but|that|said) )(?:${CO}|[Tt]he company) and (?:the )?(\\p{Lu}[\\p{L}\\p{N}&'._-]*(?: (?:(?:&|of) )?\\p{Lu}[\\p{L}\\p{N}&'._-]*)*)$`);
 /** What stands before a verb, without the small words between: "the company now also", "it has". */
-const withoutAdverbs = (before) => before.trimEnd().replace(/(?: (?:also|still|now|again|already|later|earlier|separately|recently|today|currently|only|then|has|had|have|itself|no longer|not|does not|doesn't|did not|didn't|do not|(?:on|this|last) \w+(?: [a-z\d]\w*)?|in a (?:filing|statement|report|release|letter)))+$/, '');
+const withoutAdverbs = (before) => before.trimEnd().replace(/(?: (?:also|still|now|again|already|later|earlier|separately|recently|today|currently|only|then|has|had|have|itself|no longer|not|does not|doesn't|did not|didn't|do not|(?:on|this|last) \w+(?: (?!(?:and|but|or|it|that)\b)[a-z\d]\w*)?|in a (?:filing|statement|report|release|letter)))+$/, '');
 /** The one who speaks or acts, right before a verb: `own` (the plan's company), `short` (some words of its name), `other` (a name of the item's), `it` and `and` (whoever it was before), or null. */
 function subjectOf(before, ctx, after = '') {
   const s = withoutAdverbs(before);
@@ -881,7 +884,7 @@ function speakersOf(part, start, ctx, { before, acted }) {
   return [...adds, ...[...part.matchAll(SPEAKS)].flatMap((m) => {
     const upTo = part.slice(0, m.index).trimEnd();
     const lead = IS_EXPECTING.test(m[0]) ? upTo.replace(IS_NOW, '') : upTo;
-    if ((/^see$/i.test(m[0]) && BEHIND_A_MODAL.test(upTo)) || NOT_SPEAKING.test(lead) || LEFT_UNSAID.test(lead) || A_PAPER.test(lead) || /^\S+ (?:nothing|little|no word|not a word)\b/i.test(part.slice(m.index)) || (/(?:'s|s')$/.test(lead) && A_NOUN_TOO.test(m[0]))) return [];
+    if ((/^see$/i.test(m[0]) && BEHIND_A_MODAL.test(upTo)) || NOT_SPEAKING.test(lead) || LEFT_UNSAID.test(lead) || A_PAPER.test(lead) || /^\S+ (?:nothing|little|no word|not a word)\b/i.test(part.slice(m.index)) || (/(?:'s|s')$/.test(lead) && A_NOUN_TOO.test(m[0])) || (ITS_KIND_OF.test(lead) && A_NOUN_TOO.test(m[0]) && ENDS_ON_THE_NOUN.test(part.slice(m.index)))) return [];
     if (AN_OFFICER.test(lead)) { last = { who: 'own' }; return [{ at: m.index, says: IS_SAYING.test(m[0]), who: 'officer' }]; }
     const trade = before?.who === 'own' ? withoutAdverbs(lead).match(BY_ITS_TRADE)?.[1] : undefined;
     const s = trade !== undefined && isItsTrade(trade, ctx) ? { who: 'own' } : subjectOf(lead, ctx, part.slice(m.index));
@@ -2021,7 +2024,7 @@ const NO_NUMBER = 'pay|wages|production|output|work|hiring|spending|service|staf
 const DOES_WHAT = `(?:(?:its|the|their|an?|some|all|both|about|nearly|more|new|up to|${A_NUMBER})\\b|\\$?\\d|(?:${NO_THING}[\\w'-]+ ){0,2}?${NO_THING}(?:[a-z]+s|${NO_NUMBER})\\b)`;
 /** One more of a thing, with no article of its own: "its pump and valve units", "Rome and Paris flights". */
 const ONE_MORE_KIND = `(?:${NO_THING}[\\w'-]+ ){1,2}?(?!(?:${sOf(WORDS.move, WORDS.result)})\\b)[a-z-]*[a-rt-z]s(?=[.,;:!?]|$| (?:and|in|at|for|to|by|on|next|this|from|as)\\b)`;
-const nextInList = (kinds) => rx(`(?:,? (?:${ALONG_WITH}|or)(?: (?:also|then|later))?|,) (?!(?:pay|spend) \\$)(${any(...WORDS.acts)})(?= ${DOES_WHAT}|,? (?:and|or) (?:(?:also|then|later) )?${any(...WORDS.acts)}\\b)|(?:,? ${ALONG_WITH}(?: (?:also|then|later))?|,) (?=(?:its|the|an?|${A_NUMBER})\\b|\\$?\\d|[a-z]+s(?:[.,]| and\\b|$)|${kinds}(?<=${any(WORDS.thing)},? ${ALONG_WITH} )(?:[\\w'-]+ ){1,2}${any(WORDS.thing)}(?![\\w-]))`);
+const nextInList = (kinds) => rx(`(?:,? (?:${ALONG_WITH}|or)(?: (?:also|then|later))?|,) (?!(?:pay|spend) \\$)(${any(...WORDS.acts)})(?= ${DOES_WHAT}|,? (?:and|or) (?:(?:also|then|later) )?${any(...WORDS.acts)}\\b)|(?:,? ${ALONG_WITH}(?: (?:also|then|later))?|,) (?!(?:its|the) (?:[\\w-]+ ){1,4}since\\b|one (?:in|at|near|on|of)\\b)(?=(?:its|the|an?|${A_NUMBER})\\b|\\$?\\d|[a-z]+s(?:[.,]| and\\b|$)|${kinds}(?<=${any(WORDS.thing)},? ${ALONG_WITH} )(?:[\\w'-]+ ){1,2}${any(WORDS.thing)}(?![\\w-]))`);
 const NEXT_IN_LIST = nextInList('');
 const NEXT_OR_A_KIND = nextInList(`${ONE_MORE_KIND}|`);
 /** What stands behind the joint is one more thing when nothing is told of it ("and the union has sued") and the list goes on or ends behind it ("and its margins, long squeezed, recover"). */
@@ -2067,8 +2070,19 @@ function spelledOut(line, item, NEXT) {
   }
   return `${text.slice(0, from)}${done}${left}${spelledOut(rest, item, NEXT)}`;
 }
+/** "Will cut 300 jobs, or 5% of its staff, and will close its mill": what stands between two acts is asked with the first one, and the next act without it. */
+const BETWEEN_TWO_ACTS = rx(`^(.*?\\b(?:will|'ll|would|shall)${BETWEEN} ${any(...WORDS.acts)}\\b(?:(?!, )[^;:])*)(, (?:(?!\\b(?:will|'ll|would|shall)\\b)[^;:])*?)(,? and will ${any(...WORDS.acts)}\\b.*)$`);
+function askedApart(told) {
+  const all = [];
+  let left = told;
+  for (let m = left.match(BETWEEN_TWO_ACTS); m; m = left.match(BETWEEN_TWO_ACTS)) {
+    all.push(`${m[1]}${m[2]}.`);
+    left = `${m[1]}${m[3]}`;
+  }
+  return [...all, left];
+}
 /** Is any form of the future in this sentence without an excuse? Each act is asked by itself, and two things under one noun are asked once more, each by itself. */
-const futureUnexcused = (text, entry, ctx) => [...new Set([NEXT_IN_LIST, NEXT_OR_A_KIND].map((next) => spelledOut(text, ctx.asWritten, next)))].some((told) => isUnexcused(told, text, entry, ctx));
+const futureUnexcused = (text, entry, ctx) => [...new Set([NEXT_IN_LIST, NEXT_OR_A_KIND].flatMap((next) => askedApart(spelledOut(text, ctx.asWritten, next))))].some((told) => isUnexcused(told, text, entry, ctx));
 function isUnexcused(line, text, entry, about) {
   const ctx = { ...about, sentence: text };
   // an apposition is set aside when it speaks of no future: "X, the washer maker, said it expects"

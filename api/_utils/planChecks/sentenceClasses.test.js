@@ -1659,6 +1659,30 @@ describe('3l. a whole list of acts, and two acts or two things that share a word
     for (const line of ['Corvane\'s idea is still intact.', 'Corvane\'s case is still intact.', 'The company\'s idea is still intact.', 'Corvane\'s case looks weaker.']) expect([line, reasonOf(line, { itemText: MORE })]).toEqual([line, 'plan_words']);
     for (const line of ['Corvane\'s case against the city was weakened by the ruling.', 'Corvane\'s idea won a design award.']) expect([line, reasonOf(line, { itemText: `${line} ${MORE}` })]).toEqual([line, 'kept']);
   });
+
+  it('what stands between two acts of a list is asked with the first of them', () => {
+    const lists = ['this year', 'this spring', 'later this year', 'in Ohio this year', 'as part of its plan', 'by the end of 2027', 'at two sites'].map((when) => `Corvane will open 25 shops ${when} and sell its hose unit.`)
+      .concat([', or 5% of its staff,', ', or roughly a third of its staff,', ', its first since 2019,', ', the most since 2019,', ', one in Ohio and one in Iowa,', ', where 90 people work,', ', most of them in Ohio,', ', worth $9 million,'].map((aside) => `Corvane will cut 300 jobs${aside} and close its Dunmore mill.`));
+    for (const line of lists) expect(wrong(line, true, [line]), line).toEqual([]);
+    // the next act has to be the item's all the same, and so has the aside
+    const item = 'Corvane will cut 300 jobs, or 5% of its staff, and close its Dunmore mill.';
+    expect(wrong(item, false, ['Corvane will cut 300 jobs, or 5% of its staff, and sell its Dunmore mill.', 'Corvane will cut 300 jobs, or 5% of its staff, and close its Lima mill.', 'Corvane will cut 300 jobs, or 5% of its orders, and close its Dunmore mill.', 'Corvane will cut 300 jobs, a sign of trouble, and close its Dunmore mill.'])).toEqual([]);
+    expect(wrong('Corvane will open 25 shops this year and sell its hose unit.', false, ['Corvane will open 25 shops this year and sell its pump unit.', 'Corvane will open 25 shops this year and win customers.'])).toEqual([]);
+  });
+
+  it('two acts right beside each other, and two things of which the item tells one', () => {
+    expect(wrong('Corvane will close and demolish its Lima plant.', false, ['Corvane will close, sell and demolish its Lima plant.', 'Corvane will sell and demolish its Lima plant.'])).toEqual([]);
+    expect(wrong('Corvane will raise its baggage fees. It cut its parking costs.', false, ['Corvane will raise its parking and baggage fees.'])).toEqual([]);
+    expect(wrong('Corvane will add food and drink stands.', true, ['Corvane will add food and drink stands.'])).toEqual([]);
+  });
+
+  it('a plan the company has is no one who plans', () => {
+    const own = ['Corvane said it is on track to meet its spending plan of $2.6 billion.', 'Corvane is on track to meet its spending plan, it said.', 'Corvane said it will meet its growth plan.', 'Corvane said it will change its pension plans.', 'Corvane said it expects to finish its cleanup plan.'];
+    for (const line of own) expect(wrong(line, true, [line]), line).toEqual([]);
+    // one who plans or forecasts is still asked who it is
+    const others = ['Corvane said its dealers forecast a fall in orders.', 'Corvane said its dealers forecast, in May, that orders will fall.', 'Dealers said Corvane will miss its spending plan.', 'Corvane is likely to miss its spending plan.', 'Morgan Stanley said it expects Corvane to miss its spending plan.'];
+    for (const line of others) expect(wrong(line, false, [line]), line).toEqual([]);
+  });
 });
 
 describe('3m. an act and its opposite are two acts', () => {
