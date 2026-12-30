@@ -9,7 +9,7 @@
 // ones checks.mjs holds it to, taken from that file, so the two cannot drift apart.
 
 import {
-  DOES_MAX, DOES_SHARED_MAX, DOES_WORDS, FACT_MAX_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_MAX_WORDS, SAY_ONLY_WORDS, SOURCE_MAX, monthsBefore,
+  DOES_MAX, DOES_SHARED_MAX, DOES_WORDS, FACT_MAX_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_MAX_WORDS, SAY_ONLY_WORDS, SOURCE_MAX, cutWhole, monthsBefore,
 } from './checks.mjs';
 import { questionCompaniesOf } from './list.mjs';
 
@@ -113,7 +113,7 @@ export const CONNECTION_SYSTEM = [
   '- buys: "first" if the first area buys from, uses or runs on the second. "second" if the second area buys from, uses or runs on the first. "together" if the two are bought, used or built side by side and neither is the other\'s buyer. Go by what the source says, not by what is usual.',
   `- fact: what this one source says, in one sentence of at most ${FACT_MAX_WORDS} words that ends with a period. Every name and every number in it must stand in the quote, in the title or in the site's name. Begin it with a word the quote holds.`,
   `- say: the connection in general, in one sentence of at most ${SAY_MAX_WORDS} words that ends with a period, in words a twelve-year-old knows. It must read well from both areas. It names no company and holds no number. Its one period is its last letter.`,
-  `- source: the short name of the source, at most ${SOURCE_MAX} letters, spelled as its title or its web address spells it (a company's name, a paper's name). Every word of it that begins with a capital must stand in the title, or be a whole part of the web address.`,
+  `- source: the short name of the source, at most ${SOURCE_MAX} letters, spelled as its title or its web address spells it (a company's name, a paper's name). Every word of it that begins with a capital must stand in the title, or be a whole part of the web address, alone or written together with the words next to it.`,
   '',
   'Three things a source does not show:',
   '- What a source only plans is not done. If the result only says that someone plans to, aims to, hopes to, has agreed to or is in talks to do it, answer false.',
@@ -151,8 +151,8 @@ export function connectionUserOf(first, second, results) {
   ].join('\n');
 }
 
-/** A vendor's description as the model is shown it: its spaces evened, cut at DESCRIPTION_CHARS_MAX. The check compares with this very text. */
-export const shownDescriptionOf = (description) => String(description ?? '').replace(/\s+/g, ' ').trim().slice(0, DESCRIPTION_CHARS_MAX);
+/** A vendor's description as the model is shown it: its spaces evened, cut at DESCRIPTION_CHARS_MAX at a whole word. The check compares with this very text. */
+export const shownDescriptionOf = (description) => cutWhole(String(description ?? '').replace(/\s+/g, ' ').trim(), DESCRIPTION_CHARS_MAX);
 
 /** The turn's message for a place: the area, and each company with its description, each as one line of JSON. */
 export function companiesUserOf(place, companies) {

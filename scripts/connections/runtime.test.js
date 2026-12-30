@@ -275,3 +275,18 @@ describe('mended after the first review: the keys\' file and the pages', () => {
     expect(page.title).toBe('see "https://eodhd.com/api/x" here'); // the value handed in is not changed
   });
 });
+
+describe('mended after the second review: the keys', () => {
+  it('PLANTED (review NB-4): a key\'s line that holds a comment alone is a missing key', async () => {
+    const { loadKeys } = await import('./runtime.mjs');
+    for (const line of ['CLAUDE_API_KEY=   # put it here', 'CLAUDE_API_KEY=# put it here', 'CLAUDE_API_KEY=', 'CLAUDE_API_KEY=""  # empty', 'export CLAUDE_API_KEY=\t#x']) {
+      const target = {};
+      expect(loadKeys(line, target), line).toMatchObject({ CLAUDE_API_KEY: 'missing' });
+      expect(target, line).toEqual({});
+    }
+    // a "#" inside a bare value, with no space before it, is a letter of the key
+    const target = {};
+    expect(loadKeys('CLAUDE_API_KEY=planted#model-key-0123456789 # the model\'s', target)).toMatchObject({ CLAUDE_API_KEY: 'present' });
+    expect(target).toEqual({ CLAUDE_API_KEY: 'planted#model-key-0123456789' });
+  });
+});

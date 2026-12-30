@@ -84,6 +84,8 @@ export const NOT_READ = Object.freeze(['read_failed', 'not_sent', 'model_failed'
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** A run's name: the one its summary carries. */
 export const nameOfRun = (run, n = 0) => String(run?.name ?? run?.summary?.name ?? `run ${n + 1}`);
+/** Are two rows one source: the same link and the same quote? */
+const sameSource = (a, b) => a.url === b.url && evenOut(a.quote) === evenOut(b.quote);
 
 // ── the design thread's answer, and what lives over the runs ────────────────────────────────────────────────────────────
 
@@ -134,6 +136,10 @@ function answerOf(decisions, { runs, places, pairById }) {
  *   A PAIR'S ROW is taken from the last run in which it lives: passed by code and by both readers in that run, and not
  *     taken out by the design thread's answer TO THAT RUN'S SHEET. That answer touches that run's rows alone, and every
  *     pair it names must have a living row in that run (an answer written under the wrong run must not leave a row in).
+ *     A "NO" TO THE SAME SOURCE COUNTS AGAINST THE EARLIER ROW TOO. When a later run finds a pair's row again from the
+ *     same link with the same quote, and a reader of that run or the design thread's answer to it takes it out, the row
+ *     an earlier run left of that pair goes with it: one "no" takes a row out, whichever run it was read in. A later
+ *     row from another source that is taken out leaves the earlier row as it was.
  *   A COMPANY is read as the last run that read it read it; a run that could not read it (NOT_READ) read nothing, so
  *     what an earlier run read of it stays. A company the design thread took out of a place stays out of it.
  * It does not ask whether a run's readers passed their own check: the record does (recordOf), a sheet need not.
@@ -160,12 +166,17 @@ export function livingOver({ runs, decisions = {}, list }) {
     for (const id of [...dropPairs, ...Object.keys(dropMaps), ...Object.keys(say)]) {
       if (!here.has(id)) throw new Error(`connections record: the answer for the run "${name}" names ${id}, which has no living row in that run`);
     }
+    // a "no" to the same source: a row of this run that is taken out takes the pair's earlier row with it when the two
+    // are one source (the same link and the same quote)
+    const dropSameSource = (id, row) => { const before = pairs.get(id); if (before && sameSource(before.item.row, row)) pairs.delete(id); };
+    for (const record of run.pairRecords) if (record.outcome === 'row' && !here.has(record.id)) dropSameSource(record.id, record.row); // taken out by a reader
     for (const item of here.values()) {
       const on = dropPairs.includes(item.pair) ? [] : item.claims.filter((c) => !(dropMaps[item.pair] ?? []).some((d) => same(d, c))).map(({ place, group }) => ({ place, group }));
       const changed = say[item.pair];
       if (on.length === 0) {
         if (changed !== undefined) throw new Error(`connections record: the answer changes the sentence of ${item.pair}, which has no living row`);
-        continue; // taken out of this run: what an earlier run left of this pair, if anything, stays
+        dropSameSource(item.pair, item.row); // taken out by the design thread
+        continue; // what an earlier run left of this pair from another source, if anything, stays
       }
       let sentence = item.row.say;
       if (changed !== undefined) {
@@ -329,9 +340,11 @@ export const readRecord = (file = RECORD_FILE) => JSON.parse(readFileSync(file, 
 export async function main(argv = process.argv.slice(2), { log = console.log, list = readList(), file = RECORD_FILE, onLists = null } = {}) {
   const flags = argv.filter((a) => a.startsWith('--'));
   const check = argv.length === 1 && argv[0] === '--check';
-  const write = argv[0] === '--write' && flags.every((f) => f === '--write' || f === '--decisions');
+  // one answer file and no more: a second --decisions would be passed over without a word, and a row it takes out would stay
+  const once = (flag) => flags.filter((f) => f === flag).length <= 1;
+  const write = argv[0] === '--write' && flags.every((f) => f === '--write' || f === '--decisions') && once('--write') && once('--decisions');
   if (!check && !write) {
-    log('connections record: say --check, or --write and the runs\' folders, the first run first (and --decisions with a file)');
+    log('connections record: say --check, or --write and the runs\' folders, the first run first (and --decisions with one file: the design thread\'s whole answer)');
     return 2;
   }
   let listed = onLists;

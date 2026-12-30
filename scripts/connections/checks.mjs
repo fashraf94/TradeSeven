@@ -10,10 +10,14 @@
 //   1. THE QUOTE stands in that result's title or inside ONE of its extracts, never across two, letter for letter, once
 //      spaces, quote marks and dashes are evened out (evenOut). It has 6 to 30 words. It begins and ends at whole words,
 //      never inside a word or a number ("not signed" must not be quoted as "signed"), and it never runs across a place
-//      where the extract was cut and joined ("...", CUT_MARK): words on two sides of a cut never stood side by side.
+//      where the extract was cut and joined ("...", CUT_MARK): words on two sides of a cut never stood side by side. A
+//      long dash ends a word and a hyphen joins two ("data centers" stands before a long dash, "binding" does not stand
+//      in "non-binding"). Cut marks at a quote's own ends are not counted: a title that ends "..." may be quoted whole.
 //   2. THE FACT'S NAMES AND NUMBERS stand in the quote, the title or the site's name. A name is a word with a capital
 //      anywhere in it or a digit among its letters ("Talen", "xAI", "3M"); a number is read whole, with its letters
-//      ("20MW") and as tens and units when written in words. Every word of the source's short name that is written as a
+//      ("20MW"). A number told in words is read as its value on both sides: "twenty-five" is 25, and neither 20 nor 5.
+//      Any other piece that holds a digit ("3:1") stands in the source as it is written, or the fact is refused.
+//      Every word of the source's short name that is written as a
 //      name stands in the title, or is a whole part of the site's address (never a few letters of a longer part): the
 //      model writes that name, and nothing else checks it.
 //   3. THE SENTENCE (`say`) holds no digit and names no company.
@@ -28,11 +32,13 @@
 //
 // WHICH RESULTS ARE SHOWN (section 4, A2). None with no day, none older than 36 months, none from a stock-tip page, a
 // forum, a social site or a video site (by the host's ending, by the host's own name, or by a forum's folder in the
-// address), and never the price vendor's own site.
+// address), and never the price vendor's own site. A title or an extract that is longer than its largest length is cut
+// at a whole word (cutWhole): a word or a number cut in two would read as another ("for 20" out of "for 200 days").
 //
 // LEFT AS LIMITS, each said in the record: a name written all in small letters in a fact is not read as a name; a
-// sentence that begins with a plain word that is also a list company's short name is refused; a company that is on no
-// list of ours and is named in `say` is not seen by code (the two readers' question 4 is for that).
+// sentence that begins with a plain word that is also a list company's short name is refused ("Tower owners rent
+// space."), but for the plural of the four names of PLAIN_WORD_NAMES ("Towers carry phone signals."); a company that is
+// on no list of ours and is named in `say` is not seen by code (the two readers' question 4 is for that).
 //
 // WHAT "NAMES NO COMPANY" READS (check 3). The page's reading first: the research form's own name test on the wide
 // list, with the sentence's first letter made small, since a capital at the start of a sentence is not a name's
@@ -74,8 +80,22 @@ export const withoutControls = (text) => String(text ?? '').replace(CONTROLS, ' 
  * mark is ' or ", and characters that cannot be seen (Unicode's format characters: a zero-width space, a soft hyphen) are
  * taken out. Letters, their case, digits and every other mark stay as they are.
  */
-export const evenOut = (text) => String(text ?? '').normalize('NFC').replace(/\p{Cf}/gu, '').replace(CONTROLS, ' ').replace(DASHES, '-')
-  .replace(SINGLE_MARKS, '\'').replace(DOUBLE_MARKS, '"').replace(/\s+/g, ' ').trim();
+export const evenOut = (text) => evenedWith(text, '-');
+
+/** The two long dashes, U+2014 and U+2015: a long dash stands between two words and never joins them into one. */
+const LONG_DASHES = classOf(chars(0x2014, 0x2015));
+/** What stands for a long dash in boundsOf: a character that is no dash of DASHES, no letter, no digit and no joining mark. */
+const LONG_DASH_KEPT = chars(0x2E3A);
+function evenedWith(text, longDash) {
+  return String(text ?? '').normalize('NFC').replace(/\p{Cf}/gu, '').replace(CONTROLS, ' ').replace(LONG_DASHES, longDash).replace(DASHES, '-')
+    .replace(SINGLE_MARKS, '\'').replace(DOUBLE_MARKS, '"').replace(/\s+/g, ' ').trim();
+}
+/**
+ * The evened text again, character for character and place for place, with each long dash kept apart from the hyphens.
+ * Letters are compared in the evened text (every dash is "-"); where a word ends is read here, because a long dash
+ * ends a word ("data centers" before a long dash) and a hyphen does not ("non-binding").
+ */
+const boundsOf = (text) => evenedWith(text, LONG_DASH_KEPT);
 
 /** A text's words: what stands between the spaces of the evened text. */
 export const wordsOf = (text) => evenOut(text).split(' ').filter(Boolean);
@@ -186,15 +206,28 @@ export function dropReasonOf(result, { today }) {
   if (!day) return 'no_day';
   if (day < monthsBefore(today)) return 'too_old';
   if (day > dayAfter(today)) return 'day_ahead';
-  const title = evenOut(result.title);
+  const title = evenOut(titleOf(result));
   const extracts = extractsOf(result);
   return title || extracts.length ? null : 'no_text';
 }
 
-/** A result's extracts: its highlights that hold text, each cut at EXTRACT_CHARS_MAX, at most EXTRACTS_MAX. */
+/**
+ * A text cut to at most `max` characters, and never inside a word or a number: where the cut would fall inside one,
+ * that word is left out too. "for 20" must not be made out of "for 200 days" by the cut.
+ */
+export function cutWhole(text, max) {
+  const t = String(text ?? '');
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  return (/\s/.test(t[max]) ? cut : cut.replace(/\S+$/, '')).trimEnd();
+}
+
+/** A result's title as it is shown and kept: cut at TITLE_CHARS_MAX, at a whole word. */
+const titleOf = (result) => cutWhole(withoutControls(result?.title).trim(), TITLE_CHARS_MAX);
+/** A result's extracts: its highlights that hold text, each cut at EXTRACT_CHARS_MAX at a whole word, at most EXTRACTS_MAX. */
 function extractsOf(result) {
-  return (Array.isArray(result?.highlights) ? result.highlights : []).map((h) => (typeof h === 'string' ? withoutControls(h).trim() : ''))
-    .filter(Boolean).map((h) => h.slice(0, EXTRACT_CHARS_MAX)).slice(0, EXTRACTS_MAX);
+  return (Array.isArray(result?.highlights) ? result.highlights : []).map((h) => (typeof h === 'string' ? cutWhole(withoutControls(h).trim(), EXTRACT_CHARS_MAX) : ''))
+    .filter(Boolean).slice(0, EXTRACTS_MAX);
 }
 
 /**
@@ -208,7 +241,7 @@ export function usableResultsOf(results, { today }) {
   for (const r of Array.isArray(results) ? results : []) {
     const why = dropReasonOf(r, { today });
     if (why) { dropped.push({ host: hostOf(r?.url), why }); continue; }
-    kept.push({ n: kept.length + 1, title: withoutControls(r.title).trim().slice(0, TITLE_CHARS_MAX), url: String(r.url).trim(), host: hostOf(r.url), day: dayOf(r.publishedDate), extracts: extractsOf(r) });
+    kept.push({ n: kept.length + 1, title: titleOf(r), url: String(r.url).trim(), host: hostOf(r.url), day: dayOf(r.publishedDate), extracts: extractsOf(r) });
   }
   return { kept, dropped };
 }
@@ -233,21 +266,43 @@ const goesOnAfter = (text, end) => isWordChar(text[end - 1]) && (isWordChar(text
 export function standsWhole(text, part) {
   return whereWhole(text, part) >= 0;
 }
-/** The first place where `part` stands in `text` as whole words (standsWhole), or -1. */
-export function whereWhole(text, part) {
+/**
+ * The first place where `part` stands in `text` as whole words (standsWhole), or -1. `bounds`: the same text, place
+ * for place, in which a word's end is read (boundsOf); without one it is read in `text` itself.
+ */
+export function whereWhole(text, part, bounds = text) {
   if (!part) return -1;
+  const ends = bounds.length === text.length ? bounds : text;
   for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) {
-    if (!goesOnBefore(text, at) && !goesOnAfter(text, at + part.length)) return at;
+    if (!goesOnBefore(ends, at) && !goesOnAfter(ends, at + part.length)) return at;
   }
   return -1;
+}
+/**
+ * Where `part` stands in `text` as whole words, both evened out here: its place in the evened text, or -1. A long
+ * dash beside it ends a word; a hyphen, an apostrophe, a period, a comma or a slash between two letters or digits joins.
+ */
+export function whereStands(text, part) {
+  return whereWhole(evenOut(text), evenOut(part), boundsOf(text));
 }
 
 /** A place where a source's text was cut and joined: three dots or more, the one-character ellipsis, with or without brackets. */
 const CUT_MARK = new RegExp(`\\s*\\[?\\s*(?:\\.{3,}|${ELLIPSIS})\\s*\\]?\\s*`, 'u');
-/** A text's runs of words that stood side by side in the page: the evened text, split where it was cut and joined. */
-const runsOf = (text) => evenOut(text).split(CUT_MARK).filter(Boolean);
+/** An evened text's runs of words that stood side by side in the page: split where it was cut and joined. */
+const runsOf = (evened) => evened.split(CUT_MARK).filter(Boolean);
 /** Does a quote stand in one text: as whole words, inside one run of it, never across a cut? */
-const standsInOne = (text, q) => runsOf(text).some((run) => standsWhole(run, q));
+function standsInOne(text, q) {
+  const runs = runsOf(evenOut(text));
+  const bounds = runsOf(boundsOf(text)); // the same runs, place for place: a cut mark holds no dash
+  return runs.some((run, i) => whereWhole(run, q, bounds[i]) >= 0);
+}
+const CUT_AT_START = new RegExp(`^(?:${CUT_MARK.source})+`, 'u');
+const CUT_AT_END = new RegExp(`(?:${CUT_MARK.source})+$`, 'u');
+/**
+ * A quote as it is looked for: evened out, without the cut marks at its own two ends. A title that the site cut short
+ * ("... with...") may be quoted with its dots. A cut mark inside a quote stays, and such a quote stands nowhere.
+ */
+export const quoteCoreOf = (quote) => evenOut(quote).replace(CUT_AT_START, '').replace(CUT_AT_END, '');
 
 /**
  * Where a quote stands in a result, or null: inside ONE of its extracts (the first that holds it), else in its title.
@@ -255,7 +310,7 @@ const standsInOne = (text, q) => runsOf(text).some((run) => standsWhole(run, q))
  * runs across a place where an extract was cut and joined ("..."), or that begins or ends inside a word or a number.
  */
 export function quoteStandsIn(quote, result) {
-  const q = evenOut(quote);
+  const q = quoteCoreOf(quote);
   if (!q) return null;
   const extract = (result?.extracts ?? []).findIndex((e) => standsInOne(e, q));
   if (extract >= 0) return { where: 'extract', extract };
@@ -269,7 +324,12 @@ export function quoteStandsIn(quote, result) {
  * taken off ("Microsoft's" is "Microsoft", "20-year" is "20" and "year", "U.S." is "U.S").
  */
 export function piecesOf(text) {
-  return evenOut(text).split(/[\s/-]+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/'s?$/i, '')).filter(Boolean);
+  return markedPiecesOf(text).map((p) => p.piece);
+}
+/** A text's pieces (piecesOf), each with whether it ended bare: no mark stood right after it ("twenty" and not "twenty,"). */
+function markedPiecesOf(text) {
+  return evenOut(text).split(/[\s/-]+/).map((w) => ({ piece: w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/'s?$/i, ''), bare: /[\p{L}\p{N}]$/u.test(w) }))
+    .filter((p) => p.piece);
 }
 const lowerSetOf = (texts) => new Set(texts.flatMap((t) => piecesOf(t)).map((p) => p.toLowerCase()));
 const beginsWithCapital = (piece) => /^\p{Lu}/u.test(piece);
@@ -336,14 +396,27 @@ const NUMBER_PIECE = /^(\d[\d,]*(?:\.\d+)?)(\p{L}+)?$/u;
 const UNIT_WORDS = Object.freeze(['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
   'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']);
 const TEN_WORDS = Object.freeze({ twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 });
-const TEN_WORD_OF = Object.freeze(Object.fromEntries(Object.entries(TEN_WORDS).map(([word, n]) => [n, word])));
-/** The words a whole number from 0 to 99 is written with ("25": twenty, five), or null. */
-function wordsOfNumber(n) {
-  if (!/^\d{1,2}$/.test(n)) return null;
-  const value = Number(n);
-  if (value < 20) return [UNIT_WORDS[value]];
-  const ten = TEN_WORD_OF[value - (value % 10)];
-  return value % 10 === 0 ? [ten] : [ten, UNIT_WORDS[value % 10]];
+/**
+ * The whole numbers a text tells in words, each as its digits and with its place among the pieces: "twenty-five" is 25,
+ * and neither 20 nor 5; "twenty" alone is 20. A tens word and a unit word are one number only side by side, with no
+ * mark between them ("twenty, five of them" is 20 and 5).
+ * @param {Array<{ piece: string, bare: boolean }>} marked  markedPiecesOf
+ * @returns {Array<{ at: number, pieces: number, value: string }>}
+ */
+function wordNumbersOf(marked) {
+  const told = [];
+  for (let i = 0; i < marked.length; i += 1) {
+    const word = marked[i].piece.toLowerCase();
+    if (Object.hasOwn(TEN_WORDS, word)) {
+      const unit = UNIT_WORDS.indexOf((marked[i + 1]?.piece ?? '').toLowerCase());
+      const joined = marked[i].bare && unit >= 1 && unit <= 9;
+      told.push({ at: i, pieces: joined ? 2 : 1, value: String(TEN_WORDS[word] + (joined ? unit : 0)) });
+      if (joined) i += 1;
+    } else if (UNIT_WORDS.includes(word)) {
+      told.push({ at: i, pieces: 1, value: String(UNIT_WORDS.indexOf(word)) });
+    }
+  }
+  return told;
 }
 /** Words of size and share: a fact that holds one says a number, so the source must hold the word too (with or without its plural s). */
 export const SIZE_WORDS = Object.freeze(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'half', 'third', 'quarter', 'double', 'doubled',
@@ -360,9 +433,11 @@ const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('
  *     it is one of OPENING_WORDS, and may differ by a plural ending. A name stands in the site's name when it is a whole
  *     name of the address, alone or written together with its neighbours (piecesInHost).
  *   - A NUMBER is compared digit for digit with the numbers that stand by themselves in the source (the 3 of "Q3" is
- *     none). A whole number below a hundred may be written as words on either side ("twenty-five", "25"). A number with
- *     letters right after it ("20MW", "3M") stands as that piece, or as its number and its letters apart ("20 MW"). A
- *     word of size ("million") and a percent sign must stand in the source as well.
+ *     none). A whole number below a hundred may be written as words on either side, and is read as its value on both
+ *     (wordNumbersOf): "25" stands in "twenty-five", and neither "20" nor "five" does. A number with letters right after
+ *     it ("20MW", "3M") stands as that piece, or as its number and its letters apart ("20 MW"). Any other piece that
+ *     holds a digit and no letter ("3:1", "7+8") stands in the source as that very piece. A word of size ("million")
+ *     and a percent sign must stand in the source as well.
  * A name written all in small letters cannot be told from a plain word and is not read here: the two readers do.
  * @returns {string[]} the fails, each naming the word or the number
  */
@@ -370,7 +445,11 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
   const fails = [];
   const source = lowerSetOf([quote, title]);
   const sourceNumbers = new Set(sourceNumbersOf(`${evenOut(quote)} ${evenOut(title)}`));
-  const pieces = piecesOf(fact);
+  // the quote and the title are read apart: a tens word that ends one and a unit word that begins the other are two numbers
+  const sourceWordNumbers = new Set([quote, title].flatMap((t) => wordNumbersOf(markedPiecesOf(t))).map((n) => n.value));
+  const marked = markedPiecesOf(fact);
+  const pieces = marked.map((p) => p.piece);
+  const toldAt = new Map(wordNumbersOf(marked).map((n) => [n.at, n]));
   const inHost = piecesInHost(pieces, url);
   const lowerAt = (i) => (pieces[i] ?? '').toLowerCase();
   for (let i = 0; i < pieces.length; i += 1) {
@@ -381,23 +460,20 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
       const n = cleanNumber(number[1]);
       const letters = (number[2] ?? '').toLowerCase();
       if (letters && (source.has(lower) || inHost.has(i))) continue; // "3M", "5G", "20MW" as the source writes it
-      const words = wordsOfNumber(n);
-      const numberStands = sourceNumbers.has(n) || (words !== null && words.every((w) => source.has(w)));
+      const numberStands = sourceNumbers.has(n) || sourceWordNumbers.has(n);
       if (!numberStands) fails.push(`fact_number_not_in_source:${letters ? piece : n}`);
       else if (letters && !source.has(letters)) fails.push(`fact_name_not_in_source:${piece}`);
       continue;
     }
-    if (Object.hasOwn(TEN_WORDS, lower)) {
-      const unit = UNIT_WORDS.indexOf(lowerAt(i + 1));
-      const joined = unit >= 1 && unit <= 9; // "twenty five": one number of two words
-      const value = TEN_WORDS[lower] + (joined ? unit : 0);
-      const wordsStand = source.has(lower) && (!joined || source.has(lowerAt(i + 1)));
-      if (!wordsStand && !sourceNumbers.has(String(value))) fails.push(`fact_number_not_in_source:${joined ? `${piece} ${pieces[i + 1]}` : piece}`);
-      if (joined) i += 1;
+    // any other piece with a digit and no letter ("3:1", "20'000", "7+8"): it stands in the source as it is, or nowhere
+    if (/\p{N}/u.test(piece) && !/\p{L}/u.test(piece)) {
+      if (!source.has(lower)) fails.push(`fact_number_not_in_source:${piece}`);
       continue;
     }
-    if (UNIT_WORDS.includes(lower)) {
-      if (!source.has(lower) && !sourceNumbers.has(String(UNIT_WORDS.indexOf(lower)))) fails.push(`fact_number_not_in_source:${piece}`);
+    const told = toldAt.get(i); // a number told in words, of one piece or two ("twenty five")
+    if (told) {
+      if (!sourceWordNumbers.has(told.value) && !sourceNumbers.has(told.value)) fails.push(`fact_number_not_in_source:${pieces.slice(i, i + told.pieces).join(' ')}`);
+      i += told.pieces - 1;
       continue;
     }
     if (SIZE_WORDS.includes(singular(lower)) || SIZE_WORDS.includes(lower)) {
@@ -558,10 +634,23 @@ function formFailsOf(text, name, maxWords, { strict = false } = {}) {
 const WIDE = Object.freeze({ universe: RESEARCH_SESSION_UNIVERSE });
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
- * Does a text hold this name as written, with its capitals, as a word or a run of words of its own? The name with a
- * plural or a possessive s right after it is the name too ("Nvidias chips").
+ * The list's short names that are everyday words of the places' own subjects (a cell tower, a phone carrier, a box, a
+ * robot's arm). As a sentence's first word the plural of one is the plain word, not the company: "Towers carry phone
+ * signals." The builder's own short list; the singular stays refused there ("Tower owners rent space.").
  */
-const holdsAsWritten = (text, name) => new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(?:e?s)?(?![\\p{L}\\p{N}])`, 'u').test(text);
+export const PLAIN_WORD_NAMES = Object.freeze(['Tower', 'Carrier', 'Box', 'Arm']);
+/**
+ * Does a text hold this name as written, with its capitals, as a word or a run of words of its own? The name with a
+ * plural or a possessive s right after it is the name too ("Nvidias chips"), but for the plural of a PLAIN_WORD_NAMES
+ * name as the text's very first word.
+ */
+function holdsAsWritten(text, name) {
+  const plain = PLAIN_WORD_NAMES.includes(name);
+  for (const m of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(e?s)?(?![\\p{L}\\p{N}])`, 'gu'))) {
+    if (!(plain && m.index === 0 && m[1])) return true;
+  }
+  return false;
+}
 
 /**
  * The companies a sentence names (check 3; see the header), as `[{ symbol, by }]` by symbol, `by` saying which reading
@@ -696,7 +785,7 @@ export function checkCompany({ answer, description }) {
   for (const w of noWordsIn(does)) fails.push(`does_word:${w}`);
   if (longestSharedRun(does, description) > DOES_SHARED_MAX) fails.push('does_is_the_vendors_text');
   const words = evenOut(answer.words);
-  if (!standsWhole(evenOut(description), words)) fails.push('words_not_in_description');
+  if (whereStands(description, words) < 0) fails.push('words_not_in_description');
   const count = realWordsOf(words).length;
   if (count < DOES_WORDS.min || count > DOES_WORDS.max) fails.push('words_length');
   return fails.length > 0 ? { outcome: 'refused', fails, does: null } : { outcome: 'belongs', fails, does };

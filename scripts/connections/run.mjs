@@ -21,6 +21,7 @@
 //     CN_PAIRS, CN_PLACES ids, with commas: only these (a run for the gaps)
 //     CN_WORDING          1 (the default) or 2: the search's other words
 //     CN_EXTRA            a JSON file of companies the list does not hold, by place: { "place-id": [{ "symbol", "name" }] }
+//                         Each place it names must be one this run reads, or the run is refused before it starts
 //
 // A WHOLE RUN (no pair named) starts with ten pairs from different places. If fewer than FIRST_PASS_MIN of them give a
 // row that passes code's checks, it ends by itself: no other pair and no place is run.
@@ -172,10 +173,14 @@ export async function runConnections(deps, opts) {
   const { places, names } = list;
   const placeOf = (id) => places.find((p) => p.id === id);
   const allPairs = pairsOf(places);
-  const whole = pairIds === null;
+  // a whole run looks up every pair, in the run's own order: only such a run has first lookups
+  const whole = pairIds === null && parts !== 'places';
   const pairs = parts === 'places' ? [] : whole ? runOrderOf(allPairs) : pairIds.map((id) => allPairs.find((p) => p.id === id) ?? (() => { throw new Error(`connections run: no pair ${id}`); })());
   const placesAsked = parts === 'pairs' ? [] : placeIds === null ? [...places] : placeIds.map((id) => placeOf(id) ?? (() => { throw new Error(`connections run: no place ${id}`); })());
   if (pairs.length === 0 && placesAsked.length === 0) throw new Error('connections run: nothing to run');
+  // an added company is read with its place: a run that does not read the place would pass it over without a word
+  const extraUnread = Object.entries(extra).filter(([id, added]) => Array.isArray(added) && added.length > 0 && !placesAsked.some((p) => p.id === id)).map(([id]) => id);
+  if (extraUnread.length > 0) throw new Error(`connections run: extra companies are named for ${extraUnread.join(', ')}, and this run does not read ${extraUnread.length === 1 ? 'that place' : 'those places'}: name ${extraUnread.length === 1 ? 'it' : 'them'} in CN_PLACES too, or leave the companies out`);
   if (existsSync(dir)) throw new Error('connections run: the run\'s folder exists already; a run never writes over another');
 
   // one run at a time in a runs' folder, dry or real: the lock is taken before the earlier runs' spend is read, and held

@@ -42,9 +42,10 @@ export function loadKeys(text, target = process.env, names = KEY_NAMES) {
     const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
     if (!m || !names.includes(m[1])) continue;
     let v = m[2].trim();
-    // a value in quotes is what stands between them, and a comment may follow; a bare value ends where a comment begins
+    // a value in quotes is what stands between them, and a comment may follow; a bare value ends where a comment begins,
+    // and a line that holds a comment alone holds no value ("KEY=  # put it here" is a missing key)
     const quoted = /^(["'])(.*?)\1\s*(?:#.*)?$/.exec(v);
-    v = quoted ? quoted[2] : v.replace(/\s+#.*$/, '').trim();
+    v = quoted ? quoted[2] : v.replace(/(?:^|\s+)#.*$/, '').trim();
     if (v) found[m[1]] = v;
   }
   const status = {};

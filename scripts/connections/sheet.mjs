@@ -11,7 +11,9 @@
 // A LATER RUN'S SHEET COUNTS ITS GAPS OVER EVERY RUN SO FAR. Its tables hold this run's rows alone, since those are the
 // rows to read. The places with too few rows and too few smaller companies are counted over this run and the earlier
 // ones together, once the design thread's answer to the earlier sheets is counted (record.mjs livingOver): a run for
-// the gaps looks up a few pairs, and counted alone it would call nearly every place a gap.
+// the gaps looks up a few pairs, and counted alone it would call nearly every place a gap. A company's side, the spares
+// and the companies that changed sides are told as the file will hold them, over every run so far and with the design
+// thread's answer counted: a company it took out is told as taken out, and not as "big".
 //
 // WHAT IS NEVER ON IT: the price vendor's descriptions and the market values. A company's row holds its short name,
 // its ticker, its side and its line, and the order alone tells its size. Planted rows are never on it either: the
@@ -27,7 +29,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GROUPS, readList } from './list.mjs';
 import { loadRun } from './readers.mjs';
-import { livingOf, livingOver, orderOf, readersOutOf } from './record.mjs';
+import { NOT_READ, livingOf, livingOver, orderOf, readersOutOf } from './record.mjs';
 
 export const GROUP_WORDS = Object.freeze({ needs: 'needs', boughtBy: 'bought by', goesWith: 'goes with' });
 /** A place with fewer rows than this is named on the sheet; so is one with fewer smaller companies than SMALLER_MIN. */
@@ -98,13 +100,20 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const takenOut = passed.filter((r) => !livingIds.has(r.id)).map((r) => rowOf(r, fitting(r)));
   const mapsOut = passed.filter((r) => livingIds.has(r.id)).flatMap((r) => (scored.get(r.id)?.claimsOut ?? []).map((c) => `${cell(nameOf(c.place))} ${GROUP_WORDS[c.group]} ${cell(nameOf(c.to))}`));
 
-  // the companies, in the order of those that are left once the readers' "no" is counted
+  // the companies: this run's lines, each with the side the file will give it once every run so far, the readers' "no"
+  // and the design thread's answer are counted. For a first run with no answer yet, that is this run's own order
   const firms = new Map((score?.companies ?? []).map((c) => [`${c.place} ${c.symbol}`, c]));
   const orders = new Map(placeRecords.map((p) => [p.id, orderOf(p, readersOutOf(score, p.id))]));
+  const droppedAt = (id) => over.dropCompanies[id] ?? [];
+  const belongingAt = (p) => p.companies.filter((c) => c.outcome === 'belongs').map((c) => c.symbol);
+  const sideIn = (order, symbol) => (order.smaller.includes(symbol) ? 'smaller' : order.big.includes(symbol) ? 'big' : order.spare.includes(symbol) ? 'a spare (not in the file)' : null);
   const companyRows = placeRecords.flatMap((p) => {
-    const order = orders.get(p.id);
-    const sideOf = (symbol) => (order.smaller.includes(symbol) ? 'smaller' : order.big.includes(symbol) ? 'big' : order.spare.includes(symbol) ? 'a spare (not in the file)' : 'taken out by a reader');
-    const inOrder = [...order.smaller, ...order.big, ...order.spare, ...p.companies.filter((c) => c.outcome === 'belongs' && !order.left.some((l) => l.symbol === c.symbol)).map((c) => c.symbol)];
+    const order = overOrders.get(p.id);
+    const here = belongingAt(p);
+    const sideOf = (symbol) => (!over.kept.includes(p.id) ? 'its place is left out by the design thread'
+      : droppedAt(p.id).includes(symbol) ? 'taken out by the design thread' : sideIn(order, symbol) ?? 'taken out by a reader');
+    const placed = [...order.smaller, ...order.big, ...order.spare].filter((symbol) => here.includes(symbol));
+    const inOrder = [...placed, ...here.filter((symbol) => !placed.includes(symbol))];
     return inOrder.map((symbol) => {
       const c = p.companies.find((x) => x.symbol === symbol);
       const verdict = firms.get(`${p.id} ${symbol}`);
@@ -123,7 +132,16 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const o = summary.pairs.outcomes;
   const refused = pairRecords.filter((r) => r.outcome === 'refused');
   const other = pairRecords.filter((r) => !['row', 'refused', 'not_shown'].includes(r.outcome));
-  const leftOut = placeRecords.flatMap((p) => p.companies.filter((c) => c.outcome === 'left_out').map((c) => `${cell(c.symbol)} in ${cell(nameOf(p.id))} (${cell(c.why)}${c.fails.length ? `: ${c.fails.map((f) => cell(f)).join(', ')}` : ''})`));
+  // a company this run could not read stays as an earlier run read it (record.mjs NOT_READ), and its line says so
+  const stillRead = (p, c) => NOT_READ.includes(c.why) && over.kept.includes(p.id) && !droppedAt(p.id).includes(c.symbol) && over.companies.get(p.id).get(c.symbol)?.outcome === 'belongs';
+  const leftOut = placeRecords.flatMap((p) => p.companies.filter((c) => c.outcome === 'left_out').map((c) => `${cell(c.symbol)} in ${cell(nameOf(p.id))} (${cell(c.why)}${c.fails.length ? `: ${c.fails.map((f) => cell(f)).join(', ')}` : ''})${stillRead(p, c) ? ', kept as an earlier run read it' : ''}`));
+  // a company an earlier run read for a place this run read, which this run was not asked for: it is in the order all the same
+  const keptBefore = placeRecords.filter((p) => over.kept.includes(p.id)).flatMap((p) => {
+    const order = overOrders.get(p.id);
+    const asked = p.companies.map((c) => c.symbol);
+    return [...order.smaller, ...order.big, ...order.spare].filter((symbol) => !asked.includes(symbol)).map((symbol) => `${cell(symbol)} in ${cell(nameOf(p.id))}, ${sideIn(order, symbol)}`);
+  });
+  const overNote = earlier.length === 0 ? '' : `, over ${runsCounted}`;
   const firmsOut = (score?.companies ?? []).filter((c) => c.out);
   const dry = summary.mode === 'dry';
   const L = summary.ledger;
@@ -169,8 +187,9 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     `- A living pair left off one of its maps because the group does not fit what the source shows: ${summary.maps.leftOut.map((m) => cell(m)).join('; ') || 'none'}.`,
     ...(score ? [`- Taken out by a reader: ${takenOut.length} pairs (the table above) and ${firmsOut.length} companies${firmsOut.length ? ` (${firmsOut.map((c) => `${cell(c.symbol)} in ${cell(nameOf(c.place))}`).join(', ')})` : ''}.`] : []),
     `- Companies left out by code: ${leftOut.join('; ') || 'none'}.`,
-    `- Spares, left in between and not in the file: ${[...orders.entries()].flatMap(([id, x]) => x.spare.map((s) => `${cell(s)} in ${cell(nameOf(id))}`)).join('; ') || 'none'}.`,
-    `- Companies that changed sides: ${[...orders.entries()].flatMap(([id, x]) => x.moved.map((m) => `${cell(m.symbol)} in ${cell(nameOf(id))}, to ${m.to}`)).join('; ') || 'none'}.`,
+    `- Spares, left in between and not in the file${overNote}: ${inFile.flatMap((p) => overOrders.get(p.id).spare.map((s) => `${cell(s)} in ${cell(p.name)}`)).join('; ') || 'none'}.`,
+    `- Companies that changed sides${overNote}: ${inFile.flatMap((p) => overOrders.get(p.id).moved.map((m) => `${cell(m.symbol)} in ${cell(p.name)}, to ${m.to}`)).join('; ') || 'none'}.`,
+    ...(keptBefore.length ? [`- Read by an earlier run for a place this run read, and not asked for again: ${keptBefore.join('; ')}.`] : []),
     `- Not run: ${summary.pairs.notRun.length} pairs, ${summary.places.notRun.length} places. The run ended: ${cell(summary.ended === 'to_the_end' ? 'at its end' : summary.ended === 'first_lookups' ? 'by itself after the first lookups' : summary.ended)}.`,
     '',
     `## Places with fewer than ${ROWS_MIN} rows`,
@@ -196,7 +215,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
       '## The readers\' own check',
       '',
       `- Planted bad rows: ${score.planted.of}. Reader 1 refused ${score.planted.refused[0]}, reader 2 refused ${score.planted.refused[1]}; ${score.planted.passedBoth.length} passed both. The readers ${score.planted.ok ? 'pass' : 'DO NOT PASS'} their own check. No planted row is on this sheet.`,
-      `- The readers disagree on ${score.disagreement.differ} of ${score.disagreement.real} real rows${score.disagreement.over ? ': MORE than one in five' : ''}. Answers missing (counted as "no"): ${score.notAnswered.length}.`,
+      `- The readers disagree on ${score.disagreement.differ} of ${score.disagreement.real} real rows${score.disagreement.over ? ': MORE than one in five' : ''}. Answers missing: ${score.notAnswered.length} (a missing answer counts as "no" for a real row, and is no refusal of a planted one).`,
       '',
     ] : []),
   ].join('\n');

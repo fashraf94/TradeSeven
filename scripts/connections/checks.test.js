@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  DOES_MAX, DOES_SHARED_MAX, LEFT_OUT_SITES, NO_WORDS, SAY_ONLY_WORDS, checkCompany, checkConnection, companiesNamedInSay, dayOf, dropReasonOf, evenOut,
+  DOES_MAX, DOES_SHARED_MAX, EXTRACT_CHARS_MAX, LEFT_OUT_SITES, NO_WORDS, PLAIN_WORD_NAMES, SAY_ONLY_WORDS, TITLE_CHARS_MAX, checkCompany, checkConnection, companiesNamedInSay, cutWhole, dayOf, dropReasonOf, evenOut,
   factFailsAgainstSource, factFailsOf, hostNamesOf, isOneSentence, longestSharedRun, monthsBefore, noWordsIn, orderByValue, piecesInHost, quoteStandsIn,
   realWordsOf, sayFailsOf, siteKindOf, siteKindOfLink, sourceFailsOf, standsInHost, standsWhole, usableResultsOf, withoutControls,
 } from './checks.mjs';
@@ -617,5 +617,154 @@ describe('the order by market value', () => {
 
   it('keeps the list\'s order between two companies of one value', () => {
     expect(orderByValue([co('S1', 5, 'smaller'), co('S2', 5, 'smaller'), co('B1', 9, 'big')], limits).smaller).toEqual(['S1', 'S2']);
+  });
+});
+
+describe('mended after the second review: numbers, cuts, dashes and plain words', () => {
+  const src = { quote: 'Talen supplies power to the Amazon data centers', title: 'Talen and Amazon', url: 'https://made-up.example/a' };
+  const good = { title: 'A made-up title', url: 'https://made-up.example/a', publishedDate: '2026-05-06T00:00:00.000Z', highlights: ['One made-up extract.'] };
+
+  it.each(['3:1', '10:1', '24:7', `5${ch(0x00D7)}5`, '20\'000', '7+8', '1.2.2030', '50=50'])('PLANTED (review NA-1): a number written as %s stands in the source as it is written, or the fact is refused', (n) => {
+    expect(factFailsAgainstSource(`Talen supplies Amazon at ${n} there.`, src)).toEqual([`fact_number_not_in_source:${n}`]);
+    expect(factFailsAgainstSource(`Talen supplies Amazon at ${n} there.`, { ...src, quote: `Talen supplies Amazon at ${n} in the data centers` })).toEqual([]);
+  });
+
+  it('PLANTED (review NA-2a): a tens word and a unit word that stand apart in the source are no one number', () => {
+    const apart = { ...src, quote: 'Talen runs twenty plants and owns five mines near Amazon data centers' };
+    expect(factFailsAgainstSource('Talen runs 25 plants.', apart)).toEqual(['fact_number_not_in_source:25']);
+    expect(factFailsAgainstSource('Talen runs twenty-five plants.', apart)).toEqual(['fact_number_not_in_source:twenty five']);
+    expect(factFailsAgainstSource('Talen runs twenty five plants.', apart)).toEqual(['fact_number_not_in_source:twenty five']);
+    expect(factFailsAgainstSource('Talen runs 20 plants and 5 mines.', apart)).toEqual([]);
+    expect(factFailsAgainstSource('Talen runs twenty plants and five mines.', apart)).toEqual([]);
+    // the quote's last word and the title's first do not stand side by side
+    expect(factFailsAgainstSource('Talen runs 25 plants.', { quote: 'Talen says the plants it runs for Amazon number twenty', title: 'Five things about Talen', url: src.url })).toEqual(['fact_number_not_in_source:25']);
+    // a mark between the two words ends the first number
+    const marked = { ...src, quote: 'Talen runs twenty, five of them for Amazon data centers' };
+    expect(factFailsAgainstSource('Talen runs 20 plants.', marked)).toEqual([]);
+    expect(factFailsAgainstSource('Talen runs 25 plants.', marked)).toEqual(['fact_number_not_in_source:25']);
+  });
+
+  it('PLANTED (review NA-2c): "twenty-five" in the source is 25, and neither 20 nor 5', () => {
+    const joined = { ...src, quote: 'Talen has supplied power to Amazon data centers for twenty-five years' };
+    expect(factFailsAgainstSource('Talen supplied Amazon for twenty years.', joined)).toEqual(['fact_number_not_in_source:twenty']);
+    expect(factFailsAgainstSource('Talen supplied Amazon for 20 years.', joined)).toEqual(['fact_number_not_in_source:20']);
+    expect(factFailsAgainstSource('Talen supplied Amazon for five years.', joined)).toEqual(['fact_number_not_in_source:five']);
+    expect(factFailsAgainstSource('Talen supplied Amazon for 5 years.', joined)).toEqual(['fact_number_not_in_source:5']);
+    expect(factFailsAgainstSource('Talen supplied Amazon for 25 years.', joined)).toEqual([]);
+    expect(factFailsAgainstSource('Talen supplied Amazon for twenty five years.', joined)).toEqual([]);
+    expect(factFailsAgainstSource('Talen supplied Amazon for twenty-five years.', joined)).toEqual([]);
+    // and the other way round: digits in the source, words in the fact
+    const digits = { ...src, quote: 'Talen has supplied power to Amazon data centers for 25 years' };
+    expect(factFailsAgainstSource('Talen supplied Amazon for twenty-five years.', digits)).toEqual([]);
+    expect(factFailsAgainstSource('Talen supplied Amazon for twenty years.', digits)).toEqual(['fact_number_not_in_source:twenty']);
+    // a number below twenty is one word, as before
+    expect(factFailsAgainstSource('Talen supplied Amazon for twelve years.', { ...src, quote: 'Talen supplied power to Amazon data centers for 12 years' })).toEqual([]);
+    expect(factFailsAgainstSource('Talen supplied Amazon for 12 years.', { ...src, quote: 'Talen supplied power to Amazon data centers for twelve years' })).toEqual([]);
+    expect(factFailsAgainstSource('Talen supplied Amazon for 13 years.', { ...src, quote: 'Talen supplied power to Amazon data centers for twelve years' })).toEqual(['fact_number_not_in_source:13']);
+  });
+
+  it('PLANTED (review NA-3): an extract that is too long is cut at a whole word, never inside a number', () => {
+    const lead = 'Talen supplies power to Amazon data centers for ';
+    // the 1,200th character is the "20" of "200": cut there, the extract would read "for 20"
+    const extract = `${'a'.repeat(EXTRACT_CHARS_MAX - lead.length - 3)} ${lead}200 days and more`;
+    expect(extract.slice(0, EXTRACT_CHARS_MAX).endsWith('data centers for 20')).toBe(true);
+    const { kept } = usableResultsOf([{ ...good, highlights: [extract] }], { today: TODAY });
+    expect(kept[0].extracts[0].endsWith('data centers for')).toBe(true);
+    expect(quoteStandsIn('Talen supplies power to Amazon data centers for 20', kept[0])).toBe(null);
+    expect(quoteStandsIn('Talen supplies power to Amazon data centers for', kept[0])).toEqual({ where: 'extract', extract: 0 });
+    // the same extract uncut holds the whole number, and the short quote stands nowhere in it either
+    expect(quoteStandsIn('Talen supplies power to Amazon data centers for 20', { title: '', extracts: [extract] })).toBe(null);
+  });
+
+  it('cuts a text at a whole word, and a title the same way', () => {
+    expect(cutWhole('one two three', 7)).toBe('one two');
+    expect(cutWhole('one two three', 6)).toBe('one');
+    expect(cutWhole('one two three', 8)).toBe('one two');
+    expect(cutWhole('one two', 50)).toBe('one two');
+    expect(cutWhole('abcdefgh', 4)).toBe('');
+    expect(cutWhole(null, 4)).toBe('');
+    const title = `${'made up words '.repeat(30)}`.trim();
+    const { kept } = usableResultsOf([{ ...good, title }], { today: TODAY });
+    expect(kept[0].title.length).toBeLessThanOrEqual(TITLE_CHARS_MAX);
+    expect(title.startsWith(`${kept[0].title} `)).toBe(true);
+    // a result whose only text is one unbroken run longer than a title may be has no text left
+    expect(dropReasonOf({ ...good, title: 'x'.repeat(TITLE_CHARS_MAX + 100), highlights: [] }, { today: TODAY })).toBe('no_text');
+    expect(dropReasonOf({ ...good, title: 'x'.repeat(TITLE_CHARS_MAX), highlights: [] }, { today: TODAY })).toBe(null);
+  });
+
+  it.each([0x2014, 0x2015])('PLANTED (review NA-4): the long dash U+%s ends a word, so a quote may begin or end beside it', (code) => {
+    const result = { title: '', extracts: [`Talen supplies power to Amazon data centers${ch(code)}the largest such deal yet${ch(code)}it said.`] };
+    expect(quoteStandsIn('Talen supplies power to Amazon data centers', result)).toEqual({ where: 'extract', extract: 0 });
+    expect(quoteStandsIn('the largest such deal yet', result)).toEqual({ where: 'extract', extract: 0 });
+    // across the dash too, written with the long dash or with a hyphen: every dash is compared as "-"
+    expect(quoteStandsIn(`Amazon data centers${ch(code)}the largest such deal yet`, result)).toEqual({ where: 'extract', extract: 0 });
+    expect(quoteStandsIn('Amazon data centers-the largest such deal yet', result)).toEqual({ where: 'extract', extract: 0 });
+    // and the words of a description that put a company in its place
+    const description = `Sample Corp makes pumps for water plants${ch(code)}and valves.`;
+    expect(checkCompany({ answer: { belongs: true, does: 'Made-up pumps', words: 'makes pumps for water plants' }, description }).outcome).toBe('belongs');
+  });
+
+  it.each([0x002D, 0x2010, 0x2011, 0x2012, 0x2013])('a hyphen or a short dash U+%s still joins: no quote begins or ends inside "non-binding" or "10-20"', (code) => {
+    const result = { title: '', extracts: [`Talen signed a non${ch(code)}binding deal with Amazon for 10${ch(code)}20 years of power.`] };
+    expect(quoteStandsIn('binding deal with Amazon for 10', result)).toBe(null);
+    expect(quoteStandsIn('binding deal with Amazon', result)).toBe(null);
+    expect(quoteStandsIn('Talen signed a non', result)).toBe(null);
+    expect(quoteStandsIn('deal with Amazon for 10', result)).toBe(null);
+    expect(quoteStandsIn('Talen signed a non-binding deal with Amazon', result)).toEqual({ where: 'extract', extract: 0 });
+    expect(checkCompany({ answer: { belongs: true, does: 'Made-up pumps', words: 'makes pumps for water' }, description: `Sample Corp makes pumps for water${ch(code)}cooled plants.` }).fails).toEqual(['words_not_in_description']);
+  });
+
+  it('PLANTED (review NA-5): a title that was cut short may be quoted with its dots, and a cut inside a quote still stands nowhere', () => {
+    const result = { title: 'Talen signs deal to supply Amazon with...', extracts: ['Talen supplies power to Amazon data centers... More than that was not said.'] };
+    expect(quoteStandsIn('Talen signs deal to supply Amazon with...', result)).toEqual({ where: 'title', extract: null });
+    expect(quoteStandsIn(`Talen signs deal to supply Amazon with${ch(0x2026)}`, result)).toEqual({ where: 'title', extract: null });
+    expect(quoteStandsIn('Talen signs deal to supply Amazon with [...]', result)).toEqual({ where: 'title', extract: null });
+    expect(quoteStandsIn('Talen supplies power to Amazon data centers...', result)).toEqual({ where: 'extract', extract: 0 });
+    expect(quoteStandsIn('... Talen supplies power to Amazon data centers', result)).toEqual({ where: 'extract', extract: 0 });
+    expect(quoteStandsIn('Amazon data centers... More than that', result)).toBe(null);
+    expect(quoteStandsIn('...', result)).toBe(null);
+    expect(quoteStandsIn(`${ch(0x2026)} ...`, result)).toBe(null);
+    // through every check: the row keeps the quote as it was written
+    const pair = { first: 'data-centers', second: 'power-plants', rows: [{ place: 'data-centers', group: 'needs', to: 'power-plants' }] };
+    const kept = [{ n: 1, title: 'Talen signs deal to supply Amazon data centers with...', url: 'https://made-up.example/a', host: 'made-up.example', day: '2026-05-06', extracts: [] }];
+    const answer = { shown: true, item: 1, quote: 'Talen signs deal to supply Amazon data centers with...', buys: 'first', fact: 'Talen signs a deal to supply Amazon data centers.', say: 'Data centers run on power, day and night.', source: 'Talen' };
+    const verdict = checkConnection({ answer, results: kept, pair, names });
+    expect(verdict.fails).toEqual([]);
+    expect(verdict.row).toMatchObject({ quote: 'Talen signs deal to supply Amazon data centers with...', where: 'title' });
+  });
+
+  it.each(['Towers carry phone signals to homes.', 'Carriers sell phone plans to homes.', 'Boxes hold parts for the factory.', 'Arms of robots lift heavy parts.'])('PLANTED (review NA-7): the plural of a plain word begins a sentence and is no company: %s', (say) => {
+    expect(companiesNamedInSay(say, names)).toEqual([]);
+    expect(sayFailsOf(say, names)).toEqual([]);
+  });
+
+  it('still reads the name itself at a sentence\'s start, its possessive, another name\'s plural, and the plural anywhere else', () => {
+    expect(PLAIN_WORD_NAMES).toEqual(['Tower', 'Carrier', 'Box', 'Arm']);
+    for (const name of PLAIN_WORD_NAMES) expect(Object.values(names)).toContain(name);
+    const named = (say) => companiesNamedInSay(say, names).map((c) => c.symbol);
+    expect(named('Tower owners rent space on masts.')).toEqual(['TSEM']);
+    expect(named('Tower\'s chips go into cars.')).toEqual(['TSEM']);
+    expect(named('Arm designs go into phones.')).toEqual(['ARM']);
+    expect(named('Nvidias chips fill data centers.')).toContain('NVDA');
+    expect(named('Fords are built in large plants.')).toEqual(['F']);
+    expect(named('Phone signals travel between Towers and homes.')).toEqual(['TSEM']);
+    expect(named('Phone plans are sold by Carriers and shops.')).toEqual(['CARR']);
+  });
+});
+
+describe('the price vendor\'s own site', () => {
+  it('PLANTED (review M-1): is never a source, whatever page of it a search finds', () => {
+    const result = { title: 'A made-up title', publishedDate: '2026-05-06T00:00:00.000Z', highlights: ['One made-up extract.'] };
+    for (const url of ['https://eodhd.com/financial-summary/TLN.US', 'https://www.eodhd.com/a', 'https://news.eodhd.com/a']) {
+      expect(dropReasonOf({ ...result, url }, { today: TODAY }), url).toBe('site_price_vendor');
+      expect(siteKindOfLink(url), url).toBe('price_vendor');
+    }
+    expect(siteKindOf('eodhd.com')).toBe('price_vendor');
+    expect(LEFT_OUT_SITES).toContain('eodhd.com');
+    // the control: a site whose name only ends the same way is a source like any other
+    expect(dropReasonOf({ ...result, url: 'https://noteodhd.com/a' }, { today: TODAY })).toBe(null);
+    const { kept, dropped } = usableResultsOf([{ ...result, url: 'https://eodhd.com/a' }, { ...result, url: 'https://made-up.example/a' }], { today: TODAY });
+    expect(kept.map((r) => r.host)).toEqual(['made-up.example']);
+    expect(dropped).toEqual([{ host: 'eodhd.com', why: 'site_price_vendor' }]);
   });
 });

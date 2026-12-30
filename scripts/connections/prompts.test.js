@@ -125,7 +125,7 @@ describe('the turn for a place', () => {
     expect(COMPANIES_SYSTEM).toContain(`never more than ${DOES_SHARED_MAX} of the description's words in a row`);
     expect(CONNECTION_SYSTEM).toContain('Begin and end at whole words, never inside a word or a number, and never run across a place where an extract was cut ("...").');
     expect(CONNECTION_SYSTEM).toContain('Its one period is its last letter.');
-    expect(CONNECTION_SYSTEM).toContain('must stand in the title, or be a whole part of the web address.');
+    expect(CONNECTION_SYSTEM).toContain('must stand in the title, or be a whole part of the web address, alone or written together with the words next to it.');
   });
 
   it('gives each company as one line of data, with its description and never its market value', () => {
@@ -146,7 +146,13 @@ describe('the turn for a place', () => {
 
   it('shows a description with its spaces evened and cut at its largest length', () => {
     expect(shownDescriptionOf('  Makes   pumps.\n\nAnd valves. ')).toBe('Makes pumps. And valves.');
-    expect(shownDescriptionOf('x'.repeat(5000))).toHaveLength(DESCRIPTION_CHARS_MAX);
+    // PLANTED (review NA-3): cut at its largest length, and at a whole word: a word or a number cut in two would read as another
+    const long = 'made up words '.repeat(400);
+    const shown = shownDescriptionOf(long);
+    expect(shown.length).toBeLessThanOrEqual(DESCRIPTION_CHARS_MAX);
+    expect(shown.length).toBeGreaterThan(DESCRIPTION_CHARS_MAX - 10);
+    expect(long.startsWith(`${shown} `)).toBe(true);
+    expect(shownDescriptionOf(`${'a'.repeat(DESCRIPTION_CHARS_MAX - 3)} 200 days`)).toBe('a'.repeat(DESCRIPTION_CHARS_MAX - 3));
     expect(shownDescriptionOf(null)).toBe('');
   });
 });

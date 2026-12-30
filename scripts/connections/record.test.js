@@ -5,7 +5,7 @@
 // again; the market values and the price vendor's text never enter it; and it is held to the rules of sections 5 and 7.
 
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { RESEARCH_SESSION_UNIVERSE } from '../../api/_utils/sharedResearch/sessionUniverse.js';
@@ -31,7 +31,7 @@ beforeAll(async () => {
   planted = plantedOf(items, [
     ...rest.slice(0, 3).map((i, n) => ({ kind: 'other_quote', base: i.pair, from: rest[n + 6].pair })),
     ...withBuyer.slice(0, 3).map((i) => ({ kind: 'switched', base: i.pair })),
-    ...rest.slice(3, 6).map((i) => ({ kind: 'plan_as_done', base: i.pair, text: 'In this made-up extract, Made Up Co plans to buy sample parts from Sample Corp once a made-up plant is built.', quote: 'Made Up Co plans to buy sample parts from Sample Corp' })),
+    ...rest.slice(3, 6).map((i) => ({ kind: 'plan_as_done', base: i.pair, title: 'Made Up Co plans a made-up deal | Made Up Times', text: 'In this made-up extract, Made Up Co plans to buy sample parts from Sample Corp once a made-up plant is built.', quote: 'Made Up Co plans to buy sample parts from Sample Corp' })),
     ...rest.slice(6, 9).map((i) => ({ kind: 'one_as_all', base: i.pair, fact: 'Made Up Co and its whole trade buy sample parts from Sample Corp.' })),
   ]);
 });
@@ -514,5 +514,65 @@ describe('mended after the first review: the record', () => {
     expect(await main(['--write', real.out.dir], { log, file, onLists })).toBe(1);
     expect(lines.at(-1)).toMatch(/have not passed their own check/);
     expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+});
+
+describe('mended after the second review: the record', () => {
+  const okScore = (pairs, verdicts = {}) => ({ planted: { ok: true }, rows: pairs.map((pair) => ({ pair, out: verdicts[pair]?.out === true, claimsOut: verdicts[pair]?.claimsOut ?? [] })), companies: [] });
+  const rowOf = (record, pair) => record.connections.find((c) => idOf(c) === pair);
+  /** A second run that found one pair's row again: the same page and the same quote, unless `change` gives it another. */
+  const againRun = (pair, { change = {}, score } = {}) => {
+    const again = structuredClone(world.run.pairRecords.find((r) => r.id === pair));
+    Object.assign(again.row, change);
+    return { name: 'dry-2', pairRecords: [again], placeRecords: [], score: score ?? okScore([pair]) };
+  };
+  const refusedBy = (pair) => okScore([pair], { [pair]: { out: true } });
+
+  it('PLANTED (review NC-6): a reader\'s "no" to the same source in a later run takes the earlier row out too', () => {
+    const two = items.find((i) => i.claims.length === 2);
+    const { pair } = two;
+    const first = runWith();
+    // found again and passed again: the row stands
+    expect(rowOf(makeWith({}, [first, againRun(pair)]), pair)).toMatchObject({ url: two.url, quote: two.quote });
+    // found again, and a reader says no to the whole row: one "no" takes the row out, whichever run it was read in
+    const out = makeWith({}, [first, againRun(pair, { score: refusedBy(pair) })]);
+    expect(rowOf(out, pair)).toBe(undefined);
+    expect(out.connections).toHaveLength(15);
+    // a row the readers were never shown is not passed by them either
+    expect(rowOf(makeWith({}, [first, againRun(pair, { score: okScore([]) })]), pair)).toBe(undefined);
+    // a "no" to one of its two maps leaves the other, as before
+    const oneMap = makeWith({}, [first, againRun(pair, { score: okScore([pair], { [pair]: { claimsOut: [two.claims[1]] } }) })]);
+    expect(rowOf(oneMap, pair).on).toEqual([{ place: two.claims[0].place, group: two.claims[0].group }]);
+    // the same link and quote under other sentences: the "no" is to that source, and the earlier row goes too
+    expect(rowOf(makeWith({}, [first, againRun(pair, { change: { say: 'A later made-up line stands here.' }, score: refusedBy(pair) })]), pair)).toBe(undefined);
+    // another source that a reader takes out leaves the earlier row as it was
+    for (const change of [{ url: 'https://made-up-times.example/deals/later' }, { quote: 'Made Up Co buys other sample parts from Sample Corp' }]) {
+      const kept = makeWith({}, [first, againRun(pair, { change, score: refusedBy(pair) })]);
+      expect(rowOf(kept, pair)).toMatchObject({ url: two.url, quote: two.quote });
+      expect(kept.connections).toHaveLength(16);
+    }
+  });
+
+  it('PLANTED (review NC-6): the design thread taking the same source out of a later run\'s sheet takes the earlier row out too', () => {
+    const { pair } = items[0];
+    const first = runWith();
+    const old = world.run.pairRecords.find((r) => r.id === pair).row;
+    const answer = { rows: { 'dry-2': { dropPairs: [pair] } } };
+    expect(rowOf(makeWith(answer, [first, againRun(pair)]), pair)).toBe(undefined);
+    // another source taken out of the second run's sheet leaves the first run's row
+    expect(rowOf(makeWith(answer, [first, againRun(pair, { change: { url: 'https://made-up-times.example/deals/later' } })]), pair)).toMatchObject({ url: old.url });
+    // and what lives over the runs, which a later sheet counts by, says the same
+    expect(livingOver({ runs: [first, againRun(pair)], decisions: answer, list }).pairs.has(pair)).toBe(false);
+    expect(livingOver({ runs: [first, againRun(pair)], decisions: {}, list }).pairs.get(pair).run).toBe('dry-2');
+  });
+
+  it('PLANTED (review NC-5): the command takes one answer file; a second --decisions is refused, never passed over', async () => {
+    const lines = [];
+    const log = (l) => lines.push(l);
+    const file = path.join(world.parent, 'record-nc5.json');
+    expect(await main(['--write', world.out.dir, '--decisions', 'a.json', '--decisions', 'b.json'], { log, file, onLists })).toBe(2);
+    expect(await main(['--write', '--write', world.out.dir], { log, file, onLists })).toBe(2);
+    expect(lines).toEqual(Array(2).fill('connections record: say --check, or --write and the runs\' folders, the first run first (and --decisions with one file: the design thread\'s whole answer)'));
+    expect(existsSync(file)).toBe(false);
   });
 });

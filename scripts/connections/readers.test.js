@@ -29,7 +29,7 @@ beforeAll(async () => {
   plan = [
     ...rest.slice(0, 3).map((i, n) => ({ kind: 'other_quote', base: i.pair, from: rest[n + 6].pair })),
     ...withBuyer.slice(0, 3).map((i) => ({ kind: 'switched', base: i.pair })),
-    ...rest.slice(3, 6).map((i) => ({ kind: 'plan_as_done', base: i.pair, text: 'In this made-up extract, Made Up Co plans to buy sample parts from Sample Corp once a made-up plant is built.', quote: 'Made Up Co plans to buy sample parts from Sample Corp' })),
+    ...rest.slice(3, 6).map((i) => ({ kind: 'plan_as_done', base: i.pair, title: 'Made Up Co plans a made-up deal | Made Up Times', text: 'In this made-up extract, Made Up Co plans to buy sample parts from Sample Corp once a made-up plant is built.', quote: 'Made Up Co plans to buy sample parts from Sample Corp' })),
     ...rest.slice(6, 9).map((i) => ({ kind: 'one_as_all', base: i.pair, fact: 'Made Up Co and its whole trade buy sample parts from Sample Corp.' })),
   ];
   planted = plantedOf(items, plan);
@@ -506,7 +506,7 @@ describe('mended after the first review: the readers', () => {
     const smallPlan = [
       ...[0, 1, 2].map((n) => ({ kind: 'other_quote', base: few[n].pair, from: few[n + 1].pair })),
       ...withBuyer.slice(0, 3).map((i) => ({ kind: 'switched', base: i.pair })),
-      ...[0, 1, 2].map((n) => ({ kind: 'plan_as_done', base: few[n].pair, text: 'In this made-up extract, Made Up Co plans to buy sample parts from Sample Corp once a made-up plant is built.', quote: 'Made Up Co plans to buy sample parts from Sample Corp' })),
+      ...[0, 1, 2].map((n) => ({ kind: 'plan_as_done', base: few[n].pair, title: 'Made Up Co plans a made-up deal | Made Up Times', text: 'In this made-up extract, Made Up Co plans to buy sample parts from Sample Corp once a made-up plant is built.', quote: 'Made Up Co plans to buy sample parts from Sample Corp' })),
       ...[2, 3, 4].map((n) => ({ kind: 'one_as_all', base: few[n].pair, fact: 'Made Up Co and its whole trade buy sample parts from Sample Corp.' })),
     ];
     const made12 = plantedOf(few, smallPlan);
@@ -556,5 +556,68 @@ describe('mended after the first review: the readers', () => {
     expect(dataLines.length).toBeGreaterThan(100);
     for (const line of dataLines) expect(brief).not.toContain(line.slice(line.indexOf(': ') + 2));
     for (const item of items) for (const words of [item.quote, item.say, item.fact, item.title]) expect(brief).not.toContain(words);
+  });
+});
+
+describe('mended after the second review: the readers', () => {
+  it('PLANTED (review NC-3): marks the quote where it stands as whole words, as the checks read it', () => {
+    expect(markedOf('Talen is unable to supply; it was able to supply before.', 'able to supply')).toBe(`Talen is unable to supply; it was ${MARK_OPEN}able to supply${MARK_CLOSE} before.`);
+    expect(markedOf('Talen is unable to supply power.', 'able to supply')).toBe(null);
+    expect(markedOf('a non-binding deal with Amazon', 'binding deal')).toBe(null);
+    const dash = String.fromCodePoint(0x2014);
+    expect(markedOf(`power to Amazon data centers${dash}the largest such deal`, 'Amazon data centers')).toBe(`power to ${MARK_OPEN}Amazon data centers${MARK_CLOSE}-the largest such deal`);
+    // a title the site cut short, quoted with its dots: the dots are not part of what is marked
+    expect(markedOf('Talen signs deal to supply Amazon with...', 'Talen signs deal to supply Amazon with...')).toBe(`${MARK_OPEN}Talen signs deal to supply Amazon with${MARK_CLOSE}...`);
+    expect(markedOf('Talen signs deal to supply Amazon with...', '...')).toBe(null);
+  });
+
+  it('PLANTED (review NC-3): a planted row made from a page of several extracts shows its own page whole, and nothing of the base\'s', () => {
+    const turned = 'In this made-up extract, the made-up deal went ahead as told';
+    const records = world.run.pairRecords.filter((r) => r.outcome === 'row').map((r) => structuredClone(r));
+    for (const r of records) r.results.find((x) => x.n === r.row.item).extracts.push(`${turned} for ${r.id}.`);
+    const many = itemsOf(records);
+    expect(many.every((i) => i.extracts.length === 2)).toBe(true);
+    const plantedMany = plantedOf(many, plan);
+    const byKind = (kind) => plantedMany.filter((p) => p.kind === kind);
+    // "plans to" told as done: the rewritten title and text are all of the page; the base's second extract is not shown
+    for (const p of byKind('plan_as_done')) {
+      expect(p).toMatchObject({ where: 'extract', extract: 0, title: 'Made Up Co plans a made-up deal | Made Up Times' });
+      expect(p.extracts).toEqual([p.text]);
+    }
+    // another row's quote: the other row's page, every extract of it, and where its quote stands in it
+    for (const p of byKind('other_quote')) {
+      const from = many.find((i) => i.quote === p.quote);
+      expect(from.pair).not.toBe(p.pair);
+      expect(p).toMatchObject({ where: from.where, extract: from.extract, title: from.title, text: from.text });
+      expect(p.extracts).toEqual(from.extracts);
+      expect(p.extracts).not.toEqual(many.find((i) => i.pair === p.pair).extracts);
+    }
+    const { text } = packOf({ items: many, planted: plantedMany, reader: 1, seed: 'dry-1', list: world.list });
+    const blocks = text.slice(text.indexOf('## THE ROWS'), text.indexOf('## THE COMPANIES')).split('### R').slice(1);
+    expect(blocks).toHaveLength(many.length + 12);
+    for (const b of blocks) expect(b).not.toMatch(/: null$/m);
+    const plans = blocks.filter((b) => b.includes('plans to buy sample parts'));
+    expect(plans).toHaveLength(3);
+    for (const b of plans) {
+      expect(b).toContain('- The page\'s title: Made Up Co plans a made-up deal | Made Up Times');
+      expect(b).toContain(`- Extract 1 of 1 from the page, with the quote between ${MARK_OPEN} and ${MARK_CLOSE}: `);
+      expect(b).not.toContain(turned);
+      expect(b).not.toContain('A made-up deal ');
+    }
+    for (const b of blocks.filter((x) => !plans.includes(x))) expect(b).toContain('- Extract 2 of 2 from the page: ');
+  });
+
+  it('PLANTED (review NC-2): a "plans to" row needs a title of its own, and a quote that stands in its extract as whole words', () => {
+    const one = plan.find((p) => p.kind === 'plan_as_done');
+    const base = items.find((i) => i.pair === one.base);
+    const withPlan = (change) => () => plantedOf(items, plan.map((p) => (p === one ? { ...p, ...change } : p)));
+    expect(withPlan({})).not.toThrow();
+    expect(withPlan({ title: undefined })).toThrow(/needs the base's title rewritten too/);
+    expect(withPlan({ title: '   ' })).toThrow(/needs the base's title rewritten too/);
+    expect(withPlan({ title: base.title })).toThrow(/needs the base's title rewritten too/);
+    expect(withPlan({ title: `Made Up Times: ${base.quote}` })).toThrow(/needs the base's title rewritten too/);
+    expect(withPlan({ title: 'Made Up Co plans a deal' })).not.toThrow();
+    // the quote must stand in the rewritten extract as whole words, or it could not be marked for the reader
+    expect(withPlan({ text: 'In this made-up extract, Made Up Co plans to buy sample parts from Sample Corporation one day.' })).toThrow(/the quote inside the extract/);
   });
 });

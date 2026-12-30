@@ -39,7 +39,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { evenOut, whereWhole } from './checks.mjs';
+import { evenOut, quoteCoreOf, whereStands } from './checks.mjs';
 import { pairsOf, readList, runOrderOf } from './list.mjs';
 
 export const READERS = Object.freeze([1, 2]);
@@ -76,11 +76,15 @@ const idOf = (letter, n) => `${letter}${String(n).padStart(3, '0')}`;
 
 // ── the rows as a reader is shown them ──────────────────────────────────────────────────────────────────────────────────
 
-/** `text` with `part` set between the marks: the first place it stands as whole words, once both are evened out. Null when it does not stand in it. */
+/**
+ * `text` with `part` set between the marks: the first place it stands as whole words, as the checks read them (a long
+ * dash ends a word, a hyphen joins two; cut marks at the part's own two ends are not counted). Null when it does not
+ * stand in it.
+ */
 export function markedOf(text, part) {
   const whole = evenOut(text);
-  const q = evenOut(part);
-  const at = whereWhole(whole, q);
+  const q = quoteCoreOf(part);
+  const at = whereStands(text, q);
   return at < 0 ? null : `${whole.slice(0, at)}${MARK_OPEN}${q}${MARK_CLOSE}${whole.slice(at + q.length)}`;
 }
 
@@ -121,12 +125,13 @@ const PLAN_WORDS = /\b(?:plans?|planning|aims?|intends?|hopes?|expects?|proposes
 const flipped = (group) => (group === 'needs' ? 'boughtBy' : group === 'boughtBy' ? 'needs' : group);
 
 /**
- * The twelve planted rows, made from real ones by a plan: `[{ kind, base, from?, text?, quote?, fact? }]`, three of each
+ * The twelve planted rows, made from real ones by a plan: `[{ kind, base, from?, title?, text?, quote?, fact? }]`, three of each
  * kind, each on a real row of its own (`base`: the pair's id).
  *   other_quote   the row keeps its sentence and its fact and is given the source of another real row (`from`)
  *   switched      the row's map lines are turned round: the buyer is shown as the seller. The base has a buyer
- *   plan_as_done  `text` and `quote` are the base's, rewritten so the source only plans it; the fact still tells it as
- *                 done. The rewritten text is all of the page the reader is shown: another extract could tell it as done
+ *   plan_as_done  `title`, `text` and `quote` are the base's, rewritten so the source only plans it; the fact still
+ *                 tells it as done. The rewritten title and text are all of the page the reader is shown: the base's
+ *                 own title, or another extract of its page, could tell it as done
  *   one_as_all    `fact` is rewritten to tell one company's case as everyone's; the source is the base's own
  * `more`: real rows of earlier runs that a planted row may be made from too (a run for the gaps can have too few rows of
  * its own). Where there are twelve real rows or more, each planted row is made from a row of its own; where there are
@@ -155,8 +160,11 @@ export function plantedOf(items, plan, { more = [] } = {}) {
     if (p.kind === 'plan_as_done') {
       const text = evenOut(p.text);
       const quote = evenOut(p.quote);
-      if (!text || !quote || text === base.text || !text.includes(quote) || !PLAN_WORDS.test(quote)) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's extract and quote rewritten so the source only plans it, the quote inside the extract`);
-      return { ...made, text, quote, where: 'extract', extract: 0, extracts: [text] };
+      const title = evenOut(p.title);
+      if (!text || !quote || text === base.text || whereStands(text, quote) < 0 || !PLAN_WORDS.test(quote)) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's extract and quote rewritten so the source only plans it, the quote inside the extract`);
+      // the title is shown beside the extract, and the base's own may tell it as done: the plan writes one that does not
+      if (!title || title === base.title || whereStands(title, quoteCoreOf(base.quote)) >= 0) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's title rewritten too, so that the title does not tell it as done (and does not hold the base's quote)`);
+      return { ...made, text, quote, title, where: 'extract', extract: 0, extracts: [text] };
     }
     const fact = evenOut(p.fact);
     if (!fact || fact === base.fact) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's fact rewritten to tell one company's case as everyone's`);

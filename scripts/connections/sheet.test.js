@@ -9,6 +9,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
 import { pairsOf, readList, runOrderOf } from './list.mjs';
+import { orderOf } from './record.mjs';
 import { GROUP_WORDS, NO_LINK, ROWS_MIN, SMALLER_MIN, cell, linkCell, main, sheetOf } from './sheet.mjs';
 import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 
@@ -27,7 +28,7 @@ beforeAll(async () => {
   planted = plantedOf(items, [
     ...rest.slice(0, 3).map((i, n) => ({ kind: 'other_quote', base: i.pair, from: rest[n + 6].pair })),
     ...withBuyer.slice(0, 3).map((i) => ({ kind: 'switched', base: i.pair })),
-    ...rest.slice(3, 6).map((i) => ({ kind: 'plan_as_done', base: i.pair, text: 'In this made-up extract, Made Up Co plans to buy PLANTEDWORDS from Sample Corp once a made-up plant is built.', quote: 'Made Up Co plans to buy PLANTEDWORDS from Sample Corp' })),
+    ...rest.slice(3, 6).map((i) => ({ kind: 'plan_as_done', base: i.pair, title: 'Made Up Co plans to buy PLANTEDWORDS | Made Up Times', text: 'In this made-up extract, Made Up Co plans to buy PLANTEDWORDS from Sample Corp once a made-up plant is built.', quote: 'Made Up Co plans to buy PLANTEDWORDS from Sample Corp' })),
     ...rest.slice(6, 9).map((i) => ({ kind: 'one_as_all', base: i.pair, fact: 'Made Up Co and its whole trade buy PLANTEDWORDS from Sample Corp.' })),
   ]);
 });
@@ -208,7 +209,7 @@ describe('the sheet after the two readers', () => {
     expect(text).not.toContain('plans to buy');
     expect(tableAfter(text, '## The rows that live')).toHaveLength(2 + 16);
     expect(text).toContain('- Planted bad rows: 12. Reader 1 refused 12, reader 2 refused 12; 0 passed both. The readers pass their own check. No planted row is on this sheet.');
-    expect(text).toContain('- The readers disagree on 0 of 16 real rows. Answers missing (counted as "no"): 0.');
+    expect(text).toContain('- The readers disagree on 0 of 16 real rows. Answers missing: 0 (a missing answer counts as "no" for a real row, and is no refusal of a planted one).');
   });
 
   it('says so when the readers do not pass their own check, or disagree on more than one row in five', () => {
@@ -260,6 +261,8 @@ describe('the command', () => {
     expect(main(['--write'], { log })).toBe(2);
     expect(main(['a', '--decisions'], { log })).toBe(2);
     expect(main(['--decisions', 'answer.json'], { log })).toBe(2);
+    // (review NC-5, asked of this command too) one answer file and no more: a second one is refused, never passed over
+    expect(main([world.out.dir, '--decisions', 'a.json', '--decisions', 'b.json'], { log })).toBe(2);
     expect(lines.slice(0, 4)).toEqual(Array(4).fill('connections sheet: say the run\'s folder, then the earlier runs\' folders if there are any (and --decisions with a file)'));
     expect(main([path.join(world.parent, 'no-such-run')], { log })).toBe(1);
     expect(main([world.out.dir, path.join(world.parent, 'no-such-run')], { log })).toBe(1); // an earlier run's folder that cannot be read
@@ -372,5 +375,82 @@ describe('mended after the first review: the sheet', () => {
       expect(main([second.out.dir, world.out.dir], { log, list: world.list })).toBe(1);
       expect(lines[3]).toBe('connections sheet: the earlier run dry-1 has no readers\' score, so its rows cannot be counted');
     });
+  });
+});
+
+describe('mended after the second review: the sheet', () => {
+  let again;
+  let firstScore;
+  beforeAll(async () => {
+    const order = runOrderOf(pairsOf(readList().places));
+    // a second run that reads one place of the first run again
+    again = await dryRunForTests({ pairIds: [order[20].id], placeIds: ['building-crews'], name: 'dry-2' });
+    made.push(again.parent);
+    firstScore = scoreWith();
+  });
+  const sideOf = (text, symbol) => tableAfter(text, '## The companies').slice(2).map(cellsOf).find((cells) => cells[1].includes(`(${symbol})`))[1].split('), ')[1];
+  const lineOf = (text, start) => text.split('\n').find((l) => l.startsWith(start));
+
+  it('PLANTED (review NC-1): a later run\'s sheet tells each company\'s side as the file will hold it, with the design thread\'s answer counted', () => {
+    const earlier = [{ run: world.run, score: firstScore }];
+    const crews = again.run.placeRecords.find((p) => p.id === 'building-crews');
+    const before = orderOf(crews);
+    const [biggest] = before.big;
+    const moved = before.spare.at(-1);
+    expect(moved).toBeTruthy();
+    const plain = sheetOf({ run: again.run, score: null, list: world.list, earlier });
+    expect(sideOf(plain, biggest)).toBe('big');
+    expect(sideOf(plain, moved)).toBe('a spare (not in the file)');
+    expect(lineOf(plain, '- Spares, left in between')).toContain(`${moved} in Building crews`);
+    // the design thread takes the biggest company out: it is told as taken out, and the spare is told as the file will hold it
+    const text = sheetOf({ run: again.run, score: null, list: world.list, earlier, decisions: { dropCompanies: { 'building-crews': [biggest] } } });
+    const after = orderOf(crews, [biggest]);
+    expect(after.big).toContain(moved);
+    expect(sideOf(text, biggest)).toBe('taken out by the design thread');
+    for (const s of after.smaller) expect(sideOf(text, s), s).toBe('smaller');
+    for (const s of after.big) expect(sideOf(text, s), s).toBe('big');
+    for (const s of after.spare) expect(sideOf(text, s), s).toBe('a spare (not in the file)');
+    expect(lineOf(text, '- Spares, left in between')).toContain(', over this run and the one before it: ');
+    expect(lineOf(text, '- Spares, left in between')).not.toContain(`${moved} in Building crews`);
+    // a place the design thread leaves out: its companies are told so
+    const without = sheetOf({ run: again.run, score: null, list: world.list, earlier, decisions: { dropPlaces: ['building-crews'] } });
+    expect(sideOf(without, biggest)).toBe('its place is left out by the design thread');
+    // a first run's sheet reads as it did
+    const first = sheetOf({ run: world.run, score: firstScore, list: world.list });
+    expect(lineOf(first, '- Spares, left in between')).toMatch(/^- Spares, left in between and not in the file: /);
+    expect(lineOf(first, '- Companies that changed sides')).toMatch(/^- Companies that changed sides: /);
+    expect(first).not.toContain('Read by an earlier run');
+  });
+
+  it('names a company the later run could not read as kept from the earlier run, and one it was not asked for', () => {
+    const earlier = [{ run: world.run, score: firstScore }];
+    const run = structuredClone(again.run);
+    const crews = run.placeRecords.find((p) => p.id === 'building-crews');
+    const lost = crews.companies.find((c) => c.outcome === 'belongs');
+    Object.assign(lost, { outcome: 'left_out', why: 'read_failed', does: null });
+    const gone = crews.companies.findLast((c) => c.outcome === 'belongs');
+    crews.companies = crews.companies.filter((c) => c !== gone);
+    const text = sheetOf({ run, score: null, list: world.list, earlier });
+    expect(text).toContain(`${lost.symbol} in Building crews (read\\_failed), kept as an earlier run read it`);
+    expect(text).toMatch(new RegExp(`^- Read by an earlier run for a place this run read, and not asked for again: ${gone.symbol} in Building crews, (smaller|big|a spare \\(not in the file\\))\\.$`, 'm'));
+    // alone, the same run keeps nothing from before
+    const alone = sheetOf({ run, score: null, list: world.list });
+    expect(alone).toContain(`${lost.symbol} in Building crews (read\\_failed)`);
+    expect(alone).not.toContain('kept as an earlier run read it');
+    expect(alone).not.toContain('Read by an earlier run');
+  });
+
+  it('PLANTED (review NC-4): the sheet does not call a missing answer to a planted row a "no"', () => {
+    const [one, two] = [1, 2].map((reader) => packOf({ items, planted, companies, reader, seed: 'dry-1', list: world.list }));
+    const refuse = (key) => Object.fromEntries([...Array(12).keys()].map((plant) => [idOfPlant(key, plant), ['q1']]));
+    const skipped = answersOf(two.key);
+    for (const plant of Array(12).keys()) delete skipped[idOfPlant(two.key, plant)];
+    const score = scoreOf({ keys: [one.key, two.key], answers: [answersOf(one.key, refuse(one.key)), skipped] });
+    expect(score.planted.refused).toEqual([12, 0]);
+    expect(score.notAnswered.length).toBeGreaterThan(0);
+    const text = sheetOf({ run: world.run, score, list: world.list });
+    expect(text).toContain('Reader 1 refused 12, reader 2 refused 0;');
+    expect(text).toContain(`Answers missing: ${score.notAnswered.length} (a missing answer counts as "no" for a real row, and is no refusal of a planted one).`);
+    expect(text).not.toContain('counted as "no"');
   });
 });

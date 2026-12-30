@@ -780,3 +780,47 @@ describe('mended after the first review: the run', () => {
     expect(shown.map((r) => r.title)).toEqual(record.results.map((r) => r.title));
   });
 });
+
+describe('mended after the second review: the run', () => {
+  const firstPair = order[0].id;
+
+  it('PLANTED (review NB-1): a run that reads places alone has no first lookups, and its counts name none', async () => {
+    const { out } = await dryRun({ placeIds: ['water'] });
+    expect(out.summary.whole).toBe(false);
+    expect(out.summary.pairs.firstLookups).toBe(null);
+    expect(out.summary).toMatchObject({ ended: 'to_the_end', pairs: { asked: 0, run: 0 }, places: { asked: 1, run: 1 } });
+    expect(out.counts).not.toContain('The first lookups');
+    expect(out.counts).toContain('Pairs looked up: 0 of 0');
+  });
+
+  it('PLANTED (review NB-2): extra companies for a place the run does not read are refused before the run starts, never passed over', async () => {
+    const extra = { water: [{ symbol: 'XTRA', name: 'Extra Co', side: 'smaller', extra: true }] };
+    const parent = tempParent();
+    await expect(dryRun({ parent, pairIds: [firstPair], extra })).rejects.toThrow(/extra companies are named for water, and this run does not read that place: name it in CN_PLACES too/);
+    await expect(dryRun({ parent, placeIds: ['chips'], extra })).rejects.toThrow(/extra companies are named for water/);
+    await expect(dryRun({ parent, pairIds: [firstPair], extra: { water: extra.water, chips: extra.water } })).rejects.toThrow(/named for water, chips, and this run does not read those places: name them in CN_PLACES too/);
+    expect(existsSync(path.join(parent, 'dry-1'))).toBe(false);
+    expect(existsSync(path.join(parent, LOCK_FILE))).toBe(false);
+    // a place with no company added is no place the run must read
+    const none = await dryRun({ parent, name: 'dry-none', pairIds: [firstPair], extra: { water: [] } });
+    expect(none.out.summary.places.run).toBe(0);
+    // with the place read, the added company is asked for
+    const { out } = await dryRun({ parent, placeIds: ['water'], extra });
+    expect(out.placeRecords[0].companies.map((c) => c.symbol)).toContain('XTRA');
+  });
+
+  it('PLANTED (review NB-3): a place whose model call was sent and then failed is "model_failed", never "not sent"', async () => {
+    let turns = 0;
+    // three answers of 500, then a network error: that fourth call was sent, and the halt refuses only its second try
+    const dryModel = async () => { turns += 1; if (turns <= 3) throw Object.assign(new Error('server error'), { status: 500 }); throw new Error('socket hang up'); };
+    const { out } = await dryRun({ placeIds: ['chips', 'water', 'memory', 'copper'], dryModel });
+    expect(out.placeRecords).toHaveLength(4);
+    expect(out.placeRecords[3].turn).toMatchObject({ ok: false, reason: 'model_error_499', attempts: 2 });
+    for (const p of out.placeRecords) {
+      const asked = p.companies.filter((c) => c.read === 'ok');
+      expect(asked.length, p.id).toBeGreaterThan(0);
+      for (const c of asked) expect(c.why, `${p.id} ${c.symbol}`).toBe('model_failed');
+    }
+    expect(out.ledger.calls).toBe(4);
+  });
+});
