@@ -1127,7 +1127,7 @@ describe('3e. words an item may mean as they stand: a figure of speech where the
     ['Corvane sells toy dinosaurs.', 'Corvane sells toy dinosaurs and trucks.', 'Corvane is a dinosaur.'],
     ['A bellwether trial over the pumps opened in Ohio.', 'A trial over the pumps opened in Ohio, one of the first of 400 cases.', 'Corvane is a bellwether for farms.'],
     ['The union wants hot water in the kitchen.', 'The union wants hot water in the kitchen at the Ohio plant.', 'The board threw the kitchen sink at the problem.'],
-    ['Corvane makes a fifth wheel trailer.', 'Corvane makes a fifth wheel trailer in Iowa.', 'Corvane is a fifth wheel at the talks.'],
+    ['Corvane makes a fifth wheel trailer.', 'Corvane makes a fifth-wheel trailer in Iowa.', 'Corvane is a fifth wheel at the talks.'],
     ['Corvane added money to its rainy day fund.', 'Corvane added $20 million to its rainy day fund.', 'Corvane has saved for a rainy day.'],
     ['Corvane opened a fast lane at its stores.', 'Corvane opened a fast lane for returns at its stores.', 'Corvane is in the fast lane.'],
     ['Corvane will expand its fiber backbone to 40 cities.', 'Corvane will expand its fiber backbone to 40 cities by June.', 'The pump line is the backbone of Corvane.'],
@@ -1135,6 +1135,7 @@ describe('3e. words an item may mean as they stand: a figure of speech where the
     ['Corvane recalled the deck chairs.', 'Corvane recalled the deck chairs it sold in May.', 'The cuts are deck chairs on a ship.'],
     ['Corvane will release a drama in May.', 'Corvane will release a drama in May and a comedy in June.', 'The board fight is a drama.'],
     ['Corvane sold its minor league team.', 'Corvane sold its minor leagues team in Ohio.', 'Halden plays in the minor leagues.'],
+    ['The union cried foul over the pay plan.', 'The union cried foul over the pay plan in May.', 'Owners cried foul.'],
     ['Corvane brews a small beer for the summer.', 'Corvane brews a small beer for the summer months.', 'The cuts are small beer.'],
   ])('%s', (plain, item, figure) => {
     expect(judged(plain, { itemText: `${item} Corvane makes pumps in Ohio.` })).toEqual(kept(plain));
@@ -1164,6 +1165,19 @@ describe('3f. the act is the item\'s own: its thing, its place, its party, and a
     ['Corvane will sell its pump unit to Halden.', 'kept', 'Corvane agreed to sell its pump unit to Halden. Orrin had bid for it too.'], ['Corvane will sell its pump unit to Orrin.', 'business_forecast', 'Corvane agreed to sell its pump unit to Halden. Orrin had bid for it too.'],
     // a place the item does not name, by any of its names
     ['Corvane will close its Texas plant.', 'business_forecast', DUNMORE], ['Corvane will build a German plant.', 'kept', 'Corvane will build a plant in Germany.'],
+    ['Corvane will close its Dunmore plant in Texas.', 'business_forecast', DUNMORE],
+    // a comma in a place, a list or an aside ends nothing, and one before another act or clause does
+    ...['its Ohio plant', 'its plant in Lima', 'its plant in Ohio'].map((thing) => [`Corvane will close ${thing}.`, 'kept', 'Corvane will close its plant in Lima, Ohio.']),
+    ...['stores in Denver', 'a Denver store', 'stores in Austin'].map((thing) => [`Corvane will open ${thing}.`, 'kept', 'Corvane will open stores in Boston, Denver and Austin.']),
+    ['Corvane will close its Akron plant.', 'kept', 'Corvane will close its Lima, Dayton and Akron plants.'], ['Corvane will sell the Orion brand.', 'kept', 'Corvane will sell its Vega, Orion and Lyra brands to Halden.'], ['Corvane will launch the drug in Japan.', 'kept', 'Corvane will launch Vega, its new drug, in Japan.'],
+    ['Corvane will build an Arizona plant.', 'kept', 'Corvane will build a plant in Chandler, Ariz.'], ['Corvane will build a plant in Utah.', 'business_forecast', 'Corvane will build a plant in Chandler, Ariz. It has a plant in Utah.'],
+    ...[', leaving its Salem plant as its only site', ', which will move its Salem plant to nights', ', and its Salem plant will stay open', ', but the Salem plant is to stay open', ', with the work going to its Salem plant', ', the mayor of Salem said'].map((end) => ['Corvane will close its Salem plant.', 'business_forecast', `Corvane will close its Dunmore plant${end}.`]),
+    // an expectation is no plan: it passes as the company's own word, and not as a plain "will"
+    ...['Corvane expects to sell 2 million pumps next year.', 'Corvane said it expects to sell 2 million pumps next year.'].flatMap((itemText) => [['Corvane expects to sell 2 million pumps next year.', 'kept', itemText], ['Corvane will sell 2 million pumps next year.', 'business_forecast', itemText]]),
+    ['Corvane will cut costs by 15%.', 'business_forecast', 'Corvane will close two plants. It expects the move to cut costs by 15%.'], ['Corvane will close two plants.', 'kept', 'Corvane will close two plants. It expects the move to cut costs by 15%.'], ['Corvane will close two plants.', 'kept', 'As expected, Corvane will close two plants.'],
+    // the shares a company buys back are what the act is done to, and "back" beside them is no "backs the stock"
+    ...['buy back its shares', 'buy back the shares', 'buy back shares'].flatMap((act) => [[`Corvane will ${act}.`, 'kept', `Corvane will ${act} next year.`], [`Corvane will ${act}.`, 'business_forecast', 'Corvane makes pumps in Ohio.']]), ['Dealers back the shares.', 'advice', 'Dealers back the shares.'],
+    ['Corvane will harvest the fish early.', 'kept', 'Corvane will harvest the fish early.'], ['Corvane will harvest the fish early.', 'business_forecast', 'Corvane raises fish in Ohio.'],
     // the only place an item names is the place of what it tells; a capital at the start of the sentence makes no name
     ['Corvane is drilling two more wells off Namibia next year.', 'kept', 'Corvane found oil off the coast of Namibia. It will drill two more wells next year.'],
     ['Production will move to Ohio in June.', 'kept', 'Corvane will close its Dunmore plant in May and open a plant in Texas in 2028. Corvane will move production to Ohio in June.'],
@@ -1180,11 +1194,14 @@ describe('3f. the act is the item\'s own: its thing, its place, its party, and a
     expect(reasonOf(line, { itemText })).toBe(wanted);
   });
   // the small word of a verb may stand behind what the act is done to, in the item or in the sentence
-  it.each([
-    ['lay off 200 workers', 'lay 200 workers off'], ['spin off its snack unit', 'spin its snack unit off'], ['phase out the chip line', 'phase the chip line out'], ['wind down the unit', 'wind the unit down'], ['pay back the loan', 'pay the loan back'], ['take over the Ohio line', 'take the Ohio line over'], ['break up the snack unit', 'break the snack unit up'],
-  ])('"will %s" and "will %s" are one act', (beside, apart) => {
-    for (const [line, itemText] of [[apart, apart], [beside, apart], [apart, beside]].map((two) => two.map((act) => `Corvane will ${act} in May.`))) expect(judged(line, { itemText }), `${line} on: ${itemText}`).toEqual(kept(line));
-    expect(reasonOf(`Corvane will ${apart} in May.`, { itemText: 'Corvane makes pumps in Ohio. It has 200 workers.' })).toBe('business_forecast');
+  const PAIRS = {
+    off: ['lay 200 workers', 'spin the snack unit', 'sell the chip unit', 'split the chip unit', 'write the old plant', 'pay the loan', 'call the merger', 'put the launch'], out: ['phase the chip line', 'roll a new pump', 'carve the chip unit'],
+    down: ['shut the Dunmore plant', 'close the Dunmore plant', 'wind the unit', 'pay the loan', 'write the old plant', 'scale the project'], back: ['pay the loan', 'buy the bonds', 'lease the warehouses', 'bring the old pump', 'scale the project', 'cut the payroll', 'push the launch'],
+    up: ['ramp production', 'step production', 'scale production', 'set a new unit', 'break the snack unit', 'split the snack unit', 'clean the old site'], over: ['take the Ohio line', 'hand the site', 'turn the site'],
+  };
+  it.each(Object.entries(PAIRS).flatMap(([small, acts]) => acts.map((act) => [act.replace(' ', ` ${small} `), `${act} ${small}`])))('"will %s" and "will %s" are one act', (beside, apart) => {
+    for (const [line, itemText] of [[beside, beside], [apart, apart], [beside, apart], [apart, beside]].map((two) => two.map((act) => `Corvane will ${act} in May.`))) expect(judged(line, { itemText }), `${line} on: ${itemText}`).toEqual(kept(line));
+    for (const act of [beside, apart]) expect(reasonOf(`Corvane will ${act} in May.`, { itemText: 'Corvane makes pumps in Ohio. It has 200 workers.' })).toBe('business_forecast');
   });
   it('a name in full and by its first letters is one name', () => {
     for (const [line, itemText, wanted] of [
@@ -1285,6 +1302,8 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     ['About 900 workers will return to the Dunmore plant in May.', 'business_forecast'],
     ['An outside firm will review Corvane\'s lending.', 'business_forecast'],
     ['Corvane will lose 22 repair shops from its network.', 'business_forecast'],
+    // a judgment of a quarter, of its results or of an act is said of neither the stock nor the company as one
+    ...['Corvane had a strong quarter.', 'Corvane reported strong sales.', 'Corvane handled the recall well.', 'The increase is steep.'].map((line) => [line, 'kept', 'Corvane reported sales of $4 billion, up 9%, and raised its prices. It took a charge for a recall.']),
     // whose word it is, when the one who tells it goes by a name: a broker's or a rival's "will" is printed too, as an analyst's "expects" is
     ['Corvane will close its Dunmore plant.', 'kept', 'Wedbush said Corvane will close its Dunmore plant.'],
     // an act that is not the item's, told as the company's own word on an item that holds an outlook
