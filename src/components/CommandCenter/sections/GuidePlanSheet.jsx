@@ -17,9 +17,8 @@ import React from 'react';
 import { formatHubMarketDate } from '../hub/activityDates';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { companyOf, stockOf } from '../hub/guideModel';
-import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, tint } from '../hub/hubStyle';
-import { TEST_SHOWS, openingOf, plainSentenceOf, testLineOf } from '../hub/planBoardModel';
+import { TEST_SHOWS, openingOf, plainSentenceOf, testLineOf, watchedTestOf } from '../hub/planBoardModel';
 import { HubButton } from '../HubParts';
 import HubSheet from '../HubSheet';
 import { Arrive, useArrival } from './GuideParts';
@@ -44,7 +43,7 @@ function rowsOf({ from, plan }, agent) {
     reaches ? { key: 'idea', left: quoted(from.thought), mine: true, head: sheet.reaches(companyOf(plan)), right: reaches } : null,
     test ? {
       key: 'wrong', left: sheet.neverSays, head: sheet.wrongFirst, right: titled ? plainSentenceOf(test.clause) : sheet.wrongIf(test.clause.replace(/\.+$/, '')),
-      under: titled ? PLANS.chart.watches(agent.inside, plan.test.line) : null,
+      under: titled ? watchedTestOf(agent.inside, plan.test.line) : null,
     } : null,
     { key: 'watch', left: from.place === OWN_WORDS ? sheet.lookAgain : sheet.tomorrow, head: sheet.watches, right: sheet.checks(agent, plan.checkDay ? formatHubMarketDate(plan.checkDay) : null) },
   ].filter(Boolean);

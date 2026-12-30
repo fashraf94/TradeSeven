@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ROW_CASES } from '../../../../api/_utils/plainLines/view.js';
 import { PLANS_HUB_COPY as PLANS } from './hubCopy';
-import { LEAVES_ONE_OUT_SHOWS, TEST_CASES, TEST_SHOWS, plainSentenceOf, testCaseOf, testLineOf, titledTestOf } from './planBoardModel';
+import { LEAVES_ONE_OUT_SHOWS, TEST_CASES, TEST_SHOWS, plainSentenceOf, testCaseOf, testLineOf, titledTestOf, watchedTestOf } from './planBoardModel';
 
 const STORED = 'orders fall below 1,121 in its next report';
 const LINE = 'the kettle boils more slowly than before';
@@ -80,6 +80,11 @@ describe('case 2, decided by one named constant', () => {
     expect(titledTestOf(LINE)).toBe(`What could go wrong: ${LINE}`);
     expect(titledTestOf(LINE).startsWith(`${PLANS.chart.risk}: `)).toBe(true);
     expect(titledTestOf('the kettle maker sells fewer kettles in the U.S.')).toBe('What could go wrong: the kettle maker sells fewer kettles in the U.S.');
+  });
+
+  it('what stands small under the sheet\'s sentence is the plan page\'s own line, with the exact test', () => {
+    expect(watchedTestOf('Astra', STORED)).toBe(`What Astra watches for: ${STORED}`);
+    expect(watchedTestOf('Astra', STORED)).toBe(PLANS.chart.watches('Astra', STORED));
   });
 
   it('the constant asked back to today\'s line moves case 2 alone; cases 1 and 3 are as shipped', () => {

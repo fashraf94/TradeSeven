@@ -16,6 +16,7 @@
 // And what could go wrong, in plain words (plain plan ideas, Part B; dark behind the server's own switch):
 //   - testLineOf       the three named cases of a row's line and of the guide's sheet's, and what each shows;
 //   - titledTestOf     a row's words when the plain clause leaves a number or a day out;
+//   - watchedTestOf    what stands small under the sheet's sentence then: the exact test, in the plan page's words;
 //   - plainSentenceOf  the plain clause as the card shows it, with its capital and its full stop.
 // Reads only its arguments. No clock, no I/O.
 
@@ -285,6 +286,9 @@ export function testLineOf(row, leavesOneOut = LEAVES_ONE_OUT_SHOWS) {
 
 /** Case 2 on a row: the card's own title, then the plain clause with its small first letter. A row's line has no end mark, so none is put here. */
 export const titledTestOf = (clause) => `${PLANS.chart.risk}: ${clause}`;
+
+/** Case 2 on the guide's sheet, small under the sentence: what the agent watches for, the exact test, in the plan page's own words. */
+export const watchedTestOf = (agent, line) => PLANS.chart.watches(agent, line);
 
 /**
  * The plain clause as the card "What could go wrong" shows it, and the guide's sheet in case 2: a capital on its first letter and a full stop
