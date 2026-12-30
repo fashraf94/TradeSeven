@@ -109,11 +109,12 @@ const FORMS = {
     'an act of the company, judged': ['The purchase was a mistake.', 'The closing of the plant was wise.', 'The company\'s cut was a smart one.', 'The closing is long overdue.', 'The cut is an admission of defeat.', 'Corvane cut 90 jobs, a costly mistake.', 'Corvane cut 90 jobs, a long overdue fix.', 'Corvane cut 90 jobs, its boldest move yet.'],
     'what the company is at, as a figure of speech': ['Corvane is making a comeback.', 'Corvane is running out of cash.', 'Corvane is cleaning up its act.', 'The company is building momentum.'],
     'what it takes to live on': ['Corvane is fighting to survive.', 'Corvane needs $600 million to survive.'],
+    'what the company can bear': ['The company can absorb the cost.', 'Corvane can easily afford the recall.', 'Corvane got off lightly.', 'Corvane dodged a bullet.'],
     'the market has it wrong': ['The market got this wrong.', 'The market was wrong about Corvane.', 'The market has this one wrong.'],
     'the stock is, has or does anything now but stand where it stands': ['The stock deserves better.', 'The shares look tired.', 'The price already reflects the bad news.'],
     'a move of the price, judged': ['The sell-off is a mistake.', 'A discount this deep is rare.'],
     'the company is anything now but what a company plainly is': ['Corvane is the best of the pump makers.', 'Corvane is trending lower.', 'The pump maker is in fine form.', 'Corvane really is in a bad place.'],
-    'how the company does, in a judge\'s words': ['Corvane struggles in Europe.', 'Corvane needs new customers.', 'Corvane keeps disappointing.', 'Corvane can\'t catch a break.'],
+    'how the company does, in a judge\'s words': ['Corvane struggles in Europe.', 'Corvane needs new customers.', 'Corvane keeps disappointing.', 'Corvane can\'t catch a break.', 'Corvane overpaid for Tellmark.', 'Corvane has struck it rich.'],
     'the company has what no plain fact is': ['Corvane has a strong brand.', 'Corvane has little left to give.', 'The company has more to lose than its rivals.', 'Corvane has lost its way.', 'Corvane still has a lot to prove.', 'Corvane clearly has a problem.'],
     'the company\'s troubles, or its luck, as things that grow or go': ['Corvane\'s problems are mounting.', 'The company\'s troubles deepen.', 'The turnaround at Corvane is working.'],
     'what stocks do': ['Pump stocks move with farm prices.'],
@@ -330,12 +331,15 @@ describe('3. who may speak of the future', () => {
     ['Demand will drop.', 'business_forecast'],
     ['Nothing will stop the slide in pump orders.', 'business_forecast'],
     ['Growth will return.', 'business_forecast'],
-    ['Production will stop in May.', 'business_forecast'],
+    // the company's own act, told of the thing it is done to: when the item prints it
+    ['Production will stop in May.', 'kept'],
+    ['Production will stop in May.', 'business_forecast', CORVANE],
     ['Everyone expects its pump sales to fall.', 'business_forecast'],
     ['Wall Street expects its pump sales to fall.', 'business_forecast'],
     ['Halden will build a plant in Ohio.', 'kept', 'Halden said it will build a plant in Ohio.'],
     ['Halden will build a plant in Ohio.', 'kept', 'Dealers of Halden were told it will build a plant.'],
     ['Halden will build a plant in Ohio.', 'business_forecast', 'Halden will build a plant in Ohio.'], // WRITTEN LIMIT: nothing else says it is a name
+    ['Halden will build a plant in Iowa.', 'business_forecast', 'Halden will build a plant in Ohio. Corvane makes pumps.'],
     ['Demand will drop.', 'business_forecast', 'Pump Maker Sees Slump as Demand Will Drop. Dealers said demand will drop.'],
     ['Demand will drop.', 'business_forecast', 'Pump Maker Sees Slump as Demand Will Drop in Spring'],
     ['Halden will build a plant in Ohio.', 'kept', 'Halden Inc. to Build Plant in Ohio'],
@@ -612,13 +616,13 @@ const NEWS = {
   'a change of people': ['Corvane said finance chief Joan Petty will step down on June 30. Alan Voss, who runs its valve unit, will succeed Petty. Petty will stay on as an adviser until the end of the year. Chief Executive Mark Oyelaran will retire in 2028.', [
     'Corvane\'s finance chief, Joan Petty, will step down in June.', 'Alan Voss will succeed Joan Petty as Corvane\'s finance chief.', 'Alan Voss, who runs Corvane\'s valve unit, will become finance chief.', 'Joan Petty will stay on as an adviser until the end of the year.', 'Corvane\'s chief executive will retire in 2028.', 'Corvane will replace its finance chief in June.',
   ], [
-    'Alan Voss will lead Corvane to a recovery.', 'Alan Voss will return Corvane to growth.', 'Alan Voss will replace Petty\'s caution with growth.', 'Alan Voss will become a strong finance chief.', 'Alan Voss will succeed at Corvane.', 'Joan Petty will leave dealers short.', 'Joan Petty will step down in June, leaving a hole.', 'Joan Petty will retire and take the growth with her.',
+    'Alan Voss will run a leaner company.', 'Alan Voss will run Corvane more profitably.', 'Alan Voss will become the chief who saves Corvane.', 'Alan Voss will lead Corvane to a recovery.', 'Alan Voss will return Corvane to growth.', 'Alan Voss will replace Petty\'s caution with growth.', 'Alan Voss will become a strong finance chief.', 'Alan Voss will succeed at Corvane.', 'Joan Petty will leave dealers short.', 'Joan Petty will step down in June, leaving a hole.', 'Joan Petty will retire and take the growth with her.',
     'Corvane will replace its finance chief and recover.', 'Dealers will leave in June.', 'Investors will step aside.', 'Its biggest customer will leave in June.', 'Corvane will become a stronger company.', 'Corvane will stay on top.', 'A rival will take over.',
   ]],
   'the terms of a deal': ['Corvane agreed to merge with Osborne Valve in an all-stock deal. Osborne holders will receive 0.41 Corvane share for each share they own and will hold 32% of the combined company. The combined company will be called Corvane Osborne and will be based in Tulsa. Corvane holders will vote on the deal in May. Corvane would pay a fee of $280 million if it walks away. It may look for a better offer until January 20.', [
     'Osborne holders will receive 0.41 Corvane share for each share they own.', 'Osborne holders will own 32% of the combined company.', 'The combined company will be called Corvane Osborne.', 'The combined company will be based in Tulsa.', 'Corvane holders will vote on the deal in May.', 'Corvane may look for a better offer until January.',
   ], [
-    'Osborne holders will get less than they hoped.', 'Corvane holders will get burned.', 'Holders will own a weaker company.', 'Osborne holders will receive 0.41 share and lose money.', 'Holders will receive one share of a weaker company.', 'The combined company will be called a winner.', 'The combined company will be stronger.', 'The combined company will be worth more.', 'Corvane holders will vote with their feet.', 'Corvane holders will vote in favor of the deal in May.', 'Corvane holders will vote on the deal with their feet.',
+    'Osborne holders will get a half share of nothing.', 'Corvane holders will vote in line with the board.', 'Corvane will receive a lift in sales from the deal.', 'The combined company will be based in a cheaper city.', 'Osborne holders will get less than they hoped.', 'Corvane holders will get burned.', 'Holders will own a weaker company.', 'Osborne holders will receive 0.41 share and lose money.', 'Holders will receive one share of a weaker company.', 'The combined company will be called a winner.', 'The combined company will be stronger.', 'The combined company will be worth more.', 'Corvane holders will vote with their feet.', 'Corvane holders will vote in favor of the deal in May.', 'Corvane holders will vote on the deal with their feet.',
     'Corvane will be sold in pieces.', 'Corvane will be bought.', 'Corvane may look weaker until January.', 'The merger will pay off.', 'Corvane and Osborne Valve will struggle.', 'Corvane and Wall Street expect sales to fall.',
   ]],
   'a buyout': ['A group led by Merrick Capital agreed to buy Corvane for $62 a share in cash, or $7.3 billion. The company will be taken private and keep its name. Corvane was founded in 1951.', [
@@ -640,7 +644,7 @@ const NEWS = {
   'a new product': ['Corvane unveiled a $249 pump that works without a wire. It will go on sale in April at 4,000 stores. The company said it will stop making two older models. It delayed its next farm pump to May 2027.', [
     'Corvane will sell the new pump from April for $249.', 'Corvane will start selling a $249 pump in April.', 'Corvane will put a $249 pump on sale in April.', 'Corvane will release its next farm pump in May 2027.', 'Corvane will stop making two older models.',
   ], [
-    'Corvane will start selling more pumps.', 'Corvane will start making money again.', 'Corvane will sell out in April.', 'Corvane will sell more than its rival.', 'Corvane will put pressure on sale prices.', 'Corvane will release weaker results.', 'Corvane will launch a price war.', 'Corvane will stop making two older models and lose buyers.', 'Corvane will put a $249 pump on sale in April and beat its rival.', 'The new pump will be a hit.',
+    'Corvane will sell every pump it can make.', 'Corvane will release the best pump in its class.', 'Corvane will start selling more pumps.', 'Corvane will start making money again.', 'Corvane will sell out in April.', 'Corvane will sell more than its rival.', 'Corvane will put pressure on sale prices.', 'Corvane will release weaker results.', 'Corvane will launch a price war.', 'Corvane will stop making two older models and lose buyers.', 'Corvane will put a $249 pump on sale in April and beat its rival.', 'The new pump will be a hit.',
   ]],
   'an index': ['Corvane will be added to the S&P 500 before trading opens on January 9. It will replace Dorsey Mills. Funds that track the index hold about $11 trillion.', [
     'Corvane will join the S&P 500 in January.', 'Corvane will replace Dorsey Mills in the S&P 500.', 'Corvane will be added to the S&P 500 in January.',
@@ -655,12 +659,32 @@ const NEWS = {
   'a plant and a grant': ['Corvane will build a $1.1 billion plant in Georgia. The plant will open in 2028 and employ 900 people. Georgia is giving the company $90 million in tax breaks. Corvane is opening 60 stores next year. It asked the state to let it raise its rates by 7.5% in May.', [
     'Corvane will build a $1.1 billion plant in Georgia that will employ 900 people.', 'Corvane will get $90 million in tax breaks from Georgia.', 'Corvane is opening 60 stores next year.', 'Corvane wants to raise its rates by 7.5% in May.', 'The plant will be built in Georgia.',
   ], [
-    'Corvane will build a plant in Georgia that will employ 900 people and lift profit.', 'Corvane will get $90 million in orders.', 'Corvane will get $90 million in tax breaks and earn more.', 'Corvane will employ fewer people.', 'Corvane will open lower.', 'Corvane will slow in 2028.', 'The plant will be hit by strikes.', 'The plant will be a success.', 'Orders will be cut next year.', 'Corvane is opening a lead over its rivals next year.',
+    'Corvane will open new markets next year.', 'Corvane is opening a new era next year.', 'Corvane will build a new future in Georgia.', 'Corvane will build a plant in Georgia that will employ 900 people and lift profit.', 'Corvane will get $90 million in orders.', 'Corvane will get $90 million in tax breaks and earn more.', 'Corvane will employ fewer people.', 'Corvane will open lower.', 'Corvane will slow in 2028.', 'The plant will be hit by strikes.', 'The plant will be a success.', 'Orders will be cut next year.', 'Corvane is opening a lead over its rivals next year.',
   ]],
   'two companies at one thing': ['Corvane and Arcady Motors signed a deal to develop a pump for electric cars. Corvane will invest $400 million in a line for it in Oregon.', [
     'Corvane will develop a pump for electric cars with Arcady Motors.', 'Corvane and Arcady Motors will develop a pump for electric cars.', 'Corvane will invest $400 million in Oregon.',
   ], [
     'Corvane will develop into a leader.', 'Corvane will develop cracks.', 'Corvane will develop a pump for electric cars and win the market.', 'Corvane will invest $400 million in Oregon and get little back.', 'Corvane and Arcady Motors will beat their rivals.',
+  ]],
+  'a site, its work and its people': ['Corvane is starting construction of a 600-acre plant in Nevada next spring. The work will take about three years. Each of its two lines will employ about 40 people. Workers laid off in Ohio will receive 12 weeks of severance; those who decline to move will get severance as well.', [
+    'Corvane is starting construction of a plant in Nevada next spring.', 'The work will take about three years.', 'Each line will employ about 40 people.', 'Laid-off workers will receive 12 weeks of severance.', 'Workers who decline to move will get severance.', 'The plant will cover 600 acres.',
+  ], [
+    'The work will take its toll on Corvane.', 'The work will take about three years and drain its cash.', 'Each line will employ about 40 people and lift profit.', 'The plant will have its best year.', 'Laid-off workers will receive little.', 'Workers who decline to move will hurt output.', 'Corvane is starting a new chapter next spring.',
+  ]],
+  'an act told of the thing it is done to': ['Corvane will close its Dunmore plant in May and open a plant in Texas in 2028. It will release its next farm pump in April. Corvane will move production to Ohio in June.', [
+    'The Dunmore plant will close in May.', 'Corvane\'s Dunmore plant will close in May.', 'The Texas plant will open in 2028.', 'The next farm pump will come out in April.', 'Corvane\'s next farm pump will go on sale in April.', 'Production will move to Ohio in June.',
+  ], [
+    'The Dunmore plant will close the gap with its rivals.', 'The Dunmore plant will close in May and hurt sales.', 'The Dunmore plant will close weaker in May.', 'The Dunmore plant will close for good in May.', 'The Texas plant will open the door to growth.', 'The next farm pump will come out ahead.', 'Production will start to recover in June.', 'Its lead will close in May.', 'Its order gap will close in May.', 'Dealers will open in 2028.', 'Halden\'s plant will close in May.', 'The slide will stop in May.',
+  ]],
+  'shares as things': ['Merrick Capital will complete its purchase of Corvane in March. Corvane\'s shares will be delisted in March and will stop trading on the New York exchange. Each share will be converted into $62 in cash. Corvane will move its main listing to London in May.', [
+    'Corvane\'s shares will be delisted in March.', 'Corvane\'s shares will stop trading on the New York exchange.', 'Corvane\'s main listing will move to London in May.',
+  ], [
+    'Corvane\'s shares will be lifted in March.', 'Corvane\'s shares will start trading lower.', 'Corvane\'s shares will trade on hope.', 'Corvane\'s shares will be delisted in March and fall.', 'Corvane\'s shares will stop falling in March.', 'Corvane\'s shares will be split between hope and fear.',
+  ]],
+  'contracts, lenders and users': ['Corvane\'s contract with the Army will expire in June. Under the plan, lenders will take over the company and forgive $2 billion of its debt. Customers hit by the breach will get two years of free credit monitoring. Customers will no longer pay a fee for repairs. Corvane will take a charge of $420 million for closing its Dunmore plant. It will start showing ads on its pumps in March.', [
+    'Corvane\'s contract with the Army will expire in June.', 'Lenders will take over Corvane and forgive $2 billion of its debt.', 'Customers hit by the breach will get two years of free credit monitoring.', 'Customers will no longer pay a fee for repairs.', 'Corvane will take a $420 million charge for closing its Dunmore plant.', 'Corvane will show ads on its pumps in March.',
+  ], [
+    'Lenders will take over Corvane and run it down.', 'Customers will no longer pay up.', 'Customers will no longer pay for Corvane\'s mistakes.', 'Corvane\'s contract with the Army will expire in June and hurt sales.', 'Corvane will take a $420 million hit.', 'Corvane\'s luck will run out in June.', 'Customers hit by the breach will get even.', 'Customers hit by the breach will get two years of trouble.', 'Corvane will show its rivals how in March.',
   ]],
   'court and an agency': ['A jury ordered Corvane to pay $310 million over a valve patent. Corvane said it will ask the judge to throw out the verdict. The judge will hear arguments on February 9. The agency accepted Corvane\'s filing and will decide by September 14. Corvane must also pay a fine or face charges.', [
     'Corvane will ask a judge to throw out a $310 million verdict.', 'The judge will hear arguments against the verdict in February.', 'The agency accepted the filing and will decide by September.', 'Corvane must pay a fine or face charges.',
@@ -690,6 +714,33 @@ describe('3b. what is set and forecasts no figure of the business: kept when the
   });
   it.each(['Corvane is running three plants.', 'Corvane is building a plant in Ohio.', 'Corvane is giving workers a bonus.', 'Corvane is hiring at its Ohio plant.', 'Corvane is cutting its sales forecast.', 'Corvane is spending more on data centers this year.', 'Corvane is raising prices by 2% in January.', 'Corvane is cooperating with the agency.', 'Corvane is making pumps at two plants.', 'Corvane is defending itself in court.'])('and a plain one is kept: %s', (line) => {
     expect(judged(line)).toEqual(kept(line));
+  });
+
+  // An act told of the thing it is done to, in the item or in the sentence: each thing the item has to do for it, one at a time
+  it.each([
+    // an act of the company's that the item tells of the thing it is done to
+    ['Corvane will renew existing service plans.', 'kept', 'Existing service plans will be renewed, the company said.'],
+    ['Corvane will renew existing service plans.', 'business_forecast', 'Dealers doubt existing service plans will be renewed. Corvane makes pumps.'],
+    ['Corvane will renew existing service plans.', 'business_forecast', 'Existing service plans will be renewed by Halden. Corvane makes pumps.'],
+    ['Corvane will renew existing service plans.', 'business_forecast', 'Existing service plans will not be renewed. Corvane makes pumps.'],
+    // and the other way round: a thing by its name, used as one in the item
+    ['The next pump will arrive in May.', 'kept', 'Corvane will release its next pump in May.'],
+    ['Deep Harbor will come out in May.', 'kept', 'Corvane will release the film Deep Harbor in May.'],
+    ['Relief will come out in May.', 'business_forecast', 'Corvane will release the film Deep Harbor in May. Relief workers left.'],
+    ['The Ohio line will start to recover in May.', 'business_forecast', 'The Ohio line will start to recover in May. Corvane makes pumps.'],
+    ['The slide in the shares will stop in May.', 'stock_forecast', 'The slide in the shares will stop in May.'],
+    // the thing itself, and what is no thing and no act
+    ['The purchase will be paid by workers.', 'business_forecast', 'Corvane makes pumps in Ohio. Workers will return to the plant in May.'],
+    ['The pump will be replaced by a better one.', 'business_forecast', 'The pump will be replaced by a better one. Corvane makes pumps.'],
+    ['The pump will be replaced in May.', 'kept', 'Corvane said the pump will be replaced in May.'],
+    ['The app will be made irrelevant.', 'business_forecast', 'The app will be made irrelevant. Corvane makes pumps.'],
+    ['Corvane will start to dominate the trade.', 'business_forecast', 'Corvane will start selling pumps in May. Corvane is in the trade.'],
+    ['Corvane will write off the year.', 'business_forecast', 'Corvane will write off $200 million this year.'],
+    ['Corvane will repay a loan that comes due in May.', 'kept', 'Corvane sold $1.5 billion of notes. It will use the money to repay a loan that comes due in May.'],
+    ['Corvane will show ads on its pumps.', 'business_forecast', 'Corvane will stop showing ads on its pumps in March.'],
+    ['Corvane dropped its bid and is buying its own shares again.', 'kept', 'Corvane will go back to buying its own shares after dropping its bid.'],
+  ])('%s -> %s on: %s', (line, wanted, itemText) => {
+    expect(reasonOf(line, { itemText })).toBe(wanted);
   });
 
   // Who plans, and who only may be the company
@@ -748,7 +799,7 @@ describe('4. what must keep passing: near misses, class by class', () => {
     ],
     value_word: [
       'Cheap imports from Asia hurt pump sales.', 'Expensive steel cut its margins.', 'Discount stores cut their pump orders.', 'Parts were in short supply, dealers said.', 'Corvane is the largest pump maker in the U.S.', 'Corvane is under investigation by a U.S. agency.',
-      'Corvane won state approval, a needed step before the sale.', 'The payment to dealers is overdue.', 'Corvane cut 90 jobs, its only cut this year.', 'Corvane bought Tellmark, its biggest deal yet.', 'The cut was the second in a year.',
+      'Corvane said it can absorb the cost.', 'Corvane can recall more pumps under the order.', 'Tickets for the new route went on sale in March.', 'Corvane is losing a contract with the Army.', 'Corvane needs a permit from the state.', 'Corvane won state approval, a needed step before the sale.', 'The payment to dealers is overdue.', 'Corvane cut 90 jobs, its only cut this year.', 'Corvane bought Tellmark, its biggest deal yet.', 'The cut was the second in a year.',
       'The deadline of the offer was extended by two weeks.', 'Corvane said the recall is extended to 2019 models.', 'The offer was extended until June.',
       'Corvane has 4,000 workers.', 'Corvane is closing its Dunmore plant.', 'Corvane is in talks to sell its unit in Brazil.', 'The shares are down 4% since the report.', 'This is the second recall this year.', 'Strong demand in Europe lifted sales.',
       'Weak demand cut pump orders by 12%.', 'Corvane\'s pumps are cheaper than those of Halden.', 'The plant is in Dunmore, Ohio.', 'The deal gives Corvane control of a motor maker.', 'The recall covers 40,000 pumps.', 'The plant can make 900 pumps a day.', 'Owners can return the pumps for a refund.',
@@ -786,18 +837,24 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     ['Dealers are nervous.', 'kept'],
     ['The new chief has his work cut out for him.', 'kept'],
     ['The numbers do not add up.', 'kept'],
-    ['The company can absorb the cost.', 'kept'],
     ['Halden is eating its lunch.', 'kept'],
+    ['Halden overpaid for its new unit.', 'kept'],
     // what a bill or a contract would do is a form of the future
     ['The union rejected a contract that would have raised pay by 12%.', 'business_forecast'],
     ['Lawmakers passed a bill that would ban the pumps.', 'business_forecast'],
     // "according to" is no verb of saying
     ['Pump sales will fall 5% this year, according to the company.', 'business_forecast'],
-    // one who speaks for the company, and says himself what will come; and a thing that acts, where the page lets only the company act
+    // one who speaks for the company, and says himself what will come; and what no one is said to expect
     ['A Corvane spokesperson said the plant will close in May.', 'business_forecast'],
-    ['The new pump will go on sale in April.', 'business_forecast'],
     ['The deal is expected to close in May.', 'business_forecast'],
-    ['The plant will open in 2028.', 'business_forecast'],
+    // what a thing costs, holds or does, though the item prints it; what others will do with it; and an act by a verb off the list
+    ['The pipeline will cost $2.8 billion.', 'business_forecast'],
+    ['The new jets will burn less fuel.', 'business_forecast'],
+    ['Two landowners will sue Corvane.', 'business_forecast'],
+    ['22 repair shops will leave Corvane\'s network in January.', 'business_forecast'],
+    ['About 900 workers will return to the Dunmore plant in May.', 'business_forecast'],
+    ['An outside firm will review Corvane\'s lending.', 'business_forecast'],
+    ['Corvane will lose 22 repair shops from its network.', 'business_forecast'],
     // beside an act: what is so while it happens, and an aim that is no result of the business
     ['Corvane will close its Dunmore plant while profit sinks.', 'kept'],
     ['Corvane will close its Dunmore plant to cut costs.', 'kept'],
