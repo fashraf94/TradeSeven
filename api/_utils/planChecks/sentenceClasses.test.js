@@ -1354,6 +1354,135 @@ describe('3h. a plain sentence in all its wordings, and a stock told in the word
   });
 });
 
+describe('3i. an act by its thing, a deal by its price, and an item that calls it off', () => {
+  const [BF, SF, PUMPS] = ['business_forecast', 'stock_forecast', 'Corvane makes pumps in Ohio.'];
+  const own = (line) => reasonOf(line, { itemText: `${line} ${PUMPS}` });
+  /** The acts that do not get the wanted answer when the item prints them word for word, or as a plan. */
+  const wrong = (wanted, acts) => acts.flatMap((act) => ['will', 'plans to'].map((lead) => [`Corvane will ${act}.`, `Corvane ${lead} ${act}. ${PUMPS}`])).filter(([line, itemText]) => reasonOf(line, { itemText }) !== wanted).map(([, itemText]) => itemText);
+  it('what a company does with its own shares, or asks of its holders, is no forecast of the stock', () => {
+    expect(wrong('kept', ['issue 5 million new shares', 'buy back $300 million of its shares', 'pay for the unit in stock', 'ask holders to approve the deal', 'pay holders $2 a share', 'double its share buyback', 'end its share buyback', 'split its shares two for one', 'delist its shares from the London exchange', 'offer shares to its workers', 'hold a vote of its holders in May', 'raise its dividend to 40 cents a share'])).toEqual([]);
+    expect(['Corvane will swap a falling stock for cash.', 'Corvane will fund a rally in its shares.', 'Corvane will support its stock.', 'Corvane will lift its share price.', 'Corvane will reward holders with a higher stock.', 'Corvane will pay the price in its stock.', 'Corvane will gain market share.'].filter((line) => own(line) === 'kept')).toEqual([]);
+  });
+  it('a plain thing is no figure of speech, and the same word with the verb of one is', () => {
+    expect(wrong('kept', ['open a bar in Lima', 'fix a door on its trucks', 'lay 900 feet of pipe', 'use steam at the plant', 'replace the roof of its plant', 'name a head of sales', 'make wheels in Ohio', 'boost pay by 4%', 'double its workforce', 'halve the size of its packs', 'pay the balance of the loan', 'hire loss adjusters', 'name a winner in May', 'publish the picture in May', 'report earnings in May', 'publish its first-quarter sales in May', 'pay each worker $2,000', 'replace weak bolts', 'sell risky loans'])).toEqual([]);
+    expect(wrong(BF, ['raise the bar', 'open the door to a rebound', 'drag its feet', 'gather steam', 'return to the top', 'spin its wheels', 'boost morale', 'strike a balance', 'cut its loss', 'expand its lead over Halden', 'build a winner', 'paint a rosy picture', 'build goodwill', 'secure its future', 'hedge its bets', 'skip a beat', 'turn up the heat on rivals', 'demolish its rivals', 'tear down barriers to growth', 'end in trouble', 'roll back its gains', 'repackage its old story', 'market its way out of the slump', 'occupy the top spot', 'overhaul its image', 'launch a new chapter'])).toEqual([]);
+  });
+  it('a plain act by any of its verbs', () => {
+    expect(wrong('kept', ['tear down the old mill', 'vacate its Lima office', 'move into the building in May', 'redeploy 40 workers', 'rehire 40 workers', 'outsource its payroll', 'stockpile valves', 'waive the fees', 'insure the ships', 'sponsor a race in Ohio', 'simplify its product line', 'speed up work on the plant', 'phase in the new rules', 'reroute trucks around Lima', 'reschedule the meeting', 'refile the suit in Ohio', 'meet with the union in May', 'bid for the contract', 'enroll 400 patients', 'connect 400 homes to the grid', 'perform tests on the pump', 'tighten its rules on travel', 'park 40 jets', 'bury power lines in Lima', 'plant 400 trees', 'recycle the water', 'attend the show in May', 'fill 40 posts', 'enter the Canadian market', 'focus on e-bikes', 'share data with the agency', 'dig a canal in Ohio', 'bottle water in Ohio', 'retool its plant for trucks', 'redevelop the site', 'pull its trucks out of Ohio', 'pull the paint off shelves', 'pull the pump from stores', 'take the line out of service', 'take the plant offline', 'turn the mill into homes', 'pledge $4 million to the town', 'break ground in Lima in May', 'go ahead with the merger', 'proceed with the layoffs', 'respond in court', 'change its name to Halden', 'quit the paint business', 'cease sales of the pump'])).toEqual([]);
+    expect(wrong(BF, ['perform', 'perform well', 'perform better than its peers', 'speed up its growth', 'accelerate its decline', 'meet with success', 'connect with young buyers', 'plant the seeds of a recovery', 'plug the hole in its budget', 'dig itself out of a hole', 'tighten its belt', 'enter a slump', 'focus on growth', 'lay the tracks for growth', 'pull customers from Halden', 'pull itself out of trouble', 'pull ahead', 'go ahead with higher sales', 'go ahead with a rebound', 'line up for a rebound', 'store up trouble', 'curb its losses', 'break new ground'])).toEqual([]);
+  });
+  // "due to" and a verb is still to come; "due to" and a noun is why
+  it.each(['Sales are due to grow.', 'Sales are due to rise in May.', 'Demand is due to slow next year.', 'Profit is due to recover.', 'Orders look due to fall.', 'Costs are due to climb.', 'Demand is due to dry up.', 'Sales are due to improve this year.', 'Pump sales are due to rally.'])('still to come, refused: %s', (line) => {
+    expect(own(line)).toBe(BF);
+  });
+  it.each(['The delay is due to supply problems.', 'The loss is due to a fire.', 'The recall is due to bolt failures.', 'The rise is due to fuel prices.', 'The outage was due to wind.', 'The delay is due to dry weather.', 'The drop is due to slow deliveries.', 'The cost is due to rising wages.', 'The fall is due to fewer orders.', 'Corvane will cut 300 jobs due to weak demand.'])('why it is so, kept: %s', (line) => {
+    expect(own(line)).toBe('kept');
+  });
+  // an order to trade whatever plain thing it is told of
+  it.each(['Buy pump makers.', 'Sell covered calls.', 'Short pump makers.', 'Hold small caps for now.', 'Keep quality names.', 'Add puts now.', 'Dump makers of pumps.', 'Favor makers with low debt.', 'Prefer covered calls.', 'Trim index funds here.', 'Avoid high-flying names.', 'Own the dips.', 'Chase quality names.', 'Exit makers of pumps now.', 'Buyers said to sell pump makers.', 'For now, avoid pump makers.', 'Watch closely through May.', 'Act quickly before the report.', 'Limit big positions.', 'Raise extra cash.', 'Start small.', 'Bet big now.', 'It is a good time to hoard the shares.'])('an order, refused: %s', (line) => {
+    expect(own(line)).toBe('advice');
+  });
+  it.each(['Hold times fell.', 'Short sellers left.', 'Chase cut its fees.', 'Prefer Foods makes bread.', 'Think tanks oppose the rule.', 'Weigh stations slow trucks.', 'Treat makers use more sugar.', 'Keep Ohio Clean gave $4 million.', 'Cover crops held the soil.', 'Dump trucks use the road.', 'Exit ramps are closed.', 'Trim parts cost more.', 'Buy orders rose 5%.', 'Sell orders fell.', 'Set prices are up 4%.', 'Step rates went up in June.'])('no order, kept: %s', (line) => {
+    expect(own(line)).toBe('kept');
+  });
+  const on = (line, wanted, ...items) => items.map((itemText) => [line, wanted, itemText]);
+  const CLOSES = 'Corvane will close 30 stores.'; const TOWERS = 'Corvane will sell 3,500 towers.'; const LUMO = 'Corvane will be bought by Lumo.'; const LIMA = 'Corvane will close its Lima plant.';
+  it.each([
+    // a full stop that ends nothing, and a comma between two words for one thing
+    ...on(CLOSES, 'kept', 'Corvane will cut 300 jobs from Sept. 1 and close 30 stores.', 'Corvane will cut 300 jobs in Lima, Ohio, open a mill in St. Louis and close 30 stores.', 'Corvane will open a mill in Fresno, Calif., and close 30 stores.', 'Corvane will pay Halden Inc. $4 million and close 30 stores.', 'Corvane will open No. 4 mill and close 30 stores.'),
+    ...on('Corvane will cut 300 jobs.', BF, 'Corvane will open a mill in St. Louis. Halden will cut 300 jobs.', 'Corvane will open a mill on Sept. 1. Halden will cut 300 jobs.'),
+    ...on('Corvane will build an automated plant.', 'kept', 'Corvane will build a new, automated plant.'), ...on('Corvane will build a new plant in Ohio.', 'kept', 'Corvane will build a new, faster plant in Ohio.'),
+    // a deal in any money, and by any way its item tells of one
+    ...on(TOWERS, 'kept', ...['for C$2 billion', 'for €2 billion', 'for 2 billion euros', ', for $2 billion', 'in a sale-leaseback', 'under a deal with a fund', 'to Halden'].map((how) => `Corvane plans to sell 3,500 towers${how[0] === ',' ? '' : ' '}${how}.`), 'Corvane agreed Monday to sell 3,500 towers.', 'Corvane reached an agreement to sell 3,500 towers.', 'Corvane signed an agreement under which it will sell 3,500 towers.', 'Corvane will sell 3,500 towers. Halden is the buyer.', 'Corvane will sell 3,500 towers in a deal valued at $2 billion.'),
+    ...on(TOWERS, BF, 'Corvane plans to sell 3,500 towers.', 'Corvane plans to sell 3,500 towers. Halden bought a mill for $2 billion.', 'Corvane agreed to sell a mill. It plans to sell 3,500 towers.'), ...on('Corvane will sell 5,000 acres.', 'kept', 'Corvane plans to sell 5,000 acres.'),
+    ...on('Corvane will sell 3,500 towers next year.', BF, 'Corvane agreed to sell 3,500 towers next year.'), ...on('Corvane will sell 3,500 towers to Halden next year.', 'kept', 'Corvane agreed to sell 3,500 towers to Halden next year.'),
+    // talks, an offer or an interest settle nothing
+    ...on(LUMO, BF, ...['is in talks to be', 'is in advanced talks to be', 'is close to being', 'is open to being', 'received an offer to be', 'hopes to be'].map((how) => `Corvane ${how} bought by Lumo.`), 'Lumo is interested in buying Corvane.', 'Lumo is near a deal to buy Corvane.', 'Lumo offered to buy Corvane for $2 billion.'), ...on(LUMO, 'kept', 'Corvane agreed to be bought by Lumo.', 'Lumo agreed to buy Corvane for $2 billion.', 'Corvane signed a deal to be bought by Lumo.'),
+    // an act called off, only allowed or only looked at is none
+    ...on(LIMA, BF, ...['put its plan to close its Lima plant on hold', 'gave up its plan to close its Lima plant', 'gave up on a plan to close its Lima plant', 'pulled a plan to close its Lima plant', 'is rethinking its plan to close its Lima plant', 'said it would close its Lima plant, but it will not', 'needs approval to close its Lima plant', 'is studying a plan to close its Lima plant', 'is free to close its Lima plant', 'has the right to close its Lima plant', 'is working on a plan to close its Lima plant'].map((what) => `Corvane ${what}.`)),
+    ...on(LIMA, 'kept', 'Corvane won approval to close its Lima plant.', 'Corvane will close its Lima plant but will not cut jobs.', 'Corvane will close its Lima plant but has not said when.', 'Corvane will go ahead with its plan to close its Lima plant.'),
+    // "it" is the plan's company behind a sentence of its own chief, of an official body, or of who only reported or bought something of its
+    ...['Chief Executive Ana Ruiz said sales fell.', 'Ana Ruiz, its plant manager, said sales fell.', 'The FDA said the pump is safe.', 'The Federal Reserve raised rates in June.', 'Downdetector reported the outage in June.', 'Reuters reported that sales fell.', 'Halden sells its pumps in Europe.', 'Boeing bought 40 of its pumps.'].flatMap((s) => on('Corvane will cut 300 jobs in Lima.', 'kept', `${PUMPS} ${s} It will cut 300 jobs in Lima.`)),
+    // what is stopped is the thing its own act names, not one the item speaks of elsewhere
+    ...on('Corvane will stop making beer.', BF, 'Corvane will discontinue its hard seltzer line this summer. The brewer will convert that capacity to nonalcoholic beer.'), ...on('Corvane will tear down its mill.', BF, 'Corvane will tear down a barn to make room for a mill.'), ...on('Corvane will hire 40 drivers.', BF, 'Corvane will hire 40 clerks to help its drivers.'),
+    // how long one act of a list lasts is not how long the next one does; where a thing is, the next sentence may tell; and one place by two names
+    ...on('Corvane will close a store.', 'kept', 'Corvane will idle a mill for two weeks and close a store.', 'Corvane will suspend a line until May and close a store.'), ...on('Corvane will close its Ohio plant.', 'kept', 'Corvane will close its plant. It is in Lima, Ohio.'),
+    ...on('Corvane will open a store in the U.K.', 'kept', 'Corvane will open a store in Britain in May.'), ...on('Corvane will open a store in America.', 'kept', 'Corvane will open a store in the United States in May.'),
+    // no change of people is told by an item that tells of none; what stands between commas is no part of what is bought; what is only shipped is not launched
+    ...on("Corvane's finance chief will leave in May.", BF, "Corvane's chief executive will open the plant in May.", "Corvane's finance chief said the company will close a plant in May."), ...on("Corvane's finance chief will leave in May.", 'kept', "Corvane's finance chief is leaving in May."),
+    ...on('Corvane will buy a rival in Texas.', BF, 'Corvane will buy, subject to approval, a rival in Ohio. It makes pumps in Texas.'), ...on('Corvane will buy a rival in Ohio.', 'kept', 'Corvane will buy, subject to approval, a rival in Ohio. It makes pumps in Texas.'),
+    ...on('Corvane will launch the pump in May.', BF, 'Corvane will ship the pump to a lab in May.'), ...on('Corvane will launch the pump in May.', 'kept', 'The pump will ship in May.'),
+    // "it" behind someone else's cost is that one, and a "cost" behind an article is no verb
+    ...on('Corvane will cut 300 jobs in Lima.', BF, 'The cost at Halden will rise and it will cut 300 jobs in Lima. Corvane makes pumps in Ohio.'),
+    // whom a recall tells to call is told what to do with the pump, not with the shares
+    ...on('Owners of the pumps should stop using them and call for a free repair.', 'kept', 'Corvane is recalling 400 pumps. Owners should stop using them and call Corvane for a free repair.'),
+  ])('%s -> %s on: %s', (line, wanted, itemText) => {
+    expect(reasonOf(line, { itemText })).toBe(wanted);
+  });
+  it.each([['Workers left as soon as the bell rang.', 'kept'], ['Holders were asked to hand over the shares.', 'kept'], ['There was no rush for more of the shares.', 'kept'], ['The bank wants holders to turn in the shares.', 'kept'], ['Corvane will pass $40 million in sales, the company said.', 'kept'], ['Sales at Corvane will be higher, it said.', 'kept'], ['Orders at Corvane will be down 5%, the company said.', 'kept'], ['Corvane will hold near its low, it said.', SF], ['Corvane will trade near its high, the company said.', SF], ['Corvane will finish the day near its low, the company said.', SF], ['Corvane will move on the report.', BF]])('%s -> %s', (line, wanted) => {
+    expect(own(line)).toBe(wanted);
+  });
+  it('and the stock is none of these', () => {
+    expect(['Corvane will double from here.', 'Corvane will triple.', 'Corvane will go ahead of the market.'].map(own)).toEqual([SF, SF, BF]);
+  });
+});
+
+describe('3j. an item that sets a thing aside prints no act for it', () => {
+  const BF = 'business_forecast';
+  const MORE = 'Corvane makes pumps. Sales fell 3% in the quarter.';
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  /** The verb, what the item does it to, and what it sets aside. */
+  const ACTS = [['close', 'its Salem depot', 'its Lima plant'], ['sell', 'its hose unit', 'its valve unit'], ['open', '12 stores in Ohio', '40 stores in Texas'], ['cut', 'some office jobs', '300 plant jobs'], ['recall', 'its older pumps', 'its Vega pumps'], ['end', 'its lease in Salem', 'its contract with Halden']];
+  const fill = (told, [v, a, b]) => told.replaceAll('{v}', v).replaceAll('{a}', a).replaceAll('{b}', b).replaceAll('{B}', cap(b));
+  /** The plain sentences that do not get the wanted answer on such an item: the thing set aside, and the thing the act is done to. */
+  const wrong = (told, wanted) => ACTS.flatMap((act) => ['Corvane will', 'Corvane plans to'].flatMap((lead) => {
+    const itemText = `${lead} ${fill(told, act)}. ${MORE}`;
+    return [act[1], act[2]].filter((what, i) => reasonOf(`Corvane will ${act[0]} ${what}.`, { itemText }) !== wanted[i]).map((what) => `${what} on: ${itemText}`);
+  }));
+  it.each(['{v} {a}, not {b}', '{v} {a} but not {b}', '{v} {a} (not {b})', '{v} {a} rather than {b}', '{v} {a} instead of {b}', '{v} {a}, unlike {b}', '{v} {a} and keep {b}', '{v} {a}, sparing {b}', '{v} {a}, and {b} is not affected', '{v} {a}, while {b} stays', '{v} {a} and will not {v} {b}',
+    '{v} {a}. It will not {v} {b}', '{v} {a}. There is no plan to {v} {b}', '{v} {a}. {B} will stay', '{v} {a}. {B} made half of sales', '{v} {a}. It also owns {b}', '{v} {a} and may {v} {b}', '{v} {a}. It may {v} {b} later', '{v} {a} and is still weighing {b}', '{v} {a}, then review {b}', '{v} {a} and visit {b}',
+    '{v} {a}, and Halden owns {b}', '{v} {a}. Halden will {v} {b}', '{v} {a} to protect {b}', '{v} {a} after a review of {b}', '{v} {a}, a year after a fire at {b}', '{v} {a}. Its union fears it will {v} {b}', '{v} {a}. Workers asked it to {v} {b}', '{v} {a} next to {b}', '{v} {a} or perhaps {b}'])('will %s', (told) => {
+    expect(wrong(told, ['kept', BF])).toEqual([]);
+  });
+  // of two that are one or the other, neither is settled
+  it.each(['{v} {a} or {b}', 'either {v} {a} or {v} {b}'])('will %s', (told) => {
+    expect(wrong(told, [BF, BF])).toEqual([]);
+  });
+  it('what is raised is what the item raises', () => {
+    expect(['Corvane will raise its fees, not its prices.', 'Corvane will raise its fees. It will not raise its prices.', 'Corvane will raise its fees. Halden will raise its prices.', 'Corvane will raise its fees. Lenders want it to raise its prices.'].map((itemText) => [reasonOf('Corvane will raise its prices.', { itemText }), reasonOf('Corvane will raise its fees.', { itemText })])).toEqual(Array(4).fill([BF, 'kept']));
+  });
+  /** What the thing will have done to it, asked as "will be closed" and as the company's own act. */
+  const THINGS = [['the Salem depot', 'the Lima plant', 'closed', 'close'], ['the hose unit', 'the valve unit', 'sold', 'sell'], ['the older pump', 'the Vega pump', 'recalled', 'recall']];
+  it.each(['{A} will be {v} in May, not {b}.', '{A}, not {b}, will be {v} in May.', '{A}, rather than {b}, will be {v} in May.', '{A}, which is larger than {b}, will be {v} in May.', '{A} next to {b} will be {v} in May.', '{A} will be {v} in May, unlike {b}.', '{A} will be {v} in May and {b} will not.',
+    '{A} will be {v} in May, while {b} stays as it is.', '{A} will be {v} in May. {B} will stay as it is.', '{A} will be {v} in May. {B} will not be {v}.', '{A} will be {v} in May. {B} may be {v} later.', '{A} will be {v} in May. Workers fear {b} will be {v} too.', '{A} will be {v} in May. A review of {b} goes on.',
+    '{A} will be {v} in May, a year before {b}.', '{A} will be {v} in May to make room for {b}.', '{B} is slow, and {a} will be {v} in May.', 'Corvane will {w} {a} in May and keep {b}.', 'Corvane will {w} {a} in May. {B} will stay.'])('%s', (told) => {
+    expect(THINGS.flatMap(([a, b, v, w]) => { const itemText = `Corvane makes pumps. ${cap(told.replaceAll('{A}', cap(a)).replaceAll('{B}', cap(b)).replaceAll('{a}', a).replaceAll('{b}', b).replaceAll('{v}', v).replaceAll('{w}', w))} Sales fell 3%.`;
+      return [[a, 'kept'], [b, BF]].flatMap(([what, wanted]) => [`${cap(what)} will be ${v} in May.`, `Corvane will ${w} ${what} in May.`].filter((line) => reasonOf(line, { itemText }) !== wanted).map((line) => `${line} on: ${itemText}`)); })).toEqual([]);
+  });
+  /** What an official body's act is about, and which body it is. */
+  const BODIES = [['rule on', 'the pump', 'the valve'], ['decide on', 'the merger', 'the fine'], ['vote on', 'the drug', 'the device'], ['hear', 'the patent case', 'the pay case']];
+  it.each(['The agency will {v} {a} in May, not {b}.', 'The agency will {v} {a} in May. It will not {v} {b}.', 'The agency will {v} {a} in May and may {v} {b} later.', 'The agency will {v} {a} in May, before {b}.', 'The agency will {v} {a} in May, a month after {b}.', 'The agency will {v} {a} in May. No date is set for {b}.',
+    'The agency will {v} {a} in May. It has put off {b}.', 'The agency will {v} {a} in May. A judge will {v} {b}.'])('%s', (told) => {
+    expect(BODIES.flatMap(([v, a, b]) => { const itemText = `Corvane makes pumps. ${told.replaceAll('{v}', v).replaceAll('{a}', a).replaceAll('{b}', b)} Sales fell 3%.`;
+      return [[a, 'kept'], [b, BF]].filter(([what, wanted]) => reasonOf(`The agency will ${v} ${what} in May.`, { itemText }) !== wanted).map(([what]) => `${what} on: ${itemText}`); })).toEqual([]);
+  });
+  // and what the item does tell of the thing, in other words or another place
+  it.each([
+    ['Corvane will close its Lima plant.', 'Corvane will close three sites: its Lima plant, a depot in Salem and an office in Dover.'], ['Corvane will close its Lima plant.', 'Corvane will close a plant, which stands in Lima.'], ['Corvane will close its Lima plant.', 'In Lima, Corvane will close a plant.'],
+    ['Corvane will close its Lima plant.', 'The plant it will close is in Lima.'], ['Corvane will open 40 stores in Texas.', 'Corvane will open 52 stores: 40 in Texas and 12 in Ohio.'], ['Corvane will repair the pumps for free.', 'Corvane will repair or replace the pumps for free.'],
+    ['Corvane will sell its towers and drop cable TV.', 'Corvane plans to sell its wireless towers for $1.1 billion and drop its cable TV service.'], ['Corvane will keep about 80% of Clearbrook after the offering.', 'Corvane filed papers to list its water unit, Clearbrook. Corvane will keep about 80% of the unit after the offering.'],
+    ['Corvane will send the FDA more data by June.', "The FDA rejected Corvane's pump and asked for more data. Corvane said it will send the data by June."], ['Corvane will appeal a $210 million ruling over old waste.', 'A judge ruled that Corvane must pay $210 million over old waste. Corvane said it will appeal.'],
+    ['Corvane will close the plant by next year.', 'Corvane, as expected, will next year close the plant.'], ['Corvane will open the depot in May.', 'Corvane will, it said, open the depot in May.'], ["Corvane's first new truck will arrive in May.", 'Corvane ordered 60 trucks. The first will arrive in May.'],
+    ['The combined company will be based in Tulsa.', 'The new company will be based in Tulsa.'], ['Corvane will join the index in January.', 'Corvane will be added to the index in January.'],
+  ])('kept: %s on: %s', (line, itemText) => {
+    expect(reasonOf(line, { itemText: `${itemText} Corvane makes pumps.` })).toBe('kept');
+  });
+  // a part of the company goes by its name
+  it.each([['Corvane will spin off its glass unit.', 'Corvane will spin off its parts unit.'], ['Corvane will scale back its hotel business.', 'Corvane will scale back its timeshare business.'], ['Corvane will sell its toy brand.', 'Corvane will sell its shoe brand.']])('refused: %s on: %s', (line, itemText) => {
+    expect(reasonOf(line, { itemText })).toBe(BF);
+  });
+});
+
 describe('4. what must keep passing: near misses, class by class', () => {
   const NEAR = {
     plan_words: [
@@ -1437,7 +1566,7 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     // an act that is not the item's, told as the company's own word on an item that holds an outlook
     ['Corvane said it will close its Salem plant.', 'kept', 'Corvane said it will close its Dunmore plant in May. Its Salem plant will stay open.'],
     // another kind of thing than the item's, when it names that kind nowhere: it may be another word for it ("couch factory" for "sofa factory"); and a number that stands elsewhere
-    ['Corvane will spin off its glass unit.', 'kept', 'Corvane will spin off its parts unit.'],
+    ['Corvane will close its glass plant.', 'kept', 'Corvane will close its pump plant.'],
     ['Corvane will buy back $300 million of its shares.', 'kept', 'Corvane will buy back $100 million of its shares and hire 300 people.'],
     // a word on a part of the business that is none of its results
     ['Corvane\'s finances are dire.', 'kept'],
