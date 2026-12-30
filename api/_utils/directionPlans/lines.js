@@ -86,6 +86,12 @@ export const RUN_NONE_LINES = Object.freeze({
 });
 /** The first look ended with no company to make a plan for (and the form's own "no company" line does not apply). */
 export const RUN_NOTHING_FOUND = 'The research did not find a company to make a plan for.';
+/**
+ * The same ending, when the first look did find companies of the area and the screen names them (named.js): the founder's
+ * words of 29 Dec 2026, by how many names stand under the line. Neither says that one of them gains.
+ */
+export const RUN_FOUND_SEVERAL = 'The research found companies in this direction, but did not make a plan for any of them.';
+export const RUN_FOUND_ONE = 'The research found a company in this direction, but did not make a plan for it.';
 /** The first look itself could not be finished (its steps failed, or its next step could not be run three times in a row). */
 export const RUN_FIRST_LOOK_FAILED = 'The research could not finish its first look, so no plan was made.';
 /** The player closed the direction (the older close) before a plan was made. */

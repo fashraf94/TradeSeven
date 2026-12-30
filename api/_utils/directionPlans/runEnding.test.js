@@ -16,7 +16,7 @@ import { FORM_FIELDS, FORM_SHAPE } from '../../../src/constants/sharedResearch.j
 import { awaitingReadOf, failedFormStep, formReadOf, formStepKindOf, openingFormOf, settleFormStep } from '../sharedResearch/form.js';
 import { formRouteOf } from '../sharedResearch/formRoute.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
-import { RUN_ENDINGS, RUN_IDLE_MS, RUN_STOPS, RUN_STUCK_TRIES, newRunOf, runFormBlockOf, runFormIdOf, runViewOf } from './run.js';
+import { RUN_ENDINGS, RUN_IDLE_MS, RUN_STOPS, RUN_STUCK_TRIES, mayName, newRunOf, runFormBlockOf, runFormIdOf, runStandingOf, runViewOf } from './run.js';
 import { agentChoiceOf } from './fanOut.js';
 import * as L from './lines.js';
 
@@ -164,6 +164,7 @@ const ENDED = [
   ['a first look that ended and says no reason', early(firstLookOver({ route: { state: 'read', kind: 'direction' } })), 'no_plan', L.RUN_NOTHING_FOUND],
   ['a run closed with companies found and no plan opened', early(atChoice(2), { run: { open: false } }), 'no_plan', L.RUN_NOTHING_FOUND],
   ['the month ran out at the read', early(unread(), { run: MONTH }), 'month', L.RUN_STOPPED_MONTH_NO_PLAN],
+  ['the month ran out as the first look came to its choice with no company', early(atChoice(0), { run: MONTH }), 'month', L.RUN_STOPPED_MONTH_NO_PLAN],
   ['the month ran out with a part missing in the one plan that ended', withPlans(['partMissing', 'running'], MONTH), 'month', L.RUN_STOPPED_MONTH_NO_PLAN],
   ['the month ran out with one plan finished', withPlans(['finished', 'running'], MONTH), 'month', L.RUN_STOPPED_MONTH],
   ['left for a week at its first look', early(looking(), { run: WEEK }), 'week', L.RUN_STOPPED_WEEK],
@@ -173,6 +174,40 @@ const GOING = [
   ['reading', early(unread())], ['finding', early(looking())], ['finding', early(atChoice(3))],
   ['filling', withPlans(['running'])], ['filling', withPlans(['finished', 'running', 'partMissing'])], ['filling', withPlans(['givenUp', 'running'])],
 ];
+
+// The go of 29 Dec 2026: a direction that came to no plan can have found companies of its area (named.js), kept on the run by the
+// write that closes it. ONE ending may name them, the one that says the research found no company to make a plan for, and its
+// line then speaks of them. Every other ending answers as if nothing were kept there, letter for letter.
+describe('how a run ended, with the companies it found kept on it', () => {
+  const FOUND = [
+    { symbol: 'DAL', name: 'Delta Air Lines Inc', write: 'Delta Air Lines Inc' }, { symbol: 'KO', name: 'The Coca-Cola Company', write: 'KO' }, { symbol: 'LUV', name: 'Southwest Airlines Company', write: 'Southwest Airlines Company' },
+  ];
+  const keptOn = (run, n) => ({ ...run, origin: { ...run.origin, run: { ...run.origin.run, named: FOUND.slice(0, n).map(({ symbol, name }) => ({ symbol, name })) } } });
+  const MAY_NAME = ['a first look that came to its choice with no company', 'a first look that came to its choice with no company, its search failed'];
+  const SEVERAL = 'The research found companies in this direction, but did not make a plan for any of them.';
+  const ONE = 'The research found a company in this direction, but did not make a plan for it.';
+
+  it('the two rows are there, and today they say the same line', () => {
+    expect(ENDED.filter(([what]) => MAY_NAME.includes(what)).map(([, , ending, line]) => [ending, line])).toEqual([['no_company', L.RUN_NOTHING_FOUND], ['first_look_failed', L.RUN_NOTHING_FOUND]]);
+  });
+  it.each(ENDED)('%s', (what, run, ending, message) => {
+    const without = view(run);
+    expect(Object.hasOwn(without, 'named')).toBe(false);
+    expect(view(keptOn(run, 0))).toEqual(without);
+    expect(mayName({ origin: run.origin, at: runStandingOf({ ...run, siblings: run.siblings ?? [], nowMs: NOW_MS }) })).toBe(MAY_NAME.includes(what));
+    for (const n of [1, 2, 3]) {
+      const v = view(keptOn(run, n));
+      if (!MAY_NAME.includes(what)) expect(v, `${n} kept`).toEqual(without);
+      else expect(v, `${n} kept`).toEqual({ ...without, ending, message: n === 1 ? ONE : SEVERAL, named: FOUND.slice(0, n) });
+    }
+    // a line said for this one answer takes the line's place and no company's
+    expect(view(keptOn(run, 2), { note: 'A line for this answer.' })).toEqual({ ...view(keptOn(run, 2)), message: 'A line for this answer.' });
+    expect(message).not.toBe(ONE);
+  });
+  it.each(GOING)('a run that goes on names none, and neither does it once it is left for a week (%s)', (_state, run) => {
+    for (const at of [{}, { nowMs: NOW_MS + RUN_IDLE_MS }]) expect(view(keptOn(run, 3), at)).toEqual(view(run, at));
+  });
+});
 
 describe('how a run ended', () => {
   it('the closed list, pinned; the two ways it is stopped are the run\'s own', () => {

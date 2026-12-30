@@ -198,6 +198,20 @@ describe('the delete: A\'s documents, in batches, store by store; B\'s untouched
     // the other player's session, with its own three, is as it was
     expect(db.raw(theirs).data).toMatchObject(more('another-area'));
   });
+  // The go of 29 Dec 2026: the companies a direction that came to no plan found are kept on its run (directionPlans/named.js). The run is in
+  // the research session, so they go with that document.
+  it('the companies a run found go with its session, and are named nowhere the removal says', async () => {
+    const path = 'sharedResearchSessions/s_a_1';
+    const theirs = 'sharedResearchSessions/s_b_1';
+    const run = (name) => ({ run: { named: [{ symbol: 'MADE', name }] } });
+    const seed = seedAB();
+    const db = makeRemovalDb({ ...seed, [path]: { ...seed[path], ...run('Made-up Airways') }, [theirs]: { ...seed[theirs], ...run('Another Made-up Line') } });
+    const left = () => JSON.stringify(snapshotOf(db, db.paths()));
+    const plan = await planFirestore(db, A);
+    expect([plan.anomalies, JSON.stringify(plan).includes('Made-up Airways'), left().includes('Made-up Airways')]).toEqual([[], false, true]);
+    await deleteFound(db, plan);
+    expect([db.raw(path), left().includes('Made-up Airways'), db.raw(theirs).data.run]).toEqual([null, false, run('Another Made-up Line').run]);
+  });
   // Plain plan ideas, Part B (its build prompt, rule 12: "A new stored field of a player's plan joins the player's copy and the
   // removal, with their tests."). Newly stored: `plainLines`, beside the form on the research session, and, once the plan is
   // followed, on the plan. The removal deletes both documents whole, so the lines go with them; its plan reads the owner fields

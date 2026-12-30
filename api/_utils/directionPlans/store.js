@@ -13,7 +13,7 @@
 //   openRunForms     opening the forms: one transaction, no model call. Twice is once.
 //   settleRun        what an advance leaves on the run: when it moved and who moved it, the tries that moved nothing,
 //                    the tries in a row that could not run a form's step, why it waits, and the close once nothing
-//                    more will move it.
+//                    more will move it, with the companies a direction that came to no plan found (named.js).
 //
 // THE MONEY is asked of the ledger and never worked out here: sharedResearch/store.js readFormRoom reads the master
 // switch and the player's month and answers what the amounts in money.js cover (playerSpend/ledger.js planRoom, the
@@ -30,9 +30,10 @@ import { RESEARCH_WORK_COLLECTION, isOwnedRecord } from '../researchRecords/mode
 import { researchWorkRefOf } from '../researchRecords/store.js';
 import {
   isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, ranEmpty, runViewOf, inFlight, diedStep, runTriesOf, triedLately, runStepIdOf,
-  failedRunOf, failedRunCountAt, jobTriesOf, withoutJobTries,
+  failedRunOf, failedRunCountAt, jobTriesOf, withoutJobTries, mayName,
 } from './run.js';
 import { fanOutOf, formsWantedOf, leftOutOf } from './fanOut.js';
+import { areaFoundIn, namedIn } from './named.js';
 import { runStartAskOf, runFormsAskOf } from './money.js';
 import { RUN_IN_FLIGHT, RUN_MONTH_START, RUN_PAUSED_START, RUN_DAY_GIVEN_BACK, formsOpenedLineOf, researchChoseLineOf } from './lines.js';
 import { isDirectionForm } from '../sharedResearch/form.js';
@@ -252,6 +253,31 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
 
 // ── what an advance leaves on the run ───────────────────────────────────────
 
+/** How long the close waits for the record it reads the companies' names in: as long as the tab waits for its offers (offers.js). */
+export const NAMES_DEADLINE_MS = 1500;
+
+/**
+ * The companies the write that closes a run keeps on it (named.js): of a direction that came to no plan, and only when its
+ * first look found any; else none. The facts are in the research record, read here once. CLOSING NEVER WAITS ON THEM (the
+ * go of 29 Dec 2026): a record that is missing or another player's, one that has not come in NAMES_DEADLINE_MS, and any
+ * fault on the way, give no names, and the run closes with the line it always had. So the record is read beside the
+ * transaction and not through it: a read that fails inside one can take the close down with it.
+ */
+async function namesAtClose(db, { uid, origin, at }) {
+  let timer = null;
+  try {
+    if (!mayName({ origin, at }) || areaFoundIn(origin).length === 0) return [];
+    const slow = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('the record is slow to come'), { code: 'read_slow' })), NAMES_DEADLINE_MS); });
+    const record = dataOf(await Promise.race([researchWorkRefOf(db, origin.researchWorkId).get(), slow]));
+    return isOwnedRecord(record, uid) ? namedIn({ session: origin, record }) : [];
+  } catch (err) {
+    console.error(`[direction-plans] the companies run ${origin.sessionId} found could not be named: ${err?.name} ${err?.code ?? ''}`.trimEnd());
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * After an advance's steps: one transaction on the run's first session (its other forms are read, never written).
  *   moved      something of the run changed: `movedAt`, who moved it, the tries back to zero, the wait cleared
@@ -318,7 +344,8 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  * and this settling is taken off the same way, with no reading of the switch behind it; the next request that meets
  * the pause writes it again. And a run whose mark was taken off is not marked when the next pass reads it, so that
  * pass may not read the switch, and a try of it that ends paused is then free once more, as a first one is (job.js).
- * And the close, once nothing more will move the run (a form given up after RUN_STUCK_TRIES tries can move no more).
+ * And the close, once nothing more will move the run (a form given up after RUN_STUCK_TRIES tries can move no more). The
+ * same write keeps the companies a direction that came to no plan found, when there are any (namesAtClose).
  * Written only when the block changes.
  * @returns {Promise<{ origin: object, siblings: object[] }>} the run's sessions as this leaves them
  */
@@ -376,7 +403,11 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
     }
     if (JSON.stringify(tries) !== JSON.stringify(run.tries ?? {})) run = { ...run, tries };
     const at = runStandingOf({ origin: { ...origin, run }, siblings, nowMs });
-    if (at.over) run = closedRunOf(run, at, nowIso);
+    if (at.over) {
+      run = closedRunOf(run, at, nowIso);
+      const named = await namesAtClose(db, { uid, origin: { ...origin, run }, at });
+      if (named.length > 0) run = { ...run, named };
+    }
     if (JSON.stringify(run) === JSON.stringify(origin.run)) return read;
     tx.update(sessionRefOf(db, runId), { run });
     return { origin: { ...origin, run }, siblings };

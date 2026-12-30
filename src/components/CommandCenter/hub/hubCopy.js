@@ -886,6 +886,8 @@ export const PLANS_HUB_COPY = Object.freeze({
     marks: Object.freeze({ done: 'done', open: 'not yet', failed: 'not finished' }),
     notFinished: 'Not finished',
     ready: (n, direction) => `${n === 1 ? '1 plan is' : `${n} plans are`} ready from "${direction}".`,
+    /** Over the companies a run found and made no plan for, while a direction can be given (the founder's words of 29 Dec 2026). The line above them is the server's. */
+    pick: Object.freeze({ several: 'Pick one to make it your next direction.', one: 'You can make it your next direction.' }),
   }),
   board: Object.freeze({
     toChoose: (n) => (n === null ? 'To choose from' : `To choose from · ${n}`),

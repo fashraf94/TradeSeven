@@ -83,6 +83,8 @@ function noticeOf(v) {
 const offerOf = (v) => (isObject(v) && text(v.id) && text(v.text) ? { id: v.id, text: v.text, why: text(v.why), ...(text(v.why) && text(v.footnote) ? { footnote: v.footnote } : {}) } : null);
 
 const namedOf = (v) => ({ symbol: text(v.symbol), name: text(v.name) });
+/** A company a run found and made no plan for, with the text a tap on it puts in the direction box. One that comes without any of the three is not taken. */
+const foundCompanyOf = (v) => (isObject(v) && text(v.symbol) && text(v.name) && text(v.write) ? { symbol: v.symbol, name: v.name, write: v.write } : null);
 
 /** Where a direction started: a place the screen has words for, with the player's own; anything else is none. */
 const startedFromOf = (v) => (isObject(v) && oneOf(STARTED_FROM_PLACES, v.place) && text(v.thought) ? { place: v.place, thought: v.thought } : null);
@@ -106,6 +108,7 @@ export const runOver = (run) => RUN_OVER.includes(run?.state);
 function runOf(v) {
   const state = isObject(v) ? oneOf(RUN_STATES, v.state) : null;
   if (state === null || !text(v.runId)) return null;
+  const named = listOf(v.named, foundCompanyOf);
   return {
     runId: v.runId,
     direction: text(v.direction),
@@ -121,6 +124,7 @@ function runOf(v) {
     finished: whole(v.finished),
     ending: oneOf(RUN_ENDINGS, v.ending),
     message: text(v.message),
+    ...(named.length > 0 ? { named } : {}),
   };
 }
 

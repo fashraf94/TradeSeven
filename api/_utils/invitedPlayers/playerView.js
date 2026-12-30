@@ -135,13 +135,15 @@ const STARTED_FROM = Object.freeze({ place: P, thought: P });
 /**
  * A run (plans from a direction, session 1; directionPlans/run.js runViewOf): the screens' contract v1.1, section 2,
  * field by field. A field of the run that is not named here never reaches an invited player. `ending` is a code from the
- * run's own fixed list (RUN_ENDINGS), which the screen picks its words by.
+ * run's own fixed list (RUN_ENDINGS), which the screen picks its words by. `named`: the companies a run that came to no
+ * plan found, each with what a tap on it writes (directionPlans/named.js).
  */
 const RUN = Object.freeze({
   runId: P, direction: P, startedFrom: STARTED_FROM, state: P, startedAt: P, endedAt: P, movedAt: P, finishesAlone: P,
   forms: [{ sessionId: P, symbol: P, name: P, state: P, parts: [{ key: P, state: P }], line: P }],
   leftOut: [{ symbol: P, name: P, line: P }],
   finished: P, ending: P, message: P,
+  named: [{ symbol: P, name: P, write: P }],
 });
 
 /**

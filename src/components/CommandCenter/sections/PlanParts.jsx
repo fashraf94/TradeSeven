@@ -1,7 +1,7 @@
 // src/components/CommandCenter/sections/PlanParts.jsx
 //
-// The Plans tab, session 2 — THE SMALL PARTS its box, its run, its board and a plan's page share: a plain line, words for a screen reader
-// alone, a plan's level in words, and the ring.
+// The Plans tab, session 2 — THE SMALL PARTS its box, its run, its board and a plan's page share: a plain line, the pill a direction is picked
+// with, words for a screen reader alone, a plan's level in words, and the ring.
 //
 // THE RING (the founder's ruling of 22 Dec 2026): two halves that never meet. The left is the research, its three parts lit by the level;
 // the right is the archetype's. A plan with no archetype has no right half at all: the drawing closes up to the left half's own width.
@@ -11,13 +11,30 @@
 
 import React from 'react';
 import { HUB_COPY, PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
-import { C, HAIR, tint } from '../hub/hubStyle';
+import { C, HAIR, HAIR_2, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { ringLitOf } from '../hub/planBoardModel';
+
+/** The card a plain line stands in, for a line that has something under it (RunPanel.jsx). */
+export const lineCardStyle = (over = null) => ({ borderRadius: 14, border: `1px solid ${HAIR}`, background: C.surface, padding: '16px 16px 17px', fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere', ...over });
 
 /** One plain line on the tab. */
 export function PlansLine({ children, ...rest }) {
-  return <div {...rest} style={{ borderRadius: 14, border: `1px solid ${HAIR}`, background: C.surface, padding: '16px 16px 17px', fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{children}</div>;
+  return <div {...rest} style={lineCardStyle()}>{children}</div>;
 }
+
+/** What a direction is picked with: an offered one (DirectionBox.jsx), or a company the last run found (RunPanel.jsx). */
+export function pillStyle({ picked = false, off = false }) {
+  const edge = picked ? C.teal : HAIR_2;
+  return {
+    appearance: 'none', font: 'inherit', cursor: off ? 'not-allowed' : 'pointer', minHeight: PHONE_TARGET, padding: '4px 14px', borderRadius: 22, textAlign: 'left',
+    background: picked ? tint('teal', 0.1) : 'transparent', border: `1px solid ${edge}`, color: picked ? C.ink : C.ink2,
+  };
+}
+
+/** A part that can go while the focus is in it: the panel, which stays, takes it. Read as the part goes, while it is still there. */
+export const handsOn = (el) => () => {
+  if (el.contains(document.activeElement)) el.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
+};
 
 /** Words only a screen reader is given. */
 export function Unseen({ children }) {

@@ -7,10 +7,11 @@
 //   - a tick lights only when the server says its part is filled (hub/useRunTicks.js), one after another, and with reduced motion together;
 //   - no percent, no bar and no countdown: no run's length is known;
 //   - a finished plan's box moves to its row on the board (one `layoutId` for the two) once its last tick is lit, while the others go on.
+// A direction that came to no plan can have found companies all the same: they stand under its line, and a tap on one puts it in the direction box.
 // Every reason, count and result is the server's line, drawn as sent.
 // No effect, timer, listener or observer.
 
-import React, { use } from 'react';
+import React, { use, useId } from 'react';
 import { motion } from 'framer-motion';
 import { motionToken } from '../../../theme/motion';
 import AgentForm from '../../AgentForm/AgentForm';
@@ -19,8 +20,10 @@ import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, tint } from '../hub/hubStyle';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
 import { pilotArchetypeOf } from '../hub/pilotBand';
+import { stockOf } from '../hub/planBoardModel';
 import { RUN_MARKS, runBoxesOf, runIsOver, runReadyOf } from '../hub/planRunModel';
-import { PlansLine, Unseen, after, planLayoutId, planLayoutOf, quoted } from './PlanParts';
+import { Label } from '../HubParts';
+import { PlansLine, Unseen, after, handsOn, lineCardStyle, pillStyle, planLayoutId, planLayoutOf, quoted } from './PlanParts';
 
 /** One part's mark. The one lighting now tells `onLit` when its movement has ended, so the next can begin. */
 export function Mark({ mark, lighting, tick, onLit, reducedMotion }) {
@@ -84,6 +87,47 @@ function LeftOut({ list }) {
   );
 }
 
+/** A company as the plan rows write it: its ticker, and its short name beside it when that is another word. */
+function Company({ company }) {
+  const short = stockOf(company);
+  return <><strong style={{ fontWeight: 600, color: C.ink }}>{company.symbol}</strong>{short === company.symbol ? null : ` ${short}`}</>;
+}
+
+/** What a screen reader says for one: what stands on its button, word for word, and the whole name as the list has it. */
+function spokenOf(company) {
+  const short = stockOf(company);
+  const whole = company.name.startsWith(short) ? company.name : `${short}, ${company.name}`;
+  return short === company.symbol ? whole : `${company.symbol} ${whole}`;
+}
+
+/**
+ * The companies the run found and made no plan for, under its line. While a direction can be given they are buttons, in the look of the offered
+ * directions, and say the whole name to a screen reader. A tap hands one to `onName`, and starts nothing. With no `onName` they are plain text, and
+ * no line asks for a pick.
+ */
+function Named({ list, onName, off }) {
+  const over = useId();
+  if (onName === null) {
+    return (
+      <ul data-hub-plans-named="text" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, lineHeight: 1.45, color: C.ink2 }}>
+        {list.map((company) => <li key={company.symbol}><Company company={company} /></li>)}
+      </ul>
+    );
+  }
+  return (
+    <div ref={handsOn} role="group" aria-labelledby={over} data-hub-plans-named="buttons" style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+      <span id={over} style={{ fontSize: 13, color: C.ink2 }}>{list.length === 1 ? PLANS.run.pick.one : PLANS.run.pick.several}</span>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {list.map((company) => (
+          <button key={company.symbol} type="button" disabled={off} aria-label={spokenOf(company)} onClick={(event) => onName(company, event.currentTarget)} data-hub-plans-name={company.symbol} style={pillStyle({ off })}>
+            <Label size={13} weight={500} style={{ overflowWrap: 'anywhere' }}><Company company={company} /></Label>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Boxes({ boxes, onLit, reducedMotion }) {
   if (boxes.length === 0) return null;
   return (
@@ -116,9 +160,9 @@ function Figure({ working, archetype = null, paused, reducedMotion }) {
 
 /**
  * The run in flight, or the last one that ended. `queue` and `lit` are the ticks' (hub/useRunTicks.js), held by the tab because the board
- * waits for them too.
+ * waits for them too. `onName(company, button)`: what a tap on a company the run found does, or null where one can do nothing.
  */
-export default function RunPanel({ plans, queue, lit, paused = false, reducedMotion }) {
+export default function RunPanel({ plans, queue, lit, paused = false, onName, reducedMotion }) {
   const { view, endOf, landed } = plans.read;
   const { run, rows } = view;
   const archetype = pilotArchetypeOf(use(PerGameLoadoutContext)?.agent);
@@ -131,6 +175,14 @@ export default function RunPanel({ plans, queue, lit, paused = false, reducedMot
 
   if (settled) {
     if (result === null && boxes.length === 0 && run.leftOut.length === 0) return null;
+    if (run.named) {
+      return (
+        <section aria-label={PLANS.run.label} data-hub-plans-run={run.state} style={lineCardStyle({ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 })}>
+          <div key="said" role="status" data-hub-plans-run-result="">{result}</div>
+          <Named key={run.runId} list={run.named} onName={onName} off={plans.starting.busy} />
+        </section>
+      );
+    }
     return (
       <section aria-label={PLANS.run.label} data-hub-plans-run={run.state} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
         <div key="said" role="status">{result === null ? null : <PlansLine data-hub-plans-run-result="">{result}</PlansLine>}</div>

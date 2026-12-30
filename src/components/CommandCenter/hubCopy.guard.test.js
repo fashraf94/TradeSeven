@@ -1112,6 +1112,8 @@ describe('the Plans tab: its lines, exactly', () => {
         parts: { question: 'The question', fact: 'A dated fact', wrongIf: 'What could go wrong', peers: 'Related companies', nextCheck: 'The next check' },
         marks: { done: 'done', open: 'not yet', failed: 'not finished' },
         notFinished: 'Not finished',
+        // over the companies a run found and made no plan for (the founder's yes of 29 Dec 2026, letter for letter)
+        pick: { several: 'Pick one to make it your next direction.', one: 'You can make it your next direction.' },
       },
       board: {
         arrange: 'Arrange by', sorts: { confidence: 'Confidence', span: 'Time span', risk: 'Risk' },

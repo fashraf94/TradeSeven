@@ -3,7 +3,8 @@
 // The onboarding guide — WHAT STANDS OVER THE BOARD while the guide is on, in the place of today's box and run (sections/PlansTab.jsx).
 // The part is worked out from the tab's own answer (hub/guideModel.js); everything the server says is still said by the tab's own parts:
 //   - part 2: the strip, the last run when it ended with nothing, and the places; the thought screen in their place once one was pressed.
-//     When no direction can be given now it is today's box, which says why;
+//     When no direction can be given now it is today's box, which says why. A company that run found opens the direction's own screen, in its box,
+//     beside the thought the run began with; a run without one names its companies as plain text, and so does every other part;
 //   - part 3: the strip and the run as it moves; and, once the player asked for it, the example of the pattern their archetype waits for, with
 //     the run made small over it (GuideExample.jsx). A run that ends meanwhile says so there, and the player leaves the example themselves. A start
 //     that was refused because of that run (another browser's) is answered over it, in the server's own line;
@@ -20,16 +21,16 @@ import React, { useCallback, useRef } from 'react';
 import { HubButton, useHubComposition } from '../HubParts';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { useGuide } from '../hub/guideContext';
-import { GUIDE_LINES, GUIDE_PARTS, broughtOf, canStartOf, draftOf, guideAtOf, hasFollowed, hasPattern, typedInto, typedOf } from '../hub/guideModel';
+import { GUIDE_LINES, GUIDE_PARTS, broughtOf, canStartOf, draftOf, guideAtOf, hasFollowed, hasPattern, namesAreButtons, typedInto, typedOf } from '../hub/guideModel';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { runIsOver } from '../hub/planRunModel';
 import { plansNoneYet } from '../hub/plansTabs';
-import DirectionBox, { closedLineOf } from './DirectionBox';
+import DirectionBox, { closedLineOf, fillerOf } from './DirectionBox';
 import GuideExample, { GuideRunBar, useExample } from './GuideExample';
-import { GuideStrip, handsOn } from './GuideParts';
+import { GuideStrip } from './GuideParts';
 import GuidePlanSheet from './GuidePlanSheet';
-import GuideThought, { GuidePlaces, OWN_WORDS, Said, saidOf } from './GuideThought';
-import { PlansLine } from './PlanParts';
+import GuideThought, { GuidePlaces, OWN_WORDS, Said, WORDS_BOX, saidOf } from './GuideThought';
+import { PlansLine, handsOn } from './PlanParts';
 import RunPanel from './RunPanel';
 
 /** The strip's line, in the approved words. */
@@ -38,6 +39,7 @@ function lineOf(line, { agent, archetype }) {
   switch (line) {
     case GUIDE_LINES.START: return GUIDE.strip.start(agent);
     case GUIDE_LINES.NOTHING: return GUIDE.strip.nothing;
+    case GUIDE_LINES.NOTHING_NAMED: return GUIDE.strip.nothingNamed;
     case GUIDE_LINES.NOTHING_BOTH_USED: return GUIDE.strip.nothingBothUsed;
     case GUIDE_LINES.WAIT: return GUIDE.strip.wait;
     case GUIDE_LINES.READ_ONE: return GUIDE.strip.read(false, pattern);
@@ -68,12 +70,14 @@ export default function GuidedWork({ plans, sheet, queue, lit, reducedMotion }) 
   const going = useRef(null);
   const arrive = useCallback((el) => {
     if (!el || going.current === null || going.current !== (el.dataset.hubGuidePlace ?? el.dataset.hubGuideTakes ?? SCREEN)) return;
+    const isBox = going.current === WORDS_BOX;
     going.current = null;
     el.focus({ preventScroll: true });
-    (el.closest('[data-hub-guide-screen], [data-hub-guide-strip]') ?? el).scrollIntoView?.({ block: 'nearest' });
+    // The direction's box stands at the foot of a phone's screen: it is brought into sight itself.
+    (isBox ? el : el.closest('[data-hub-guide-screen], [data-hub-guide-strip]') ?? el).scrollIntoView?.({ block: isBox ? 'center' : 'nearest' });
   }, []);
 
-  const run = view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} reducedMotion={reducedMotion} /> : null;
+  const runWith = (onName) => (view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} onName={onName} reducedMotion={reducedMotion} /> : null);
   const at = guide === null ? null : guideAtOf({
     view,
     endOf: plans.read.endOf,
@@ -87,7 +91,7 @@ export default function GuidedWork({ plans, sheet, queue, lit, reducedMotion }) 
       <>
         {guide !== null && !guide.marks.over && view.notice !== null && hasFollowed(view) ? <span ref={(el) => { if (el) guide.mark('over'); }} hidden data-hub-guide-owes="" /> : null}
         <DirectionBox plans={plans} />
-        {run}
+        {runWith(fillerOf(plans))}
         {plansNoneYet(view) ? <PlansLine data-hub-plans-empty="">{PLANS.noPlansYet}</PlansLine> : null}
       </>
     );
@@ -105,6 +109,13 @@ export default function GuidedWork({ plans, sheet, queue, lit, reducedMotion }) 
   const sent = busy || error !== null ? visit.sent : null;
   const failed = sent === null ? null : error;
   const type = (place, part) => change({ thoughts: typedInto(visit.thoughts, place, part) });
+  /** A company the last run found: in the box of the direction's own screen, beside the thought that run began with. Nothing is sent. */
+  const onFound = ({ write }) => {
+    const { place, thought } = view.run.startedFrom;
+    plans.fill(write);
+    going.current = WORDS_BOX;
+    change({ thoughts: typedInto(visit.thoughts, place, { text: thought, words: write }), open: { place, step: 'shape' } });
+  };
   // What today's box has once the guide is gone: in step with all that is typed and sent here, and with what becomes of a start.
   const draft = <span key="draft" ref={(el) => { if (el) plans.draft.current = draftOf({ thoughts: visit.thoughts, sent }); }} hidden data-hub-guide-draft="" />;
   // A start that the run drawn in part 3 was in the way of: what today's box says of it, which is its own line once the day's directions are used. The
@@ -174,7 +185,7 @@ export default function GuidedWork({ plans, sheet, queue, lit, reducedMotion }) 
           <GuideRunBar plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} onSee={player.close} reducedMotion={reducedMotion} />
           <GuideExample picture={picture} player={player} archetype={guide.archetype} arrive={arrive} onClose={leave} />
         </div>
-      ) : run}
+      ) : runWith(at.part === GUIDE_PARTS.THOUGHT && namesAreButtons(view) ? onFound : null)}
       {tells ? <GuidePlanSheet brought={brought} agent={agent} phone={phone} opener={strip.current} onClose={() => change({ told: brought.runId })} reducedMotion={reducedMotion} /> : null}
       {at.part !== GUIDE_PARTS.THOUGHT ? null : canStartOf(view) ? (
         <GuidePlaces

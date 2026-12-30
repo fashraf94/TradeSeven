@@ -96,11 +96,6 @@ export function GuideHead({ title, lead = null, center = false, arrive = undefin
   );
 }
 
-/** A part that can go while the focus is in it: the panel, which stays, takes it. Read as the part goes, while it is still there. */
-export const handsOn = (el) => () => {
-  if (el.contains(document.activeElement)) el.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
-};
-
 /** Where a player types. 16 px, so a phone does not zoom into it. */
 export const fieldStyle = (over = null) => ({
   appearance: 'none', font: 'inherit', fontSize: 16, lineHeight: 1.4, width: '100%', minWidth: 0, minHeight: PHONE_TARGET + 6, padding: '9px 13px', borderRadius: 12,

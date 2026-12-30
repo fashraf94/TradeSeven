@@ -35,6 +35,9 @@
 // came from (`startedFrom`) is part of what a press says: with another thought, or another place, it is a new press. One start at a time for
 // a sign-in, kept outside the component as the acceptance is.
 //
+// A COMPANY THE LAST RUN FOUND (`fill`): a tap on it puts its text in the box, in place of the words there and of what they came from. It sends
+// nothing. The box then holds something to send and has the focus, so the second press of a double one, which can land on its button, is no start.
+//
 // ONE PLAN (`page`): opened by a tap on its row, read from the tap itself. Follow and Stop are the player's taps and nothing else's. Stop
 // reads the plan again just before, because a check raises its revision.
 //
@@ -70,6 +73,8 @@ import { createRunLoop, forgetRunLoopForTests } from './hubPlansRun';
 
 /** A focus and a visibility change arrive together on a return: one read for both. */
 export const PLANS_REFOCUS_QUIET_MS = 2000;
+/** A press on the box's button this soon after a tap filled it is the second half of that tap: two presses this close are one double click. */
+export const SAME_TAP_MS = 500;
 
 const NONE = Object.freeze([]);
 const IDLE = Object.freeze({ key: null, status: 'idle', view: null, error: null, endOf: null, landed: NONE });
@@ -203,6 +208,7 @@ function startOf(uid, key) {
  *   starting: { busy: boolean, error: object|null },
  *   draft: { current: { text: string, offer: object|null, from?: object|null, next?: object } }, cleared: number,   the words in the box (with the guide: the
  *           thought they came from too, and what the box has after them), and how often they were taken out of it
+ *   fill: (text: string) => void, filled: number,   puts a company the last run found in the box, and how often one was put there
  *   board: { current: object|null },   what the player last picked on the board
  *   arriving: { current: 'page'|'box'|{ row: string }|null },   what Plans or Monitoring gives the focus to when it is drawn next, dropped as it is given:
  *           the plan's page just asked for, the box, or a followed plan's row
@@ -227,6 +233,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   const [page, setPage] = useState(null);
   const [monitor, setMonitor] = useState(null);
   const [cleared, setCleared] = useState(0);
+  const [filled, setFilled] = useState(0);
   const keyRef = useRef(key);
   keyRef.current = key;
   // Whether this hub is still there, and its reads by number: how many it asked for, and the newest whose answer stands.
@@ -246,6 +253,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   const loopRef = useRef(null);
   const awayRef = useRef(false);
   const draft = useRef(NO_DRAFT);
+  const filledAtRef = useRef(-Infinity);
   const board = useRef(null);
   const arriving = useRef(null);
   const pageRef = useRef(null);
@@ -262,6 +270,12 @@ export default function useHubPlans({ noBook = null } = {}) {
   const clearDraft = useCallback(() => {
     draft.current = ONBOARDING_GUIDE_ENABLED ? draft.current.next ?? NO_DRAFT : NO_DRAFT;
     setCleared((n) => n + 1);
+  }, []);
+
+  const fill = useCallback((text) => {
+    draft.current = { ...NO_DRAFT, text };
+    filledAtRef.current = performance.now();
+    setFilled((n) => n + 1);
   }, []);
 
   const refused = useCallback(() => {
@@ -454,7 +468,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   }, [key, load, mine, refused, clearDraft]);
 
   const start = useCallback(async ({ text, offerId = null, startedFrom = null }) => {
-    if (!key || STARTING.has(key) || loopRef.current?.inFlight()) return false;
+    if (!key || STARTING.has(key) || loopRef.current?.inFlight() || performance.now() - filledAtRef.current < SAME_TAP_MS) return false;
     if (NOT_ADMITTED.has(uid)) {
       refused();
       return false;
@@ -764,6 +778,8 @@ export default function useHubPlans({ noBook = null } = {}) {
     starting: starting.key === key ? starting : NOT_ASKING,
     draft,
     cleared,
+    fill,
+    filled,
     board,
     arriving,
     page: page?.key === key ? page : null,

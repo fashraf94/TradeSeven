@@ -15,7 +15,8 @@
 // WHAT IS STORED AND WHAT IS WORKED OUT. The forms hold the truth of the work (form.js, unchanged). The block stores only
 // what the forms cannot say: whether the run is open, when it last moved and who moved it, how many tries in a row moved
 // nothing, the tries in a row that could not run a form's step, the forms it opened and the companies it left out, why
-// it stopped or waits, and, once closed, how many plans had finished. The run's state, its forms' states and its message
+// it stopped or waits, and, once closed, how many plans had finished and which companies a direction that came to no plan
+// had found (`named`, only when there is one: named.js). The run's state, its forms' states and its message
 // are worked out here from those (runViewOf), so a write that was lost can never leave a run showing something its forms
 // do not.
 //
@@ -49,10 +50,11 @@ import { CATALOGUE } from '../offeredDirections/lines.js';
 import { offeredDirectionsIsOn } from '../offeredDirections/mode.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import { finishesAloneOn } from './jobGate.js';
+import { namedViewOf } from './named.js';
 import { startedFromOf } from './startedFrom.js';
 import {
   RUN_STOPPED_MONTH, RUN_STOPPED_MONTH_NO_PLAN, RUN_STOPPED_WEEK, RUN_PAUSED_TODAY, RUN_PAUSED, RUN_NONE_FINISHED, RUN_NONE_FINISHED_GIVEN_BACK,
-  RUN_NONE_LINES, RUN_NOTHING_FOUND, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
+  RUN_NONE_LINES, RUN_NOTHING_FOUND, RUN_FOUND_SEVERAL, RUN_FOUND_ONE, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
   PLAN_PART_MISSING, PLAN_FAILED_TWICE, PLAN_STOPPED_MONTH, PLAN_STOPPED_WEEK, PLAN_GAVE_UP, PLAN_CLOSED, RUN_CLOSED,
 } from './lines.js';
 
@@ -405,7 +407,8 @@ function lookedToItsEnd(form) {
 /**
  * How a run that ended with no form ended: its code (RUN_ENDINGS) and its line, picked together. The code is the stricter of
  * the two: when a part of the first look failed it says so, where the line says only that no company was found. A
- * `none` form shows its own fixed line (formRoute.js), never the model's.
+ * `none` form shows its own fixed line (formRoute.js), never the model's. `named`: the companies the run names, only in
+ * the last ending here, the one ending that may name any; its line speaks of them.
  */
 function noFormEndingOf(origin, at) {
   const form = origin.form;
@@ -418,9 +421,17 @@ function noFormEndingOf(origin, at) {
   // its first look was still running: the player closed it, or the run gave its step up
   if (form?.state === 'running' && origin.status !== 'open') return { code: 'closed', line: RUN_CLOSED };
   if (gaveUpOn(origin.run, origin)) return { code: 'first_look_failed', line: RUN_FIRST_LOOK_FAILED };
-  // the first look came to its choice with nothing to choose from; any other way here has a line and no known reason
-  return { code: at.phase === 'choose' && candidatesOf(form).length === 0 ? noCompany : 'no_plan', line: RUN_NOTHING_FOUND };
+  // any way here but the last has a line and no known reason
+  if (at.phase !== 'choose' || candidatesOf(form).length > 0) return { code: 'no_plan', line: RUN_NOTHING_FOUND };
+  // the first look came to its choice with nothing to choose from; it may have found companies of the area all the same
+  const named = namedViewOf(origin.run, origin.userId);
+  return { code: noCompany, line: named.length === 0 ? RUN_NOTHING_FOUND : named.length === 1 ? RUN_FOUND_ONE : RUN_FOUND_SEVERAL, named };
 }
+
+/** The companies a run that is over names, as the screens read them: a list, empty when there is none; null for a run that ended in a way that names none. */
+const namedOf = ({ origin, at }) => (at.state === 'done' && at.forms.length === 0 ? noFormEndingOf(origin, at).named ?? null : null);
+/** Did it end the one way that may name companies? The write that closes a run asks this before it looks for any (store.js settleRun). */
+export const mayName = ({ origin, at }) => namedOf({ origin, at }) !== null;
 
 /** How a run that is over ended (RUN_ENDINGS), or null while it goes on. Its branches are messageOf's own, in the same order. */
 function endingOf({ origin, at }) {
@@ -467,6 +478,8 @@ const latestOf = (sessions) => sessions.map((s) => s?.updatedAt).filter((t) => t
  * The run as the screens read it: every field of the contract's section 2, by name, and nothing else. `finishesAlone`
  * is true only with the job's switch on (jobGate.js), and not for a run the job gave up (jobGaveUp). `startedFrom`: where the
  * direction started, or null (startedFrom.js). `ending`: how it ended, by code, or null while it goes on (RUN_ENDINGS).
+ * `named`: the companies a run that came to no plan names, each with what a tap on it writes (named.js); a run that names
+ * none has no such field.
  * `note`: a line for this one answer (the start the give-back let in).
  * `givenBack`: whether the day gave this run's count back (the caller works it out only for a run that ended with
  * forms and none finished; null reads as not).
@@ -475,6 +488,7 @@ export function runViewOf({ origin, siblings = [], nowMs, note = null, givenBack
   const run = origin.run;
   const at = runStandingOf({ origin, siblings, nowMs });
   const forms = at.forms.map((s) => formViewOf(s, at, run));
+  const named = namedOf({ origin, at }) ?? [];
   return {
     runId: run.id,
     direction: typeof origin.entry?.observation === 'string' ? origin.entry.observation : '',
@@ -489,6 +503,7 @@ export function runViewOf({ origin, siblings = [], nowMs, note = null, givenBack
     finished: at.finished,
     ending: endingOf({ origin, at }),
     message: note ?? messageOf({ origin, at, forms, nowMs, givenBack }),
+    ...(named.length > 0 ? { named } : {}),
   };
 }
 
@@ -515,6 +530,7 @@ export function runLogLineOf({ op, view, origin, siblings = [], steps = [], busy
     finished: view.finished,
     notFinished: view.forms.filter((f) => f.state === 'not_finished').length,
     leftOut: view.leftOut.length,
+    ...(view.named ? { named: view.named.length } : {}),
     gaveUp: [origin, ...siblings].filter((s) => gaveUpOn(origin?.run, s)).length,
     stop: origin?.run?.stop?.code ?? null,
     closed: view.endedAt !== null,

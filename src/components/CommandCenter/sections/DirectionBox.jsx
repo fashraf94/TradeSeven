@@ -11,15 +11,18 @@
 //   - "Try again" sends the same press again: its hook gives it the same request id, so it cannot be paid for twice.
 //   - With the onboarding guide's switch on, the draft can hold the thought its words came from too (GuideThought.jsx). It stays with them as they
 //     are changed, and goes along with the start, so one that failed is sent again whole. It goes with a picked offer, and when the box is emptied.
+//   - A company the last run found is put in the box from outside it, by a tap under that run's line (`filled`, the hook's; `fillerOf` below). A
+//     return key still held down from that tap sends nothing.
 // While the start is out the button and the box keep the focus; once the run is there the focus goes to the panel, which stays.
 // No effect, timer, listener or observer.
 
 import React, { useCallback, useId, useRef, useState } from 'react';
 import { ONBOARDING_GUIDE_ENABLED } from '../../../config/onboardingGuideFlags';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
-import { C, HAIR_2, MONO, PHONE_TARGET, tint } from '../hub/hubStyle';
+import { C, HAIR_2, MONO, tint } from '../hub/hubStyle';
 import { runIsOn } from '../hub/planRunModel';
 import { HubButton, HubLink, Label } from '../HubParts';
+import { pillStyle } from './PlanParts';
 
 /** Why the box is off, when that is a line of its own: the server's, else that today's directions are used. */
 export function closedLineOf({ blocked, runs }) {
@@ -27,12 +30,28 @@ export function closedLineOf({ blocked, runs }) {
   return runs !== null && runs.usedToday >= runs.perDay ? PLANS.direction.bothUsed : null;
 }
 
+/** To the box: for "Start a new idea" in the row of a plan that ended, and for a company the last run found. While it is off its own line says why, so it is shown, and the panel has the focus. */
+export function goToBox(from) {
+  const panel = from.closest('[data-hub-book-panel]');
+  const box = panel?.querySelector('[data-hub-plans-words]') ?? null;
+  (box ?? panel)?.scrollIntoView?.({ block: box ? 'center' : 'start' });
+  (box && !box.disabled ? box : panel)?.focus({ preventScroll: true });
+}
+
+/**
+ * What a tap on a company the last run found does where this box is on the screen (RunPanel.jsx `onName`): its text goes in the box, and the focus
+ * with it. Nothing is sent. Null while the box is closed: the names are then no buttons.
+ */
+export const fillerOf = (plans) => (closedLineOf(plans.read.view) !== null ? null : ({ write }, from) => {
+  plans.fill(write);
+  goToBox(from);
+});
+
 /** The words go to an agent, not to a form the browser knows: nothing is filled in for the player, the phone's return key sends, and the phone
  *  is asked to put no capital letter of its own (with one, an area such as "uranium" can be read as another kind of direction). */
 const TYPING = /* @__PURE__ */ Object.freeze({ autoComplete: 'off', autoCapitalize: 'none', enterKeyHint: 'go' });
 
 function Offer({ offer, picked, off, onPick }) {
-  const edge = picked ? C.teal : HAIR_2;
   return (
     <button
       type="button"
@@ -40,10 +59,7 @@ function Offer({ offer, picked, off, onPick }) {
       disabled={off}
       onClick={() => onPick(offer)}
       data-hub-plans-offer={offer.id}
-      style={{
-        appearance: 'none', font: 'inherit', cursor: off ? 'not-allowed' : 'pointer', minHeight: PHONE_TARGET, padding: '4px 14px', borderRadius: 22, textAlign: 'left',
-        background: picked ? tint('teal', 0.1) : 'transparent', border: `1px solid ${edge}`, color: picked ? C.ink : C.ink2,
-      }}
+      style={pillStyle({ picked, off })}
     >
       <Label size={13} weight={500} style={{ overflowWrap: 'anywhere' }}>{offer.text}</Label>
     </button>
@@ -53,12 +69,12 @@ function Offer({ offer, picked, off, onPick }) {
 export default function DirectionBox({ plans }) {
   const { view } = plans.read;
   const { busy, error } = plans.starting;
-  const { cleared } = plans;
-  const [kept, setKept] = useState(() => ({ ...plans.draft.current, cleared }));
+  const { cleared, filled } = plans;
+  const [kept, setKept] = useState(() => ({ ...plans.draft.current, cleared, filled }));
   let now = kept;
-  // The hook took the words out: the server has them. Set while it renders, the hub's own pattern.
-  if (kept.cleared !== cleared) {
-    now = { ...plans.draft.current, cleared };
+  // The hook took the words out, as the server has them, or put a company in. Set while it renders, the hub's own pattern.
+  if (kept.cleared !== cleared || kept.filled !== filled) {
+    now = { ...plans.draft.current, cleared, filled };
     setKept(now);
   }
   const { text: words, offer: picked } = now;
@@ -76,11 +92,11 @@ export default function DirectionBox({ plans }) {
 
   const write = (text, offer = null) => {
     plans.draft.current = ONBOARDING_GUIDE_ENABLED ? { text, offer, from: offer || text.trim() === '' ? null : plans.draft.current.from ?? null } : { text, offer };
-    setKept({ text, offer, cleared });
+    setKept({ text, offer, cleared, filled });
   };
   const send = async (event) => {
     event?.preventDefault?.();
-    if (!ready) return;
+    if (!ready || event?.repeat) return;
     const panel = form.current?.closest('[role="tabpanel"]');
     const taken = await plans.start(ONBOARDING_GUIDE_ENABLED ? { text: words, offerId: picked?.id ?? null, startedFrom: plans.draft.current.from ?? null } : { text: words, offerId: picked?.id ?? null });
     // A tap may have left the focus nowhere at all: once the run is there, it is on the panel.

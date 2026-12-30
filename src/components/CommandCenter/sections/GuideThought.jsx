@@ -20,6 +20,8 @@ import { Arrive, CONTAINER, GuideFigure, GuideHead, fieldStyle, useArrival } fro
 
 /** The place of a thought that comes from nowhere in particular, by the server's code. */
 export const OWN_WORDS = 'own_words';
+/** What the direction's own box is asked for by when it is to take the focus (GuidedWork.jsx `arrive`). */
+export const WORDS_BOX = 'words';
 /** The server cuts a thought here (api/_utils/directionPlans/startedFrom.js), so the box takes no more. */
 export const THOUGHT_MAX = 160;
 
@@ -184,7 +186,7 @@ function Shape({ plans, from, words, failed, agent, paused, onWrite, onSend, arr
   };
   const send = async (event) => {
     event?.preventDefault?.();
-    if (busy) return;
+    if (busy || event?.repeat) return;
     if (words.trim() === '') {
       setEmpty(true);
       return;
@@ -221,7 +223,11 @@ function Shape({ plans, from, words, failed, agent, paused, onWrite, onSend, arr
           <Joins />
           <Small id={box}>{GUIDE.direction.title2}</Small>
           <form ref={form} onSubmit={send} data-hub-guide-direction={busy ? 'busy' : 'open'} style={{ display: 'flex', flexDirection: 'column', gap: 11, margin: 0, padding: 13, borderRadius: 16, border: `1px solid ${tint('teal', 0.4)}`, background: C.surface }}>
+            {/* It can have the focus before its part is drawn, as a company the last run found is put in it: then nothing waits any more. */}
             <textarea
+              ref={arrive}
+              onFocus={arrival.all}
+              data-hub-guide-takes={WORDS_BOX}
               aria-labelledby={box}
               rows={2}
               value={words}
