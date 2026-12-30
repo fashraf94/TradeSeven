@@ -76,7 +76,7 @@ The Search page was read in the code, not drawn: `src/components/Search/SearchDi
 | Lint gate over the whole tree | Passes |
 | The full suite, once, after the last code edit (Linux, CI's Node version; 2,195 files, 68,155 rows) | **67,923 passed, 231 skipped, 1 red:** `api/_utils/gemmaClient.test.js`, the row on an answer cut off while it is read. That file and the module it tests are main's own, unchanged. **Run again alone, as the page asks: green, 11 times of 11.** The row needs an answer to start within a fraction of a second, and can miss it on a busy machine (`docs/audits/20261106_REVIEW_ARMORY_A1.md:142` tells of the same) |
 | Trial merges with main and the nine open pull requests | None of them changes a file of this branch. Six merge cleanly. Three (760, 427 and 422) conflict, and they conflict with main alone too |
-| Trial merge with the other chat's branch `claude/companies-found-no-plan`, as it lay on this computer at `e5280cfce` (not on GitHub yet) | Clean, with no file in common. The tests of this rule and that branch's new ones pass together, 476 of 476 rows |
+| Trial merge with the other chat's branch `claude/companies-found-no-plan`, as it lay on this computer at `e5280cfce` (not on GitHub yet) | Clean, with no file in common. The three test files of this branch and all thirteen that branch adds or changes pass together, 1,025 of 1,025 rows |
 | One fresh reader | No fault in how the app behaves. Its findings are in section 9 |
 
 **One new row was unsteady at first, and was mended.** The row that sets each tab against an invited player's parted in 3 of 48 tries under load: the small arrow of a followed plan turns on the page's next frame, and the row looked before it. It now waits until the page has stood still for three frames. After that, none of 288 tries parted, and the other new rows were run 32 times each with none red.
@@ -145,6 +145,7 @@ The build's own chat asked the app's built-in advisor before the first edit and 
 ## 10. Not checked
 
 - The live app and the real test account: whether it is on the list and has no book is taken from the records (ASSUMED).
+- The pull request's preview. It should not show the change: the list is set for the live app only, as last checked in November (`docs/audits/20261130_SWITCH_EXPLORE_ALLOWLIST.md:72`, ASSUMED), so a preview gives every account today's Command Center. The change can be seen once it is merged and live.
 - A real direction. The pictures' answers are made up; that the server takes a direction from a listed account with no book is held by the route's own tests, not tried here.
 - The Search page in a browser (section 3).
 - Any browser but Edge, and a real phone.
