@@ -1695,6 +1695,20 @@ describe('3l. a whole list of acts, and two acts or two things that share a word
     expect(wrong('Corvane hired a new finance chief, who will start in March.', false, ['Corvane hired a new finance chief, who will start in March.'])).toEqual([]);
     expect(wrong('Corvane is recalling 40,000 toaster ovens. Owners will get a free replacement or a refund.', false, ['Corvane will replace or refund the recalled ovens at no cost.'])).toEqual([]);
   });
+
+  it('guards that only a sentence of their own shows', () => {
+    // one who plans or forecasts is asked who it is, also behind "its"
+    const others = ['Corvane said its biggest dealer plans to cut orders.', 'Corvane said its largest customer plans fewer orders.', 'Corvane said its top supplier forecasts a rise in prices.'];
+    for (const line of others) expect(wrong(line, false, [line]), line).toEqual([]);
+    // a second thing under one act, or under one "will be", is asked by itself
+    expect(wrong('Corvane will close its Salem depot. It has a Lima plant.', false, ['Corvane will close its Salem depot and Lima plant.', 'The Salem depot and Lima plant will be closed.'])).toEqual([]);
+    // what a thing is, told behind a comma, is no second thing
+    expect(wrong('Corvane will close its Lima plant. The plant is a former mill.', true, ['Corvane will close its Lima plant, a former mill.'])).toEqual([]);
+    expect(wrong('Corvane will buy Orrin for $300 million. Orrin is a valve maker.', true, ['Corvane will buy Orrin, a valve maker.'])).toEqual([]);
+    // a written limit: "will hold a vote" is read as "will vote" for an official body only
+    expect(wrong('Holders will hold a vote in May.', false, ['Holders will hold a vote in May.'])).toEqual([]);
+    expect(wrong('Holders will vote in May.', true, ['Holders will vote in May.'])).toEqual([]);
+  });
 });
 
 describe('3m. an act and its opposite are two acts', () => {

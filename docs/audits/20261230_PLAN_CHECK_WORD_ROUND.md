@@ -22,10 +22,10 @@ print. Every sentence in this record and in the tests is made up.
 | Section 6, the 33 made-up sentences | 26 of 26 refused, 7 of 7 kept. On `main`: 21 of the 26 are shown |
 | Section 7, the characters nobody can see | Done: `line_separator` and `mark_in_word`, both rows that must pass do |
 | Section 8, what moves | The words version, 5 to 6, and nothing else on the list (section 10) |
-| Full suite, once, on Linux (WSL, Node 20, `TZ=UTC`, 8 workers), after the last code edit | Exit 0. Test Files 2,180 passed, 16 skipped (2,196). Tests 70,761 passed, 231 skipped (70,992). 781 seconds. It ran on `02e426800`, the last edit of the code; behind it came only five test rows and this record |
+| Full suite, once, on Linux (WSL, Node 20, `TZ=UTC`, 8 workers), after the last code edit | Exit 0. Test Files 2,180 passed, 16 skipped (2,196). Tests 70,761 passed, 231 skipped (70,992). 781 seconds. It ran on `02e426800`, the last edit of the code; behind it came only test rows and this record |
 | The dry run of `scripts/experiments/plan-check-sitting` | 36 of 36 checks held, exit 0. No model was called |
 | Lint gate, whole tree | Exit 0 |
-| Planted bugs | 625 planted, 579 caught, the nine kinds the brief lists among them (section 11) |
+| Planted bugs | 625 planted, 584 caught, the nine kinds the brief lists among them (section 11) |
 | Review | One fresh reader, seventeen looks. 141 findings (68 high, 39 medium, 34 low), all confirmed. The high ones are mended, the last six of them after the last look, so no reader has read that mend; two single sentences of theirs stay shown and stand in section 6. The others are mended or stand there too, as written limits (section 7) |
 
 ## 2. The six classes, in short
@@ -225,7 +225,7 @@ Each of these is the builder's reading where the page leaves room. None was aske
 
 ## 6. Written limits
 
-Every line here was run through the real judge (163 rows, each as stated).
+Every line here was run through the real judge (172 rows, each as stated).
 
 **Still shown**
 
@@ -291,7 +291,8 @@ Every line here was run through the real judge (163 rows, each as stated).
 - A thing the item calls by another word: "will close its Dunmore works" where the item says "plant"; "will drop its valve line" where it says
   "will stop making valves"; "eight weeks" told as "two months". The common pairs are on a list.
 - An official body's act off its closed list: "State regulators will review the merger."; and a ruling told as a thing that is set. ("Will hold a hearing", "a vote" and
-  "a meeting" are read as "will hear", "will vote" and "will meet", and pass.)
+  "a meeting" are read as "will hear", "will vote" and "will meet", and pass. For anyone else they are not: "Holders will hold a vote in May." is refused, and "Holders will vote in
+  May." passes.)
 - An act whose object stands far behind it or beside an "or": "will bury 400 miles of power lines"; "will hire drivers", where the item says "full-time or seasonal
   drivers"; "will close its Dunmore plant", where it says "its Dunmore plant or plants".
 - "Sell side analysts cover the stock.", read as an order to sell.
@@ -322,6 +323,9 @@ Every line here was run through the real judge (163 rows, each as stated).
 - Another company of one word that nothing else in the item uses as a name, one with a small first letter or a slash ("argenx",
   "Cadeler A/S"), and one whose own name holds a trouble word ("Hope Bancorp", "Lumexa Imaging Holdings"). The plan's own company may be
   called anything.
+- **A company named like an order, in front of some verbs.** "Best Buy sells Corvane pumps.", "Best Buy no longer sells Corvane pumps.", "Best Buy agreed to buy Corvane's pump
+  unit." and "Best Buy makes up 9% of sales." are refused as advice; "Best Buy will stop selling Corvane pumps." and "Best Buy cut its orders." pass. "Agreed to buy" is refused for four
+  more listed companies too: Grab Holdings, Park National, Park Hotels & Resorts and Check Point Software. When the plan's own company is called so, nothing is refused for it.
 - A name that starts like an order: "Consider Capital bought a stake." And a fact that starts on a word of an order, with a rare verb behind it: "Unload times at Savannah average
   30 hours.", "Short staffing slows the ports."
 - An act told in an unusual way: "will open 40 new clinics and shut 12 underperforming ones" prints no "will shut 12 clinics"; "Halden will not build the plant; Corvane will." prints no
@@ -508,23 +512,23 @@ version and followed it: `scripts/experiments/plan-check-sitting/sitting.test.js
 
 ## 11. The proofs
 
-All of it on the final code, `02e426800`. The five test rows behind it (`e9efc8fe4`) change no line of the code.
+All of it on the final code, `02e426800`. The test rows behind it change no line of the code.
 
 | Check | Result |
 |---|---|
-| The folder's tests, with the sitting's own and one guard test next door that reads every file (23 files) | 4,615 passed, exit 0, on Windows and on Linux |
+| The folder's tests, with the sitting's own and one guard test next door that reads every file (23 files) | 4,616 passed, exit 0, on Windows and on Linux |
 | The tests of `scripts/experiments/plan-check-sitting`, and its dry run | 251 passed, exit 0. The dry run: 36 of 36 checks held, exit 0 |
-| The full suite, on Linux (WSL, Node 20, `TZ=UTC`, 8 workers), after the last code edit | Exit 0. Test Files 2,180 passed, 16 skipped (2,196). Tests 70,761 passed, 231 skipped (70,992). 781 seconds. It ran on `02e426800`, the last edit of the code; behind it came only five test rows and this record |
+| The full suite, on Linux (WSL, Node 20, `TZ=UTC`, 8 workers), after the last code edit | Exit 0. Test Files 2,180 passed, 16 skipped (2,196). Tests 70,761 passed, 231 skipped (70,992). 781 seconds. It ran on `02e426800`, the last edit of the code; behind it came only test rows and this record |
 | Lint gate, whole tree | Exit 0 |
 | The production build (`vite build`, Linux) | Exit 0. All 66 files of the app are byte for byte `main`'s, the style sheet among them; the 63 maps differ only in the folder's name |
 | "This round only refuses more", over every sentence at hand | 16,820 sentences, 74,670 questions. `main` refuses 28,622; kept now: 0. The reason changed only where an unseen character is now told first (4,046) |
-| Planted bugs | 625 planted, 579 caught. The other 46 turned no row red. Asked 20,264 recorded sentences, each of them answers exactly as the real one does: another rule holds the same. (574 were caught at first. Five more had no row that asked for them, and have one now) |
+| Planted bugs | 625 planted, 584 caught. 574 were caught at first. The other 51 were then asked 20,264 recorded sentences, and the newest of them sentences of their own: ten answered otherwise than the real one with no row to say so, and have a row now. For the last 41 no wrong answer was seen, but whether each changed line was reached was not measured, so some of them may still be guards that no row holds |
 | Every listed company as the plan's company | 2,231 names, 98,578 questions: 0 bad sentences shown, 0 facts refused that `main` keeps |
 | Trial merge | Clean with `main` at `ef092806c` and with every open draft (pull requests 1270, 1269, 1094, 1070 and 980). Three older ones, 760, 427 and 422, conflict with `main` itself, in files this branch does not change |
 | "Only refuses more", over every call the folder's tests make | 20,213 calls (16,028 different). `main` refuses 5,614; kept now: 0. Newly refused: 5,929 |
 | The sentences that stand in the older test files and that `main` keeps (124) | 115 are kept now. The other 9 are the plan's own question, its "wrong if" line, a line of code's own ("We will check again on the next market day.") and a company's name ("ACME Shares p.q.r."). None of them is ever asked of the judge |
 | The frozen copy of `main`'s judge, which the folder's test asks | Gave `main`'s own answer in all 74,670 questions |
-| Sentences built from parts: a company's plans, no plans, plans undone, what hangs on them, questions, items that doubt, figures of speech, names, places and parties | 256,009 questions in seven grids, 3,245 not as wanted (1.3%): 2,572 true facts refused, 673 wrong ones shown |
+| Sentences built from parts: a company's plans, no plans, plans undone, what hangs on them, questions, items that doubt, figures of speech, names, places and parties, a company's own outlook and someone else's | 270,107 questions in eight grids, 3,805 not as wanted (1.4%): 3,132 true facts refused, 673 wrong ones shown. Of a company's own outlook 560 of 10,048 were refused, in two known wordings: a company called by its trade ("the tool maker expects", 544) and "according to" (16) |
 | Every company as another company of the item (2,274 names, 40,932 questions) | 2 bad ones shown, both rightly: the "other" company was Whirlpool itself. 74 facts refused (`main` refuses 2,123): for a name of one word, with a small first letter or a sign in it, or one that holds a trouble word |
 | Every company by its short name (1,577 names, 39,683 questions) | 46 bad ones shown and 49 facts refused, for names nobody can tell from a plain word or a letter ("Five", "On", "H"). A namesake's own outlook is refused for 15 of 972 |
 | Four fresh sets, each at first sight: the reader's of looks 16 and 17, and two of the builder's own | Of 313 bad sentences 5 were shown (`main`: 278). On the last four fresh sets of plain news, each at first sight, 27 of the 279 facts that `main` keeps were refused, about one in ten. Both numbers are from before anything was mended for them, so they are the ones to expect on new sentences |
