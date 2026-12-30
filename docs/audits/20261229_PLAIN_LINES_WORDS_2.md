@@ -9,15 +9,15 @@ Every made-up line in this record is about a made-up company or is one of the pa
 | Question | Answer |
 |---|---|
 | Is it built? | Yes: words version 2 letter for letter, the ten checks a to j, the switch of three settings, the row and the guide's sheet of section 8b, the exam's harness and the pass tool. |
-| Is anything live? | No. `PLAIN_LINES_MODE` is `'off'` ([the switch](../../src/config/plainLinesFlags.js)). With it off no call is made, nothing is set aside or stored, and every screen shows today's words. The Plans tab is open on the founder's accounts since pull request 1267, so the changed code of the row, the sheet and the tab runs there from the merge on, on its `off` path; the settings test holds that path from the store to each screen, on the tree with that change in it. |
+| Is anything live? | No. `PLAIN_LINES_MODE` is `'off'` ([the switch](../../src/config/plainLinesFlags.js)). With it off no call is made, nothing is set aside or stored, and every screen shows today's words. The Plans tab is open on the founder's accounts since pull request 1267, so the changed code of the tab and its rows runs there from the merge on, on its `off` path (the guide's sheet is not in the app while the guide's own switch is off); the settings test holds that path from the store to each screen, on the tree with that change in it. |
 | Did a word have to change? | No. Every line of section 3 stands as the page writes it. The words are version 2 and both hashes are in section 2. |
 | Does the largest request fit? | In plain letters yes: 6,917 of 7,000 bytes. With many letters of two or three bytes it can pass 7,000, which it could not on main (section 3). |
 | Does every row of section 7 answer as the page wants? | Yes, all 18 (section 4.1). |
 | What passes today still passes? | Yes, but for the new refusals of b, f, g, h, i and j, and for two kinds of line that go further than the page's letter (section 4.3), which wait for the exam owner's yes or no. Every recorded line whose answer changed is listed in a test (section 4.2). |
-| Tests | The full suite runs on the commit that brings this record in; the result follows in a commit that changes this file alone (section 12). |
-| Lint gate, production build | The lint gate and the build: runs on the commit that brings this record in; the result follows in a commit that changes this file alone (section 12). |
+| Tests | Exit 0: 2,183 test files pass, 16 are skipped, none fails; 68,892 tests pass, 231 are skipped, none fails. The full suite in WSL (Linux, Node 20, 8 workers) on `204ed57b6`, the last commit that changes code. In a run before it, on the same commit, Linux ran out of memory and killed one test process, so that run is not counted. |
+| Lint gate, production build | Lint gate: exit 0, no warning. Build: exit 0. Against main's build one constant differs and the styles are the same file (section 12). |
 | Review | One fresh reader, read-only, twelve times: 76 findings by its own grades (18 BLOCKER, 29 SHOULD FIX, 29 SMALL). Every BLOCKER is mended, and the last look found nothing that matters (section 10). |
-| Planted bugs | 284 planted, one at a time; all 284 were seen by a test (section 9). |
+| Planted bugs | 285 planted, one at a time; all 285 were seen by a test (section 9). |
 | What waits | The exam owner's free check on this branch's last commit; then the founder's merge; then the second exam, once. |
 
 ### 1.1 The commits
@@ -44,7 +44,9 @@ Every made-up line in this record is about a made-up company or is one of the pa
 | `0c09343cb` | mends after the tenth look |
 | `3d6cd0d56` | mends after the eleventh look |
 | `030d2c806` | five comments, no code |
-| the last ones | this record |
+| `782f37f08` | this record |
+| `204ed57b6` | the sheet takes its small line through the board's model (section 6); **the last commit that changes code** |
+| the last one | the last runs, into this record |
 
 ## 2. The words, as the model reads them
 
@@ -264,7 +266,7 @@ Two smaller things go past the page's letter too: a clause that begins with "IT"
 
 With `'question'`, a plan or a form that holds a plain test from a time both were on is sent and copied without it. A plan made that way keeps today's test after both lines are turned on, because its lines are written once; the comment on the switch says so.
 
-**Every reader of the old name moved:** the route's stage and its read-back (`api/forge/shared-research.js`), the Plans tab (`api/_utils/directionPlans/tab.js`), a plan's page (`api/_utils/directionPlans/pageCheckDay.js`), the plan as it is followed (`api/_utils/ideaPlans/model.js`), the tests, and the note in the flag guard's list. The setting travels as an argument, `tests`, and only the literal `true` asks for a plain test. The player's copy of their data and the removal did not change.
+**Every reader of the old name moved:** the route's stage and its read-back (`api/forge/shared-research.js`), the Plans tab (`api/_utils/directionPlans/tab.js`), a plan's page (`api/_utils/directionPlans/pageCheckDay.js`), the plan as it is followed (`api/_utils/ideaPlans/model.js`), the tests, and the note in the flag guard's list. The setting travels as an argument, `tests`, and only the literal `true` asks for a plain test. So a script that calls `plainLinesFrom`, `plainRequestOf`, `runPlainCall`, `plainViewOf` or `followedCopyOf` without `tests: true` gets what `question` gives: no plain test. `checkPlainLine` takes the same arguments as before. The player's copy of their data and the removal did not change.
 
 One text outside the code still holds the old name: `api/_utils/compositionProtectedStoresAllowlist.json`, line 984, "behind PLAIN_LINES_ENABLED". It is an approved list's note, and the page does not name it, so it stands.
 
@@ -272,6 +274,7 @@ One text outside the code still holds the old name: `api/_utils/compositionProte
 
 - **The Plans tab's row** says "What could go wrong: {plain clause}", with the clause's small first letter. `LEAVES_ONE_OUT_SHOWS` is `SHOWS_TITLED`; `draftTitledOf` is now `titledTestOf`; the comments no longer call it a draft.
 - **The guide's sheet**, under "What could go wrong, written down first", shows the clause as a sentence (`plainSentenceOf`) with nothing before it, and under it in small text "What {agent} watches for: {the exact test}", in the plan page's own words and with its way of naming the agent.
+- **One guard spoke up:** `CommandCenterHub.plansTab.jsdom.test.jsx` keeps the list of the files that read the Plans tab's own words, and the sheet had become a new one. The list was left as it is. The sheet takes the line from `planBoardModel.js` (`watchedTestOf`), which is on the list and which it reads anyway. What it shows did not change.
 - **What stays:** a clause that keeps every number, day and part says "Wrong if {plain clause}" on the row. With no plain warning, or the setting at `off` or `question`, both places show today's line.
 - **One more place moves with the same constant, and the page did not name it:** the wide list under Monitoring, whose rows of followed plans stand under the column "Idea wrong". There a clause that leaves one out reads "What could go wrong: {clause}", on a wide screen only; a phone's row shows no test.
 
@@ -349,7 +352,7 @@ Most right lines that are refused hold a word of the word list ("quarter", "marg
 
 **Tests of the folder `api/_utils/plainLines`:** 3,715 in 16 files, all pass. New files: `readings.test.js` (661 rows, each a stored line, a plain line and its answer; at least eight refused and eight passing for each of a to j), `crossed.test.js` (38 tests over whole classes), `oldAndNew.test.js` (11).
 
-**Planted bugs:** 284, planted one at a time on Linux (Node 20) at commit `3d6cd0d56`; after it only comments and this record changed. Each was run against the test files that should see it, and at least one row of them failed every time. With nothing planted the same 22 test files pass (2,790 rows counted).
+**Planted bugs:** 285, planted one at a time on Linux (Node 20): 284 at commit `3d6cd0d56`, and the 17 of them that touch a screen or the setting on its way there once more, with one new, at `204ed57b6`, the last commit that changes code. Each was run against the test files that should see it, and at least one row of them failed every time. With nothing planted the same 22 test files pass.
 
 Each bug of the page's section 9 is among them: the clause held at 90 again; "none" shown to a player; the stock symbol let by; "two quarters" answered by "three months"; a deadline without its day let by; one of two events let by; a price line shown over a text about sales; "now" refused; "a seventh" let by; "a third plant" refused; "this year" let by; two full stops after "U.S."; the setting `question` still sending a stored plain test to the row, to the page, to the sheet and to a followed plan, one each; an unknown setting read as on; the words version not moved.
 
@@ -458,6 +461,8 @@ One Sonnet 5.6 reader, read-only, without the built-in advisor, on a `git archiv
 
 **The twelfth look** found no line that matters. It read `readings.js` once more from top to end and found five comments that said a little more or less than the code does. They were put right in commit `030d2c806`, which changes comments only: every token of the file's code is the same as before.
 
+**One line moved after that and the reader has not seen it** (commit `204ed57b6`). The guide's sheet took the words of its small line from the Plans tab's words file, and a guard keeps the list of the files that read it. The sheet now asks the board's model for that line (`watchedTestOf`). What it shows is the same; one new row and one new planted bug hold it.
+
 ## 11. The limits, written down
 
 Each line below was run through the real check on the code of this branch. "On main" is the answer of main's own rules to the same line.
@@ -551,11 +556,37 @@ A right line that is refused costs little: the player reads today's exact test.
 | Check | On | Result |
 |---|---|---|
 | The folder's tests | Windows, Node 22, the code of `3d6cd0d56` | 3,715 of 3,715, 16 files |
-| Planted bugs | Linux, Node 20, `3d6cd0d56` | 284 of 284 seen; nothing planted: all pass |
+| Planted bugs | Linux, Node 20, `3d6cd0d56`; those of the screens again at `204ed57b6` | 285 of 285 seen; nothing planted: all pass |
 | The readings on long lines made to be slow | Windows, `030d2c806` | the slowest 0.22 s at 4,000 characters, about 0.006 s at 300 (a stored warning holds at most 200) |
-| The tests that read the repository's files, and every test near this build (the pass tool with its dry run, the harness, the route, the Plans tab, the plan's page, a followed plan, the switches) | Linux, Node 20 | runs on the commit that brings this record in; the result follows in a commit that changes this file alone |
-| The lint gate, the production build beside main's, the full suite | Linux, Node 20 | runs on the commit that brings this record in; the result follows in a commit that changes this file alone |
+| 330 test files that read the repository's files or stand near this build: the pass tool with its dry run, the harness, the route, the Plans tab, the plan's page, a followed plan, the switches | Linux, Node 20, `782f37f08` | 23,296 pass, 2 are skipped, 1 was red: the list of the files that read the Plans tab's words (section 6). Mended in `204ed57b6` |
+| Every test of the hub's screens, the switches and the services | Linux, Node 20, `204ed57b6` | 10,736 pass, 12 are skipped, 1 ran out of time while another suite ran beside it; it passes in the whole full run |
+| The lint gate (`eslint.gate.config.js`, no warning allowed) | Linux, `204ed57b6` | exit 0 |
+| The production build of this branch and of main `041936fb1` | Linux, Node 20, `204ed57b6` | exit 0 for both, 129 files each. With the hashes in the file names left out, all but the hub's file and its source map are the same. In the hub's file one constant differs: what a row shows when the plain warning leaves a number out. That case needs a plain warning from the server, which sends none while the switch is off. The guide's sheet is in neither build, because the guide's own switch (`ONBOARDING_GUIDE_ENABLED`) is off. The styles are the same file |
+| The full suite, a first run that is not whole | WSL, Node 20, 8 workers, `204ed57b6` | exit 1. Four minutes in, another run of eight test processes stood beside it, Linux ran out of memory and killed one of this run's workers. 14 rows of `Monitoring.jsdom.test.jsx` never ran, and one row of `CommandCenterHub.bandPulse.jsdom.test.jsx` ran out of time in the same minute. Nothing else was red. Both files pass alone, 163 of 163 |
+| **The full suite, whole, after the last code edit** | WSL, Node 20, 8 workers, `204ed57b6` | **exit 0: 2,183 test files pass, 16 are skipped, none fails; 68,892 tests pass, 231 are skipped, none fails**; 13 minutes |
 
-**Not run:** no model call, no paid command, and not the pass tool itself (only its test, with its dry run). The founder's and the exam owner's own steps are theirs: the free replay of the first exam's lines, the merge, and the second exam. The look at the row and the sheet was on a local page with made-up plans, not on the live site, because the Plans tab is behind its own switch.
+The last lines of the two full runs, the whole one first:
 
-**Trial merges:** runs on the commit that brings this record in; the result follows in a commit that changes this file alone.
+```text
+Test Files  2183 passed | 16 skipped (2199)
+Tests  68892 passed | 231 skipped (69123)
+suite exit 0
+
+Test Files  1 failed | 2181 passed | 16 skipped (2199)
+Tests  1 failed | 68877 passed | 231 skipped (69123)
+Errors  1 error
+suite exit 1
+```
+
+**Not run:** no model call, no paid command, and not the pass tool itself (only its test, with its dry run). The founder's and the exam owner's own steps are theirs: the free replay of the first exam's lines, the merge, and the second exam. The look at the row and the sheet was on a local page with made-up plans, not on the live site, where the switch is off.
+
+**Trial merges** (`git merge-tree`, no file touched), Dec 30, 2026, 12:48 AM CT, of `204ed57b6`: with `origin/main` at `041936fb1`, clean. With the ten other open pull requests:
+
+| Pull request | With this branch | With main alone |
+|---|---|---|
+| 1268 (a draft: the Plans tab for a listed account with no idea book) | clean, and no file is in both. The tests of both sides on the two together: 5,734 of 5,734, 37 files | clean |
+| 1094, 1070, 980 (drafts), 762, 761, 451 | clean | clean |
+| 760 | one conflict, in `src/config/flagPinGuard.test.js` | the same one conflict |
+| 427, 422 (two updates of packages) | conflicts in `package.json` and `package-lock.json` | the same conflicts |
+
+No open pull request but 760 changes a file that this branch changes.
