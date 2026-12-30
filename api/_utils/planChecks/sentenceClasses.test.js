@@ -1606,6 +1606,84 @@ describe('3k. a count in words, two things told in one breath, and an order with
   });
 });
 
+describe('3l. a whole list of acts, and two acts or two things that share a word', () => {
+  const MORE = 'Corvane makes pumps. Sales fell 3% in the quarter.';
+  /** The sentences that do not get the answer wanted on this item. */
+  const wrong = (itemText, wanted, lines) => lines.filter((line) => (reasonOf(line, { itemText: `${itemText} ${MORE}` }) === 'kept') !== wanted);
+  it.each([
+    'Corvane will close its mill, sell its mine and cut jobs.', 'Corvane will open a store, hire drivers and buy trucks.', 'Corvane will close stores, cut jobs, and lower prices.', 'Corvane will close its plant in Lima, cut 300 jobs and hire drivers.',
+    'Corvane will mail replacements, update the software and stop shipping the older model.', 'Corvane will close 25 theaters, renovate 60 others and raise ticket prices.', 'Corvane will offer free monitoring, rebuild its login system and hire an outside firm.',
+    'Corvane plans to close its mill, sell its mine, cut jobs and buy trucks.', 'Corvane said it will close its mill, sell its mine and cut jobs.',
+    'Corvane will close its stores in Ohio and Iowa and cut 300 jobs.', 'Corvane will close plants in Lima and New York and cut 300 jobs.', 'Corvane will sell its mills in Ohio, Iowa and Texas, and hire 40 drivers.',
+    'Corvane will buy 40 trucks and open charging depots.', 'Corvane will close its Lima plant and build repair shops.', 'Corvane will buy 40 trucks and open nursing homes.', 'Corvane will buy 500 electric trucks and open charging depots in Fresno and Reno.',
+    'Corvane will hire 200 welders and later pay a dividend of 20 cents a share.', 'Corvane will close and sell its Lima plant.', 'Corvane will buy and renovate 40 motels.', 'Corvane will close, sell and demolish its Lima plant.', 'Corvane will sell its oil and gas fields and cut 300 jobs.',
+    'The Ohio and Iowa stores will be closed.', 'The pump and valve units will be sold.', 'Rome and Paris flights will be added.',
+  ])('kept, as the item prints it word for word: %s', (line) => {
+    expect(wrong(line, true, [line])).toEqual([]);
+  });
+  it.each([
+    ['Corvane will close its mill, sell its mine and cut jobs.', ['Corvane will sell its mine, cut jobs and close its mill.', 'Corvane will close its mill and cut jobs.', 'Corvane will close the mill, sell the mine and cut jobs.'],
+      ['Corvane will close its mill, sell its fleet and cut jobs.', 'Corvane will open its mill, sell its mine and cut jobs.', 'Corvane will close its mill, sell its mine and buy trucks.', 'Corvane will close its mill, sell its mine and raise pay.']],
+    ['Next year, Corvane will hire drivers, open charging depots and buy trucks.', ['Corvane will hire drivers, open charging depots and buy trucks next year.', 'Corvane will open charging depots and hire drivers.'], ['Corvane will hire drivers and open packaging lines.', 'Corvane will hire drivers, close charging depots and buy trucks.']],
+    ['Corvane will close its plants in Lima and Dayton. It will also cut 300 jobs.', ['Corvane will close its plants in Lima and Dayton and cut 300 jobs.'], ['Corvane will close its plants in Lima and Dayton and hire 300 drivers.']],
+    ['Corvane will close its mill and cut jobs. Halden will buy trucks.', ['Corvane will close its mill and cut jobs.'], ['Corvane will close its mill, cut jobs and buy trucks.']],
+  ])('each act of a list has to be the item\'s, on: %s', (itemText, good, bad) => {
+    expect([wrong(itemText, true, good), wrong(itemText, false, bad)]).toEqual([[], []]);
+  });
+  it.each([
+    ['Corvane will close its Lima plant.', [], ['Corvane will close and sell its Lima plant.', 'Corvane will close or sell its Lima plant.', 'Corvane will close, sell and demolish its Lima plant.', 'Corvane will sell and close its Lima plant.', 'Corvane will buy and close its Lima plant.', 'Corvane will close and later sell its Lima plant.']],
+    ['Corvane will close its Lima plant and sell it.', ['Corvane will close and sell its Lima plant.', 'Corvane will sell its Lima plant.'], ['Corvane will close and expand its Lima plant.']],
+    ['Corvane will sell and close its Lima plant.', ['Corvane will close and sell its Lima plant.', 'Corvane will sell its Lima plant.', 'Corvane will close its Lima plant.'], []],
+    ['Corvane will buy 40 motels. It will also renovate 40 motels.', ['Corvane will buy and renovate 40 motels.'], ['Corvane will sell and renovate 40 motels.']],
+    ['Its Lima plant will be closed and sold.', ['Corvane will close and sell its Lima plant.', 'Corvane will sell its Lima plant.'], ['Corvane will close and expand its Lima plant.']],
+    ['Corvane will end its valve lease and keep its hose contract.', ['Corvane will end its valve lease.'], ['Corvane will end its hose contract.', 'Corvane will end its valve lease and its hose contract.']],
+  ])('two acts that share what they are done to are both asked, on: %s', (itemText, good, bad) => {
+    expect([wrong(itemText, true, good), wrong(itemText, false, bad)]).toEqual([[], []]);
+  });
+  it.each([
+    ['Corvane will sell its pump unit and keep its valve unit.', [], ['The pump and valve units will be sold.', 'Corvane will sell its pump and valve units.']],
+    ['Corvane will close its Lima plant and expand its Salem plant.', [], ['The Lima and Salem plants will be closed.', 'Corvane will close its Lima and Salem plants.', 'The Salem and Lima plants will be closed.']],
+    ['Corvane will add Rome flights and cut Paris flights.', [], ['Rome and Paris flights will be added.']],
+    ['Corvane will spin off its frozen unit and keep its snack unit.', [], ['The frozen and snack units will be spun off.', 'The snack and frozen units will be spun off.']],
+    ['Corvane will sell its pump unit and its valve unit.', ['The pump and valve units will be sold.', 'Corvane will sell its pump and valve units.'], []],
+    ['Corvane will update its safety and health rules.', ['Health and safety rules will be updated.', 'Corvane will update its health and safety rules.'], []],
+  ])('two things under one noun are both asked, on: %s', (itemText, good, bad) => {
+    expect([wrong(itemText, true, good), wrong(itemText, false, bad)]).toEqual([[], []]);
+  });
+  it('an official body that will hold a hearing, a vote or a meeting will hear, vote or meet', () => {
+    const own = ['The state utility commission will hold a hearing in April.', 'The commission will hold a hearing in April and vote in June.', 'The commission will hold a public meeting in April.', 'The council will hold a vote on the permit in May.'];
+    expect(own.filter((line) => wrong(line, true, [line]).length > 0)).toEqual([]);
+    expect(wrong('The commission will hold a hearing in April.', false, ['The commission will hold a hearing in May.', 'The commission will hold a vote in April.', 'The court will hold a hearing in April.'])).toEqual([]);
+  });
+  it('the idea or the case of the company, still whole or not, is talk of the plan', () => {
+    for (const line of ['Corvane\'s idea is still intact.', 'Corvane\'s case is still intact.', 'The company\'s idea is still intact.', 'Corvane\'s case looks weaker.']) expect([line, reasonOf(line, { itemText: MORE })]).toEqual([line, 'plan_words']);
+    for (const line of ['Corvane\'s case against the city was weakened by the ruling.', 'Corvane\'s idea won a design award.']) expect([line, reasonOf(line, { itemText: `${line} ${MORE}` })]).toEqual([line, 'kept']);
+  });
+});
+
+describe('3m. an act and its opposite are two acts', () => {
+  it.each([
+    ['raise its dividend', 'halve its dividend'], ['allow returns', 'ban returns'], ['permit late returns', 'restrict late returns'], ['tighten its lending rules', 'loosen its lending rules'], ['combine its two units', 'split up its two units'], ['merge its pump unit into its valve unit', 'split its pump unit'],
+    ['export steel', 'import steel'], ['attend the hearing', 'skip the hearing'], ['sell its trucks', 'lease its trucks'], ['appeal the ruling', 'defend the ruling'], ['move its pump line to Ohio', 'merge its pump line'], ['ship pumps', 'test pumps'],
+  ])('"will %s" and "will %s": each passes only on its own item', (one, other) => {
+    const on = (told, printed) => reasonOf(`Corvane will ${told}.`, { itemText: `Corvane will ${printed}. It makes valves.` });
+    expect([on(one, one), on(other, other), on(one, other), on(other, one)]).toEqual(['kept', 'kept', 'business_forecast', 'business_forecast']);
+  });
+
+  it('nor in the passive', () => {
+    const on = (told, printed) => reasonOf(told, { itemText: `${printed} It makes valves.` });
+    expect([on('Returns will be banned.', 'Corvane will allow returns.'), on('The two units will be split up.', 'Corvane will combine its two units.'), on('Its dividend will be raised.', 'Corvane will halve its dividend.')]).toEqual(['business_forecast', 'business_forecast', 'business_forecast']);
+    expect([on('Returns will be allowed.', 'Corvane will allow returns.'), on('The two units will be combined.', 'Corvane will combine its two units.')]).toEqual(['kept', 'kept']);
+  });
+
+  it('no two verbs of one kind tell the opposite of each other', () => {
+    const OPPOSITES = [['raise', 'cut'], ['raise', 'halve'], ['open', 'close'], ['start', 'stop'], ['buy', 'sell'], ['hire', 'lay off'], ['allow', 'ban'], ['allow', 'limit'], ['tighten', 'loosen'], ['merge', 'split'], ['combine', 'break up'], ['export', 'import'], ['attend', 'skip'], ['sell', 'lease'], ['keep', 'sell'], ['sue', 'defend'], ['accelerate', 'delay'], ['build', 'demolish'], ['occupy', 'vacate']];
+    const named = (kind, verb) => new RegExp(`(?:^|, )${verb}(?:\\(|,|$)`).test(kind);
+    expect(OPPOSITES.filter(([one, other]) => WORDS.acts.some((kind) => named(kind, one) && named(kind, other)))).toEqual([]);
+    expect(OPPOSITES.flat().filter((verb) => !WORDS.acts.some((kind) => named(kind, verb)))).toEqual([]);
+  });
+});
+
 describe('4. what must keep passing: near misses, class by class', () => {
   const NEAR = {
     plan_words: [
@@ -1708,8 +1786,14 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     // a fact beside an act that the item does not print: a result as it is now, or someone in two small words
     ['Corvane will close its Dunmore plant, and demand has fallen.', 'business_forecast', CORVANE],
     ['Corvane will close its Dunmore plant and state officials inspected the site.', 'business_forecast', CORVANE],
-    // what an official body will "hold" is off its closed list
-    ['The commission will hold a hearing in March.', 'business_forecast'],
+    // what an official body will do off its closed list, though the item prints it
+    ['The commission will review the permit in March.', 'business_forecast'],
+    // a second act by a verb that is off the list: its result is not read as one, when the item tells it in the same words
+    ['Corvane will close its Dunmore plant and attract customers.', 'kept'],
+    ['Corvane will close its Dunmore plant and attract customers.', 'business_forecast', CORVANE],
+    // two acts that share what they are done to, on the word of the company or as its plan, and a recall with its repair
+    ['Corvane plans to close and sell its Dunmore plant.', 'kept', CORVANE],
+    ['Corvane will recall and replace the pumps.', 'kept', 'Corvane will recall the pumps.'],
     // the outlook of a rating agency is someone else's view of what comes; its rating is a fact
     ['A rating agency cut its outlook on Corvane to negative.', 'business_forecast'],
     ['A rating agency cut its rating on Corvane to junk.', 'kept'],
