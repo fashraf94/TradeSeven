@@ -72,6 +72,8 @@ export default function GuidedWork({ plans, sheet, queue, lit, reducedMotion }) 
     if (!el || going.current === null || going.current !== (el.dataset.hubGuidePlace ?? el.dataset.hubGuideTakes ?? SCREEN)) return;
     const isBox = going.current === WORDS_BOX;
     going.current = null;
+    // The caret stands after the company in it, as in today's box, and not before its first letter.
+    if (isBox) el.setSelectionRange(el.value.length, el.value.length);
     el.focus({ preventScroll: true });
     // The direction's box stands at the foot of a phone's screen: it is brought into sight itself.
     (isBox ? el : el.closest('[data-hub-guide-screen], [data-hub-guide-strip]') ?? el).scrollIntoView?.({ block: isBox ? 'center' : 'nearest' });

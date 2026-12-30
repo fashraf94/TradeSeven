@@ -142,6 +142,8 @@ describe.each(SITES)('no plan, and companies found, in the guide at the %s site'
     const before = f.route.calls.length;
     await go(name(symbol));
     expect([thought(), box().value, document.activeElement === box(), run()]).toEqual([WORDS, text, true, null]);
+    // what is typed next goes after the company, not before its first letter
+    expect([box().selectionStart, box().selectionEnd]).toEqual([text.length, text.length]);
     // the box itself is brought into sight, on a phone too, where it stands under the thought and the agent
     expect(scrolls.map(([el, how]) => [el === box(), how])).toEqual([[true, { block: 'center' }]]);
     ahead += 60_000;
