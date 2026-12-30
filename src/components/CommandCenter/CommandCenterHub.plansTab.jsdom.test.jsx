@@ -3,7 +3,8 @@
 // src/components/CommandCenter/CommandCenterHub.plansTab.jsdom.test.jsx
 //
 // The Plans tab, session 1, in the connected hub at both sites (the go of 22 Dec 2026):
-//   - every row of the accepted "who gets what" table, drawn; with the form switch off, no request and today's hub;
+//   - every row of the accepted "who gets what" table, drawn (the test account's is the founder's answer of 29 Dec 2026); with the form
+//     switch off, no request and today's hub;
 //   - a pilot player's empty versions: each part that cannot be drawn without a book is not drawn, one row a part;
 //   - the fifth tab: its place, its count, the keys, a founder's tab that joins late, a tab that goes away;
 //   - the band and its two sheets for a pilot player, with and without an equipped archetype; the founder's sheets' Updates;
@@ -56,6 +57,7 @@ import { openCommandCenterOnLoadout, takeLoadoutEntry } from '../../utils/hubEnt
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { sceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenes.js';
 import { NOTICE_DUE, PLANS_ANSWERS as A, asOwner } from './__fixtures__/plansFixtures';
+import { ownersOf, typeIn } from './__fixtures__/guideKit';
 import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -136,6 +138,17 @@ const FIVE = ['Overview', 'Monitoring', 'Plans', 'Setups', 'Partnership'];
 /** React's useId tokens renumbered: the HTML a player is drawn. */
 const normalized = (html) => { const ids = new Map(); return html.replace(/_r_[0-9a-z]+_/g, (id) => { if (!ids.has(id)) ids.set(id, `_id${ids.size}_`); return ids.get(id); }); };
 const drawn = (x) => normalized((x.host.querySelector(':scope > [data-hub-layout]') ?? x.host).innerHTML);
+/** A drawing once the page's own frames have landed: an arrow that turns gets its end on the next frame, so a drawing taken at the press may hold it half-way. */
+async function drawnStill(x) {
+  let last = drawn(x);
+  for (let same = 0; same < 3;) {
+    await act(async () => { await new Promise((done) => { requestAnimationFrame(done); }); });
+    const now = drawn(x);
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+  return last;
+}
 /** Where two drawings first part (the whole hub is long). */
 function parted(a, b) { let i = 0; while (i < a.length && a[i] === b[i]) i += 1; return a === b ? 'identical' : `${i}: «${a.slice(Math.max(0, i - 80), i + 120)}» «${b.slice(Math.max(0, i - 80), i + 120)}»`; }
 /** What the same player is drawn with the form switch off, from a hub of its own. */
@@ -185,8 +198,11 @@ describe.each(SITES)('who gets what, %s (the accepted table)', (site) => {
     expect([state(), q('[data-hub-state]').getAttribute('data-hub-layout'), tabNames(), chosen()]).toEqual(['pilot', 'book', FIVE, 'Plans']);
   });
 
-  it.each([['a 404', NONE], ['no book yet', good({ book: null })]])('invited (%s), the hub opened again: theirs from the first frame, whatever the book\'s read does then', async (_what, none) => {
-    net.book = none;
+  it.each([
+    ['invited (a 404)', NONE, A.empty], ['invited (no book yet)', good({ book: null }), A.empty],
+    ['the test account (a 404)', NONE, ownersOf(A.empty)], ['the test account (no book yet)', good({ book: null }), ownersOf(A.empty)],
+  ])('%s, the hub opened again: theirs from the first frame, whatever the book\'s read does then', async (_who, none, body) => {
+    Object.assign(net, { book: none, plans: good(body) });
     await render(site);
     expect(state()).toBe('pilot');
     for (const [book, expected] of [[NEVER, 'pilot'], [{ status: 500, body: { error: 'read_failed' } }, 'pilot'], [good({ book: BOOK }), 'book']]) {
@@ -262,11 +278,68 @@ describe.each(SITES)('who gets what, %s (the accepted table)', (site) => {
     expect(q('[data-hub-pilot]')).toBeNull();
   });
 
-  it('the test account (no book, admitted, not a pilot player): today\'s hub, with no Plans tab', async () => {
-    net.plans = good(asOwner(A.empty));
+  // The founder's answer of 29 Dec 2026: an account on the server's own list with no idea book gets the screens an invited player gets. Its
+  // answers have the server's own shape for it: the marker `false`, and no note in them at all (api/forge/shared-research.js readTabOp).
+  it.each([['a 404 from the book', NONE], ['no book yet', good({ book: null })]])('the test account (on the server\'s own list, no book: %s): the hub an invited player gets, on Plans, with no note', async (_what, book) => {
+    Object.assign(net, { book, plans: good(ownersOf(A.empty)) });
+    await render(site);
+    expect([state(), q('[data-hub-state]').getAttribute('data-hub-layout'), tabNames(), chosen()]).toEqual(['pilot', 'book', FIVE, 'Plans']);
+    expect([q('[data-hub-plans]').dataset.hubPlansNoticeState, q('[data-hub-plans-notice-card]'), q('[role="dialog"]')]).toEqual(['done', null, null]);
+    expect(q('[data-hub-plans-empty]').textContent).toBe(PLANS.noPlansYet);
+  });
+
+  const VIEWS = [['no plan yet', A.empty], ['plans to choose from', A.boardChoose], ['a followed plan', A.boardFollowing]];
+  it.each(VIEWS)('the test account, %s: each of the five tabs is what an invited player who has accepted the note is drawn', async (_what, body) => {
+    const walk = async (view) => {
+      net.plans = good(view);
+      const x = await render(site);
+      const seen = [['opens on', chosen().replace(/,.*$/, '')]];
+      for (const name of FIVE) { pick(name); await flush(); seen.push([name, await drawnStill(x)]); }
+      x.unmount();
+      mounted = [];
+      forgetHubPlansForTests();
+      return seen;
+    };
+    const [invited, listed] = [await walk(body), await walk(ownersOf(body))];
+    expect(listed[0]).toEqual(['opens on', 'Plans']);
+    expect(listed.map(([name, html], i) => [name, parted(html, invited[i][1])])).toEqual(invited.map(([name]) => [name, 'identical']));
+  });
+
+  it.each(VIEWS)('the test account, %s: a direction can be started, and no note is asked of it', async (_what, body) => {
+    const taken = good({ run: { ...A.runTwo[0].run, state: 'reading', forms: [] } });
+    Object.assign(net, { plans: good(ownersOf(body)), post: () => (posts().length === 1 ? taken : NEVER()) });
+    await render(site);
+    await typeIn('[data-hub-plans-words]', 'Power for data centers');
+    net.plans = good(ownersOf(A.runRead));
+    click(q('[data-hub-plans-find]'));
+    await flush();
+    expect(posts()[0].body).toEqual({ action: 'run', op: 'start', requestId: expect.any(String), text: 'Power for data centers' });
+    expect([q('[data-hub-plans-stage]').textContent, q('[data-hub-plans-start-error]')?.textContent ?? '']).toEqual([PLANS.run.stages.reading, '']);
+    expect([posts().filter((c) => c.body.action === 'notice'), q('[data-hub-plans-notice-card]')]).toEqual([[], null]);
+  });
+
+  it('the test account, the book read failed: today\'s hub, exactly', async () => {
+    Object.assign(net, { book: { status: 500, body: { error: 'read_failed' } }, plans: good(ownersOf(A.empty)) });
     const x = await render(site);
+    const on = drawn(x);
     expect([state(), tabs().length]).toEqual(['today', 0]);
-    expect(drawn(x)).toBe(await drawnOff(site));
+    expect(parted(on, await drawnOff(site))).toBe('identical');
+  });
+
+  it('the test account signs out, and the founder signs in on the same page: "no book" is not carried over to them', async () => {
+    net.plans = good(ownersOf(A.empty));
+    const x = await render(site);
+    expect(state()).toBe('pilot');
+    const as = async (identity) => { r.identity = identity; x.rerender(<CommandCenterHub site={site} hub={hubOf()} />); await flush(); };
+    await as({ resolved: true, uid: null, authEpoch: 3 });
+    expect(state()).toBe('today');
+    const ask = held(good({ book: BOOK }));
+    net.book = ask;
+    await as({ resolved: true, uid: 'uid-B', authEpoch: 4 });
+    expect([state(), tabs().length]).toEqual(['today', 0]);
+    await ask.land();
+    expect([state(), tabNames()]).toEqual(['book', FIVE]);
+    expect(q('[data-hub-pilot]')).toBeNull();
   });
 
   it.each([['no book', NONE, 'today'], ['a book', good({ book: BOOK }), 'book']])('anyone else (404), %s: exactly today\'s, asked once and never again', async (_what, book, expected) => {

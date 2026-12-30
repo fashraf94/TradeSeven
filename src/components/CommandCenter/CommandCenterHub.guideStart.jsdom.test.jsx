@@ -580,6 +580,20 @@ describe.each(SITES)('the strip, at the %s site', (site) => {
     mounted = null;
     expect(localStorage.getItem(guideStorageKey(UID))).toBeNull();
   });
+
+  it('nor for an account on the server\'s own list with no book (the founder\'s answer of Dec 29, 2026): an invited player\'s hub, and no note asked, so no guide', async () => {
+    const marks = () => all('*').flatMap((el) => el.getAttributeNames().filter((name) => name.startsWith('data-hub-guide')));
+    for (const view of [A.empty, RUNNING, DONE_ONE]) {
+      await open(site, ownersOf(view));
+      expect([q('[data-hub-state]').dataset.hubState, all('[role="tab"][aria-selected="true"]').map((t) => t.textContent.replace(/,.*$/, ''))]).toEqual(['pilot', ['Plans']]);
+      expect([today() !== null, strip(), marks()]).toEqual([true, null, []]);
+      mounted.unmount();
+      forgetHubPlansForTests();
+      forgetRunLoopForTests();
+    }
+    mounted = null;
+    expect(localStorage.getItem(guideStorageKey(UID))).toBeNull();
+  });
 });
 
 describe.each(SITES)('part 2, a thought and its direction, at the %s site', (site) => {
