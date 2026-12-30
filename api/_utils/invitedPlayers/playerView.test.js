@@ -76,6 +76,17 @@ describe('a field added later never reaches a player until it is named', () => {
       plan: { planId: 'p', research: { state: 'complete' } }, quota: { stepsToday: 1 },
     });
   });
+  // A direction that leaves companies out (the plan thread's page of 29 Dec 2026): the route block's `asideFrom` (the
+  // companies the player's sentence left out, how each was read, and the sentence without the phrase) is not named.
+  it('the route block\'s asideFrom is not sent, on the form or on a plan\'s research', () => {
+    const route = { state: 'read', kind: 'direction', area: 'chip stocks', asideFrom: { companies: [{ symbol: 'NVDA', name: 'NVIDIA Corporation', by: 'strict' }], classes: [{ symbol: 'GOOG', name: 'Alphabet Inc Class C' }], rest: 'chip stocks' } };
+    const out = playerAnswerOf({ form: { state: 'running', route }, plan: { planId: 'p', research: { state: 'complete', route } } });
+    expect(out).toEqual({
+      form: { state: 'running', route: { state: 'read', kind: 'direction', area: 'chip stocks' } },
+      plan: { planId: 'p', research: { state: 'complete', route: { state: 'read', kind: 'direction', area: 'chip stocks' } } },
+    });
+    expect(JSON.stringify(out)).not.toMatch(/asideFrom|NVDA|GOOG|strict/);
+  });
   it('no name in the view is one of ours', () => {
     const named = [];
     const walk = (shape, at = '') => { if (shape === true) return; if (Array.isArray(shape)) { walk(shape[0], at); return; } for (const [k, v] of Object.entries(shape)) { named.push([k, `${at}${k}`]); walk(v, `${at}${k}.`); } };

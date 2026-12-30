@@ -37,6 +37,17 @@
 // capitals, are as the rule left them. A name's words are compared as companiesNamedBy spells them: a possessive
 // ending, a mark after a word, a dropped apostrophe and "and" for "&" do not hide a name (namedFirstWithALaterCapital).
 //
+// A DIRECTION THAT LEAVES COMPANIES OUT (the plan thread's page of 29 Dec 2026; asideFrom.js). "Give me other semi
+// stocks aside from NVDA, AVGO, and AMD" names three companies only to leave them out, and was an idea. For a read the
+// model calls a direction, AND ONLY THERE, a company that stands only in a leave-out phrase no longer counts as named:
+// the test runs on the sentence with the phrase masked, so any other company named there still makes it an idea. The
+// model's area words get the same cut, for those companies alone, and then the tests they had; nothing left of them is
+// an idea. A company the sentence left out no longer counts as named in the area words, however the model wrote it
+// ("chip stocks beyond Nvidia"); any other company there still does. The route block of such a direction keeps what
+// was left out (`asideFrom`: the companies with how each was read, their other share classes, and the sentence without
+// the phrase). The event words, the figures and `named` are read on the whole sentence, as they were; an idea reading,
+// one company and none are untouched, and a sentence with no such phrase is stored byte for byte as before.
+//
 // The model's own reading is stored beside code's (`said`), as the premise keeps `stateSaid`, with the reason code
 // overrode it (`overrode`), and everything companiesNamedBy returned (`named`, with `by`) whatever the route. The model's
 // plain line is stored (`line`) and never shown; a none form shows only its fixed line (`shown`). Code reads the names
@@ -44,6 +55,7 @@
 // store or reads a clock: the route adds the call's step id, cost and times.
 
 import { FORM_ROUTES, FORM_NONE_KINDS, FORM_AREA_WORDS_MAX, FORM_READ_WORDS_VERSION } from '../../../src/constants/sharedResearch.js';
+import { asideFromOf, asideSymbolsOf, areaWithoutOf } from './asideFrom.js';
 import { gameUniverse } from './companies.js';
 import { companiesNamedBy, companyOf, eventWordOf, percentsIn, wordsFailOf } from './form.js';
 import { FORM_FIGURE_WITH_UNIT, FORM_NONE_LINES } from './formWords.js';
@@ -252,7 +264,8 @@ export function threwRouteOf({ sentence, turn, universe = gameUniverse }) {
  * @param {{ sentence: string, turn: { ok: boolean, output?: object, reason?: string }|null, universe?: object }} p
  *   `turn`: the read call's result (modelTurn.js runTurn), null when no call was made; `universe`: the session's list
  * @returns {object} the route block: { state: 'read', kind, said, overrode, failed, named, eventWord, figure, area,
- *   company, noneKind, line, shown, wordsVersion }
+ *   company, noneKind, line, shown, wordsVersion }; a direction that leaves companies out has `asideFrom` too
+ *   ({ companies, classes, rest }: asideFrom.js)
  */
 export function formRouteOf({ sentence, turn, universe = gameUniverse }) {
   const text = String(sentence ?? '');
@@ -286,11 +299,23 @@ export function formRouteOf({ sentence, turn, universe = gameUniverse }) {
   }
   // direction and none: a company named by strict, everyday or lower case makes it an idea; `whole` alone does not, and
   // neither does a strict reading that rests only on a capital that carries no information (countsIn; 24 Dec 2026).
-  // `named` itself is stored as it was read, capitals as typed
-  if (named.some(countsIn(text, universe))) return idea('names_company');
+  // `named` itself is stored as it was read, capitals as typed.
+  // A direction that leaves companies out (asideFrom.js): the same test, on the sentence with the leave-out phrase
+  // masked, so a company that stands only in the phrase does not count and any other company still does. A sentence
+  // that is nothing but the phrase is read as it was. With no such phrase `tested` is the sentence and `there` is `named`
+  const cut = said === 'direction' ? asideFromOf(text, { universe }) : null;
+  const aside = cut && /[\p{L}\p{N}]/u.test(cut.rest) ? cut : null;
+  const tested = aside ? aside.masked : text;
+  const there = aside ? companiesNamedBy(tested, { universe }) : named;
+  if (there.some(countsIn(tested, universe))) return idea('names_company');
   if (said === 'direction') {
-    const area = clean(output.area);
-    if (!area) return idea('unrecognised');
+    const wrote = clean(output.area);
+    if (!wrote) return idea('unrecognised');
+    // the model's area words get the same cut, for the companies the player left out and no other ("semiconductor
+    // stocks (excluding NVDA, AVGO, AMD)" is stored as "semiconductor stocks"); nothing left of them is an idea
+    const setAside = aside ? asideSymbolsOf(aside) : null;
+    const area = setAside ? clean(areaWithoutOf(wrote, setAside, { universe })) : wrote;
+    if (!area) return idea('area_words');
     if (area.length > FORM_AREA_WORDS_MAX || wordsFailOf(area)) return idea('area_words');
     // the model's area words bring no figure and no listed company of their own: the player named none by strict,
     // everyday or lower case, or the sentence would be an idea by now (review DWA-6; a tightening, rule 5). A company
@@ -304,8 +329,13 @@ export function formRouteOf({ sentence, turn, universe = gameUniverse }) {
     const repeated = (n) => [...named, ...namedSmall].some((p) => p.symbol === n.symbol && p.by === 'whole');
     // the area words are read by the same rule on their capitals ("uranium", written back as "Uranium")
     const countsInArea = countsIn(area, universe);
-    if (figureOf(area) || companiesNamedBy(area, { universe }).some((n) => countsInArea(n) && !repeated(n))) return idea('area_words');
-    return { ...base, kind: 'direction', overrode: null, area };
+    // a company the player's own sentence left out does not count as named here, however the model wrote it ("chip
+    // stocks beyond Nvidia", "non-Nvidia chip makers"); any other company still does
+    const namedInArea = (n) => countsInArea(n) && !repeated(n) && !setAside?.has(n.symbol);
+    if (figureOf(area) || companiesNamedBy(area, { universe }).some(namedInArea)) return idea('area_words');
+    // what was left out is stored on such a direction alone: every other form has no such field
+    const asideFrom = aside ? { asideFrom: { companies: aside.companies, classes: aside.classes, rest: aside.rest } } : {};
+    return { ...base, kind: 'direction', overrode: null, area, ...asideFrom };
   }
   if (!FORM_NONE_KINDS.includes(output.noneKind)) return idea('unrecognised');
   return { ...base, kind: 'none', overrode: null, noneKind: output.noneKind, shown: FORM_NONE_LINES[output.noneKind] };
