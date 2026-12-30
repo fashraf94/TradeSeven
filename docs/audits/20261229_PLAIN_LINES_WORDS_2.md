@@ -2,22 +2,24 @@
 
 Branch `claude/plain-lines-words-2`, cut from main `fbe228f51` (the merge of pull request 1265). Built on Dec 29 and in the night to Dec 30, 2026 (US Central), from the plan thread's page of Dec 29, 2026, 11:06 AM CT, with its changes of 3:52 PM and 4:12 PM CT ("the page" below). No model was called and no paid command was run: $0.
 
+**One change came after the first stop,** on the plan thread's word of Dec 30, 2026, 1:07 AM CT ("the word" below): points b, h and i read a stored test without the tail that says what its event would mean. Section 4.4 is about it alone; its review is in 10.1 and its limits are in 11.4.
+
 Every made-up line in this record is about a made-up company or is one of the page's own rows. The second exam stays blind: nothing of the first exam's print, its lines or its reading was opened, searched or asked for.
 
 ## 1. Verdict
 
 | Question | Answer |
 |---|---|
-| Is it built? | Yes: words version 2 letter for letter, the ten checks a to j, the switch of three settings, the row and the guide's sheet of section 8b, the exam's harness and the pass tool. |
+| Is it built? | Yes: words version 2 letter for letter, the ten checks a to j, the switch of three settings, the row and the guide's sheet of section 8b, the exam's harness and the pass tool. And the word's one change: b, h and i read a stored test without its tail (section 4.4). |
 | Is anything live? | No. `PLAIN_LINES_MODE` is `'off'` ([the switch](../../src/config/plainLinesFlags.js)). With it off no call is made, nothing is set aside or stored, and every screen shows today's words. The Plans tab is open on the founder's accounts since pull request 1267, so the changed code of the tab and its rows runs there from the merge on, on its `off` path (the guide's sheet is not in the app while the guide's own switch is off); the settings test holds that path from the store to each screen, on the tree with that change in it. |
 | Did a word have to change? | No. Every line of section 3 stands as the page writes it. The words are version 2 and both hashes are in section 2. |
-| Does the largest request fit? | In plain letters yes: 6,917 of 7,000 bytes. With many letters of two or three bytes it can pass 7,000, which it could not on main (section 3). |
-| Does every row of section 7 answer as the page wants? | Yes, all 18 (section 4.1). |
-| What passes today still passes? | Yes, but for the new refusals of b, f, g, h, i and j, and for two kinds of line that go further than the page's letter (section 4.3), which wait for the exam owner's yes or no. Every recorded line whose answer changed is listed in a test (section 4.2). |
-| Tests | Exit 0: 2,183 test files pass, 16 are skipped, none fails; 68,892 tests pass, 231 are skipped, none fails. The full suite in WSL (Linux, Node 20, 8 workers) on `204ed57b6`, the last commit that changes code. In a run before it, on the same commit, Linux ran out of memory and killed one test process, so that run is not counted. |
+| Does the largest request fit? | In plain letters yes: 6,917 of 7,000 bytes. With many letters of two or three bytes it can pass 7,000, which it could not on main. The plan thread's ruling of Dec 30: 7,000 stays (section 3). |
+| Does every row of section 7 answer as the page wants? | Yes, all 18 (section 4.1). So do all eleven rows of the word (section 4.4). |
+| What passes today still passes? | Yes, but for the new refusals of b, f, g, h, i and j, and for two kinds of line that go further than the page's letter (section 4.3). The exam's owner said yes to both on Dec 30. Every recorded line whose answer changed is listed in a test (section 4.2). |
+| Tests | Exit 0: 2,183 test files pass, 16 are skipped, none fails; 68,979 tests pass, 231 are skipped, none fails. The full suite in WSL (Linux, Node 20, 8 workers) on `cc760e6f5`, the last commit that changes code. |
 | Lint gate, production build | Lint gate: exit 0, no warning. Build: exit 0. Against main's build one constant differs and the styles are the same file (section 12). |
-| Review | One fresh reader, read-only, twelve times: 76 findings by its own grades (18 BLOCKER, 29 SHOULD FIX, 29 SMALL). Every BLOCKER is mended, and the last look found nothing that matters (section 10). |
-| Planted bugs | 285 planted, one at a time; all 285 were seen by a test (section 9). |
+| Review | The build: one fresh reader, read-only, twelve times: 76 findings by its own grades (18 BLOCKER, 29 SHOULD FIX, 29 SMALL). Every BLOCKER is mended, and the last look found nothing that matters (section 10). The word's change: another fresh reader, one look: 3 findings (2 SHOULD FIX, 1 SMALL), all mended, and three groups of limits. No reader has seen those mends, because the word says to stop after one look (section 10.1). |
+| Planted bugs | 285 in the build and 18 in the word's change, its two among them, planted one at a time. All 303 were seen by a test (section 9). |
 | What waits | The exam owner's free check on this branch's last commit; then the founder's merge; then the second exam, once. |
 
 ### 1.1 The commits
@@ -45,9 +47,13 @@ Every made-up line in this record is about a made-up company or is one of the pa
 | `3d6cd0d56` | mends after the eleventh look |
 | `030d2c806` | five comments, no code |
 | `782f37f08` | this record |
-| `204ed57b6` | the sheet takes its small line through the board's model (section 6); **the last commit that changes code** |
-| `9f8642d2e` | the last runs, into this record |
-| the last one | three sentences of this record put right: the pins that moved (section 3), the four rows and the "IT" of section 4.3 |
+| `204ed57b6` | the sheet takes its small line through the board's model (section 6) |
+| `9f8642d2e` | the last runs, into this record. The exam's owner replayed the first exam's lines on this one |
+| `22df6c841` | three sentences of this record put right: the pins that moved (section 3), the four rows and the "IT" of section 4.3. The build's first stop |
+| `0a8a6ad8a` | main `ef092806c` merged in (the Plans tab for a listed account with no idea book, pull request 1268) |
+| `f31f09379` | the word's change: b, h and i read a stored test without its tail |
+| `cc760e6f5` | mends after the reader's look at it; **the last commit that changes code** |
+| the last one | this record brought up to date |
 
 ## 2. The words, as the model reads them
 
@@ -169,7 +175,7 @@ The answer's shape, which the model reads too. Both lines: sha256 `a17ce4a9ec1d4
 
 Both are counted by the call's own code with every stored field at its own limit, in plain letters (one byte each): the warning 200 characters, the figure 120, the question 140, the name 80. The page counted about 6,920.
 
-**With letters of two or three bytes it can pass 7,000, and on main it could not.** The page says to stop if the count passes 7,000. In plain letters it does not, so the build went on; the limit was not changed, and the choice is the plan thread's.
+**With letters of two or three bytes it can pass 7,000, and on main it could not.** The page says to stop if the count passes 7,000. In plain letters it does not, so the build went on, and the choice was left to the plan thread. **Its ruling of Dec 30, 2026: the limit stays at 7,000 bytes.** Such a plan makes no call, and the player reads today's line.
 
 | Every field full, in letters of | Before, of 6,500 | Now, of 7,000 |
 |---|---|---|
@@ -190,14 +196,14 @@ Two principles run through the new file. **A word is read where it stands, not o
 | Point | What is refused, and as what | What passes | My reading, where the page leaves one open |
 |---|---|---|---|
 | a | A clause above 120 characters: `too_long`, `over_120`. A question above 140: `over_140`. | 120 and 140 themselves. | None. |
-| b | `no_event`, `said_none`: the one word "none". `no_event`, `only_when_due`: the stored test itself only says that something is not expected, due, planned or scheduled before or until a time. | A deadline that passes; an expectation that changes; a line that says a thing more ("and orders fall"). | "Without asking the model" means that code answers from the stored test alone, whatever the model wrote. The call still asks for both lines, because the question needs the call anyway. "At the earliest" and "only expected in" say the same thing and are caught too. Other forms ("does not expect it before", "is expected in 2028") are left to the model's own "none". |
+| b | `no_event`, `said_none`: the one word "none". `no_event`, `only_when_due`: the stored test itself only says that something is not expected, due, planned or scheduled before or until a time. | A deadline that passes; an expectation that changes; a line that says a thing more ("and orders fall"). What the line says it would mean is no such thing (section 4.4). | "Without asking the model" means that code answers from the stored test alone, whatever the model wrote. The call still asks for both lines, because the question needs the call anyway. "At the earliest" and "only expected in" say the same thing and are caught too. Other forms ("does not expect it before", "is expected in 2028") are left to the model's own "none". |
 | c | `abbreviation`: a capital word the stored line does not hold in the same writing; the plan's own symbol, also inside a joined word. `trade_word`: the word list's own words, held or not. | A capital word, or a capital joined to a figure, that the stored line writes the same way. | "IT" in capitals as a line's first word goes to this rule, and not to the one about a clause that begins with "It". |
 | d | Nothing new. | "U.S.", "US" and "United States", each for the other, when the stored line holds one of them. A clause that ends in "U.S." is printed with one full stop: on the card, in the sheet's "Wrong if" line and in the sheet's sentence. | None. |
 | e | `number`, `written_out`: "three months" where the stored line counts quarters, or the reports that tell of them, or where the quarter is not the event's own; "twelve months" in the same way. | "Three months" for one quarter, "twelve months" for one year, "than in the three months before" for the quarter before. | The stretch has to be the event's own: "falls from the year before" has no stretch of a year in it, "at its third-quarter boat show" none of a quarter, and a dividend paid by the quarter none either. Until now "three months" for "three straight quarters" passed, because the stored line holds a "three". The page's letter says it does not pass, so it does not. Quarters are counted in other words too: "this quarter and next", "quarterly losses", "both reports". "Than in the twelve months before" passes for a year's result that falls or rises and is set against nothing else. |
 | f | `number`, `part_in_words`: "a seventh", "one sixth", "a third fewer". | The same part, held by the stored line in words. "A third plant", "its third factory". | A word the code does not know after "a third" is refused, unless the stored line holds the same two words. The row's "Wrong if" also asks that every part of the stored line is kept. |
 | g | `stale_time`, `moving_stretch` (this, last, next, past, coming, current before a year, month, week or season) and `today` (today, currently), for both lines. | The stored line's own words; "its next report", "its last report", "a year before"; "the last three months of the year" for a fourth quarter, "the first three months" for a first. "Now". | "Will last ten years" is the verb. "This holiday" and "lately" are not on the page's list and pass. |
-| h | `no_event`, `not_only_the_stock`: code's own price line, when the stored text names neither the stock, the shares nor the close, or names a second event with "or". | "20% or more", "15% or lower", with any ordinary words after them. | The text has to speak of the stock **moving**, or of its close. A market share, shares sold to a buyer and shops with little stock are not the plan's stock. |
-| i | `no_event`, `one_of_two`: the stored test names two events with "or" and the clause holds no "or". | A figure or a date that is only widened ("20% or more", "one or two yards", "on June 30 or later"). | "Flat or lower" is one state, and the clause has to hold both halves of it: "do not grow" does, "fall" does not. By the bare letter "do not grow" could be refused too, because it holds no "or"; it says the same thing, so it passes. A date is widened by "later" and never by "more": "sales fall in June or more boats are returned" is two events. |
+| h | `no_event`, `not_only_the_stock`: code's own price line, when the stored text names neither the stock, the shares nor the close, or names a second event with "or". | "20% or more", "15% or lower", with any ordinary words after them. An "or" in what the move would mean (section 4.4). | The text has to speak of the stock **moving**, or of its close. A market share, shares sold to a buyer and shops with little stock are not the plan's stock. |
+| i | `no_event`, `one_of_two`: the stored test names two events with "or" and the clause holds no "or". | A figure or a date that is only widened ("20% or more", "one or two yards", "on June 30 or later"). An "or" in what the event would mean (section 4.4). | "Flat or lower" is one state, and the clause has to hold both halves of it: "do not grow" does, "fall" does not. By the bare letter "do not grow" could be refused too, because it holds no "or"; it says the same thing, so it passes. A date is widened by "later" and never by "more": "sales fall in June or more boats are returned" is two events. |
 | j | `number`, `deadline_without_day`: the stored test says something has not happened by a time, the clause says it has not happened, and gives no time as exact as the stored one. | A clause that keeps the time; a clause about a thing that happened; a "not" that only measures ("sales do not grow in the third quarter"). | A stored day needs a day: "by June" for "by June 30" is refused. A month needs a month, a year a year, a vote or a meeting some time in words. **Beside a limit in the stored line ("by June 30", "before the vote", "until 2028") a clause with a "not" has to keep the time, however the stored line tells its event:** "the agency rejects the hull by June 30" told as "the hull is not approved" is as true on the plan's first day as a deadline without its day. That costs a few right lines (section 11.2) and needs no guess about how the stored line says its "not". Where the stored line names a time that is no limit ("in June"), or the day stands in the test's own field alone, its text has to say "has not" in some form. "Opens later than June 30" and "misses its June 30 deadline" are deadlines too. A clause that says a thing stands as it stands ("the yard is closed") counts as "has not happened"; "late", "halted", "put off" and "behind schedule" may also tell of a thing that happened, so they count only beside a limit, the stored test's own day, or a "has not yet" with a time. "Fails" is a deadline only with its own "to" ("fails in June to open"), in the stored line and in the clause ("fails again to open"): a test that fails in June is an event, whatever it leads to. |
 
 **The order in `checks.js`:** nothing written; for a test: "none", only when due, one of two; the shape; the length; the player; the short forms; another company; a time that goes stale; the numbers (a number, a stretch written out, a part, a deadline without its day); the trade words.
@@ -227,7 +233,7 @@ Two principles run through the new file. **A word is read where it stands, not o
 
 ### 4.2 What passed before, and what changed
 
-[oldAndNew.test.js](../../api/_utils/plainLines/oldAndNew.test.js) runs main's own checks beside the new ones: over the 764 different lines main's tests of this folder gave the checks, over the 34 this build added to those tests, and over the tables of `readings.test.js`. The old rules are main's files (commit `fbe228f51`), held by their hashes. Every line whose answer changed is listed there with the point that changed it: a line that is not listed fails the test, and so does a listed line that no longer changes.
+[oldAndNew.test.js](../../api/_utils/plainLines/oldAndNew.test.js) runs main's own checks beside the new ones: over the 764 different lines main's tests of this folder gave the checks, over the 34 this build added to those tests, and over the tables of `readings.test.js`, with the page's rows and the word's. The old rules are main's files (commit `fbe228f51`), held by their hashes. Every line whose answer changed is listed there with the point that changed it: a line that is not listed fails the test, and so does a listed line that no longer changes.
 
 **Of main's 764 lines, 12 changed:**
 
@@ -242,14 +248,53 @@ Two principles run through the new file. **A word is read where it stands, not o
 
 **Of the 34 lines this build added, 15 changed:** 8 by the length (a), 4 by g, 2 by b, 1 by i.
 
+The word's change moved none of these answers. What it did move is in section 4.4.
+
 ### 4.3 Refusals that go further than the page's letter
 
-Two kinds of line pass today and are refused now, although the page's list of new refusals does not name them. **Both are for the exam's owner to say yes or no to.**
+Two kinds of line pass today and are refused now, although the page's list of new refusals does not name them. **The exam's owner said yes to both on Dec 30, 2026.**
 
 1. **By the letter of e:** "three months" beside a stored line that counts quarters ("three straight quarters", "each of its next three reports"). It passed before because the stored line holds a "three". The page's row 6 and its words under e both say that it does not pass, so it is refused, as `number`, `written_out`. Four such rows of the tables are listed by name in `oldAndNew.test.js`.
 2. **By the general rule of j:** beside a limit ("by June 30", "before the vote", "until 2028") a clause with a "not" has to keep the time, also when the stored line tells an event and never says "has not happened". "Quillon drops its hybrid line by June 30" told as "Quillon Boats makes no more hybrids" is refused, and so is "Quillon's bid for the Navy contract fails before the vote" told as "Quillon Boats does not win the Navy contract". The page's letter of j speaks only of a stored test that says something has not happened by a day. The rule stays wider because the narrow one let wrong lines by three times (the reader's X-1, X-2 and X-3): code cannot tell for sure whether a stored line says a "not". A refused line shows today's exact test.
 
+**A third kind was asked about in the same stop report, and the answer does not name it:** a month told for a stored day. "The agency has not approved the hull by June 30" told as "the agency has not approved the hull by June" is refused (point j). I left it as it is. It only refuses.
+
 Two smaller things go past the page's letter too: a clause that begins with "IT" in capitals is no longer refused for its shape: like any short form it is shown when the stored line holds it ("Quillon ends its IT service" told as "IT service ends at Quillon") and refused as `abbreviation` when it does not; and the plurals of the short forms that were on the word list before (EBITDAs, CAGRs, ARPUs and the like) are read as those forms.
+
+### 4.4 The tail that says what the event would mean (the word of Dec 30, 2026)
+
+About a third of the real stored tests end in such a tail, says the word: ", which would keep the shortage". b took a line with one for an event, so a plain line that said the opposite was shown. i and h counted an "or" inside it as a second event, so a right line was hidden.
+
+**Now b, h and i read the stored test without it.**
+
+- **It begins** right after a comma, with one of the words rule j knew already ("which", "so", "thus", "forcing", "leaving", "causing" and the like), with "showing", or with "as its report states" (also says, shows, reports).
+- **It ends** at the next comma or semicolon. For b that is all, as the word has it: a point inside it ends nothing ("so the St. Louis yard stays shut"), and a second sentence goes with it.
+- **For h and i the end of a sentence ends it too. This is the one place where the code leaves the word's letter.** By the letter, "Quillon loses the ferry contract, which would hurt sales. Or it closes its Ohio yard." names one event, and "Quillon Boats loses its ferry contract" would be shown. It was refused before, and it still is. This can only refuse more than the letter does.
+- **Only the stored test is read without it.** The plain line is read whole. h asks the whole text whether it speaks of the stock. j keeps its own reading: its list of words moved up in the file and did not change, and it learned neither "showing" nor "as its report states".
+
+**How I read ", as its report states":** it names a report. Before "report" stands "its", "the", "their" or a name with its "'s", and at most two words more ("its third-quarter report"); behind it stands one of the four words. ", as the company says", ", as Quillon reports" and ", as its filing states" are other wordings, so they are limits (section 11.4).
+
+| # | Stored line | Plain line | Answer |
+|---|---|---|---|
+| 1 | Whirlpool's new line is not expected before 2028, so the shortage lasts | Whirlpool's new line opens well before 2028 | refused, `no_event` (`only_when_due`) |
+| 2 | Whirlpool's new line is not expected before 2028, which would keep the shortage | the same | refused, `no_event` (`only_when_due`) |
+| 3 | Whirlpool's new line is not expected before 2028, as its report states | the same | refused, `no_event` (`only_when_due`) |
+| 4 | Whirlpool's new line is not expected before 2028, showing that the shortage lasts | the same | refused, `no_event` (`only_when_due`) |
+| 5 | Whirlpool's new line is not expected before 2028, and orders fall | Whirlpool gets fewer orders | an event: shown |
+| 6 | Whirlpool's washer sales fall, which would mean tariffs or weak demand | Whirlpool sells fewer washers | shown |
+| 7 | Whirlpool's washer sales fall, showing that tariffs or weak demand hurt it | Whirlpool sells fewer washers | shown |
+| 8 | Whirlpool loses the hotel contract, which would hurt sales, or closes its Iowa plant | Whirlpool loses its hotel contract | refused, `no_event` (`one_of_two`) |
+| 9 | A price test: Whirlpool's stock falls 15% from its close, which would mean tariffs or weak demand | code's own line | shown |
+| 10 | A price test: Whirlpool's washer sales fall, or the stock falls 15%, which would mean weak demand | code's own line | not shown, `no_event` (`not_only_the_stock`) |
+| 11 | The agency has not approved Whirlpool's filter by June 30, so sales wait | the agency has not approved Whirlpool's filter | refused, `number` (`deadline_without_day`) |
+
+Where the word says "anything", the tests try three more plain lines beside this one, and each is refused in the same way.
+
+**What it moved,** this code against `22df6c841`:
+
+- **1,510 lines of the folder's tests** (every recorded line, every row of the tables, the page's rows and the word's): 26 changed. Each has a tail, and each is a new row. Of the lines that stood before, none changed.
+- **18,145 made-up stored lines** of the crossed lists as they stood before, through all 13 readings of the file: nothing moved.
+- **What can move, and how:** any answer to `only_when_due` (b); `one_of_two` or `not_only_the_stock` to shown (i and h). Rarely i and h go the other way, from shown to refused: in "so the yard stands idle for two weeks, or more" the figure goes with the tail, and ", or more" is then read as a second thing.
 
 ## 5. The switch: off, the question alone, or both
 
@@ -298,7 +343,7 @@ One text outside the code still holds the old name: `api/_utils/compositionProte
 
 ### 8.1 Lines made by crossing
 
-[crossed.test.js](../../api/_utils/plainLines/crossed.test.js) puts every way of saying a thing beside every way of giving a time, a place or a reason, at the end of a line, in front of it and in its middle, from closed lists of made-up words. It holds whole classes, right lines and wrong ones, where a table holds single lines. Hand-picked rows and a reader each miss what such a crossing finds.
+[crossed.test.js](../../api/_utils/plainLines/crossed.test.js) puts every way of saying a thing beside every way of giving a time, a place or a reason, at the end of a line, in front of it and in its middle, from closed lists of made-up words. It holds whole classes, right lines and wrong ones, where a table holds single lines. Hand-picked rows and a reader each miss what such a crossing finds. Since the word it also puts the tails of section 4.4 behind the events of i and h and behind the lines of b: 29 tails, at least one for each word that begins one, and for b 8 more with a point or a second sentence in them.
 
 ### 8.2 The reader's twenty (section 10, point 3 of the page)
 
@@ -351,11 +396,13 @@ Most right lines that are refused hold a word of the word list ("quarter", "marg
 
 ## 9. Tests and planted bugs
 
-**Tests of the folder `api/_utils/plainLines`:** 3,715 in 16 files, all pass. New files: `readings.test.js` (661 rows, each a stored line, a plain line and its answer; at least eight refused and eight passing for each of a to j), `crossed.test.js` (38 tests over whole classes), `oldAndNew.test.js` (11).
+**Tests of the folder `api/_utils/plainLines`:** 3,773 in 16 files, all pass. New files: `readings.test.js` (712 rows, each a stored line, a plain line and its answer; at least eight refused and eight passing for each of a to j), `crossed.test.js` (40 tests over whole classes), `oldAndNew.test.js` (11).
 
-**Planted bugs:** 285, planted one at a time on Linux (Node 20): 284 at commit `3d6cd0d56`, and the 17 of them that touch a screen or the setting on its way there once more, with one new, at `204ed57b6`, the last commit that changes code. Each was run against the test files that should see it, and at least one row of them failed every time. With nothing planted the same 22 test files pass.
+**Planted bugs of the build:** 285, planted one at a time on Linux (Node 20): 284 at commit `3d6cd0d56`, and the 17 of them that touch a screen or the setting on its way there once more, with one new, at `204ed57b6`. They were not planted again on the code of the word's change. Each was run against the test files that should see it, and at least one row of them failed every time. With nothing planted the same 22 test files pass.
 
 Each bug of the page's section 9 is among them: the clause held at 90 again; "none" shown to a player; the stock symbol let by; "two quarters" answered by "three months"; a deadline without its day let by; one of two events let by; a price line shown over a text about sales; "now" refused; "a seventh" let by; "a third plant" refused; "this year" let by; two full stops after "U.S."; the setting `question` still sending a stored plain test to the row, to the page, to the sheet and to a followed plan, one each; an unknown setting read as on; the words version not moved.
+
+**Planted bugs of the word's change:** 18 on `cc760e6f5`, each against the three test files that hold it (947 tests). With nothing planted all pass. **Its own two:** b reads the tail again (18 tests fail), and i reads the tail again (11 fail). The other 16, all seen: h reads it again; "showing" left out; the report's words left out; a cause taken for a tail; a second sentence taken along by h and i; the tail running over a comma, once for b and once for h and i; b's tail ending at a point; the point in "$1.2 billion" ending it; "so-called" beginning one, by the word itself and by an opened hyphen; no comma asked for; a name before "report" not known; the plain line read without its own tail; h asking about the stock without the tail; j's list learning "showing".
 
 **How they were planted, which differs from the page's words:** the page says "each undone by editing back". Here no file on disk was changed. A bug is put into the module as the test loads it, so there was nothing to undo and no bug could stay behind. A bug whose tests ended by a crash or a timeout counts as no result, not as seen.
 
@@ -464,6 +511,20 @@ One Sonnet 5.6 reader, read-only, without the built-in advisor, on a `git archiv
 
 **One line moved after that and the reader has not seen it** (commit `204ed57b6`). The guide's sheet took the words of its small line from the Plans tab's words file, and a guard keeps the list of the files that read it. The sheet now asks the board's model for that line (`watchedTestOf`). What it shows is the same; one new row and one new planted bug hold it.
 
+### 10.1 One look at the word's change
+
+A Sonnet 5.6 reader that had not seen the build, read-only, without the built-in advisor, on a `git archive` copy of `f31f09379` beside the code before it, with the word's own text. It wrote 87 lines and 10 price texts of its own before it read the code. Its verdict: yes, let it merge, after small mends. The grades are its own.
+
+| # | Grade | Point | What it found | State |
+|---|---|---|---|---|
+| R-1 | SHOULD FIX | h, i | a closing quote, a bracket or "…" hid the end of a sentence: 'which would mean a "lost year." Or it closes its Iowa plant' was newly shown | mended, also with no space behind the point |
+| R-2 | SHOULD FIX | b | a point inside the tail ("Dec. 2027", "Inc.") ended it too soon, and the opposite line was shown | mended: for b it ends where the word says. I had found the same while the reader worked |
+| R-3 | SMALL | b, h, i | "so-called" and "cutting-edge" were read as "so" and "cutting", and a wrong line was newly shown | mended |
+
+It graded three more groups as limits, and they are in section 11.4: an "or" with no comma before it goes with the tail; tails that b still does not see; right lines that stay hidden. It also sent 15,600 stored lines through the code before the change and after it: no other rule moved.
+
+**No reader has seen the mends** in `cc760e6f5`. The word asks for one look and says to stop there. Each mend has rows of its own and a planted bug of its own.
+
 ## 11. The limits, written down
 
 Each line below was run through the real check on the code of this branch. "On main" is the answer of main's own rules to the same line.
@@ -545,14 +606,87 @@ A right line that is refused costs little: the player reads today's exact test.
 
 ### 11.3 What is no line
 
-- **The size of the request is counted in plain letters.** With every field full and many letters of two or three bytes it passes 7,000 bytes, which it did not on main (section 3). Then no call is made and the player reads today's lines.
+- **The size of the request is counted in plain letters.** With every field full and many letters of two or three bytes it passes 7,000 bytes, which it did not on main (section 3). Then no call is made and the player reads today's lines. The plan thread ruled on Dec 30 that the limit stays.
 - **A stored form older than the route word** goes out as `area`, or as `company` when the person typed a ticker. Only the pass tool meets such forms.
-- **[readings.js](../../api/_utils/plainLines/readings.js) is one file of 1,008 lines,** larger than the page foresaw. It is long because plain English has many ways to say "has not happened by June 30", and because each rule reads where a word stands. It stays one file because the pass tool lists the files it loads.
+- **[readings.js](../../api/_utils/plainLines/readings.js) is one file of 1,028 lines,** larger than the page foresaw. It is long because plain English has many ways to say "has not happened by June 30", and because each rule reads where a word stands. It stays one file because the pass tool lists the files it loads.
 - **The head of `numbers.js`** still says that the row and the sheet show the plain clause only when it drops no number and no day. Since section 8b they show it then too, in another form. The page says not to change that file's reading, so its text was left as well.
 - **A fresh server starts a little slower, also with the switch off.** The research route (`api/forge/shared-research.js`) loads the plain lines' stage, and with it the new readings, whether or not the switch is on. On this computer (Linux, Node 20, middle of nine runs) the route loads in 584 ms, 493 ms on main. With the switch on, the first check on a fresh server takes about 0.27 s, 0.12 to 0.19 s by main's rules; later ones take a few thousandths of a second. Loading the stage only when the switch asks for it would take the first cost away. That changes how a live route loads its parts, which the page does not name, so it was left.
 - **Monitoring's wide list** can now read "What could go wrong: ..." under the column "Idea wrong" (section 6).
 
+### 11.4 The limits of the tail (section 4.4)
+
+**Wrong lines that are shown now and were refused at `22df6c841`.** The word's own rule asks for these: the tail runs to the next comma, and code cannot tell "tariffs or weak demand" from "hurt sales or it closes its yard". Main shows them too.
+
+| What passes | Stored line | Plain line | At `22df6c841` |
+|---|---|---|---|
+| an "or" with no comma before it, whose second half is an event | Quillon loses the ferry contract, which would hurt sales or it closes its yard. | Quillon Boats loses its ferry contract | `no_event`, `one_of_two` |
+| the same | Quillon loses the ferry contract, so it closes its Ohio yard or cuts its dividend. | Quillon Boats loses its ferry contract | `no_event`, `one_of_two` |
+| the same | Quillon misses its forecast, cutting its dividend or its ferry line. | Quillon Boats misses its forecast | `no_event`, `one_of_two` |
+| the same, in a price test | The stock falls 15%, which would mean weak demand or the ferry contract ends. | code's own line | `no_event`, `not_only_the_stock` |
+| a tail that holds the event itself | Quillon reports in May, showing that boat sales fell or prices rose. | Quillon Boats sells fewer boats | `no_event`, `one_of_two` |
+| the same | Quillon gives its next boat sales, which are flat or lower than a year before. | Quillon Boats sells fewer boats than a year before | `no_event`, `one_of_two` |
+
+**Tails that b still does not see.** For each of these the opposite line, "the new hull arrives well before 2028", is shown, as at `22df6c841` and on main. The stored line is "Quillon's new hull is not expected before 2028" with this behind it:
+
+| What is not seen | Behind it |
+|---|---|
+| a comma inside a figure ends the tail | , which would cost it 1,200 jobs. |
+| a comma inside the tail | , which would mean, at best, a slow year. |
+| the same | , which would keep the old one sailing, hurt sales, and idle the yard. |
+| no comma before it | so the old one sails on. |
+| a dash before it | — which would keep the old one sailing. |
+| a bracket before it | (which would keep the old one sailing). |
+| a word that is not on the list | , hurting sales. |
+| the same | , suggesting that the old one sails on. |
+| the same | , a sign that the old one sails on. |
+| another way to say who says so | , as the company says. |
+| the same | , as Quillon reports. |
+| the same | , as its filing states. |
+| the same | , as its report for 2027 states. |
+| the same | , according to its report. |
+| a cause, which the word keeps as an event | , as buyers wait. |
+
+A "which" in the middle of the line is one more: "Quillon's new hull, which needs a permit, is not expected before 2028."
+
+**The first of these is the one to know.** It is the word's own kind of tail, and a figure with a comma may well stand in a real one. The word ends the tail at a comma, so I left it.
+
+**Right lines that are refused:**
+
+| What is refused | Stored line | Plain line | Now | At `22df6c841` |
+|---|---|---|---|---|
+| a comma inside the tail | Quillon's boat sales fall, which would mean fewer jobs, idle docks, or a closed yard. | Quillon Boats sells fewer boats | `no_event`, `one_of_two` | the same |
+| a comma inside a figure | Quillon's boat sales fall, which would cost it 1,200 jobs or two yards. | Quillon Boats sells fewer boats | `no_event`, `one_of_two` | the same |
+| a point that ends no sentence, for h and i | Quillon loses the ferry contract, which would keep the St. Louis yard idle or half full. | Quillon Boats loses its ferry contract | `no_event`, `one_of_two` | the same |
+| the same | Quillon loses the ferry contract, which would mean cuts by Dec. 9 or idle docks. | Quillon Boats loses its ferry contract | `no_event`, `one_of_two` | the same |
+| a word that is not on the list | Quillon's boat sales fall, suggesting weak demand or high prices. | Quillon Boats sells fewer boats | `no_event`, `one_of_two` | the same |
+| a cause, which the word keeps | Quillon's boat sales fall, as buyers wait or turn to a rival. | Quillon Boats sells fewer boats | `no_event`, `one_of_two` | the same |
+| who says so, with an "or" before the word | Quillon's boat sales fall, as its report or filing states. | Quillon Boats sells fewer boats | `no_event`, `one_of_two` | the same |
+| a figure inside the tail, widened behind a comma | Quillon's boat sales fall, so the yard stands idle for two weeks, or more. | Quillon Boats sells fewer boats | `no_event`, `one_of_two` | shown |
+| a plain line that tells the tail | Quillon's new hull is not expected before 2028, forcing it to shut its Ohio yard. | Quillon Boats shuts its Ohio yard | `no_event`, `only_when_due` | shown |
+| a second sentence behind the tail, for b | Quillon's new hull is not expected before 2028, so buyers wait. Boat orders fall. | Quillon Boats gets fewer boat orders | `no_event`, `only_when_due` | shown |
+
 ## 12. What was run, and what was not
+
+**The word's change, Dec 30, 2026:**
+
+| Check | On | Result |
+|---|---|---|
+| The folder's tests | Windows, Node 22, `cc760e6f5` | 3,773 of 3,773, 16 files |
+| The 18 planted bugs | Linux, Node 20, `cc760e6f5` | 18 of 18 seen; nothing planted: all pass |
+| The 32 limits of section 11.4, and the 61 of 11.1 and 11.2 once more | Windows, `cc760e6f5` | each answers as it is written |
+| The three readings on long lines made to be slow, and on odd ones (empty, null, a comma alone) | Windows, `cc760e6f5` | the slowest 0.004 s at 40,000 characters; none fails |
+| 75 test files near the change: the pass tool with its dry run, the harness, the route, the switches, the Plans tab, a followed plan, this folder | Linux, Node 20, `f31f09379` | 6,983 of 6,983 |
+| The lint gate (`eslint.gate.config.js`, no warning allowed) | Linux, `cc760e6f5` | exit 0 |
+| The production build of this branch and of main `ef092806c` | Linux, Node 20, `cc760e6f5` | exit 0 for both, 129 files each. The same one constant differs as in the build's comparison below, and the styles are the same file |
+| **The full suite, whole, after the last code edit** | WSL, Node 20, 8 workers, `cc760e6f5` | **exit 0: 2,183 test files pass, 16 are skipped, none fails; 68,979 tests pass, 231 are skipped, none fails**; 13 minutes |
+
+```text
+Test Files  2183 passed | 16 skipped (2199)
+Tests  68979 passed | 231 skipped (69210)
+suite exit 0
+```
+
+**The build, Dec 29 and 30, before the word:**
 
 | Check | On | Result |
 |---|---|---|
@@ -564,9 +698,9 @@ A right line that is refused costs little: the player reads today's exact test.
 | The lint gate (`eslint.gate.config.js`, no warning allowed) | Linux, `204ed57b6` | exit 0 |
 | The production build of this branch and of main `041936fb1` | Linux, Node 20, `204ed57b6` | exit 0 for both, 129 files each. With the hashes in the file names left out, all but the hub's file and its source map are the same. In the hub's file one constant differs: what a row shows when the plain warning leaves a number out. That case needs a plain warning from the server, which sends none while the switch is off. The guide's sheet is in neither build, because the guide's own switch (`ONBOARDING_GUIDE_ENABLED`) is off. The styles are the same file |
 | The full suite, a first run that is not whole | WSL, Node 20, 8 workers, `204ed57b6` | exit 1. Four minutes in, another run of eight test processes stood beside it, Linux ran out of memory and killed one of this run's workers. 14 rows of `Monitoring.jsdom.test.jsx` never ran, and one row of `CommandCenterHub.bandPulse.jsdom.test.jsx` ran out of time in the same minute. Nothing else was red. Both files pass alone, 163 of 163 |
-| **The full suite, whole, after the last code edit** | WSL, Node 20, 8 workers, `204ed57b6` | **exit 0: 2,183 test files pass, 16 are skipped, none fails; 68,892 tests pass, 231 are skipped, none fails**; 13 minutes |
+| The full suite, whole, after the build's last code edit | WSL, Node 20, 8 workers, `204ed57b6` | exit 0: 2,183 test files pass, 16 are skipped, none fails; 68,892 tests pass, 231 are skipped, none fails; 13 minutes |
 
-The last lines of the two full runs, the whole one first:
+The last lines of those two full runs, the whole one first:
 
 ```text
 Test Files  2183 passed | 16 skipped (2199)
@@ -581,13 +715,14 @@ suite exit 1
 
 **Not run:** no model call, no paid command, and not the pass tool itself (only its test, with its dry run). The founder's and the exam owner's own steps are theirs: the free replay of the first exam's lines, the merge, and the second exam. The look at the row and the sheet was on a local page with made-up plans, not on the live site, where the switch is off.
 
-**Trial merges** (`git merge-tree`, no file touched), Dec 30, 2026, 12:48 AM CT, of `204ed57b6`: with `origin/main` at `041936fb1`, clean. With the ten other open pull requests:
+**Trial merges** (`git merge-tree`, no file touched), Dec 30, 2026, 2:29 AM CT, of `cc760e6f5`: with `origin/main` at `ef092806c`, clean: it is merged in. With the ten other open pull requests:
 
 | Pull request | With this branch | With main alone |
 |---|---|---|
-| 1268 (a draft: the Plans tab for a listed account with no idea book) | clean, and no file is in both. The tests of both sides on the two together: 5,734 of 5,734, 37 files | clean |
+| 1270 (a draft: a direction that ends with no plan names the companies found) | clean | clean |
 | 1094, 1070, 980 (drafts), 762, 761, 451 | clean | clean |
 | 760 | one conflict, in `src/config/flagPinGuard.test.js` | the same one conflict |
-| 427, 422 (two updates of packages) | conflicts in `package.json` and `package-lock.json` | the same conflicts |
+| 427 (an update of packages) | conflicts in `package.json` and `package-lock.json` | the same conflicts |
+| 422 (an update of one package) | one conflict, in `package-lock.json` | the same one conflict |
 
 No open pull request but 760 changes a file that this branch changes.
