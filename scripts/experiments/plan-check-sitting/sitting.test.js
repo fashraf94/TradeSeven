@@ -958,7 +958,7 @@ describe('7. the two outputs', () => {
     expect(page).toContain('| Model | Sentences judged | Kept | Replaced by code | Replaced, by reason | Refused for an invisible character | Passed, not shown | On a report: the line is code\'s |\n|---|---|---|---|---|---|---|---|\n');
     expect(page).toContain(`| \`${SONNET}\` | 12 | 8 | 2 | forbidden 2 | 0 | 2 | 6 |`);
     expect(page).toContain(`- The pack: \`${pack.expected.file}\`, ${pack.expected.bytes.toLocaleString('en-US')} bytes, SHA-256 \`${pack.expected.sha256}\`.`);
-    expect(page).toContain('words version 5');
+    expect(page).toContain('words version 6');
     expect(page.startsWith('# The check on a followed plan (task 3.2): the Gate B sitting, counted\n')).toBe(true);
     expect(pageOf({ madeUp: true }).startsWith('# The check on a followed plan (task 3.2): a DRY RUN')).toBe(true);
   });

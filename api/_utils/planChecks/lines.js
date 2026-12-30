@@ -30,7 +30,10 @@ import { publicationNameOf } from '../evidence/publicationNames.js';
 // Version 5 (27 Dec 2026): no line of code's changed a word. The end of the model's own answer is dropped from its
 // sentence before the rules read it; a capital word of the item's own and the plan's own company name are no stray
 // ticker; and more short forms end no sentence (paid.js).
-export const PLAN_CHECK_WORDS_VERSION = 5;
+// Version 6 (the word round, 29 Dec 2026): no line of code's changed a word. A model's sentence is refused when it makes a
+// forecast, gives advice, uses a word of value, gives a price view or speaks of the plan (sentenceClasses.js), and when it
+// holds a line separator or a mark nobody can see.
+export const PLAN_CHECK_WORDS_VERSION = 6;
 
 /** A day in words against the check's own day; the day itself when it is not a date (never an empty blank). */
 export const dayWordsOf = (day, night) => planDateWordsOf(day, night) ?? String(day ?? '');
