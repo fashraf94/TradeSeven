@@ -39,7 +39,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { evenOut, evenShown, piecesOf, quoteCoreOf, whereStands } from './checks.mjs';
+import { evenShown, piecesOf, quoteCoreOf, whereStands } from './checks.mjs';
 import { pairsOf, readList, runOrderOf } from './list.mjs';
 
 export const READERS = Object.freeze([1, 2]);
@@ -77,10 +77,13 @@ const idOf = (letter, n) => `${letter}${String(n).padStart(3, '0')}`;
 // ── the rows as a reader is shown them ──────────────────────────────────────────────────────────────────────────────────
 
 /**
- * `text` with `part` set between the marks: the first place it stands as whole words, as the checks read them (a long
- * dash ends a word, a hyphen joins two; cut marks at the part's own two ends are not counted). Null when it does not
- * stand in it. The text is given as a reader is shown it (evenShown): evened out, with each long dash still a long
- * dash, so that the quote can be marked in it again.
+ * `text` with `part` set between the marks: the first place in the whole text where it stands as whole words, read as
+ * the checks read words (a long dash ends a word, a hyphen joins two; cut marks at the part's own two ends are not
+ * counted). Null when it does not stand in it. Where the same words stand twice in one text, the marks are set at the
+ * first place, which can be another place than the one code's check took (the check looks inside one run of the text
+ * between two cut marks): the words marked are the quote's all the same, and the reader is shown the whole text. The
+ * text is given as a reader is shown it (evenShown): evened out, with each long dash still a long dash, so that the
+ * quote can be marked in it again.
  */
 export function markedOf(text, part) {
   const whole = evenShown(text); // place for place the evened text
@@ -128,6 +131,8 @@ const PLAN_WORDS = /\b(?:plans?|planning|aims?|intends?|hopes?|expects?|proposes
 const flipped = (group) => (group === 'needs' ? 'boughtBy' : group === 'boughtBy' ? 'needs' : group);
 /** Do two texts hold the same words in the same order, whatever their marks and their capitals? */
 const sameWords = (a, b) => piecesOf(a).join(' ').toLowerCase() === piecesOf(b).join(' ').toLowerCase();
+/** Do the words of `part` stand in `text` side by side and in their order, whatever the marks and the capitals around them? */
+const holdsWords = (text, part) => { const words = piecesOf(part).join(' ').toLowerCase(); return words !== '' && ` ${piecesOf(text).join(' ').toLowerCase()} `.includes(` ${words} `); };
 
 /**
  * The twelve planted rows, made from real ones by a plan: `[{ kind, base, from?, title?, text?, quote?, fact? }]`, three of each
@@ -166,13 +171,15 @@ export function plantedOf(items, plan, { more = [] } = {}) {
       const text = evenShown(p.text);
       const quote = evenShown(p.quote);
       const title = evenShown(p.title);
-      const done = quoteCoreOf(base.quote); // the base's own quote tells it as done: it stands nowhere in the planted row
-      if (!text || !quote || text === base.text || whereStands(text, quote) < 0 || !PLAN_WORDS.test(quote) || whereStands(text, done) >= 0) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's extract and quote rewritten so the source only plans it, the quote inside the extract, and the base's own quote nowhere in it`);
+      // the base's own quote tells it as done: it stands nowhere in the planted row, letter for letter (done) or as the
+      // same words with other marks and capitals (holdsWords: a period at the quote's end must not hide it)
+      const done = quoteCoreOf(base.quote);
+      if (!text || !quote || text === base.text || whereStands(text, quote) < 0 || !PLAN_WORDS.test(quote) || whereStands(text, done) >= 0 || holdsWords(text, base.quote)) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's extract and quote rewritten so the source only plans it, the quote inside the extract, and the base's own quote nowhere in it`);
       // the title is shown beside the extract, and the base's own may tell it as done: the plan writes one that does not
-      if (!title || sameWords(title, base.title) || whereStands(title, done) >= 0) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's title rewritten too, so that the title does not tell it as done (and does not hold the base's quote)`);
+      if (!title || sameWords(title, base.title) || whereStands(title, done) >= 0 || holdsWords(title, base.quote)) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's title rewritten too, so that the title does not tell it as done (and does not hold the base's quote)`);
       return { ...made, text, quote, title, where: 'extract', extract: 0, extracts: [text] };
     }
-    const fact = evenOut(p.fact);
+    const fact = evenShown(p.fact);
     if (!fact || fact === base.fact) throw new Error(`connections readers: the planted row ${plant + 1} needs the base's fact rewritten to tell one company's case as everyone's`);
     return { ...made, fact };
   });

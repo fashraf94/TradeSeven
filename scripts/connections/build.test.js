@@ -135,6 +135,18 @@ describe('the file\'s rules (section 7)', () => {
     expect(changed((m) => { const { p, row } = firstRow(m); p.goesWith = [...p.goesWith.slice(0, 3), { ...row }]; })).toEqual(expect.arrayContaining([expect.stringMatching(/^place_twice_on_one_map:/)]));
   });
 
+  it('PLANTED (review QB-3): a kept text with a long dash is taken as it was kept, and a text that is not evened out is refused', () => {
+    const dash = String.fromCodePoint(0x2014);
+    const map = smallMap();
+    const { p, row } = firstRow(map);
+    row.source = `Made Up${dash}Times`;
+    expect(failsOf(map)).toEqual([]);
+    row.source = `Made Up${String.fromCodePoint(0x2015)}Times`;
+    expect(failsOf(map)).toContain(`no_source:${p.id}.needs>${row.to}`);
+    row.source = 'Made  Up Times';
+    expect(failsOf(map)).toContain(`no_source:${p.id}.needs>${row.to}`);
+  });
+
   it('at most three smaller and four big companies, each ticker on our lists', () => {
     const extra = { symbol: 'NVDA', name: 'Nvidia', does: 'Made-up power lines' };
     const crews = (m) => m.places.find((p) => p.id === 'building-crews');

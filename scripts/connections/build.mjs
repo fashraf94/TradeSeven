@@ -18,7 +18,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DOES_MAX, SOURCE_MAX, evenOut, factFailsOf, isDay, noWordsIn, sayFailsOf } from './checks.mjs';
+import { DOES_MAX, SOURCE_MAX, evenShown, factFailsOf, isDay, noWordsIn, sayFailsOf } from './checks.mjs';
 import { BIG_MAX, GROUPS, GROUP_MAX, SMALLER_MAX, readList } from './list.mjs';
 import { PLACES_MAX, RECORD_FILE, recordFailsOf } from './record.mjs';
 
@@ -103,7 +103,7 @@ export function mapFailsOf(map, { names, onLists }) {
     const at = (what) => `${what}:${place}.${group}>${String(row?.to)}`;
     if (!ids.includes(row?.to) || row.to === place) { fails.push(at('row_to_a_place_not_in_the_file')); continue; }
     // a source with a fact, a name, a day and an https link on every row
-    const missing = ['say', 'fact', 'source'].filter((key) => typeof row[key] !== 'string' || !row[key] || evenOut(row[key]) !== row[key]);
+    const missing = ['say', 'fact', 'source'].filter((key) => typeof row[key] !== 'string' || !row[key] || evenShown(row[key]) !== row[key]);
     fails.push(...missing.map((key) => at(`no_${key}`)));
     if (!isDay(row.day)) fails.push(at('no_day'));
     if (!isHttps(row.url)) fails.push(at('no_https_link'));

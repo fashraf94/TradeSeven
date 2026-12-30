@@ -78,7 +78,9 @@ export const withoutControls = (text) => String(text ?? '').replace(CONTROLS, ' 
  * A text with its spaces, quote marks and dashes evened out, and nothing else changed: every run of white space (a line
  * break, a no-break space and a control character too) is one space, the ends are trimmed, each dash is "-", each quote
  * mark is ' or ", and characters that cannot be seen (Unicode's format characters: a zero-width space, a soft hyphen) are
- * taken out. Letters, their case, digits and every other mark stay as they are.
+ * taken out. Letters, their case, digits and every other mark stay as they are. Evening a text a second time changes
+ * nothing more: the characters that cannot be seen are taken out BEFORE a letter and its accent are made one
+ * character, so a letter and an accent with such a character between them come out as one the first time.
  */
 export const evenOut = (text) => evenedWith(text, '-');
 
@@ -87,7 +89,7 @@ const LONG_DASHES = classOf(chars(0x2014, 0x2015));
 /** What stands for a long dash in boundsOf: a character that is no dash of DASHES, no letter, no digit and no joining mark. */
 const LONG_DASH_KEPT = chars(0x2E3A);
 function evenedWith(text, longDash) {
-  return String(text ?? '').normalize('NFC').replace(/\p{Cf}/gu, '').replace(CONTROLS, ' ').replace(LONG_DASHES, longDash).replace(DASHES, '-')
+  return String(text ?? '').replace(/\p{Cf}/gu, '').normalize('NFC').replace(CONTROLS, ' ').replace(LONG_DASHES, longDash).replace(DASHES, '-')
     .replace(SINGLE_MARKS, '\'').replace(DOUBLE_MARKS, '"').replace(/\s+/g, ' ').trim();
 }
 /**
@@ -101,7 +103,9 @@ const LONG_DASH_SHOWN = chars(0x2014);
 /**
  * A text as a reader is shown it, and as it is kept to be looked into again: evened out, character for character and
  * place for place as evenOut gives it, except that each long dash stays a long dash. Kept as "-", a long dash would be
- * read as a hyphen the next time, and a hyphen joins the two words it stands between.
+ * read as a hyphen the next time, and a hyphen joins the two words it stands between. Every text a row keeps (its
+ * sentence, its fact, its quote, its source's name, its title, a company's line) is kept this way, so that the
+ * record's own check reads it exactly as the run's check read it.
  */
 export function evenShown(text) {
   const evened = evenOut(text);
@@ -439,6 +443,11 @@ const TEN_WORDS = Object.freeze({ twenty: 20, thirty: 30, forty: 40, fifty: 50, 
 const ORDINAL_UNITS = Object.freeze({ first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9 });
 const BIG_WORDS = Object.freeze(['hundred', 'thousand']);
 const isNumberWord = (w) => UNIT_WORDS.includes(w) || Object.hasOwn(TEN_WORDS, w) || BIG_WORDS.includes(w);
+/** The words that, right after "hundred" or "thousand", make the number a place in a row: "one hundred and first" is the 101st, and no 100. */
+const ORDINAL_WORDS = Object.freeze([...Object.keys(ORDINAL_UNITS), 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth',
+  'seventeenth', 'eighteenth', 'nineteenth', 'twentieth', 'thirtieth', 'fortieth', 'fiftieth', 'sixtieth', 'seventieth', 'eightieth', 'ninetieth']);
+/** The words that, right after a number word, make it a place in a row or a share: "one hundredth" is no 1. */
+const BIG_ORDINALS = Object.freeze(['hundredth', 'hundredths', 'thousandth', 'thousandths']);
 /**
  * The numbers a text tells in words, each with its place among the pieces and what it is compared by (`value`):
  *   - one number word that stands by itself is its digits: "twenty" is 20, "twelve" is 12;
@@ -449,6 +458,10 @@ const isNumberWord = (w) => UNIT_WORDS.includes(w) || Object.hasOwn(TEN_WORDS, w
  *     ("twenty five", "one hundred twenty-five", "two thousand", "one hundred and five"), are READ TOGETHER and are
  *     their own words: such a run stands only where the other side has the same words. Whether "twenty five-year
  *     deals" are 25 or 20 cannot be told, so they lend no number at all; nor does "one hundred twenty-five" lend 25.
+ *   - a word that makes the number a place in a row or a share ENDS the run and is part of it: "first" to "ninth"
+ *     after a tens word, any ordinal right after "hundred" or "thousand", with or without "and" ("one hundred and
+ *     first", "five hundred twelfth"), and "hundredth" or "thousandth" right after a number word ("one hundredth").
+ *     Such a run is its own words too: "the one hundred and first plant" lends no 100, and "one hundredth" no 1.
  * A mark, a bracket, a slash, a long dash or a hyphen with spaces around it between two number words parts them:
  * "twenty, five of them" and "twenty (five of them new)" are 20 and 5. "hundred" and "thousand" by themselves are no
  * number told here: they are words of size (SIZE_WORDS).
@@ -464,8 +477,14 @@ function wordNumbersOf(marked) {
     let j = i + 1;
     for (;;) {
       const before = word(j - 1);
-      if (beside(j) && (isNumberWord(word(j)) || (Object.hasOwn(TEN_WORDS, before) && Object.hasOwn(ORDINAL_UNITS, word(j))))) j += 1;
-      else if (beside(j) && word(j) === 'and' && BIG_WORDS.includes(before) && beside(j + 1) && isNumberWord(word(j + 1))) j += 2;
+      // a word that makes the run a place in a row or a share, and ends it: "twenty-first", "one hundred first", "one hundredth"
+      const rowWord = (k) => BIG_ORDINALS.includes(word(k)) || (Object.hasOwn(TEN_WORDS, before) && Object.hasOwn(ORDINAL_UNITS, word(k))) || (BIG_WORDS.includes(before) && ORDINAL_WORDS.includes(word(k)));
+      // an "and" joins only right after "hundred" or "thousand": "five and twenty" are two numbers
+      const and = beside(j) && word(j) === 'and' && BIG_WORDS.includes(before) && beside(j + 1);
+      if (beside(j) && rowWord(j)) return j + 1;
+      if (and && rowWord(j + 1)) return j + 2;
+      if (beside(j) && isNumberWord(word(j))) j += 1;
+      else if (and && isNumberWord(word(j + 1))) j += 2;
       else return j;
     }
   };
@@ -809,8 +828,8 @@ export function checkConnection({ answer, results, pair, names }) {
     maps,
     row: {
       first: pair.first, second: pair.second, buys: answer.buys,
-      say: evenOut(answer.say), fact: evenOut(answer.fact), quote: evenOut(answer.quote), source: evenOut(answer.source),
-      title: evenOut(result.title), day: result.day, url: result.url,
+      say: evenShown(answer.say), fact: evenShown(answer.fact), quote: evenShown(answer.quote), source: evenShown(answer.source),
+      title: evenShown(result.title), day: result.day, url: result.url,
       item: result.n, where: stands.where, extract: stands.extract,
     },
   };
@@ -854,7 +873,7 @@ export function checkCompany({ answer, description }) {
   if (!isString(answer.does) || !evenOut(answer.does)) fails.push('does_missing');
   if (!isString(answer.words) || !evenOut(answer.words)) fails.push('words_missing');
   if (fails.length > 0) return { outcome: 'refused', fails, does: null };
-  const does = evenOut(answer.does);
+  const does = evenShown(answer.does);
   if ([...does].length > DOES_MAX) fails.push('does_too_long');
   for (const w of noWordsIn(does)) fails.push(`does_word:${w}`);
   if (longestSharedRun(does, description) > DOES_SHARED_MAX) fails.push('does_is_the_vendors_text');

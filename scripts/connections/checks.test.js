@@ -884,3 +884,90 @@ describe('mended after the third review: numbers told in words, and a text kept 
     expect(evenShown(null)).toBe('');
   });
 });
+
+describe('mended after the fourth review: a place in a row told in words, a text evened twice, a row kept as it was checked', () => {
+  const src = { quote: 'Talen supplies power to the Amazon data centers', title: 'Talen and Amazon', url: 'https://made-up.example/a' };
+  const fails = (fact, quote) => factFailsAgainstSource(fact, { ...src, quote });
+
+  it.each([
+    ['the one hundred and first plant', 'one hundred'],
+    ['the one hundred first plant', 'one hundred'],
+    ['the five hundred twelfth plant', 'five hundred'],
+    ['the two thousand and first plant', 'two thousand'],
+    ['the one hundred twenty-first plant', 'one hundred twenty'],
+    ['the two hundred and fiftieth plant', 'two hundred'],
+  ])('PLANTED (review QA-1): "%s" is a place in a row, and lends no count of %s', (told, count) => {
+    const quote = `Talen supplies Amazon data centers from ${told} under a deal`;
+    expect(fails(`Talen runs ${count} plants.`, quote)).toEqual([`fact_number_not_in_source:${count}`]);
+    // the same words in the fact stand
+    expect(fails(`Talen runs ${told}.`, quote)).toEqual([]);
+  });
+
+  it('PLANTED (review QA-1): "one hundredth" is no 1 and "two thousandths" no 2; a count before any other word is still a count', () => {
+    const hundredth = 'Talen supplies Amazon data centers from its one hundredth plant';
+    expect(fails('Talen runs one plant.', hundredth)).toEqual(['fact_number_not_in_source:one']);
+    expect(fails('Talen runs 1 plant.', hundredth)).toEqual(['fact_number_not_in_source:1']);
+    expect(fails('Talen runs its one hundredth plant.', hundredth)).toEqual([]);
+    expect(fails('Talen holds 2 plants.', 'Talen supplies Amazon data centers with two thousandths of its power')).toEqual(['fact_number_not_in_source:2']);
+    // "third" after a count with no "hundred" before it is left alone: "two third-party deals" are 2 deals
+    expect(fails('Talen signed 2 deals.', 'Talen signed two third-party deals to supply Amazon data centers')).toEqual([]);
+    expect(fails('Talen runs one plant.', 'Talen supplies Amazon data centers from one plant')).toEqual([]);
+  });
+
+  it('PLANTED (review QA-4): an "and" joins two number words only after "hundred" or "thousand": "five and twenty" are 5 and 20', () => {
+    const quote = 'Talen supplies between five and twenty Amazon data centers';
+    expect(fails('Talen supplies 5 data centers.', quote)).toEqual([]);
+    expect(fails('Talen supplies 20 data centers.', quote)).toEqual([]);
+    expect(fails('Talen supplies 25 data centers.', quote)).toEqual(['fact_number_not_in_source:25']);
+    expect(fails('Talen supplies twenty-five data centers.', quote)).toEqual(['fact_number_not_in_source:twenty five']);
+    // after "hundred" it joins, as before
+    expect(fails('Talen supplies 5 data centers.', 'Talen supplies one hundred and five Amazon data centers')).toEqual(['fact_number_not_in_source:5']);
+  });
+
+  it('PLANTED (review QB-4): evening a text a second time changes nothing more, whatever stands in it', () => {
+    const alphabet = ['a', 'e', 'Z', '5', ' ', '  ', '-', '.', ',', '\'', '"', '\n', '\t', ch(0x00A0), ch(0x00AD), ch(0x200B), ch(0x200D), ch(0xFEFF), ch(0x0301), ch(0x0308), ch(0x0327),
+      ch(0x2014), ch(0x2015), ch(0x2013), ch(0x2212), ch(0x2E3A), ch(0x2019), ch(0x201C), ch(0x00B4), ch(0x2026), ch(0x0001), ch(0x2028), ch(0x1F600), ch(0x1100), ch(0x1161), ch(0x212B)];
+    let seed = 20261230;
+    const next = () => { seed = (seed * 48271) % 2147483647; return seed; };
+    const codesOf = (text) => [...text].map((c) => c.codePointAt(0).toString(16)).join(' ');
+    const twice = [];
+    for (let n = 0; n < 20000 && twice.length < 3; n += 1) {
+      const text = Array.from({ length: 1 + (next() % 9) }, () => alphabet[next() % alphabet.length]).join('');
+      const once = evenOut(text);
+      const shown = evenShown(text);
+      if (evenOut(once) !== once || evenShown(shown) !== shown || evenOut(shown) !== once || shown.length !== once.length) twice.push(codesOf(text));
+    }
+    expect(twice).toEqual([]);
+    // the case the review found: a letter, a character that cannot be seen, and the letter's accent
+    const odd = `cafe${ch(0x200B, 0x0301)}`;
+    expect(evenOut(odd)).toBe(`caf${ch(0x00E9)}`);
+    expect(evenOut(evenOut(odd))).toBe(evenOut(odd));
+  });
+
+  it('PLANTED (review QB-3): a row keeps its texts as they were checked: each long dash stays one, and the kept row reads the same again', () => {
+    const dash = ch(0x2014);
+    const pair = { id: 'power-plants__data-centers', first: 'power-plants', second: 'data-centers', rows: [
+      { place: 'power-plants', group: 'boughtBy', to: 'data-centers' },
+      { place: 'data-centers', group: 'needs', to: 'power-plants' },
+    ] };
+    const results = [{ n: 1, title: `A made-up deal${dash}Sample Times`, url: 'https://www.sampletimes.example/news/1', host: 'sampletimes.example', day: '2026-05-06',
+      extracts: [`Made Up Co sells power from twenty${dash}five of them new${dash}plants to Sample Corp data centers, it said.`] }];
+    const answer = { shown: true, item: 1, quote: `Made Up Co sells power from twenty${dash}five of them new${dash}plants to Sample Corp data centers`, buys: 'second',
+      fact: `Made Up Co sells Sample Corp power from 5 new plants${dash}20 in all.`, say: `Data centers run on power${dash}day and night.`, source: 'Sample Times' };
+    const out = checkConnection({ answer, results, pair, names });
+    expect(out.fails).toEqual([]);
+    expect(out.row).toMatchObject({ quote: answer.quote, fact: answer.fact, say: answer.say, title: results[0].title, source: 'Sample Times' });
+    // read again from the kept row, as the record reads it: the same verdicts
+    const again = { quote: out.row.quote, title: out.row.title, url: out.row.url };
+    expect(factFailsAgainstSource(out.row.fact, again)).toEqual([]);
+    expect(sourceFailsOf(out.row.source, again)).toEqual([]);
+    expect(sayFailsOf(out.row.say, names)).toEqual([]);
+    // kept with each long dash a hyphen, the two number words would be the one number 25, and the fact's 5 and 20 would stand nowhere
+    expect(factFailsAgainstSource(evenOut(answer.fact), { ...again, quote: evenOut(answer.quote) })).toEqual(['fact_number_not_in_source:5', 'fact_number_not_in_source:20']);
+    // the other long dash, U+2015, is kept as the long dash a reader is shown
+    expect(checkConnection({ answer: { ...answer, say: `Data centers run on power${ch(0x2015)}day and night.` }, results, pair, names }).row.say).toBe(answer.say);
+    // a company's line is kept the same way
+    const company = checkCompany({ answer: { belongs: true, does: `Sensor chips${dash}for cars`, words: 'makes sensor chips for cars' }, description: 'Made Up Co makes sensor chips for cars and for made-up trucks.' });
+    expect(company).toMatchObject({ outcome: 'belongs', does: `Sensor chips${dash}for cars` });
+  });
+});

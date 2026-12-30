@@ -207,6 +207,7 @@ describe('the record made from a run', () => {
     const pair = items[0].pair;
     const later = structuredClone(world.run.pairRecords.find((r) => r.id === pair));
     later.row.say = 'A later made-up line stands here.';
+    later.row.url = 'https://made-up-times.example/deals/later'; // another source: the same source found again would add nothing
     const crews = structuredClone(world.run.placeRecords.find((p) => p.id === 'building-crews'));
     const dropped = crews.companies[0].symbol;
     crews.companies[0] = { ...crews.companies[0], outcome: 'left_out', why: 'not_belonging', does: null };
@@ -563,7 +564,8 @@ describe('mended after the second review: the record', () => {
     expect(rowOf(makeWith(answer, [first, againRun(pair, { change: { url: 'https://made-up-times.example/deals/later' } })]), pair)).toMatchObject({ url: old.url });
     // and what lives over the runs, which a later sheet counts by, says the same
     expect(livingOver({ runs: [first, againRun(pair)], decisions: answer, list }).pairs.has(pair)).toBe(false);
-    expect(livingOver({ runs: [first, againRun(pair)], decisions: {}, list }).pairs.get(pair).run).toBe('dry-2');
+    // found again and passed again: the row the first run made of it stands
+    expect(livingOver({ runs: [first, againRun(pair)], decisions: {}, list }).pairs.get(pair).run).toBe('dry-1');
   });
 
   it('PLANTED (review NC-5): the command takes one answer file; a second --decisions is refused, never passed over', async () => {
@@ -612,11 +614,11 @@ describe('mended after the third review: the record', () => {
     // another source the later run finds for the pair is judged on its own, as before
     expect(rowOf(makeWith({}, [refusedFirst, runOf('dry-2', pair, { change: other })]), pair)).toMatchObject(other);
     expect(rowOf(makeWith(dropped, [runWith(), runOf('dry-2', pair, { change: other })]), pair)).toMatchObject(other);
-    // with no "no" anywhere the row stands, from the later run
-    expect(livingOver({ runs: [runWith(), runOf('dry-2', pair)], decisions: {}, list }).pairs.get(pair).run).toBe('dry-2');
+    // with no "no" anywhere the row stands, as the first run read it
+    expect(livingOver({ runs: [runWith(), runOf('dry-2', pair)], decisions: {}, list }).pairs.get(pair).run).toBe('dry-1');
   });
 
-  it('PLANTED (review PC-2): a map taken off a source in one run is off it in every run, and a changed sentence stands for it in every run', () => {
+  it('PLANTED (review PC-2): a map taken off a source in one run is off it in every run, and a changed sentence stays with the row it was written for', () => {
     const two = items.find((i) => i.claims.length === 2);
     const { pair } = two;
     const [a, b] = two.claims.map(({ place, group }) => ({ place, group }));
@@ -633,13 +635,15 @@ describe('mended after the third review: the record', () => {
     // what a row lost to a "no" said in another run is named, for the sheet
     const over = livingOver({ runs: [mapRefused, runOf('dry-2', pair)], decisions: {}, list });
     expect(over.outElsewhere).toEqual([{ run: 'dry-2', pair, whole: false, maps: [two.claims[1]] }]);
+    // such a row of the last run is always a row found again: the first run's row stands on the other map (the sheet relies on it)
+    expect(over.foundAgain).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }]);
     expect(livingOver({ runs: [runWith(), runOf('dry-2', pair)], decisions: {}, list }).outElsewhere).toEqual([]);
     // a sentence the design thread changed for the first run's row stands when the second run finds the same source again
     const reworded = { rows: { 'dry-1': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } };
     expect(rowOf(makeWith(reworded, [runWith(), runOf('dry-2', pair, { change: { say: 'A later made-up line stands here.' } })]), pair).say).toBe('A reworded made-up line stands here.');
-    // until it changes it again
+    // it is changed again under the run whose row stands, never under the run that found the source again
     const twice = { rows: { ...reworded.rows, 'dry-2': { say: { [pair]: { say: 'A second reworded made-up line.', reader: yes } } } } };
-    expect(rowOf(makeWith(twice, [runWith(), runOf('dry-2', pair)]), pair).say).toBe('A second reworded made-up line.');
+    expect(() => makeWith(twice, [runWith(), runOf('dry-2', pair)])).toThrow(/the answer for the run "dry-2" changes the sentence of \S+, and the same source stands in the file as the run "dry-1" read it/);
     // and never over another source
     expect(rowOf(makeWith(reworded, [runWith(), runOf('dry-2', pair, { change: { ...other, say: 'A later made-up line stands here.' } })]), pair).say).toBe('A later made-up line stands here.');
   });
@@ -667,5 +671,104 @@ describe('mended after the third review: the record', () => {
     expect(over.pairs.get(pair).run).toBe('dry-1');
     expect(over.outElsewhere).toEqual([{ run: 'dry-2', pair, whole: true, maps: items[0].claims }]);
     expect(makeWith({}, runs).connections).toHaveLength(16);
+  });
+});
+
+describe('mended after the fourth review: the record', () => {
+  const okScore = (pairs, verdicts = {}) => ({ planted: { ok: true }, rows: pairs.map((pair) => ({ pair, out: verdicts[pair]?.out === true, claimsOut: verdicts[pair]?.claimsOut ?? [] })), companies: [] });
+  const rowOf = (record, pair) => record.connections.find((c) => idOf(c) === pair);
+  const yes = { q2: 'yes', q4: 'yes' };
+  /** A run that found one pair's row: the first run's own page and quote, unless `change` gives it another. */
+  const runOf = (name, pair, { change = {}, score } = {}) => {
+    const again = structuredClone(world.run.pairRecords.find((r) => r.id === pair));
+    Object.assign(again.row, change);
+    return { name, pairRecords: [again], placeRecords: [], score: score ?? okScore([pair]) };
+  };
+  const refusedBy = (pair) => okScore([pair], { [pair]: { out: true } });
+  const other = { url: 'https://made-up-times.example/deals/later' };
+
+  it('PLANTED (review QC-1a): the same words in other capitals are the same source: a "no" to them holds', () => {
+    const { pair } = items[0];
+    const { quote } = world.run.pairRecords.find((r) => r.id === pair).row;
+    const refusedFirst = runWith(scoreWith({ no1: (key) => ({ [idOfPair(key, pair)]: ['q1'] }) }));
+    const titled = quote.replace(/(^| )([a-z])/g, (_, space, letter) => `${space}${letter.toUpperCase()}`);
+    for (const again of [quote.toUpperCase(), quote.toLowerCase(), titled]) {
+      expect(again).not.toBe(quote);
+      expect(rowOf(makeWith({}, [refusedFirst, runOf('dry-2', pair, { change: { quote: again } })]), pair), again).toBe(undefined);
+      expect(rowOf(makeWith({}, [runOf('dry-2', pair, { change: { quote: again } }), refusedFirst]), pair), again).toBe(undefined);
+    }
+  });
+
+  it('PLANTED (review QC-2): the same source found again adds nothing: the first run\'s row stands whole, with its own sentence and its own fact', () => {
+    const two = items.find((i) => i.claims.length === 2);
+    const { pair } = two;
+    const later = { say: 'A later made-up line stands here.', fact: 'Sample Corp sells sample parts to Made Up Co.' };
+    const runs = [runWith(), runOf('dry-2', pair, { change: later })];
+    expect(rowOf(makeWith({}, runs), pair)).toMatchObject({ say: two.say, fact: two.fact, quote: two.quote, url: two.url });
+    const over = livingOver({ runs, decisions: {}, list });
+    expect(over.pairs.get(pair).run).toBe('dry-1');
+    expect(over.foundAgain).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }]);
+    expect(over.outElsewhere).toEqual([]);
+    // the sentence the design thread wrote for the first run's row stays beside that row's own fact, never the later run's
+    const reworded = { rows: { 'dry-1': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } };
+    expect(rowOf(makeWith(reworded, runs), pair)).toMatchObject({ say: 'A reworded made-up line stands here.', fact: two.fact });
+    // a "no" to it in the later run still takes it out of both: a reader's, or the design thread's
+    expect(rowOf(makeWith(reworded, [runWith(), runOf('dry-2', pair, { change: later, score: refusedBy(pair) })]), pair)).toBe(undefined);
+    expect(rowOf(makeWith({ rows: { ...reworded.rows, 'dry-2': { dropPairs: [pair] } } }, runs), pair)).toBe(undefined);
+    // given the other way round, the row of the run given first stands
+    expect(rowOf(makeWith({}, [runOf('dry-2', pair, { change: later }), runWith()]), pair)).toMatchObject(later);
+    // the first run's source, another source in the second run, the first one found again in the third: the second run's counts
+    const three = [runWith(), runOf('dry-2', pair, { change: other }), runOf('dry-3', pair, { change: later })];
+    expect(rowOf(makeWith({}, three), pair)).toMatchObject({ ...other, say: two.say });
+    expect(livingOver({ runs: three, decisions: {}, list }).foundAgain).toEqual([{ run: 'dry-3', pair, from: 'dry-1' }]);
+  });
+
+  it('PLANTED (review QC-4): one page quoted for two pairs is two sources: a "no" for one pair leaves the other', () => {
+    const [a, b] = items;
+    const rowA = world.run.pairRecords.find((r) => r.id === a.pair).row;
+    // the second run finds, for the pair b, the very link and quote the first run has for the pair a, and a reader says no to it
+    const record = makeWith({}, [runWith(), runOf('dry-2', b.pair, { change: { url: rowA.url, quote: rowA.quote }, score: refusedBy(b.pair) })]);
+    expect(rowOf(record, a.pair)).toMatchObject({ url: rowA.url, quote: rowA.quote });
+    expect(rowOf(record, b.pair)).toBeTruthy();
+    expect(record.connections).toHaveLength(16);
+  });
+
+  it('PLANTED (review QC-5): a reader\'s "no" to a company in a place holds in every run, whichever run came first', () => {
+    const place = 'building-crews';
+    const crews = world.run.placeRecords.find((p) => p.id === place);
+    const { symbol } = crews.companies.find((c) => c.outcome === 'belongs');
+    const symbolsOf = (record) => { const entry = record.companies.find((c) => c.place === place); return [...entry.smaller, ...entry.big].map((c) => c.symbol); };
+    const refusedFirst = runWith(scoreWith({ no1: (key) => ({ [idOfCompany(key, place, symbol)]: ['c2'] }) }));
+    expect(symbolsOf(makeWith({}, [runWith()]))).toContain(symbol);
+    expect(symbolsOf(makeWith({}, [refusedFirst]))).not.toContain(symbol);
+    // a later run reads the place again, and its readers pass the company
+    const again = { name: 'dry-2', pairRecords: [], placeRecords: [structuredClone(crews)], score: { planted: { ok: true }, rows: [], companies: [] } };
+    expect(symbolsOf(makeWith({}, [refusedFirst, again]))).not.toContain(symbol);
+    expect(symbolsOf(makeWith({}, [again, refusedFirst]))).not.toContain(symbol);
+    // with no "no" in either run the company stays
+    expect(symbolsOf(makeWith({}, [runWith(), again]))).toContain(symbol);
+    expect(failsOf(makeWith({}, [refusedFirst, again]))).toEqual([]);
+  });
+
+  it('PLANTED (review QB-3): the record holds a kept text with its long dash, and reads it as the run read it', () => {
+    const dash = String.fromCodePoint(0x2014);
+    const record = makeWith({}, [runWith()]);
+    expect(failsOf(record)).toEqual([]);
+    const id = idOf(record.connections[0]);
+    // "twenty" and "five" with a long dash between them are two numbers, in the record as in the run
+    const dashed = structuredClone(record);
+    Object.assign(dashed.connections[0], { quote: `Made Up Co buys twenty${dash}five of them are sample parts from Sample Corp`, fact: 'Made Up Co buys 5 sample parts from Sample Corp.' });
+    expect(failsOf(dashed)).toEqual([]);
+    // with a hyphen there they are the one number 25, and the fact's 5 stands nowhere
+    const hyphened = structuredClone(dashed);
+    hyphened.connections[0].quote = dashed.connections[0].quote.replace(dash, '-');
+    expect(failsOf(hyphened)).toEqual([`fact_number_not_in_source:5:${id}`]);
+    // a text that is not evened out is refused, as before: two spaces, and the long dash that is not the one a reader is shown
+    const loose = structuredClone(record);
+    loose.connections[0].say = record.connections[0].say.replace(' ', '  ');
+    expect(failsOf(loose)).toContain(`say_not_evened_text:${id}`);
+    const horizontal = structuredClone(dashed);
+    horizontal.connections[0].quote = dashed.connections[0].quote.replace(dash, String.fromCodePoint(0x2015));
+    expect(failsOf(horizontal)).toContain(`quote_not_evened_text:${id}`);
   });
 });

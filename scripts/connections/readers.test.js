@@ -11,7 +11,7 @@ import {
   COMPANY_QUESTIONS, DISAGREE_MAX, MARK_CLOSE, MARK_OPEN, PLANT_EACH, PLANT_KINDS, PLANT_MIN_REFUSED, PLAN_FILE, QUESTIONS, READERS_FOLDER, claimLineOf,
   companyItemsOf, itemOf, itemsOf, loadRun, main, markedOf, packOf, plantedOf, readAnswers, readerBriefOf, scoreOf, shuffled,
 } from './readers.mjs';
-import { evenOut } from './checks.mjs';
+import { evenOut, evenShown } from './checks.mjs';
 import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 
 let world;
@@ -712,5 +712,48 @@ describe('mended after the third review: the readers', () => {
     expect(row.text).toBe(`In this made-up extract${dash}${one.quote}${dash}once a made-up plant is built.`);
     expect(row.title).toBe(`Made Up Co plans${dash}a made-up deal`);
     expect(markedOf(row.text, row.quote)).toContain(`${dash}${MARK_OPEN}${one.quote}${MARK_CLOSE}${dash}`);
+  });
+});
+
+describe('mended after the fourth review: the readers', () => {
+  const dash = String.fromCodePoint(0x2014);
+  const rowRecord = () => structuredClone(world.run.pairRecords.find((r) => r.outcome === 'row'));
+
+  it('PLANTED (review QB-1): a "plans to" row may not hold the base\'s words told as done, whatever marks and capitals the base\'s quote has', () => {
+    const one = plan.find((p) => p.kind === 'plan_as_done');
+    const base = items.find((i) => i.pair === one.base);
+    const words = base.quote;
+    // the base's quote as a model may have written it: with a period at its end, in quote marks, with a comma
+    for (const quoted of [`${words}.`, `"${words}"`, `${words},`, `${words}`]) {
+      const with_ = items.map((i) => (i === base ? { ...base, quote: quoted } : i));
+      const withPlan = (change) => () => plantedOf(with_, plan.map((p) => (p === one ? { ...p, ...change } : p)));
+      expect(withPlan({}), quoted).not.toThrow();
+      expect(withPlan({ text: `${one.text} All the same, ${words}, today.` }), quoted).toThrow(/and the base's own quote nowhere in it/);
+      expect(withPlan({ text: `${one.text} All the same: ${words.toUpperCase()}!` }), quoted).toThrow(/and the base's own quote nowhere in it/);
+      expect(withPlan({ title: `Made-up news: ${words}` }), quoted).toThrow(/needs the base's title rewritten too/);
+      // the base's words with one of them changed are other words
+      expect(withPlan({ text: `${one.text} All the same, ${words.replace('buys', 'sells')}, today.` }), quoted).not.toThrow();
+    }
+  });
+
+  it('PLANTED (builder, round 4): the words between the marks are the page\'s own: a long dash that stands inside the quote is shown as one', () => {
+    const record = rowRecord();
+    const result = record.results.find((r) => r.n === record.row.item);
+    const quote = `Made Up Co buys sample parts${dash}many of them${dash}from Sample Corp`;
+    result.extracts[record.row.extract] = `In this made-up extract, ${quote}, it said.`;
+    record.row.quote = evenOut(quote); // a model that writes a hyphen where the page has a long dash
+    const item = itemOf(record);
+    expect(markedOf(item.text, item.quote)).toBe(`In this made-up extract, ${MARK_OPEN}${quote}${MARK_CLOSE}, it said.`);
+  });
+
+  it('PLANTED (review QB-4): a letter and its accent with a character that cannot be seen between them do not stop the pack', () => {
+    const record = rowRecord();
+    const result = record.results.find((r) => r.n === record.row.item);
+    const quote = `${record.row.quote} at the cafe${String.fromCodePoint(0x200B, 0x0301)}`;
+    result.extracts[record.row.extract] = `In this made-up extract, ${quote}, it said.`;
+    record.row.quote = evenShown(quote);
+    const item = itemOf(record);
+    expect(markedOf(item.text, item.quote)).toBe(`In this made-up extract, ${MARK_OPEN}${record.row.quote}${MARK_CLOSE}, it said.`);
+    expect(() => packOf({ items: [item], reader: 1, seed: 'dry-1', list: world.list })).not.toThrow();
   });
 });
