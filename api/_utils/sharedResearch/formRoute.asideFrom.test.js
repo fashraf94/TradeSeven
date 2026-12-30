@@ -360,3 +360,29 @@ describe.each(LISTS)('review round 3 at the route: the words that say no and the
     expect(direction(FOUNDERS, universe, area)).toMatchObject({ kind: 'direction', overrode: null, area: stored });
   });
 });
+
+// Review round 4 (ASD4-1 to ASD4-7), at the route.
+describe.each(LISTS)('review round 4 at the route: a hyphen beside a word that says no or after the name, what sets the phrase off, the area words (%s)', (_list, universe) => {
+  it.each([
+    'I want nothing--except Nvidia', 'nothing- except Nvidia', 'no chip stocks, "except Nvidia"', 'no chip stocks, but not including Nvidia', 'chips except Nvidia- and AMD-linked names',
+    'stocks with no debt besides Apple', 'Other than Nvidia?',
+  ])('"%s" stays an idea, stored as before', (sentence) => {
+    const r = direction(sentence, universe);
+    expect(r).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
+    expect(Object.keys(r).sort()).toEqual([...KEYS].sort());
+  });
+  it.each([
+    ['chips except Nvidia; and except AMD', 'chips'],
+    ['\'chip stocks other than Nvidia\'', '\'chip stocks\''],
+    ['Other than Nvidia! Which chip stocks?', 'Which chip stocks?'],
+    ['Which chip makers in the U.S. besides Nvidia?', 'Which chip makers in the U.S.?'],
+    ['I like chips but not Nvidia', 'I like chips'],
+  ])('"%s" is a direction; what stays, and is searched with: "%s"', (sentence, rest) => {
+    expect(direction(sentence, universe)).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest } });
+  });
+  it('the area words: a word that says no stops a phrase there only right before it, and the direction stands either way', () => {
+    expect(direction('drug companies other than Pfizer', universe, 'drugs without a prescription, not Pfizer')).toMatchObject({ kind: 'direction', overrode: null, area: 'drugs without a prescription' });
+    expect(direction(FOUNDERS, universe, 'chip stocks with no fabs, excluding Nvidia')).toMatchObject({ kind: 'direction', overrode: null, area: 'chip stocks with no fabs' });
+    expect(direction(FOUNDERS, universe, 'chip stocks, not excluding Nvidia')).toMatchObject({ kind: 'direction', overrode: null, area: 'chip stocks, not excluding Nvidia' });
+  });
+});
