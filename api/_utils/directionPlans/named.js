@@ -23,17 +23,19 @@
 import { shortNameOf } from '../../../src/constants/companyShortName.js';
 import { currentFindingsOf } from '../researchRecords/model.js';
 import { splitRole } from '../sharedResearch/companies.js';
-import { displayNameOf, isDirectionForm, namesStockOf, readFormInput, searchedUrlsOf } from '../sharedResearch/form.js';
-import { formsAlikeOf, universeOf, universeStampFor } from '../sharedResearch/sessionUniverse.js';
+import { companiesNamedBy, displayNameOf, isDirectionForm, namesStockOf, readFormInput, searchedUrlsOf } from '../sharedResearch/form.js';
+import { RESEARCH_STAMP, formsAlikeOf, universeOf, universeStampFor } from '../sharedResearch/sessionUniverse.js';
 
 /** How many companies a run names at the most. */
 export const NAMED_MAX = 3;
 /**
- * Why the first look kept a company of the area without a plan (form.js CONTEXT_REASONS): it did not propose it, or its
- * link or its line did not hold up. Every other reason says something of the company itself: it pays, it loses, it is off
- * the list, the player's own words name it.
+ * The reasons a company of the area may be named with, of all the form keeps one for (form.js CONTEXT_REASONS): the first
+ * look did not propose it, or the link or the line it was proposed with did not hold up. No other one counts.
  */
 export const NAMED_REASONS = Object.freeze(['area_not_proposed', 'unsupported', 'link_names_many', 'no_sells_line', 'sells_removed']);
+
+/** Every company a text can name: the wider list, whatever list a session keeps to. */
+const WIDER_LIST = universeOf({ universe: RESEARCH_STAMP });
 
 const listOf = (v) => (Array.isArray(v) ? v : []);
 /** What a player reads a company by; two with the same one are one company on the screen. */
@@ -42,8 +44,8 @@ const shownAs = (symbol) => shortNameOf(displayNameOf(symbol)).toLowerCase();
 // ── 1 and 2: the area's own companies, on the list, kept for a reason that says nothing against them ──────────────────
 
 /**
- * The symbols of a direction's own companies that a run with no plan may name, in the first look's order. A company the
- * first look marked as losing under its other share class is one it marked as losing.
+ * The symbols of a direction's own companies that a run with no plan may name, in the first look's order. Two with one short
+ * name are one here too: a company the first look marked as losing is not named under its other share class.
  */
 export function areaFoundIn(session) {
   const form = session?.form;
@@ -61,39 +63,46 @@ export function areaFoundIn(session) {
 
 // ── 3: its name, not only its ticker ───────────────────────────────────────────────────────────────────────────────
 
-/** A text as its words alone, each as it is written. */
+/** A text as its words alone, each as it is written. An "&" joins two into one ("AT&T"). */
 const asWritten = (s) => s.split(/[^\p{L}\p{N}&]+/u).filter(Boolean).join(' ');
-/** The words two names are compared by: small letters, no apostrophes, "Corp" and "Corporation" alike. */
-const wordsOf = (s) => asWritten(formsAlikeOf(s).toLowerCase().replace(/['‘’]/g, '')).split(' ').filter(Boolean);
+/** The words two names are compared by: small letters, no possessive "'s" and no apostrophe, "Corp" and "Corporation" alike. */
+const wordsOf = (s) => asWritten(formsAlikeOf(s).toLowerCase().replace(/['‘’]s\b/g, '').replace(/['‘’]/g, '')).split(' ').filter(Boolean);
 const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** A ticker in a text, by itself and never inside a longer word. */
-const tickerIn = (symbol) => new RegExp(`(^|[^A-Za-z0-9&-])(${literal(symbol)})(?=[^A-Za-z0-9&-]|$)`, 'g');
+/** A ticker in a text, by itself: no letter and no digit touches it. */
+const tickerIn = (symbol) => new RegExp(`(^|[^A-Za-z0-9])(${literal(symbol)})(?=[^A-Za-z0-9]|$)`, 'g');
+/** What the listed names have between their ticker and the next word: "CVS Health", "XPO, Inc.", "Bio-Rad", "KKR & Co.", "Yum! Brands", "JD.com". No end of a sentence is among them. */
+const TO_NEXT_WORD = /^(?:\.|!?[\s,&-]+)(?=[\p{L}\p{N}])/u;
 
 /**
  * The text with the company's own ticker taken out, so that the strict reader below finds it by a name or not at all. The
- * ticker stays where it is a word of the listed name and that name's next word, or the one before it, stands beside it in
- * the text ("CVS Health"). It is then written "Cvs", which the strict reader takes for the name's word and never for a ticker.
+ * ticker stays where it is a part of the listed name: inside a word of it ("AT&T"), or a word of it, with that name's next
+ * word, or the one before it, beside it in the text ("CVS Health"). Such a word is then written "Cvs", which the strict
+ * reader takes for the name's and never for a ticker.
  */
 function withoutTickerOf(text, symbol) {
   const name = wordsOf(displayNameOf(symbol));
-  const at = name.indexOf(wordsOf(symbol).join(' '));
-  const isInName = (before, after) => at >= 0 && name.length > 1
-    && ((name[at + 1] !== undefined && wordsOf(after)[0] === name[at + 1]) || (at > 0 && name[at - 1] !== 'the' && wordsOf(before).pop() === name[at - 1]));
-  return text.replace(tickerIn(symbol), (all, edge, ticker, start) => (
-    isInName(text.slice(0, start + edge.length), text.slice(start + all.length)) ? `${edge}${ticker[0]}${ticker.slice(1).toLowerCase()}` : `${edge} `
-  ));
+  const at = name.indexOf(symbol.toLowerCase());
+  return text.replace(tickerIn(symbol), (all, edge, ticker, start) => {
+    const [before, after] = [text.slice(0, start + edge.length), text.slice(start + all.length)];
+    const word = `${before.match(/[A-Za-z0-9&]*$/)[0]}${ticker}${after.match(/^[A-Za-z0-9&]*/)[0]}`;
+    if (word !== ticker && name.includes(word.toLowerCase())) return all;
+    const isInName = at >= 0 && ((TO_NEXT_WORD.test(after) && wordsOf(after)[0] === name[at + 1]) || (at > 0 && name[at - 1] !== 'the' && wordsOf(before).pop() === name[at - 1]));
+    return isInName ? `${edge}${ticker[0]}${ticker.slice(1).toLowerCase()}` : `${edge} `;
+  });
 }
 
 /**
- * Does a text name this company, by more than its ticker? Either its whole listed name stands there, word for word and with
- * its capitals (a name that is the ticker letter for letter is no more than the ticker); or the form's own strict reader
- * finds it, an everyday name included, once its ticker is taken out ("Delta" for Delta Air Lines).
+ * Does a text name this company, by more than its ticker? Its ticker is taken out first. Then either the form's own strict
+ * reader finds it, an everyday name included ("Delta" for Delta Air Lines); or its whole listed name stands there, word for
+ * word and with its capitals, and the reader of a player's own words finds the company in the text too: that one knows a
+ * name that is a part of another company's ("Vertex" in "Vertex Pharmaceuticals", "Block, Inc." in "H&R Block, Inc."). A
+ * listed name that is the ticker letter for letter ("RH") goes with it, and names none.
  */
 export function nameStandsIn(text, symbol) {
   const name = displayNameOf(symbol);
-  const whole = asWritten(name);
-  if (whole !== asWritten(symbol) && ` ${asWritten(text)} `.includes(` ${whole} `)) return true;
-  return namesStockOf(withoutTickerOf(text, symbol), { symbol, name });
+  const rest = withoutTickerOf(text, symbol);
+  if (namesStockOf(rest, { symbol, name })) return true;
+  return ` ${asWritten(text)} `.includes(` ${asWritten(name)} `) && companiesNamedBy(rest, { universe: WIDER_LIST }).some((c) => c.symbol === symbol);
 }
 
 /**

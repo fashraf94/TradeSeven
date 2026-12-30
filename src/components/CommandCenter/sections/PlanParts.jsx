@@ -1,7 +1,8 @@
 // src/components/CommandCenter/sections/PlanParts.jsx
 //
-// The Plans tab, session 2 — THE SMALL PARTS its box, its run, its board and a plan's page share: a plain line, the pill a direction is picked
-// with, words for a screen reader alone, a plan's level in words, and the ring.
+// The Plans tab, session 2 — THE SMALL PARTS its box, its run, its board and a plan's page share: a plain line, the card of one with something
+// under it, the pill a direction is picked with, the focus a part hands on as it goes (the guide's screens take that from here too), words for a
+// screen reader alone, a plan's level in words, and the ring.
 //
 // THE RING (the founder's ruling of 22 Dec 2026): two halves that never meet. The left is the research, its three parts lit by the level;
 // the right is the archetype's. A plan with no archetype has no right half at all: the drawing closes up to the left half's own width.

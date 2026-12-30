@@ -247,7 +247,7 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       state.readRecord = async (ref) => {
         if (id === null || !atItsChoice(id)) return ref.get();
         asked += 1;
-        return reads(ref);
+        return reads(ref, id);
       };
       const seen = await drive(uid, {}, (runId) => { id = runId; });
       expect(asked, 'the closing write read the record').toBeGreaterThan(0);
@@ -273,6 +273,18 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       expect(logged().filter((l) => l.includes('could not be named'))).toEqual(error === null ? [] : [`the companies run ${last.runId} found could not be named: ${error}`]);
       // the day gives the run back, as before
       expect((await tabOf(uid)).runs).toEqual({ usedToday: 0, perDay: 2 });
+    });
+    it('the store can run the closing write again: the record is asked for once, and what it gave stands', async () => {
+      let times = 0;
+      const last = (await closeWith(async (ref, runId) => {
+        times += 1;
+        if (times > 1) return missing;
+        // another request writes the session while this one is about to close it
+        env.store.set(`sharedResearchSessions/${runId}`, { ...sessionDoc(runId), touched: true });
+        return ref.get();
+      })).at(-1);
+      expect(env.log.filter(({ wrote }) => wrote.includes(`sharedResearchSessions/${last.runId}`)).at(-1).attempts).toBe(2);
+      expect([times, last.message, last.named, sessionDoc(last.runId).touched]).toEqual([1, SEVERAL, SENT, true]);
     });
 
     // `mayBe`: the companies its first look found, of which the names would be read in the record

@@ -257,24 +257,38 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
 export const NAMES_DEADLINE_MS = 1500;
 
 /**
- * The companies the write that closes a run keeps on it (named.js): of a direction that came to no plan, and only when its
- * first look found any; else none. The facts are in the research record, read here once. CLOSING NEVER WAITS ON THEM (the
- * go of 29 Dec 2026): a record that is missing or another player's, one that has not come in NAMES_DEADLINE_MS, and any
- * fault on the way, give no names, and the run closes with the line it always had. So the record is read beside the
- * transaction and not through it: a read that fails inside one can take the close down with it.
+ * The research record for one close: read when it is first asked for, and waited for NAMES_DEADLINE_MS at the most. The store
+ * can run the closing write again, and each time it is given the same answer.
  */
-async function namesAtClose(db, { uid, origin, at }) {
-  let timer = null;
+function recordForClose(db) {
+  const inTime = async (workId) => {
+    let timer = null;
+    const slow = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('the record is slow to come'), { code: 'read_slow' })), NAMES_DEADLINE_MS); });
+    try {
+      return dataOf(await Promise.race([researchWorkRefOf(db, workId).get(), slow]));
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let asked = null;
+  return (workId) => (asked ??= inTime(workId));
+}
+
+/**
+ * The companies the write that closes a run keeps on it (named.js): of a direction that came to no plan, and only when its
+ * first look found any; else none. The facts are in the research record (`recordOf`, recordForClose). CLOSING NEVER WAITS ON
+ * THEM (the go of 29 Dec 2026): a record that is missing or another player's, one that is late, and any fault on the way, give
+ * no names, and the run closes with the line it always had. So the record is read beside the transaction and not through it: a
+ * read that fails inside one can take the close down with it.
+ */
+async function namesAtClose(recordOf, { uid, origin, at }) {
   try {
     if (!mayName({ origin, at }) || areaFoundIn(origin).length === 0) return [];
-    const slow = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('the record is slow to come'), { code: 'read_slow' })), NAMES_DEADLINE_MS); });
-    const record = dataOf(await Promise.race([researchWorkRefOf(db, origin.researchWorkId).get(), slow]));
+    const record = await recordOf(origin.researchWorkId);
     return isOwnedRecord(record, uid) ? namedIn({ session: origin, record }) : [];
   } catch (err) {
     console.error(`[direction-plans] the companies run ${origin.sessionId} found could not be named: ${err?.name} ${err?.code ?? ''}`.trimEnd());
     return [];
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -350,6 +364,7 @@ async function namesAtClose(db, { uid, origin, at }) {
  * @returns {Promise<{ origin: object, siblings: object[] }>} the run's sessions as this leaves them
  */
 export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, waitAt = null, paidOn = false, pass = null, monthStop = false, movedIds = [], stuckIds = [], asked = {} }) {
+  const recordOf = recordForClose(db);
   return db.runTransaction(async (tx) => {
     const read = await runOf(tx, db, { uid, runId });
     if (!read) throw refuse(404, 'run_not_found');
@@ -405,7 +420,7 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
     const at = runStandingOf({ origin: { ...origin, run }, siblings, nowMs });
     if (at.over) {
       run = closedRunOf(run, at, nowIso);
-      const named = await namesAtClose(db, { uid, origin: { ...origin, run }, at });
+      const named = await namesAtClose(recordOf, { uid, origin: { ...origin, run }, at });
       if (named.length > 0) run = { ...run, named };
     }
     if (JSON.stringify(run) === JSON.stringify(origin.run)) return read;

@@ -12,14 +12,14 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-// The dependency surface: the screen's own short name, so what a player reads and what a tap writes are held side by side.
-import { stockOf } from '../../../src/components/CommandCenter/hub/planBoardModel.js';
-import { ALL_TICKERS } from '../rankingConfig.js';
-import { RESEARCH_DIRECTORY } from '../researchDirectory.js';
+// What a player reads on a button: the server's copy of the screen's rule, held equal to it by companyShortName.test.js.
+import { shortNameOf } from '../../../src/constants/companyShortName.js';
 import { displayNameOf, readFormInput } from '../sharedResearch/form.js';
 import { FORM_FINDING_KINDS } from '../sharedResearch/formSchema.js';
 import { OBSERVATION_MAX, cleanPlayerText } from '../sharedResearch/session.js';
-import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js';
+import { RESEARCH_SESSION_UNIVERSE, symbolsHoldingWord } from '../sharedResearch/sessionUniverse.js';
+// The dependency-surface guard for the one module named.js takes from src/ (constants/companyShortName.js; BUILD_RULES section 4): it is loaded
+// here as the server loads it, and is never mocked.
 import { NAMED_MAX, NAMED_REASONS, areaFoundIn, nameStandsIn, namedIn, namedViewOf, tapTextOf, textsReadIn } from './named.js';
 
 // The wider list, as it ships; one row turns it back.
@@ -41,6 +41,22 @@ const session = ({ sellers = ['DAL'], context = sellers.map((s) => kept(s)), ite
 });
 const recordOf = (...findings) => ({ userId: UID, findings });
 const symbolsNamed = (s, record) => namedIn({ session: s, record }).map((c) => c.symbol);
+/**
+ * Every company of the wider list, asked of the list a session keeps to: each symbol there can be of one to four letters, each company that shares
+ * a word of its name with one of those, and by name the few that neither leads to. (Only its own files may name the module that holds the list, a
+ * test included.) How many there are is held below.
+ */
+const EVERY = (() => {
+  const found = new Set(['BRK-B', 'CMCSA', 'RYAAY', 'AKO-A', 'AKO-B', 'MOG-A', 'MOG-B']);
+  let symbols = [''];
+  for (let letters = 1; letters <= 4; letters += 1) {
+    symbols = symbols.flatMap((s) => [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((letter) => s + letter));
+    for (const s of symbols) if (RESEARCH_SESSION_UNIVERSE.has(s)) found.add(s);
+  }
+  // what joins it on the way is walked too
+  for (const s of found) for (const word of displayNameOf(s).split(/[^\p{L}\p{N}]+/u)) for (const other of symbolsHoldingWord(word.toLowerCase(), { research: true })) found.add(other);
+  return [...found];
+})();
 const DELTA = recordOf(finding('Delta Air Lines flies more people than last year.'));
 
 describe('1 · the area\'s own, kept for one of five reasons', () => {
@@ -115,16 +131,51 @@ describe('3 · its name stands in what was read, not only its ticker', () => {
     ['BRK-B', 'Berkshire Hathaway bought more shares.', true],
     ['CAT', 'The cat food market grew, and CAT rose.', false],
     ['CAT', 'Caterpillar sold more machines.', true],
-    // the ticker is the end of a longer word, in a headline all in capitals: that word stays whole
+    ['ECO', 'Owners are ordering ECO tankers.', true],
+    // a mark beside the ticker makes no name of it
+    ['DAL', 'Load factors rose at AAL&DAL&UAL.', false],
+    ['CME', 'A CME-led group bid for the exchange.', false],
+    ['GOLD', 'GOLD-backed funds drew cash.', false],
+    // between the ticker and the name's next word stands what a listed name has there, and no end of a sentence
+    ['GE', 'GE Aerospace\u2019s orders grew.', true],
+    ['YUM', 'YUM! BRANDS INC opened more stores.', true],
+    ['KKR', 'KKR & Co. Inc. raised a new fund.', true],
+    ['JD', 'JD.COM opened more stores.', true],
+    ['ITT', 'ITT, Inc. raised its forecast.', true],
+    ['BIO', 'BIO-RAD LABORATORIES RAISED ITS OUTLOOK', true],
+    ['CSX', 'CSX Corp moved more freight.', true],
+    ['CSX', 'CSX Corporation moved more freight.', true],
+    ['CSX', 'CSX moved more freight.', false],
+    // the word before it may be one cut short; and with one word of the name beside it the ticker is not the whole of it yet
+    ['JOE', 'ST. JOE BUILT MORE HOMES', true],
+    ['JOE', 'JOE Company sold more mugs.', false],
+    ['CVS', 'Investors sold CVS. Health stocks rose.', false],
+    ['CVS', 'Investors sold CVS: health stocks fell.', false],
+    // the ticker is a part of a word of the name, or of a longer one in a headline all in capitals: that word stays whole
+    ['T', 'AT&T raised its prices.', true],
     ['NOW', 'SERVICENOW RAISED ITS OUTLOOK', true],
+    ['AERO', 'GRUPO AEROMÉXICO ADDED FLIGHTS', true],
     // the strict reader does not find this one: its whole listed name does
     ['CCK', 'Crown Holdings Inc makes more cans.', true],
+    // a listed name inside the longer name of another company is that other company's
+    ['VERX', 'Vertex Pharmaceuticals raised its forecast.', false],
+    ['VERX', 'Vertex raised its forecast.', true],
+    ['XYZ', 'H&R Block, Inc. raised its forecast.', false],
+    ['XYZ', 'Block, Inc. raised its forecast.', true],
     // a name that is the ticker letter for letter says no more than the ticker
     ['RH', 'RH opened a store.', false],
   ])('%s in "%s": %s', (symbol, text, named) => {
     expect(nameStandsIn(text, symbol)).toBe(named);
     expect(symbolsNamed(session({ sellers: [symbol] }), recordOf(finding(text)))).toEqual(named ? [symbol] : []);
   });
+  it('for every company of the wider list: its ticker, however it is written, names none; its listed name names each but the one that is its ticker', () => {
+    const alone = (t) => [
+      `Shares of ${t} rose.`, `The airline (${t}) rose.`, `NYSE: ${t}`, `$${t} and #${t} rose.`, `${t}'s orders`, `${t}\u2019s orders`, `${t}.L and ${t}:US`, `a ${t}-led group`, `the pre-${t} era`,
+      `AAL&${t}&UAL`, `XX/${t}/YY`, `XX_${t}_YY`, `${t}: orders rose`, `${t} \u2013 orders`, `at ${t}. Demand was strong`, `${t} ${t}`, `"${t}"`, `${t} stock`, `${t}`,
+    ].join(' | ');
+    expect(EVERY.filter((symbol) => nameStandsIn(alone(symbol), symbol))).toEqual([]);
+    expect(EVERY.filter((symbol) => !nameStandsIn(`${displayNameOf(symbol)} raised its forecast.`, symbol))).toEqual(['RH']);
+  }, 60_000);
 
   it('in the title of a page a finding came from; not in one that no finding came from', () => {
     const items = [item(1, 'Delta adds more flights'), item(2, 'United adds more flights')];
@@ -169,12 +220,12 @@ describe('3 · its name stands in what was read, not only its ticker', () => {
 });
 
 describe('4 · what a tap writes', () => {
-  const EVERY = [...new Set([...ALL_TICKERS, ...Object.keys(RESEARCH_DIRECTORY)])];
   /** As a start reads typed words: cleaned first, then read on the list a new session opens with (shared-research.js openForm). */
   const readBack = (text) => readFormInput(cleanPlayerText(text, OBSERVATION_MAX), { universe: RESEARCH_SESSION_UNIVERSE });
 
   it('for every company of the wider list: its listed name or its ticker, read back as that one company', () => {
-    expect(EVERY.length).toBeGreaterThan(2400);
+    // all of them: the nightly prices count the same 2,469
+    expect([EVERY.length, EVERY.filter((symbol) => !RESEARCH_SESSION_UNIVERSE.has(symbol))]).toEqual([2469, []]);
     const wrote = EVERY.map((symbol) => [symbol, tapTextOf(symbol, UID)]);
     expect(wrote.filter(([, text]) => text === null).map(([symbol]) => symbol), 'companies no text is read back as').toEqual([]);
     const wrong = wrote.filter(([symbol, text]) => {
@@ -196,7 +247,7 @@ describe('4 · what a tap writes', () => {
   });
   // the go's point 2 of its section 3: "The box never gets the short name"
   it.each([['HPQ', 'HP', 'HP Inc'], ['AGBK', 'AGI', 'AGI Inc'], ['RES', 'RPC', 'RPC Inc']])('%s, whose short name "%s" is another company\'s ticker: "%s"', (symbol, short, text) => {
-    expect(stockOf({ symbol, name: displayNameOf(symbol) })).toBe(short);
+    expect(shortNameOf(displayNameOf(symbol))).toBe(short);
     expect(readBack(short)).toMatchObject({ read: 'ticker', symbol: short });
     expect(tapTextOf(symbol, UID)).toBe(text);
     expect(readBack(text)).toMatchObject({ read: 'ticker', symbol });
