@@ -8,7 +8,8 @@
 //
 // A COMPANY IS NAMED WHEN ALL OF THESE HOLD, in the order the first look named them:
 //   1. the first look named it as one of the area's own (`areaSellers`), and kept it for one of NAMED_REASONS and no other.
-//      Being in that list is not enough: a company it marked as losing stays there too (areaFoundIn);
+//      Being in that list is not enough: a company it marked as losing stays there too (areaFoundIn). A mark its link step
+//      gives a company it was not asked about is kept nowhere, so none is read here;
 //   2. its symbol is on the session's list (the same);
 //   3. its NAME stands in what the research read, not only its ticker (nameStandsIn). In the exam a source wrote "IAG" for
 //      the owner of British Airways, and code read it as the gold miner with that ticker. When code cannot tell, no;
@@ -58,7 +59,7 @@ export function areaFoundIn(session) {
     return reasons.length > 0 && reasons.every((reason) => NAMED_REASONS.includes(reason));
   };
   return [...new Set(listOf(form.areaSellers).map((c) => c?.symbol))]
-    .filter((symbol) => typeof symbol === 'string' && universe.has(symbol) && !universe.retired(symbol) && kept(symbol) && !losing.includes(shownAs(symbol)));
+    .filter((symbol) => typeof symbol === 'string' && universe.has(symbol) && kept(symbol) && !losing.includes(shownAs(symbol)));
 }
 
 // ── 3: its name, not only its ticker ───────────────────────────────────────────────────────────────────────────────
@@ -112,7 +113,9 @@ export function nameStandsIn(text, symbol) {
 
 /**
  * A finding's words as they were found. Our own code writes a role in front of some, and the company the model said it is
- * about in front of others ("Supplier · IAG: …", stepSchema.js): neither was read in a source, so both are left out.
+ * about in front of others ("Supplier · IAG: …", stepSchema.js): neither was read in a source, so both are left out. A
+ * colon of the finding's own looks the same there ("Delta Air Lines said one thing: …"), and nothing that is stored says
+ * whose it is. So what stands before it is left out as well: when code cannot tell, no.
  */
 function factWordsOf({ kind, fact }) {
   const { rest } = splitRole(fact);

@@ -274,6 +274,13 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       // the day gives the run back, as before
       expect((await tabOf(uid)).runs).toEqual({ usedToday: 0, perDay: 2 });
     });
+    it('a record that comes in time leaves no wait running', async () => {
+      const [set, cleared] = [vi.spyOn(globalThis, 'setTimeout'), vi.spyOn(globalThis, 'clearTimeout')];
+      expect((await closeWith((ref) => ref.get())).at(-1).named).toEqual(SENT);
+      const waits = set.mock.results.filter((_made, i) => set.mock.calls[i][1] === NAMES_DEADLINE_MS).map((made) => made.value);
+      expect(waits).toHaveLength(1);
+      expect(cleared.mock.calls.map(([timer]) => timer)).toContain(waits[0]);
+    });
     it('the store can run the closing write again: the record is asked for once, and what it gave stands', async () => {
       let times = 0;
       const last = (await closeWith(async (ref, runId) => {

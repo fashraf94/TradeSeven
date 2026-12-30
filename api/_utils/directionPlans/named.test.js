@@ -214,6 +214,8 @@ describe('3 · its name stands in what was read, not only its ticker', () => {
     for (const kind of ['relationship', 'product']) {
       expect(symbolsNamed(session(), recordOf(finding(said, { kind })))).toEqual([]);
       expect(symbolsNamed(session(), recordOf(finding('Supplier · IAG: Delta Air Lines ordered fifty jets.', { kind })))).toEqual(['DAL']);
+      // a colon of the finding's own looks the same, so what stands before that is left out as well
+      expect(symbolsNamed(session(), recordOf(finding('Supplier · Delta Air Lines said one thing: more people fly.', { kind, symbol: 'DAL' })))).toEqual([]);
     }
     // in a finding of another kind what stands before a colon was read
     expect(symbolsNamed(session(), recordOf(finding('Delta Air Lines: more people fly.')))).toEqual(['DAL']);
