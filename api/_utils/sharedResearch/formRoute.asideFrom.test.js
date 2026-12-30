@@ -191,6 +191,50 @@ describe.each(LISTS)('the area words the model wrote, for the founder\'s sentenc
   });
 });
 
+// Review round 1 (ASD1-1 to ASD1-5, ASDV-new-1): how a name ends, at the route.
+describe.each(LISTS)('a name\'s end, at the route (%s)', (_list, universe) => {
+  it.each([
+    'chip makers other than Apple Inc. suppliers', 'chip stocks other than Nvidia Corp. customers', 'chip stocks other than Nvidia co. is cheap', 'drug companies besides Pfizer Inc. partners',
+    'banks other than JPMorgan Chase & Co. clients', 'retailers other than Amazon.com, Inc. sellers', 'stocks other than Berkshire holdings', 'chip makers other than Nvidia holdings',
+    'ETFs other than Apple holdings', 'chip makers other than Nvidia Inc', 'chip makers other than Nvidia, Inc.', 'chip stocks other than Nvidia Corp. Intel is cheap',
+  ])('"%s" stays an idea, stored as before: a word of a claim follows the name, or a company-form word that is not its own', (sentence) => {
+    const r = direction(sentence, universe);
+    expect(r).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
+    expect(Object.keys(r).sort()).toEqual([...KEYS].sort());
+  });
+  it.each([
+    ['chip stocks other than Nvidia Corp., AMD and Intel', ['NVDA', 'AMD', 'INTC'], 'chip stocks'],
+    ['chip makers besides Apple Inc., Nvidia Corp. and AMD', ['AAPL', 'NVDA', 'AMD'], 'chip makers'],
+    ['banks other than JPMorgan Chase & Co., Bank of America Corp. and Wells Fargo', ['JPM', 'BAC', 'WFC'], 'banks'],
+    ['retailers other than Conagra Brands, Inc.', ['CAG'], 'retailers'],
+    ['chip stocks other than Nvidia (NVDA), Broadcom (AVGO) and AMD', ['NVDA', 'AVGO', 'AMD'], 'chip stocks'],
+    ['chip stocks other than Nvidia Corp. What else is there?', ['NVDA'], 'chip stocks. What else is there?'],
+    ['chip stocks. Other than Nvidia. What else is there?', ['NVDA'], 'chip stocks. What else is there?'],
+  ])('"%s" is a direction with %j left out; what stays: "%s"', (sentence, companies, rest) => {
+    const r = direction(sentence, universe);
+    expect(r).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest } });
+    expect(r.asideFrom.companies.map((c) => c.symbol)).toEqual(companies);
+  });
+  it.each([
+    ['semiconductor stocks (excluding Nvidia Corp.)', 'semiconductor stocks'],
+    ['semiconductor stocks (excluding Nvidia Corp., Broadcom Inc. and AMD)', 'semiconductor stocks'],
+    ['semiconductor stocks (excluding Advanced Micro Devices, Inc.)', 'semiconductor stocks'],
+    ['semiconductor stocks excluding Nvidia Corp., AMD', 'semiconductor stocks'],
+    ['semiconductor stocks (excluding Nvidia (NVDA))', 'semiconductor stocks'],
+    ['semiconductor stocks excluding Nvidia (NVDA), Broadcom (AVGO) and AMD', 'semiconductor stocks'],
+    ['semiconductor stocks, not Nvidia (NVDA)', 'semiconductor stocks'],
+    ['semiconductor stocks (excluding Nvidia [NVDA], AMD)', 'semiconductor stocks'],
+    // a company form the list does not give the company: the phrase does not count, and the words are stored as written
+    ['semiconductor stocks excluding Nvidia, Inc.', 'semiconductor stocks excluding Nvidia, Inc.'],
+    ['semiconductor stocks (not Nvidia Co., Ltd.)', 'semiconductor stocks (not Nvidia Co., Ltd.)'],
+  ])('the founder\'s sentence with the area words "%s": a direction, its area stored as "%s"', (area, stored) => {
+    const r = direction(FOUNDERS, universe, area);
+    expect(r).toMatchObject({ kind: 'direction', overrode: null, area: stored });
+    // where the phrase was cut, what is stored holds no bracket left empty, no comma left at an end, and no mark twice
+    if (stored !== area) expect(r.area).not.toMatch(/\(\s*\)|\[\s*\]|^[\s,]|[\s,(]$|[.,]{2}/);
+  });
+});
+
 describe.each(LISTS)('a sentence with no such phrase is stored as before (%s)', (_list, universe) => {
   it.each([
     ['I like AI stocks. How can we play them?', 'direction', 'AI chips and servers'],

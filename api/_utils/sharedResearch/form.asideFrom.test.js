@@ -18,7 +18,7 @@ import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import {
-  openingFormOf, readFormInput, formStepKindOf, awaitingReadOf, formReadOf, checkFormTurn, settleFormStep, chooseIn, formViewOf, DIRECTION_NAMED_BY_PLAYER,
+  openingFormOf, readFormInput, formStepKindOf, awaitingReadOf, formReadOf, checkFormTurn, settleFormStep, chooseIn, formViewOf, companiesNamedBy, DIRECTION_NAMED_BY_PLAYER,
 } from './form.js';
 import { formRouteOf } from './formRoute.js';
 import { renderFormUser, formFocusOf } from './formPrompt.js';
@@ -183,6 +183,53 @@ describe('each way the answer can bring a company left out, alone', () => {
     const out = areaOut({ findings: LINKS, sellers: [{ name: 'Texas Instruments', symbol: 'TXN' }], candidates: [INTEL, { ...MICRON, ifRight: 'loses' }], context: [{ name: 'Microsoft', symbol: 'MSFT', why: 'It buys chips.' }] });
     const strip = (f) => JSON.stringify({ ...f, route: null, updatedAt: null, candidates: f.candidates.map((c) => ({ ...c, findingId: null, linkFindingId: null })) });
     expect(strip(runArea(form, FOUNDERS, out).form)).toBe(strip(runArea(asBefore(form), FOUNDERS, out).form));
+  });
+});
+
+// Review round 1 (ASD1-11): the answer brings a company left out under a written name its own lookup gives no symbol.
+describe.each(LISTS)('a company left out, brought under a written name with no symbol (%s)', (_list, universe) => {
+  const WIDE = 'stocks other than NVDA, AVGO, AMD, Google and Johnson & Johnson';
+  const form = directionOf(WIDE, 'large companies', universe);
+  const base = { findings: LINKS, sellers: [{ name: 'Intel', symbol: 'INTC' }], candidates: [INTEL] };
+  /** The same name brought each way the answer can bring it. */
+  const ways = (name, symbol = null) => ({
+    'a candidate': areaOut({ ...base, candidates: [INTEL, { name, symbol, role: 'Product owner', sells: `${name} sells chips.`, ifRight: 'gains', link: null }] }),
+    'one of the area\'s companies': areaOut({ ...base, sellers: [...base.sellers, { name, symbol }] }),
+    'a context name': areaOut({ ...base, context: [{ name, symbol, why: `${name} sells chips.` }] }),
+  });
+  const strip = (f) => JSON.stringify({ ...f, route: null, updatedAt: null, candidates: f.candidates.map((c) => ({ ...c, findingId: null, linkFindingId: null })) });
+
+  it('the sentence left five companies out, and one other share class', () => {
+    expect(form.route.asideFrom.companies.map((c) => c.symbol)).toEqual(['NVDA', 'AVGO', 'AMD', 'GOOGL', 'JNJ']);
+    expect(form.route.asideFrom.classes.map((c) => c.symbol)).toEqual(['GOOG']);
+  });
+  it.each([
+    ['AMD Inc', null, 'AMD'], ['AMD Inc', 'AMD', 'AMD'], ['AMD Corporation', null, 'AMD'], ['Advanced Micro Devices (AMD)', null, 'AMD'], ['Nvidia Corporation (NVDA)', null, 'NVDA'], ['Nvidia (NVDA)', null, 'NVDA'],
+    ['Broadcom Inc. (AVGO)', null, 'AVGO'], ['Alphabet (Google)', null, 'GOOGL'], ['Alphabet Class A', null, 'GOOGL'], ['Johnson & Johnson (J&J)', null, 'JNJ'],
+  ])('"%s" (symbol given: %s) is %s, filed as named by the player whichever way it comes, and never a candidate', (name, symbol, as) => {
+    for (const [way, out] of Object.entries(ways(name, symbol))) {
+      const r = runArea(form, WIDE, out, universe);
+      expect(r.form.candidates.map((c) => c.symbol), way).toEqual(['INTC']);
+      expect(r.form.context.map((c) => [c.symbol, c.name, c.reason, c.why]), way).toEqual([[as, names[as], 'named_by_player', DIRECTION_NAMED_BY_PLAYER]]);
+    }
+  });
+  it('the control, the same name on a form with no such field: off the list, or not filed, as it was', () => {
+    const before = Object.fromEntries(Object.entries(ways('Nvidia Corporation (NVDA)')).map(([way, out]) => [way, runArea(asBefore(form), WIDE, out, universe).form.context.map((c) => [c.symbol, c.reason])]));
+    expect(before).toEqual({ 'a candidate': [[null, 'off_list']], 'one of the area\'s companies': [], 'a context name': [[null, 'off_list']] });
+  });
+  it.each(['Nvidia and Intel', 'Schneider Electric', 'Intel Corporation (INTC)', 'Nvidia (INTC)'])('"%s" reads a company that was not left out, or none: filed as before, with the field or without it', (name) => {
+    for (const [way, out] of Object.entries(ways(name))) expect(strip(runArea(form, WIDE, out, universe).form), way).toBe(strip(runArea(asBefore(form), WIDE, out, universe).form));
+  });
+  it('one company brought twice, by its symbol and under a written name, is one entry', () => {
+    const r = runArea(form, WIDE, areaOut({ ...base, sellers: [...base.sellers, { name: 'Nvidia', symbol: 'NVDA' }], context: [{ name: 'Nvidia Corporation (NVDA)', symbol: null, why: 'Nvidia sells graphics chips.' }] }), universe);
+    expect(r.form.context.map((c) => [c.symbol, c.reason])).toEqual([['NVDA', 'named_by_player']]);
+    // the partner's own line about it is kept on that one entry
+    expect(r.form.context[0].line).toBe('Nvidia sells graphics chips.');
+  });
+  it('where the name reads several classes of one company, the entry is the class the sentence named first', () => {
+    const r = runArea(form, WIDE, ways('Alphabet (Google)')['a context name'], universe);
+    expect(companiesNamedBy('Alphabet (Google)', { universe }).map((n) => n.symbol)).toEqual(['GOOG', 'GOOGL']);
+    expect(r.form.context.map((c) => c.symbol)).toEqual(['GOOGL']);
   });
 });
 
