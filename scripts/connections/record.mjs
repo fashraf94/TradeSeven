@@ -7,7 +7,7 @@
 //
 //   node scripts/connections/record.mjs --check                                   is record.json what its rules allow?
 //   node scripts/connections/record.mjs --write <run folder> [<run folder> ...]   make it from the runs, the first run first
-//                                       [--decisions <file>]                      (a later run's row counts first)
+//                                       [--decisions <file>]                      (a later run's row from a new source counts first)
 //
 // WHAT LIVES. A pair's row lives when code's checks passed it in a run, both readers said yes to it, and the design
 // thread did not take it out. It stands on each of the pair's maps whose group fits what the source shows, less any map
@@ -27,7 +27,8 @@
 // its fact, its maps and the sentence the design thread wrote for it there. A sentence and a fact are read together,
 // so a later run's fact is never set beside an earlier run's sentence; the answer changes such a row's sentence under
 // the run whose row stands.
-// The file:
+//
+// THE ANSWER'S FILE:
 //   { "rows": { "<run's name>": { "dropPairs": [...], "dropMaps": {...}, "say": {...} } }, "dropCompanies": {...}, "dropPlaces": [...] }
 //
 // THE COMPANIES. The companies that are left in a place (code's checks, both readers, the design thread) are put in
@@ -159,7 +160,8 @@ function answerOf(decisions, { runs, places, pairById }) {
  *   THE SAME SOURCE FOUND AGAIN by a later run adds nothing but its "no": the row the first run made of it stands
  *     whole, with its fact, its maps and the sentence the design thread wrote for it there (`foundAgain` names the
  *     later one). The answer may not change the sentence under the later run: a sentence is read with its row's fact.
- *   WHERE A PAIR HAS MORE THAN ONE LIVING SOURCE, the one the last run found counts; where that one is out, what an
+ *   WHERE A PAIR HAS MORE THAN ONE LIVING SOURCE, the one a later run brought counts (a source a run only found again
+ *     is not brought by it: it is its first run's); where that one is out, what an
  *     earlier run left of the pair from another source stays.
  *   A COMPANY is read as the last run that read it read it; a run that could not read it (NOT_READ) read nothing, so
  *     what an earlier run read of it stays. A company the design thread took out of a place stays out of it, and so
