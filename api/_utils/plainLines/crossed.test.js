@@ -58,13 +58,13 @@ describe('j: a deadline keeps its time', () => {
   it('the clause that keeps the time as it is written is never refused for it', () => {
     expect(over(waiting, (what, when) => !losesTime(`${what} ${when}`, plain(`${what} ${when}`)))).toEqual([[], waiting.length]);
   });
-  it('beside a limit, or the stored test\'s own day, a clause that says "not" keeps the time, however the stored line tells its event; one that says no "not" may leave it out', () => {
+  it('beside a limit a clause that says "not" keeps the time, however the stored line tells its event; one that says no "not" may leave it out', () => {
     const limits = [...X.MEASURED_BY, 'before the vote', 'ahead of the launch', 'until the strike ends'];
     const rows = X.TOLD_WITHOUT_NOT.flatMap(([event, not, same]) => limits.flatMap((when) => X.ENDS_OTHERWISE.map((end) => [event, when, end, not, same])));
     expect(over(rows, (event, when, end, not, same) => losesTime(`${event} ${when} ${end}`, not) && !losesTime(`${event} ${when} ${end}`, `${not} ${when}`) && !losesTime(`${event} ${when} ${end}`, same))).toEqual([[], rows.length]);
+    // a time that is no limit, and the day of the stored test's own field, are asked for by nothing but a "not" of the stored line's own
     const withDay = (event, clause) => losesItsDeadline(bare(clause), { text: bare(stop(event)), day: '2027-06-30' });
-    expect(over(X.TOLD_WITHOUT_NOT, (event, not, same) => withDay(event, not) && !withDay(event, `${not} by June 30`) && !withDay(event, same))).toEqual([[], X.TOLD_WITHOUT_NOT.length]);
-    // a time that is no limit is asked for by nothing but a "not" of the stored line's own
+    expect(over(X.TOLD_WITHOUT_NOT, (event, not, same) => !withDay(event, not) && !withDay(event, same))).toEqual([[], X.TOLD_WITHOUT_NOT.length]);
     expect(over(pairs(X.TOLD_WITHOUT_NOT.slice(0, 7), X.WHEN_IT_FAILS), ([event, not], when) => !losesTime(`${event} ${when}`, not))).toEqual([[], 7 * X.WHEN_IT_FAILS.length]);
   });
   it('a day that stands beside its limit is kept with it', () => {
@@ -106,6 +106,8 @@ describe('j: a deadline keeps its time', () => {
   it('the time may stand between "fails" and its "to", and the "not" in what follows a thing that goes on', () => {
     const first = pairs(X.FAILS_FIRST, X.TO_DO).map(([when, [todo, clause]]) => [`Quillon fails${when.startsWith(',') ? '' : ' '}${when} ${todo}`, clause]);
     expect(over(first, losesTime)).toEqual([[], X.FAILS_FIRST.length * X.TO_DO.length]);
+    const asides = X.ASIDES.flatMap((aside) => pairs(X.WHEN_IT_FAILS, X.TO_DO).map(([when, [todo, clause]]) => [`Quillon fails${aside.startsWith(',') ? '' : ' '}${aside} ${todo} ${when}`, clause]));
+    expect(over(asides, losesTime)).toEqual([[], X.ASIDES.length * X.WHEN_IT_FAILS.length * X.TO_DO.length]);
     const later = X.GOES_ON.flatMap((goes) => pairs(X.SO_NOT, X.TIMES_OF_ITS_OWN).map(([[so, clause], when]) => [`${goes}, ${so} ${when}`, clause]));
     expect(over(later, losesTime)).toEqual([[], X.GOES_ON.length * X.SO_NOT.length * X.TIMES_OF_ITS_OWN.length]);
     // and where the day stands in the stored test's own field alone

@@ -27,14 +27,13 @@
 //   losesItsDeadline      (j) the stored test says something has not happened by a time, or happens after it; the clause says
 //                         it has not happened, or that things stand as they do, and gives no such time: it is true on the
 //                         plan's first day. IN DOUBT A TIME IS A DEADLINE: beside a limit ("by June 30", "before the vote")
-//                         or the stored test's own day a clause with a "not" has to keep the time, however the stored line
-//                         says its event ("the agency rejects the hull by June 30"). The time is asked for as exactly as the
-//                         stored line gives it: "by June" does not keep June 30. Where the "not" only measures ("sales do
-//                         not grow in June", "does not grow its sales in June"), only a time it has not happened BY counts;
-//                         so it does for a clause that may tell of a thing that happened ("shipments are late", "the yard is
-//                         halted"), with the time of a "has not yet" and the stored test's own day. Where there is no limit,
-//                         what an event leads to is no "not" of its own ("fails its test in June, leaving the yard without
-//                         work").
+//                         a clause with a "not" has to keep the time, however the stored line says its event ("the agency
+//                         rejects the hull by June 30"). The time is asked for as exactly as the stored line gives it: "by
+//                         June" does not keep June 30. Where the "not" only measures ("sales do not grow in June", "does not
+//                         grow its sales in June"), only a time it has not happened BY counts; so it does for a clause that
+//                         may tell of a thing that happened ("shipments are late", "the yard is halted"), with the time of a
+//                         "has not yet" and the stored test's own day. Where there is no limit, what an event leads to is no
+//                         "not" of its own ("fails its test in June, leaving the yard without work").
 //   holdsUnitedStates, withoutUnitedStates, withoutInitialPoints
 //                         (d) "U.S.", "US" and "United States" are one place; the points of a run of single capitals, each
 //                         with its point, end no sentence.
@@ -462,7 +461,7 @@ const occasionsMarked = (line) => line.replace(NAMED_DEADLINE, (_whole, a, b, c)
 /** The words that make any time after them a limit: what comes before it has not happened by then. */
 const AFTER_A_LIMIT = new RegExp(`${START}(?:by|before|until|till|through|within|as of|ahead of|prior to|(?:later|longer) than|no (?:sooner|earlier) than|in time for|come|past|beyond)(?: after)?${BETWEEN_THEM} $`, 'u');
 /** The same before a thing that is no time ("before the vote", "until the strike ends", "by the time it opens"), and a meeting that is named by no time. */
-const LIMIT_OF_ANOTHER_KIND = new RegExp(`${START}(?:until|till|ahead of|prior to|in time for|by the time|by (?:the )?(?:end|close|start)|by (?:(?:the|its|their|[\\p{L}]+'s) )?(?:next|coming|following)|(?<!(?:${START}(?:than|ever|as|year|one|day|month|week|quarter)|~\\w+) )before(?! (?:one off|taxe?s?|interest|items|special|exceptional|charges?|costs?)${END})) ?(?=[\\p{L}~])`
+const LIMIT_OF_ANOTHER_KIND = new RegExp(`${START}(?:until|till|ahead of|prior to|in time for|by the time|by (?:the )?(?:end|close|start)|by (?:(?:the|its|their|[\\p{L}]+'s) )?(?:next|coming|following)|(?<!(?:${START}(?:than|ever|as|were|was|did|year|one|day|month|week|quarter)|~\\w+) )before(?! (?:one off|taxe?s?|interest|items|special|exceptional|charges?|costs?)${END})) ?(?=[\\p{L}~])`
   + `|${START}(?:by|at) (?:the|its|their|[\\p{L}]+'s)(?: (?!(?:${JOINS_ON})${END})[\\p{L}']+){0,2} (?:meeting|hearing|vote|election|auction)${END}`
   + `|${START}by (?:then|(?:the|that|this|its|their|[\\p{L}]+'s)(?: (?!(?:${JOINS_ON})${END})[\\p{L}']+){0,2} (?:day|date|time))${END}|${START}(?:(?:on|in) time|on schedule|as (?:planned|promised|scheduled|agreed))${END}`, 'u');
 /** What a time is measured against, or part of: no time something has not happened by. */
@@ -506,7 +505,7 @@ const ONLY_MEASURES = new RegExp([
 /** Why a measure does not move, where no time stands in it: "do not grow as buyers wait". What it says has not happened is waited for by nobody. */
 const A_CAUSE = new RegExp(`${START}(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*$|(?:^|, )(?:as|because|since|while|with|without)${END}(?:(?!~)[^,;])*(?=,)`, 'gu');
 /** What an event leads to: ", forcing it to wait", ", so no boats ship". */
-const LEADS_TO = 'which|so(?! far)|thus|forcing|leading|leaving|causing|sending|pushing|prompting|making|meaning|keeping|putting|bringing|allowing|driving|costing|cutting|ending';
+const LEADS_TO = 'which|so|thus|forcing|leading|leaving|causing|sending|pushing|prompting|making|meaning|keeping|putting|bringing|allowing|driving|costing|cutting|ending';
 /** It is no part of the event: "fails its test in June, leaving the yard without work" says nothing has not happened. With a time of its own it may be what the test waits for ("so it is not approved by June 30"), and stays. */
 const WHAT_FOLLOWS = new RegExp(`, ?(?:${LEADS_TO})${END}[^,;~]*(?=[,;]|$)`, 'gu');
 /** "Past 2027", "beyond June": they say how long it goes on, and are no day it has not happened by. */
@@ -545,24 +544,22 @@ const BY_EXACTNESS = ['day', 'month', 'year', 'words'];
 const asKept = ({ kind, behind }) => ({ exact: exactly(kind), said: `${kind} ${/^ ([\p{L}']+)/u.exec(behind)?.[1] ?? ''}` });
 const mostExact = (times) => times.map(asKept).sort((a, b) => BY_EXACTNESS.indexOf(a.exact) - BY_EXACTNESS.indexOf(b.exact))[0];
 
-// "FAILS BY JUNE 30 TO OPEN" is "fails to open by June 30". What stands between the two words is read by three closed lists, and in doubt the "to" is
-// that of "fails": what may begin it ("fails its safety test" and "fails inspection" have a thing of their own, and wait for nothing), what ends it, and
-// which words take a "to" themselves.
-const SAID_BETWEEN = '(?:again|once more|still|even|so far|on or before|by|before|until|till|within|in|on|at|after|during|for|over|through|under|with|from|since|despite|amid|as|because|ahead of|prior to|no later than|when|once|while|(?:all|another|this|next|last|every) (?=~))';
-const NO_MORE_OF_IT = `(?:\\. (?=\\p{L})|(?<=, )an? |(?<!${START}(?:after|by|while|despite|before|since|for|of|without|in) )${START}(?:who|${LEADS_TO})${END})`;
-/** "Quillon has to wait", "only to be filed again", "regulators move to block it"; not "its plans to open". */
-const TAKES_A_TO = '(?:only|not|has|have|had|is|are|was|were|be|set|forced|able|unable|ready|likely|free|needs?|wants?|plans?|moves?|try|tries|asks?|begins?|starts?|decides?|refuses?|agrees?|hopes?|vows?|waits?|leads?|led|intends?|expects?|aims?|seeks?|turns?|turned|return|returns|rises?|falls?|drops?|goes|go|comes?|gets?|got|compared|close|back|according|how|whether|hard|harder|easy|easier|difficult|costly|willing|unwilling|reluctant|bound|sure|certain|slow|quick|enough|expected|supposed|allowed|asked|told|urged|meant|required|needed)';
-const ITS_OWN_TO = `(?<!(?<!${START}(?:the|a|an|its|their|this|that|new|first|second|third|last|final|further|another|own|as|[\\p{L}]+'s)) ${TAKES_A_TO})`;
-const FAILS_LATER_TO = new RegExp(`${START}(fails?|failed|failing)((?=,? ${SAID_BETWEEN}${END})(?:, which${END}[^,;]*(?=,)|(?!${NO_MORE_OF_IT})[^;]){0,90}?(?:(?=,)|${ITS_OWN_TO})),? to (?=\\p{L})(?!(?:date|the|a|an|its|their|it|them|another|others?|new|smaller|larger|bigger|cheaper|rivals?|buyers?|customers?|lenders?)${END})`, 'u');
+// "FAILS IN JUNE TO OPEN" is "fails to open in June". In doubt the "to" is that of "fails"; it is not where a new sentence or an "and" stands between the two,
+// where a comma does and none closes it before the "to" ("fails in June, forcing it to wait"), or where another word takes the "to".
+const A_NEW_PART = `(?:\\. (?=\\p{L})| (?:and|but|so)${END}(?! (?:again|once)${END}))`;
+/** "Quillon has to wait", "only to be filed again", "regulators move to block it", "asks Quillon to try again"; not "its plans to open". */
+const TAKES_A_TO = '(?:only|not|has|have|had|is|are|was|were|be|set|forced|able|unable|ready|likely|free|needs?|wants?|plans?|moves?|try|tries|asks?|begins?|starts?|decides?|refuses?|declines?|agrees?|hopes?|vows?|waits?|leads?|led|intends?|expects?|aims?|seeks?|turns?|turned|return|returns|rises?|falls?|drops?|goes|go|comes?|gets?|got|compared|close|back|according|how|whether|hard|harder|easy|easier|difficult|costly|willing|unwilling|reluctant|bound|sure|certain|slow|quick|enough|expected|supposed|allowed|asked|told|urged|meant|required|needed)';
+const ITS_OWN_TO = `(?<!(?<!${START}(?:the|a|an|its|their|this|that|two|three|several|new|first|second|third|last|final|further|another|own|as|[\\p{L}]+'s)) ${TAKES_A_TO}|${START}(?:asks?|tells?|urges?|orders?|forces?|allows?|gets?|wants?) [^ ]+(?: [^ ]+)?)`;
+const FAILS_LATER_TO = new RegExp(`${START}(fails?|failed|failing)${END}(?!,? to${END})((?:(?!${A_NEW_PART})[^,;]){1,90}?${ITS_OWN_TO}|(?:(?!${A_NEW_PART})[^;]){1,90}?(?=,)),? to (?=\\p{L})(?!(?:date|the|a|an|its|their|it|them|another|others?|new|smaller|larger|bigger|cheaper|rivals?|buyers?|customers?|lenders?)${END})`, 'u');
 /** The time by which the stored test says something has not happened, or null when it gives none. */
 function deadlineOf({ text, day = null, saysNot = true, limitsOnly = false }) {
   const line = occasionsMarked(markedTimesOf(text)).replace(FAILS_LATER_TO, '$1 to$2, ');
   const times = timesOf(line);
   const limits = times.filter(isALimit);
   const limited = limits.length > 0 || LIMIT_OF_ANOTHER_KIND.test(line);
-  // beside a limit, or the stored test's own day, a clause's "not" is enough, however the stored line says it: "rejects the hull by June 30" is
-  // "has not approved it by June 30", and nothing here has to find the "not". Elsewhere the stored line has to say one, and not in what its event leads to.
-  if (!(saysNot && (limited || day !== null)) && !NOT_HAPPENED.test(line.replace(WHAT_FOLLOWS, ' '))) {
+  // beside a limit a clause's "not" is enough, however the stored line says it: "rejects the hull by June 30" is "has not approved it by June 30", and
+  // nothing here has to find the "not". Elsewhere the stored line has to say one: with a day of the test's own wherever it stands, else not in what its event leads to.
+  if (!(saysNot && limited) && !NOT_HAPPENED.test(saysNot && day !== null ? line : line.replace(WHAT_FOLLOWS, ' '))) {
     const late = HAPPENS_LATER.map((way) => way.exec(line)).find((m) => m !== null);
     return late ? { exact: exactly(late[1]), said: '', limited: true } : null;
   }
