@@ -77,9 +77,14 @@ const DOOR = Object.freeze({
   readBars: 'dailyBars/reader.js',
   historyOf: 'dailyBars/facts.js', sectorFundFactOf: 'dailyBars/facts.js', sessionsBack: 'dailyBars/facts.js', splitAnswerAt: 'dailyBars/facts.js',
   readNightAnswers: 'dailyBars/factsRun.js',
+  // the version of the list a stock's sector fund is looked up in: a plan keeps it from the moment it is followed (the plan
+  // thread's page of 31 Dec 2026, part 2, and its ruling 2 of that day)
+  LIST_VERSION: 'dailyBars/list.js',
   // the scan's read for the player's archetype, and whether the plan page's picture is on
   readScanOf: 'archetypeRead/reader.js', scanViewOf: 'archetypeRead/view.js',
   NO_FAMILY_WHY: 'archetypeRead/model.js', SCAN_ANSWERS: 'archetypeRead/model.js', SCAN_READ_STATES: 'archetypeRead/model.js',
+  // the pattern family of an archetype: a plan keeps the family of the one it was followed with (the same page; ruling 3)
+  familyOfArchetype: 'archetypeRead/families.js',
   pictureIsOn: 'planPicture/mode.js',
   // how many of the pattern's steps hold tonight, by the picture's own steps, and whether its replay has an answer: pure
   stepsHeldOf: 'planPicture/held.js',
@@ -155,7 +160,7 @@ describe('the folder as the guard reads it', () => {
       'notes.js': ['etDateOf'],
       'panel.js': ['NO_FAMILY_WHY', 'ROW', 'SCAN_ANSWERS', 'SCAN_READ_STATES', 'STOCK_INDUSTRIES', 'checkLineOf', 'dayAheadOf', 'etDateOf', 'linkOf', 'listIndustryOf', 'percentWordsOf', 'premiseOf', 'scanViewOf', 'updateReadOf'],
       'pattern.js': ['stepsHeldOf'],
-      'reader.js': ['etDateOf', 'eventIdOf', 'eventRefOf', 'historyOf', 'latestNightOf', 'pictureIsOn', 'planCheckFlagOn', 'planWakeFlagOn', 'readBars', 'readInvestigation', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'sectorFundFactOf', 'sessionsBack'],
+      'reader.js': ['LIST_VERSION', 'etDateOf', 'eventIdOf', 'eventRefOf', 'familyOfArchetype', 'historyOf', 'latestNightOf', 'pictureIsOn', 'planCheckFlagOn', 'planWakeFlagOn', 'readBars', 'readInvestigation', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'sectorFundFactOf', 'sessionsBack'],
       'since.js': ['nightCloseIsoOf', 'splitAnswerAt'],
       'sources.js': ['countedSourcesOf', 'resultDaysOf'],
       'store.js': ['CHECK_REQUEST_OFF', 'appendEventsIn', 'eventGapPatchOf', 'eventIdOf', 'eventRefOf', 'isHostId', 'isOwnedPlan', 'isOwnedSession', 'ownUpdateOf', 'planCheckFlagOn', 'planRefOf', 'planStoppedEventOf', 'planWakeFlagOn', 'playerUpdateRefOf', 'refuse', 'requestCheck', 'sessionRefOf', 'updateAnsweredEventOf', 'updateMarkedEventOf'],
@@ -236,7 +241,7 @@ describe('no spend: the folder calls no model, no search and no vendor', () => {
 describe('one way in: the research route, through answer.js', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planupdates') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
-  it('outside the folder only the route imports it, and the route its four functions', () => {
+  it('outside the folder only the route imports it, and the route its five functions', () => {
     // the route; and two tests (no file the app runs but the route loads this folder): the player's copy's, which holds every stored field
     // the panel shows in the file (ruling 12 of 27 Dec 2026), and the route's own panel test, which holds the route's answer equal to the panel's
     expect(importersIn(FILES)).toEqual(['api/_utils/playerExport/model.test.js', ROUTE, 'api/forge/shared-research.panel.route.test.js']);
@@ -244,11 +249,14 @@ describe('one way in: the research route, through answer.js', () => {
     const route = code({ path: ROUTE, text: onDisk(ROUTE) });
     // the fourth is a rule and no reader: the night a plan came in, which the route hands to the pattern's replay, so that
     // night and the price line's first day are one (monitoring in tabs, the server half, Part E; ruling 6 of 25 Dec 2026)
-    expect(route.match(/import[^;]*planUpdates[^;]*;/g)).toEqual(["import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf } from '../_utils/planUpdates/answer.js';"]);
+    // the fifth is a rule and no reader too: what a plan keeps from the moment it is followed, which the route hands to the
+    // follow's own save (the plan thread's page of 31 Dec 2026, part 2; its ruling 1 of that day allows these lines)
+    expect(route.match(/import[^;]*planUpdates[^;]*;/g)).toEqual(["import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf, atFollowOf } from '../_utils/planUpdates/answer.js';"]);
     expect(route.match(/\bstartDayOf\b/g)).toHaveLength(2); // its import and the replay's read
     expect(route.match(/\bpanelAnswerOf\(/g)).toHaveLength(1);
     expect(route.match(/\bpanelActionOf\(/g)).toHaveLength(1);
     expect(route.match(/\browCheckOf\b/g)).toHaveLength(2); // its import and the tab's read
+    expect(route.match(/\batFollowOf\b/g)).toHaveLength(2); // its import and the follow's save
   });
   it.each([
     ['a route', 'api/forge/zz.js', "import { readPanel } from '../_utils/planUpdates/reader.js';"],

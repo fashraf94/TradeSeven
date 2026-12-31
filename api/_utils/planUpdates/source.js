@@ -31,6 +31,9 @@ export { latestNightOf, nightCloseIsoOf, sessionAheadOf } from '../planWakes/mod
 export { readBars } from '../dailyBars/reader.js';
 export { historyOf, sectorFundFactOf, sessionsBack, splitAnswerAt } from '../dailyBars/facts.js';
 export { readNightAnswers } from '../dailyBars/factsRun.js';
+// the version of the list a stock's sector fund is looked up in: a plan keeps it beside the fund from the moment it is
+// followed (the plan thread's page of 31 Dec 2026, part 2; its ruling 2: from the list's own home, through this door)
+export { LIST_VERSION } from '../dailyBars/list.js';
 
 // ── the archetype's read of a plan's stock (task 6.5), and the picture's switch ──
 // the read, its cut for a player, its answers and the two reasons a player has no pattern; "Play the pattern" has a
@@ -38,6 +41,9 @@ export { readNightAnswers } from '../dailyBars/factsRun.js';
 export { readArchetypeRead as readScanOf } from '../archetypeRead/reader.js';
 export { playerViewOf as scanViewOf } from '../archetypeRead/view.js';
 export { ANSWERS as SCAN_ANSWERS, NO_FAMILY_WHY, STATES as SCAN_READ_STATES } from '../archetypeRead/model.js';
+// the pattern family of an archetype, or none: a plan keeps the family of the archetype it was followed with (the same
+// page, part 2; ruling 3: as it is exported today, through this door)
+export { familyOfArchetype } from '../archetypeRead/families.js';
 export { planPictureIsOn as pictureIsOn } from '../planPicture/mode.js';
 // how many of the pattern's steps hold on the night of that read, and whether its replay has an answer (Part E of monitoring
 // in tabs): pure, and it draws nothing

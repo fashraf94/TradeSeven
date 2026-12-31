@@ -137,6 +137,7 @@ describe('the boundary: only this task\'s files import the library or its cron',
       `${LIB}list.test.js`, `${LIB}reader.js`, `${LIB}reader.test.js`, `${LIB}run.js`, `${LIB}run.test.js`,
       'api/_utils/factSheet/source.js',
       'api/_utils/offeredDirections/source.js', // pilot build S2: the list's stocks, each one's sector, the funds and the list's version
+      'api/_utils/planUpdates/source.js', // the facts a plan keeps at its follow (the plan thread's ruling 2 of 31 Dec 2026): the list's version
       'api/_utils/setupScan/source.js',
       'api/_utils/setupScan/store.js',
       'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs', 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js',

@@ -22,6 +22,18 @@
 //                 from the player's agent; null where the session has none, absent on a plan made before 25 Dec 2026. The
 //                 pattern's replay reads it (a player may have changed theirs since). It is not sent with the plan
 //                 (directionPlans/pageCheckDay.js pagePlanOf)
+//   atFollow      what the plan keeps from the moment it is followed (the plan thread's page of 31 Dec 2026, part 2),
+//                 beside the moment itself (`choice.at`) and the archetype above: { family, sectorFund, until }.
+//                   family      the pattern family of that archetype (a code of ours), or null: no archetype, or one
+//                               with no pattern
+//                   sectorFund  { fund, listVersion }: the stock's sector fund and the version of the nightly prices'
+//                               list it was looked up in; `fund` is null for a stock that list gives none
+//                   until       { day, from }: the "Follow until" day and where it comes from, read from the form's
+//                               stored row as the board reads it; null for a form that keeps no row
+//                 Each fact is null when it is not known, never guessed; the whole field is null when the rule that
+//                 makes it failed (a follow never fails because of it). Absent on a plan made before this build: no
+//                 older plan is filled in. The rule is the caller's (the route hands the update panel's own), so this
+//                 file loads nothing more. Nothing reads the field yet, and it is not sent with the plan either
 //   the research  formViewOf(form), copied once and never changed (rule 7): later research goes into `known` and `story`
 //   known         what we know about this stock: sourced, dated entries (seededKnownOf)
 //   nextCheck     { date, rule, what, earningsSymbol }, copied up from the form so plans that are due can be found
@@ -141,13 +153,32 @@ export function storyWith(story, line) {
 }
 
 /**
+ * What the plan keeps from the moment it is followed, as the caller's rule answers it: a record of plain values, or null.
+ * A FOLLOW NEVER FAILS BECAUSE OF IT: a rule that throws, or answers no plain record (a list, a word, a promise: a rule
+ * that reads is not waited for), leaves null. The answer is kept as the store can write it (through JSON: a value that
+ * is not one, such as `undefined`, is dropped and never reaches a write).
+ */
+function keptAtFollowOf(rule, plan, session) {
+  try {
+    const answer = rule(plan, session);
+    const isPlainRecord = answer !== null && typeof answer === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(answer));
+    return isPlainRecord ? JSON.parse(JSON.stringify(answer)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The plan a player's choice to follow makes: from the finished form, its session and its research record, at
  * `nowIso` (the save's server time). `userId` is the signed-in player's, which the route takes from the request.
  * @returns {{ ok: true, plan: object } | { ok: false, code: 'plan_no_choice' | 'plan_not_finished' }}
  * It throws on what no route sends it (the store reads the player's own session first): a session that is not a form,
  * another player's session, a research record that is not the session's, or a time that is not one.
+ * `atFollow` (the plan thread's page of 31 Dec 2026, part 2): the caller's rule for what the plan keeps from this moment,
+ * `(plan, session) => facts`, called once with the plan made here and the form's session. Handed, the plan holds
+ * `atFollow` (keptAtFollowOf, above). Not handed, the plan holds no such field and is exactly as before.
  */
-export function planOf({ session, record, userId, nowIso }) {
+export function planOf({ session, record, userId, nowIso, atFollow = null }) {
   if (!hasText(userId)) throw new TypeError('planOf needs the signed-in player\'s id');
   const day = typeof nowIso === 'string' ? etDateOf(nowIso) : null;
   if (!day) throw new TypeError('planOf needs the save\'s time (ISO)');
@@ -194,7 +225,7 @@ export function planOf({ session, record, userId, nowIso }) {
     bookIdeaId: null,
     ...(plainLines ? { plainLines } : {}),
   };
-  return { ok: true, plan };
+  return { ok: true, plan: typeof atFollow === 'function' ? { ...plan, atFollow: keptAtFollowOf(atFollow, plan, session) } : plan };
 }
 
 /**

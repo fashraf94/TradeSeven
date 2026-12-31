@@ -16,8 +16,13 @@ import { makeMaskedDb } from '../_utils/directionPlans/__fixtures__/maskedFirest
 
 const state = vi.hoisted(() => ({
   mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
-  turns: [], turnQueue: [], retrievals: [], retrievalQueue: [],
+  turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], untilFails: false,
 }));
+// the facts a plan keeps from its follow: the read of the form's stored row, which a row below makes fail
+vi.mock('../_utils/directionPlans/followUntil.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, followUntilOf: (row) => { if (state.untilFails) throw new Error('test: the stored row could not be read'); return real.followUntilOf(row); } };
+});
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
   get SHARED_RESEARCH_MODE() { return state.mode; },
@@ -64,6 +69,7 @@ const { SR_SERVER_COPY } = await import('../_utils/sharedResearch/copy.js');
 const { PLAN_REFUSAL_LINES, PLAN_FOLLOW_MAX } = await import('../_utils/ideaPlans/model.js');
 const { PLAN_NO_CHOICE_LINE, PLAN_NOT_FINISHED_LINE, PLAN_STALE_LINE, PLAN_NOT_FOUND_LINE, planLimitLineOf } = await import('../_utils/ideaPlans/words.js');
 const { formDocs, sessionIdOf } = await import('../_utils/ideaPlans/__fixtures__/planForms.js');
+const { monthsAfter } = await import('../_utils/directionPlans/row.js');
 
 const UID = 'u1';
 const STRANGER = 'u2';
@@ -112,7 +118,7 @@ beforeEach(() => {
   env = makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/DE': { ticker: 'DE', name: 'Deere & Company', sector: 'Industrials' } });
   Object.assign(state, {
     mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: UID }, db: env.db,
-    turns: [], turnQueue: [], retrievals: [], retrievalQueue: [],
+    turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], untilFails: false,
   });
 });
 
@@ -125,10 +131,12 @@ describe('save, list, read and stop, from a form the route completed', () => {
     expect(Object.keys(saved.body)).toEqual(['plan']);
     expect(saved.body.plan).toMatchObject({ schema: 'fantasytrades.plan/1', planId: sessionId, userId: UID, rev: 1, status: 'following', choice: { symbol: 'DE', option: 'follow' } });
     expect(saved.body.plan.research).toEqual(form);
-    // the stored plan, less the one field it keeps for the server alone: the archetype stamped on the form's session, the
-    // player's own agent's (directionPlans/pageCheckDay.js pagePlanOf)
-    const { archetype, ...sent } = env.doc(`ideaPlans/${sessionId}`);
+    // the stored plan, less the two fields it keeps for the server alone (directionPlans/pageCheckDay.js pagePlanOf): the
+    // archetype stamped on the form's session, the player's own agent's; and what the plan keeps from the moment it is
+    // followed (the plan thread's page of 31 Dec 2026, part 2), which the rows at the end of this file hold fact by fact
+    const { archetype, atFollow, ...sent } = env.doc(`ideaPlans/${sessionId}`);
     expect(archetype).toBe(AGENT.archetype);
+    expect(Object.keys(atFollow)).toEqual(['family', 'sectorFund', 'until']);
     expect(saved.body.plan).toEqual(sent);
     expect(env.doc(`ideaPlanIndex/${UID}`)).toMatchObject({ userId: UID, following: [sessionId] });
     const again = await plan('save', { sessionId });
@@ -361,5 +369,138 @@ describe('a malformed request, and a player off the allowlist', () => {
       expect(out).toEqual(unknown);
       expect([reads, writes]).toEqual([[], []]);
     }
+  });
+});
+
+// ── what a plan keeps from the moment it is followed (the plan thread's page of 31 Dec 2026, part 2) ─────────────────────
+//
+// Kept at the follow, in the plan's own field `atFollow`: the pattern family of the archetype it was followed with, its
+// stock's sector fund with the version of the list it was looked up in, and its "Follow until" day with where that day
+// comes from. Each is null when it is not known. No answer of the route holds the field, and the follow makes no read
+// for it: the save's transaction already holds the session.
+
+describe('what a plan keeps from the moment it is followed', () => {
+  const kept = (sessionId) => env.doc(`ideaPlans/${sessionId}`).atFollow;
+  /** A request's reads and writes, each as its channel and its collection: the ids differ from one form to the next. */
+  const shapeOf = (list) => list.map(([channel, path]) => `${channel} ${String(path).split('/')[0]}`);
+  /** A finished form in the store, as the fixture makes it, with `over` on its session. */
+  const seeded = (n, over = {}) => {
+    const sessionId = sessionIdOf(n);
+    const docs = formDocs({ sessionId });
+    seedDocs({ ...docs, [`sharedResearchSessions/${sessionId}`]: { ...docs[`sharedResearchSessions/${sessionId}`], ...over } });
+    return sessionId;
+  };
+  const rowOf = (over = {}) => ({ schema: 'plan-row/v1', lead: 'research', day: '2026-12-11', at: '2026-12-11T20:00:00.000Z', symbol: 'DE', name: 'Deere & Company', ...over });
+
+  it('a form the route completed: the family of the player\'s archetype, the stock\'s sector fund with its list\'s version, and the day the board shows', async () => {
+    const { sessionId } = await completedForm();
+    expect((await plan('save', { sessionId })).status).toBe(200);
+    const session = env.doc(`sharedResearchSessions/${sessionId}`);
+    // the form's own row, stored when it finished: a price test and no report found, so three months from the row's own day
+    expect(session.planRow.span).toMatchObject({ end: monthsAfter(session.planRow.day, 3), from: 'three_months' });
+    expect(AGENT.archetype).toBe('contrarian');
+    expect(kept(sessionId)).toEqual({
+      family: 'ct1',
+      sectorFund: { fund: 'XLI', listVersion: expect.stringMatching(/^[0-9a-f]{12}$/) },
+      until: { day: session.planRow.span.end, from: 'three_months' },
+    });
+    // beside the two facts the plan kept already: the moment, and the archetype's id
+    const stored = env.doc(`ideaPlans/${sessionId}`);
+    expect([stored.archetype, stored.choice.at]).toEqual(['contrarian', stored.createdAt]);
+  });
+  it.each([
+    ['the test\'s own day', { end: '2027-01-12', from: 'wrong_if_date', days: 32, group: 'medium' }, { day: '2027-01-12', from: 'wrong_if_date' }],
+    ['the next report', { end: '2027-02-04', from: 'next_report', days: 55, group: 'medium' }, { day: '2027-02-04', from: 'next_report' }],
+    ['a row with no end (stored before every plan had one): three months from the row\'s own day, as the screen shows it', undefined, { day: '2027-03-11', from: 'three_months' }],
+  ])('the "Follow until" day is the stored row\'s: %s', async (_what, span, until) => {
+    const sessionId = seeded(21, { planRow: rowOf(span === undefined ? {} : { span }) });
+    expect((await plan('save', { sessionId })).status).toBe(200);
+    expect(kept(sessionId).until).toEqual(until);
+  });
+  it.each([
+    ['momentum_chaser', 'tf1'], ['diversifier', 'dv1'], ['contrarian', 'ct1'], ['guardian', null], ['analyst', null], ['degen', null],
+  ])('the family is the one of the archetype stamped on the form\'s session: %s gives %s', async (archetypeCodeId, family) => {
+    const sessionId = seeded(22, { attribution: { archetypeCodeId } });
+    expect((await plan('save', { sessionId })).status).toBe(200);
+    expect([env.doc(`ideaPlans/${sessionId}`).archetype, kept(sessionId).family]).toEqual([archetypeCodeId, family]);
+  });
+  it('it is the archetype the PLAN keeps that is read, not the player\'s agent of today: a session stamped with another one', async () => {
+    // the player's agent is a Contrarian (ct1); this form's session was stamped when it was a Trend Follower
+    const sessionId = seeded(23, { attribution: { archetypeCodeId: 'momentum_chaser' } });
+    await plan('save', { sessionId });
+    expect(kept(sessionId).family).toBe('tf1');
+  });
+  it('each fact is null when it is not known: a form with no stored row and no archetype keeps null for both, and its fund still', async () => {
+    const sessionId = seeded(24);
+    const saved = await plan('save', { sessionId });
+    expect(saved.status).toBe(200);
+    expect(env.doc(`ideaPlans/${sessionId}`).archetype).toBeNull();
+    expect(kept(sessionId)).toEqual({ family: null, sectorFund: { fund: 'XLI', listVersion: expect.stringMatching(/^[0-9a-f]{12}$/) }, until: null });
+  });
+  it.each([
+    ['a row of another schema', { schema: 'plan-row/v0', day: '2026-12-11', at: '2026-12-11T20:00:00.000Z', symbol: 'DE' }],
+    ['a row that is a word', 'a row'],
+    ['a row with no day', { schema: 'plan-row/v1', at: '2026-12-11T20:00:00.000Z', symbol: 'DE' }],
+    ['a row that is null', null],
+  ])('a row this build cannot read gives no day, and nothing is made up: %s', async (_what, planRow) => {
+    const sessionId = seeded(25, { planRow });
+    expect((await plan('save', { sessionId })).status).toBe(200);
+    expect(kept(sessionId).until).toBeNull();
+  });
+  it('A FOLLOW NEVER FAILS BECAUSE OF THEM: the read of the row throws, the follow answers as it always did, and the field is null', async () => {
+    const [ok, failing] = [seeded(26, { planRow: rowOf() }), seeded(27, { planRow: rowOf() })];
+    const good = await touched(() => plan('save', { sessionId: ok }));
+    state.untilFails = true;
+    const bad = await touched(() => plan('save', { sessionId: failing }));
+    state.untilFails = false;
+    expect([good.out.status, bad.out.status]).toEqual([200, 200]);
+    expect(kept(ok)).toMatchObject({ family: null, until: { day: '2027-03-11', from: 'three_months' } });
+    expect(kept(failing)).toBeNull();
+    // the same follow in every other way: the answer, the stored plan, the counter, and what was read and written
+    // (the ids and the two requests' own times apart)
+    const sameBut = (p) => ({
+      ...p, planId: 'id', source: 'ids', createdAt: 'at', updatedAt: 'at', choice: { ...p.choice, at: 'at' }, atFollow: 'kept',
+      story: p.story.map((line) => ({ ...line, at: 'at' })), known: p.known.map((entry) => ({ ...entry, addedAt: 'at' })),
+    });
+    expect(sameBut(env.doc(`ideaPlans/${failing}`))).toEqual(sameBut(env.doc(`ideaPlans/${ok}`)));
+    expect(Object.keys(bad.out.body.plan)).toEqual(Object.keys(good.out.body.plan));
+    expect(env.doc(`ideaPlanIndex/${UID}`).following).toEqual([ok, failing]);
+    expect([shapeOf(bad.reads), shapeOf(bad.writes)]).toEqual([shapeOf(good.reads), shapeOf(good.writes)]);
+  });
+  it('NO READ MORE: a follow reads the form\'s session, its record, the plan, the counter and the event record, each once, and nothing else', async () => {
+    const sessionId = seeded(28, { planRow: rowOf(), attribution: { archetypeCodeId: 'diversifier' } });
+    const { out, reads, writes } = await touched(() => plan('save', { sessionId }));
+    expect(out.status).toBe(200);
+    expect(kept(sessionId)).toMatchObject({ family: 'dv1', sectorFund: { fund: 'XLI' }, until: { from: 'three_months' } });
+    expect(reads.filter(([channel]) => channel === 'tx.get').map(([, path]) => path)).toEqual([
+      `sharedResearchSessions/${sessionId}`, `researchWork/sr_${sessionId}`, `ideaPlans/${sessionId}`, `ideaPlanIndex/${UID}`,
+      expect.stringMatching(/^ideaEvents\//),
+    ]);
+    // outside the transaction: none for the facts. No stored night, no scan row, no agent, no price is read for them
+    expect(reads.filter(([, path]) => /setupScan|dailyBars|agents|scan|bars|nights/i.test(String(path)))).toEqual([]);
+    expect(shapeOf(writes)).toEqual(['tx.create ideaPlans', 'tx.set ideaPlanIndex', 'tx.create ideaEvents']);
+  });
+  it('no answer of the route holds the field: the save, its repeat, a read, the list, a stop, and the refusal of a stale stop', async () => {
+    const sessionId = seeded(29, { planRow: rowOf(), attribution: { archetypeCodeId: 'momentum_chaser' } });
+    const answers = [
+      await plan('save', { sessionId }), await plan('save', { sessionId }), await plan('read', { planId: sessionId }), await plan('list'),
+      await plan('stop', { planId: sessionId, rev: 9 }), await plan('stop', { planId: sessionId, rev: 1 }), await plan('read', { planId: sessionId }),
+    ];
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200, 409, 200, 200]);
+    expect(answers[4].body.plan.planId).toBe(sessionId);
+    for (const a of answers) expect(JSON.stringify(a.body)).not.toMatch(/atFollow|tf1|listVersion/);
+    // and the stored plan keeps it through the stop
+    expect(kept(sessionId)).toMatchObject({ family: 'tf1', until: { day: '2027-03-11', from: 'three_months' } });
+    expect(env.doc(`ideaPlans/${sessionId}`).status).toBe('ended');
+  });
+  it('a repeat of a follow made before this build fills nothing in: the stored plan keeps no such field', async () => {
+    const sessionId = seeded(30, { planRow: rowOf() });
+    await plan('save', { sessionId });
+    const { atFollow: _kept, ...older } = env.doc(`ideaPlans/${sessionId}`);
+    env.store.set(`ideaPlans/${sessionId}`, structuredClone(older));
+    const { out, writes } = await touched(() => plan('save', { sessionId }));
+    expect([out.status, out.body.replay]).toEqual([200, true]);
+    expect(writes).toEqual([]);
+    expect(Object.hasOwn(env.doc(`ideaPlans/${sessionId}`), 'atFollow')).toBe(false);
   });
 });

@@ -313,6 +313,35 @@ describe('the file of one player\'s work', () => {
     expect(empty.parts.forms[0]).toEqual(bare.file.parts.forms[0]);
   });
 
+  // What a plan keeps from the moment it was followed (the plan thread's page of 31 Dec 2026, part 2: "the player's data
+  // copy shows the new field"). The stored field is `atFollow`, on the plan. Every value below is made up.
+  it('what a plan keeps from its follow: the whole field goes in, under its own name, leaf by leaf; a plan without it has no such key', async () => {
+    const PLAN_1 = 'ideaPlans/s_a_1';
+    const kept = { family: 'kept-a-family', sectorFund: { fund: 'kept-a-fund', listVersion: 'kept-a-list' }, until: { day: 'kept-a-day', from: 'kept-a-from' } };
+    const withIt = (atFollow) => copyFor(A, { ...seedA.docs, [PLAN_1]: { ...seedA.docs[PLAN_1], atFollow } });
+    const { file, unshaped } = await withIt({ ...kept, later: 'held-a-later-field', sectorFund: { ...kept.sectorFund, extra: 'held-a-fund-extra' }, until: { ...kept.until, group: 'held-a-group' } });
+    expect(unshaped).toEqual([]);
+    expect(file.parts.plans[0].atFollow).toEqual(kept);
+    // a field this list does not name stays out until it is named here
+    expect(JSON.stringify(file)).not.toMatch(/held-a-later|held-a-fund-extra|held-a-group/);
+    // each fact null where the plan holds null; the whole field null where the rule that makes it failed at the follow
+    const nulls = { family: null, sectorFund: { fund: null, listVersion: 'kept-a-list' }, until: null };
+    expect((await withIt(nulls)).file.parts.plans[0].atFollow).toEqual(nulls);
+    expect((await withIt(null)).file.parts.plans[0].atFollow).toBeNull();
+    // a field that is no record is read as null: nothing of it is copied
+    for (const odd of ['a string', 7, [1], true]) expect((await withIt(odd)).file.parts.plans[0].atFollow, JSON.stringify(odd)).toBeNull();
+    // a plan made before this build: no such key, and everything else in the file is the same
+    const bare = await copyFor(A);
+    expect(Object.hasOwn(bare.file.parts.plans[0], 'atFollow')).toBe(false);
+    const { atFollow: _kept, ...planRest } = file.parts.plans[0];
+    expect(planRest).toEqual(bare.file.parts.plans[0]);
+    expect({ ...file.parts, plans: [planRest, ...file.parts.plans.slice(1)] }).toEqual(bare.file.parts);
+    // with the plan's plain lines beside it, both go in
+    const lines = { test: { shown: 'kept-a-plan-test-shown' }, question: { shown: null } };
+    const both = await copyFor(A, { ...seedA.docs, [PLAN_1]: { ...seedA.docs[PLAN_1], atFollow: kept, plainLines: lines } });
+    expect([both.file.parts.plans[0].atFollow, both.file.parts.plans[0].plainLines]).toEqual([kept, lines]);
+  });
+
   it('the offered direction a plan came from: its id is in no part of the copy, from the top of the session or from the row; nor is the rest of the row', async () => {
     const { file } = await copyFor(A);
     const text = JSON.stringify(file);
