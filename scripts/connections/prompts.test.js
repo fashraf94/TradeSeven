@@ -176,3 +176,9 @@ describe('what the largest lookups can cost', () => {
     expect(CAP_USD / onePair).toBeGreaterThan(24);
   });
 });
+
+describe('mended after the fifth review: what the model is told about a number', () => {
+  it('is told to write a number as the source writes it, with the word that goes with it', () => {
+    expect(CONNECTION_SYSTEM).toContain('Begin it with a word the quote holds. Write each number as the source writes it, with the word that goes with it: "5 million" is never "5", and "12 percent" never "12".');
+  });
+});

@@ -112,8 +112,12 @@ export function evenShown(text) {
   return boundsOf(text).replace(new RegExp(LONG_DASH_KEPT, 'gu'), (kept, at) => (evened[at] === '-' ? LONG_DASH_SHOWN : kept));
 }
 
-/** A text's words: what stands between the spaces of the evened text. */
-export const wordsOf = (text) => evenOut(text).split(' ').filter(Boolean);
+/**
+ * A text's words, for counting them: what stands between the spaces of the evened text, a long dash read as a space.
+ * A long dash ends a word here as everywhere in the checks ("power", a long dash, "day and night": four words), and one that stands
+ * alone is no word. A hyphen joins: "ten-year" is one word.
+ */
+export const wordsOf = (text) => evenedWith(text, ' ').split(' ').filter(Boolean);
 /** A text's words that hold a letter or a digit: a mark that stands alone ("-") is no word. */
 export const realWordsOf = (text) => wordsOf(text).filter((w) => /[\p{L}\p{N}]/u.test(w));
 
@@ -349,6 +353,7 @@ const PIECE_GAP = new RegExp(`([\\s/${LONG_DASH_KEPT}-]+)`, 'u');
  *   open  no mark stood right before it ("five" and not "(five")
  *   gap   what stood between it and the piece before it: one space, a hyphen, or anything else (a slash, a long dash,
  *         a hyphen with spaces around it, a mark that stood alone)
+ *   pct   a percent sign stood right after it ("12%"), or after one space ("12 %")
  */
 function markedPiecesOf(text) {
   const parts = boundsOf(text).split(PIECE_GAP); // a word, what parts it from the next, a word, ...
@@ -358,9 +363,12 @@ function markedPiecesOf(text) {
     const w = parts[n];
     const piece = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/'s?$/i, '');
     if (piece) {
-      marked.push({ piece, bare: /[\p{L}\p{N}]$/u.test(w), open: /^[\p{L}\p{N}]/u.test(w), gap });
+      marked.push({ piece, bare: /[\p{L}\p{N}]$/u.test(w), open: /^[\p{L}\p{N}]/u.test(w), gap, pct: /%[^\p{L}\p{N}]*$/u.test(w) });
       gap = '';
-    } else gap += w; // a mark that stands alone is no piece, and it parts the pieces beside it
+    } else {
+      if (w.startsWith('%') && gap === ' ' && marked.length > 0) marked.at(-1).pct = true; // "12 %"
+      gap += w; // a mark that stands alone is no piece, and it parts the pieces beside it
+    }
     gap += parts[n + 1] ?? '';
   }
   return marked;
@@ -446,8 +454,9 @@ const isNumberWord = (w) => UNIT_WORDS.includes(w) || Object.hasOwn(TEN_WORDS, w
 /** The words that, right after "hundred" or "thousand", make the number a place in a row: "one hundred and first" is the 101st, and no 100. */
 const ORDINAL_WORDS = Object.freeze([...Object.keys(ORDINAL_UNITS), 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth',
   'seventeenth', 'eighteenth', 'nineteenth', 'twentieth', 'thirtieth', 'fortieth', 'fiftieth', 'sixtieth', 'seventieth', 'eightieth', 'ninetieth']);
-/** The words that, right after a number word, make it a place in a row or a share: "one hundredth" is no 1. */
-const BIG_ORDINALS = Object.freeze(['hundredth', 'hundredths', 'thousandth', 'thousandths']);
+/** The words that, right after a number word, make it a place in a row or a share: "one hundredth" is no 1, "five millionth" no 5. */
+const BIG_ORDINAL_WORDS = Object.freeze(['hundredth', 'thousandth', 'millionth', 'billionth', 'trillionth']);
+const BIG_ORDINALS = Object.freeze(BIG_ORDINAL_WORDS.flatMap((w) => [w, `${w}s`]));
 /**
  * The numbers a text tells in words, each with its place among the pieces and what it is compared by (`value`):
  *   - one number word that stands by itself is its digits: "twenty" is 20, "twelve" is 12;
@@ -460,12 +469,13 @@ const BIG_ORDINALS = Object.freeze(['hundredth', 'hundredths', 'thousandth', 'th
  *     deals" are 25 or 20 cannot be told, so they lend no number at all; nor does "one hundred twenty-five" lend 25.
  *   - a word that makes the number a place in a row or a share ENDS the run and is part of it: "first" to "ninth"
  *     after a tens word, any ordinal right after "hundred" or "thousand", with or without "and" ("one hundred and
- *     first", "five hundred twelfth"), and "hundredth" or "thousandth" right after a number word ("one hundredth").
- *     Such a run is its own words too: "the one hundred and first plant" lends no 100, and "one hundredth" no 1.
+ *     first", "five hundred twelfth"), and "hundredth", "thousandth", "millionth", "billionth" or "trillionth" right
+ *     after a number word ("one hundredth", "five millionth"). Such a run is its own words too: "the one hundred and
+ *     first plant" lends no 100, "one hundredth" no 1, and "its five millionth car" no 5.
  * A mark, a bracket, a slash, a long dash or a hyphen with spaces around it between two number words parts them:
  * "twenty, five of them" and "twenty (five of them new)" are 20 and 5. "hundred" and "thousand" by themselves are no
  * number told here: they are words of size (SIZE_WORDS).
- * @param {Array<{ piece: string, bare: boolean, open: boolean, gap: string }>} marked  markedPiecesOf
+ * @param {Array<{ piece: string, bare: boolean, open: boolean, gap: string, pct: boolean }>} marked  markedPiecesOf
  * @returns {Array<{ at: number, pieces: number, value: string }>}
  */
 function wordNumbersOf(marked) {
@@ -506,10 +516,61 @@ function wordNumbersOf(marked) {
   }
   return told;
 }
-/** Words of size and share: a fact that holds one says a number, so the source must hold the word too (with or without its plural s). */
-export const SIZE_WORDS = Object.freeze(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'half', 'third', 'quarter', 'double', 'doubled',
-  'triple', 'tripled', 'twice']);
+/**
+ * Words of size and share: a fact that holds one says a number, so the source must hold the word too (with or without
+ * its plural s). Every word for a place in a row or a share is among them, "first" to "ninetieth" and "hundredth" to
+ * "trillionth": "its tenth plant" and "a hundredth of it" say a number.
+ */
+export const SIZE_WORDS = Object.freeze([...new Set(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'half', 'third', 'quarter', 'double',
+  'doubled', 'triple', 'tripled', 'twice', ...ORDINAL_WORDS, ...BIG_ORDINAL_WORDS])]);
 const singular = (w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+
+/** The words that, right after a number, make it another number: "5 million" is no 5, "two dozen" no 2, "its 5 millionth car" no 5. */
+const TAIL_WORDS = Object.freeze(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', ...BIG_ORDINAL_WORDS]);
+/**
+ * The same in short, written onto a number ("$5M", "2bn", "10k") or, the ones of two letters or more, after it ("$5 bln").
+ * They are compared as they are written: "5m" is no "5 million". Other letters written onto a number are a unit:
+ * "20MW" is 20, "300mm" is 300.
+ */
+const SIZE_SHORT = Object.freeze(['k', 'm', 'mn', 'mln', 'mil', 'b', 'bn', 'bln', 'bil', 't', 'tn', 'trn']);
+/** A percent in letters: written onto a number ("5pc", "5pct") or after it ("5 pct", "5 percent"). */
+const PERCENT_ONTO = Object.freeze(['pc', 'pct', 'percent']);
+const PERCENT_AFTER = Object.freeze(['pct', 'percent']);
+/** A number that ends a piece, with or without letters written onto it: the 5 of "5", "US$5" and "5M", never the 3 of "Q3". */
+const NUMBER_AT_END = /(?<![\p{L}\p{N}.,])(\d[\d,]*(?:\.\d+)?)(\p{L}+)?$/u;
+/**
+ * A number's TAIL: what stands right after it and makes it another number, in small letters, or null. `end` is the
+ * place after the number's last piece, `letters` the letters written onto it.
+ *   - letters written onto it: one of SIZE_SHORT ("5M" has m), a percent ("5pc"), one of TAIL_WORDS ("5million").
+ *     Any other letters are a unit, and the number has no tail;
+ *   - a percent: "12%", "12 %", "12 percent", "12 pct", "12 per cent" (percent);
+ *   - beside it, after one space or a hyphen and no mark: one of TAIL_WORDS, with or without its plural s ("5 million",
+ *     "5-million", "five millions" have million), or one of SIZE_SHORT of two letters or more ("5 bln" has bln).
+ */
+function tailOf(marked, end, letters = '') {
+  const wordTail = (w) => (TAIL_WORDS.includes(singular(w)) ? singular(w) : null);
+  if (letters) return SIZE_SHORT.includes(letters) ? letters : PERCENT_ONTO.includes(letters) ? 'percent' : wordTail(letters);
+  const last = marked[end - 1];
+  if (last.pct) return 'percent';
+  const after = marked[end];
+  if (!after || !last.bare || !after.open || (after.gap !== ' ' && after.gap !== '-')) return null;
+  const next = after.piece.toLowerCase();
+  if (PERCENT_AFTER.includes(next) || (next === 'per' && (marked[end + 1]?.piece ?? '').toLowerCase() === 'cent')) return 'percent';
+  return SIZE_SHORT.includes(next) && next.length > 1 ? next : wordTail(next);
+}
+/**
+ * Every number of a text with its tail, by what the number is compared by (its digits, or wordNumbersOf's value).
+ * @returns {Array<[string, string|null]>}
+ */
+function numberTailsOf(marked) {
+  const tails = wordNumbersOf(marked).map((n) => [n.value, tailOf(marked, n.at + n.pieces)]);
+  marked.forEach((p, i) => {
+    const number = NUMBER_AT_END.exec(p.piece);
+    const letters = (number?.[2] ?? '').toLowerCase();
+    if (number && !ORDINAL_ENDS.includes(letters)) tails.push([cleanNumber(number[1]), tailOf(marked, i + 1, letters)]);
+  });
+  return tails;
+}
 /** A first word's other forms: a sentence may begin with the plural of a word the source has in the singular, or the other way round. */
 const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('ies') ? `${w.slice(0, -3)}y` : w, w.endsWith('y') ? `${w.slice(0, -1)}ies` : w, w.endsWith('es') ? w.slice(0, -2) : w];
 
@@ -527,8 +588,11 @@ const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('
  *     are read together and stand only where the source has the same words; "twenty-first" is a place in a row and
  *     lends no 20. A number with letters right after it ("20MW", "3M") stands as that piece, or as its number and its
  *     letters apart ("20 MW"); a place in a row ("21st") stands only as that very piece. Any other piece that holds a
- *     digit and no letter ("3:1", "7+8") stands in the source as that very piece. A word of size ("million") and a
- *     percent sign must stand in the source as well.
+ *     digit and no letter ("3:1", "7+8") stands in the source as that very piece. A word of size ("million"), a word
+ *     for a place in a row or a share ("tenth") and a percent sign must stand in the source as well.
+ *   - A number stands ONLY THE WAY THE SOURCE WRITES IT (tailOf): with the same word of size or the same percent right
+ *     after it, or with none on both sides. "5 million vehicles" lends no 5 and no "five"; "12 percent" lends no 12;
+ *     "$5M" lends no 5; and "5 plants" lends no "5 million". A number the source writes both ways stands both ways.
  * A name written all in small letters cannot be told from a plain word and is not read here: the two readers do.
  * @returns {string[]} the fails, each naming the word or the number
  */
@@ -538,6 +602,24 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
   const sourceNumbers = new Set(sourceNumbersOf(`${evenOut(quote)} ${evenOut(title)}`));
   // the quote and the title are read apart: a tens word that ends one and a unit word that begins the other are two numbers
   const sourceWordNumbers = new Set([quote, title].flatMap((t) => wordNumbersOf(markedPiecesOf(t))).map((n) => n.value));
+  // by number, the tails it has in the source; a number the source holds inside a longer piece ("3:1") has none
+  const sourceTails = new Map();
+  for (const [value, tail] of [quote, title].flatMap((t) => numberTailsOf(markedPiecesOf(t)))) sourceTails.set(value, (sourceTails.get(value) ?? new Set()).add(tail));
+  const percent = (text) => /%|\bpercent\b|\bper cent\b/i.test(evenOut(text));
+  const percentMissing = percent(fact) && !percent(quote) && !percent(title);
+  const sizeStands = (lower) => source.has(lower) || source.has(singular(lower)) || source.has(`${lower}s`);
+  /**
+   * The fail of a number that stands in the source, and not the way the fact writes it; or null. Null too where the
+   * fact's own word of size or percent stands nowhere in the source: the check of that word says so, once.
+   */
+  const tailMissOf = (value, tail, shown, onto = false) => {
+    const tails = sourceTails.get(value) ?? new Set([null]);
+    if (tails.has(tail)) return null;
+    if (!onto && (tail === 'percent' ? percentMissing : TAIL_WORDS.includes(tail) && !sizeStands(tail))) return null;
+    // `onto`: the tail is written onto the number, so `shown` holds it already
+    const named = tail === null ? ` without ${[...tails][0]}` : onto ? '' : ` ${tail}`;
+    return `fact_number_not_in_source:${shown}${named}`;
+  };
   const marked = markedPiecesOf(fact);
   const pieces = marked.map((p) => p.piece);
   const toldAt = new Map(wordNumbersOf(marked).map((n) => [n.at, n]));
@@ -554,8 +636,10 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
       // a place in a row ("21st", "4th") is no count: it stands in the source as that very piece, or nowhere
       if (ORDINAL_ENDS.includes(letters)) { fails.push(`fact_number_not_in_source:${piece}`); continue; }
       const numberStands = sourceNumbers.has(n) || sourceWordNumbers.has(n);
+      const miss = numberStands ? tailMissOf(n, tailOf(marked, i + 1, letters), letters ? piece : n, Boolean(letters)) : null;
       if (!numberStands) fails.push(`fact_number_not_in_source:${letters ? piece : n}`);
       else if (letters && !source.has(letters)) fails.push(`fact_name_not_in_source:${piece}`);
+      else if (miss) fails.push(miss);
       continue;
     }
     // any other piece with a digit and no letter ("3:1", "20'000", "7+8"): it stands in the source as it is, or nowhere
@@ -565,12 +649,15 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
     }
     const told = toldAt.get(i); // a number told in words, of one piece or more ("twenty-five", "one hundred twenty")
     if (told) {
-      if (!sourceWordNumbers.has(told.value) && !sourceNumbers.has(told.value)) fails.push(`fact_number_not_in_source:${pieces.slice(i, i + told.pieces).join(' ')}`);
+      const shown = pieces.slice(i, i + told.pieces).join(' ');
+      const miss = tailMissOf(told.value, tailOf(marked, i + told.pieces), shown);
+      if (!sourceWordNumbers.has(told.value) && !sourceNumbers.has(told.value)) fails.push(`fact_number_not_in_source:${shown}`);
+      else if (miss) fails.push(miss);
       i += told.pieces - 1;
       continue;
     }
     if (SIZE_WORDS.includes(singular(lower)) || SIZE_WORDS.includes(lower)) {
-      if (!source.has(lower) && !source.has(singular(lower)) && !source.has(`${lower}s`)) fails.push(`fact_number_not_in_source:${piece}`);
+      if (!sizeStands(lower)) fails.push(`fact_number_not_in_source:${piece}`);
       continue;
     }
     if (!isNamePiece(piece)) continue;
@@ -580,8 +667,7 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
     } else if (source.has(lower) || inHost.has(i)) continue;
     fails.push(`fact_name_not_in_source:${piece}`);
   }
-  const percent = (text) => /%|\bpercent\b|\bper cent\b/i.test(evenOut(text));
-  if (percent(fact) && !percent(quote) && !percent(title)) fails.push('fact_number_not_in_source:percent');
+  if (percentMissing) fails.push('fact_number_not_in_source:percent');
   return fails;
 }
 
@@ -696,13 +782,15 @@ const isInitials = (w) => /^(?:\p{L}\.){2,}$/u.test(w);
  * space left out), unless the word is a run of initials. A period between digits or before a small letter ends nothing
  * ("4.4", "Amazon.com"). With `strict` (the sentence a player reads) the one period is the last character, and that is
  * the only period there is.
+ * A long dash ends a word here as everywhere, so a period right before one ends a sentence.
  * Not told apart by rule: initials that end one sentence and are followed by the next ("in the U.S. Data centers").
  */
 export function isOneSentence(text, { strict = false } = {}) {
   const t = evenOut(text);
   if (!t.endsWith('.') || t.endsWith('..') || /[?!]/.test(t) || t.includes(ELLIPSIS)) return false;
   if (strict) return t.indexOf('.') === t.length - 1;
-  const words = t.split(' ');
+  // a long dash ends a word here too: a period, a long dash and a new sentence are two sentences
+  const words = evenedWith(text, ' ').split(' ');
   return words.every((raw, i) => {
     const w = raw.replace(/["')\]]+$/, '');
     if (isInitials(w)) return true;

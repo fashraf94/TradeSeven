@@ -9,7 +9,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
 import { pairsOf, readList, runOrderOf } from './list.mjs';
-import { orderOf } from './record.mjs';
+import { livingOver, orderOf, unusedSayLineOf } from './record.mjs';
 import { GROUP_WORDS, NO_LINK, ROWS_MIN, SMALLER_MIN, cell, linkCell, main, sheetOf } from './sheet.mjs';
 import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 
@@ -476,26 +476,35 @@ describe('mended after the third review: the sheet', () => {
     // in the first run a reader said no to one row, and to the second map of another
     const earlierScore = scoreWith((key) => ({ [idOfPair(key, one.pair)]: ['q1'], [idOfPair(key, two.pair)]: ['q3b'] }));
     const text = sheetOf({ run: sameAgain(), score: null, list: world.list, earlier: [{ run: world.run, score: earlierScore }] });
-    // the row the earlier reader refused is out here too; every other row is the first run's own source found again, so
-    // the file keeps the first run's rows (the second with the one map its reader left it) and none lives here
-    expect(text).toContain('## The rows that live\n\nNone.\n');
+    // the row the earlier reader refused is out here too. Every other row is the first run's own source found again: it
+    // stands among the rows that live, so that it is read, and it is named a spare (the file keeps the first run's row)
+    const placeOf = (id) => world.list.places.find((p) => p.id === id);
+    const rows = tableAfter(text, '## The rows that live').slice(2).map(cellsOf);
+    expect(rows).toHaveLength(items.length - 1);
+    expect(rows.some((c) => c[8] === linkCell(one.url))).toBe(false);
     expect(lineOf(text, '- Out, whatever this run')).toBe(`- Out, whatever this run's readers said, because the same source (the same link and the same quote) got a "no" in another run: ${cell(one.pair)}.`);
-    const found = items.filter((i) => i.pair !== one.pair).map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ');
-    expect(lineOf(text, '- Found again by this run')).toBe(`- Found again by this run, and in the file already as an earlier run read it (the same link and the same quote); the file keeps that row as it is, and this run's sentence and fact for it are not used: ${found}.`);
-    expect(found).toContain(cell(two.pair));
-    expect(lineOf(text, '- Rows that live')).toMatch(/^- Rows that live: 0 pairs, on 0 map rows of the list's /);
+    // the map the earlier reader took off the second row is off it here too, and the sheet says so
+    const [kept, gone] = two.claims;
+    const twoRow = rows.find((c) => c[8] === linkCell(two.url));
+    expect(twoRow.slice(0, 2)).toEqual([placeOf(kept.place).name, GROUP_WORDS[kept.group]]);
+    expect(lineOf(text, '- One map\'s row taken off the same source in another run')).toBe(`- One map's row taken off the same source in another run, and so off it here: ${placeOf(gone.place).name} ${GROUP_WORDS[gone.group]} ${placeOf(gone.to).name}.`);
+    const spares = items.filter((i) => i.pair !== one.pair).map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ');
+    expect(lineOf(text, 'Spares among them')).toBe(`Spares among them: the file keeps each of these pairs as an earlier run read it, and takes this run's row only if that earlier row is taken out: ${spares}.`);
+    expect(spares).toContain(cell(two.pair));
+    expect(lineOf(text, '- Rows that live')).toMatch(new RegExp(`^- Rows that live: ${items.length - 1} pairs, on ${total - one.claims.length - 1} map rows of the list's `));
     expect(text).toContain(`: ${items.length - 1} pairs live, on ${total - one.claims.length - 1} map rows.`);
-    // with no "no" in the earlier run every row is found again
+    // with no "no" in the earlier run every row stands here, and every one is a spare
     const passed = sheetOf({ run: sameAgain(), score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
-    expect(passed).toContain('## The rows that live\n\nNone.\n');
+    expect(tableAfter(passed, '## The rows that live')).toHaveLength(2 + items.length);
     expect(passed).not.toContain('- Out, whatever this run');
-    expect(lineOf(passed, '- Found again by this run')).toContain(`${cell(one.pair)} (the run "dry-1")`);
+    expect(passed).not.toContain('- One map\'s row taken off the same source in another run');
+    expect(lineOf(passed, 'Spares among them')).toContain(`${cell(one.pair)} (the run "dry-1")`);
     expect(passed).toContain(`: ${items.length} pairs live, on ${total} map rows.`);
     // alone, every row is among the rows that live and neither line is printed
     const alone = sheetOf({ run: sameAgain(), score: null, list: world.list });
     expect(tableAfter(alone, '## The rows that live')).toHaveLength(2 + items.length);
     expect(alone).not.toContain('- Out, whatever this run');
-    expect(alone).not.toContain('- Found again by this run');
+    expect(alone).not.toContain('Spares among them');
     expect(lineOf(alone, '- Rows that live')).toMatch(new RegExp(`^- Rows that live: ${items.length} pairs, on ${total} map rows of the list's `));
     // a row this run's own readers took out is told as theirs, and not as another run's
     const ownNo = scoreWith((key) => ({ [idOfPair(key, one.pair)]: ['q1'] }));
@@ -555,18 +564,23 @@ describe('mended after the fourth review: the sheet', () => {
     return run;
   };
 
-  it('PLANTED (review QC-2): a row found again is not among the rows that live, and its later sentence is nowhere among them', () => {
+  it('PLANTED (reviews QC-2, RC-1): a row found again stands among the rows that live, with its own sentence, and is named a spare', () => {
     const [one, two, three] = items;
     const run = laterRun([one.pair, two.pair], { [two.pair]: { say: 'A later made-up line stands here.' } });
     const text = sheetOf({ run, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
     const rows = tableAfter(text, '## The rows that live').slice(2).map(cellsOf);
-    // the rows from another link live here; the two from the same source do not
-    expect(rows).toHaveLength(items.length - 2);
-    expect(rows.map((c) => c[3])).not.toContain('A later made-up line stands here.');
+    // every row this run's readers may pass is in the table, so that the design thread reads it: the file may take it one day
+    expect(rows).toHaveLength(items.length);
+    expect(rows.find((c) => c[8] === linkCell(two.url))[3]).toBe('A later made-up line stands here.');
     expect(rows.some((c) => c[8] === linkCell(`${three.url}-later`))).toBe(true);
-    expect(rows.some((c) => c[8] === linkCell(one.url))).toBe(false);
-    expect(lineOf(text, '- Found again by this run')).toBe(`- Found again by this run, and in the file already as an earlier run read it (the same link and the same quote); the file keeps that row as it is, and this run's sentence and fact for it are not used: ${cell(one.pair)} (the run "dry-1"), ${cell(two.pair)} (the run "dry-1").`);
-    expect(lineOf(text, '- Rows that live')).toMatch(new RegExp(`^- Rows that live: ${items.length - 2} pairs, `));
+    expect(rows.some((c) => c[8] === linkCell(one.url))).toBe(true);
+    // each of them is a spare: the file keeps the pair as the first run read it, whether this run's source is the same or another
+    const spares = items.map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ');
+    expect(lineOf(text, 'Spares among them')).toBe(`Spares among them: the file keeps each of these pairs as an earlier run read it, and takes this run's row only if that earlier row is taken out: ${spares}.`);
+    expect(text).not.toContain('Found again by this run');
+    expect(lineOf(text, '- Rows that live')).toMatch(new RegExp(`^- Rows that live: ${items.length} pairs, `));
+    // what the file holds is counted apart: the first run's rows
+    expect(text).toContain(`: ${items.length} pairs live, on `);
   });
 
   it('PLANTED (review QC-3): the row tables are the same before and after the answer to this very sheet', () => {
@@ -578,20 +592,20 @@ describe('mended after the fourth review: the sheet', () => {
     const before = sheetOf({ run, score: null, list: world.list, earlier });
     // the design thread's answer to this sheet takes both out
     const after = sheetOf({ run, score: null, list: world.list, earlier, decisions: { rows: { 'dry-2': { dropPairs: [one.pair, two.pair] } } } });
-    expect(tableAfter(before, '## The rows that live')).toHaveLength(2 + items.length - 2);
+    expect(tableAfter(before, '## The rows that live')).toHaveLength(2 + items.length - 1);
     expect(partOf(after, '## The rows that live', '## The companies')).toBe(partOf(before, '## The rows that live', '## The companies'));
-    for (const start of ['- Out, whatever this run', '- Found again by this run', '- Rows that live']) {
+    for (const start of ['- Out, whatever this run', 'Spares among them', '- Rows that live']) {
       expect(lineOf(before, start)).toBeTruthy();
       expect(lineOf(after, start)).toBe(lineOf(before, start));
     }
     expect(lineOf(before, '- Out, whatever this run')).toContain(cell(one.pair));
-    expect(lineOf(before, '- Found again by this run')).toContain(cell(two.pair));
+    expect(lineOf(before, 'Spares among them')).toContain(cell(two.pair));
     // the answer is counted where the sheet counts over the runs: the second pair, taken out here, no longer lives anywhere
     expect(before).toContain(`: ${items.length - 1} pairs live, on `);
     expect(after).toContain(`: ${items.length - 2} pairs live, on `);
   });
 
-  it('PLANTED (review QC-4): a row that another run\'s "no" took out, or that is found again, is not told as taken out by this run\'s readers', () => {
+  it('PLANTED (review QC-4): a row that another run\'s "no" took out is not told as taken out by this run\'s readers', () => {
     const [one] = items;
     const sameAgain = { ...world.run, summary: { ...world.run.summary, name: 'dry-2' } };
     const earlierScore = scoreWith((key) => ({ [idOfPair(key, one.pair)]: ['q1'] }));
@@ -615,5 +629,152 @@ describe('mended after the fourth review: the sheet', () => {
     const own = sheetOf({ run: world.run, score: earlierScore, list: world.list });
     expect(companyCell(own)).toMatch(/\(MYRG\), taken out by a reader$/);
     expect(own).not.toContain('- Companies out, whatever this run');
+    // a company the design thread took out is told so, and is not named in that line
+    const dropped = sheetOf({ run: again.run, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }], decisions: { dropCompanies: { 'building-crews': ['MYRG'] } } });
+    expect(companyCell(dropped)).toMatch(/\(MYRG\), taken out by the design thread$/);
+    expect(dropped).not.toContain('- Companies out, whatever this run');
+  });
+
+  it('PLANTED (builder, round 4): what an earlier run lost is that run\'s own: a third run\'s rows from other links all live', () => {
+    const [one] = items;
+    const earlierScore = scoreWith((key) => ({ [idOfPair(key, one.pair)]: ['q1'] }));
+    const second = { ...world.run, summary: { ...world.run.summary, name: 'dry-2' } };
+    const third = laterRun([]);
+    third.summary.name = 'dry-3';
+    const text = sheetOf({ run: third, score: null, list: world.list, earlier: [{ run: world.run, score: earlierScore }, { run: second, score: firstScore }] });
+    expect(tableAfter(text, '## The rows that live')).toHaveLength(2 + items.length);
+    expect(text).not.toContain('- Out, whatever this run');
+    // every pair but the refused one is in the file as the first run read it, so this run's row for it is a spare; for
+    // the refused pair no earlier row is left, and this run's row is the one the file takes
+    const spares = items.filter((i) => i.pair !== one.pair).map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ');
+    expect(lineOf(text, 'Spares among them')).toBe(`Spares among them: the file keeps each of these pairs as an earlier run read it, and takes this run's row only if that earlier row is taken out: ${spares}.`);
+    expect(lineOf(text, '- Rows that live')).toMatch(new RegExp(`^- Rows that live: ${items.length} pairs, `));
+  });
+});
+
+describe('mended after the fifth review: the sheet', () => {
+  let again;
+  let firstScore;
+  beforeAll(async () => {
+    const order = runOrderOf(pairsOf(readList().places));
+    again = await dryRunForTests({ pairIds: [order[20].id], placeIds: ['building-crews'], name: 'dry-2' });
+    made.push(again.parent);
+    firstScore = scoreWith();
+  });
+  const lineOf = (text, start) => text.split('\n').find((l) => l.startsWith(start));
+  const placeOf = (id) => world.list.places.find((p) => p.id === id);
+  const rowsOf = (text) => tableAfter(text, '## The rows that live').slice(2).map(cellsOf);
+  /** A later run that found the first run's rows again: `same` pairs from the very same source, every other from another link. */
+  const laterRun = (name, same, change = {}) => {
+    const run = structuredClone(world.run);
+    run.summary.name = name;
+    for (const r of run.pairRecords) {
+      if (r.outcome !== 'row') continue;
+      if (!same.includes(r.id)) r.row.url = `${r.row.url}-later`;
+      Object.assign(r.row, change[r.id] ?? {});
+    }
+    return run;
+  };
+  const forRecord = (run, score) => ({ name: run.summary.name, pairRecords: run.pairRecords, placeRecords: run.placeRecords, score });
+  const SPARES = 'Spares among them: the file keeps each of these pairs as an earlier run read it, and takes this run\'s row only if that earlier row is taken out: ';
+
+  it('PLANTED (reviews RC-1, RC-2): the row the file takes from a later run stood in that run\'s own table, and a map a reader took off a spare is named', () => {
+    const all = items.map((i) => i.pair);
+    const two = items.find((i) => i.claims.length === 2);
+    const [a, b] = two.claims;
+    const later = { say: 'A later made-up line stands here.', fact: 'Sample Corp sells sample parts to Made Up Co.' };
+    // the first run's row fits one map alone; the second run finds the same source again, on both maps, under another sentence
+    const first = structuredClone(world.run);
+    const firstRecord = first.pairRecords.find((r) => r.id === two.pair);
+    firstRecord.maps = firstRecord.maps.map((m) => (m.place === b.place && m.group === b.group ? { ...m, fits: false } : m));
+    const second = laterRun('dry-2', all, { [two.pair]: later });
+    const sheet2 = sheetOf({ run: second, score: null, list: world.list, earlier: [{ run: first, score: firstScore }] });
+    const shown = rowsOf(sheet2).find((c) => c[8] === linkCell(two.url));
+    expect(shown.slice(3, 5)).toEqual([cell(later.say), cell(later.fact)]);
+    expect(shown[1]).toContain('; seen from'); // on both its maps
+    expect(lineOf(sheet2, 'Spares among them')).toContain(`${cell(two.pair)} (the run "dry-1")`);
+    // the design thread's answer to that sheet takes the first map off the source: the first run's row has no map left,
+    // and the file takes the second run's row, which stood in the table above
+    const decisions = { rows: { 'dry-2': { dropMaps: { [two.pair]: [{ place: a.place, group: a.group }] } } } };
+    const kept = livingOver({ runs: [forRecord(first, firstScore), forRecord(second, firstScore)], decisions, list: world.list }).pairs.get(two.pair);
+    expect(kept).toMatchObject({ run: 'dry-2', say: later.say, on: [{ place: b.place, group: b.group }] });
+    expect(kept.item.row.fact).toBe(later.fact);
+    // the review's other case: no answer, and a reader of a third run says no to that map
+    const third = laterRun('dry-3', all);
+    const thirdScore = scoreWith((key) => ({ [idOfPair(key, two.pair)]: ['q3'] }));
+    const earlier = [{ run: first, score: firstScore }, { run: second, score: firstScore }];
+    const over = livingOver({ runs: [...earlier.map((e) => forRecord(e.run, e.score)), forRecord(third, thirdScore)], decisions: {}, list: world.list });
+    expect(over.pairs.get(two.pair)).toMatchObject({ run: 'dry-2', say: later.say, on: [{ place: b.place, group: b.group }] });
+    // the third run's own sheet shows its row on the map that is left, names the map its reader took off, and names the row a spare
+    const sheet3 = sheetOf({ run: third, score: thirdScore, list: world.list, earlier });
+    const row3 = rowsOf(sheet3).find((c) => c[8] === linkCell(two.url));
+    expect(row3.slice(0, 2)).toEqual([placeOf(b.place).name, GROUP_WORDS[b.group]]);
+    expect(sheet3).toContain(`One map's row a reader took out, of a pair that lives on its other map: ${placeOf(a.place).name} ${GROUP_WORDS[a.group]} ${placeOf(a.to).name}.`);
+    expect(lineOf(sheet3, 'Spares among them')).toContain(`${cell(two.pair)} (the run "dry-2")`);
+    // and the second run's sheet, made again now, says its row lost that map to another run
+    const sheet2Again = sheetOf({ run: second, score: firstScore, list: world.list, earlier: [{ run: first, score: firstScore }, { run: third, score: thirdScore }] });
+    expect(lineOf(sheet2Again, '- One map\'s row taken off the same source in another run')).toBe(`- One map's row taken off the same source in another run, and so off it here: ${placeOf(a.place).name} ${GROUP_WORDS[a.group]} ${placeOf(a.to).name}.`);
+  });
+
+  it('PLANTED (review RC-3a): a source found again in a third run is a spare of the run whose row the file keeps', () => {
+    const [one] = items;
+    const all = items.map((i) => i.pair);
+    const second = laterRun('dry-2', []); // every row from another link
+    const third = laterRun('dry-3', all); // the first run's own sources again
+    const earlier = [{ run: world.run, score: firstScore }, { run: second, score: firstScore }];
+    const text = sheetOf({ run: third, score: null, list: world.list, earlier });
+    expect(rowsOf(text)).toHaveLength(items.length);
+    expect(lineOf(text, 'Spares among them')).toBe(`${SPARES}${items.map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ')}.`);
+    const over = livingOver({ runs: [...earlier.map((e) => forRecord(e.run, e.score)), forRecord(third, null)], decisions: {}, list: world.list });
+    expect(over.pairs.get(one.pair).run).toBe('dry-1');
+    expect(over.pairs.get(one.pair).item.row.url).toBe(one.url);
+  });
+
+  it('PLANTED (review RC-5): an answer the record takes is printed on every run\'s sheet, and a sentence it does not use is named there', () => {
+    const all = items.map((i) => i.pair);
+    const two = items.find((i) => i.claims.length === 2);
+    const [a] = two.claims;
+    const second = laterRun('dry-2', all);
+    const third = laterRun('dry-3', all);
+    const changed = { say: { [two.pair]: { say: 'A reworded made-up line stands here.', reader: { q2: 'yes', q4: 'yes' } } } };
+    const decisions = { rows: { 'dry-2': changed, 'dry-3': { dropMaps: { [two.pair]: [{ place: a.place, group: a.group }] } } } };
+    const earlier = [{ run: world.run, score: firstScore }, { run: second, score: firstScore }];
+    const notUsed = `- Not used: ${cell(unusedSayLineOf({ run: 'dry-2', pair: two.pair, held: 'dry-1' }))}.`;
+    const text = sheetOf({ run: third, score: firstScore, list: world.list, earlier, decisions });
+    expect(lineOf(text, '- Not used')).toBe(notUsed);
+    // the second run's own sheet, made with the answer to it, names it too
+    const text2 = sheetOf({ run: second, score: firstScore, list: world.list, earlier: earlier.slice(0, 1), decisions: { rows: { 'dry-2': changed } } });
+    expect(lineOf(text2, '- Not used')).toBe(notUsed);
+    // a sheet with no such sentence has no such line
+    expect(sheetOf({ run: third, score: firstScore, list: world.list, earlier })).not.toContain('- Not used');
+    expect(sheetOf({ run: world.run, score: firstScore, list: world.list })).not.toContain('- Not used');
+  });
+
+  it('PLANTED (review RC-6): the count of companies left in their places is the count of the cells that say so', () => {
+    const countOf = (text) => Number(/^- Companies left in their places: (\d+) of /.exec(lineOf(text, '- Companies left in their places'))[1]);
+    const cellsLeft = (text) => tableAfter(text, '## The companies').slice(2).map(cellsOf).filter((c) => /\), (smaller|big)$/.test(c[1])).length;
+    const sideOfMyrg = (text) => tableAfter(text, '## The companies').slice(2).map(cellsOf).find((c) => c[1].includes('(MYRG)'))[1];
+    const earlierScore = scoreWith((key) => ({ [idOfCompany(key, 'building-crews', 'MYRG')]: ['c2'] }));
+    const passed = sheetOf({ run: again.run, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
+    const refused = sheetOf({ run: again.run, score: null, list: world.list, earlier: [{ run: world.run, score: earlierScore }] });
+    const dropped = sheetOf({ run: again.run, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }], decisions: { dropCompanies: { 'building-crews': ['MYRG'] } } });
+    expect(sideOfMyrg(passed)).toMatch(/\(MYRG\), (smaller|big)$/);
+    expect(sideOfMyrg(refused)).toMatch(/\(MYRG\), taken out by a reader of another run$/);
+    expect(sideOfMyrg(dropped)).toMatch(/\(MYRG\), taken out by the design thread$/);
+    for (const text of [passed, refused, dropped]) expect(countOf(text)).toBe(cellsLeft(text));
+    // a place with no spare to move up: one company out is one company fewer in the count
+    const sameAgain = { ...world.run, summary: { ...world.run.summary, name: 'dry-2' } };
+    const noToXylem = scoreWith((key) => ({ [idOfCompany(key, 'water', 'XYL')]: ['c2'] }));
+    const whole = sheetOf({ run: sameAgain, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
+    const lessByReader = sheetOf({ run: sameAgain, score: null, list: world.list, earlier: [{ run: world.run, score: noToXylem }] });
+    const lessByAnswer = sheetOf({ run: world.run, score: null, list: world.list, decisions: { dropCompanies: { water: ['XYL'] } } });
+    for (const text of [whole, lessByReader, lessByAnswer]) expect(countOf(text)).toBe(cellsLeft(text));
+    expect(countOf(lessByReader)).toBe(countOf(whole) - 1);
+    expect(countOf(lessByAnswer)).toBe(countOf(whole) - 1);
+    // a first run alone, before its readers and after them
+    for (const score of [null, firstScore, earlierScore]) {
+      const alone = sheetOf({ run: world.run, score, list: world.list });
+      expect(countOf(alone)).toBe(cellsLeft(alone));
+    }
   });
 });

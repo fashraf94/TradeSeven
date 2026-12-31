@@ -11,7 +11,7 @@ import path from 'node:path';
 import { RESEARCH_SESSION_UNIVERSE } from '../../api/_utils/sharedResearch/sessionUniverse.js';
 import { pairsOf, readList } from './list.mjs';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
-import { DECISION_KEYS, NOT_READ, PLACES_MAX, RECORD_FILE, ROW_DECISION_KEYS, livingOf, livingOver, main, orderOf, readRecord, readersOutOf, recordFailsOf, recordOf, recordTextOf } from './record.mjs';
+import { DECISION_KEYS, NOT_READ, PLACES_MAX, RECORD_FILE, ROW_DECISION_KEYS, livingOf, livingOver, main, orderOf, readRecord, readersOutOf, recordFailsOf, recordOf, recordTextOf, unusedSayLineOf } from './record.mjs';
 import { TEST_TODAY, TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 
 const onLists = (symbol) => RESEARCH_SESSION_UNIVERSE.has(symbol) && !RESEARCH_SESSION_UNIVERSE.retired(symbol);
@@ -202,7 +202,7 @@ describe('the record made from a run', () => {
     expect(() => make({ say: { [item.pair]: { reader: yes } } })).toThrow(/fails say_/);
   });
 
-  it('a later run\'s row counts first, a pair only the first run found stays, and a company is read as the last run read it', () => {
+  it('a pair stays as the first run read it, a later run\'s row for it is a spare, and a company is read as the last run read it', () => {
     const first = runWith();
     const pair = items[0].pair;
     const later = structuredClone(world.run.pairRecords.find((r) => r.id === pair));
@@ -221,7 +221,14 @@ describe('the record made from a run', () => {
     const record = recordOf({ readOn: '2027-01-02', list, runs: [first, second] });
     expect(record.readOn).toBe('2027-01-02');
     expect(record.connections).toHaveLength(16);
-    expect(record.connections.find((c) => idOf(c) === pair).say).toBe('A later made-up line stands here.');
+    // the pair stays as the first run read it; the later run's row, from another link, is a spare
+    const kept = record.connections.find((c) => idOf(c) === pair);
+    expect(kept.say).toBe(items[0].say);
+    expect(kept.url).toBe(items[0].url);
+    expect(livingOver({ runs: [first, second], decisions: {}, list }).spares).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }]);
+    // the spare takes the pair's place once the first run's row is taken out
+    const after = recordOf({ readOn: '2027-01-02', list, runs: [first, second], decisions: { rows: { 'dry-1': { dropPairs: [pair] } } } });
+    expect(after.connections.find((c) => idOf(c) === pair)).toMatchObject({ say: 'A later made-up line stands here.', url: 'https://made-up-times.example/deals/later' });
     const entry = record.companies.find((c) => c.place === 'building-crews');
     expect(entry.smaller[0]).toEqual({ symbol: 'XTRA', name: 'Extra Co', does: 'Made-up extra lines' }); // the smallest first
     expect([...entry.smaller, ...entry.big].map((c) => c.symbol)).not.toContain(dropped);
@@ -434,10 +441,14 @@ describe('mended after the first review: the record', () => {
     // with no second source, the pair is gone
     expect(rowOf(makeWith({ rows: { 'dry-1': { dropPairs: [pair] } } }, [first]), pair)).toBe(undefined);
     expect(rowOf(makeWith({ rows: { 'dry-1': { dropPairs: [pair] } } }, [first, { ...second, pairRecords: [], score: okScore([]) }]), pair)).toBe(undefined);
-    // a sentence reworded for the first run's row never stands over the second run's source
+    // a sentence reworded for the first run's row stays with that row, which the file keeps; it never stands over the second run's source
     const reworded = { rows: { 'dry-1': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } };
     expect(rowOf(makeWith(reworded, [first]), pair)).toMatchObject({ say: 'A reworded made-up line stands here.', url: old.url });
-    expect(rowOf(makeWith(reworded, [first, second]), pair)).toMatchObject({ say: 'A later made-up line stands here.', url: 'https://made-up-times.example/deals/later' });
+    expect(rowOf(makeWith(reworded, [first, second]), pair)).toMatchObject({ say: 'A reworded made-up line stands here.', url: old.url });
+    // where a third run's reader says no to the first run's source, the second run's row stands, with its own sentence
+    const refusing = { name: 'dry-3', pairRecords: [structuredClone(world.run.pairRecords.find((r) => r.id === pair))], placeRecords: [], score: { planted: { ok: true }, rows: [{ pair, out: true, claimsOut: [] }], companies: [] } };
+    expect(rowOf(makeWith(reworded, [first, second, refusing]), pair)).toMatchObject({ say: 'A later made-up line stands here.', url: 'https://made-up-times.example/deals/later' });
+    expect(livingOver({ runs: [first, second, refusing], decisions: reworded, list }).unusedSay).toEqual([{ run: 'dry-1', pair, held: null }]);
     // the second run's own answer takes its own row out: what the first run left of the pair stays
     expect(rowOf(makeWith({ rows: { 'dry-2': { dropPairs: [pair] } } }, [first, second]), pair)).toMatchObject({ say: old.say, url: old.url });
     expect(rowOf(makeWith({ rows: { 'dry-1': { dropPairs: [pair] }, 'dry-2': { dropPairs: [pair] } } }, [first, second]), pair)).toBe(undefined);
@@ -449,7 +460,8 @@ describe('mended after the first review: the record', () => {
     expect(() => makeWith({}, [first, { ...second, name: 'dry-1' }])).toThrow(/two of the runs have one name/);
     // and what lives over the runs says which run each row is from
     const over = livingOver({ runs: [first, second], decisions: {}, list });
-    expect(over.pairs.get(pair).run).toBe('dry-2');
+    expect(over.pairs.get(pair).run).toBe('dry-1');
+    expect(over.spares).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }]);
     expect(over.pairs.get(other).run).toBe('dry-1');
   });
 
@@ -635,17 +647,21 @@ describe('mended after the third review: the record', () => {
     // what a row lost to a "no" said in another run is named, for the sheet
     const over = livingOver({ runs: [mapRefused, runOf('dry-2', pair)], decisions: {}, list });
     expect(over.outElsewhere).toEqual([{ run: 'dry-2', pair, whole: false, maps: [two.claims[1]] }]);
-    // such a row of the last run is always a row found again: the first run's row stands on the other map (the sheet relies on it)
-    expect(over.foundAgain).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }]);
+    // what is left of it there is a spare: the file keeps the pair as the first run read it, on the map that is left
+    expect(over.spares).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }]);
+    expect(over.pairs.get(pair)).toMatchObject({ run: 'dry-1', on: [a] });
     expect(livingOver({ runs: [runWith(), runOf('dry-2', pair)], decisions: {}, list }).outElsewhere).toEqual([]);
     // a sentence the design thread changed for the first run's row stands when the second run finds the same source again
     const reworded = { rows: { 'dry-1': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } };
     expect(rowOf(makeWith(reworded, [runWith(), runOf('dry-2', pair, { change: { say: 'A later made-up line stands here.' } })]), pair).say).toBe('A reworded made-up line stands here.');
-    // it is changed again under the run whose row stands, never under the run that found the source again
+    // a sentence changed under the run that found the source again is not used, and nothing is refused: the row that stands is the first run's
     const twice = { rows: { ...reworded.rows, 'dry-2': { say: { [pair]: { say: 'A second reworded made-up line.', reader: yes } } } } };
-    expect(() => makeWith(twice, [runWith(), runOf('dry-2', pair)])).toThrow(/the answer for the run "dry-2" changes the sentence of \S+, and the same source stands in the file as the run "dry-1" read it/);
-    // and never over another source
-    expect(rowOf(makeWith(reworded, [runWith(), runOf('dry-2', pair, { change: { ...other, say: 'A later made-up line stands here.' } })]), pair).say).toBe('A later made-up line stands here.');
+    expect(rowOf(makeWith(twice, [runWith(), runOf('dry-2', pair)]), pair).say).toBe('A reworded made-up line stands here.');
+    expect(livingOver({ runs: [runWith(), runOf('dry-2', pair)], decisions: twice, list }).unusedSay).toEqual([{ run: 'dry-2', pair, held: 'dry-1' }]);
+    // and it never stands over another source: once a "no" in a third run takes the first run's source out, the second run's row stands with its own sentence
+    const laterOther = runOf('dry-2', pair, { change: { ...other, say: 'A later made-up line stands here.' } });
+    expect(rowOf(makeWith(reworded, [runWith(), laterOther]), pair).say).toBe('A reworded made-up line stands here.');
+    expect(rowOf(makeWith(reworded, [runWith(), laterOther, runOf('dry-3', pair, { score: refusedBy(pair) })]), pair)).toMatchObject({ ...other, say: 'A later made-up line stands here.' });
   });
 
   it('PLANTED (review PC-3): the same quote with a cut mark or a period at its end is the same source', () => {
@@ -665,12 +681,16 @@ describe('mended after the third review: the record', () => {
     const { pair } = items[0];
     const old = world.run.pairRecords.find((r) => r.id === pair).row;
     const runs = [runWith(), runOf('dry-2', pair, { change: other }), runOf('dry-3', pair, { change: other, score: refusedBy(pair) })];
-    expect(rowOf(makeWith({}, runs.slice(0, 2)), pair)).toMatchObject(other);
+    expect(rowOf(makeWith({}, runs.slice(0, 2)), pair)).toMatchObject({ url: old.url, quote: old.quote }); // the later source is a spare
     expect(rowOf(makeWith({}, runs), pair)).toMatchObject({ url: old.url, quote: old.quote });
     const over = livingOver({ runs, decisions: {}, list });
     expect(over.pairs.get(pair).run).toBe('dry-1');
     expect(over.outElsewhere).toEqual([{ run: 'dry-2', pair, whole: true, maps: items[0].claims }]);
     expect(makeWith({}, runs).connections).toHaveLength(16);
+    // and a "no" to the earlier source leaves the later one: the spare takes the pair's place
+    const earlierRefused = [runWith(), runOf('dry-2', pair, { change: other }), runOf('dry-3', pair, { score: refusedBy(pair) })];
+    expect(rowOf(makeWith({}, earlierRefused), pair)).toMatchObject(other);
+    expect(livingOver({ runs: earlierRefused, decisions: {}, list }).pairs.get(pair).run).toBe('dry-2');
   });
 });
 
@@ -699,7 +719,7 @@ describe('mended after the fourth review: the record', () => {
     }
   });
 
-  it('PLANTED (review QC-2): the same source found again adds nothing: the first run\'s row stands whole, with its own sentence and its own fact', () => {
+  it('PLANTED (review QC-2): the same source found again is a spare: the first run\'s row stands whole, with its own sentence and its own fact', () => {
     const two = items.find((i) => i.claims.length === 2);
     const { pair } = two;
     const later = { say: 'A later made-up line stands here.', fact: 'Sample Corp sells sample parts to Made Up Co.' };
@@ -707,7 +727,7 @@ describe('mended after the fourth review: the record', () => {
     expect(rowOf(makeWith({}, runs), pair)).toMatchObject({ say: two.say, fact: two.fact, quote: two.quote, url: two.url });
     const over = livingOver({ runs, decisions: {}, list });
     expect(over.pairs.get(pair).run).toBe('dry-1');
-    expect(over.foundAgain).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }]);
+    expect(over.spares).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }]);
     expect(over.outElsewhere).toEqual([]);
     // the sentence the design thread wrote for the first run's row stays beside that row's own fact, never the later run's
     const reworded = { rows: { 'dry-1': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } };
@@ -717,10 +737,10 @@ describe('mended after the fourth review: the record', () => {
     expect(rowOf(makeWith({ rows: { ...reworded.rows, 'dry-2': { dropPairs: [pair] } } }, runs), pair)).toBe(undefined);
     // given the other way round, the row of the run given first stands
     expect(rowOf(makeWith({}, [runOf('dry-2', pair, { change: later }), runWith()]), pair)).toMatchObject(later);
-    // the first run's source, another source in the second run, the first one found again in the third: the second run's counts
+    // the first run's source, another source in the second run, the first one found again in the third: the first run's row stands, and both later rows are spares
     const three = [runWith(), runOf('dry-2', pair, { change: other }), runOf('dry-3', pair, { change: later })];
-    expect(rowOf(makeWith({}, three), pair)).toMatchObject({ ...other, say: two.say });
-    expect(livingOver({ runs: three, decisions: {}, list }).foundAgain).toEqual([{ run: 'dry-3', pair, from: 'dry-1' }]);
+    expect(rowOf(makeWith({}, three), pair)).toMatchObject({ url: two.url, say: two.say, fact: two.fact });
+    expect(livingOver({ runs: three, decisions: {}, list }).spares).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }, { run: 'dry-3', pair, from: 'dry-1' }]);
   });
 
   it('PLANTED (review QC-4): one page quoted for two pairs is two sources: a "no" for one pair leaves the other', () => {
@@ -770,5 +790,134 @@ describe('mended after the fourth review: the record', () => {
     const horizontal = structuredClone(dashed);
     horizontal.connections[0].quote = dashed.connections[0].quote.replace(dash, String.fromCodePoint(0x2015));
     expect(failsOf(horizontal)).toContain(`quote_not_evened_text:${id}`);
+  });
+
+  it('PLANTED (builder, round 4): a changed sentence and a company\'s line keep their long dash in the record', () => {
+    const dash = String.fromCodePoint(0x2014);
+    const { pair } = items[0];
+    const say = `A reworded made-up line${dash}day and night${dash}stands here.`;
+    const reworded = makeWith({ rows: { 'dry-1': { say: { [pair]: { say, reader: yes } } } } }, [runWith()]);
+    expect(rowOf(reworded, pair).say).toBe(say);
+    expect(failsOf(reworded)).toEqual([]);
+    // a company's line
+    const withLine = structuredClone(makeWith({}, [runWith()]));
+    const firm = withLine.companies.find((c) => c.smaller.length > 0).smaller[0];
+    firm.does = `Made-up lines${dash}and more`;
+    expect(failsOf(withLine)).toEqual([]);
+    firm.does = `Made-up lines${String.fromCodePoint(0x2015)}and more`;
+    expect(failsOf(withLine)).toEqual([expect.stringMatching(/^does_missing:/)]);
+  });
+});
+
+describe('mended after the fifth review: the record', () => {
+  const okScore = (pairs, verdicts = {}) => ({ planted: { ok: true }, rows: pairs.map((pair) => ({ pair, out: verdicts[pair]?.out === true, claimsOut: verdicts[pair]?.claimsOut ?? [] })), companies: [] });
+  const rowOf = (record, pair) => record.connections.find((c) => idOf(c) === pair);
+  const yes = { q2: 'yes', q4: 'yes' };
+  /** A run that found one pair's row: the first run's own page and quote, unless `change` gives it another. */
+  const runOf = (name, pair, { change = {}, score } = {}) => {
+    const again = structuredClone(world.run.pairRecords.find((r) => r.id === pair));
+    Object.assign(again.row, change);
+    return { name, pairRecords: [again], placeRecords: [], score: score ?? okScore([pair]) };
+  };
+  const refusedBy = (pair) => okScore([pair], { [pair]: { out: true } });
+  const other = { url: 'https://made-up-times.example/deals/later' };
+  /** The first run, with one pair's row fitting its first map alone (code's own check 5 left the other out). */
+  const firstOnOneMap = (pair, b) => ({ ...runWith(), pairRecords: world.run.pairRecords.map((r) => (r.id !== pair ? r : { ...r, maps: r.maps.map((m) => (m.place === b.place && m.group === b.group ? { ...m, fits: false } : m)) })) });
+
+  it('PLANTED (review RC-1): the file takes a pair from one run, whole: a later run\'s row comes in only when the earlier one has no map left', () => {
+    const two = items.find((i) => i.claims.length === 2);
+    const { pair } = two;
+    const [a, b] = two.claims.map(({ place, group }) => ({ place, group }));
+    const later = { say: 'A later made-up line stands here.', fact: 'Sample Corp sells sample parts to Made Up Co.' };
+    const first = firstOnOneMap(pair, b);
+    const second = runOf('dry-2', pair, { change: later });
+    // with no "no" the first run's row stands on its one map, and the later row, on both maps, is a spare
+    expect(rowOf(makeWith({}, [first, second]), pair)).toMatchObject({ say: two.say, fact: two.fact, on: [a] });
+    expect(livingOver({ runs: [first, second], decisions: {}, list }).spares).toEqual([{ run: 'dry-2', pair, from: 'dry-1' }]);
+    // the design thread takes that map off the source in its answer to the later sheet: the first run's row has no map
+    // left, and the later run's row stands on the other map, whole: its own sentence beside its own fact
+    const offA = { rows: { 'dry-2': { dropMaps: { [pair]: [a] } } } };
+    expect(rowOf(makeWith(offA, [first, second]), pair)).toMatchObject({ ...later, on: [b] });
+    const over = livingOver({ runs: [first, second], decisions: offA, list });
+    expect(over.pairs.get(pair).run).toBe('dry-2');
+    expect(over.outElsewhere).toEqual([{ run: 'dry-1', pair, whole: true, maps: [two.claims[0]] }]);
+    expect(over.spares).toEqual([]);
+    // the same when a reader of a third run says no to that map
+    const third = runOf('dry-3', pair, { score: okScore([pair], { [pair]: { claimsOut: [two.claims[0]] } }) });
+    const three = livingOver({ runs: [first, second, third], decisions: {}, list });
+    expect(three.pairs.get(pair)).toMatchObject({ run: 'dry-2', say: later.say, on: [b] });
+    expect(three.spares).toEqual([{ run: 'dry-3', pair, from: 'dry-2' }]);
+    // never one run's sentence beside another run's fact
+    for (const record of [makeWith({}, [first, second]), makeWith(offA, [first, second]), makeWith({}, [first, second, third])]) {
+      const row = rowOf(record, pair);
+      expect([[two.say, two.fact], [later.say, later.fact]]).toContainEqual([row.say, row.fact]);
+    }
+  });
+
+  it('PLANTED (reviews RC-3, RC-4, RC-5): a changed sentence whose row is not the one the file has is not used, is named, and refuses nothing', () => {
+    const { pair } = items[0];
+    const say = (text) => ({ say: { [pair]: { say: text, reader: yes } } });
+    const again = runOf('dry-2', pair);
+    const elsewhere = runOf('dry-2', pair, { change: other });
+    // under the run that found the same source again
+    const under2 = { rows: { 'dry-2': say('A reworded made-up line stands here.') } };
+    expect(rowOf(makeWith(under2, [runWith(), again]), pair).say).toBe(items[0].say);
+    expect(livingOver({ runs: [runWith(), again], decisions: under2, list }).unusedSay).toEqual([{ run: 'dry-2', pair, held: 'dry-1' }]);
+    // under a run whose row is a spare from another source
+    expect(rowOf(makeWith(under2, [runWith(), elsewhere]), pair)).toMatchObject({ say: items[0].say, url: items[0].url });
+    expect(livingOver({ runs: [runWith(), elsewhere], decisions: under2, list }).unusedSay).toEqual([{ run: 'dry-2', pair, held: 'dry-1' }]);
+    // under a run whose row a "no" in another run took out
+    const under1 = { rows: { 'dry-1': say('A reworded made-up line stands here.') } };
+    const refused = [runWith(), elsewhere, runOf('dry-3', pair, { score: refusedBy(pair) })];
+    expect(livingOver({ runs: refused, decisions: under1, list }).unusedSay).toEqual([{ run: 'dry-1', pair, held: null }]);
+    expect(rowOf(makeWith(under1, refused), pair)).toMatchObject({ ...other, say: items[0].say });
+    // it comes into use the moment its row is the one the file has
+    const nowFirstOut = { rows: { ...under2.rows, 'dry-1': { dropPairs: [pair] } } };
+    expect(rowOf(makeWith(nowFirstOut, [runWith(), elsewhere]), pair)).toMatchObject({ ...other, say: 'A reworded made-up line stands here.' });
+    expect(livingOver({ runs: [runWith(), elsewhere], decisions: nowFirstOut, list }).unusedSay).toEqual([]);
+    // the words the command and the sheet print for it
+    expect(unusedSayLineOf({ run: 'dry-2', pair, held: 'dry-1' })).toBe(`the sentence the answer changes under the run "dry-2" for ${pair} is not used: the file keeps the pair as the run "dry-1" read it`);
+    expect(unusedSayLineOf({ run: 'dry-1', pair, held: null })).toBe(`the sentence the answer changes under the run "dry-1" for ${pair} is not used: that row is out`);
+    const notes = [];
+    recordOf({ readOn: TEST_TODAY, list, runs: [runWith(), again], decisions: under2, onNote: (line) => notes.push(line) });
+    expect(notes).toEqual([unusedSayLineOf({ run: 'dry-2', pair, held: 'dry-1' })]);
+    // an answer that changes a sentence under one run and takes a map off under another is taken (review RC-5)
+    const two = items.find((i) => i.claims.length === 2);
+    const mixed = { rows: {
+      'dry-2': { say: { [two.pair]: { say: 'A reworded made-up line stands here.', reader: yes } } },
+      'dry-3': { dropMaps: { [two.pair]: [{ place: two.claims[0].place, group: two.claims[0].group }] } },
+    } };
+    const mixedRecord = makeWith(mixed, [runWith(), runOf('dry-2', two.pair), runOf('dry-3', two.pair)]);
+    expect(rowOf(mixedRecord, two.pair)).toMatchObject({ say: two.say, on: [{ place: two.claims[1].place, group: two.claims[1].group }] });
+  });
+
+  it('PLANTED (reviews RC-3, RC-4): the command says which changed sentence is not used, and writes the record all the same', async () => {
+    const folders = [];
+    for (const name of ['dry-1', 'dry-2']) {
+      const real = await dryRunForTests({ name });
+      made.push(real.parent);
+      // a double of a real run: the dry run's own pages, with its summary saying "real"
+      const summaryFile = path.join(real.out.dir, 'summary.json');
+      writeFileSync(summaryFile, JSON.stringify({ ...JSON.parse(readFileSync(summaryFile, 'utf8')), mode: 'real' }));
+      mkdirSync(path.join(real.out.dir, 'readers'), { recursive: true });
+      writeFileSync(path.join(real.out.dir, 'readers', 'score.json'), JSON.stringify(scoreWith()));
+      folders.push(real);
+    }
+    const file = path.join(folders[0].parent, 'record.json');
+    const answerFile = path.join(folders[0].parent, 'answer.json');
+    const { pair } = items[1];
+    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-2': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } }));
+    const lines = [];
+    expect(await main(['--write', folders[0].out.dir, folders[1].out.dir, '--decisions', answerFile], { log: (l) => lines.push(l), file, onLists })).toBe(0);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe(`connections record: ${unusedSayLineOf({ run: 'dry-2', pair, held: 'dry-1' })}`);
+    expect(lines[1]).toMatch(/^connections record: 16 living rows on \d+ map rows, companies in 3 places, 28 places; written$/);
+    expect(rowOf(readRecord(file), pair).say).toBe(items[1].say);
+    // with the sentence changed under the run whose row the file has, nothing is said, and the sentence is in the file
+    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-1': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } }));
+    lines.length = 0;
+    expect(await main(['--write', folders[0].out.dir, folders[1].out.dir, '--decisions', answerFile], { log: (l) => lines.push(l), file, onLists })).toBe(0);
+    expect(lines).toHaveLength(1);
+    expect(rowOf(readRecord(file), pair).say).toBe('A reworded made-up line stands here.');
   });
 });

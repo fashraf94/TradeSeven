@@ -7,7 +7,7 @@
 //
 //   node scripts/connections/record.mjs --check                                   is record.json what its rules allow?
 //   node scripts/connections/record.mjs --write <run folder> [<run folder> ...]   make it from the runs, the first run first
-//                                       [--decisions <file>]                      (a later run's row from a new source counts first)
+//                                       [--decisions <file>]                      (a pair stays as the first run read it)
 //
 // WHAT LIVES. A pair's row lives when code's checks passed it in a run, both readers said yes to it, and the design
 // thread did not take it out. It stands on each of the pair's maps whose group fits what the source shows, less any map
@@ -23,10 +23,14 @@
 // ONE SOURCE, ONE VERDICT, WHICHEVER RUN. A pair's source is its link and its quote (the quote's words in their order:
 // its marks and its capitals do not count). When two runs find the same source for a pair, a "no" to it in either run,
 // a reader's or the design thread's, takes it out of both, whichever run came first, and a map taken off it in one run
-// is off it in both. THE SAME SOURCE FOUND AGAIN adds nothing else: the row the first run made of it stands whole, with
-// its fact, its maps and the sentence the design thread wrote for it there. A sentence and a fact are read together,
-// so a later run's fact is never set beside an earlier run's sentence; the answer changes such a row's sentence under
-// the run whose row stands.
+// is off it in both.
+//
+// A PAIR IS IN THE FILE AS ONE RUN READ IT, WHOLE: the first run, in the order the runs are given, whose row for the
+// pair is left once every "no" is counted. Its fact, its quote, its maps and its sentence (or the one the design thread
+// wrote for it under that run) go together, and are never mixed with another run's. A later run's row for the same
+// pair, from the same source or from another, is a SPARE. It stands on that run's sheet among its rows, so the design
+// thread has read it, and it goes into the file only when the earlier row is taken out. A sentence the design thread
+// changed for a row that is not the one in the file is not used, and the command says so.
 //
 // THE ANSWER'S FILE:
 //   { "rows": { "<run's name>": { "dropPairs": [...], "dropMaps": {...}, "say": {...} } }, "dropCompanies": {...}, "dropPlaces": [...] }
@@ -157,12 +161,12 @@ function answerOf(decisions, { runs, places, pairById }) {
  *     taking the row, or its last map, out. A map taken off a source in one run, by a reader or by the design thread,
  *     is off it in every run. Another source for the same pair is judged on its own: a "no" to it leaves this one as
  *     it was, and it is never given this one's reworded sentence.
- *   THE SAME SOURCE FOUND AGAIN by a later run adds nothing but its "no": the row the first run made of it stands
- *     whole, with its fact, its maps and the sentence the design thread wrote for it there (`foundAgain` names the
- *     later one). The answer may not change the sentence under the later run: a sentence is read with its row's fact.
- *   WHERE A PAIR HAS MORE THAN ONE LIVING SOURCE, the one a later run brought counts (a source a run only found again
- *     is not brought by it: it is its first run's); where that one is out, what an
- *     earlier run left of the pair from another source stays.
+ *   A PAIR IS GIVEN AS ONE RUN READ IT: the first run, in the order given, whose row for the pair has a map left once
+ *     every "no" is counted. The row is that run's, whole: its fact, its quote, its own maps less what was taken off,
+ *     and its sentence, or the one the design thread wrote for it under that run. A later run's row for the same pair
+ *     that is left too, from the same source or from another, is a spare (`spares`): it stands among the rows of its
+ *     own run's sheet, and it takes the pair's place only when the earlier row goes. A changed sentence whose row is
+ *     not the one given is not used (`unusedSay`). Nothing here throws for what another run holds.
  *   A COMPANY is read as the last run that read it read it; a run that could not read it (NOT_READ) read nothing, so
  *     what an earlier run read of it stays. A company the design thread took out of a place stays out of it, and so
  *     does a company a reader said "no" to in that place, in whichever run and whatever a later run's readers say.
@@ -175,8 +179,11 @@ function answerOf(decisions, { runs, places, pairById }) {
  *   pairs: Map<string, { item: object, on: Array<{ place: string, group: string }>, say: string, run: string }>,
  *   outElsewhere: Array<{ run: string, pair: string, whole: boolean, maps: object[] }>,   what a row that lives in its
  *                                                   own run lost to a "no" said in another: all of it, or these maps
- *   foundAgain: Array<{ run: string, pair: string, from: string }>,   a living row of `run` whose source stands in the
- *                                                   file already, as the run `from` read it
+ *   spares: Array<{ run: string, pair: string, from: string }>,   a row of `run` that is left, and is not given because
+ *                                                   the run `from` came first with a row for the pair
+ *   unusedSay: Array<{ run: string, pair: string, held: string|null }>,   a sentence the answer changed under `run`
+ *                                                   whose row is not the one given: the run `held` has the pair, or
+ *                                                   (null) that row is out
  *   companies: Map<string, Map<string, object>>,   by place id, every company a run read for it, by ticker
  *   kept: string[],                                 the places that are not left out
  *   dropCompanies: object,
@@ -224,24 +231,22 @@ export function livingOver({ runs, decisions = {}, list }) {
   });
   const pairs = new Map();
   const outElsewhere = [];
-  const foundAgain = [];
-  const standing = new Map(); // by source, the run whose row of it stands
-  for (const reading of readings) {
+  const spares = [];
+  const unusedSay = [];
+  for (const reading of readings) { // the first run first: the first row of a pair that is left has it
     const { key, item } = reading;
     const off = mapsOff.get(key) ?? [];
     const on = noTo.has(key) ? [] : reading.on.filter((c) => !off.some((d) => same(d, c)));
     // what this row lost to a "no" said in another run (its own run's are counted in `reading.on` already)
     const lost = reading.on.filter((c) => !on.includes(c));
     if (lost.length > 0) outElsewhere.push({ run: reading.run, pair: item.pair, whole: on.length === 0, maps: lost });
-    if (on.length === 0) continue; // what another run left of this pair from another source, if anything, stays
-    if (standing.has(key)) {
-      // the same source found again: the row the earlier run made of it stands whole, and this one adds nothing
-      if (reading.sentence !== null) throw new Error(`connections record: the answer for the run "${reading.run}" changes the sentence of ${item.pair}, and the same source stands in the file as the run "${standing.get(key)}" read it: change the sentence under that run`);
-      foundAgain.push({ run: reading.run, pair: item.pair, from: standing.get(key) });
+    const held = pairs.get(item.pair);
+    if (on.length === 0 || held) {
+      // out, or a spare: what an earlier run left of this pair stays as it is, whole
+      if (on.length > 0) spares.push({ run: reading.run, pair: item.pair, from: held.run });
+      if (reading.sentence !== null) unusedSay.push({ run: reading.run, pair: item.pair, held: on.length > 0 ? held.run : null });
       continue;
     }
-    standing.set(key, reading.run);
-    // a later run's row from another source counts first
     pairs.set(item.pair, { item, on: on.map(({ place, group }) => ({ place, group })), say: reading.sentence ?? item.row.say, run: reading.run });
   }
   const companies = new Map(places.map((place) => {
@@ -260,10 +265,13 @@ export function livingOver({ runs, decisions = {}, list }) {
     for (const symbol of answer.dropCompanies[place.id] ?? []) if (!read.has(symbol)) throw new Error(`connections record: the answer takes ${String(symbol)} out of ${place.id}, and no run read that company for that place (a company by its ticker)`);
     return [place.id, read];
   }));
-  return { pairs, outElsewhere, foundAgain, companies, kept: places.map((p) => p.id).filter((id) => !answer.dropPlaces.includes(id)), dropCompanies: answer.dropCompanies };
+  return { pairs, outElsewhere, spares, unusedSay, companies, kept: places.map((p) => p.id).filter((id) => !answer.dropPlaces.includes(id)), dropCompanies: answer.dropCompanies };
 }
 
 // ── the record made ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** One sentence of the answer that is not used, in words: its row is not the one the file has. */
+export const unusedSayLineOf = ({ run, pair, held }) => `the sentence the answer changes under the run "${run}" for ${pair} is not used: ${held === null ? 'that row is out' : `the file keeps the pair as the run "${held}" read it`}`;
 
 /**
  * The record, from the runs and the design thread's answer.
@@ -272,10 +280,12 @@ export function livingOver({ runs, decisions = {}, list }) {
  * @param {object} p.list          the list (list.mjs readList)
  * @param {object[]} p.runs        `{ name, pairRecords, placeRecords, score }` of each real run, the first run first
  * @param {object} [p.decisions]   the design thread's answer (answerOf above says its form)
+ * @param {(line: string) => void} [p.onNote]  told each thing of the answer that is not used (unusedSayLineOf)
  */
-export function recordOf({ readOn, list, runs, decisions = {} }) {
+export function recordOf({ readOn, list, runs, decisions = {}, onNote = () => {} }) {
   const { places } = list;
   const over = livingOver({ runs, decisions, list });
+  for (const unused of over.unusedSay) onNote(unusedSayLineOf(unused));
   for (const run of runs) if (run.score?.planted?.ok !== true) throw new Error('connections record: a run\'s readers have not passed their own check on the planted rows; its rows are not taken');
   const { kept } = over;
   const connections = [];
@@ -423,7 +433,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log, li
         if (run.summary.mode !== 'real') throw new Error(`connections record: ${run.summary.name} is a dry run; the record is made from real runs alone`);
         return { ...run, name: run.summary.name, score: JSON.parse(readFileSync(path.join(dir, 'readers', 'score.json'), 'utf8')) };
       });
-      record = recordOf({ readOn: runs.at(-1).summary.today, list, runs, decisions: decisionsFile ? JSON.parse(readFileSync(decisionsFile, 'utf8')) : {} });
+      record = recordOf({ readOn: runs.at(-1).summary.today, list, runs, decisions: decisionsFile ? JSON.parse(readFileSync(decisionsFile, 'utf8')) : {}, onNote: (line) => log(`connections record: ${line}`) });
     }
     const fails = recordFailsOf(record, { list, onLists: listed });
     if (fails.length > 0) {

@@ -756,4 +756,11 @@ describe('mended after the fourth review: the readers', () => {
     expect(markedOf(item.text, item.quote)).toBe(`In this made-up extract, ${MARK_OPEN}${record.row.quote}${MARK_CLOSE}, it said.`);
     expect(() => packOf({ items: [item], reader: 1, seed: 'dry-1', list: world.list })).not.toThrow();
   });
+
+  it('PLANTED (builder, round 4): a planted row\'s rewritten fact keeps its long dash, as a real row\'s fact does', () => {
+    const one = plan.find((p) => p.kind === 'one_as_all');
+    const fact = `Made Up Co${dash}and its whole trade${dash}buy sample parts from Sample Corp.`;
+    const made = plantedOf(items, plan.map((p) => (p === one ? { ...p, fact } : p)));
+    expect(made.find((p) => p.kind === 'one_as_all' && p.pair === one.base).fact).toBe(fact);
+  });
 });
