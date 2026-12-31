@@ -43,12 +43,22 @@ describe('the pin table', () => {
       expect(Object.keys(row)).toEqual(['pack', 'family', 'go', 'bytes', 'sha256', 'calls']);
     }
   });
-  it('NOTHING IS PINNED YET: every pack\'s size and hash are empty, and so is every value of the sitting\'s pin; a pack\'s calls are Astra\'s number', () => {
-    for (const row of Object.values(PACKS)) expect([row.bytes, row.sha256, row.calls]).toEqual([null, null, 112]);
+  it('THE TABLE IS FILLED, VALUE BY VALUE: every pack\'s size and hash, and every value of the sitting\'s pin; a pack\'s calls are Astra\'s number', () => {
+    expect(Object.fromEntries(Object.entries(PACKS).map(([file, row]) => [file, [row.bytes, row.sha256, row.calls]]))).toEqual({
+      'cases.archetype-sentence-tf1-a.json': [600669, 'cfc2c20436c71f94864d64da334cc9282ab101726a8553bd61e8d5c66b37f7b6', 112],
+      'cases.archetype-sentence-dv1-a.json': [441715, 'd9c3fb5cdd4ff89028fde448350c98633e9b2a3e6f67bd16a686a0642055dbda', 112],
+      'cases.archetype-sentence-tf1-b.json': [600500, 'b5c7ebb302a34a573fee079cf89afda5f7ebcaa02e8d05069a69aae1e038940e', 112],
+      'cases.archetype-sentence-dv1-b.json': [441580, '998d2036065449808ee156dd3da7cebae36be0f3f66f80ae26d7b5dd88274b6a', 112],
+    });
     // 96 different cases for a family, each called once, and 4 of them called five times
     expect(PACK_CALLS).toBe(92 + (4 * 5));
     expect(PACK_CALLS - 96).toBe(4 * 4);
-    expect(SITTING_PIN).toEqual({ packet: null, checks: null, prompts: { tf1: null, dv1: null }, sentenceModel: null, judge: null, judgeModel: null, judgeWords: null, sentenceFolder: null });
+    expect(SITTING_PIN).toEqual({
+      packet: 'archetype-sentence-packet/2', checks: 'archetype-sentence-checks/6',
+      prompts: { tf1: 'archetype-sentence/1:c8cc14edbed9', dv1: 'archetype-sentence/1:c8970251306f' }, sentenceModel: 'claude-sonnet-5-5',
+      judge: 'second', judgeModel: 'openai/gpt-6.2-sol', judgeWords: 'archetype-sentence-judge/1:7b90a7729d94',
+      sentenceFolder: '3b52fc7d5e99551c4de5c3b6cc738497e2caed256afc8801b05ab2fae412bf28',
+    });
   });
   it('the go names the one thing a command spends: twelve values, no two alike', () => {
     expect(PRACTICE_GO).toEqual({ 1: 'practice-1', 2: 'practice-2', 3: 'practice-3', 4: 'practice-4' });
@@ -233,7 +243,8 @@ describe('the pack\'s loader', () => {
     expect(pinCheckOf(Buffer.concat([bytes, Buffer.from(' ')]), pin)).toEqual({ ok: false, refused: 'bytes', found: { bytes: bytes.length + 1 } });
     const other = Buffer.from(bytes); other[0] = 0x62;
     expect(pinCheckOf(other, pin)).toEqual({ ok: false, refused: 'sha256', found: { bytes: bytes.length, sha256: sha256Of(other) } });
-    for (const row of Object.values(PACKS)) expect(pinCheckOf(bytes, row).refused).toBe('not_pinned');
+    // the four real rows are pinned: a made-up string of bytes is refused on its size
+    for (const row of Object.values(PACKS)) expect(pinCheckOf(bytes, row)).toEqual({ ok: false, refused: 'bytes', found: { bytes: bytes.length } });
   });
   it('the calls: a case\'s repeats one after the other, each with its id; its first call is the one that ends in .1; and the counts by code, by kind and by times', () => {
     const loaded = load(tf1()).loaded;
