@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import {
-  DOES_MAX, DOES_SHARED_MAX, EXTRACT_CHARS_MAX, LEFT_OUT_SITES, NO_WORDS, PLAIN_WORD_NAMES, SAY_ONLY_WORDS, TITLE_CHARS_MAX, checkCompany, checkConnection, companiesNamedInSay, cutWhole, dayOf, dropReasonOf, evenOut, evenShown,
+  DOES_MAX, DOES_SHARED_MAX, DOES_WORDS, EXTRACT_CHARS_MAX, LEFT_OUT_SITES, NO_WORDS, PLAIN_WORD_NAMES, SAY_ONLY_WORDS, TITLE_CHARS_MAX, checkCompany, checkConnection, companiesNamedInSay, cutWhole, dayOf, dropReasonOf, evenOut, evenShown,
   factFailsAgainstSource, factFailsOf, hostNamesOf, isOneSentence, longestSharedRun, monthsBefore, noWordsIn, orderByValue, piecesInHost, piecesOf, quoteStandsIn,
   realWordsOf, sayFailsOf, siteKindOf, siteKindOfLink, sourceFailsOf, standsInHost, standsWhole, usableResultsOf, whereStands, withoutControls,
 } from './checks.mjs';
@@ -455,6 +455,12 @@ describe('a company through its checks', () => {
   it('refuses words the description does not hold letter for letter, or too few of them', () => {
     expect(checkCompany({ answer: { ...answer, words: 'designs and sells sample sensor chips for vans' }, description }).fails).toEqual(['words_not_in_description']);
     expect(checkCompany({ answer: { ...answer, words: 'sensor chips' }, description }).fails).toEqual(['words_length']);
+    // or too many of them (lens X-15): the most the model is told, and one more
+    const many = Array.from({ length: DOES_WORDS.max + 1 }, (_, i) => `w${'abcdefghij'[i % 10]}${'abcdefghij'[Math.floor(i / 10)]}`);
+    const long = `Made Up Co makes ${many.join(' ')} for cars.`;
+    expect(new Set(many).size).toBe(DOES_WORDS.max + 1);
+    expect(checkCompany({ answer: { ...answer, words: many.join(' ') }, description: long }).fails).toEqual(['words_length']);
+    expect(checkCompany({ answer: { ...answer, words: many.slice(1).join(' ') }, description: long }).outcome).toBe('belongs');
   });
 
   it(`refuses a line of more than ${DOES_MAX} letters, an empty one, and one with a word of advice`, () => {
@@ -1285,5 +1291,10 @@ describe('mended after the sixth, the seventh and the eighth review: the parts o
     }
     // not told apart by rule: a period right after a single letter
     for (const text of ['Talen sells power to AT&T.Amazon pays.', 'Talen sells Amazon plan A.Amazon pays.']) expect(isOneSentence(text), text).toBe(true);
+    // and a period that begins a word (review VA-1)
+    expect(isOneSentence('Talen sells Amazon power .Amazon pays.')).toBe(true);
+    // a number with letters written onto it stands when its number and its letters each stand somewhere in the source (review VA-2)
+    expect(fails('Talen sells Amazon 20MW.', 'Talen sells Amazon 20 gigawatts and 5 MW')).toEqual([]);
+    expect(fails('Talen sells Amazon 20MW.', 'Talen sells Amazon 20 gigawatts')).toEqual(['fact_name_not_in_source:20MW']);
   });
 });

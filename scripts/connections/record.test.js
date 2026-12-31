@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { RESEARCH_SESSION_UNIVERSE } from '../../api/_utils/sharedResearch/sessionUniverse.js';
-import { pairsOf, readList } from './list.mjs';
+import { GROUP_MAX, pairsOf, readList } from './list.mjs';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
 import { DECISION_KEYS, NOT_READ, PLACES_MAX, RECORD_FILE, ROW_DECISION_KEYS, livingOf, livingOver, main, orderOf, readRecord, readersOutOf, recordFailsOf, recordOf, recordTextOf, unusedSayLineOf } from './record.mjs';
 import { TEST_TODAY, TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
@@ -917,12 +917,13 @@ describe('mended after the fifth review: the record', () => {
 
   it('PLANTED (reviews RC-3, RC-4): the command says which changed sentence is not used, and writes the record all the same', async () => {
     const folders = [];
+    const later = '2026-12-31';
     for (const name of ['dry-1', 'dry-2']) {
       const real = await dryRunForTests({ name });
       made.push(real.parent);
-      // a double of a real run: the dry run's own pages, with its summary saying "real"
+      // a double of a real run: the dry run's own pages, with its summary saying "real"; the second run was a day later
       const summaryFile = path.join(real.out.dir, 'summary.json');
-      writeFileSync(summaryFile, JSON.stringify({ ...JSON.parse(readFileSync(summaryFile, 'utf8')), mode: 'real' }));
+      writeFileSync(summaryFile, JSON.stringify({ ...JSON.parse(readFileSync(summaryFile, 'utf8')), mode: 'real', ...(name === 'dry-2' ? { today: later } : {}) }));
       mkdirSync(path.join(real.out.dir, 'readers'), { recursive: true });
       writeFileSync(path.join(real.out.dir, 'readers', 'score.json'), JSON.stringify(scoreWith()));
       folders.push(real);
@@ -937,11 +938,26 @@ describe('mended after the fifth review: the record', () => {
     expect(lines[0]).toBe(`connections record: ${unusedSayLineOf({ run: 'dry-2', pair, held: 'dry-1' })}`);
     expect(lines[1]).toMatch(/^connections record: 16 living rows on \d+ map rows, companies in 3 places, 28 places; written$/);
     expect(rowOf(readRecord(file), pair).say).toBe(items[1].say);
+    // the record's day is the last run's (lens X-25)
+    expect(later).not.toBe(TEST_TODAY);
+    expect(readRecord(file).readOn).toBe(later);
     // with the sentence changed under the run whose row the file has, nothing is said, and the sentence is in the file
     writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-1': { say: { [pair]: { say: 'A reworded made-up line stands here.', reader: yes } } } } }));
     lines.length = 0;
     expect(await main(['--write', folders[0].out.dir, folders[1].out.dir, '--decisions', answerFile], { log: (l) => lines.push(l), file, onLists })).toBe(0);
     expect(lines).toHaveLength(1);
     expect(rowOf(readRecord(file), pair).say).toBe('A reworded made-up line stands here.');
+  });
+});
+
+describe('held after the lens that plants faults: the record', () => {
+  it('PLANTED (lens X-23): the record refuses a fifth row in a group, and lets a fourth be', () => {
+    // the list has no group of five, so such a record is made by hand here: the rule is a second lock behind the list's
+    const record = structuredClone(make());
+    const [{ place, group }] = record.connections[0].on;
+    const crowd = (n) => ({ ...record, connections: record.connections.slice(0, n).map((c) => ({ ...c, on: [{ place, group }] })) });
+    expect(record.connections.length).toBeGreaterThan(GROUP_MAX);
+    expect(failsOf(crowd(GROUP_MAX + 1))).toContain(`group_over_${GROUP_MAX}:${place}.${group}`);
+    expect(failsOf(crowd(GROUP_MAX)).filter((f) => f.startsWith('group_over_'))).toEqual([]);
   });
 });

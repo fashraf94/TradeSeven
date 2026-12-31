@@ -91,6 +91,17 @@ describe('the file\'s data, from a record with every pair in it', () => {
     expect(seen).toBeGreaterThan(20);
   });
 
+  it('PLANTED (lens X-27): a row stands on a map only under the group its record names there', () => {
+    // a record as its own rules never let it be: a pair kept on a place's map under another group than the list's
+    const c = record.connections.find((x) => x.on.length === 1);
+    const [{ place, group }] = c.on;
+    const to = c.first === place ? c.second : c.first;
+    const moved = { ...record, connections: record.connections.map((x) => (x === c ? { ...x, on: [{ place, group: GROUPS.find((g) => g !== group) }] } : x)) };
+    const groupsOf = (map) => GROUPS.filter((g) => map.places.find((p) => p.id === place)[g].some((row) => row.to === to));
+    expect(groupsOf(mapOf(record, list))).toEqual([group]);
+    expect(groupsOf(mapOf(moved, list))).toEqual([]);
+  });
+
   it('keeps the quote, the title and the buyer in the record, and gives a big company no line', () => {
     const text = JSON.stringify(fullMap());
     expect(text).not.toContain('Made Up Co buys sample parts called'); // the quote

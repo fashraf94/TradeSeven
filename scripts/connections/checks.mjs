@@ -589,7 +589,8 @@ const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('
  *     Number words that stand side by side with only a space between them ("twenty five", "one hundred twenty-five")
  *     are read together and stand only where the source has the same words; "twenty-first" is a place in a row and
  *     lends no 20. A number with letters right after it ("20MW", "3M") stands as that piece, in the quote, the title or
- *     the site's name ("3M" at 3m.com), or as its number and its letters apart in the quote or the title ("20 MW"); a
+ *     the site's name ("3M" at 3m.com), or with its number and its letters each somewhere in the quote or the title
+ *     ("20 MW"; code does not ask that the two stand side by side there: the two readers are shown the extract); a
  *     place in a row ("21st") stands only as that very piece, in the same three places. Any other piece that holds a
  *     digit and no letter ("3:1", "7+8") stands in the source as that very piece. A word of size ("million"), a word
  *     for a place in a row or a share ("tenth") and a percent sign must stand in the source as well: in its quote or
@@ -802,8 +803,8 @@ const isInitials = (w) => /^(?:\p{L}\.){2,}$/u.test(w);
  * ("Berwick, Pa., to Amazon", "gear, etc., for plants"), and one of SHORT_FORMS with a bracket or a quote mark in front
  * of it in the same word ("(Inc.-owned)").
  * Not told apart by rule: initials or a short form that end one sentence and are followed by the next ("in the U.S.
- * Data centers"), a period right after a single letter ("plan A.-Amazon pays", "AT&T.Amazon pays"), and a period right
- * before a small letter or a digit ("power.amazon pays").
+ * Data centers"), a period right after a single letter ("plan A.-Amazon pays", "AT&T.Amazon pays"), a period right
+ * before a small letter or a digit ("power.amazon pays"), and a period that begins a word ("power .Amazon pays").
  */
 export function isOneSentence(text, { strict = false } = {}) {
   const t = evenOut(text);

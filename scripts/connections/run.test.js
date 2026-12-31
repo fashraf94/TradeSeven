@@ -16,7 +16,7 @@ import { BIG_MAX, FIRST_LOOKUPS, SMALLER_MAX, companiesOf, fitsGroup, pairsOf, r
 import { CAP_USD, SEARCH_LARGEST_USD } from './money.mjs';
 import { loadRun } from './readers.mjs';
 import { KEY_NAMES, LEDGER_FILE, LOCK_FILE, VENDOR_ADDRESS_WORDS, takeRunLock } from './runtime.mjs';
-import { FIRST_PASS_MIN, PARTS, askedOf, capLineOf, capOf, centralDayOf, clientSettingsOf, extraOf, main, partsFor, runConnections, vendorFactsOf, vendorReadOf } from './run.mjs';
+import { FIRST_PASS_MIN, MODEL_TIMEOUT_MS, PARTS, askedOf, capLineOf, capOf, centralDayOf, clientSettingsOf, extraOf, main, partsFor, runConnections, vendorFactsOf, vendorReadOf } from './run.mjs';
 
 // The rows that run a whole dry run take about a second alone, too near the default 5 on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -848,5 +848,27 @@ describe('mended after the third review: the run', () => {
     await expect(dryRun({ parent, name: 'clash-1', parts: 'pairs', placeIds: ['water'] })).rejects.toThrow(/places are named, and the parts are pairs alone/);
     await expect(dryRun({ parent, name: 'clash-2', parts: 'places', pairIds: [firstPair] })).rejects.toThrow(/pairs are named, and the parts are places alone/);
     expect(readdirSync(parent)).toEqual([]);
+  });
+});
+
+describe('held after the lens that plants faults: the run', () => {
+  it('PLANTED (lens X-11): every model call is given a time limit of its own, ninety seconds', async () => {
+    const spy = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      const base = madeUpModel({ places });
+      const seen = [];
+      const dryModel = async (body, options) => { seen.push(options?.signal); return base(body); };
+      await dryRun({ dryModel, pairIds: order.slice(0, 2).map((p) => p.id), placeIds: ['water'], parts: 'both' });
+      expect(MODEL_TIMEOUT_MS).toBe(90_000);
+      expect(seen.length).toBeGreaterThanOrEqual(3); // two pairs and one place
+      const limits = spy.mock.calls.map((call, i) => ({ ms: call[0], signal: spy.mock.results[i].value }));
+      for (const signal of seen) {
+        expect(signal).toBeInstanceOf(AbortSignal);
+        expect(limits.find((l) => l.signal === signal)?.ms).toBe(MODEL_TIMEOUT_MS);
+      }
+      expect(new Set(seen).size).toBe(seen.length); // a limit for each call, not one clock for the whole run
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
