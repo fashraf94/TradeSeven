@@ -1,0 +1,154 @@
+// src/flagship/sample/opinions.js
+//
+// WHAT THE SAMPLE'S TWO AGENTS THINK. In the real game Shadow and the coach
+// form their opinions from research and from the archetype's rules, on the
+// server; that is a later build. Here a few lines of arithmetic stand in for
+// them, so that the screens have two real opinions to show: they agree and
+// split, and they change with the loadout. No model is called.
+//
+// A loadout is { coach, push, habits, direction } (../coaches.js, people.js).
+// `study` is what Shadow has been asked to read up on this week: a stock's
+// symbol and the first day it knows it.
+
+import { PUSHES, coachOf } from '../coaches.js';
+import { GROUPS, SLATE, stockOf } from './slate.js';
+import { lastDays, monthPrices } from './market.js';
+
+const score = (v) => Math.max(1, Math.min(99, Math.round(v)));
+/** The push as a number: -1 for a measured coach, 0 for a standard one, 1 for an aggressive one. */
+const pushOf = (loadout) => PUSHES.findIndex((p) => p.id === loadout.push) - 1;
+const groupOf = (symbol) => stockOf(symbol).groups[0];
+/** The team's other stocks in the same group. */
+const mates = (symbol, team) => (team || []).filter((s) => s !== symbol && groupOf(s) === groupOf(symbol));
+
+export const fitsDirection = (symbol, loadout) => stockOf(symbol).groups.includes(loadout.direction);
+
+/** Does the team know this stock on a day: read up on before the week, or by then. */
+export const isStudied = (symbol, day, study) => stockOf(symbol).studied > 0 || (study?.[symbol] != null && study[symbol] <= day);
+
+/** How much Shadow wants a stock: the player's direction first, then its own homework. */
+export function shadowScore(symbol, loadout, study) {
+  const s = stockOf(symbol), notes = Math.min(3, s.studied + (study?.[symbol] != null ? 1 : 0));
+  return score(38 + (fitsDirection(symbol, loadout) ? 30 : 0) + notes * 8 + (s.quality - 70) * 0.3 + { up: 3, turning: 2, breakout: 3, sideways: 0, falling: -3 }[s.setup]);
+}
+
+/** What each coach looks for. `k` is its push, `has(i)` whether it carries its i-th habit, `held` how many of the stock's group the team has. */
+const WANTS = {
+  momentum_chaser: (s, k, has) => ({ up: 80, breakout: 74, turning: 60, sideways: 34, falling: 10 })[s.setup] + (s.chart - 76) * 0.75
+    + k * ((s.normalDayPct - 2.6) * 4 + (s.setup === 'breakout' ? 5 : 0))
+    + (has(1) ? { up: 2, breakout: -4, turning: -4, sideways: 0, falling: 0 }[s.setup] : 0)
+    + (has(2) && s.setup === 'breakout' ? 12 : 0) + (has(3) && s.groups.includes('power') ? 7 : 0),
+  contrarian: (s, k, has) => ({ falling: 82, turning: 68, sideways: 55, up: 24, breakout: 16 })[s.setup] + (s.quality - 70) * 0.2
+    + k * ((s.setup === 'falling' ? 5 : -2) + (s.normalDayPct - 2.4) * 3)
+    + (has(1) ? { turning: 9, falling: -3 }[s.setup] || 0 : 0) + (has(2) && s.setup === 'falling' ? 9 : 0) + (has(3) ? (s.quality - 70) * 0.35 : 0),
+  diversifier: (s, k, has, held) => 70 + (s.quality - 78) * 0.45 + { up: 9, turning: 5, breakout: 4, sideways: 1, falling: -9 }[s.setup]
+    - held * (has(1) ? 26 : 19) - k * held * 5 + (has(0) && !held ? 5 : 0) + (has(3) && s.setup === 'up' ? 4 : 0),
+  degen: (s, k, has) => 18 + s.normalDayPct * 15 + { up: 5, breakout: 11, turning: 1, sideways: -7, falling: -3 }[s.setup]
+    + k * (s.normalDayPct - 3) * 5 + (has(1) ? { breakout: 8, up: 5 }[s.setup] || -4 : 0) + (has(2) && s.normalDayPct > 4.4 ? -12 : 0),
+  analyst: (s, k, has) => s.quality * 0.98 + { up: 3, turning: 6, sideways: 1, breakout: -3, falling: -9 }[s.setup]
+    + (has(0) ? (s.quality - 84) * 0.4 : 0) + (has(2) ? { up: 5, turning: 4, breakout: 0, sideways: -3, falling: -8 }[s.setup] : 0) + k * (s.normalDayPct - 2) * 2,
+  guardian: (s, k, has) => 99 - s.normalDayPct * 13 + { up: 7, turning: 2, sideways: 5, breakout: -9, falling: -15 }[s.setup] + (s.quality - 80) * 0.25
+    + k * (s.normalDayPct - 1.6) * 6 - (has(0) ? Math.max(0, s.normalDayPct - 1.6) * 5 : 0) + (has(1) ? (s.quality - 86) * 0.4 : 0),
+};
+
+/** How much the coach wants a stock: its own style, its push and its two habits. */
+export function coachScore(symbol, loadout, team) {
+  const { habits } = coachOf(loadout.coach), held = (team || []).filter((s) => groupOf(s) === groupOf(symbol)).length;
+  return score(WANTS[loadout.coach](stockOf(symbol), pushOf(loadout), (i) => loadout.habits.includes(habits[i].id), held));
+}
+
+const best = (rows, by) => rows.slice().sort((a, b) => by(b) - by(a) || stockOf(b.symbol).chart - stockOf(a.symbol).chart || a.symbol.localeCompare(b.symbol));
+
+/** What is left, best first by both agents together, with each agent's own order beside it. */
+export function boardFor(loadout, taken, team) {
+  const rows = SLATE.filter((s) => !taken.includes(s.symbol)).map(({ symbol }) => ({ symbol, shadow: shadowScore(symbol, loadout), coach: coachScore(symbol, loadout, team) }));
+  const names = (list) => list.map((r) => r.symbol);
+  return {
+    board: names(rows.slice().sort((a, b) => b.shadow + b.coach - a.shadow - a.coach || a.symbol.localeCompare(b.symbol))),
+    shadow: names(best(rows, (r) => r.shadow)),
+    coach: names(best(rows, (r) => r.coach)),
+  };
+}
+
+/** How each agent rates a stock the team has, on the morning of a day: its own score, and what the last two days did to it. */
+export const shadowReads = (symbol, day, loadout, study) => shadowScore(symbol, loadout, study) + lastDays(symbol, day) * 6 + (study?.[symbol] <= day ? 26 : 0);
+export const coachReads = (symbol, day, loadout) => coachScore(symbol, loadout) + (loadout.coach === 'contrarian' ? -1 : 1) * lastDays(symbol, day) * 7;
+
+/** 1 when the coach likes a stock, 0 when it is neither here nor there, -1 when it does not. */
+export function coachMood(symbol, loadout, team) {
+  const { setup, normalDayPct, quality } = stockOf(symbol), held = mates(symbol, team).length;
+  return {
+    momentum_chaser: () => ({ up: 1, breakout: 1, turning: 1, sideways: -1, falling: -1 })[setup],
+    contrarian: () => ({ falling: 1, turning: 1, sideways: 0, up: -1, breakout: -1 })[setup],
+    degen: () => (normalDayPct >= 3 ? 1 : normalDayPct >= 2 ? 0 : -1),
+    analyst: () => (quality >= 84 ? 1 : quality >= 74 ? 0 : -1),
+    diversifier: () => (held === 0 ? 1 : held === 1 ? 0 : -1),
+    guardian: () => (normalDayPct < 2.5 ? 1 : normalDayPct < 3.5 ? 0 : -1),
+  }[loadout.coach]();
+}
+
+/** What the coach says about a stock, in one line. */
+export function coachLine(symbol, loadout, team) {
+  const { setup, normalDayPct: usual, quality } = stockOf(symbol), group = GROUPS[groupOf(symbol)], held = mates(symbol, team).length;
+  return {
+    momentum_chaser: () => ({ up: 'Climbing for weeks. My kind of stock.', breakout: 'It just broke out. I want in early.', turning: 'It dipped and is turning back up.', sideways: 'Going nowhere right now.', falling: 'Still falling. I stay away.' })[setup],
+    contrarian: () => ({ falling: 'Everyone gave up on it. I like that.', turning: 'It dipped. A fair place to start.', sideways: 'Quiet and ignored. It could work.', up: 'Everyone already loves it.', breakout: 'Too late to chase this one.' })[setup],
+    degen: () => `Moves ${usual.toFixed(1)}% a day. ${usual >= 4.4 ? 'That is what I want.' : usual >= 3 ? 'Big enough for me.' : usual >= 2 ? 'A bit slow for me.' : 'It will not win us a week.'}`,
+    analyst: () => (quality >= 90 ? 'One of the best businesses here.' : quality >= 84 ? 'A strong business. I can hold it.' : quality >= 74 ? 'A decent business, not my favorite.' : 'The business is not there yet.'),
+    diversifier: () => (held === 0 ? `Our only one in ${group}. It fills a gap.` : held === 1 ? `Our second in ${group}. That is plenty.` : `We already hold ${held} in ${group}.`),
+    guardian: () => (usual < 1.6 ? 'Barely moves. It protects a lead.' : usual < 2.5 ? 'Calm enough for me.' : usual < 3.5 ? 'It swings. Keep it small.' : 'Too jumpy. It can sink a day.'),
+  }[loadout.coach]();
+}
+
+/** How much Shadow knows about a stock, in one line. */
+export function studyLine(symbol, day, study) {
+  const asked = study?.[symbol], times = stockOf(symbol).studied;
+  if (asked != null) return asked <= day ? 'I studied it this week.' : 'I am studying it tonight.';
+  return times > 2 ? `I studied it ${times} times.` : ['I have not studied it yet.', 'I studied it once.', 'I studied it twice.'][times];
+}
+
+/**
+ * What a coach waits for when a stock does not fit its style yet: the price
+ * that starts the plan, and why that price. Null when it can start now.
+ * @param {number} price the stock's price now
+ */
+export function waitFor(symbol, loadout, team, price) {
+  if (coachMood(symbol, loadout, team) > 0) return null;
+  const { setup, normalDayPct } = stockOf(symbol), month = monthPrices(symbol), days = (k) => price * (1 + (k * normalDayPct) / 100);
+  const average = month.reduce((a, b) => a + b, 0) / month.length, high = Math.max(...month.slice(0, 26)), low = Math.min(...month);
+  const above = (at, why) => ({ above: true, price: at, why }), below = (at, why) => ({ above: false, price: at, why });
+  return {
+    momentum_chaser: () => (setup === 'falling' ? above(Math.max(average, days(1)), 'its four week average') : above(Math.max(high, days(0.6)), 'its old high')),
+    contrarian: () => (setup === 'sideways' ? below(Math.min(low, days(-0.8)), 'its four week low') : below(Math.min(average, days(-1.2)), 'its four week average')),
+    degen: () => above(days(1.2), 'a move worth chasing'),
+    analyst: () => below(days(-2), 'a fairer price'),
+    guardian: () => below(days(-1.5), 'a calmer place to start'),
+    diversifier: () => above(null, mates(symbol, team)[0] || ''),
+  }[loadout.coach]();
+}
+
+const ORDER = ['safe', 'balanced', 'bold'];
+/** The score at which both agents change how bold they want to be. */
+export const BIG_LEAD = 60;
+
+/** How bold each agent would play a stock: Shadow by what it knows, the coach by its push, both with an eye on the score. */
+export function stylesFor(symbol, loadout, { team, known, lead }) {
+  const behind = lead <= -BIG_LEAD, ahead = lead >= BIG_LEAD, push = PUSHES.findIndex((p) => p.id === loadout.push);
+  const shadow = ahead || !known ? 0 : behind && stockOf(symbol).studied > 1 ? 2 : 1;
+  const coach = coachMood(symbol, loadout, team) <= 0 || (loadout.coach === 'guardian' && !behind) ? 0 : Math.max(0, Math.min(2, push + (behind ? 1 : 0) - (ahead ? 1 : 0)));
+  return { shadow: ORDER[shadow], coach: ORDER[coach] };
+}
+
+/** The coaches that let a winner run. */
+const LETS_RUN = ['momentum_chaser', 'degen', 'analyst'];
+
+/**
+ * What the two say about a plan at 2:00 PM. In the sample they always split,
+ * so the player always has a tie to break: on Monday a coach that lets winners
+ * run wants to go on, and on Friday every coach wants the points.
+ * @param {{ reached: boolean }} check  what the plan's check found (../plan.js planAtCheck)
+ */
+export function viewsAtCheck({ reached }, day, loadout) {
+  const go = reached ? 'raise' : 'keep', coach = day === 0 && LETS_RUN.includes(loadout.coach) ? go : 'bank';
+  return { shadow: coach === 'bank' ? go : 'bank', coach };
+}

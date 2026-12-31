@@ -1,0 +1,283 @@
+// src/flagship/sample/sampleGame.js
+//
+// THE SAMPLE GAME: the state of one made-up week, and everything a player can
+// do in it. The screens read it through factsOf (facts.js) and change it
+// through `act`, and never touch the state themselves.
+//
+// It is a small store: subscribe, snapshot, act. The other three teams, the
+// two agents and the clock are played here, on timers that run only while
+// somebody is looking. `calm` is for people who asked their device for less
+// motion: nothing ticks, the draft and the week move in jumps.
+//
+// What it decides comes from the rules: settleCheck, signing and tradePlaces.
+// It saves nothing and calls nothing. Leaving the page ends the week.
+
+import { CHECK as CHECK_RULE, DRAFT } from '../rules.js';
+import { settleCheck } from '../plan.js';
+import { PICKS, byPlayer, seatOf } from '../draft.js';
+import { signing, tradePlaces } from '../lineup.js';
+import { SLATE } from './slate.js';
+import { CHECK, CLOSE, WEEK, timeOf } from './market.js';
+import { LOADOUT, TEAMS, YOU } from './people.js';
+import { factsOf, finishDraft, nextPick, onTheClock, teamChoice, teamsTurn } from './facts.js';
+
+const LAST = WEEK.length - 1;
+const PICK_CLOCK = DRAFT.pickMs / 1000;
+/** Monday and Friday are played slowly, half hour by half hour; the days between them in a few steps. */
+const isBigDay = (day) => day === 0 || day === LAST;
+const QUICK = [0, 3, 6, 9, 11, CLOSE];
+
+/** How long the week waits, in ms: what a person can follow, no more. */
+const WAIT = Object.freeze({
+  otherTeam: 460, whileFinishing: 90, beforeOthers: 380, afterTeamPick: 420, agentsTalk: 1700,
+  beforeBell: 500, halfHour: 600, quickStep: 330, afterCheck: 1500, afterOrder: 620, close: 700, quickClose: 260, nextDay: 420, tuesday: 250,
+  look: 1300, writeTrade: 1000, checkReason: 1100,
+});
+
+/** The two seats ahead of the player have picked already: the draft opens on the player's turn. */
+const FIRST_TWO = Object.freeze(['TSLA', 'NVDA']);
+const freshDraft = () => ({ running: false, finishing: false, clock: PICK_CLOCK, talk: null, last: null, late: null });
+/** A week that opens after the draft: the player made all four of their own picks. */
+const everyOwnPick = () => Array.from({ length: PICKS }, (_, pick) => pick).filter((pick) => seatOf(pick) === YOU && byPlayer(pick));
+
+function weekAt(startAt, loadout = LOADOUT) {
+  const drafted = startAt !== 'loadout' && startAt !== 'draft';
+  return {
+    startAt, stage: drafted ? 'week' : startAt, loadout, nextLoadout: null,
+    picks: drafted ? finishDraft(FIRST_TWO, loadout) : FIRST_TWO, chosen: drafted ? everyOwnPick() : [], draft: freshDraft(),
+    phase: 'before', day: 0, step: 0,
+    lineups: {}, styles: {}, written: {}, writing: null, signed: null, passed: false,
+    study: {}, watching: {}, carried: {}, question: null, looking: false,
+    orders: { check: 'ask', fell: 'support', away: 'coach' }, calls: {}, notes: {}, backed: {},
+  };
+}
+
+/** The moments the preview can open at. */
+export const STARTS = Object.freeze(['loadout', 'draft', 'monday', 'check', 'wednesday']);
+
+export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
+  let state = weekAt(startAt), facts = null, quiet = calm;
+  const listeners = new Set(), timers = {};
+
+  const snapshot = () => (facts ??= factsOf(state));
+  const set = (change) => {
+    state = { ...state, ...(typeof change === 'function' ? change(state) : change) };
+    facts = null;
+    listeners.forEach((listen) => listen());
+  };
+  const setDraft = (change) => set((s) => ({ draft: { ...s.draft, ...change } }));
+  /** Three clocks that do not wait for each other: the week (or the draft), the agents at work, and the clock on the player's pick. */
+  const later = (clock, ms, then) => { clearTimeout(timers[clock]); if (listeners.size) timers[clock] = setTimeout(then, ms); };
+
+  // ── The draft ─────────────────────────────────────────────────────────────
+
+  const put = (symbol, more) => set((s) => ({ picks: [...s.picks, symbol], ...more }));
+  const draftDone = () => state.picks.length >= PICKS || (!state.draft.finishing && onTheClock(state.picks));
+
+  /** Everybody else picks until it is the player's turn again, or to the end when the player leaves it to the team. */
+  function others(finishing) {
+    if (quiet) {
+      let { picks } = state, last = null;
+      while (picks.length < PICKS && (finishing || !onTheClock(picks))) {
+        const team = teamsTurn(picks) ? teamChoice(picks, state.loadout) : null;
+        if (team) last = team;
+        picks = [...picks, team ? team.symbol : nextPick(picks, state.loadout)];
+      }
+      set({ picks, draft: { ...freshDraft(), last } });
+      return;
+    }
+    setDraft({ running: true, finishing });
+    later('week', finishing ? WAIT.whileFinishing : WAIT.beforeOthers, draftStep);
+  }
+
+  function draftStep() {
+    const { picks, draft, loadout } = state;
+    if (state.stage !== 'draft' || !draft.running) return;
+    if (draftDone()) { setDraft({ running: false, finishing: false, talk: null, clock: PICK_CLOCK }); return; }
+    const team = teamsTurn(picks) && !draft.finishing ? teamChoice(picks, loadout) : null;
+    if (team && draft.talk?.said !== 'who') {
+      // the two agents talk first: what each wants, then whose turn it is
+      setDraft({ talk: { ...team, said: draft.talk ? 'who' : 'wants' } });
+      later('week', WAIT.agentsTalk, draftStep);
+      return;
+    }
+    const symbol = team ? team.symbol : nextPick(picks, loadout);
+    put(symbol, { draft: { ...draft, talk: null, ...(team ? { last: team } : {}) } });
+    if (draftDone()) setDraft({ running: false, finishing: false, clock: PICK_CLOCK });
+    else later('week', team ? WAIT.afterTeamPick : draft.finishing ? WAIT.whileFinishing : WAIT.otherTeam, draftStep);
+  }
+
+  /** The clock on the player's own pick. Nobody there at zero: the team picks, the way it picks in its own rounds. */
+  function pickClock() {
+    later('pick', 1000, pickClock);
+    if (state.stage !== 'draft' || state.draft.running || quiet || !onTheClock(state.picks)) return;
+    if (state.draft.clock > 0) { setDraft({ clock: state.draft.clock - 1 }); return; }
+    const late = teamChoice(state.picks, state.loadout).symbol;
+    put(late, { draft: { ...freshDraft(), late } });
+    others(false);
+  }
+
+  // ── The week ──────────────────────────────────────────────────────────────
+
+  /** What is decided at 2:00 PM on a day (../plan.js settleCheck), and which agent it sides with. */
+  function decided(day, how) {
+    const check = snapshot().check(day);
+    if (!check) return null;
+    const call = settleCheck({ check, checkMs: check.checkMs, now: check.checkMs, views: check.views, order: state.orders.check, away: state.orders.away, ...how });
+    return call && { ...call, with: ['coach', 'shadow'].find((who) => check.views[who] === call.how) || null };
+  }
+
+  /** The check: the week stops for the player when there is a tie to break, unless a standing order answered it. */
+  function reachCheck(day) {
+    if (day in state.calls || !isBigDay(day)) return false;
+    if (state.orders.check === 'ask' && snapshot().check(day)) { set({ day, step: CHECK, phase: 'check' }); return true; }
+    set((s) => ({ calls: { ...s.calls, [day]: decided(day) } }));
+    return false;
+  }
+
+  function weekStep() {
+    const { day, step } = state, big = isBigDay(day);
+    if (state.stage !== 'week' || state.phase !== 'open') return;
+    if (big && step === CHECK && !(day in state.calls)) {
+      if (!reachCheck(day)) later('week', WAIT.afterOrder, weekStep);
+      return;
+    }
+    if (step >= CLOSE) { later('week', big ? WAIT.close : WAIT.quickClose, closeDay); return; }
+    set({ step: big ? step + 1 : QUICK.find((s) => s > step) });
+    later('week', big ? WAIT.halfHour : WAIT.quickStep, weekStep);
+  }
+
+  function closeDay() {
+    const { day } = state;
+    if (day === 0) set({ phase: 'after' });
+    else if (day === 1) set({ day: 2, step: 0, phase: 'before' });
+    else if (day === LAST) set({ phase: 'over' });
+    else { set({ day: day + 1, step: 0 }); later('week', WAIT.nextDay, weekStep); }
+  }
+
+  /** With motion turned down the week jumps: to the open question, else to the end of the day. */
+  function jump() {
+    const day = state.day === 0 ? 0 : LAST;
+    if (!reachCheck(day)) set({ day, step: CLOSE, phase: day === 0 ? 'after' : 'over' });
+  }
+
+  /** From this moment on, or from the next bell. */
+  const fromNow = () => {
+    if (state.stage !== 'week') return { day: 0, step: 0 };
+    if (state.phase === 'after') return { day: state.day + 1, step: 0 };
+    return { day: state.day, step: state.phase === 'before' ? 0 : state.step };
+  };
+  const withStyle = (styles, symbol, style, from) => ({ ...styles, [symbol]: [...(styles[symbol] || []).filter((c) => c.day !== from.day || c.step !== from.step), { ...from, style }] });
+
+  const act = {
+    // the loadout
+    setLoadout: (loadout, when = 'now') => set(when === 'next' ? { nextLoadout: loadout } : { loadout }),
+    enterDraft: () => { set({ stage: 'draft', draft: freshDraft() }); },
+
+    // the draft
+    draft(symbol) {
+      if (state.draft.running || !onTheClock(state.picks)) return;
+      put(symbol, { chosen: [...state.chosen, state.picks.length], draft: freshDraft() });
+      others(false);
+    },
+    leaveDraftToTeam: () => { if (!state.draft.running) others(true); },
+    toWeek: () => { clearTimeout(timers.week); set((s) => ({ stage: 'week', picks: finishDraft(s.picks, s.loadout), draft: freshDraft() })); },
+
+    /** The sample's own clock: it starts the day, plays on to the next stop, or starts the whole week over. */
+    play() {
+      const { phase } = state;
+      if (phase === 'before') {
+        set({ phase: 'open' });
+        if (quiet) jump(); else later('week', WAIT.beforeBell, weekStep);
+      } else if (phase === 'after') {
+        set(quiet ? { day: 2, step: 0, phase: 'before' } : { day: 1, step: 0, phase: 'open' });
+        if (!quiet) later('week', WAIT.tuesday, weekStep);
+      } else if (phase === 'over') {
+        clearTimeout(timers.agents);
+        set((s) => weekAt(STARTS.indexOf(s.startAt) > 1 ? 'monday' : 'loadout', s.nextLoadout || s.loadout));
+      }
+    },
+
+    // the lineup
+    /** Trade two places. Returns the rules' answer, so the screen can say why not. */
+    trade(a, b) {
+      const { openDay, lineup, roster, studied } = snapshot();
+      if (openDay === null) return { ok: false, why: 'locked', symbol: a };
+      const answer = tradePlaces({ lineup: lineup(openDay), a, b, studied: roster(openDay).filter((s) => studied(s, openDay)) });
+      if (answer.ok) set((s) => ({ lineups: { ...s.lineups, [openDay]: answer.lineup } }));
+      return answer;
+    },
+    undoLineup: () => { const { openDay } = snapshot(); set((s) => ({ lineups: Object.fromEntries(Object.entries(s.lineups).filter(([day]) => Number(day) !== openDay)) })); },
+    study: (symbol) => set((s) => ({ study: { ...s.study, [symbol]: s.day + 1 } })),
+
+    // the plans
+    setStyle: (symbol, style) => { if (state.phase !== 'over') set((s) => ({ styles: withStyle(s.styles, symbol, style, fromNow()) })); },
+    setEveryStyle: (style) => {
+      if (state.phase === 'over') return;
+      const from = fromNow();
+      set((s) => ({ styles: snapshot().roster(from.day).reduce((styles, symbol) => withStyle(styles, symbol, style, from), s.styles) }));
+    },
+    /** Ask both agents to write a plan for a stock that has none: the coach the trade, then Shadow the reason. */
+    writePlan(symbol) {
+      const done = () => set((s) => ({ written: { ...s.written, [symbol]: true }, writing: null }));
+      if (quiet) { done(); return; }
+      set({ writing: { symbol, by: 'coach' } });
+      later('agents', WAIT.writeTrade, () => { set({ writing: { symbol, by: 'shadow' } }); later('agents', WAIT.checkReason, done); });
+    },
+    watch: (symbol) => set((s) => ({ watching: { ...s.watching, [symbol]: !s.watching[symbol] } })),
+    carry: (symbol) => set((s) => ({ carried: { ...s.carried, [symbol]: !s.carried[symbol] } })),
+
+    // the free agents
+    /** A question for the team. For the two the score asks, both agents look through every free agent first. */
+    ask(question) {
+      const look = !quiet && (question === 'up' || question === 'safe');
+      set({ question, looking: look });
+      if (look) later('agents', WAIT.look, () => set({ looking: false }));
+    },
+    /** A signing brings its plan along, as bold as it was. */
+    sign(symbol, drop, style) {
+      const { roster, drafted, nextBell, started } = snapshot(), when = Math.min(nextBell, LAST);
+      const answer = signing({
+        at: started ? timeOf(state.day, state.step) : WEEK[state.day].openMs - 1, team: YOU, add: symbol, drop, used: state.signed ? 1 : 0, sessions: WEEK, inPlay: SLATE.map((s) => s.symbol),
+        rosters: Object.fromEntries(TEAMS.map((_, seat) => [seat, seat === YOU ? roster(when) : drafted(seat)])),
+      });
+      if (!answer.ok) return answer;
+      const from = WEEK.findIndex((session) => session.date === answer.from);
+      set((s) => ({ signed: { symbol, drop, from }, styles: { ...s.styles, [symbol]: [{ day: from, step: 0, style }] } }));
+      return answer;
+    },
+    passOnSigning: () => set({ passed: true }),
+
+    // the 2:00 PM check
+    /** Side with one of the two, or say nothing: after fifteen minutes the one the player named decides. */
+    answer(who) {
+      if (state.phase !== 'check') return;
+      const { day } = state, { checkMs, views } = snapshot().check(day);
+      const call = decided(day, who === 'away' ? { now: checkMs + CHECK_RULE.answerWithinMs } : { answer: { how: views[who], at: checkMs } });
+      set((s) => ({ calls: { ...s.calls, [day]: call }, phase: 'open' }));
+      if (quiet) jump(); else later('week', WAIT.afterCheck, weekStep);
+    },
+    setOrder: (id, value) => set((s) => ({ orders: { ...s.orders, [id]: value } })),
+    /** The player's own words about a call, kept for the next time the two split the same way. */
+    keepNote: (key, words) => set((s) => ({ notes: { ...s.notes, [key]: words } })),
+
+    // backing
+    back: (group, team, points) => set((s) => ({ backed: { ...s.backed, [group]: { team, points } } })),
+  };
+
+  /** The clocks run only while somebody is looking, and pick up where they stopped. */
+  function subscribe(listen) {
+    listeners.add(listen);
+    if (listeners.size === 1) {
+      pickClock();
+      if (state.stage === 'draft' && state.draft.running) later('week', WAIT.otherTeam, draftStep);
+      if (state.stage === 'week' && state.phase === 'open') later('week', WAIT.halfHour, weekStep);
+    }
+    return () => { listeners.delete(listen); if (!listeners.size) Object.values(timers).forEach(clearTimeout); };
+  }
+
+  if (startAt === 'check') reachCheck(0);
+  if (startAt === 'wednesday') { set({ day: 0, step: CHECK }); set({ calls: { 0: decided(0, { answer: { how: snapshot().check(0).views.coach, at: WEEK[0].checkMs } }) }, day: 2, step: 0 }); }
+
+  return { subscribe, snapshot, act, setCalm: (on) => { quiet = on; } };
+}
