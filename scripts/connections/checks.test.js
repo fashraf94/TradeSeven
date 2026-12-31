@@ -647,6 +647,9 @@ describe('mended after the second review: numbers, cuts, dashes and plain words'
     expect(factFailsAgainstSource('Talen runs twenty plants and five mines.', apart)).toEqual([]);
     // the quote's last word and the title's first do not stand side by side
     expect(factFailsAgainstSource('Talen runs 25 plants.', { quote: 'Talen says the plants it runs for Amazon number twenty', title: 'Five things about Talen', url: src.url })).toEqual(['fact_number_not_in_source:25']);
+    // in words too, where no other rule refuses it: digits against words are refused both ways since the fifth mends
+    expect(factFailsAgainstSource('Talen runs twenty five plants.', { quote: 'Talen says the plants it runs for Amazon number twenty', title: 'Five things about Talen', url: src.url })).toEqual(['fact_number_not_in_source:twenty five']);
+    expect(factFailsAgainstSource('Talen runs twenty five plants.', { quote: 'Talen says the plants it runs for Amazon number twenty', title: 'five things about Talen', url: src.url })).toEqual(['fact_number_not_in_source:twenty five']);
     // a mark between the two words ends the first number
     const marked = { ...src, quote: 'Talen runs twenty, five of them for Amazon data centers' };
     expect(factFailsAgainstSource('Talen runs 20 plants.', marked)).toEqual([]);
@@ -1029,6 +1032,9 @@ describe('mended after the fifth review: a long dash ends a word where words are
     expect(isOneSentence(`Talen sells Amazon power.${dash}Amazon pays for it.`)).toBe(false);
     expect(factFailsOf(`Talen sells Amazon power.${dash}Amazon pays for it.`)).toEqual(['fact_not_one_sentence']);
     expect(isOneSentence(`Talen sells Amazon power. ${dash} Amazon pays for it.`)).toBe(false);
+    // after one letter only the long dash tells the two sentences apart (with a hyphen it is a stated limit)
+    expect(isOneSentence(`Talen sells Amazon plan A.${dash}Amazon pays for it.`)).toBe(false);
+    expect(isOneSentence('Talen sells Amazon plan A.-Amazon pays for it.')).toBe(true);
     // a long dash inside one sentence, and a short form before one, end nothing
     expect(isOneSentence(`Talen sells Amazon power${dash}day and night.`)).toBe(true);
     expect(isOneSentence(`Talen Inc.${dash}a power firm${dash}sells Amazon power.`)).toBe(true);
@@ -1250,6 +1256,9 @@ describe('mended after the sixth, the seventh and the eighth review: the parts o
     // after a number as after a word, before a capital and before a mark
     expect(isOneSentence('Talen sold Amazon power in 2024.Amazon paid.')).toBe(false);
     expect(isOneSentence('Talen sold Amazon power in 2024.-Amazon paid.')).toBe(false);
+    // and after a letter that follows a digit, where the line for one digit or a mark before the period does not reach
+    expect(isOneSentence('Talen sold Amazon power in phase 1a.Amazon paid.')).toBe(false);
+    expect(isOneSentence('Talen sold Amazon power in phase 1a.-Amazon paid.')).toBe(false);
     // two periods in a row, wherever they stand
     expect(isOneSentence('Talen sells Amazon power..Amazon pays.')).toBe(false);
     expect(isOneSentence('Talen sells Amazon power..amazon pays.')).toBe(false);
