@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/run.mjs
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // The leave-out-1 check's run — THE RUN: every sitting of the pack, run 1 of every case before run 2 of any, each on a
 // fresh in-memory store through the route's own handler, behind one dollar cap.

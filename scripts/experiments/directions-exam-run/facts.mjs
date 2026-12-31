@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/facts.mjs
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // The leave-out-1 check's run — WHAT ONE SITTING SHOWS, worked out from its record. Pure functions: a record in, facts out.
 // The two pages are written from these facts alone (print.mjs): the exam owner's print, which holds sentences, companies
@@ -100,7 +100,7 @@ export function factOf(f, { urls, own = null, tools }) {
 
 const FIELDS = Object.freeze(['question', 'fact', 'wrongIf', 'peers', 'nextCheck']);
 
-/** Everything the exam's owner asked for of one filled form (the build prompt's 5.2, the go's F1 and F2). */
+/** Everything the exam's owner asked for of one filled form (5.2 of the build prompt of 27 Dec 2026, F1 and F2 of its go). */
 export function filledFormOf(tried, form, n, tools) {
   const { session, findings } = form;
   const f = session.form;

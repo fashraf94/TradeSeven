@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/directionsExam.run.mjs
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // THE LEAVE-OUT-1 CHECK'S SITTING: THE ENTRY. The sealed pack's parts (first looks, reads, a whole run; filled forms are in
 // the made-up pack only), each case as many times as its `runs` says, through the route's own handler in this process.

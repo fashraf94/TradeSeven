@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/market.mjs
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // The leave-out-1 check's run — THE MARKET SNAPSHOT. A filled form reads two things from the app's market vendor: the
 // chosen stock's last close (for a price test) and the report dates ahead (for the next check). The paid run may reach

@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/seams.test.js
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // The leave-out-1 check's run — THE CAP AND THE GUARD, on their parts:
 //   · the money set aside is added up for every open call before each send, whatever form made it

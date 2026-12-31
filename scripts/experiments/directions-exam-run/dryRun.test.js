@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/dryRun.test.js
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // The leave-out-1 check's run — THE WHOLE MADE-UP PACK, THROUGH THE ROUTE'S OWN HANDLER, and the two pages written from
 // it. The run is made once for this file; each row reads what it left. No request leaves the process and no money is
@@ -317,7 +317,7 @@ describe('the exam owner\'s print', () => {
 });
 
 describe('a direction that leaves companies out', () => {
-  const START = '- Companies the words name only to leave them out: ';
+  const START = '- Companies the route stored as left out: ';
   const lineOf = (print) => print.split('\n').filter((l) => l.startsWith(START)).map((l) => l.slice(START.length));
   /** The route the app's own code makes of some words the model calls a direction. */
   const routed = (sentence, area) => formRouteOf({ sentence, turn: { ok: true, output: { reading: 'direction', area, plain: 'A made-up line.' } } });
@@ -334,6 +334,21 @@ describe('a direction that leaves companies out', () => {
     expect(printed(chips)).toEqual([`${chips.asideFrom.companies.map((c) => `${co(c)}, by strict`).join('; ')}; their other share classes: none; the words without them: "give me other semi stocks"`]);
     expect(printed(search)).toEqual([`${co(search.asideFrom.companies[0])}, by strict; their other share classes: ${co(search.asideFrom.classes[0])}; the words without them: "I like search companies"`]);
     expect(printed(paint)).toEqual(['none']);
+    // how each was read is the route's own word, and every other share class is named
+    const more = { companies: [{ symbol: 'AA', name: 'Made Up A', by: 'everyday' }, { symbol: 'BB', name: 'Made Up B', by: 'whole' }], classes: [{ symbol: 'AB', name: 'Made Up A Class B' }, { symbol: 'AC', name: 'Made Up A Class C' }], rest: 'some words' };
+    expect(printed({ ...chips, asideFrom: more })).toEqual(['Made Up A (AA), by everyday; Made Up B (BB), by whole; their other share classes: Made Up A Class B (AB); Made Up A Class C (AC); the words without them: "some words"']);
+  });
+  it('a sentence that has such a phrase and is taken as an idea stores none, and the print says no more than that', () => {
+    const idea = routed('chip stocks other than Nvidia and its suppliers', 'chip stocks');
+    expect([idea.kind, idea.overrode, Object.hasOwn(idea, 'asideFrom')]).toEqual(['idea', 'names_company', false]);
+    expect(lineOf(ownerPrintOf([{ ...factOf('S3'), route: routeOf(idea, app.tools) }], out.meta))).toEqual(['none']);
+  });
+  it('the counts page has how many companies the route stored as left out, and nothing else of them', () => {
+    const chips = routed('give me other semi stocks aside from NVDA, AVGO, and AMD', 'semiconductor stocks');
+    const page = (r) => countsPageOf([{ ...factOf('S3'), route: routeOf(r, app.tools) }], out.meta);
+    const cells = (r) => { const at = page(r).split('\n'); const row = at.findIndex((l) => l.startsWith('| S3-r1 |')); const names = at[row - 2].split(' | '); return ['Named in the words', 'Stored as left out'].map((name) => at[row].split(' | ')[names.indexOf(name)]); };
+    expect([cells(chips), cells(routed('I like companies that make paint.', 'paint makers'))]).toEqual([['3', '3'], ['0', '0']]);
+    expect(page(chips)).not.toMatch(/NVDA|AVGO|AMD|NVIDIA|semi/i);
   });
   it('through the route\'s own handler: it is among the facts and on the owner\'s print, and no company of it and no word of it is on the counts page, in the log, the ledger or the summary, or on the screen', async () => {
     // the phrase comes first, so what is left over does not begin like the sentence: the scrub of a cut sentence cannot hide it here
@@ -345,7 +360,7 @@ describe('a direction that leaves companies out', () => {
     const text = (name) => readFileSync(path.join(got.dir, name), 'utf8');
     expect(lineOf(text(OWNER_FILE))).toEqual([expect.stringMatching(/^Alphabet .*\(GOOGL\), by strict; their other share classes: Alphabet .*\(GOOG\); the words without them: "I like search companies"$/)]);
     const others = readdirSync(got.dir).filter((name) => ![OWNER_FILE, 'records'].includes(name));
-    expect(others).toEqual(expect.arrayContaining([COUNTS_FILE, 'ledger.json', 'summary.json']));
+    expect(others).toEqual(expect.arrayContaining([COUNTS_FILE, LOG_FILE, 'ledger.json', 'summary.json']));
     for (const [where, t] of [...others.map((name) => [name, text(name)]), ['the screen', said.join('\n')]]) expect(/Alphabet|GOOG|search companies/i.test(t), where).toBe(false);
     rmSync(got.dir, { recursive: true });
   });
@@ -379,9 +394,13 @@ describe('the counts page', () => {
     expect(out.counts).toMatch(/A DRY RUN on a made-up pack/);
   });
   it('A SENTENCE, A COMPANY OR A MODEL\'S LINE PUT IN ANY FIELD OF THE FACTS NEVER REACHES IT: each field alone, and all at once', () => {
-    const facts = withWording();
+    // no sentence of the made-up pack leaves a company out, so what a route then holds is put on them here, on a first try's too
+    const aside = { companies: [{ symbol: 'AA', name: 'Made Up A', by: 'whole' }], classes: [{ symbol: 'AB', name: 'Made Up A Class B' }], rest: 'some words' };
+    const withAside = (t) => (t?.route && t.route.kind === 'direction' ? { ...t, route: { ...t.route, asideFrom: aside } } : t);
+    const facts = withWording().map((f) => ({ ...withAside(f), firstTry: f.firstTry ? { ...f.firstTry, route: { ...f.firstTry.route, asideFrom: aside } } : null }));
     const paths = [...pathsOf(facts).keys()];
     expect(paths.length).toBeGreaterThan(150);
+    for (const at of ['route.asideFrom', 'firstTry.route.asideFrom']) for (const field of ['companies[].symbol', 'companies[].name', 'companies[].by', 'classes[].symbol', 'classes[].name', 'rest']) expect(paths, at).toContain(`[].${at}.${field}`);
     const leaked = paths.filter((p) => { let page = ''; try { page = countsPageOf(planted(facts, p, PLANT), out.meta); } catch { return false; } return /PLANTED|Deere|a line a model wrote/.test(page); });
     expect(leaked).toEqual([]);
     expect(countsPageOf(planted(facts, '[].route.said', PLANT), out.meta)).toContain('| other |');

@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/pack.test.js
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // The leave-out-1 check's run — THE PACK'S DOOR, tested with made-up files only. The sealed pack is never opened, looked
 // for or named by a path here: its pins are checked as three constants, and every file below is written by these rows.

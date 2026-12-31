@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/harness.test.js
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // The leave-out-1 check's run — THE HARNESS'S OWN SOURCE, ITS SETTINGS AND ITS ONE FILE OF THE PLAIN WORDING:
 //   · these files and no other; what each imports; nothing from the research exam's folder

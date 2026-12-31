@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/realRun.test.js
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // The leave-out-1 check's run — THE HARNESS IN REAL MODE, THROUGH THE ROUTE'S OWN HANDLER, WITH THE MODEL SDK'S OWN CLIENT
 // AND THE SEARCH CLIENT'S OWN CODE, ON A STUBBED NETWORK. Everything a real run uses is the real thing here but the

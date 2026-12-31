@@ -1,5 +1,5 @@
 // scripts/experiments/directions-exam-run/print.mjs
-// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
 // The leave-out-1 check's run — THE TWO PAGES, from the sittings' facts (facts.mjs). Pure functions: facts in, text out.
 //
@@ -103,9 +103,9 @@ export function countsPageOf(facts, meta) {
     out.push(`## ${title}`, '');
     if (mine.length === 0) { out.push('None sat.', ''); continue; }
     out.push(...table(
-      ['Sitting', 'Tries', 'Route', 'The model said', 'Code read it as an idea because', 'Named in the words', 'Came back', 'Waited for a link', 'Became (candidate / context / still waiting / left out)', 'Kept', 'Stopped', 'First look\'s failed steps', 'Failed calls', 'Calls', 'Searches', 'Cost'],
+      ['Sitting', 'Tries', 'Route', 'The model said', 'Code read it as an idea because', 'Named in the words', 'Stored as left out', 'Came back', 'Waited for a link', 'Became (candidate / context / still waiting / left out)', 'Kept', 'Stopped', 'First look\'s failed steps', 'Failed calls', 'Calls', 'Searches', 'Cost'],
       mine.map((f) => [
-        idOf(f), f.firstTry ? '2' : '1', f.fromWords ? 'one company, taken from the words by code' : f.route ? wordOf(f.route.kind) : 'no read', f.readFailed ? `the read failed (${wordOf(f.readFailed)})` : f.fromWords ? 'not asked' : wordOf(f.route?.said), wordOf(f.route?.overrode), countOf(f.route?.named.length ?? 0),
+        idOf(f), f.firstTry ? '2' : '1', f.fromWords ? 'one company, taken from the words by code' : f.route ? wordOf(f.route.kind) : 'no read', f.readFailed ? `the read failed (${wordOf(f.readFailed)})` : f.fromWords ? 'not asked' : wordOf(f.route?.said), wordOf(f.route?.overrode), countOf(f.route?.named.length ?? 0), countOf(f.route?.asideFrom?.companies?.length ?? 0),
         countOf(f.proposed.length), countOf(f.waited), ['candidate', 'context', 'still_waiting', 'left_out'].map((k) => countOf(f.proposed.filter((p) => p.at === 'waiting_for_a_link' && p.became === k).length)).join(' / '),
         countOf(f.kept.length), wordOf(f.stop), f.firstLookFailedSteps.map((s) => `${wordOf(s.kind)}: ${wordOf(s.failed)}`).join(', ') || '-', tallyOf([...(f.firstTry?.failedTries ?? []), ...f.failedTries].map((t) => t.why)), countOf(f.callsBoth), countOf(f.searchesBoth), usd(f.usdBoth),
       ]),
@@ -201,7 +201,10 @@ function formLines(x) {
   ];
 }
 
-/** What a direction leaves out, whole, as the route holds it (facts.mjs routeOf). On this page only: `rest` is the player's own words. */
+/**
+ * What a direction leaves out, whole, as the route holds it (facts.mjs routeOf). "none" says that the route stored none, and nothing of
+ * the words: the app stores it on a direction alone. The counts page has how many companies, and no more: `rest` is the player's own words.
+ */
 const asideLine = (a) => (a ? `${a.companies.map((n) => `${co(n)}, by ${n.by}`).join('; ')}; their other share classes: ${a.classes.map(co).join('; ') || 'none'}; the words without them: ${said(a.rest)}` : 'none');
 
 function readLines({ route: r, fromWords, readFailed }) {
@@ -212,7 +215,7 @@ function readLines({ route: r, fromWords, readFailed }) {
     `- Route: ${r.kind}${r.noneKind ? ` (${r.noneKind})` : ''}; ${reading}`,
     `- The model's own line on how it read the words: ${said(r.line)}`,
     `- Listed companies code read as named: ${r.named.map((n) => `${co(n)}, by ${n.by}`).join('; ') || 'none'}; event word: ${r.eventWord ?? 'none'}; figure: ${r.figure ?? 'none'}`,
-    `- Companies the words name only to leave them out: ${asideLine(r.asideFrom)}`,
+    `- Companies the route stored as left out: ${asideLine(r.asideFrom)}`,
     `- Area words: ${said(r.area)}${r.company ? `; company: ${co(r.company)}, ${listWord(r.company.list)}` : ''}`,
   ];
 }
@@ -247,7 +250,7 @@ function sittingLines(f) {
   return out;
 }
 
-/** The exam owner's print, as the build prompt's 5.2 and the go's section 3 ask for it. */
+/** The exam owner's print, as 5.2 of the build prompt of 27 Dec 2026 and section 3 of its go ask for it. */
 export function ownerPrintOf(facts, meta) {
   const chosen = facts.flatMap((f) => f.forms);
   const out = [
