@@ -284,8 +284,8 @@ export const CONCLUSION_FAMILIES = Object.freeze([TF1_FAMILY]);
  * look's section I, with `stray_tail` beside them: what stands after a sentence's end and is not the answer's own ending.
  * Session 2 (the plan thread, 27 Dec 2026) added `weekday_alone` to the date reason, and the reason `code_name`. The
  * change of 28 Dec 2026 added the reason `not_its_own`, and the change of 29 Dec 2026 its category `numbers`. The change of
- * 30 Dec 2026 added the reason `own_conclusion`: `follows`, a word that says what the facts lead to or come from, and
- * `judges`, a word that says how much a number is.
+ * 30 Dec 2026 added the reason `own_conclusion`: `follows`, a word that says what the facts lead to, what they say or what
+ * they come from, and `judges`, a word that says how much a number is or how the archetype finds it.
  */
 export const REFUSED = Object.freeze({
   no_answer: Object.freeze(['deadline', 'model_error', 'model_refusal', 'output_cut_off', 'unparseable_output']),

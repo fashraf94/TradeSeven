@@ -347,8 +347,9 @@ describe('how the Trend Follower\'s sentence ends: lines that only its prompt ho
     const forms = Object.values(CONCLUSION_WORDS).flat();
     expect(named.filter((word) => !forms.includes(word))).toEqual([]);
     expect(new Set(named).size).toBe(named.length);
-    // a form is of a named word when it is that word with an ending, or one of the two that change inside
-    const isOf = (form, word) => form === word || form.startsWith(word) || (word === 'imply' && form === 'implies') || (word === 'imply' && form === 'implied') || (word === 'indicate' && form === 'indicating')
+    // a form is of a named word when it is that word with one of these endings, or one of those that change inside
+    const ENDINGS = ['s', 'd', 'n', 't', 'r', 'ed', 'er', 'ly', 'est', 'ing', 'ness', 'ation', 'led', 'ling', 'ner', 'ger'];
+    const isOf = (form, word) => form === word || ENDINGS.some((ending) => form === word + ending) || (word === 'imply' && form === 'implies') || (word === 'imply' && form === 'implied') || (word === 'indicate' && form === 'indicating')
       || (word === 'heavy' && form === 'heavier') || (word === 'tell' && form === 'told') || (word === 'convincing' && form === 'convinced') || (word === 'point to' && /^point(?:s|ed|ing) to$/.test(form));
     expect(forms.filter((form) => !named.some((word) => isOf(form, word)))).toEqual(['thereby', 'accordingly']);
   });

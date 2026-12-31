@@ -15,9 +15,10 @@
 // family, as the read's practice run made them (scripts/experiments/archetype-read-practice/practice.mjs).
 //
 // TAKEN BY RULE, never by hand: every stock's packet is built, the packets are grouped by code's line code, each group is
-// put in the order of a hash of the family, the night and the stock, and three are taken. The next round takes the next
-// three, so no round tunes on the last round's rows. The plan's two dates are set by the same hash. `D3` is reached as the
-// read's practice reached it: a found row read with its own sector covered; its group has an order of its own.
+// put in the order of a hash of the family, the night and the stock, and three are taken (or the round's own count, below).
+// The next round takes the ones after them, so no round tunes on the last round's rows. The plan's two dates are set by the
+// same hash. `D3` is reached as the read's practice reached it: a found row read with its own sector covered; its group has
+// an order of its own.
 //
 // NO STOCK TWICE (the plan thread, 28 Dec 2026): within a family no stock is taken a second time, over all rounds and all
 // line codes. A found row stands in two groups, its own and `D3`'s, so the groups' order alone does not hold that. The

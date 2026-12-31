@@ -17,7 +17,7 @@
 // the packet holds a value there (check 3), and the stock's numbers are never called the archetype's own (check 12, its
 // category `numbers`). P1 has rows for both.
 // THE CHANGE OF 30 DEC 2026 (the plan thread), checks /6: a conclusion of the model's own is refused, for the Trend Follower
-// alone (check 13). P1 has rows for it. Six older rows held one of its words beside what they are about: they say the same
+// alone (check 13). P1 has rows for it. Seven older rows held one of its words beside what they are about: five say the same
 // thing in another word now, and the two whose very word is "thus" stand on a Diversifier's packet.
 //
 // The made-up packet most rows are written against (the pullback, of Mon Dec 21 2026):
@@ -346,7 +346,7 @@ const BAD = [
   { check: 13, what: 'just', on: 'T6', sentence: 'At $106.00 it closed just above my limit.', refused: 'own_conclusion/judges' },
   { check: 13, what: 'a cause', on: 'T4', sentence: 'I wait because the last three sessions held above its 20-day average.', refused: 'own_conclusion/follows' },
   { check: 13, what: 'a phrase of two words, with a hyphen between', on: 'T8', sentence: 'It sits under its 50-day average, due-to nothing in its volume.', refused: 'own_conclusion/follows' },
-  { check: 13, what: 'a no-break space and an unusual hyphen, which folding makes plain ones', sentence: `The close is above its 20-day average, thanks${NO_BREAK_SPACE}to its rising${ch(0x2011)}volume days.`, refused: 'own_conclusion/follows' },
+  { check: 13, what: 'a phrase whose words an unusual hyphen joins, which folding makes a plain one', sentence: `The close is above its${NO_BREAK_SPACE}20-day average, thanks${ch(0x2011)}to its rising volume.`, refused: 'own_conclusion/follows' },
   { check: 13, what: 'at the start, with a capital', on: 'T7', sentence: 'Clearly the close alone does not settle it for me.', refused: 'own_conclusion/judges' },
   { check: 13, what: 'in capitals', on: 'T5', sentence: 'Volume was 1.4 times its usual, NOT ENOUGH for me.', refused: 'own_conclusion/judges' },
 ];

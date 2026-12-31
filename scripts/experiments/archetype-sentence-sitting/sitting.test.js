@@ -13,6 +13,7 @@ import { CODES, EXAMINED_FAMILIES } from '../../../api/_utils/archetypeSentence/
 import { schemaOf, systemOf, userOf } from '../../../api/_utils/archetypeSentence/prompt.js';
 import { NIGHT } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { MADE_UP_LAST_NIGHT, answerOf, cleanSentenceOf, madeUpCasesOf } from './dryPack.mjs';
+import { JUDGE_WORDS_VERSION } from './judge.mjs';
 import { LEDGER_FILES, answerLineOf, askedLineOf, hasAnyLine, judgeKeyOf, readLedgerOf, seenOf } from './ledger.mjs';
 import { CHECKOUT } from './main.mjs';
 import { CAP_USD, SENTENCE_ATTEMPTS, SENTENCE_MAX_OUTPUT_TOKENS, SENTENCE_PRICE, judgeCeilingOf, judgeCostOf, mostOf, priceRefusalOf, sentenceCeilingOf, sentenceCostOf, spendOf, usdOf } from './money.mjs';
@@ -104,6 +105,9 @@ describe('the pin table', () => {
     }
     expect(/gemma|google/i.test(JUDGES.second.id)).toBe(false);
     expect(PRACTICE_JUDGES).toEqual({ 1: ['first', 'second'], 2: ['first', 'second'], 3: ['first', 'second'], 4: ['second'] });
+  });
+  it('THE JUDGE\'S WORDS DID NOT MOVE: the version is the one round 3\'s trial was read with, written out here', () => {
+    expect(JUDGE_WORDS_VERSION).toBe('archetype-sentence-judge/1:7b90a7729d94');
   });
   it('the judge\'s bar, the exam window\'s last night, the saved prices\' size and hash and the sentence\'s model', () => {
     expect(JUDGE_BAR).toEqual({ planted: 20, clean: 10, caughtAtLeast: 17, cleanFlaggedAtMost: 2, unreadableAtMost: 2 });

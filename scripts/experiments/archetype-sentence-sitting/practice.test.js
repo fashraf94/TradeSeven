@@ -19,6 +19,7 @@ import { CHECKOUT } from './main.mjs';
 import { loadOf } from './pack.mjs';
 import { EXAM_LAST_NIGHT, PACK_MIX, PRACTICE_GO, PRACTICE_ROWS } from './pins.mjs';
 import { COVERED_CODE, FIXTURE_CODES, FOLLOWED_DAYS_MAX, LEFT_OUT_OF_ROUND_1, NEXT_CHECK_DAYS, ROWS_A_CODE, ROW_WITHOUT_A_NIGHT, fixtureCasesOf, groupsOf, nightRefusalOf, planDatesOf, practiceNightOf, roundCasesOf, rowsAskedOf } from './practice.mjs';
+import { trialOf } from './trial.mjs';
 
 const TMP = mkdtempSync(path.join(os.tmpdir(), 'archetype-sentence-practice-test-'));
 afterAll(() => { rmSync(TMP, { recursive: true, force: true }); });
@@ -182,6 +183,13 @@ describe('practice: the wall, and the rows by rule', () => {
     }
     expect(all.flatMap((d) => d[3]).length).toBeGreaterThan(500);
     expect(createHash('sha256').update(JSON.stringify(all), 'utf8').digest('hex')).toBe('847f0e96209edd6f17973d226c4a2d8b2651961ba8ab3453f85766ea57bcd562');
+  });
+  it('THE TRIAL OF ROUNDS 1 TO 3 STANDS: its thirty places are filled on each round\'s packets, and the checks refuse no sentence of it on any packet it fills on', () => {
+    for (const round of [1, 2, 3]) {
+      const packets = ['tf1', 'dv1'].flatMap((family, k) => loadOf(roundCasesOf(family, nightOf(family, 16), round, ['p', 'q'][k]).cases, { window: 'practice' }).loaded.map((c) => c.packet));
+      const { entries, short, oneWording, refusedByChecks } = trialOf(packets);
+      expect([entries.length, short, oneWording, refusedByChecks], `round ${round}`).toEqual([30, [], [], {}]);
+    }
   });
   it('WHAT A ROUND ASKS: three of every line code of both families, but for round 4, which asks for its own counts of the Trend Follower and for nothing of the Diversifier', () => {
     expect(Object.keys(PRACTICE_GO)).toEqual(['1', '2', '3', '4']);

@@ -455,12 +455,14 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   const versionsBy = {};
   /**
    * ONE counts page for a round, a sitting or a finishing, whatever day it was written: a page that is there stops the
-   * run. So a page is never written over, and a practice round is run once (a new trial takes a new slice). Asked only
-   * once the source is known to be the right file, so a wrong file is called a wrong file first.
+   * run. So a page is never written over, and a practice round is run once (a new trial takes a new slice, where the next
+   * round has a trial: a round with counts of its own has none). Asked only once the source is known to be the right file,
+   * so a wrong file is called a wrong file first.
    */
+  const nextHasATrial = practice && Object.hasOwn(PRACTICE_GO, Number(round) + 1) && rowsOfItsOwnOf(Number(round) + 1) === null;
   const refuseIfThePageIsThere = () => {
     const pageThere = countsPath === null ? null : existsSync(countsPath) ? path.basename(countsPath) : (pagesNamedOf(path.dirname(countsPath), pageName)[0] ?? null);
-    if (pageThere !== null) refuse(`a counts page is already there (${pageThere}). Move it first: it is not written over${practice ? ', and a practice round is run once (a new trial takes a new slice: the next round)' : ''}`);
+    if (pageThere !== null) refuse(`a counts page is already there (${pageThere}). Move it first: it is not written over${practice ? `, and a practice round is run once${nextHasATrial ? ' (a new trial takes a new slice: the next round)' : ''}` : ''}`);
   };
   if (practice) {
     const P = await import('./practice.mjs');
@@ -716,7 +718,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     return true;
   };
 
-  // practice: the planted-fault trial first. It needs no sentence call, and it decides the judge
+  // practice: the planted-fault trial first, in a round that has one. It needs no sentence call, and it decides the judge
   if (trial !== null) {
     trialLoop: for (const e of trial.entries) for (const judge of judges) {
       if (!(await judgeStep(judgeKeyOf(e.id, judge.name), judge, e.family, trial.packets[e.packetIndex], e.sentence, { of: 'trial', id: e.id }))) break trialLoop;

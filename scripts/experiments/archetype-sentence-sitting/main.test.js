@@ -239,6 +239,8 @@ describe('what this checkout runs on, and the sitting\'s pin', () => {
     expect(text).toContain('second: openai/gpt-6.2-sol (OpenAI); confirmed; reserved at $2 in and $10 out for a million tokens;');
     expect(text).not.toContain('PROPOSED');
     expect(text).toContain('THE TWO TEXTS: tf1 approved, dv1 approved. A paid run of any kind is refused until both are approved');
+    // the rounds: the first three as they were, and round 4 with what is its own
+    expect(text).toContain('rounds 1 (go practice-1, judges first and second), 2 (go practice-2, judges first and second), 3 (go practice-3, judges first and second), 4 (go practice-4, judges second; only tf1, by line code T1 3, T2 1, T3 0, T4 6, T5 4, T6 6, T7 3, T8 3, T9 0; no fixture packet and no trial)');
     expect(text).toContain('THE CAPS: $5.00 a sitting, $2.00 a practice round. No argument raises one');
     expect(text).toContain('shown in time within 8 seconds; 3 failed calls in a row halt');
     expect(text).not.toMatch(/[A-Za-z]:\\|\/home\/|\/mnt\//);
@@ -510,7 +512,7 @@ describe('a run that cannot write, or cannot reach its judge', () => {
     expect([free.code, p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, 0, false]);
     const s = sittingOf();
     const sitting = await run(['sitting', s.file, '--print', s.print], s.dry);
-    expect(sitting.lines.find((l) => l.includes('the most it can cost'))).toMatch(/\(by its size limits \$[0-4]\.\d\d; the cap \$5\.00\)$/);
+    expect(sitting.lines.find((l) => l.includes('the most it can cost'))).toMatch(/\(by its size limits \$1\.\d\d; the cap \$5\.00\)$/);
     expect(sitting.lines.at(-1)).toBe(`Everything loaded. Nothing was spent: a paid run needs --founder-said-go ${s.go}`);
   });
   it('a made-up run writes its files into the print and nowhere in the repository, and takes the sentence\'s key out of the process whatever happened', async () => {
@@ -841,6 +843,12 @@ describe('one counts page for a round, a sitting or a finishing', () => {
     // more than one short group: each is named
     const narrow = roundFourOf({ stocks: STOCKS_A_ROW });
     expect((await run(narrow.args, narrow.p.dry)).lines.at(-2)).toBe('REFUSED: practice round 4 cannot be dealt whole: tf1 T1 holds 7 rows and can give 0 of the 3 asked; tf1 T4 holds 7 rows and can give 0 of the 6 asked; tf1 T6 holds 14 rows and can give 5 of the 6 asked; tf1 T7 holds 7 rows and can give 0 of the 3 asked; tf1 T8 holds 7 rows and can give 0 of the 3 asked (a stock an earlier round took is passed over)');
+  });
+  it('A PAGE THAT IS ALREADY THERE STOPS ROUND 4 TOO, and it is not told of a next round\'s trial: there is none after it', async () => {
+    const { p, args } = roundFourOf();
+    writeFileSync(path.join(p.dir, '20261231_ARCHETYPE_SENTENCE_PRACTICE_ROUND_4_COUNTS.md'), 'an earlier round 4\n');
+    const { code, lines } = await run(args, p.dry);
+    expect([code, lines.at(-2)]).toEqual([EXIT.refused, 'REFUSED: a counts page is already there (20261231_ARCHETYPE_SENTENCE_PRACTICE_ROUND_4_COUNTS.md). Move it first: it is not written over, and a practice round is run once']);
   });
   it('ROUND 4 NEEDS THE TREND FOLLOWER\'S TEXT APPROVED (and no other: the round above runs on that one alone)', async () => {
     const { p, args } = roundFourOf({ approvedOf: (family) => family !== 'tf1' });

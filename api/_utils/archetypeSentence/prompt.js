@@ -112,8 +112,9 @@ export const WHAT_IT_WEIGHS = Object.freeze({
  * gets none, and its prompt's version does not move with them.
  *
  * THE TREND FOLLOWER'S: in practice round 3, 2 of its 21 sentences ended in a conclusion of the model's own, drawn from facts
- * that were right. The words below are the plan thread's, to the letter. The check that holds them is checks.js check 13
- * (`own_conclusion`), for the same family alone.
+ * that were right. The words below are the plan thread's, to the letter. checks.js check 13 (`own_conclusion`), for the
+ * same family alone, refuses the words of theirs that words.js lists, in the forms it lists. What else they ask is asked
+ * and not checked: that code's verdict is not said again, and the last line, on `levels.targetOverStop`.
  */
 export const HOW_IT_ENDS = Object.freeze({
   [TF1_FAMILY]: Object.freeze([
