@@ -253,8 +253,11 @@ describe('what this checkout runs on, and the sitting\'s pin', () => {
     expect(lines.at(-1)).toBe('Nothing was read and nothing was spent.');
     const text = lines.join('\n');
     expect(text.split('NOT PINNED').length - 1).toBe(0);
-    const { prompts, ...rest } = SITTING_PIN;
-    for (const value of [...Object.values(PACKS).map((row) => row.sha256), ...Object.values(prompts), ...Object.values(rest)]) expect(text).toContain(value);
+    for (const row of Object.values(PACKS)) expect(text).toContain(`  ${row.bytes} bytes, SHA-256 ${row.sha256}, 112 calls`);
+    // the pin's own column: each value beside the same value of this checkout, and the judge's two lines, which have no other beside them
+    const { prompts, judge, judgeModel, ...rest } = SITTING_PIN;
+    for (const value of [...Object.values(prompts), ...Object.values(rest)]) expect(text).toContain(`  ${value}  |  ${value}`);
+    for (const value of [judge, judgeModel]) expect(lines.filter((line) => line.startsWith('    the judge') && line.endsWith(`  ${value}`))).toHaveLength(1);
     expect(text).toContain('first: google/gemma-4-26b-a4b-it (Google); confirmed; reserved at $0.15 in and $0.6 out for a million tokens;');
     expect(text).toContain('second: openai/gpt-6.2-sol (OpenAI); confirmed; reserved at $2 in and $10 out for a million tokens;');
     expect(text).not.toContain('PROPOSED');
