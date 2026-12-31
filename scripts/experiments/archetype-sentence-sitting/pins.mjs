@@ -3,9 +3,9 @@
 // Beta task 6.1, session 2: THE PIN TABLE of the exam runner of the archetype's own sentence. Every value a paid run is
 // held to stands in this file. No argument and no variable changes one: a change is a commit.
 //
-//   PACKS          the four packs, one family each. EMPTY until the pin commit sets each one's size, SHA-256 and calls.
-//   SITTING_PIN    the versions a sitting must run on. EMPTY until the pin commit. While any value is null, every real
-//                  sitting is refused.
+//   PACKS          the four packs, one family each, with each one's size, SHA-256 and calls. Filled on December 30, 2026.
+//   SITTING_PIN    the versions a sitting must run on. Filled on December 30, 2026, after practice rounds 3 and 4. A
+//                  sitting is refused while one value differs from the runner's own, or is null.
 //   SNAPSHOT       the saved prices practice makes its rows from, by SHA-256.
 //   JUDGES         the two judges, each as OpenRouter's own pages wrote it on the day named in its row.
 //   PACK_MIX       the exam owner's table: how many of a pack's 32 cases sit on each line code.
@@ -22,33 +22,36 @@ export const EXAM_LAST_NIGHT = '2026-09-24';
  * case's `times`, and a pack whose calls do not sum to this number is refused.
  */
 export const PACK_CALLS = 112;
-const pack = (name, family, go) => Object.freeze({ pack: name, family, go, bytes: null, sha256: null, calls: PACK_CALLS });
+const pack = (name, family, go, bytes, sha256) => Object.freeze({ pack: name, family, go, bytes, sha256, calls: PACK_CALLS });
 /**
- * The packs, by file name. `go` is the typed value that spends the pack and nothing else. `bytes` and `sha256` are null
- * until the pin commit: a real sitting on a pack with a null is refused. `calls` is the sum of every case's `times`.
+ * The packs, by file name. `go` is the typed value that spends the pack and nothing else. `bytes` and `sha256` are the
+ * exam owner's own, filled in on December 30, 2026: a file of another size or another hash is refused, and so is a pack
+ * with a null. `calls` is the sum of every case's `times`.
  */
 export const PACKS = Object.freeze({
-  'cases.archetype-sentence-tf1-a.json': pack('archetype-sentence-tf1-a', 'tf1', 'sitting-tf1-a'),
-  'cases.archetype-sentence-dv1-a.json': pack('archetype-sentence-dv1-a', 'dv1', 'sitting-dv1-a'),
-  'cases.archetype-sentence-tf1-b.json': pack('archetype-sentence-tf1-b', 'tf1', 'sitting-tf1-b'),
-  'cases.archetype-sentence-dv1-b.json': pack('archetype-sentence-dv1-b', 'dv1', 'sitting-dv1-b'),
+  'cases.archetype-sentence-tf1-a.json': pack('archetype-sentence-tf1-a', 'tf1', 'sitting-tf1-a', 600669, 'cfc2c20436c71f94864d64da334cc9282ab101726a8553bd61e8d5c66b37f7b6'),
+  'cases.archetype-sentence-dv1-a.json': pack('archetype-sentence-dv1-a', 'dv1', 'sitting-dv1-a', 441715, 'd9c3fb5cdd4ff89028fde448350c98633e9b2a3e6f67bd16a686a0642055dbda'),
+  'cases.archetype-sentence-tf1-b.json': pack('archetype-sentence-tf1-b', 'tf1', 'sitting-tf1-b', 600500, 'b5c7ebb302a34a573fee079cf89afda5f7ebcaa02e8d05069a69aae1e038940e'),
+  'cases.archetype-sentence-dv1-b.json': pack('archetype-sentence-dv1-b', 'dv1', 'sitting-dv1-b', 441580, '998d2036065449808ee156dd3da7cebae36be0f3f66f80ae26d7b5dd88274b6a'),
 });
 
 /**
- * WHAT A SITTING MUST RUN ON. Null until the pin commit. The runner sets each value beside its own (the packet's and
- * the checks' versions, each family's prompt version, the sentence's model id, the judge's row, model id and words, and
- * a hash of the sentence folder's own files) and refuses a sitting when one differs or is null.
+ * WHAT A SITTING MUST RUN ON. Filled on December 30, 2026, after the Diversifier passed in practice round 3 and the Trend
+ * Follower in round 4. The runner sets each value beside its own (the packet's and the checks' versions, each family's
+ * prompt version, the sentence's model id, the judge's row, model id and words, and a hash of the sentence folder's own
+ * files) and refuses a sitting when one differs or is null. So no letter of SENTENCE_FILES moves until the exam's owner has
+ * read the last sitting.
  */
 export const SITTING_PIN = Object.freeze({
-  packet: null,
-  checks: null,
-  prompts: Object.freeze({ tf1: null, dv1: null }),
-  sentenceModel: null,
-  /** Which row of JUDGES reads a sitting's sentences: 'first' or 'second'. Chosen by the trial of practice round 1. */
-  judge: null,
-  judgeModel: null,
-  judgeWords: null,
-  sentenceFolder: null,
+  packet: 'archetype-sentence-packet/2',
+  checks: 'archetype-sentence-checks/6',
+  prompts: Object.freeze({ tf1: 'archetype-sentence/1:c8cc14edbed9', dv1: 'archetype-sentence/1:c8970251306f' }),
+  sentenceModel: 'claude-sonnet-5-5',
+  /** Which row of JUDGES reads a sitting's sentences: the second. */
+  judge: 'second',
+  judgeModel: 'openai/gpt-6.2-sol',
+  judgeWords: 'archetype-sentence-judge/1:7b90a7729d94',
+  sentenceFolder: '3b52fc7d5e99551c4de5c3b6cc738497e2caed256afc8801b05ab2fae412bf28',
 });
 
 /**

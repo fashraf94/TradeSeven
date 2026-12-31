@@ -20,7 +20,7 @@ import { LEDGER_FILES, readLedgerOf } from './ledger.mjs';
 import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, codeAsRunOf, factsLinesOf, ownOf, pagesNamedOf, paidAskOf, paidTurnOf, pinRefusalsOf, runnerMain, upToTheCent } from './main.mjs';
 import { judgeCeilingOf, sentenceCeilingOf } from './money.mjs';
 import { callsOf, loadOf, sha256Of } from './pack.mjs';
-import { JUDGES, MODEL_TURN_FILE, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN } from './pins.mjs';
+import { JUDGES, MODEL_TURN_FILE, PACKS, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN } from './pins.mjs';
 import { groupsOf, roundCasesOf } from './practice.mjs';
 import { requestOf } from './sentence.mjs';
 import { TEMPLATES } from './trial.mjs';
@@ -202,9 +202,27 @@ describe('what this checkout runs on, and the sitting\'s pin', () => {
     });
     expect(OWN.sentenceFolder).toMatch(/^[0-9a-f]{64}$/);
   });
-  it('TODAY NOTHING IS PINNED: the real pin names every value as not pinned, so no sitting can run', () => {
-    expect(pinRefusalsOf(SITTING_PIN, OWN, JUDGES)).toEqual(['the packet\'s version is not pinned', 'the checks\' version is not pinned', 'the prompt of tf1 is not pinned', 'the prompt of dv1 is not pinned', 'the sentence\'s model is not pinned', 'the judge\'s words is not pinned', 'the sentence folder\'s files is not pinned', 'the judge is not pinned']);
-    for (const pin of [null, undefined, {}]) expect(pinRefusalsOf(pin, OWN, JUDGES).length).toBe(8);
+  it('THE REAL PIN HOLDS ON THIS CHECKOUT: each of its values is the code\'s own, so it names nothing; and with one value changed, each in turn, it names that one', () => {
+    expect(SITTING_PIN).toEqual({ ...OWN, judge: 'second', judgeModel: JUDGES.second.id });
+    expect(pinRefusalsOf(SITTING_PIN, OWN, JUDGES)).toEqual([]);
+    // the last character of a value changed
+    const off = (value) => `${value.slice(0, -1)}${value.endsWith('0') ? '1' : '0'}`;
+    const { packet, checks, prompts, sentenceModel, judge, judgeModel, judgeWords, sentenceFolder } = SITTING_PIN;
+    for (const [change, wrong] of [
+      [{ packet: off(packet) }, 'the packet\'s version differs from the pin'],
+      [{ checks: off(checks) }, 'the checks\' version differs from the pin'],
+      [{ prompts: { ...prompts, tf1: off(prompts.tf1) } }, 'the prompt of tf1 differs from the pin'],
+      [{ prompts: { ...prompts, dv1: off(prompts.dv1) } }, 'the prompt of dv1 differs from the pin'],
+      [{ sentenceModel: off(sentenceModel) }, 'the sentence\'s model differs from the pin'],
+      [{ judge: off(judge) }, 'the judge is not pinned'],
+      [{ judge: 'first' }, 'the judge\'s model differs from the pin'],
+      [{ judgeModel: off(judgeModel) }, 'the judge\'s model differs from the pin'],
+      [{ judgeWords: off(judgeWords) }, 'the judge\'s words differs from the pin'],
+      [{ sentenceFolder: off(sentenceFolder) }, 'the sentence folder\'s files differs from the pin'],
+    ]) expect(pinRefusalsOf({ ...SITTING_PIN, ...change }, OWN, JUDGES)).toEqual([wrong]);
+    // a pin that is not there names every value as not pinned
+    const none = ['the packet\'s version is not pinned', 'the checks\' version is not pinned', 'the prompt of tf1 is not pinned', 'the prompt of dv1 is not pinned', 'the sentence\'s model is not pinned', 'the judge\'s words is not pinned', 'the sentence folder\'s files is not pinned', 'the judge is not pinned'];
+    for (const pin of [null, undefined, {}]) expect(pinRefusalsOf(pin, OWN, JUDGES)).toEqual(none);
   });
   const pin = madeUpPinOf(OWN);
   it('a pin that names this checkout\'s own values and a judge of the table holds', () => {
@@ -234,7 +252,9 @@ describe('what this checkout runs on, and the sitting\'s pin', () => {
     expect(lines.slice(1, -1)).toEqual(factsLinesOf(OWN));
     expect(lines.at(-1)).toBe('Nothing was read and nothing was spent.');
     const text = lines.join('\n');
-    expect(text.split('NOT PINNED').length - 1).toBe(4 + 9);
+    expect(text.split('NOT PINNED').length - 1).toBe(0);
+    const { prompts, ...rest } = SITTING_PIN;
+    for (const value of [...Object.values(PACKS).map((row) => row.sha256), ...Object.values(prompts), ...Object.values(rest)]) expect(text).toContain(value);
     expect(text).toContain('first: google/gemma-4-26b-a4b-it (Google); confirmed; reserved at $0.15 in and $0.6 out for a million tokens;');
     expect(text).toContain('second: openai/gpt-6.2-sol (OpenAI); confirmed; reserved at $2 in and $10 out for a million tokens;');
     expect(text).not.toContain('PROPOSED');
