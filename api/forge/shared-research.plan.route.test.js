@@ -493,6 +493,23 @@ describe('what a plan keeps from the moment it is followed', () => {
     expect(kept(sessionId)).toMatchObject({ family: 'tf1', until: { day: '2027-03-11', from: 'three_months' } });
     expect(env.doc(`ideaPlans/${sessionId}`).status).toBe('ended');
   });
+  it('the follow\'s event record holds nothing of the field: the record of a follow that kept its facts is the record of one whose rule failed', async () => {
+    const eventsOf = (sessionId) => [...env.store.entries()].filter(([path, doc]) => path.startsWith('ideaEvents/') && JSON.stringify(doc).includes(sessionId)).map(([, doc]) => doc);
+    const over = { planRow: rowOf({ span: { end: '2027-02-04', from: 'next_report', days: 55, group: 'medium' } }), attribution: { archetypeCodeId: 'momentum_chaser' } };
+    const [ok, failing] = [seeded(31, over), seeded(32, over)];
+    await plan('save', { sessionId: ok });
+    state.untilFails = true;
+    await plan('save', { sessionId: failing });
+    state.untilFails = false;
+    expect([kept(ok), kept(failing)]).toEqual([{ family: 'tf1', sectorFund: { fund: 'XLI', listVersion: expect.any(String) }, until: { day: '2027-02-04', from: 'next_report' } }, null]);
+    const [withFacts, without] = [eventsOf(ok), eventsOf(failing)];
+    expect([withFacts.length, without.length]).toEqual([1, 1]);
+    expect(withFacts[0]).toMatchObject({ kind: 'plan_followed', by: 'player', detail: { planId: ok } });
+    expect(JSON.stringify(withFacts)).not.toMatch(/atFollow|tf1|listVersion|next_report|2027-02-04|XLI/);
+    // the same record but for the two forms' ids and the two requests' times: its fields, its line and its detail
+    expect(Object.keys(withFacts[0]).sort()).toEqual(Object.keys(without[0]).sort());
+    expect([withFacts[0].summary, Object.keys(withFacts[0].detail)]).toEqual([without[0].summary, ['planId']]);
+  });
   it('a repeat of a follow made before this build fills nothing in: the stored plan keeps no such field', async () => {
     const sessionId = seeded(30, { planRow: rowOf() });
     await plan('save', { sessionId });
