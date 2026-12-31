@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/harness.test.js
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
-// The directions-3 exam's run — THE HARNESS'S OWN SOURCE, ITS SETTINGS AND ITS ONE FILE OF THE PLAIN WORDING:
+// The leave-out-1 check's run — THE HARNESS'S OWN SOURCE, ITS SETTINGS AND ITS ONE FILE OF THE PLAIN WORDING:
 //   · these files and no other; what each imports; nothing from the research exam's folder
 //   · the entry hands no test's argument on (no other pins, no other runs' folder), and its stand-ins are the rows' own
 //   · what a run is asked for: the mode, the go, the cap
@@ -61,9 +62,11 @@ describe('the harness is its own', () => {
     expect(PRODUCT.filter((f) => /\b(?:snapshotCommand|buildSnapshot)\b/.test(code(f))).map((f) => f.name)).toEqual(['market.mjs', 'marketSnapshot.run.mjs']);
   });
   it('the sealed pack\'s name, hash and size are in one product file, and no file names another exam file', () => {
-    const exam = /answer_key|KEY_SOURCES|blind-key|directions-[12]\b|cases\.directions/;
+    const exam = /answer_key|KEY_SOURCES|blind-key|directions-[123]\b|cases\.(?:directions|leave-out)/;
     expect(PRODUCT.filter((f) => exam.test(code(f))).map((f) => f.name)).toEqual(['pack.mjs']);
-    expect(code(own('pack.mjs')).match(/cases\.directions-3\.json/g)).toHaveLength(1);
+    expect(code(own('pack.mjs')).match(/cases\.leave-out-1\.json/g)).toHaveLength(1);
+    // and nothing of the spent exam is left in what runs: not its pack, not its folder, not its title
+    expect(PRODUCT.filter((f) => /directions-3\b/.test(code(f))).map((f) => f.name)).toEqual([]);
   });
 });
 
@@ -83,7 +86,7 @@ describe('the entry', () => {
   });
   it('asks in this order: the cap printed, the go, the clock, the folder, the pack, the snapshot, the keys, the app, the two hosts, the run', () => {
     const steps = ['console.log(capLineOf(', 'askedOf(env)', 'mayStartAt(Date.now())', 'examFolderOf(', 'openPack(', 'openSnapshot(', 'delete env[MARKET_KEY_NAME]', 'prepareEnv(', 'loadApp()', 'mustReach(ALLOWED_HOSTS)', 'runExam(app'];
-    const body = entry.slice(entry.indexOf("it('the directions-3 exam'"));
+    const body = entry.slice(entry.indexOf("it('the leave-out-1 check'"));
     const places = steps.map((s) => body.indexOf(s));
     expect(places.every((p) => p >= 0)).toBe(true);
     expect([...places].sort((a, b) => a - b)).toEqual(places);
@@ -104,19 +107,19 @@ describe('the entry', () => {
 describe('what a run is asked for', () => {
   const REAL = { D3_MODE: 'real', D3_FOUNDER_SAID_GO: 'yes', D3_PACK: 'C:/x/y.json' };
   it('dry with no word; a real run only with the founder\'s go, the exact word, and the pack\'s path', () => {
-    expect(askedOf({})).toEqual({ mode: 'dry', capUsd: 8, founderSaidGo: false, packFile: null });
-    expect(askedOf(REAL)).toEqual({ mode: 'real', capUsd: 8, founderSaidGo: true, packFile: 'C:/x/y.json' });
+    expect(askedOf({})).toEqual({ mode: 'dry', capUsd: 3, founderSaidGo: false, packFile: null });
+    expect(askedOf(REAL)).toEqual({ mode: 'real', capUsd: 3, founderSaidGo: true, packFile: 'C:/x/y.json' });
     for (const said of [undefined, '', 'YES', 'true', '1', 'yes ', 'go']) expect(() => askedOf({ ...REAL, D3_FOUNDER_SAID_GO: said }), String(said)).toThrow('founder\'s own typed "go"');
     expect(() => askedOf({ ...REAL, D3_PACK: undefined })).toThrow('needs D3_PACK');
     expect(() => askedOf({ D3_MODE: 'REAL' })).toThrow('must be dry or real');
     // the go said for a dry run opens nothing
     expect(askedOf({ D3_FOUNDER_SAID_GO: 'yes' }).founderSaidGo).toBe(false);
   });
-  it('the cap: $8, or lower, never higher; it is said first', () => {
-    expect([capOf(undefined), capOf(''), capOf('3.5'), capOf(8)]).toEqual([8, 8, 3.5, 8]);
-    for (const bad of ['8.01', '100', 'Infinity', '1e9']) expect(() => capOf(bad), bad).toThrow(/never raised|must be a dollar figure/);
+  it('the cap: $3, or lower, never higher; it is said first', () => {
+    expect([capOf(undefined), capOf(''), capOf('1.5'), capOf(3)]).toEqual([3, 3, 1.5, 3]);
+    for (const bad of ['3.01', '8', '100', 'Infinity', '1e9']) expect(() => capOf(bad), bad).toThrow(/never raised|must be a dollar figure/);
     for (const bad of ['0', '-1', 'x', 'NaN']) expect(() => capOf(bad), bad).toThrow('must be a dollar figure above 0');
-    expect(capLineOf(8, 'real')).toContain('THE CAP: $8.00, over every real run of this exam together');
+    expect(capLineOf(3, 'real')).toContain('THE CAP: $3.00, over every real run of the leave-out-1 check together');
   });
   it('a dry run\'s folder is made apart from the real runs\': one stopped half made stands in no real run\'s way', () => {
     expect(code(own('directionsExam.run.mjs'))).toContain('real ? RUNS_PARENT : (env.D3_OUT_PARENT || DRY_RUNS_PARENT)');

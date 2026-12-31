@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/realRun.test.js
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
-// The directions-3 exam's run — THE HARNESS IN REAL MODE, THROUGH THE ROUTE'S OWN HANDLER, WITH THE MODEL SDK'S OWN CLIENT
+// The leave-out-1 check's run — THE HARNESS IN REAL MODE, THROUGH THE ROUTE'S OWN HANDLER, WITH THE MODEL SDK'S OWN CLIENT
 // AND THE SEARCH CLIENT'S OWN CODE, ON A STUBBED NETWORK. Everything a real run uses is the real thing here but the
 // network: the route, the SDK's client, the search client, the cap, the tickets, the guard, the lock, the ledger.
 //
@@ -92,7 +93,7 @@ let app;
 let n = 0;
 const runsFolder = () => { n += 1; const dir = path.join(root, `runs-${n}`); mkdirSync(dir); return dir; };
 const market = () => ({ snapshot: madeUpSnapshot(nyDayOf(Date.now())), sha256: 'b'.repeat(64) });
-const real = (runsParent, over = {}) => runExam(app, { mode: 'real', founderSaidGo: true, capUsd: 8, pack: packOf(W1), market: market(), runsParent, name: 'sitting-1', log: () => {}, ...over });
+const real = (runsParent, over = {}) => runExam(app, { mode: 'real', founderSaidGo: true, capUsd: 3, pack: packOf(W1), market: market(), runsParent, name: 'sitting-1', log: () => {}, ...over });
 const everyTextIn = (dir) => readdirSync(dir, { recursive: true }).map((p) => path.join(dir, String(p))).filter((f) => statSync(f).isFile()).map((f) => readFileSync(f, 'utf8')).join('\n');
 
 beforeAll(async () => {
@@ -203,10 +204,10 @@ describe('once, over every real run of this exam', () => {
   it('the cap counts the earlier runs, what a stopped one had set aside too', async () => {
     const mine = runsFolder();
     mkdirSync(path.join(mine, 'stopped'));
-    writeFileSync(path.join(mine, 'stopped', LEDGER_FILE), JSON.stringify({ mode: 'real', spentMicros: 7_900_000, reservedMicros: 99_999, sat: [] }));
+    writeFileSync(path.join(mine, 'stopped', LEDGER_FILE), JSON.stringify({ mode: 'real', spentMicros: 2_900_000, reservedMicros: 99_999, sat: [] }));
     net.answer = vendorsOf();
     const out = await real(mine, { pack: packOf(S3) });
-    expect([out.halt, net.reached.length, out.ledger.spentBeforeMicros]).toEqual(['cap_usd', 0, 7_999_999]);
+    expect([out.halt, net.reached.length, out.ledger.spentBeforeMicros]).toEqual(['cap_usd', 0, 2_999_999]);
     // nothing was sent for it, so it was not sat: a later run may start it
     expect([out.facts, out.meta.notSat, JSON.parse(readFileSync(path.join(out.dir, LEDGER_FILE), 'utf8')).sat]).toEqual([[], [{ id: 'S3', run: 1 }], []]);
   });
@@ -247,13 +248,13 @@ describe('a real run does not start', () => {
     await refused({ nowMs: () => Date.parse('2027-01-06T04:30:00Z') }, 'does not start after 10:00 PM Central');
     await refused({ market: { snapshot: madeUpSnapshot('2027-01-04'), sha256: null } }, 'the market snapshot is of another day');
     await refused({ market: null }, 'no market snapshot');
-    await refused({ capUsd: 8.01 }, 'never raised above $8');
+    await refused({ capUsd: 3.01 }, 'never raised above $3');
     await refused({ parent: root }, 'made under this exam\'s one runs\' folder');
     // no such file; a file whose switch has a name it does not know; a switch it knows, not held on (a made-up one, and the app's own name, also at its middle setting)
     const states = [{ fileExists: false }, { fileExists: true, flags: { X: 'on' } }, { fileExists: true, flags: { X: 'off' }, names: { mode: 'X', on: 'on' } }, { fileExists: true, flags: { [NAMES.mode]: 'off' } }, { fileExists: true, flags: { [NAMES.mode]: 'question' } }].map(wordingStateOf);
     expect(states.map((s) => s.state)).toEqual(['not_on_this_build', 'not_recognised', 'not_held', 'not_held', 'not_held']);
     for (const wording of states) {
-      await expect(runExam({ ...app, wording }, { mode: 'real', founderSaidGo: true, capUsd: 8, pack: packOf(S3), market: market(), runsParent: runsFolder(), name: 'x', log: () => {} })).rejects.toThrow(`${wording.line}; nothing was sent`);
+      await expect(runExam({ ...app, wording }, { mode: 'real', founderSaidGo: true, capUsd: 3, pack: packOf(S3), market: market(), runsParent: runsFolder(), name: 'x', log: () => {} })).rejects.toThrow(`${wording.line}; nothing was sent`);
     }
     expect(net.reached).toEqual([]);
     // and the state these rows' own runs started in was read, not said

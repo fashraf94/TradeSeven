@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/drive.test.js
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
-// The directions-3 exam's run — THE DRIVER'S OWN RULES, on a scripted app: where each part stops, and what is sent
+// The leave-out-1 check's run — THE DRIVER'S OWN RULES, on a scripted app: where each part stops, and what is sent
 // again. The same rules through the route's own handler: dryRun.test.js and realRun.test.js.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

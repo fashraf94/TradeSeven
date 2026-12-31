@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/run.mjs
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). The directions-3 pack, which the runner sat on 29 Dec 2026, is spent.
 //
-// The directions-3 exam's run — THE RUN: every sitting of the pack, run 1 of every case before run 2 of any, each on a
+// The leave-out-1 check's run — THE RUN: every sitting of the pack, run 1 of every case before run 2 of any, each on a
 // fresh in-memory store through the route's own handler, behind one dollar cap.
 //
 // WHAT IT TOUCHES. Two hosts in a real run (the model's and the search's), none in a dry run; the run's folder OUTSIDE
@@ -69,7 +70,7 @@ export function capOf(asked) {
   if (n > CAP_USD) throw wrong(`the cap may be lowered, never raised above $${CAP_USD}`);
   return n;
 }
-export const capLineOf = (capUsd, mode) => `[directions exam] THE CAP: $${capUsd.toFixed(2)}, over every real run of this exam together. ${mode === 'real' ? 'A real run: before every send, what was spent, what is set aside for every open call and the most the next call can cost are checked against it.' : 'A dry run: no request leaves this machine and no money is spent.'}`;
+export const capLineOf = (capUsd, mode) => `[directions exam] THE CAP: $${capUsd.toFixed(2)}, over every real run of the leave-out-1 check together. ${mode === 'real' ? 'A real run: before every send, what was spent, what is set aside for every open call and the most the next call can cost are checked against it.' : 'A dry run: no request leaves this machine and no money is spent.'}`;
 
 /**
  * What a run was asked for, from its settings. A real run that does not carry the founder's go is refused here, before
