@@ -32,8 +32,10 @@ export { readBars } from '../dailyBars/reader.js';
 export { historyOf, sectorFundFactOf, sessionsBack, splitAnswerAt } from '../dailyBars/facts.js';
 export { readNightAnswers } from '../dailyBars/factsRun.js';
 // the version of the list a stock's sector fund is looked up in: a plan keeps it beside the fund from the moment it is
-// followed (the plan thread's page of 31 Dec 2026, part 2; its ruling 2: from the list's own home, through this door)
-export { LIST_VERSION } from '../dailyBars/list.js';
+// followed (the plan thread's page of 31 Dec 2026, part 2). It comes as the setup scan's own door to the nightly prices
+// passes it on, the same constant and no copy: the research list's boundary test names every file that names the list's
+// module, and this door is not one of them (ruling 2 of that day, its second way).
+export { LIST_VERSION } from '../setupScan/source.js';
 
 // ── the archetype's read of a plan's stock (task 6.5), and the picture's switch ──
 // the read, its cut for a player, its answers and the two reasons a player has no pattern; "Play the pattern" has a

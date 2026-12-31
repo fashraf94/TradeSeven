@@ -78,8 +78,8 @@ const DOOR = Object.freeze({
   historyOf: 'dailyBars/facts.js', sectorFundFactOf: 'dailyBars/facts.js', sessionsBack: 'dailyBars/facts.js', splitAnswerAt: 'dailyBars/facts.js',
   readNightAnswers: 'dailyBars/factsRun.js',
   // the version of the list a stock's sector fund is looked up in: a plan keeps it from the moment it is followed (the plan
-  // thread's page of 31 Dec 2026, part 2, and its ruling 2 of that day)
-  LIST_VERSION: 'dailyBars/list.js',
+  // thread's page of 31 Dec 2026, part 2, and its ruling 2 of that day: as the setup scan's own door passes it on)
+  LIST_VERSION: 'setupScan/source.js',
   // the scan's read for the player's archetype, and whether the plan page's picture is on
   readScanOf: 'archetypeRead/reader.js', scanViewOf: 'archetypeRead/view.js',
   NO_FAMILY_WHY: 'archetypeRead/model.js', SCAN_ANSWERS: 'archetypeRead/model.js', SCAN_READ_STATES: 'archetypeRead/model.js',
