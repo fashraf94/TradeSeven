@@ -1167,6 +1167,25 @@ describe('the list of 31 Dec 2026: one second try for a pair (the plan thread\'s
     expect(out.summary.secondTries).toMatchObject({ asked: 1, notSentOrFailed: 1 });
     expect(out.ledger.calls).toBeGreaterThanOrEqual(2);
   });
+
+  it('PLANTED: asks no second time once the run is halted: a first answer that cost more than its send was checked with ends the pair there', async () => {
+    // a check refuses the first answer, and its cost halts the run (money.mjs: model_over_largest)
+    const bodies = [];
+    const dryModel = async (body) => { bodies.push(body); return answerOf(NEVER_GOOD, { input_tokens: 2_000_000, output_tokens: 10 }); };
+    const { out } = await dryRun({ pairIds: [pair.id], parts: 'pairs', dryModel });
+    const [record] = out.pairRecords;
+    expect(out.ended).toBe('halted: model_over_largest');
+    expect(bodies).toHaveLength(1);
+    // no second try is asked: none is written down as "not sent", and none is counted
+    expect(record.tries.map((t) => t.outcome)).toEqual(['refused']);
+    expect([record.outcome, record.fails]).toEqual(['refused', ['fact_name_not_in_source:Nowhere']]);
+    expect(out.ledger.notSent).toEqual([]);
+    expect(out.summary.secondTries).toMatchObject({ asked: 0, passed: 0, notSentOrFailed: 0 });
+    // the control: the same answer at a usual cost is asked about once more
+    const usual = await runPair(() => NEVER_GOOD);
+    expect(usual.bodies).toHaveLength(2);
+    expect(usual.out.summary.secondTries).toMatchObject({ asked: 1 });
+  });
 });
 
 describe('the list of 31 Dec 2026: the sentence and the reading are the list\'s, and a link refused before is not shown again', () => {
