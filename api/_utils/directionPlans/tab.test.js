@@ -9,12 +9,13 @@
 // 4, "The tab's `blocked` says it before the tap."; section 7, "Risk: the word by thirds of the rank and the usual daily
 // move from the last stored night."
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { TAB_DAYS, RUN_DAYS, RUN_SHOWN_MS, ROW_FIELDS, RUN_FIELDS, PLAN_FIELDS, daysBack, dayStandingOf, blockedOf, readTabDay, readPlansTab, runShownAt } from './tab.js';
 import { riskNightsOf, readRiskNight, RISK_READ_DEADLINE_MS } from './source.js';
 import { ROW_KEEP_MS } from './row.js';
+import { PLAN_PATTERN_DEADLINE_MS } from './rowPatterns.js';
 import { etDateOf } from '../sharedResearch/session.js';
 import { RUN_DAY_USED, RUN_MONTH_START, TAB_PAUSED, TAB_PAUSED_TODAY } from './lines.js';
 import { makeSrFirestore } from '../sharedResearch/__fixtures__/srFirestore.js';
@@ -375,5 +376,246 @@ describe('the nightly prices\' one door (source.js)', () => {
     const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
     expect(code).not.toMatch(/\.set\(|\.update\(|\.create\(|\.delete\(|runTransaction|batch\(/);
     expect([...code.matchAll(/from '([^']+)'/g)].map((m) => m[1])).toEqual(['../dailyBars/factsReader.js', '../marketSchedule.js']);
+  });
+});
+
+// THE PATTERN'S STATE ON THE FOLLOWED ROWS (the plan thread's page of 31 Dec 2026, part 1, and its answer of that day,
+// section 4, "How the reads go"). The route hands the tab a rule that reads one followed plan's piece, and only while
+// that switch is on; here the rule is a double, so every row says exactly when it was asked and when it answered. The
+// deadline's own rules are held in rowPatterns.test.js; the real read behind the rule, and how many reads it makes, in
+// planUpdates/reader.test.js. Each row quotes the page's line it holds.
+describe('the pattern\'s state on the followed rows: the rule the route hands, when its reads go, and their deadline', () => {
+  const at = '2026-12-22T15:00:00.000Z';
+  const STOCKS = ['ETN', 'DE', 'CAT', 'GE', 'HON', 'MMM'];
+  const sessionOf = (id, symbol) => ({ sessionId: id, userId: 'u1', status: 'completed', shape: 'form', planRow: { schema: 'plan-row/v1', lead: 'research', day: '2026-12-22', at, symbol } });
+  const planOf = (id, symbol, over = {}) => ({
+    schema: 'fantasytrades.plan/1', planId: id, userId: 'u1', rev: 1, status: 'following', ended: null, choice: { symbol, name: symbol },
+    health: { state: 'not_checked', at, reason: null, strainedChecks: 0, calmChecks: 0 }, story: [], nextCheck: { date: '2026-12-30', rule: 'interval' }, lastCheck: null,
+    createdAt: at, updatedAt: at, research: { fields: { heavy: 'x'.repeat(50) } }, ...over,
+  });
+  /** A store with `n` followed plans (p0 the oldest), and whatever else is handed. */
+  const storeOf = (n, more = {}) => makeMaskedDb(makeSrFirestore({
+    ...Object.fromEntries(STOCKS.slice(0, n).flatMap((symbol, i) => [
+      [`sharedResearchSessions/p${i}`, sessionOf(`p${i}`, symbol)],
+      [`ideaPlans/p${i}`, planOf(`p${i}`, symbol, { createdAt: `2026-12-1${i}T15:00:00.000Z` })],
+    ])),
+    ...more,
+  }).db);
+  const pieceOf = (plan) => ({ archetype: 'momentum_chaser', answer: 'waiting', night: '2026-12-22', nightWords: 'Tue Dec 22', why: null, plan: plan.planId });
+  const tabOf = (masked, patternOf) => readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS, patternOf });
+  const withoutPiece = (rows) => rows.map((row) => { const { pattern: _pattern, ...rest } = row; return rest; });
+  const pieces = (out) => Object.fromEntries(out.rows.filter((r) => Object.hasOwn(r, 'pattern')).map((r) => [r.planId, r.pattern.plan ?? r.pattern]));
+  /** A read the test answers by hand. */
+  const held = () => { let answer; let fail; const promise = new Promise((resolve, reject) => { answer = resolve; fail = reject; }); return { promise, answer, fail }; };
+  /** Every promise that can go on without the clock has gone on. */
+  const turn = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => { setImmediate(resolve); }); };
+
+  // "Switch off, nothing happens. With `PLAN_PATTERN_STATE_ENABLED = false` no pattern read begins, no timer is set, and
+  // the tab's answer is byte for byte what it is today." Off, the route hands null (shared-research.js readTabOp).
+  it('no rule handed (the switch off): not one read more, no timer set, and the answer is byte for byte the one without the option', async () => {
+    const masked = storeOf(5);
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      const before = await readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS });
+      const reads = masked.costs.splice(0);
+      expect(before.rows.filter((r) => r.kind === 'followed')).toHaveLength(5);
+      for (const patternOf of [null, undefined, false, 'on', {}]) {
+        const out = await tabOf(masked, patternOf);
+        expect(JSON.stringify(out)).toBe(JSON.stringify(before));
+        expect(masked.costs.splice(0)).toEqual(reads);
+      }
+      expect(before.rows.some((r) => Object.hasOwn(r, 'pattern'))).toBe(false);
+      expect(timers).not.toHaveBeenCalled();
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
+  // "One read a followed plan at most, five in all, asked together. An ended plan has none."
+  it('with the rule: asked once for each followed plan, with the plan\'s light fields and the day; never for an ended plan, a row to choose or another player\'s plan', async () => {
+    const masked = storeOf(2, {
+      'sharedResearchSessions/over': sessionOf('over', 'GE'),
+      'ideaPlans/over': planOf('over', 'GE', { status: 'ended', ended: { at, reason: 'stopped', day: '2026-12-22' } }),
+      'sharedResearchSessions/open': sessionOf('open', 'HON'),
+      'ideaPlans/theirs': planOf('theirs', 'MMM', { userId: 'u9' }),
+    });
+    const bare = await readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS });
+    const seen = [];
+    const out = await tabOf(masked, (plan, o) => { seen.push([plan, o]); return pieceOf(plan); });
+    expect(out.rows.map((r) => [r.kind, r.symbol, Object.hasOwn(r, 'pattern')])).toEqual([['choose', 'HON', false], ['followed', 'DE', true], ['followed', 'ETN', true], ['followed', 'GE', false]]);
+    expect(pieces(out)).toEqual({ p0: 'p0', p1: 'p1' });
+    // the plan is handed as the light read gives it (never its copy of the research), with the Eastern day of the read
+    const { research: _research, ...light } = planOf('p1', 'DE', { createdAt: '2026-12-11T15:00:00.000Z' });
+    expect(seen.map(([plan]) => plan.planId)).toEqual(['p1', 'p0']);
+    expect(seen[0]).toEqual([light, { todayEt: TODAY }]);
+    // and but for the piece the answer is the one without the rule
+    expect({ ...out, rows: withoutPiece(out.rows) }).toEqual(bare);
+    expect(out.counts).toEqual({ toChoose: 1, following: 2, max: 5 });
+  });
+
+  it('five followed plans: five reads, all begun in one turn; a sixth plan that should not be there is never read', async () => {
+    const five = storeOf(5);
+    const order = [];
+    const out = await tabOf(five, (plan) => { order.push(`asked ${plan.planId}`); return Promise.resolve().then(() => { order.push(`back ${plan.planId}`); return pieceOf(plan); }); });
+    expect(order.slice(0, 5)).toEqual(['asked p4', 'asked p3', 'asked p2', 'asked p1', 'asked p0']);
+    expect(order.slice(5).every((line) => line.startsWith('back'))).toBe(true);
+    expect(Object.keys(pieces(out)).sort()).toEqual(['p0', 'p1', 'p2', 'p3', 'p4']);
+    // a store that holds six followed plans (the follow's limit is five): the newest five by the tab's own order, no sixth read
+    const six = storeOf(6);
+    const asked = [];
+    const more = await tabOf(six, (plan) => { asked.push(plan.planId); return pieceOf(plan); });
+    expect(asked).toEqual(['p5', 'p4', 'p3', 'p2', 'p1']);
+    expect(more.rows.filter((r) => r.kind === 'followed').map((r) => [r.planId, Object.hasOwn(r, 'pattern')])).toEqual([['p5', true], ['p4', true], ['p3', true], ['p2', true], ['p1', true], ['p0', false]]);
+  });
+
+  // "They begin as early as they can. With the switch on, the reads for every shown followed plan begin together, at the
+  // moment the plans query has answered. They are awaited last, so they run beside the tab's remaining reads."
+  it('the reads begin when the plans query has answered, before the tab\'s first reads are all back; the tab goes on with its own reads while they are out, and waits for them last', async () => {
+    const masked = storeOf(3);
+    // the run's first lookup is held: the tab's first reads are not all back until the test lets it go
+    const gate = held();
+    masked.before.set('run.open', () => gate.promise);
+    const reads = { p0: held(), p1: held(), p2: held() };
+    const asked = [];
+    let answered = false;
+    const pending = tabOf(masked, (plan) => { asked.push(plan.planId); return reads[plan.planId].promise; }).then((out) => { answered = true; return out; });
+    await turn();
+    // the plans query is back and every pattern read has begun, while the run's lookup has not answered
+    expect(asked).toEqual(['p2', 'p1', 'p0']);
+    expect(masked.costs.some((c) => c.path === 'ideaPlans')).toBe(true);
+    expect(masked.costs.filter((c) => c.path === 'sharedResearchSessions' && c.fields?.includes('run'))).toHaveLength(0);
+    gate.answer();
+    await turn();
+    // the tab has made its remaining reads (the run's two lookups) while the pattern reads are still out, and has not answered
+    expect(masked.costs.filter((c) => c.path === 'sharedResearchSessions' && c.fields?.includes('run'))).toHaveLength(2);
+    expect(answered).toBe(false);
+    for (const [id, read] of Object.entries(reads)) read.answer(pieceOf({ planId: id }));
+    const out = await pending;
+    expect(pieces(out)).toEqual({ p0: 'p0', p1: 'p1', p2: 'p2' });
+  });
+
+  describe('the deadline, on the tab\'s own clock', () => {
+    beforeEach(() => { vi.useFakeTimers(); vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+    const settledNow = async (promise) => { let state = 'pending'; promise.then(() => { state = 'answered'; }, () => { state = 'rejected'; }); await vi.advanceTimersByTimeAsync(0); return state; };
+    const lines = () => console.warn.mock.calls.map((c) => c.join(' '));
+
+    // Planted fault 1: "A read that never answers: the tab still answers, by the deadline, with the row drawn without the piece."
+    it('a read that never answers: the tab answers at the deadline, that row exactly as without the rule, the other rows with their pieces, one line in the log', async () => {
+      const masked = storeOf(3);
+      const bare = await readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS });
+      const pending = tabOf(masked, (plan) => (plan.planId === 'p1' ? new Promise(() => {}) : pieceOf(plan)));
+      await vi.advanceTimersByTimeAsync(PLAN_PATTERN_DEADLINE_MS - 1);
+      expect(await settledNow(pending)).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await settledNow(pending)).toBe('answered');
+      const out = await pending;
+      expect(pieces(out)).toEqual({ p0: 'p0', p2: 'p2' });
+      const late = out.rows.find((r) => r.planId === 'p1');
+      expect(Object.hasOwn(late, 'pattern')).toBe(false);
+      expect(late).toEqual(bare.rows.find((r) => r.planId === 'p1'));
+      expect({ ...out, rows: withoutPiece(out.rows) }).toEqual(bare);
+      expect(lines()).toEqual(['[direction-plans] the pattern\'s state of 1 of 3 followed rows was not read within 1500 ms, and 0 could not be read: those rows are sent without it']);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // Planted fault 2: "A read that throws: the same, and the other rows keep their pieces."
+    it('a read that throws: the tab does not wait for the deadline, that row has no piece and the other rows keep theirs', async () => {
+      const masked = storeOf(3);
+      const bare = await readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS });
+      const pending = tabOf(masked, (plan) => (plan.planId === 'p1' ? Promise.reject(new Error('planted: the store is down')) : pieceOf(plan)));
+      expect(await settledNow(pending)).toBe('answered');
+      const out = await pending;
+      expect(pieces(out)).toEqual({ p0: 'p0', p2: 'p2' });
+      expect(out.rows.find((r) => r.planId === 'p1')).toEqual(bare.rows.find((r) => r.planId === 'p1'));
+      expect(lines()).toEqual(['[direction-plans] the pattern\'s state of 0 of 3 followed rows was not read within 1500 ms, and 1 could not be read: those rows are sent without it']);
+      expect(lines().join(' ')).not.toMatch(/store is down|u1/);
+    });
+
+    // "The tab can never fail because of the piece. Whatever the reads do, the tab answers as today plus what arrived in time."
+    it('whatever the rule does, the tab answers: every read throwing as it is called, and a rule that answers what is no piece', async () => {
+      const masked = storeOf(2);
+      const bare = await readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS });
+      for (const rule of [() => { throw new TypeError('planted'); }, () => 7, () => null, () => 'found', () => []]) {
+        const pending = tabOf(masked, rule);
+        expect(await settledNow(pending)).toBe('answered');
+        expect(await pending).toEqual(bare);
+      }
+    });
+
+    // Planted fault 4: "A late read's answer used after the deadline: a test fails." The tab's own reads take three
+    // seconds here, so the tab is still at work when the late read answers: that answer is thrown away all the same.
+    it('a read that answers after the deadline, while the tab is still reading its own parts: its answer is thrown away', async () => {
+      const masked = storeOf(2);
+      masked.before.set('run.open', () => new Promise((resolve) => { setTimeout(resolve, 3000); }));
+      const lateRead = held();
+      const pending = tabOf(masked, (plan) => (plan.planId === 'p1' ? lateRead.promise : pieceOf(plan)));
+      await vi.advanceTimersByTimeAsync(2000);
+      // 500 ms after the deadline, a second before the tab's own reads are back
+      lateRead.answer(pieceOf({ planId: 'p1' }));
+      expect(await settledNow(pending)).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1000);
+      const out = await pending;
+      expect(pieces(out)).toEqual({ p0: 'p0' });
+      expect(Object.hasOwn(out.rows.find((r) => r.planId === 'p1'), 'pattern')).toBe(false);
+      expect(lines()).toHaveLength(1);
+    });
+
+    // "One deadline for the whole set ... counted from the moment those reads begin."
+    it('the deadline counts from when the reads begin, not from when the tab comes to wait for them: a tab whose own reads take 1.4 s waits 0.1 s more, not 1.5', async () => {
+      const masked = storeOf(2);
+      masked.before.set('run.open', () => new Promise((resolve) => { setTimeout(resolve, 1400); }));
+      const pending = tabOf(masked, () => new Promise(() => {}));
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(await settledNow(pending)).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await settledNow(pending)).toBe('answered');
+      expect(pieces(await pending)).toEqual({});
+    });
+    it('a tab whose own reads take longer than the deadline is not held a moment longer by the reads that were late', async () => {
+      const masked = storeOf(2);
+      masked.before.set('run.open', () => new Promise((resolve) => { setTimeout(resolve, 2500); }));
+      const pending = tabOf(masked, () => new Promise(() => {}));
+      await vi.advanceTimersByTimeAsync(2499);
+      expect(await settledNow(pending)).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await settledNow(pending)).toBe('answered');
+    });
+
+    it('the plans query fails: the tab fails with the store\'s own error as it always did, no pattern read is begun, and nothing is left unhandled or waiting', async () => {
+      const masked = storeOf(2);
+      const down = new Error('test: the plans are down');
+      masked.fails.set('ideaPlans', down);
+      const rule = vi.fn(pieceOf);
+      const unhandled = [];
+      const onUnhandled = (err) => unhandled.push(err);
+      process.on('unhandledRejection', onUnhandled);
+      try {
+        await expect(tabOf(masked, rule)).rejects.toBe(down);
+        expect(rule).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(0);
+        vi.useRealTimers();
+        await turn();
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+      }
+    });
+  });
+
+  // a static hold: the tab begins the reads at the plans query and nowhere else, and takes the deadline from its own file
+  it('tab.js hands the plans query to the pattern reads and awaits them after its own last read; it names no deadline of its own', () => {
+    const src = readFileSync(fileURLToPath(new URL('./tab.js', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
+    const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    expect(code.match(/withPatterns\(/g)).toHaveLength(1);
+    expect(code).toMatch(/withPatterns\(db\.collection\(IDEA_PLANS_COLLECTION\)\.where\('userId', '==', uid\)\.select\(\.\.\.planFields\)\.get\(\)\),/);
+    expect(code.match(/beginRowPatterns\(/g)).toHaveLength(1);
+    expect(code).not.toMatch(/setTimeout|DEADLINE/);
+    // the one await of the pieces stands after the day's standing, the last thing the tab works out, and before its answer
+    const [day, wait, answer] = [code.indexOf('const day = dayStandingOf('), code.indexOf('await patterns'), code.lastIndexOf('return {')];
+    expect(day).toBeGreaterThan(0);
+    expect(wait).toBeGreaterThan(day);
+    expect(answer).toBeGreaterThan(wait);
+    expect(code.slice(wait, answer)).not.toMatch(/await (?!patterns)/);
   });
 });

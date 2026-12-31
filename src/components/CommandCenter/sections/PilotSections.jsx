@@ -4,7 +4,7 @@
 // idea book, in its empty version. An invited player has no book, and several of the book's parts cannot be drawn without one (they
 // read its fields), so none of them is used here, nor any of their styles or words: this file takes only the hub's own parts.
 //
-//   Overview     "Nothing has been bought" and one sentence; "Needs you", as today; a short row for each plan they follow, which leads to it in
+//   Overview     "Nothing has been bought" and one sentence, and under it, while that switch is on, one line of the archetype's pattern; "Needs you", as today; a short row for each plan they follow, which leads to it in
 //                Monitoring (FollowedShort.jsx), or that there are none; and today's games and activity
 //   Setups       one line
 //   Partnership  no finished ideas
@@ -18,6 +18,7 @@ import { BOOK_TABS } from '../hub/bookTabs';
 import { bandAgentNameOf } from '../hub/bandModel';
 import { PLANS_HUB_COPY as PLANS, PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubCopy';
 import { C } from '../hub/hubStyle';
+import { patternLeadOf } from '../hub/monitorModel';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
 import { pilotArchetypeOf, pilotStatusOf } from '../hub/pilotBand';
 import { MONITORING_TAB, PLANS_TAB, followedRowsOf } from '../hub/plansTabs';
@@ -53,11 +54,14 @@ function Followed({ read: { view, followedSince }, onOpenPlans, onOpenMonitoring
 }
 
 function PilotOverview({ plans, sections, actions, onOpenPlans, onOpenMonitoring, width }) {
+  // What the archetype does for the plans followed, or that it has no pattern: one line after the lead, and null with its switch off.
+  const pattern = patternLeadOf(followedRowsOf(plans.read.view));
   return (
     <div data-hub-pilot="overview" style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
       <div style={{ padding: '0 4px' }}>
         <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, letterSpacing: '-0.015em', lineHeight: 1.3, color: C.ink }}>{PLANS.nothingBought}</h2>
         <p style={{ margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty' }}>{PLANS.pilot.lead}</p>
+        {pattern === null ? null : <p data-hub-pilot-pattern={pattern.kind} style={{ margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty' }}>{pattern.text}</p>}
       </div>
       <NeedsYouStrip
         nextAction={sections.nextAction}

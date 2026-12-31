@@ -37,6 +37,7 @@ import { isOwnedPlan } from '../ideaPlans/store.js';
 import { isRunOrigin, isRunFormOf, runStandingOf, ranEmpty, runViewOf } from './run.js';
 import { runStartAskOf } from './money.js';
 import { ROW_KEEP_DAYS, isPlanRow, chooseRowOf, followedRowOf, rowLeavesMsOf, planLeavesMsOf } from './row.js';
+import { beginRowPatterns } from './rowPatterns.js';
 import { RUN_DAY_USED, RUN_MONTH_START, TAB_PAUSED, TAB_PAUSED_TODAY } from './lines.js';
 import { plainTestsOn } from '../plainLines/gate.js';
 import { plainViewOf } from '../plainLines/view.js';
@@ -186,8 +187,13 @@ export async function readTabDay(db, { uid, nowMs }) {
  * state, `(plan, { todayEt }) => state`, so this folder loads nothing of the panel's; without it a row has no `check`.
  * `offers` (the offered directions' mount): tonight's offers, or the promise of them, which the route began beside this
  * read (offers.js). It never rejects and answers within its own deadline, so it can neither fail the tab nor hold it.
+ * `patternOf` (the pattern's state on a followed plan's short row; the plan thread's page of 31 Dec 2026, part 1): the
+ * route hands the update panel's own read of one followed plan's piece, `(plan, { todayEt }) => piece`, and only while
+ * that switch is on. A followed row whose read is back by its deadline then holds `pattern`; one whose read is late or
+ * failed holds no such field, and neither does an ended plan's row. Without the rule no row has it, no read more is
+ * made and no timer is set (rowPatterns.js).
  */
-export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = [] }) {
+export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf = null }) {
   const nowIso = new Date(nowMs).toISOString();
   const todayEt = etDateOf(nowIso);
   const days = daysBack(todayEt, TAB_DAYS);
@@ -200,6 +206,26 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = []
   /** A row's plain test: the clause and its case, only while it was written from the stored test as it is now. */
   const plainTestOf = (plainLines, wrongIf) => (plainOn ? plainViewOf({ plainLines, wrongIf, question: null, tests: plainOn })?.test ?? null : null);
 
+  // a handed rule is given the plan as the light read has always given it: never the two fields asked for the plain test
+  const lightOf = (plan) => { const { plainLines: _plainLines, research: _research, ...light } = plan; return light; };
+  // THE PATTERN'S STATE ON EACH FOLLOWED ROW: only where the route handed its rule. The reads of every followed plan
+  // begin together the moment the plans query answers, so they run beside the reads below, and they are awaited last,
+  // under a deadline of their own (rowPatterns.js). Without the rule this hands the plans query on as it is.
+  // One read a followed plan and five in all: a player follows five at most, and no sixth read is ever begun.
+  let patterns = null;
+  const withPatterns = (plansAsked) => {
+    if (typeof patternOf !== 'function') return plansAsked;
+    patterns = plansAsked
+      .then((snap) => beginRowPatterns({
+        plans: snap.docs.map((d) => d.data()).filter((p) => isOwnedPlan(p, uid) && p.status === 'following').sort(planOrder).slice(0, PLAN_FOLLOW_MAX)
+          .map((p) => (plainOn ? lightOf(p) : p)),
+        patternOf: (plan) => patternOf(plan, { todayEt }),
+      }))
+      // the plans query failed (the tab then fails on its own account, as it always did): no piece
+      .catch(() => new Map());
+    return plansAsked;
+  };
+
   const [playerSnap, appSnap, room, rowSessions, planSnap, runSessions, offered] = await Promise.all([
     quotaRefOf(db, uid).get(),
     quotaRefOf(db, GLOBAL_QUOTA_ID).get(),
@@ -210,7 +236,7 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = []
       return { ok: false, code: 'read_failed' };
     }),
     sessionsWhere(db, { uid, field: 'planRow.day', op: 'in', value: days, fields: rowFields }),
-    db.collection(IDEA_PLANS_COLLECTION).where('userId', '==', uid).select(...planFields).get(),
+    withPatterns(db.collection(IDEA_PLANS_COLLECTION).where('userId', '==', uid).select(...planFields).get()),
     // the run in flight, as a start finds it (by its open mark), and then the runs that ended in the days an ended run
     // can still be sent in
     runSessionsOf(db, { uid, days: days.slice(0, RUN_DAYS) }),
@@ -231,8 +257,6 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = []
     .filter((s) => isOwnedSession(s, uid) && isPlanRow(s.planRow) && !followedIds.has(s.sessionId) && nowMs < rowLeavesMsOf(s.planRow))
     .sort((a, b) => byNewest((s) => s.planRow.at)(a, b) || (a.sessionId < b.sessionId ? -1 : 1))
     .map((s) => chooseRowOf({ sessionId: s.sessionId, row: s.planRow, nowMs, todayEt, plainTest: plainTestOf(s.plainLines, s.form?.fields?.wrongIf) }));
-  // the handed rule is given the plan as the light read has always given it: never the two fields asked for the plain test
-  const lightOf = (plan) => { const { plainLines: _plainLines, research: _research, ...light } = plan; return light; };
   const followed = shown.map((plan) => followedRowOf({
     plan: plainOn ? lightOf(plan) : plan, row: stored.get(plan.planId) ?? null, nowMs, todayEt, checkOf,
     plainTest: plainTestOf(plan.plainLines, plan.research?.fields?.wrongIf),
@@ -270,12 +294,15 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = []
   }
 
   const day = dayStandingOf({ opened: playerDay.investigationsOpened, empty: empty.length });
+  // the pattern's state, awaited last: what was back by its deadline. A row whose read was late or failed is as it is today
+  const pieces = patterns === null ? null : await patterns;
+  const withPiece = (row) => (pieces.has(row.planId) ? { ...row, pattern: pieces.get(row.planId) } : row);
   return {
     runs: { usedToday: day.usedToday, perDay: day.perDay },
     directionMax: OBSERVATION_MAX,
     offers: offered,
     run,
-    rows: [...choose, ...followed],
+    rows: [...choose, ...(pieces === null ? followed : followed.map(withPiece))],
     counts: { toChoose: choose.length, following: plans.filter((p) => p.status === 'following').length, max: PLAN_FOLLOW_MAX },
     blocked: blockedOf({ room, day, appDay, playerDay, ceiling: globalStepCeiling() }),
   };

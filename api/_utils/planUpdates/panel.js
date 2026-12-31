@@ -301,6 +301,37 @@ function scanPartOf(scan, { symbol, todayEt, pictureOn }) {
   };
 }
 
+// ── the pattern's state on a followed plan's short row ───────────────────────
+
+/** Why a short row has no answer to say: the player's agent has no archetype, the archetype has no pattern, or there is no read for the stock. */
+export const ROW_PATTERN_WHY = Object.freeze({ noArchetype: 'no_archetype', noPattern: 'no_pattern', noRead: 'no_read' });
+/** The read's answers a short row says, each for one night. Anything else the read holds for a stock is no answer. */
+const ROW_PATTERN_ANSWERS = Object.freeze([SCAN_ANSWERS.found, SCAN_ANSWERS.waiting, SCAN_ANSWERS.nothingYet, SCAN_ANSWERS.notJudged]);
+
+/**
+ * THE PATTERN'S STATE ON A FOLLOWED PLAN'S SHORT ROW (the plan thread's page of 31 Dec 2026, part 1): the read's answer
+ * for the plan's own stock, the night that answer is for, and, where there is no answer, why. `archetype` is the id of
+ * the archetype the read was made by, which the screen names. Pure: handed the scan's read as the reader made it.
+ *   - THE NIGHT IS THE READ'S OWN, as the read holds it for this stock: never today, never the latest market night.
+ *   - A STOCK WITH NO READ IS NEVER "NOTHING YET". A stock that is not on the scan's list, a night with no row for it,
+ *     a scan that has not finished a night: each is `no_read`, with no answer and no night.
+ *   - A read that could not be made for this plan at all (not the player's, not a plan the read knows) is no piece: null.
+ * @param {object} a
+ * @param {object|null} a.got     the scan's read door's answer: `{ ok: true, read }`, or `{ ok: false }`
+ * @param {string|null} a.symbol  the plan's own stock
+ * @param {string} a.todayEt      the Eastern day of the read, for the night's words alone
+ * @returns {{ archetype: string|null, answer: string|null, night: string|null, nightWords: string|null, why: string|null }|null}
+ */
+export function rowPatternOf({ got, symbol, todayEt }) {
+  const read = got?.ok === true ? got.read : null;
+  const none = (why) => ({ archetype: text(read.archetype), answer: null, night: null, nightWords: null, why });
+  if (read?.state === SCAN_READ_STATES.noFamily) return none(read.why === NO_FAMILY_WHY.noArchetype ? ROW_PATTERN_WHY.noArchetype : ROW_PATTERN_WHY.noPattern);
+  if (read?.state !== SCAN_READ_STATES.read) return null;
+  const stock = scanViewOf(read).stocks.find((s) => s.symbol === symbol) ?? null;
+  if (stock === null || !ROW_PATTERN_ANSWERS.includes(stock.answer) || !isDay(stock.night)) return none(ROW_PATTERN_WHY.noRead);
+  return { archetype: text(read.archetype), answer: stock.answer, night: stock.night, nightWords: ROW.weekdayOf(stock.night, todayEt), why: null };
+}
+
 // ── the head and the answers ────────────────────────────────────────────────
 
 /** The code of the head's one fixed line (model.js HEAD_CODES). `shown`: the update of the plan's last check, or null. */

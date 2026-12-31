@@ -44,7 +44,7 @@
 import { calendarOf, companiesOf } from './calendar.js';
 import { ANSWERS, ANSWERS_READ, MARKS, UPDATES_READ } from './model.js';
 import { notesOf } from './notes.js';
-import { checkStateOf, endedDayOf, isAnswerable, lastCheckOf, panelOf, testOf } from './panel.js';
+import { checkStateOf, endedDayOf, isAnswerable, lastCheckOf, panelOf, rowPatternOf, testOf } from './panel.js';
 import { patternOf } from './pattern.js';
 import { sinceOf, startDayOf } from './since.js';
 import { sourcesOf, storedLevelOf } from './sources.js';
@@ -150,6 +150,25 @@ async function readSince(db, { plan, nowMs }) {
 
 /** The plan without its research: the scan's read is then of the plan's own stock, and of no candidate or peer. */
 const ownStock = (plan) => ({ ...plan, research: null });
+
+/**
+ * THE PATTERN'S STATE ON A FOLLOWED PLAN'S SHORT ROW (the plan thread's page of 31 Dec 2026, part 1; panel.js
+ * rowPatternOf): the scan's read of the plan's own stock for the player's archetype OF TODAY, the same as the panel's
+ * `now` (ruling 8 of 25 Dec 2026). It is never asked by the archetype the plan keeps. One read through the scan's door
+ * for a followed plan; none, and null, for a plan that has ended. It only reads: the door's read writes nothing, so a
+ * read the tab stops waiting for loses nothing.
+ * IT DOES NOT CATCH, unlike the panel's own read below: the tab gives the set of its rows one deadline and takes a
+ * read that throws as a row with no piece (directionPlans/rowPatterns.js), and counts it in its one log line.
+ * @param {object} db
+ * @param {object} a
+ * @param {string} a.uid      the signed-in player's id
+ * @param {object} a.plan     the plan as the tab holds it (its light fields)
+ * @param {string} a.todayEt  the Eastern day of the tab's read
+ */
+export async function readRowPattern(db, { uid, plan, todayEt }) {
+  if (plan?.status !== FOLLOWING) return null;
+  return rowPatternOf({ got: await readScanOf(db, { uid, plan: ownStock(plan) }), symbol: plan.choice?.symbol ?? null, todayEt });
+}
 
 /** The scan's read of the plan's own stock for the player's archetype. Never throws: a failed read reads as not read. */
 async function readScan(db, { uid, plan }) {

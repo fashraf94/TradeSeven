@@ -39,6 +39,48 @@ describe('a followed row\'s last check', () => {
   });
 });
 
+// What the archetype's pattern is doing on a followed plan's stock (the plan thread's page of Dec 31, 2026, part 1): the server sends the piece
+// with a followed row only while its switch is on (api/_utils/planUpdates/panel.js rowPatternOf).
+describe('a followed row\'s pattern piece', () => {
+  const { row } = WORLDS.quiet;
+  const rowFrom = (over) => plansViewOf({ rows: [{ ...row, ...over }] }).rows[0];
+  const ANSWERED = { archetype: 'momentum_chaser', answer: 'waiting', night: '2026-12-22', nightWords: 'Tue Dec 22', why: null };
+  const NONE = { answer: null, night: null, nightWords: null };
+  it('a row that was sent none is today\'s row, key for key: no `pattern` key at all', () => {
+    const today = rowFrom({});
+    expect(Object.hasOwn(today, 'pattern')).toBe(false);
+    for (const pattern of [undefined, null, 'found', 7, [], {}]) expect(rowFrom({ pattern }), String(pattern)).toEqual(today);
+  });
+  it.each(['found', 'waiting', 'nothing_yet', 'not_judged'])('an answer, %s: comes through as it was sent, as the row\'s last key, and the rest of the row is today\'s', (answer) => {
+    const said = { ...ANSWERED, answer };
+    const got = rowFrom({ pattern: said });
+    expect(got.pattern).toEqual(said);
+    expect(Object.keys(got).at(-1)).toBe('pattern');
+    const { pattern: _pattern, ...rest } = got;
+    expect(rest).toEqual(rowFrom({}));
+  });
+  it.each([['no_read', 'contrarian'], ['no_pattern', 'degen'], ['no_archetype', null]])('no answer, and why (%s): comes through, with no night', (why, archetype) => {
+    expect(rowFrom({ pattern: { archetype, ...NONE, why } }).pattern).toEqual({ archetype, ...NONE, why });
+    // a night sent beside a reason is not kept: there is no answer for it to be the night of
+    expect(rowFrom({ pattern: { archetype, answer: null, night: '2026-12-22', nightWords: 'Tue Dec 22', why } }).pattern).toEqual({ archetype, ...NONE, why });
+  });
+  it('only the agreed parts, each of its type: nothing else the server might send comes through', () => {
+    expect(rowFrom({ pattern: { ...ANSWERED, levels: [1, 2], userId: 'uid-A', line: 'A sentence.' } }).pattern).toEqual(ANSWERED);
+    expect(rowFrom({ pattern: { ...ANSWERED, archetype: 7, night: 'Tuesday', nightWords: '  ' } }).pattern).toEqual({ archetype: null, answer: 'waiting', night: null, nightWords: null, why: null });
+  });
+  it('exactly one of an answer and a reason: both, neither, or one this build does not know is no piece', () => {
+    const today = rowFrom({});
+    for (const over of [{ why: 'no_read' }, { answer: null }, { answer: 'forming' }, { answer: null, why: 'some_new_reason' }, { answer: 'not_computed_yet' }]) {
+      expect(rowFrom({ pattern: { ...ANSWERED, ...over } }), JSON.stringify(over)).toEqual(today);
+    }
+  });
+  it('a plan to choose has none, whatever it was sent', () => {
+    const choose = { kind: 'choose', sessionId: 'form-1' };
+    expect(rowFrom({ ...choose, pattern: ANSWERED })).toEqual(rowFrom(choose));
+    expect(Object.hasOwn(rowFrom({ ...choose, pattern: ANSWERED }), 'pattern')).toBe(false);
+  });
+});
+
 describe('the panel', () => {
   it('is asked for by the plan\'s id, escaped, with one GET and nothing more', async () => {
     net.next = answer(200, { panel: WORLDS.quiet.panel });

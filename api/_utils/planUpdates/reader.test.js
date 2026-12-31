@@ -11,9 +11,9 @@ import { planRowOf } from '../directionPlans/row.js';
 import { IDEA_EVENTS_COLLECTION as EVENTS, eventIdOf } from '../ideaEvents/model.js';
 import { FORM_DONE_AT, formDocs } from '../ideaPlans/__fixtures__/planForms.js';
 import { MORNING, NIGHT, PLAN_ID, UID, checkDbOf, planOfNight, runAt, seedOf } from '../planChecks/__fixtures__/checkNight.js';
-import { MADE_OF, PLAYER, S, tf1Row, worldOf } from '../planPicture/__fixtures__/worlds.js';
+import { MADE_OF, PLAYER, S, otherPlan, otherRow, rowPathOf, tf1Row, worldOf } from '../planPicture/__fixtures__/worlds.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
-import { panelSwitches, readPanel, rowCheckOf } from './reader.js';
+import { panelSwitches, readPanel, readRowPattern, rowCheckOf } from './reader.js';
 import { askAgain, keepUpdate, markUpdate, stopFromPanel } from './store.js';
 
 // the three switches, each read when it is asked (never a value copied at load)
@@ -595,5 +595,256 @@ describe('the scan\'s read of the plan\'s own stock, for the player\'s archetype
     expect(rows.filter((p) => !p.includes('_AAPL_'))).toEqual([]);
     // of the others, the report dates of the company its research kept, for the calendar, and nothing else
     expect(opened.filter((p) => /CSCO|MSFT/.test(p))).toEqual([`${REPORT_DATES}/MSFT`]);
+  });
+});
+
+// THE PATTERN'S STATE ON A FOLLOWED PLAN'S SHORT ROW (the plan thread's page of 31 Dec 2026, part 1; its answer of that
+// day, sections 4 to 7). The read behind the piece the Plans tab puts on each followed row, on the scan's own stored
+// worlds, and HOW MANY READS IT MAKES: the page asks for the count of each kind by a test, and for one of a player with
+// five followed plans. Each row quotes the page's line it holds.
+describe('the pattern\'s state on a followed plan\'s short row: the read by the player\'s archetype of today, and the reads it makes', () => {
+  const TODAY = '2026-12-22'; // the morning after the scan's night, S (Monday 21 Dec 2026)
+  /** What the Plans tab asks of a plan (directionPlans/tab.js PLAN_FIELDS): the plan as the row's rule is handed it. */
+  const LIGHT = ['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'lastCheck', 'createdAt', 'updatedAt'];
+  const lightOf = (plan) => Object.fromEntries(LIGHT.filter((f) => plan[f] !== undefined).map((f) => [f, plan[f]]));
+  const agentOf = (archetype, ownerId = PLAYER) => ({ 'agents/agent-1': { ownerId, archetype, name: 'Ace' } });
+  /** A stored world's database, with the plan of it as the tab holds it. */
+  function rowWorld(name, more = {}) {
+    const world = worldOf(name);
+    return { world, plan: lightOf(world.plan), db: makeWakeDb({ ...world.docs, [`ideaPlans/${world.plan.planId}`]: world.plan, ...more }, { nested: true }) };
+  }
+  /**
+   * The same database, noting every read it is asked for: a query by its collection, a read by id by its collection.
+   * `inARow`: the longest chain of reads where each waited for the one before it (reads sent side by side are one link).
+   */
+  function counted(db) {
+    const reads = [];
+    let wave = 0;
+    const note = async (what, send) => {
+      const mine = wave;
+      reads.push({ what, wave: mine });
+      const out = await send();
+      // every read takes one turn of the clock, so a read sent after another answered is told from one sent beside it
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      wave = Math.max(wave, mine + 1);
+      return out;
+    };
+    const queryOf = (q, col) => ({ ...q, where: (...a) => queryOf(q.where(...a), col), select: (...a) => queryOf(q.select(...a), col), orderBy: (...a) => queryOf(q.orderBy(...a), col), limit: (n) => queryOf(q.limit(n), col), get: () => note(`query ${col}`, () => q.get()) });
+    const docOf = (ref) => ({ ...ref, get: () => note(`get ${ref.path.split('/')[0]}`, () => ref.get()) });
+    return {
+      db: { ...db, collection: (name) => { const col = db.collection(name); return { ...queryOf(col, name), doc: (id) => docOf(col.doc(id)) }; } },
+      reads,
+      said: () => reads.map((r) => r.what).sort(),
+      inARow: () => (reads.length === 0 ? 0 : Math.max(...reads.map((r) => r.wave)) + 1),
+    };
+  }
+  const read = (db, plan, todayEt = TODAY) => readRowPattern(db, { uid: PLAYER, plan, todayEt });
+  const NONE = { answer: null, night: null, nightWords: null };
+
+  // "the read's answer (`found`, `waiting`, `nothing_yet`, `not_judged`), the night it is for"
+  it.each([
+    ['T1', 'momentum_chaser', 'found'],
+    ['T4', 'momentum_chaser', 'waiting'],
+    ['D1', 'diversifier', 'found'],
+    ['D4', 'diversifier', 'waiting'],
+    ['R1', 'contrarian', 'found'],
+    ['B1', 'contrarian', 'nothing_yet'],
+    ['R1volume', 'contrarian', 'not_judged'],
+  ])('world %s, a %s: the read says %s, for the read\'s own night', async (name, archetype, answer) => {
+    const { db, plan } = rowWorld(name);
+    expect(await read(db, plan)).toEqual({ archetype, answer, night: S, nightWords: 'Mon Dec 21', why: null });
+  });
+
+  // The page's own planted fault: "yesterday's night shown as tonight's". The night is the read's, whatever today is.
+  it('the night is the read\'s own, never the day of the tab\'s read: the same answer read one, two and thirty days later says the same night', async () => {
+    const { db, plan } = rowWorld('T4');
+    for (const today of ['2026-12-21', '2026-12-22', '2026-12-23', '2027-01-20']) {
+      expect(await read(db, plan, today), today).toEqual({ archetype: 'momentum_chaser', answer: 'waiting', night: S, nightWords: 'Mon Dec 21', why: null });
+    }
+    // read far enough away, the night is written with its year (the board's own rule for a day), and it is the same night
+    expect(await read(db, plan, '2027-12-22')).toMatchObject({ night: S, nightWords: 'Mon Dec 21, 2026' });
+  });
+
+  // "A stock that is not on the scan's list lands on the 'no read' line, never on 'Nothing yet': show that with a row."
+  it('a stock with no read is `no_read`, with no answer and no night, never `nothing_yet`: no row that night (not a stock of the scan\'s list), and a scan with no finished night', async () => {
+    const world = worldOf('B1');
+    const { [rowPathOf(world.docs)]: _row, ...noRow } = world.docs;
+    const plan = lightOf(world.plan);
+    // with its row, this world's answer IS `nothing_yet`: the same stock without a row must not read the same
+    expect((await read(makeWakeDb(world.docs, { nested: true }), plan)).answer).toBe('nothing_yet');
+    expect(await read(makeWakeDb(noRow, { nested: true }), plan)).toEqual({ archetype: 'contrarian', ...NONE, why: 'no_read' });
+    const { 'setupScanState/ct1': _state, ...noNight } = noRow;
+    expect(await read(makeWakeDb(noNight, { nested: true }), plan)).toEqual({ archetype: 'contrarian', ...NONE, why: 'no_read' });
+    // (the picture's own world of a stock outside the list holds a row made by hand for it: a row that is there is said as
+    // the row says it, here "not judged". The scan itself writes no row for such a stock, which is the case above.)
+    const listed = rowWorld('listed');
+    expect(await read(listed.db, listed.plan)).toEqual({ archetype: 'momentum_chaser', answer: 'not_judged', night: S, nightWords: 'Mon Dec 21', why: null });
+  });
+
+  // "where there is no answer, why (no archetype, an archetype with no pattern, no read for this stock)"
+  it('an archetype with no pattern, and a player whose agent has no archetype: which of the two, the archetype\'s id only where there is one', async () => {
+    const noPattern = rowWorld('T1', agentOf('degen'));
+    expect(await read(noPattern.db, noPattern.plan)).toEqual({ archetype: 'degen', ...NONE, why: 'no_pattern' });
+    const noAgent = rowWorld('T1', agentOf('momentum_chaser', 'someone-else'));
+    expect(await read(noAgent.db, noAgent.plan)).toEqual({ archetype: null, ...NONE, why: 'no_archetype' });
+    const noArchetype = rowWorld('T1', { 'agents/agent-1': { ownerId: PLAYER, name: 'Ace' } });
+    expect(await read(noArchetype.db, noArchetype.plan)).toEqual({ archetype: null, ...NONE, why: 'no_archetype' });
+  });
+
+  // "It comes from the archetype's read as it is stored, by the player's archetype of today". The page's own planted
+  // fault: "the plan's old archetype used for Part 1".
+  it('by the archetype of TODAY, also for a plan that keeps another: the kept one is never read by', async () => {
+    const row = tf1Row('CSCO', MADE_OF.R1.bars);
+    const beside = { 'setupScanState/tf1': { family: 'tf1', floor: S, lastFinished: S, lastFinishedAt: 'x' }, [`setupScanRows/${row.id}`]: row };
+    /** World R1 (a Contrarian's found setup on CSCO, with the Trend Follower's row of the same stock beside it), read for an agent of today, of a plan that keeps `kept`. */
+    const by = async (today, kept) => {
+      const { world, db } = rowWorld('R1', { ...beside, ...agentOf(today) });
+      const watch = counted(db);
+      // the plan WHOLE, as the store holds it, with the archetype it was followed with: more than the tab ever hands
+      const piece = await read(watch.db, { ...world.plan, archetype: kept });
+      return [piece.archetype, piece.answer, piece.why, watch.said()];
+    };
+    const ASKED = ['get setupScanRows', 'get setupScanState', 'query agents'];
+    expect(await by('contrarian', 'momentum_chaser')).toEqual(['contrarian', 'found', null, ASKED]);
+    expect(await by('contrarian', 'contrarian')).toEqual(['contrarian', 'found', null, ASKED]);
+    // a Trend Follower today, who followed as a Contrarian: the Trend Follower's answer on that stock, not the Contrarian's `found`
+    const [archetype, answer] = await by('momentum_chaser', 'contrarian');
+    expect([archetype, answer === 'found']).toEqual(['momentum_chaser', false]);
+    // today's has no pattern, the kept one has: nothing of the kept one is read
+    expect(await by('degen', 'contrarian')).toEqual(['degen', null, 'no_pattern', ['query agents']]);
+  });
+
+  // "An ended plan has none."
+  it('a plan that has ended, and a plan that names no status: no piece and not one read', async () => {
+    const { db, plan } = rowWorld('T1');
+    for (const over of [{ status: 'ended' }, { status: undefined }, { status: 'FOLLOWING' }]) {
+      const watch = counted(db);
+      expect(await read(watch.db, { ...plan, ...over })).toBeNull();
+      expect(watch.reads).toEqual([]);
+    }
+    expect(await readRowPattern(db, { uid: PLAYER, plan: null, todayEt: TODAY })).toBeNull();
+  });
+  it('a plan the read cannot be made for (another player\'s, one that names no stock) has no piece, and the store is not asked', async () => {
+    const { db, plan } = rowWorld('T1');
+    for (const broken of [{ ...plan, userId: 'someone-else' }, { ...plan, choice: { name: 'No symbol' } }, { ...plan, schema: 'another/1' }]) {
+      const watch = counted(db);
+      expect(await read(watch.db, broken)).toBeNull();
+      expect(watch.reads).toEqual([]);
+    }
+  });
+
+  // The page's answer, section 4.5: "A late read is left alone and its answer is thrown away. First check that the read
+  // through the panel's door writes nothing."
+  it('it writes nothing, for every kind of answer: the store is the same document for document, and no transaction ran', async () => {
+    for (const [name, more] of [['T1', {}], ['D1', {}], ['R1volume', {}], ['T1', agentOf('degen')], ['T1', agentOf('momentum_chaser', 'someone-else')]]) {
+      const { db, plan } = rowWorld(name, more);
+      const before = db.everything();
+      const writes = [];
+      // every way the store's double can be written through is closed: a write would throw here
+      const closed = {
+        ...db,
+        runTransaction: () => { writes.push('runTransaction'); throw new Error('planted: the read ran a transaction'); },
+        collection: (col) => {
+          const inner = db.collection(col);
+          return { ...inner, doc: (id) => ({ ...inner.doc(id), set: () => { writes.push(`set ${col}`); throw new Error('planted: the read wrote'); } }) };
+        },
+      };
+      await read(closed, plan);
+      expect(writes, name).toEqual([]);
+      expect(db.everything(), name).toEqual(before);
+      expect(db.log.commits, name).toEqual([]);
+    }
+  });
+
+  it('it does not catch: a store that is down is the caller\'s to hear of (the tab takes it as a row with no piece)', async () => {
+    const { db, plan } = rowWorld('T1');
+    const down = { ...db, collection: (name) => { if (name === 'setupScanRows') throw new Error('planted: the store is down'); return db.collection(name); } };
+    await expect(read(down, plan)).rejects.toThrow('planted: the store is down');
+  });
+
+  describe('the reads counted (the answer\'s section 7): for each kind, in all and in a row', () => {
+    /** A Diversifier's world with `n` other followed plans of the player's, each on a stock of its own with the scan's row. */
+    function diversifierWorld(n) {
+      const others = ['BAC', 'MSFT', 'GS', 'IBM'].slice(0, n);
+      const more = Object.assign({}, ...others.map((symbol, i) => ({ ...otherPlan(`plan-${i + 2}`, symbol), ...otherRow(symbol) })));
+      const made = rowWorld('D1', more);
+      return { ...made, plans: [made.plan, ...others.map((_symbol, i) => lightOf(more[`ideaPlans/plan-${i + 2}`]))] };
+    }
+    const countOf = async (db, plans) => {
+      const watch = counted(db);
+      const pieces = await Promise.all(plans.map((plan) => read(watch.db, plan)));
+      return { watch, pieces };
+    };
+
+    it('a Trend Follower, and a Contrarian: three reads, each after the one before it (the agent, the scan\'s last night, the stock\'s row)', async () => {
+      for (const name of ['T1', 'R1']) {
+        const { db, plan } = rowWorld(name);
+        const { watch } = await countOf(db, [plan]);
+        expect(watch.reads.map((r) => r.what), name).toEqual(['query agents', 'get setupScanState', 'get setupScanRows']);
+        expect([watch.reads.length, watch.inARow()], name).toEqual([3, 3]);
+      }
+    });
+    it('a Diversifier with no other followed plan: four reads, three in a row (the player\'s plans are read beside the stock\'s row)', async () => {
+      const { db, plans } = diversifierWorld(0);
+      const { watch, pieces } = await countOf(db, plans);
+      expect(watch.said()).toEqual(['get setupScanRows', 'get setupScanState', 'query agents', 'query ideaPlans']);
+      expect([watch.reads.length, watch.inARow()]).toEqual([4, 3]);
+      expect(pieces[0]).toMatchObject({ archetype: 'diversifier', answer: 'found' });
+    });
+    it.each([[1, 6], [2, 8], [4, 12]])('a Diversifier with %i other followed stocks: %i reads, five in a row (two more for each other stock, after the plans were read)', async (others, inAll) => {
+      const { db, plan } = diversifierWorld(others);
+      const { watch } = await countOf(db, [plan]);
+      expect([watch.reads.length, watch.inARow()]).toEqual([inAll, 5]);
+      expect(watch.reads.filter((r) => r.what === 'query agents')).toHaveLength(1);
+      expect(watch.reads.filter((r) => r.what === 'query ideaPlans')).toHaveLength(1);
+      expect(watch.reads.filter((r) => r.what.startsWith('get setupScan'))).toHaveLength(2 + 2 * others);
+    });
+    it('an archetype with no pattern, and no archetype: one read, the agent', async () => {
+      for (const more of [agentOf('degen'), agentOf('momentum_chaser', 'someone-else')]) {
+        const { db, plan } = rowWorld('T1', more);
+        const { watch } = await countOf(db, [plan]);
+        expect(watch.reads.map((r) => r.what)).toEqual(['query agents']);
+        expect(watch.inARow()).toBe(1);
+      }
+    });
+    it('a scan with no finished night: two reads (the agent, the scan\'s state), and no row is asked for', async () => {
+      const world = worldOf('T1');
+      const { 'setupScanState/tf1': _state, ...docs } = world.docs;
+      const { watch, pieces } = await countOf(makeWakeDb(docs, { nested: true }), [lightOf(world.plan)]);
+      expect(watch.reads.map((r) => r.what)).toEqual(['query agents', 'get setupScanState']);
+      expect(pieces[0].why).toBe('no_read');
+    });
+
+    // "And one count for a player with five followed plans." / "If the door reads the player's archetype once for each
+    // plan, leave it so and count it."
+    it('FIVE FOLLOWED PLANS, asked together as the tab asks them: a Trend Follower 15 reads, three in a row, the agent read five times', async () => {
+      const world = worldOf('T1');
+      const stocks = ['AAPL', 'CSCO', 'MSFT', 'GS', 'IBM'];
+      const rows = Object.assign({}, ...stocks.slice(1).map((symbol) => { const row = tf1Row(symbol, MADE_OF.T1.bars); return { [`setupScanRows/${row.id}`]: row }; }));
+      const more = Object.assign({}, ...stocks.slice(1).map((symbol, i) => otherPlan(`plan-${i + 2}`, symbol)));
+      const db = makeWakeDb({ ...world.docs, ...rows, ...more, [`ideaPlans/${world.plan.planId}`]: world.plan }, { nested: true });
+      const plans = [lightOf(world.plan), ...stocks.slice(1).map((_symbol, i) => lightOf(more[`ideaPlans/plan-${i + 2}`]))];
+      const { watch, pieces } = await countOf(db, plans);
+      expect(pieces.map((p) => [p.archetype, p.answer, p.night])).toEqual(stocks.map(() => ['momentum_chaser', 'found', S]));
+      expect([watch.reads.length, watch.inARow()]).toEqual([15, 3]);
+      expect(watch.said()).toEqual([...Array(5).fill('get setupScanRows'), ...Array(5).fill('get setupScanState'), ...Array(5).fill('query agents')]);
+    });
+    it('FIVE FOLLOWED PLANS of a Diversifier: 60 reads, five in a row. Each plan reads the agent, its own stock, the player\'s plans, and every other followed stock', async () => {
+      const { db, plans } = diversifierWorld(4);
+      const { watch, pieces } = await countOf(db, plans);
+      expect(pieces.every((p) => p.archetype === 'diversifier' && p.why === null)).toBe(true);
+      expect([watch.reads.length, watch.inARow()]).toEqual([60, 5]);
+      const by = (what) => watch.reads.filter((r) => r.what === what).length;
+      expect([by('query agents'), by('query ideaPlans'), by('get setupScanState'), by('get setupScanRows')]).toEqual([5, 5, 25, 25]);
+    });
+    it('five followed plans with no pattern, and with no archetype: five reads, one for each plan', async () => {
+      for (const agent of [agentOf('degen'), agentOf('momentum_chaser', 'someone-else')]) {
+        const made = diversifierWorld(4);
+        const db = makeWakeDb({ ...made.db.everything(), ...agent }, { nested: true });
+        const { watch } = await countOf(db, made.plans);
+        expect(watch.said()).toEqual(Array(5).fill('query agents'));
+        expect(watch.inARow()).toBe(1);
+      }
+    });
   });
 });
