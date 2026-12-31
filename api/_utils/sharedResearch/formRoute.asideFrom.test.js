@@ -45,7 +45,8 @@ describe.each(LISTS)('the founder\'s sentence (%s)', (_list, universe) => {
   });
   it('the words on the two sides of the cut never join into a company\'s name', () => {
     for (const [left, right, symbol] of [['General', 'Motors', 'GM'], ['Texas', 'Instruments', 'TXN'], ['Union', 'Pacific', 'UNP'], ['Morgan', 'Stanley', 'MS']]) {
-      const sentence = `${left} aside from Nvidia, ${right} stocks`;
+      // five words after the comma: a short run that begins with a capital there would be a name nobody read
+      const sentence = `${left} aside from Nvidia, ${right} stocks are what I mean`;
       const r = direction(sentence, universe);
       // the sentence without the phrase would name that company; the names test never reads it so
       expect(companiesNamedBy(r.asideFrom?.rest ?? '', { universe }).map((n) => n.symbol), sentence).toContain(symbol);
@@ -346,7 +347,7 @@ describe.each(LISTS)('review round 3 at the route: the words that say no and the
     ['chips (besides Nvidia) and (besides AMD)', 'chips'],
     ['chips (besides Nvidia) or [besides AMD]', 'chips'],
     ['chips, "other than Nvidia," he said', 'chips he said'],
-    ['chips \'other than Nvidia\' and more', 'chips and more'],
+    ['chips \'other than Nvidia\' for more', 'chips for more'],
     ['chips (other than Nvidia', 'chips'],
     ['I don\'t like banks. Other than Nvidia, which chips are good?', 'I don\'t like banks. which chips are good?'],
   ])('"%s" is a direction; what stays, and is searched with: "%s"', (sentence, rest) => {
@@ -385,4 +386,61 @@ describe.each(LISTS)('review round 4 at the route: a hyphen beside a word that s
     expect(direction(FOUNDERS, universe, 'chip stocks with no fabs, excluding Nvidia')).toMatchObject({ kind: 'direction', overrode: null, area: 'chip stocks with no fabs' });
     expect(direction(FOUNDERS, universe, 'chip stocks, not excluding Nvidia')).toMatchObject({ kind: 'direction', overrode: null, area: 'chip stocks, not excluding Nvidia' });
   });
+});
+
+// The plan thread's rule of 30 Dec 2026, at the route: a phrase whose list goes on with words nobody read as a company
+// does not count, and the sentence is routed and stored as it is on main.
+describe.each(LISTS)('the plan thread\'s rule of 30 Dec 2026 at the route: a list that goes on with words nobody read (%s)', (_list, universe) => {
+  const research = universe === RESEARCH_SESSION_UNIVERSE;
+  it.each([
+    // the seven sentences of the build's first question but the one for the research list, and the two the rule adds
+    'chip stocks other than Nvidia and its suppliers', 'chip stocks other than Nvidia and the like', 'tech stocks except Apple and the other big names',
+    'chip stocks other than Nvidia, AMD and Broadcomm', 'chips other than Nvidia and Coke', 'banks other than JPMorgan and insurers',
+    'chip stocks other than Nvidia and', 'chip stocks other than Nvidia, Broadcomm',
+    // behind a comma, a slash, a first phrase that no longer counts beside a later one that does
+    'chip stocks other than Nvidia, AMD, and Broadcomm', 'chip stocks other than Nvidia/Broadcomm', 'chip stocks other than Nvidia and banks other than JPMorgan',
+    // the limit the plan thread wrote down, and the comma half's own cost
+    'Which stocks other than Tesla make electric cars?', 'Aside from Nvidia, AI chip stocks', 'Other than Tesla, EV makers',
+  ])('"%s" stays an idea, stored as before', (sentence) => {
+    const r = direction(sentence, universe);
+    expect(r).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
+    expect(Object.keys(r).sort()).toEqual([...KEYS].sort());
+  });
+  it.each(['airlines except Delta and United', 'airlines except Delta, United', 'airlines except Delta, United and Southwest', 'airlines except Delta/United'])(
+    '"%s": on the research list Delta is read, so it stays an idea; on the game list nobody is read, and it is the direction it was, with no new field', (sentence) => {
+      const r = direction(sentence, universe);
+      expect(r).toMatchObject(research ? { kind: 'idea', said: 'direction', overrode: 'names_company' } : { kind: 'direction', overrode: null });
+      expect(r.named.map((n) => n.symbol)).toEqual(research ? ['DAL'] : []);
+      expect(Object.keys(r).sort()).toEqual([...KEYS].sort());
+    });
+  it.each([
+    ['chip stocks aside from Nvidia, please', 'chip stocks, please'],
+    ['semis aside from NVDA, AVGO, AMD, etc.', 'semis, etc.'],
+    ['Aside from Nvidia, which chip stocks are there?', 'which chip stocks are there?'],
+    ['banks besides JPMorgan and besides Citigroup', 'banks'],
+    ['chip stocks other than Nvidia and AMD and that pay a dividend', 'chip stocks and that pay a dividend'],
+    ['chips besides Nvidia and except AMD', 'chips'],
+    ['chip stocks other than Nvidia and AMD', 'chip stocks'],
+    ['chips (other than Nvidia) and banks', 'chips and banks'],
+  ])('"%s" is a direction still; what stays, and is searched with: "%s"', (sentence, rest) => {
+    expect(direction(sentence, universe)).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest } });
+  });
+  it('the model\'s area words are cut as they were: there a list that goes on leaves the left-out companies out of what is stored and searched with', () => {
+    expect(direction(FOUNDERS, universe, 'semiconductor stocks excluding NVDA, AVGO, AMD and similar names')).toMatchObject({ kind: 'direction', overrode: null, area: 'semiconductor stocks and similar names' });
+    expect(direction(FOUNDERS, universe, 'semiconductor stocks (excluding NVDA, AVGO, AMD, Others)')).toMatchObject({ kind: 'direction', overrode: null, area: 'semiconductor stocks (Others)' });
+  });
+  // ROWS OF THIS FILE THAT MOVED WITH THE RULE: each sentence stood in a row above, where another one stands now. The
+  // sentence, then its route and what stayed of it before the rule, and now. MOVED-BEGIN
+  it.each([
+    ['General aside from Nvidia, Motors stocks', ['direction', 'General, Motors stocks'], ['idea', null]],
+    ['Texas aside from Nvidia, Instruments stocks', ['direction', 'Texas, Instruments stocks'], ['idea', null]],
+    ['Union aside from Nvidia, Pacific stocks', ['direction', 'Union, Pacific stocks'], ['idea', null]],
+    ['Morgan aside from Nvidia, Stanley stocks', ['direction', 'Morgan, Stanley stocks'], ['idea', null]],
+    ['chips \'other than Nvidia\' and more', ['direction', 'chips and more'], ['idea', null]],
+  ])('"%s" moved with the rule: before %j, now %j', (sentence, _before, now) => {
+    const r = direction(sentence, universe);
+    expect([r.kind, r.asideFrom?.rest ?? null]).toEqual(now);
+    expect(r.overrode).toBe('names_company');
+  });
+  // MOVED-END
 });

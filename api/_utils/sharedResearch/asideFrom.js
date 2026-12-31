@@ -34,6 +34,23 @@
 //                     later, and is no mark ("Apple Inc.-linked", "Nvidia- and AMD-linked names"), and neither is a
 //                     comma before a company-form or share-type tail the name does not own ("Nvidia, Inc.", "Nvidia,
 //                     Class A").
+//   a list that goes on  the plan thread's rule of 30 Dec 2026, in two halves. Both stop a phrase whose list went on
+//                     with words nobody read as a company: those words would stay in what is searched with, and ask
+//                     for what the player wanted left out.
+//                     "And" or "or" after the last name, where it would join the next name (white space before it,
+//                     a comma or a slash too), counts only when what comes right after it is another phrase of the
+//                     list or one of the other following words: "besides JPMorgan and besides Citigroup", "other than
+//                     Nvidia and AMD and that pay a dividend". In every other case the phrase does not count, at the
+//                     end of the sentence too: "other than Nvidia and its suppliers", "other than Nvidia, AMD and
+//                     Broadcomm", "other than Nvidia and". "&" was never a word that may follow, and is as it was.
+//                     After a comma or a slash behind the last name: when what follows, up to the next mark, joining
+//                     word or the end, is one to three words and the first holds a capital letter, a name nobody
+//                     read stands there, and the phrase does not count ("except Delta, United", "except
+//                     Delta/United", "other than Nvidia, Broadcomm"). Words in small letters count as they did
+//                     ("aside from Nvidia, please", "aside from NVDA, AVGO, AMD, etc.").
+//                     The rule is the player's sentence's own. In the model's area words a phrase whose list goes on
+//                     is cut as it was: there the direction stands either way, the area's words are searched with
+//                     too, and uncut they would hold the very companies the player left out.
 //   what stands before  a word that says no (ASIDE_NO_WORDS, or a verb with n't) before the phrase, in the phrase's
 //                     own clause and outside an earlier phrase's cut: "not excluding Nvidia", "nothing other than
 //                     Nvidia", "no chip stocks, except Nvidia". The phrase may mean the opposite there, so it does not
@@ -59,7 +76,8 @@
 // same sentence it read before.
 //
 // THE AREA WORDS the model wrote get the same cut (areaWithoutOf), for the companies the player's own sentence left out
-// and no other, and there alone "not" and "without" are phrases too. There a word that says no stops a phrase only
+// and no other, and there alone "not" and "without" are phrases too, and a list that goes on is cut as it was ("chip
+// stocks excluding Nvidia and peers" is stored as "chip stocks and peers"). There a word that says no stops a phrase only
 // right before it ("not excluding Nvidia" stays as written): the player's own sentence has passed that rule already,
 // and "drugs without a prescription, not Pfizer" loses its "not Pfizer", as the page asks.
 //
@@ -92,11 +110,14 @@
 // ("'chips other than Nvidia' he said", "'chips other than Nvidia,' please"), where a double one counts; and where a
 // stock word follows that mark, the opening one stays ("show 'other than Nvidia' stocks please" leaves "show
 // 'please").
-// THE PAGE'S LETTER, AND A QUESTION ON IT. "and" and "or" may follow the last name, so a phrase whose list goes on
-// with words that are no listed name counts, and those words stay in what is searched with: "chip stocks other than
-// Nvidia and its suppliers" leaves Nvidia out and keeps "chip stocks and its suppliers"; so does a name the list's
-// reader does not read beside one it reads ("chip stocks other than Nvidia, AMD and Broadcomm" keeps "chip stocks and
-// Broadcomm"). Before this build such a sentence was an idea. The record of the build asks the plan thread.
+// LIMITS OF THE RULE ON A LIST THAT GOES ON, written and left. It reads a capital and counts words, and knows no
+// name. So a short run that begins with a capital after a comma or a slash stops the phrase where it is no name at
+// all ("Aside from Nvidia, AI chip stocks", "Other than Tesla, EV makers", a sentence typed all in capitals): that
+// sentence stays as it is today. And a name nobody read still gets through in small letters ("except Delta, united"),
+// with four words or more, after any other mark ("except Delta; United"), or after an "and" behind such a mark
+// ("(except Delta) and United"). A second phrase after "and" need not count itself ("besides Nvidia and besides the
+// big ones" leaves Nvidia out). "Which stocks other than Tesla make electric cars?" stays an idea, as it is today:
+// "make" is no word that may follow a name.
 // Nothing here calls a model, reads a store or reads a clock.
 
 import { gameUniverse } from './companies.js';
@@ -113,7 +134,10 @@ export const ASIDE_PHRASES = Object.freeze([
 export const ASIDE_AREA_PHRASES = Object.freeze(['not', 'without']);
 /** The words that join two names of the list; a comma and a slash join them too. */
 export const ASIDE_JOINING_WORDS = Object.freeze(['and', 'or', '&']);
-/** The words that may follow the last name. With any other word after it the phrase does not count. */
+/**
+ * The words that may follow the last name. With any other word after it the phrase does not count. In the player's
+ * sentence "and" and "or" among them only before another phrase or another of these words (goesOnWell).
+ */
 export const ASIDE_FOLLOWING_WORDS = Object.freeze(['that', 'which', 'who', 'what', 'with', 'in', 'on', 'for', 'from', 'to', 'and', 'or', 'now', 'today', 'please']);
 /** The words that go with a name and are cut with it. */
 export const ASIDE_STOCK_WORDS = Object.freeze(['stock', 'stocks', 'share', 'shares']);
@@ -131,6 +155,8 @@ const NAME_WORDS_MAX = 8;
 
 const JOINING = new Set(ASIDE_JOINING_WORDS);
 const FOLLOWING = new Set(ASIDE_FOLLOWING_WORDS);
+/** The two following words that join: "and", "or". */
+const FOLLOWING_JOINS = new Set(ASIDE_FOLLOWING_WORDS.filter((w) => JOINING.has(w)));
 const STOCK = new Set(ASIDE_STOCK_WORDS);
 /**
  * Any of these phrases as whole words, the longest first, so "except for" is read before "except". The test after the
@@ -139,6 +165,11 @@ const STOCK = new Set(ASIDE_STOCK_WORDS);
 const sourceOf = (phrases) => String.raw`(?<![\p{L}\p{N}])(?:${[...phrases].sort((a, b) => b.length - a.length).map((p) => p.split(' ').join(String.raw`\s+`)).join('|')})(?![\p{L}\p{N}])`;
 const SENTENCE_PHRASES = sourceOf(ASIDE_PHRASES);
 const AREA_PHRASES = sourceOf([...ASIDE_PHRASES, ...ASIDE_AREA_PHRASES]);
+/**
+ * Another phrase right after a joining word, behind the signs ONLY_A_JOINING_WORD lets stand between that word and the
+ * phrase ("and besides AMD", "and (except AMD)", "or - except AMD"). Sticky: asked at the joining word's end.
+ */
+const PHRASE_NEXT = new RegExp(String.raw`[\s,\u2013\u2014\-([{"'\u201c\u2018\u00ab]*${SENTENCE_PHRASES}`, 'iuy');
 
 /**
  * A word as it is typed: letters, digits, "&" and apostrophes, and the parts a period, a hyphen or an en dash joins
@@ -337,16 +368,58 @@ function listAt(text, words, i, ctx) {
   return end === null ? null : { end, pos, companies };
 }
 
+/** What stands between two names of one list (listAt): white space, with a comma or a slash in it or none. */
+const AS_IN_A_LIST = /^\s*[,/]?\s*$/;
+/** A comma or a slash behind the last name, alone. */
+const MARK_BEHIND = /^\s*[,/]\s*$/;
+/** The most words a name nobody read holds, after a comma or a slash behind the last name. */
+const UNREAD_NAME_WORDS_MAX = 3;
+/**
+ * The list goes on with "and" or "or" at word `at`, and no listed name after it. Does the phrase count all the same:
+ * right after that word stands another phrase of the list, or one of the other following words ("and besides
+ * Citigroup", "and that pay a dividend")? "And/or" is one such word. With anything else there, and at the end of the
+ * sentence, the list went on with words nobody read as a company ("Nvidia and its suppliers", "Nvidia, AMD and
+ * Broadcomm"), and the phrase does not count.
+ */
+function goesOnWell(text, words, at) {
+  const two = at + 1 < words.length && FOLLOWING_JOINS.has(words[at + 1].word) && text.slice(words[at].end, words[at + 1].start) === '/';
+  const k = two ? at + 1 : at;
+  PHRASE_NEXT.lastIndex = words[k].end;
+  if (PHRASE_NEXT.test(text)) return true;
+  if (k + 1 >= words.length || !/^\s+$/.test(text.slice(words[k].end, words[k + 1].start))) return false;
+  const next = words[k + 1].word;
+  return FOLLOWING.has(next) && !FOLLOWING_JOINS.has(next);
+}
+/**
+ * After a comma or a slash behind the last name, from word `k` on: do one to three words stand there, the first with
+ * a capital letter, up to the next mark, joining word or the end? Then a name nobody read stands there ("Delta,
+ * United", "Nvidia, Broadcomm"), and the phrase does not count. Words in small letters count as they did.
+ */
+function unreadNameAt(text, words, k) {
+  let to = k;
+  while (to < words.length && !JOINING.has(words[to].word) && (to === k || OPEN.test(text.slice(words[to - 1].end, words[to].start)))) to += 1;
+  return to > k && to - k <= UNREAD_NAME_WORDS_MAX && /\p{Lu}/u.test(text.slice(words[k].start, words[k].end));
+}
+
 /**
  * Does the phrase count, by what follows its last name: the end of the sentence, a mark, or a following word? A
  * hyphen that ties the next word on is no mark, and neither is a comma before a company-form or share-type tail: those
  * words were not the name's own, or the name would hold them ("Nvidia, Inc." for NVIDIA Corporation; "Nvidia, Class A").
+ * With `goesOn` (the player's sentence; never the model's area words) a list that goes on with words nobody read as a
+ * company stops the phrase too: goesOnWell, unreadNameAt.
  */
-function followsWell(text, words, end, pos) {
+function followsWell(text, words, end, pos, goesOn) {
   if (end >= words.length) return true;
   const between = text.slice(pos, words[end].start).replace(/\$$/, '');
   if (TIES_ON.test(between)) return false;
-  if (FOLLOWING.has(words[end].word)) return true;
+  const { word } = words[end];
+  if (goesOn) {
+    // "and" or "or" where it would join the next name, and after it no name: only a phrase or a following word there
+    if (FOLLOWING_JOINS.has(word) && AS_IN_A_LIST.test(between)) return goesOnWell(text, words, end);
+    // a comma or a slash, and after it a short run that begins with a capital: a name nobody read
+    if (MARK_BEHIND.test(between) && unreadNameAt(text, words, end)) return false;
+  }
+  if (FOLLOWING.has(word)) return true;
   if (!/\S/.test(between)) return false;
   return !(/^\s*,\s*$/.test(between) && formTailAt(text, words, end));
 }
@@ -488,7 +561,7 @@ export function asideFromOf(sentence, { universe = gameUniverse, among = null } 
     const last = cuts.at(-1)?.to ?? 0;
     const but = BUT_BEFORE.exec(text.slice(0, m.index));
     const start = but && but.index >= last ? but.index : m.index;
-    if (!list || !followsWell(text, words, list.end, list.pos) || (among && !list.companies.every((c) => among.has(c.symbol))) || saysNoBefore(text, last, start, Boolean(among))) {
+    if (!list || !followsWell(text, words, list.end, list.pos, !among) || (among && !list.companies.every((c) => among.has(c.symbol))) || saysNoBefore(text, last, start, Boolean(among))) {
       // this phrase does not count: the next is looked for from its second letter on ("but not including Nvidia")
       phrases.lastIndex = m.index + 1;
       continue;
