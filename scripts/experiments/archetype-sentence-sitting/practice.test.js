@@ -17,8 +17,8 @@ import { STOCKS_A_ROW, STOCKS_FOR_THREE_ROUNDS, judgeAnswerOf, madeUpPracticeRow
 import { answerLineOf, askedLineOf } from './ledger.mjs';
 import { CHECKOUT } from './main.mjs';
 import { loadOf } from './pack.mjs';
-import { EXAM_LAST_NIGHT, PACK_MIX } from './pins.mjs';
-import { COVERED_CODE, FIXTURE_CODES, FOLLOWED_DAYS_MAX, LEFT_OUT_OF_ROUND_1, NEXT_CHECK_DAYS, ROWS_A_CODE, ROW_WITHOUT_A_NIGHT, fixtureCasesOf, groupsOf, nightRefusalOf, planDatesOf, practiceNightOf, roundCasesOf } from './practice.mjs';
+import { EXAM_LAST_NIGHT, PACK_MIX, PRACTICE_GO, PRACTICE_ROWS } from './pins.mjs';
+import { COVERED_CODE, FIXTURE_CODES, FOLLOWED_DAYS_MAX, LEFT_OUT_OF_ROUND_1, NEXT_CHECK_DAYS, ROWS_A_CODE, ROW_WITHOUT_A_NIGHT, fixtureCasesOf, groupsOf, nightRefusalOf, planDatesOf, practiceNightOf, roundCasesOf, rowsAskedOf } from './practice.mjs';
 
 const TMP = mkdtempSync(path.join(os.tmpdir(), 'archetype-sentence-practice-test-'));
 afterAll(() => { rmSync(TMP, { recursive: true, force: true }); });
@@ -170,6 +170,76 @@ describe('practice: the wall, and the rows by rule', () => {
     const { groups } = groupsOf('dv1', rowsOf('dv1'));
     expect(lengthsOf(groups)).toEqual({ D1: 1, D2: 1, D3: 3, D4: 1, D5: 1, D6: 2, D7: 1, D8: 1 });
     expect(takenOf('dv1', groups, 1).D3).toEqual([]);
+  });
+  it('ROUNDS 1 TO 3 DEAL AS THEY RAN: every case of them, its id, its stock, its cover and its two dates, on nine made-up nights of both families, by one hash taken on the code round 3 ran on', () => {
+    const all = [];
+    for (const n of STOCKS) for (const [k, family] of ['tf1', 'dv1'].entries()) {
+      const groups = nightOf(family, n);
+      for (const round of [1, 2, 3]) {
+        const { cases, byCode } = roundCasesOf(family, groups, round, ['p', 'q'][k]);
+        all.push([n, family, round, cases.map((c) => [c.caseId, c.row.symbol, c.cover, c.plan]), byCode]);
+      }
+    }
+    expect(all.flatMap((d) => d[3]).length).toBeGreaterThan(500);
+    expect(createHash('sha256').update(JSON.stringify(all), 'utf8').digest('hex')).toBe('847f0e96209edd6f17973d226c4a2d8b2651961ba8ab3453f85766ea57bcd562');
+  });
+  it('WHAT A ROUND ASKS: three of every line code of both families, but for round 4, which asks for its own counts of the Trend Follower and for nothing of the Diversifier', () => {
+    expect(Object.keys(PRACTICE_GO)).toEqual(['1', '2', '3', '4']);
+    const threeOf = (codes) => Object.fromEntries(codes.map((code) => [code, 3]));
+    const tf1 = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'];
+    const dv1 = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8'];
+    for (const round of [1, 2, 3, 5]) expect([rowsAskedOf('tf1', round), rowsAskedOf('dv1', round)], `round ${round}`).toEqual([threeOf(tf1), threeOf(dv1)]);
+    // the round's number as a command line gives it, too
+    for (const round of [4, '4']) {
+      expect(rowsAskedOf('tf1', round)).toEqual({ T1: 3, T2: 1, T3: 0, T4: 6, T5: 4, T6: 6, T7: 3, T8: 3, T9: 0 });
+      expect(rowsAskedOf('dv1', round)).toEqual(Object.fromEntries(dv1.map((code) => [code, 0])));
+    }
+  });
+  it('ROUND 4\'S DEAL: its own counts, each group\'s next rows in the hash\'s order after the nine that rounds 1 to 3 took, and no stock twice over the four rounds', () => {
+    const groups = nightOf('tf1', 16);
+    const four = roundCasesOf('tf1', groups, 4, 'p');
+    expect(four.short).toEqual([]);
+    expect(Object.fromEntries(Object.entries(four.byCode).map(([code, c]) => [code, c.taken]))).toEqual({ T1: 3, T2: 1, T3: 0, T4: 6, T5: 4, T6: 6, T7: 3, T8: 3, T9: 0 });
+    expect(four.cases.map((c) => c.caseId)).toEqual(Array.from({ length: 26 }, (_, k) => `p${String(k + 1).padStart(3, '0')}`));
+    // a Trend Follower's row stands in one group only, so the three rounds before it took the first nine of each
+    const taken = takenOf('tf1', groups, 4);
+    for (const [code, group] of Object.entries(groups)) expect(taken[code], code).toEqual(group.slice(9, 9 + PRACTICE_ROWS[4].tf1[code]).map((e) => e.row.symbol));
+    const earlier = [1, 2, 3].flatMap((round) => stocksIn(takenOf('tf1', groups, round)));
+    expect(earlier).toHaveLength(9 * 9);
+    expect(stocksIn(taken).filter((symbol) => earlier.includes(symbol))).toEqual([]);
+    expect(new Set([...earlier, ...stocksIn(taken)]).size).toBe(81 + 26);
+    // and a round after it passes over round 4's stocks, by round 4's own counts
+    const five = takenOf('tf1', groups, 5);
+    expect(five.T2).toEqual(groups.T2.slice(10, 13).map((e) => e.row.symbol));
+    expect(five.T3).toEqual(groups.T3.slice(9, 12).map((e) => e.row.symbol));
+    // nothing of the Diversifier
+    expect(roundCasesOf('dv1', nightOf('dv1', 16), 4, 'q')).toMatchObject({ cases: [], short: [] });
+  });
+  it('A STOCK AN EARLIER ROUND TOOK is passed over in round 4 wherever it stands in the group\'s order, and under whichever line code it comes up', () => {
+    const base = groupsOf('tf1', rowsOf('tf1')).groups;
+    const entryOf = (symbol) => ({ ...base.T1[0], row: { ...base.T1[0].row, symbol } });
+    const groups = Object.fromEntries(Object.keys(base).map((code) => [code, []]));
+    // the same twelve stocks stand first under both codes, and each code has some of its own behind them
+    groups.T1 = [...'ABCDEFGHIJKL', ...'0123456'].map((s) => entryOf(`ZZ${s}`));
+    groups.T5 = [...'ABCDEFGHIJKL', ...'MNOPQRSTUV'].map((s) => entryOf(`ZZ${s}`));
+    const oneOf = (round) => { const taken = takenOf('tf1', groups, round); return [taken.T1, taken.T5].map((list) => list.map((s) => s.slice(2)).join('')); };
+    expect([1, 2, 3].map(oneOf)).toEqual([['ABC', 'DEF'], ['GHI', 'JKL'], ['012', 'MNO']]);
+    // round 4: every stock at the head of both lists went in an earlier round, under the one code or the other
+    expect(oneOf(4)).toEqual(['345', 'PQRS']);
+  });
+  it('A GROUP THAT CANNOT GIVE ITS COUNT IS NAMED, with what it was asked, what it can give and how many rows it holds; rounds 1 to 3 take what there is and name none', () => {
+    const wide = nightOf('tf1', 16);
+    const groups = { ...wide, T4: wide.T4.slice(0, 14), T2: wide.T2.slice(0, 9), T8: [] };
+    const four = roundCasesOf('tf1', groups, 4, 'p');
+    expect(four.short).toEqual([
+      { code: 'T2', asked: 1, gives: 0, rows: 9 },
+      { code: 'T4', asked: 6, gives: 5, rows: 14 },
+      { code: 'T8', asked: 3, gives: 0, rows: 0 },
+    ]);
+    // a group with no row of which none is asked is not short
+    expect(roundCasesOf('tf1', { ...wide, T3: [], T9: [] }, 4, 'p').short).toEqual([]);
+    for (const round of [1, 2, 3]) expect(roundCasesOf('tf1', groups, round, 'p').short, `round ${round}`).toEqual([]);
+    expect(roundCasesOf('tf1', groups, 3, 'p').byCode.T8).toEqual({ rows: 0, taken: 0 });
   });
   it('THE HASH\'S ORDER, not the file\'s: rows of one line code with different stocks are ordered by their hash, whatever order they came in', () => {
     const t1 = rowsOf('tf1')[0];

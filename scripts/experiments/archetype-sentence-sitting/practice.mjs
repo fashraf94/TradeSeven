@@ -24,17 +24,27 @@
 // rounds are DEALT from round 1 on, and each passes over every stock the rounds before it took (dealtOf below). How many
 // rounds the pin table holds is not asked anywhere in this file, so a longer table changes no round that has run.
 //
-// `T9` and `D8` have no row on the practice night. Each round also calls the two made-up fixture packets for them
-// (session 1's own made-up rows), counted apart from the round's rates.
+// A ROUND MAY ASK FOR COUNTS OF ITS OWN (the plan thread, 30 Dec 2026): round 4 takes the Trend Follower's rows alone, and of
+// each line code the number pins.mjs PRACTICE_ROWS names. The rule of the deal is the same one: the rounds before it are dealt
+// first, each with its own counts, and no stock of theirs comes back. A group that cannot give its count is said to be short,
+// and the runner then refuses the round. A round that is not in that table takes three a line code, as before.
+//
+// `T9` and `D8` have no row on the practice night. Each round of both families also calls the two made-up fixture packets for
+// them (session 1's own made-up rows), counted apart from the round's rates.
 
 import { createHash } from 'node:crypto';
 import { CODES, EXAMINED_FAMILIES, ISO_DAY, REFUSALS, isObject } from '../../../api/_utils/archetypeSentence/model.js';
 import { packetOf } from '../../../api/_utils/archetypeSentence/packet.js';
 import { MADE_UP_ROWS, inputFor } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
-import { EXAM_LAST_NIGHT } from './pins.mjs';
+import { EXAM_LAST_NIGHT, PRACTICE_ROWS } from './pins.mjs';
 
-/** How many rows a line code gets in one round. */
+/** How many rows a line code gets in one round, unless the round has counts of its own (rowsAskedOf). */
 export const ROWS_A_CODE = 3;
+/** How many rows one round asks of each line code of a family: its own counts where the pin table has them, and there a code or a family it does not name gives none; else three. */
+export function rowsAskedOf(family, round) {
+  const own = Object.hasOwn(PRACTICE_ROWS, round) ? PRACTICE_ROWS[round] : null;
+  return Object.fromEntries(Object.keys(CODES[family]).map((code) => [code, own === null ? ROWS_A_CODE : own[family]?.[code] ?? 0]));
+}
 /**
  * ROUND 1 AS IT RAN (28 Dec 2026). The table held two rounds that day, and the covered group left out every stock that
  * either of the two would take under its own line code: the first six of each group. That is a fact of a round that has
@@ -113,7 +123,8 @@ export function groupsOf(family, rows) {
 /**
  * What one round takes of one family, by line code. The rounds before it are dealt first, so a stock that any of them took
  * is passed over, under whichever line code it comes up again. Within a round the own line codes take first, each its next
- * three in the hash's order, then the covered group its next three in its own order.
+ * three in the hash's order, then the covered group its next three in its own order: three, or the count the round asks of
+ * that code (rowsAskedOf).
  * @returns {Record<string, object[]>}  the entries of groupsOf that the round takes
  */
 function dealtOf(family, groups, round) {
@@ -125,9 +136,10 @@ function dealtOf(family, groups, round) {
     // round 1's covered group passed over more than the stocks round 1 took: LEFT_OUT_OF_ROUND_1
     const leftOut = new Set(n === 1 ? ownCodes.flatMap((code) => groups[code].slice(0, LEFT_OUT_OF_ROUND_1).map((entry) => entry.row.symbol)) : []);
     taken = Object.fromEntries(codes.map((code) => [code, []]));
+    const asked = rowsAskedOf(family, n);
     for (const code of [...ownCodes, ...codes.filter((c) => c === COVERED_CODE)]) {
       for (const entry of groups[code]) {
-        if (taken[code].length === ROWS_A_CODE) break;
+        if (taken[code].length === asked[code]) break;
         const { symbol } = entry.row;
         if (takenStocks.has(symbol) || (code === COVERED_CODE && leftOut.has(symbol))) continue;
         takenStocks.add(symbol);
@@ -140,21 +152,25 @@ function dealtOf(family, groups, round) {
 
 /**
  * One round's cases of one family, in the pack's own case shape and in the line codes' own order: what the round takes of
- * each group. `rows` is how many rows of the night read as the code, taken by an earlier round or not.
- * @returns {{ cases: object[], byCode: Record<string, { rows: number, taken: number }> }}
+ * each group. `rows` is how many rows of the night read as the code, taken by an earlier round or not. `short` is for a round
+ * with counts of its own: each group that could not give its count. (Any other round takes what there is, and is never short.)
+ * @returns {{ cases: object[], byCode: Record<string, { rows: number, taken: number }>, short: { code: string, asked: number, gives: number, rows: number }[] }}
  */
 export function roundCasesOf(family, groups, round, letter) {
   const dealt = dealtOf(family, groups, round);
+  const asked = rowsAskedOf(family, round);
   const cases = [];
   const byCode = {};
+  const short = [];
   for (const code of Object.keys(CODES[family])) {
     byCode[code] = { rows: groups[code].length, taken: dealt[code].length };
+    if (Object.hasOwn(PRACTICE_ROWS, round) && dealt[code].length < asked[code]) short.push({ code, asked: asked[code], gives: dealt[code].length, rows: groups[code].length });
     for (const t of dealt[code]) cases.push({ caseId: `${letter}${String(cases.length + 1).padStart(3, '0')}`, times: 1, family: t.family, row: t.row, cover: t.cover, plan: t.plan });
   }
-  return { cases, byCode };
+  return { cases, byCode, short };
 }
 
-/** The two made-up fixture cases of a round, one a family: the line code no practice row reaches. */
+/** The two made-up fixture cases of a round of both families, one a family: the line code no practice row reaches. */
 export function fixtureCasesOf() {
   return EXAMINED_FAMILIES.map((family, k) => {
     const name = FIXTURE_CODES[family];

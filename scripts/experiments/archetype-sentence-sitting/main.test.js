@@ -21,6 +21,7 @@ import { CHECKOUT, EXIT, HALT_AFTER, RUNNING_FILE, codeAsRunOf, factsLinesOf, ow
 import { judgeCeilingOf, sentenceCeilingOf } from './money.mjs';
 import { callsOf, loadOf, sha256Of } from './pack.mjs';
 import { JUDGES, MODEL_TURN_FILE, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN } from './pins.mjs';
+import { groupsOf, roundCasesOf } from './practice.mjs';
 import { requestOf } from './sentence.mjs';
 import { TEMPLATES } from './trial.mjs';
 import { folderHashOf } from './where.mjs';
@@ -290,7 +291,8 @@ describe('refused before anything is spent', () => {
   it('practice: a round that is no round, a go for another round, and a prices file that is not the dry run\'s', async () => {
     const p = practiceOf();
     const args = ['practice', '--snapshot', p.prices, '--print', p.print];
-    for (const round of ['4', '9']) await refusedWith([...args, '--round', round], p.dry, 'practice has the rounds 1, 2 and 3, and no other');
+    for (const round of ['5', '9']) await refusedWith([...args, '--round', round], p.dry, 'practice has the rounds 1, 2, 3 and 4, and no other');
+    await refusedWith([...args, '--round', '4', '--founder-said-go', 'practice-3'], p.dry, '--round 4 and the go\'s value name two different rounds');
     await refusedWith([...args, '--round', '3', '--founder-said-go', 'practice-2'], p.dry, '--round 3 and the go\'s value name two different rounds');
     await refusedWith([...args, '--round', '2', '--founder-said-go', 'practice-1'], p.dry, '--round 2 and the go\'s value name two different rounds');
     await refusedWith([...args, '--founder-said-go', 'sitting-tf1-a'], p.dry, 'this command spends practice round 1, and its go is: --founder-said-go practice-1. Any other value is refused');
@@ -508,7 +510,7 @@ describe('a run that cannot write, or cannot reach its judge', () => {
     expect([free.code, p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, 0, false]);
     const s = sittingOf();
     const sitting = await run(['sitting', s.file, '--print', s.print], s.dry);
-    expect(sitting.lines.find((l) => l.includes('the most it can cost'))).toMatch(/\(by its size limits \$0\.\d\d; the cap \$5\.00\)$/);
+    expect(sitting.lines.find((l) => l.includes('the most it can cost'))).toMatch(/\(by its size limits \$[0-4]\.\d\d; the cap \$5\.00\)$/);
     expect(sitting.lines.at(-1)).toBe(`Everything loaded. Nothing was spent: a paid run needs --founder-said-go ${s.go}`);
   });
   it('a made-up run writes its files into the print and nowhere in the repository, and takes the sentence\'s key out of the process whatever happened', async () => {
@@ -774,6 +776,82 @@ describe('one counts page for a round, a sitting or a finishing', () => {
     // the trial's table gives the new kind a column of its own, last of the four
     expect(page).toContain('| wrong_direction | number_tied_wrong | outside_fact | plans_called_own | Clean flagged of 10 |');
     expect(JSON.parse(readFileSync(path.join(p.print, 'end.json'), 'utf8'))).toMatchObject({ state: 'finished', judgesStopped: [] });
+  });
+  /** Round 4's arguments and its made-up night, and the packets its model is handed. */
+  const roundFourOf = ({ stocks = STOCKS_FOR_THREE_ROUNDS, ...extra } = {}) => {
+    const p = practiceOf({ stocks, ...extra });
+    const packets = [];
+    const turn = p.dry.turn;
+    p.dry.turn = (request, about) => { packets.push(JSON.parse(request.user)); return turn(request, about); };
+    return { p, packets, args: ['practice', '--snapshot', p.prices, '--print', p.print, '--round', '4'] };
+  };
+  const NO_TRIAL = '**No planted-fault trial was run in this round.** The exam\'s owner takes round 3\'s trial as the bar for the judge named above.';
+  it('ROUND 4, THE FREE CHECK: it loads the Trend Follower\'s 26 rows alone, says there is no trial, and ends on "Everything loaded" with the go practice-4', async () => {
+    const { p, args } = roundFourOf();
+    const { code, lines } = await run(args, p.dry);
+    expect([code, lines.at(-1)]).toEqual([EXIT.ok, 'Everything loaded. Nothing was spent: a paid run needs --founder-said-go practice-4']);
+    expect(lines).toContain('  tf1: by line code, rows and taken for round 4: T1 15/3, T2 30/1, T3 30/0, T4 15/6, T5 45/4, T6 30/6, T7 15/3, T8 15/3, T9 15/0');
+    expect(lines).toContain('  the planted-fault trial: none in this round');
+    expect(lines.filter((l) => l.includes('dv1') || /planted and \d+ clean/.test(l))).toEqual([]);
+    expect(lines.find((l) => l.includes('the most it can cost'))).toMatch(/the cap \$2\.00\)$/);
+    expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
+  });
+  it('ROUND 4 RUNS WHOLE under its own go: 26 sentence calls, all the Trend Follower\'s, none on a stock an earlier round took; the second judge alone; no fixture call and no trial', async () => {
+    const { p, packets, args } = roundFourOf({ approvedOf: (family) => family === 'tf1', script: new Map([['p001.1', { sentence: 'Its trend is up, which means the move has help.' }], ['p002.1', { sentence: 'Its volume is too light for me.' }]]) });
+    const { code, lines } = await run([...args, '--founder-said-go', 'practice-4'], p.dry, { now: p.t.clock.now });
+    expect([code, lines.at(-1)]).toEqual([EXIT.ok, 'Finished: every planned call was made.']);
+    expect(p.t.made.map((m) => m.call)).toEqual(Array.from({ length: 26 }, (_, k) => `p${String(k + 1).padStart(3, '0')}.1`));
+    expect(new Set(packets.map((packet) => packet.family))).toEqual(new Set(['tf1']));
+    // what was called, from the round's own ledger, against the deal of the same night: a packet names no stock, so each call's
+    // packet is held to the one of its place in round 4's deal, and the deal's stocks to those of rounds 1 to 3
+    const records = [...readLedgerOf(readFileSync(path.join(p.print, LEDGER_FILES.calls), 'utf8')).answers.values()];
+    const countOf = (codes) => codes.reduce((n, code) => ({ ...n, [code]: (n[code] ?? 0) + 1 }), {});
+    expect(countOf(records.map((r) => r.code))).toEqual({ T1: 3, T2: 1, T4: 6, T5: 4, T6: 6, T7: 3, T8: 3 });
+    const { groups } = groupsOf('tf1', madeUpPracticeRowsOf(STOCKS_FOR_THREE_ROUNDS).tf1);
+    const dealt = roundCasesOf('tf1', groups, 4, 'p').cases;
+    expect(records.map((r) => r.packet)).toEqual(loadOf(dealt, { window: 'practice' }).loaded.map((c) => c.packet));
+    const called = dealt.map((c) => c.row.symbol);
+    const earlier = [1, 2, 3].flatMap((round) => roundCasesOf('tf1', groups, round, 'p').cases.map((c) => c.row.symbol));
+    expect([new Set(called).size, called.filter((symbol) => earlier.includes(symbol))]).toEqual([26, []]);
+    // the second judge reads the 24 shown sentences, and nobody reads anything else
+    expect(p.j.made.map((m) => m.model)).toEqual(Array.from({ length: 24 }, () => 'made-up/judge-two'));
+    // the print holds no trial, and the page says why in one line; it gives shown and refused by line code and by answer
+    expect(existsSync(path.join(p.print, 'trial.json'))).toBe(false);
+    const page = readFileSync(p.dry.countsPath, 'utf8');
+    expect(page.startsWith('# The archetype\'s own sentence (task 6.1): practice round 4: a DRY RUN on made-up rows with a made-up model\n')).toBe(true);
+    expect(page.split('\n').filter((l) => l.includes('trial'))).toEqual([NO_TRIAL]);
+    expect(page).toContain('First calls: own_conclusion/follows 1, own_conclusion/judges 1. Repeat calls: none.');
+    expect(page).toContain([
+      '| T1 | found | 3 | 3 | 1 | 1 | 0 | 2 | 0 | 0 |', '| T2 | found | 1 | 1 | 1 | 1 | 0 | 0 | 0 | 0 |', '| T4 | waiting | 6 | 6 | 6 | 6 | 0 | 0 | 0 | 0 |', '| T5 | waiting | 4 | 4 | 4 | 4 | 0 | 0 | 0 | 0 |',
+      '| T6 | waiting | 6 | 6 | 6 | 6 | 0 | 0 | 0 | 0 |', '| T7 | nothing yet | 3 | 3 | 3 | 3 | 0 | 0 | 0 | 0 |', '| T8 | nothing yet | 3 | 3 | 3 | 3 | 0 | 0 | 0 | 0 |', '',
+    ].join('\n'));
+    for (const row of ['| found | 4 | 4 | 2 | 2 | 0 | 2 | 0 |', '| waiting | 16 | 16 | 16 | 16 | 0 | 0 | 0 |', '| nothing yet | 6 | 6 | 6 | 6 | 0 | 0 | 0 |']) expect(page).toContain(`${row}\n`);
+    expect(page).not.toMatch(/dv1|made-up\/judge-one|\bD\d\b|fixture/);
+    expect(JSON.parse(readFileSync(path.join(p.print, 'end.json'), 'utf8'))).toMatchObject({ state: 'finished', sentenceCalls: 26, judgeCalls: 24, judgesStopped: [] });
+    expect(JSON.parse(readFileSync(path.join(p.print, 'counts.json'), 'utf8')).trial).toBe(null);
+  });
+  it('ROUND 4 WITH A GROUP THAT CANNOT GIVE ITS COUNT IS REFUSED BEFORE A CALL, with the go and without it: it says which group and how many it holds', async () => {
+    const { p, args } = roundFourOf({ stocks: STOCKS_FOR_THREE_ROUNDS - 1 });
+    const refusal = 'REFUSED: practice round 4 cannot be dealt whole: tf1 T4 holds 14 rows and can give 5 of the 6 asked (a stock an earlier round took is passed over)';
+    for (const argv of [args, [...args, '--founder-said-go', 'practice-4']]) {
+      const { code, lines } = await run(argv, p.dry, { now: p.t.clock.now });
+      expect([code, lines.at(-2), lines.at(-1)]).toEqual([EXIT.refused, refusal, 'Nothing was spent.']);
+    }
+    expect([p.t.made.length, p.j.made.length, existsSync(p.print), existsSync(p.dry.countsPath)]).toEqual([0, 0, false, false]);
+    // more than one short group: each is named
+    const narrow = roundFourOf({ stocks: STOCKS_A_ROW });
+    expect((await run(narrow.args, narrow.p.dry)).lines.at(-2)).toBe('REFUSED: practice round 4 cannot be dealt whole: tf1 T1 holds 7 rows and can give 0 of the 3 asked; tf1 T4 holds 7 rows and can give 0 of the 6 asked; tf1 T6 holds 14 rows and can give 5 of the 6 asked; tf1 T7 holds 7 rows and can give 0 of the 3 asked; tf1 T8 holds 7 rows and can give 0 of the 3 asked (a stock an earlier round took is passed over)');
+  });
+  it('ROUND 4 NEEDS THE TREND FOLLOWER\'S TEXT APPROVED (and no other: the round above runs on that one alone)', async () => {
+    const { p, args } = roundFourOf({ approvedOf: (family) => family !== 'tf1' });
+    const { code, lines } = await run([...args, '--founder-said-go', 'practice-4'], p.dry, { now: p.t.clock.now });
+    expect([code, lines.at(-2)]).toEqual([EXIT.refused, 'REFUSED: the "what it weighs" text is not approved for tf1. A paid run of any kind is refused until it is']);
+    expect([p.t.made.length, p.j.made.length, existsSync(p.print)]).toEqual([0, 0, false]);
+  });
+  it('ONLY A ROUND WITH NO TRIAL SAYS SO: a sitting has none either, and its page has no word on one', async () => {
+    const s = sittingOf();
+    expect((await paid(s)).code).toBe(EXIT.ok);
+    expect(readFileSync(s.dry.countsPath, 'utf8')).not.toMatch(/trial/i);
   });
   it('a page\'s name is its day and its own name, whole: another round\'s, a part\'s, or a file with no day in front is no page of it', () => {
     const dir = path.join(TMP, 'pages'); mkdirSync(dir);

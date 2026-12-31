@@ -13,7 +13,8 @@
 //   the answer's own endings that were dropped; shown sentences that carry a packet number or date code's line does not
 //   distinct sentences on the repeated cases; each call's time; the judge's answers as counts; the cost
 // A practice round's page adds: the shown share weighted to a pack's mix of codes, the two fixture calls counted apart,
-// and the planted-fault trial of each judge.
+// and the planted-fault trial of each judge. A round with no trial says so in one line in the trial's place, and one with no
+// fixture call has no such set.
 //
 // THE PAGE COUNTS AND JUDGES NOTHING: it holds no floor. What a count means for the exam is the exam owner's reading.
 //
@@ -321,15 +322,19 @@ function trialLinesOf(trial, judgeModels, short) {
   return out;
 }
 
+/** The one line that stands where the trial's table would, on the page of a practice round that has none. */
+export const NO_TRIAL_LINE = '**No planted-fault trial was run in this round.** The exam\'s owner takes round 3\'s trial as the bar for the judge named above.';
+
 /**
  * The counts page, as text.
  * @param {object} p
  *   stamp    what the run was: `{ title, madeUp, mode, round, commit, versions, prompts, checks, models, judgeWords, sentenceFolder, codeAsRun, source, capUsd, startedAt, finishedAt }`
  *   sets     `[{ title, family, counts, weighted }]`: each family's counts, and a round's fixture calls
  *   trial    null, or `{ counts, short }` for a practice round
+ *   noTrial  true for a practice round that is run with no trial: the page then says so. A sitting has none and says nothing
  *   end      `{ state: 'finished'|'stopped', why, spentMicro, sentenceCalls, judgeCalls, torn }`
  */
-export function countsPageOf({ stamp, sets, trial = null, end }) {
+export function countsPageOf({ stamp, sets, trial = null, noTrial = false, end }) {
   const out = [`# ${stamp.title}${stamp.madeUp ? ': a DRY RUN on made-up rows with a made-up model' : ''}`, ''];
   out.push('Numbers and code\'s own names only. This page holds no case, no packet value and no word a model wrote.', '');
   if (stamp.madeUp) out.push('**A dry run: no model was called and nothing was spent.** Every number below is of made-up rows and made-up answers.', '');
@@ -360,6 +365,7 @@ export function countsPageOf({ stamp, sets, trial = null, end }) {
   out.push('The two hashes of the code as this run found it are a stamp: nothing is held to them. A file is hashed with its line ends as line feeds, as git holds it. The folder\'s hash is the SHA-256 of two lines for each file, its name and its own hash, in the order git lists the files.', '');
   for (const s of sets) out.push(...setLinesOf(s.title, s.counts, { family: s.family, mix: s.weighted ? PACK_MIX : null, judgeModels: stamp.models.judges }));
   if (trial !== null) out.push(...trialLinesOf(trial.counts, stamp.models.judges, trial.short));
+  else if (noTrial) out.push(NO_TRIAL_LINE, '');
   return `${out.join('\n')}\n`;
 }
 

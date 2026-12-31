@@ -37,8 +37,11 @@ export const PACKET_VERSION = 'archetype-sentence-packet/2';
  *      a value there; and a sentence that calls one of the stock's numbers the archetype's own ("my close") is refused,
  *      under a category of its own (`not_its_own/numbers`). In practice round 2, 8 of 44 answers were refused for naming
  *      levels that the packet holds as null, and 7 of the 35 sentences shown called a number of the stock's "my".
+ *   /6 (the plan thread, 30 Dec 2026): a sentence that draws a conclusion of the model's own is refused, under a reason of its
+ *      own (`own_conclusion`), FOR THE TREND FOLLOWER ALONE. In practice round 3, 2 of its 21 sentences ended in one. No other
+ *      family's sentence is read for it: what the checks do with a Diversifier's answer is what /5 did.
  */
-export const CHECKS_VERSION = 'archetype-sentence-checks/5';
+export const CHECKS_VERSION = 'archetype-sentence-checks/6';
 
 /**
  * THE EXAMINED FAMILIES, a closed list of its own (the plan thread, 27 Dec 2026): NOT "every family the read registers".
@@ -265,13 +268,24 @@ export const NOT_ITS_OWN = Object.freeze({
   itsOwn: Object.freeze(['limit', 'rule', 'floor', 'bar', 'stop', 'target', 'setup', 'check', 'minimum', 'need', 'needs', 'test']),
 });
 
+// ── a conclusion of the model's own ─────────────────────────────────────────
+
+/**
+ * THE FAMILIES WHOSE SENTENCES ARE READ FOR A CONCLUSION OF THE MODEL'S OWN (check 13), a closed list of its own (the plan
+ * thread, 30 Dec 2026): the Trend Follower alone. For any other family the check is not run at all. The words it looks for are
+ * words.js CONCLUSION_WORDS.
+ */
+export const CONCLUSION_FAMILIES = Object.freeze([TF1_FAMILY]);
+
 // ── why a sentence is not shown ─────────────────────────────────────────────
 
 /**
  * The reasons a sentence is refused and, for each, its categories: closed lists, counted by category. They are the first
  * look's section I, with `stray_tail` beside them: what stands after a sentence's end and is not the answer's own ending.
  * Session 2 (the plan thread, 27 Dec 2026) added `weekday_alone` to the date reason, and the reason `code_name`. The
- * change of 28 Dec 2026 added the reason `not_its_own`, and the change of 29 Dec 2026 its category `numbers`.
+ * change of 28 Dec 2026 added the reason `not_its_own`, and the change of 29 Dec 2026 its category `numbers`. The change of
+ * 30 Dec 2026 added the reason `own_conclusion`: `follows`, a word that says what the facts lead to or come from, and
+ * `judges`, a word that says how much a number is.
  */
 export const REFUSED = Object.freeze({
   no_answer: Object.freeze(['deadline', 'model_error', 'model_refusal', 'output_cut_off', 'unparseable_output']),
@@ -288,6 +302,7 @@ export const REFUSED = Object.freeze({
   date_not_in_packet: Object.freeze(['relative_word', 'wrong_weekday', 'weekday_alone', 'other']),
   code_name: Object.freeze(['underscore', 'backtick', 'line_code', 'key_or_id']),
   not_its_own: Object.freeze(['plans', 'sector', 'numbers']),
+  own_conclusion: Object.freeze(['follows', 'judges']),
 });
 /**
  * What is noted and NOT refused: the answer's own ending stood after the sentence and was dropped before any check
