@@ -336,7 +336,8 @@ describe('a direction that leaves companies out', () => {
     expect(printed(paint)).toEqual(['none']);
   });
   it('through the route\'s own handler: it is among the facts and on the owner\'s print, and no company of it and no word of it is on the counts page, in the log, the ledger or the summary, or on the screen', async () => {
-    const sentence = 'I like search companies other than GOOGL';
+    // the phrase comes first, so what is left over does not begin like the sentence: the scrub of a cut sentence cannot hide it here
+    const sentence = 'Aside from GOOGL, I like search companies';
     const said = [];
     const got = await dry({ name: 'dry-7', pack: { ...pack, cases: [{ id: 'S1', part: 'read', runs: 1, sentence }] }, dryModel: madeUpModel({ scripts: { [sentence]: { read: { reading: 'direction', area: 'search companies' } } } }), log: (l) => said.push(l) });
     const [f] = got.facts;
