@@ -66,7 +66,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  DOES_MAX, QUOTE_WORDS, evenShown, factFailsAgainstSource, factFailsOf, hostOf, isDay, noWordsIn, piecesOf, realWordsOf, sayFailsOf, sourceFailsOf,
+  DOES_MAX, QUOTE_WORDS, evenShown, factFailsAgainstSource, factFailsOf, hostOf, isDay, noWordsIn, piecesOf, realWordsOf, sayFailsOf, siteKindOfLink, sourceFailsOf,
 } from './checks.mjs';
 import { BIG_MAX, GROUPS, GROUP_MAX, SMALLER_MAX, fitsGroup, orderBySide, pairIdOf, pairsOf, readList, runOrderOf, sideOf } from './list.mjs';
 
@@ -129,6 +129,11 @@ export function linkKeyOf(url) {
 
 /** The trial run's folder: its rows are used by nothing, and it is never read. */
 const TRIAL_FOLDER = 'run-1';
+/**
+ * Is this folder's name the trial run's, however it is spelt? Windows opens "Run-1", "RUN-1", "run-1." and "run-1 " as
+ * that one folder, so capitals, and dots or spaces at the end, make no other folder of it.
+ */
+export const isTrialFolder = (name) => String(name ?? '').replace(/[. ]+$/, '').toLowerCase() === TRIAL_FOLDER;
 
 /**
  * By pair id, the links a later run does not show the model again: the link of every row of this run that a reader
@@ -136,7 +141,7 @@ const TRIAL_FOLDER = 'run-1';
  * readers' score. Only pairs of the list of today are read.
  */
 export function refusedLinksOf(dir, list = readList()) {
-  if (path.basename(path.resolve(dir)) === TRIAL_FOLDER) throw new Error(`connections record: the folder ${TRIAL_FOLDER} is the trial run's and is never read`);
+  if (isTrialFolder(path.basename(path.resolve(dir)))) throw new Error(`connections record: the folder ${TRIAL_FOLDER} is the trial run's and is never read`);
   const run = loadRunOver(dir, list);
   const score = JSON.parse(readFileSync(path.join(dir, 'readers', 'score.json'), 'utf8'));
   const scored = new Map((score.rows ?? []).map((r) => [r.pair, r]));
@@ -226,12 +231,15 @@ export function seenOf(record) {
  *     dropMaps       `{ place, group }` of a pair's one map taken out, by pair id: { 'a__b': [{ place, group }] }; the
  *                    place is the place's id and the group is needs, boughtBy or goesWith, as the list writes them
  *     say            one fresh reader's answers for the list's sentence, by pair id, for a row whose sentence the list
- *                    changed: { 'a__b': { reader: { q2: 'yes', q4: 'yes' } } }. A `say` text beside it must be the
- *                    list's own sentence: the list holds each pair's sentence, and an answer writes none
+ *                    changed, WITH THE SENTENCE THAT WAS READ: { 'a__b': { say: '...', reader: { q2: 'yes', q4: 'yes' } } }.
+ *                    The `say` text must be there and must be the list's sentence of today: a yes counts only for the
+ *                    very sentence it was said to, so a sentence the list changes later needs a reader again. The list
+ *                    holds each pair's sentence, and an answer writes none of its own
  *     maps           one fresh reader's answer to question 3 for a map line of the list that the run's readers did not
  *                    read (a new line, or one whose group changed), by pair id:
  *                    { 'a__b': [{ place, group, reader: { q3: 'yes' } }] }
- *     link           a changed link, by pair id: { 'a__b': 'https://...' }
+ *     link           a changed link, by pair id: { 'a__b': 'https://...' }; never to a site of a kind that is never a
+ *                    source (checks.mjs siteKindOfLink: the sites a run's results are dropped for)
  *   dropCompanies  tickers taken out, by place id: { 'place-id': ['SYM'] }
  *   dropPlaces     place ids left out of the file; every row to or from one goes with it
  * An answer that names something that is not there (a part that is no part of an answer, a run that is none of the
@@ -257,7 +265,11 @@ function answerOf(decisions, { runs, places, pairById }) {
         if (!pairById.get(id).rows.some((r) => isMap(d) && same(r, d))) throw new Error(`connections record: the answer names the map ${String(d?.place)}.${String(d?.group)} for ${id}, which is no map that pair stands on (the place by its id; the group is needs, boughtBy or goesWith)`);
       }
     }
-    for (const [id, url] of Object.entries(link)) if (typeof url !== 'string' || !isHttps(url)) throw new Error(`connections record: the link the answer gives ${id} is no https link`);
+    for (const [id, url] of Object.entries(link)) {
+      if (typeof url !== 'string' || !isHttps(url)) throw new Error(`connections record: the link the answer gives ${id} is no https link`);
+      const kind = siteKindOfLink(url);
+      if (kind) throw new Error(`connections record: the link the answer gives ${id} is from a site that is never a source (${kind})`);
+    }
   }
   for (const id of dropPlaces) if (!places.some((p) => p.id === id)) throw new Error(`connections record: the answer leaves out ${String(id)}, which is no place of the list`);
   for (const [placeId, symbols] of Object.entries(dropCompanies)) {
@@ -334,13 +346,14 @@ export function livingOver({ runs, decisions = {}, list }) {
         if (sourceRefusedBy(scored.get(record.id))) noTo.add(key);
         continue;
       }
-      if (record.row.buys !== pair.uses) { notRead.push({ run: name, pair: pair.id, why: 'its run read another buyer than the list names' }); continue; }
       // the sentence: the list's. Read by the run's own readers, or by one fresh reader (questions 2 and 4)
       const listSay = evenShown(pair.say);
       const fresh = say[pair.id];
       const readHere = record.row.say === listSay;
       if (fresh !== undefined) {
-        if (fresh?.say !== undefined && evenShown(fresh.say) !== listSay) throw new Error(`connections record: the answer writes a sentence for ${pair.id} that is not the list's; the list holds each pair's sentence, and an answer writes none`);
+        // a yes counts only for the very sentence it was said to: the answer carries the sentence that was read, and it is the list's of today
+        if (typeof fresh?.say !== 'string') throw new Error(`connections record: the fresh reader's answers for the sentence of ${pair.id} do not carry the sentence that was read (say); a yes counts only for the very sentence it was said to`);
+        if (evenShown(fresh.say) !== listSay) throw new Error(`connections record: the fresh reader's answers for ${pair.id} were said to a sentence that is not the list's sentence of today; a yes counts only for the very sentence it was said to, and an answer writes none of its own`);
         if (readHere) throw new Error(`connections record: the answer brings a fresh reader's answers for the sentence of ${pair.id}, which the run's own readers read; what did not change is not asked again`);
       }
       // the map lines: the list's. Each read and passed by the run's own readers in that very group, or by one fresh reader (question 3)
@@ -357,6 +370,9 @@ export function livingOver({ runs, decisions = {}, list }) {
         noTo.add(key); // taken out by the design thread
         continue;
       }
+      // a row whose run read another buyer than the list names is not taken. This stands BELOW the design thread's
+      // take-outs, so that a source it took out of such a row is held out of every run all the same
+      if (record.row.buys !== pair.uses) { notRead.push({ run: name, pair: pair.id, why: 'its run read another buyer than the list names' }); continue; }
       for (const r of pair.rows) if (!lines.some((c) => same(c, r))) linesNotRead.push({ run: name, pair: pair.id, place: r.place, group: r.group });
       const sentenceRead = readHere || (fresh?.reader?.q2 === 'yes' && fresh?.reader?.q4 === 'yes');
       if (!sentenceRead) { notRead.push({ run: name, pair: pair.id, why: fresh === undefined ? 'the list changed its sentence, and no fresh reader has read the new one' : 'the fresh reader did not say yes to questions 2 and 4 for the list\'s sentence' }); continue; }
@@ -610,7 +626,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log, li
       const dirs = argv.slice(1).filter((a, i) => !a.startsWith('--') && argv[i] !== '--decisions');
       if (dirs.length === 0 || (at >= 0 && !decisionsFile)) { log('connections record: --write needs at least one run\'s folder'); return 2; }
       const runs = dirs.map((dir) => {
-        if (path.basename(path.resolve(dir)) === TRIAL_FOLDER) throw new Error(`connections record: the folder ${TRIAL_FOLDER} is the trial run's; the record is made from no row of it`);
+        if (isTrialFolder(path.basename(path.resolve(dir)))) throw new Error(`connections record: the folder ${TRIAL_FOLDER} is the trial run's; the record is made from no row of it`);
         const run = loadRunOver(dir, list);
         if (run.summary.mode !== 'real') throw new Error(`connections record: ${run.summary.name} is a dry run; the record is made from real runs alone`);
         if (run.gonePairs.length > 0) log(`connections record: ${run.summary.name} holds pages of ${run.gonePairs.length} pairs the list no longer has; they are not read`);

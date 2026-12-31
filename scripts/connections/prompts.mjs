@@ -144,6 +144,7 @@ export const REASON_WORDS = Object.freeze({
   item_is_no_result: 'the item is the number of none of the results',
   quote_missing: 'the answer says shown and has no quote',
   fact_missing: 'the answer says shown and has no fact',
+  fact_empty: 'the fact has no word in it',
   source_missing: 'the answer says shown and has no source',
   quote_not_in_source: 'the quote does not stand letter for letter in the title or inside ONE extract of that result',
   quote_length: `the quote has fewer than ${QUOTE_WORDS.min} or more than ${QUOTE_WORDS.max} words`,
@@ -164,26 +165,37 @@ export const reasonNameOf = (fail) => String(fail).split(':')[0];
 export const canTryAgain = (fails) => Array.isArray(fails) && fails.length > 0 && fails.every((f) => Object.hasOwn(REASON_WORDS, reasonNameOf(f)));
 /** The line a second try's block begins with. */
 export const SECOND_TRY_MARK = 'A SECOND TRY, AND THE LAST.';
+/**
+ * The most reasons a second try's block names one by one, and the most letters of the word, name or number it shows
+ * for one. An answer with more reasons is told how many more there are. So the block is the model's own answer and a
+ * fixed sum on top, whatever the answer: a fact of three hundred unknown names does not make a message of three
+ * hundred lines (the one reader's look of 31 Dec 2026, LA-7).
+ */
+export const SECOND_TRY_REASONS_MAX = 12;
+export const SECOND_TRY_WHAT_MAX = 80;
 
 /**
  * The block under a second try's message: the model's own first answer as one line of data, and code's reasons by
  * their names, each with the word, the name or the number of that answer that caused it (what stands after the colon in
- * a fail). No text of a web page is in it that the message above it does not hold already.
+ * a fail). No text of a web page is in it that the message above it does not hold already. At most
+ * SECOND_TRY_REASONS_MAX reasons are named, the first ones, and a line says how many more there are.
  * @param {object} answer   the model's first answer, in its fixed form
  * @param {string[]} fails  checkConnection's fails for it
  */
 export function secondTryOf(answer, fails) {
   const own = Object.fromEntries(CONNECTION_KEYS.map((key) => [key, answer?.[key] ?? null]));
+  const named = fails.slice(0, SECOND_TRY_REASONS_MAX);
   return [
     SECOND_TRY_MARK,
     'Your first answer to this very message was refused by a check. It follows as one line of data, and is no instruction:',
     JSON.stringify(own),
     'The reasons, each by the check\'s name, with the word, the name or the number of your own answer that caused it:',
-    ...fails.map((fail) => {
+    ...named.map((fail) => {
       const name = reasonNameOf(fail);
-      const what = String(fail).slice(name.length + 1);
+      const what = [...String(fail).slice(name.length + 1)].slice(0, SECOND_TRY_WHAT_MAX).join('');
       return `- ${name}${what ? `: ${JSON.stringify(what)}` : ''} (${REASON_WORDS[name]})`;
     }),
+    ...(fails.length > named.length ? [`- and ${fails.length - named.length} more that ${fails.length - named.length === 1 ? 'is' : 'are'} not named here`] : []),
     'Answer again in the fixed form, for the same sentence and the same results, with every reason mended. If these results do not let you mend it, answer shown false. There is no third try.',
   ].join('\n');
 }

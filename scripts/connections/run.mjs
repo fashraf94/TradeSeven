@@ -131,7 +131,8 @@ export function refusedFromOf(text) {
   const names = idsOf(text, 'CN_REFUSED_FROM');
   for (const name of names) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes('..')) throw new Error('connections run: CN_REFUSED_FROM names runs\' folders by their own names, never by a path');
-    if (TRIAL_RUNS.includes(name)) throw new Error(`connections run: the folder ${name} is the trial run's and is never read`);
+    // however it is spelt: Windows opens "Run-1", "RUN-1" and "run-1." as the one folder
+    if (TRIAL_RUNS.includes(name.replace(/\.+$/, '').toLowerCase())) throw new Error(`connections run: the folder ${name} is the trial run's and is never read`);
   }
   return names;
 }

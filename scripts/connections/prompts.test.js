@@ -11,7 +11,8 @@ import { lookUpsOf, pairsOf, readList } from './list.mjs';
 import { CAP_USD, largestModelUsdOf, SEARCH_LARGEST_USD } from './money.mjs';
 import {
   COMPANIES_MAX_TOKENS, COMPANIES_SCHEMA, COMPANIES_SYSTEM, CONNECTION_KEYS, CONNECTION_MAX_TOKENS, CONNECTION_SCHEMA, CONNECTION_SYSTEM, DESCRIPTION_CHARS_MAX,
-  EXTRACTS_PER_RESULT, EXTRACT_SENTENCES, FACT_NEVER_BEGINS, FACT_TOLD_WORDS, NUM_RESULTS, REASON_WORDS, SECOND_TRY_MARK, canTryAgain, companiesUserOf,
+  EXTRACTS_PER_RESULT, EXTRACT_SENTENCES, FACT_NEVER_BEGINS, FACT_TOLD_WORDS, NUM_RESULTS, REASON_WORDS, SECOND_TRY_MARK, SECOND_TRY_REASONS_MAX, SECOND_TRY_WHAT_MAX, canTryAgain,
+  companiesUserOf,
   connectionUserOf, reasonNameOf, searchBodyOf, secondTryOf, shownDescriptionOf,
 } from './prompts.mjs';
 import * as prompts from './prompts.mjs';
@@ -200,6 +201,29 @@ describe('one second try for a pair', () => {
     expect(JSON.parse(secondTryOf({ ...first, buys: 'first', say: 'A sentence.', extra: 'x' }, []).split('\n')[2])).toEqual(first);
   });
 
+  it('PLANTED (the one reader\'s look of 31 Dec 2026, LA-7): the block names at most twelve reasons and says how many more there are, and shows at most eighty letters of a word', () => {
+    const many = Array.from({ length: 300 }, (_, i) => `fact_name_not_in_source:Name${i}`);
+    const reasonsOf = (fails) => secondTryOf(first, fails).split('\n').filter((l) => l.startsWith('- '));
+    expect([SECOND_TRY_REASONS_MAX, SECOND_TRY_WHAT_MAX]).toEqual([12, 80]);
+    const reasons = reasonsOf(many);
+    expect(reasons).toHaveLength(13);
+    expect(reasons.slice(0, 12)).toEqual(many.slice(0, 12).map((f) => `- fact_name_not_in_source: "${f.split(':')[1]}" (${REASON_WORDS.fact_name_not_in_source})`));
+    expect(reasons.at(-1)).toBe('- and 288 more that are not named here');
+    // twelve reasons are all named, and no such line stands; thirteen are twelve and the line
+    expect(reasonsOf(many.slice(0, 12))).toHaveLength(12);
+    expect(secondTryOf(first, many.slice(0, 12))).not.toContain('not named here');
+    expect(reasonsOf(many.slice(0, 13)).at(-1)).toBe('- and 1 more that is not named here');
+    // the block of the four reasons above is as it was: every one named, no line more
+    expect(reasonsOf(fails)).toHaveLength(4);
+    // a word of a reason is shown to its eightieth letter and no further
+    expect(reasonsOf([`fact_word:${'w'.repeat(200)}`])).toEqual([`- fact_word: "${'w'.repeat(80)}" (${REASON_WORDS.fact_word})`]);
+    expect(reasonsOf([`fact_word:${'w'.repeat(80)}`])).toEqual([`- fact_word: "${'w'.repeat(80)}" (${REASON_WORDS.fact_word})`]);
+    // so the block is the model's own answer and a fixed sum on top: three hundred reasons make it no longer than thirteen
+    expect(secondTryOf(first, many).length).toBeLessThan(secondTryOf(first, many.slice(0, 13)).length + 10);
+    // the line that ends the block stands after the count, as it stands after the reasons
+    expect(secondTryOf(first, many).split('\n').at(-1)).toMatch(/^Answer again in the fixed form/);
+  });
+
   it('PLANTED: is asked only for reasons the model can mend; a reason that is the list\'s own gets none', () => {
     expect(canTryAgain(['quote_not_in_source'])).toBe(true);
     expect(canTryAgain(['fact_word:will', 'source_word_nowhere:Zed', 'item_is_no_result'])).toBe(true);
@@ -213,7 +237,7 @@ describe('one second try for a pair', () => {
 
   it('PLANTED: has plain words for every reason a check can give the model\'s own answer', () => {
     expect(Object.keys(REASON_WORDS)).toEqual([
-      'item_is_no_result', 'quote_missing', 'fact_missing', 'source_missing', 'quote_not_in_source', 'quote_length', 'fact_not_one_sentence', 'fact_too_long', 'fact_too_short',
+      'item_is_no_result', 'quote_missing', 'fact_missing', 'fact_empty', 'source_missing', 'quote_not_in_source', 'quote_length', 'fact_not_one_sentence', 'fact_too_long', 'fact_too_short',
       'fact_word', 'fact_number_not_in_source', 'fact_name_not_in_source', 'source_empty', 'source_too_long', 'source_word_nowhere', 'source_has_no_name',
     ]);
     // every reason the real check gives for answers that are wrong in the model's own parts is one of them
@@ -227,7 +251,12 @@ describe('one second try for a pair', () => {
       { ...good, quote: 'Made Up Co buys' }, { ...good, fact: 'Made Up Co buys parts. Sample Corp sells.' }, { ...good, fact: `Made Up Co buys ${'sample '.repeat(14)}parts.` },
       { ...good, fact: 'Buys.' }, { ...good, fact: 'Made Up Co will buy sample parts.' }, { ...good, fact: 'Made Up Co buys 40 sample parts.' }, { ...good, fact: 'Nowhere Corp buys sample parts.' },
       { ...good, source: ' ' }, { ...good, source: 'Made Up Times And Many More Words Here' }, { ...good, source: 'Nowhere Daily' }, { ...good, source: 'the times' },
+      // a fact with no word in it (the one reader's look of 31 Dec 2026, LA-5): the model can mend it, so it is asked once more
+      { ...good, fact: '' }, { ...good, fact: ' . ' },
     ];
+    expect(check({ ...good, fact: '' }).fails).toEqual(['fact_empty']);
+    // every name the checks build for a part of the model's own (checks.mjs: a missing part, and the four of a sentence) has its words
+    for (const name of ['quote_missing', 'fact_missing', 'source_missing', 'fact_empty', 'fact_not_one_sentence', 'fact_too_long', 'fact_too_short']) expect(Object.hasOwn(REASON_WORDS, name), name).toBe(true);
     const seen = new Set();
     for (const answer of wrong) {
       const verdict = check(answer);
@@ -304,16 +333,26 @@ describe('what the largest lookups can cost', () => {
     const results = Array.from({ length: NUM_RESULTS }, (_, i) => ({ n: i + 1, title: 'T'.repeat(300), host: 'made-up-times.example', day: '2026-05-06', extracts: Array(3).fill('e'.repeat(1200)) }));
     const bodyOf = (again) => ({ model: MODELS.step, max_tokens: CONNECTION_MAX_TOKENS, system: CONNECTION_SYSTEM, messages: [{ role: 'user', content: connectionUserOf(plants, fuel, 's'.repeat(120), results, { again }) }], output_config: { format: { type: 'json_schema', schema: CONNECTION_SCHEMA } } });
     const firstTry = largestModelUsdOf(bodyOf(null), MODEL_PRICES);
-    // the largest second try: the same message, and under it the largest answer the first try's allowance lets the model write, with every reason
+    // the largest second try: the same message, and under it the largest answer the first try's allowance lets the model
+    // write, with as many reasons as a block names, each with a word longer than a block shows
     const answer = { shown: true, item: 8, quote: 'q'.repeat(900), fact: 'f'.repeat(900), source: 's'.repeat(600) };
-    const secondTry = largestModelUsdOf(bodyOf({ answer, fails: Object.keys(REASON_WORDS).map((name) => `${name}:${'w'.repeat(40)}`) }), MODEL_PRICES);
+    const reasonNames = Object.keys(REASON_WORDS);
+    const failsOf = (n) => Array.from({ length: n }, (_, i) => `${reasonNames[i % reasonNames.length]}:${'w'.repeat(200)}`);
+    const secondTry = largestModelUsdOf(bodyOf({ answer, fails: failsOf(SECOND_TRY_REASONS_MAX) }), MODEL_PRICES);
     const onePair = SEARCH_LARGEST_USD + firstTry + secondTry;
     const firms = Array.from({ length: 8 }, (_, i) => ({ symbol: `S${i}`, name: 'A made-up name', shown: 'd'.repeat(DESCRIPTION_CHARS_MAX) }));
     const placeBody = { model: MODELS.step, max_tokens: COMPANIES_MAX_TOKENS, system: COMPANIES_SYSTEM, messages: [{ role: 'user', content: companiesUserOf(plants, firms) }], output_config: { format: { type: 'json_schema', schema: COMPANIES_SCHEMA } } };
     const onePlace = largestModelUsdOf(placeBody, MODEL_PRICES);
-    // a second try is the first try and a short block: it is never much dearer than the first
+    // a second try is the first try and a block: the model's own answer and a fixed sum on top. It is dearer than the
+    // first by less than two cents at the most, whatever the answer (the one reader's look of 31 Dec 2026, LA-7: an
+    // answer with three hundred reasons once made a block of three hundred lines, and this row said otherwise)
     expect(secondTry).toBeGreaterThan(firstTry);
-    expect(secondTry).toBeLessThan(firstTry * 1.25);
+    const onTop = secondTry - firstTry;
+    expect(onTop).toBeLessThan(0.02);
+    expect(largestModelUsdOf(bodyOf({ answer, fails: failsOf(300) }), MODEL_PRICES) - firstTry).toBeLessThan(onTop + 0.0005);
+    // and the same sum on top of a short message as on top of the longest: the block does not grow with the results
+    const shortBodyOf = (again) => ({ ...bodyOf(again), messages: [{ role: 'user', content: connectionUserOf(plants, fuel, 's'.repeat(120), results.slice(0, 1), { again }) }] });
+    expect(largestModelUsdOf(shortBodyOf({ answer, fails: failsOf(300) }), MODEL_PRICES) - largestModelUsdOf(shortBodyOf(null), MODEL_PRICES)).toBeLessThan(onTop + 0.0005);
     // one lookup with both its tries always fits under the cap by a wide margin, so the cap can only end a run between calls
     expect(onePair).toBeLessThan(0.45);
     expect(onePlace).toBeLessThan(0.15);

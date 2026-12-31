@@ -143,6 +143,10 @@ describe('the run\'s settings', () => {
     expect(refusedFromOf(' run-1b , run-2 ')).toEqual(['run-1b', 'run-2']);
     expect(askedOf({ CN_REFUSED_FROM: 'run-1b' })).toMatchObject({ refusedFrom: ['run-1b'] });
     for (const trial of ['run-1', 'run-1b,run-1', 'run-1 , run-1b']) expect(() => refusedFromOf(trial), trial).toThrow(/the folder run-1 is the trial run's and is never read/);
+    // however it is spelt (the one reader's look of 31 Dec 2026, LA-2): Windows opens each of these as the folder run-1
+    for (const spelt of ['Run-1', 'RUN-1', 'run-1.', 'rUn-1', 'run-1b,RUN-1.']) expect(() => refusedFromOf(spelt), spelt).toThrow(/is the trial run's and is never read/);
+    // the control: a run whose name only begins so is no trial run
+    expect(refusedFromOf('Run-1b,run-10,run-1-b')).toEqual(['Run-1b', 'run-10', 'run-1-b']);
     expect(() => askedOf({ CN_REFUSED_FROM: 'run-1' })).toThrow(/the folder run-1 is the trial run's and is never read/);
     for (const noName of ['../run-1b', 'a/b', 'C:\\runs\\run-1b', '/run-1b', 'run 1b', '.', '..', 'run-1b/..', '-x']) expect(() => refusedFromOf(noName), noName).toThrow(/by their own names, never by a path/);
     expect(() => refusedFromOf('run-1b,run-1b')).toThrow(/names at least one id, each once/);
@@ -1299,6 +1303,30 @@ describe('the list of 31 Dec 2026: the sentence and the reading are the list\'s,
       const none = await commandRun(parent2, { CN_REFUSED_FROM: 'none' });
       expect(none.lines[2]).toBe('connections run: links held out, refused by a reader of no earlier run: 0, for 0 pairs');
       expect(none.out.pairRecords[0].results).toHaveLength(2);
+    });
+
+    it('PLANTED (the one reader\'s look of 31 Dec 2026): two earlier runs are named, and the links of both are held out, not the last one\'s alone', async () => {
+      const parent = tempParent();
+      await earlierRun(parent, 'run-0', ['q1']);
+      const second = await earlierRun(parent, 'run-00', ['q5']);
+      // the second earlier run's row stands on the other page the search finds for this pair
+      const pageFile = path.join(second.dir, 'pairs', `${pair.id}.json`);
+      const page = JSON.parse(readFileSync(pageFile, 'utf8'));
+      const [one, other] = page.results.map((r) => r.url);
+      expect(page.row.url).toBe(one);
+      expect(other).not.toBe(one);
+      writeFileSync(pageFile, JSON.stringify({ ...page, row: { ...page.row, url: other } }));
+      const { out, lines } = await commandRun(parent, { CN_REFUSED_FROM: 'run-0,run-00' });
+      expect(lines[2]).toBe('connections run: links held out, refused by a reader of run-0, run-00: 2, for 1 pairs');
+      expect(out.summary.leftOutLinks).toEqual({ pairs: 1, links: 2 });
+      // neither page is shown to the model again, so the pair has nothing to show
+      expect(out.pairRecords[0]).toMatchObject({ outcome: 'no_usable_result', results: [] });
+      expect(out.pairRecords[0].dropped.filter((d) => d.why === 'refused_in_an_earlier_run')).toHaveLength(2);
+      // the control: each run alone holds out its own one link, and the other page is shown
+      const parentOne = tempParent();
+      await earlierRun(parentOne, 'run-0', ['q1']);
+      const alone = await commandRun(parentOne, { CN_REFUSED_FROM: 'run-0' });
+      expect(alone.out.pairRecords[0].results.map((r) => r.url)).toEqual([other]);
     });
 
     it('PLANTED: never reads the folder run-1, whatever it holds: the run is refused before anything is read or made', async () => {

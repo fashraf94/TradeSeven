@@ -18,6 +18,8 @@ import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, id
 vi.setConfig({ testTimeout: 30_000 });
 
 let world;
+/** A pair's sentence as the list of the tests' world has it: the sentence a fresh reader is given. */
+const sayOfList = (pairId) => pairsOf(world.list.places).find((p) => p.id === pairId).say;
 let items;
 let companies;
 let planted;
@@ -880,7 +882,7 @@ describe('mended after the fifth review: the sheet', () => {
     // the second run read that pair under a sentence the list no longer has, and one fresh reader has read the list's for it
     const second = laterRun('dry-2', all, { [two.pair]: { say: 'An earlier made-up line stands here.' } });
     const third = laterRun('dry-3', all);
-    const changed = { say: { [two.pair]: { reader: { q2: 'yes', q4: 'yes' } } } };
+    const changed = { say: { [two.pair]: { say: sayOfList(two.pair), reader: { q2: 'yes', q4: 'yes' } } } };
     const decisions = { rows: { 'dry-2': changed, 'dry-3': { dropMaps: { [two.pair]: [{ place: a.place, group: a.group }] } } } };
     const earlier = [{ run: world.run, score: firstScore }, { run: second, score: firstScore }];
     // the first run's row comes first for that pair, so the fresh reader's answers under the second run are not used
@@ -898,7 +900,7 @@ describe('mended after the fifth review: the sheet', () => {
     expect(sheetOf({ run: world.run, score: firstScore, list: world.list })).not.toContain('- Not used');
     // an answer that writes a sentence of its own is refused: the list holds each pair's sentence
     const written = { rows: { 'dry-2': { say: { [two.pair]: { say: 'A reworded made-up line stands here.', reader: { q2: 'yes', q4: 'yes' } } } } } };
-    expect(() => sheetOf({ run: third, score: firstScore, list: world.list, earlier, decisions: written })).toThrow(/writes a sentence for .+ that is not the list's/);
+    expect(() => sheetOf({ run: third, score: firstScore, list: world.list, earlier, decisions: written })).toThrow(/were said to a sentence that is not the list's sentence of today/);
   });
 
   it('PLANTED (reviews SC-1, SB-1): the spares\' line tells how the rows of the runs stand, and is the same when the answer to this sheet takes the pair out of the file', () => {
@@ -1086,7 +1088,7 @@ describe('the list of 31 Dec 2026 on the sheet', () => {
     expect(plain).toContain(`: ${items.length - 1 + 3} pairs live, on `);
     // one fresh reader's yes to questions 2 and 4 for the one, to question 3 for the other, and the filing's own link for a third
     const LINK = 'https://made-up-filings.example/the-filing-itself';
-    const text = sheet({ say: { [one.pair]: { reader: { q2: 'yes', q4: 'yes' } } }, maps: { [two.pair]: [{ place: b.place, group: b.group, reader: { q3: 'yes' } }] }, link: { [three.pair]: LINK } });
+    const text = sheet({ say: { [one.pair]: { say: sayOfList(one.pair), reader: { q2: 'yes', q4: 'yes' } } }, maps: { [two.pair]: [{ place: b.place, group: b.group, reader: { q3: 'yes' } }] }, link: { [three.pair]: LINK } });
     const rows = rowsUnder(text, FIRST);
     expect(rows).toHaveLength(items.length);
     // the sentence in the table is the list's, and not the one the run read
@@ -1103,7 +1105,7 @@ describe('the list of 31 Dec 2026 on the sheet', () => {
     expect(text).not.toContain(NO_LINE);
     expect(text).toContain(`: ${items.length + 3} pairs live, on `);
     // a fresh reader's "no" takes neither: the row with the changed sentence stays out, and the other keeps its one line
-    const refused = sheet({ say: { [one.pair]: { reader: { q2: 'yes', q4: 'no' } } }, maps: { [two.pair]: [{ place: b.place, group: b.group, reader: { q3: 'no' } }] } });
+    const refused = sheet({ say: { [one.pair]: { say: sayOfList(one.pair), reader: { q2: 'yes', q4: 'no' } } }, maps: { [two.pair]: [{ place: b.place, group: b.group, reader: { q3: 'no' } }] } });
     expect(rowsUnder(refused, FIRST).some((c) => c[8] === linkCell(one.url))).toBe(false);
     expect(lineOf(refused, NOT_TAKEN)).toBe(`${NOT_TAKEN}${cell(notReadLineOf({ run: 'dry-1', pair: one.pair, why: 'the fresh reader did not say yes to questions 2 and 4 for the list\'s sentence' }))}.`);
     expect(rowsUnder(refused, FIRST).find((c) => c[8] === linkCell(two.url))[1]).toBe(GROUP_WORDS[a.group]);

@@ -20,6 +20,8 @@
 //      Every word of the source's short name that is written as a
 //      name stands in the title, or is a whole part of the site's address (never a few letters of a longer part): the
 //      model writes that name, and nothing else checks it.
+//      A NAME of the fact, and a word of the source's short name, may also stand in any extract of the same result (the
+//      plan thread's page of 31 Dec 2026, 12:03 PM). A number may not: it stands in the quote or the title.
 //   3. THE SENTENCE (`say`) holds no digit and names no company.
 //   4. THE WORDS. `say` and `fact` are one sentence each, end with a period and keep to their lengths; `say` has its
 //      one period as its last letter. `say` has none of SAY_ONLY_WORDS, and neither has a word of NO_WORDS or a form

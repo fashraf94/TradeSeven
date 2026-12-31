@@ -12,11 +12,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { RESEARCH_SESSION_UNIVERSE } from '../../api/_utils/sharedResearch/sessionUniverse.js';
 import { evenShown } from './checks.mjs';
-import { GROUPS, GROUP_MAX, pairsOf, readList } from './list.mjs';
+import { GROUPS, GROUP_MAX, LIST_FILE, pairsOf, readList } from './list.mjs';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
 import {
   DECISION_KEYS, HOLD_OUT_QUESTIONS, NOT_READ, PLACES_MAX, RECORD_FILE, ROW_DECISION_KEYS, cutLineOf, linkKeyOf, livingOf, livingOver, loadRunOver, main, notReadLineOf, orderOf,
-  readRecord, readersOutOf, recordFailsOf, recordOf, recordTextOf, refusedLinksOf, seenOf, sourceRefusedBy, unusedSayLineOf,
+  isTrialFolder, readRecord, readersOutOf, recordFailsOf, recordOf, recordTextOf, refusedLinksOf, seenOf, sourceRefusedBy, unusedSayLineOf,
 } from './record.mjs';
 import { TEST_TODAY, TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 
@@ -66,6 +66,8 @@ const failsOf = (record) => recordFailsOf(record, { list, onLists: (s) => onList
 const idOf = (c) => `${c.first}__${c.second}`;
 const placeOfList = (id) => list.places.find((p) => p.id === id);
 const pairOfList = (id) => pairsOf(list.places).find((p) => p.id === id);
+/** One fresh reader's answers for a pair's sentence, as an answer carries them: with the very sentence that was read, the list's. */
+const freshSay = (pairId, reader) => ({ say: pairOfList(pairId).say, reader });
 /** A sentence as a run made under an earlier list has it: another than the list's of today. */
 const EARLIER_SAY = 'An earlier made-up line stands here.';
 /** A run with one pair's row as a run under an earlier list read it: with that list's sentence. */
@@ -222,25 +224,38 @@ describe('the record made from a run', () => {
     expect(madeWith(undefined).connections).toHaveLength(15);
     expect(livingOver({ runs: [earlier], decisions: {}, list }).notRead).toEqual([{ run: 'dry-1', pair: item.pair, why: 'the list changed its sentence, and no fresh reader has read the new one' }]);
     // with one fresh reader's yes to both questions it stands, with the list's sentence and never the run's
-    const record = madeWith({ reader: yes });
+    const record = madeWith(freshSay(item.pair, yes));
     expect(rowIn(record).say).toBe(listSay);
     expect(listSay).not.toBe(EARLIER_SAY);
     expect(record.connections).toHaveLength(16);
     expect(failsOf(record)).toEqual([]);
-    expect(livingOver({ runs: [earlier], decisions: answerWith({ reader: yes }), list }).notRead).toEqual([]);
+    expect(livingOver({ runs: [earlier], decisions: answerWith(freshSay(item.pair, yes)), list }).notRead).toEqual([]);
     // a "no" to either question, or an answer to one alone, leaves it out
     for (const reader of [{ q2: 'yes', q4: 'no' }, { q2: 'no', q4: 'yes' }, { q2: 'yes' }, { q4: 'yes' }, {}, undefined, { q2: 'Yes', q4: 'yes' }, { q2: true, q4: true }]) {
-      expect(rowIn(madeWith({ reader })), JSON.stringify(reader)).toBe(undefined);
-      expect(livingOver({ runs: [earlier], decisions: answerWith({ reader }), list }).notRead, JSON.stringify(reader)).toEqual([{ run: 'dry-1', pair: item.pair, why: 'the fresh reader did not say yes to questions 2 and 4 for the list\'s sentence' }]);
+      expect(rowIn(madeWith(freshSay(item.pair, reader))), JSON.stringify(reader)).toBe(undefined);
+      expect(livingOver({ runs: [earlier], decisions: answerWith(freshSay(item.pair, reader)), list }).notRead, JSON.stringify(reader)).toEqual([{ run: 'dry-1', pair: item.pair, why: 'the fresh reader did not say yes to questions 2 and 4 for the list\'s sentence' }]);
     }
-    // the list holds each pair's sentence: an answer may repeat it, and writes no other
+    // PLANTED (the one reader's look of 31 Dec 2026, LA-1): a yes counts only for the very sentence it was said to. The
+    // answer carries the sentence that was read: without it the yes is refused, and so is a yes to any other sentence
     expect(rowIn(madeWith({ say: pairOfList(item.pair).say, reader: yes })).say).toBe(listSay);
-    expect(() => madeWith({ say: 'A changed made-up line stands here.', reader: yes })).toThrow(/writes a sentence for .+ that is not the list's; the list holds each pair's sentence, and an answer writes none/);
-    expect(() => madeWith({ say: EARLIER_SAY, reader: yes })).toThrow(/writes a sentence for .+ that is not the list's/);
+    expect(() => madeWith({ reader: yes })).toThrow(/do not carry the sentence that was read \(say\); a yes counts only for the very sentence it was said to/);
+    expect(() => madeWith({ say: 7, reader: yes })).toThrow(/do not carry the sentence that was read/);
+    expect(() => madeWith({ say: 'A changed made-up line stands here.', reader: yes })).toThrow(/were said to a sentence that is not the list's sentence of today; a yes counts only for the very sentence it was said to, and an answer writes none of its own/);
+    expect(() => madeWith({ say: EARLIER_SAY, reader: yes })).toThrow(/were said to a sentence that is not the list's sentence of today/);
+    // the review's own case: the list changes the pair's sentence AFTER the fresh reader said yes. The very answer that
+    // was taken is refused under the changed list, and the unread sentence reaches no record
+    const json = JSON.parse(readFileSync(LIST_FILE, 'utf8'));
+    json.pairs.find((p) => p.id === item.pair).say = 'Power plants buy made-up fuel rods here.';
+    const changedList = readList(JSON.stringify(json));
+    const taken = answerWith(freshSay(item.pair, yes));
+    expect(recordOf({ readOn: TEST_TODAY, list, runs: [earlier], decisions: taken }).connections).toHaveLength(16);
+    expect(() => recordOf({ readOn: TEST_TODAY, list: changedList, runs: [earlier], decisions: taken })).toThrow(/were said to a sentence that is not the list's sentence of today/);
+    // and with no answer at all the changed list takes no row for the pair: nobody has read its sentence
+    expect(recordOf({ readOn: TEST_TODAY, list: changedList, runs: [earlier], decisions: {} }).connections.some((c) => idOf(c) === item.pair)).toBe(false);
     // what did not change is not asked again: a fresh reader's answers for a sentence the run's own readers read are refused
-    expect(() => madeWith({ reader: yes }, [runWith()])).toThrow(/for the sentence of .+, which the run's own readers read; what did not change is not asked again/);
+    expect(() => madeWith(freshSay(item.pair, yes), [runWith()])).toThrow(/for the sentence of .+, which the run's own readers read; what did not change is not asked again/);
     // and none for a row the same answer takes out
-    expect(() => makeWith({ rows: { 'dry-1': { dropPairs: [item.pair], say: { [item.pair]: { reader: yes } } } } }, [earlier])).toThrow(/has no living row/);
+    expect(() => makeWith({ rows: { 'dry-1': { dropPairs: [item.pair], say: { [item.pair]: freshSay(item.pair, yes) } } } }, [earlier])).toThrow(/has no living row/);
     // the words the command and the sheet print
     expect(notReadLineOf({ run: 'dry-1', pair: item.pair, why: 'the list changed its sentence, and no fresh reader has read the new one' })).toBe(`the row of the run "dry-1" for ${item.pair} is not taken: the list changed its sentence, and no fresh reader has read the new one`);
     const notes = [];
@@ -500,7 +515,7 @@ describe('mended after the first review: the record', () => {
     expect(forRun({ dropPairs: [notRun] })).toThrow(/has no living row in that run/);
     const { place: notRunPlace, group: notRunGroup } = pairsOf(list.places).find((p) => p.id === notRun).rows[0];
     expect(forRun({ dropMaps: { [notRun]: [{ place: notRunPlace, group: notRunGroup }] } })).toThrow(/has no living row in that run/);
-    expect(forRun({ say: { [notRun]: { reader: yes } } })).toThrow(/has no living row in that run/);
+    expect(forRun({ say: { [notRun]: freshSay(notRun, yes) } })).toThrow(/has no living row in that run/);
     expect(forRun({ maps: { [notRun]: [{ place: notRunPlace, group: notRunGroup, reader: { q3: 'yes' } }] } })).toThrow(/has no living row in that run/);
     expect(forRun({ link: { [notRun]: 'https://made-up-times.example/a' } })).toThrow(/has no living row in that run/);
     // the control: the same parts, spelt right, are taken
@@ -521,7 +536,7 @@ describe('mended after the first review: the record', () => {
     expect(rowOf(makeWith({ rows: { 'dry-1': { dropPairs: [pair] } } }, [first, { ...second, pairRecords: [], score: okScore([]) }]), pair)).toBe(undefined);
     // a fresh reader's answers for the first run's row (read under an earlier list's sentence) stay with that row, which the file keeps
     const earlier = earlierSay(first, pair);
-    const fresh = { rows: { 'dry-1': { say: { [pair]: { reader: yes } } } } };
+    const fresh = { rows: { 'dry-1': { say: { [pair]: freshSay(pair, yes) } } } };
     expect(rowOf(makeWith(fresh, [earlier]), pair)).toMatchObject({ say: items[0].say, url: old.url });
     expect(rowOf(makeWith(fresh, [earlier, second]), pair)).toMatchObject({ say: items[0].say, url: old.url });
     // where a third run's reader says no to the first run's source, the second run's row stands
@@ -534,7 +549,7 @@ describe('mended after the first review: the record', () => {
     // an answer written under the wrong run names a pair with no row in that run, and is refused: it must not leave the row in
     const other = items[1].pair;
     expect(() => makeWith({ rows: { 'dry-2': { dropPairs: [other] } } }, [first, second])).toThrow(/for the run "dry-2" names .* which has no living row in that run/);
-    expect(() => makeWith({ rows: { 'dry-2': { say: { [other]: { reader: yes } } } } }, [first, second])).toThrow(/has no living row in that run/);
+    expect(() => makeWith({ rows: { 'dry-2': { say: { [other]: freshSay(other, yes) } } } }, [first, second])).toThrow(/has no living row in that run/);
     // two runs with one name cannot be told apart
     expect(() => makeWith({}, [first, { ...second, name: 'dry-1' }])).toThrow(/two of the runs have one name/);
     // and what lives over the runs says which run each row is from
@@ -584,7 +599,7 @@ describe('mended after the first review: the record', () => {
     const filing = 'https://made-up-times.example/filings/the-page-itself.htm';
     const lines = [];
     const log = (l) => lines.push(l);
-    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-1': { dropPairs: [out], say: { [reread]: { reader: yes } }, link: { [items[2].pair]: filing } } }, dropCompanies: { 'building-crews': ['PWR'] } }));
+    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-1': { dropPairs: [out], say: { [reread]: freshSay(reread, yes) }, link: { [items[2].pair]: filing } } }, dropCompanies: { 'building-crews': ['PWR'] } }));
     expect(await main(['--write', real.out.dir, '--decisions', answerFile], { log, file, onLists })).toBe(0);
     const written = readRecord(file);
     expect(written.readOn).toBe(TEST_TODAY);
@@ -616,8 +631,8 @@ describe('mended after the first review: the record', () => {
     // so is one that writes a sentence of its own, and one that asks again what did not change
     writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-1': { say: { [reread]: { say: 'A reworded made-up line stands here.', reader: yes } } } } }));
     expect(await main(['--write', real.out.dir, '--decisions', answerFile], { log, file, onLists })).toBe(1);
-    expect(lines.at(-1)).toMatch(/the list holds each pair's sentence, and an answer writes none/);
-    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-1': { say: { [out]: { reader: yes } } } } }));
+    expect(lines.at(-1)).toMatch(/were said to a sentence that is not the list's sentence of today; a yes counts only for the very sentence it was said to, and an answer writes none of its own/);
+    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-1': { say: { [out]: freshSay(out, yes) } } } }));
     expect(await main(['--write', real.out.dir, '--decisions', answerFile], { log, file, onLists })).toBe(1);
     expect(lines.at(-1)).toMatch(/what did not change is not asked again/);
     expect(readFileSync(file, 'utf8')).toBe(before);
@@ -1056,7 +1071,7 @@ describe('mended after the fifth review: the record', () => {
 
   it('PLANTED (reviews RC-3, RC-4, RC-5): a fresh reader\'s answers for a sentence whose row is not the one the file has are not used, are named, and refuse nothing', () => {
     const { pair } = items[0];
-    const fresh = { say: { [pair]: { reader: yes } } };
+    const fresh = { say: { [pair]: freshSay(pair, yes) } };
     // each of these rows was read under an earlier list's sentence, so each needs the fresh reader
     const again = runOf('dry-2', pair, { change: { say: EARLIER_SAY } });
     const elsewhere = runOf('dry-2', pair, { change: { ...other, say: EARLIER_SAY } });
@@ -1087,7 +1102,7 @@ describe('mended after the fifth review: the record', () => {
     // an answer that brings a fresh reader under one run and takes a map off under another is taken (review RC-5)
     const two = items.find((i) => i.claims.length === 2);
     const mixed = { rows: {
-      'dry-2': { say: { [two.pair]: { reader: yes } } },
+      'dry-2': { say: { [two.pair]: freshSay(two.pair, yes) } },
       'dry-3': { dropMaps: { [two.pair]: [{ place: two.claims[0].place, group: two.claims[0].group }] } },
     } };
     const mixedRecord = makeWith(mixed, [runWith(), runOf('dry-2', two.pair, { change: { say: EARLIER_SAY } }), runOf('dry-3', two.pair)]);
@@ -1096,7 +1111,7 @@ describe('mended after the fifth review: the record', () => {
 
   it('PLANTED (review SB-4): a fresh reader\'s answers for a row that is out are told as out, also where an earlier run has the pair, and every unused one is told', () => {
     const [one, two] = items;
-    const fresh = (pair) => ({ [pair]: { reader: yes } });
+    const fresh = (pair) => ({ [pair]: freshSay(pair, yes) });
     // the first run has the pair; the second finds it at another link, read under an earlier list's sentence, and a
     // reader of the third says no to that link
     const runs = [runWith(), runOf('dry-2', one.pair, { change: { ...other, say: EARLIER_SAY } }), runOf('dry-3', one.pair, { change: other, score: refusedBy(one.pair) })];
@@ -1137,7 +1152,7 @@ describe('mended after the fifth review: the record', () => {
     writeFileSync(pageFile, JSON.stringify({ ...page, row: { ...page.row, say: EARLIER_SAY } }));
     const file = path.join(folders[0].parent, 'record.json');
     const answerFile = path.join(folders[0].parent, 'answer.json');
-    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-2': { say: { [pair]: { reader: yes } } } } }));
+    writeFileSync(answerFile, JSON.stringify({ rows: { 'dry-2': { say: { [pair]: freshSay(pair, yes) } } } }));
     const lines = [];
     expect(await main(['--write', folders[0].out.dir, folders[1].out.dir, '--decisions', answerFile], { log: (l) => lines.push(l), file, onLists })).toBe(0);
     expect(lines).toHaveLength(2);
@@ -1241,6 +1256,28 @@ describe('the list of 31 Dec 2026: a row is taken only as far as it was read und
     for (const c of makeWith({}, [runWith()]).connections) expect(c.buys, idOf(c)).toBe(pairOfList(idOf(c)).uses);
   });
 
+  it('PLANTED (the one reader\'s look of 31 Dec 2026, LA-4): what the design thread took out of a row with another buyer is held out of every later run', () => {
+    const item = items.find((i) => i.buys !== 'together' && i.claims.length === 2);
+    const { pair } = item;
+    const [a, b] = linesOf(item);
+    const turned = { ...runWith(), pairRecords: world.run.pairRecords.map((r) => (r.id !== pair ? r : { ...r, row: { ...r.row, buys: r.row.buys === 'first' ? 'second' : 'first' } })) };
+    // a later run finds the very same source for the pair (the same link and quote) and reads the list's own buyer
+    const again = { name: 'dry-2', pairRecords: [structuredClone(world.run.pairRecords.find((r) => r.id === pair))], placeRecords: [], score: { planted: { ok: true }, rows: [{ pair, out: false, claimsOut: [] }], companies: [] } };
+    // the control: with no answer the first run's row is not taken, and the later run's is, on both its maps
+    expect(rowOf(makeWith({}, [turned, again]), pair)).toMatchObject({ url: item.url, fact: item.fact, on: [a, b] });
+    expect(makeWith({}, [turned, again]).connections).toHaveLength(16);
+    // the design thread takes the pair out under the first run: the source is held out, so the later run's row of it is out too
+    const out = makeWith({ rows: { 'dry-1': { dropPairs: [pair] } } }, [turned, again]);
+    expect(rowOf(out, pair)).toBe(undefined);
+    expect(out.connections).toHaveLength(15);
+    // a map it takes off that source under the first run stays off in the later run
+    expect(rowOf(makeWith({ rows: { 'dry-1': { dropMaps: { [pair]: [a] } } } }, [turned, again]), pair).on).toEqual([b]);
+    // both its maps taken off is the pair taken out
+    expect(rowOf(makeWith({ rows: { 'dry-1': { dropMaps: { [pair]: [a, b] } } } }, [turned, again]), pair)).toBe(undefined);
+    // and the first run's own row is still told as not taken for its buyer where the design thread took nothing out
+    expect(livingOver({ runs: [turned, again], decisions: {}, list }).notRead).toEqual([{ run: 'dry-1', pair, why: 'its run read another buyer than the list names' }]);
+  });
+
   it('PLANTED: a link changed in the answer is the row\'s link in the record, and the record\'s checks are run on it', () => {
     const { pair } = items[0];
     const old = world.run.pairRecords.find((r) => r.id === pair).row.url;
@@ -1260,6 +1297,12 @@ describe('the list of 31 Dec 2026: a row is taken only as far as it was read und
     // a changed link under a run whose row is a spare changes nothing in the file
     const again = { name: 'dry-2', pairRecords: [structuredClone(world.run.pairRecords.find((r) => r.id === pair))], placeRecords: [], score: { planted: { ok: true }, rows: [{ pair, out: false, claimsOut: [] }], companies: [] } };
     expect(rowOf(makeWith({ rows: { 'dry-2': { link: { [pair]: filing } } } }, [runWith(), again]), pair).url).toBe(old);
+    // PLANTED (the one reader's look of 31 Dec 2026, LA-6): a changed link to a site that is never a source is refused,
+    // as a result from that site is dropped: a tip page, a site the design thread left out, a social site, a forum's folder
+    for (const never of ['https://seekingalpha.com/article/1-a-made-up-page', 'https://d1a2b3c4made.cloudfront.net/a-made-up-page.pdf', 'https://www.reddit.com/r/made-up/comments/1', 'https://made-up-times.example/forum/thread-9']) {
+      expect(() => makeWith({ rows: { 'dry-1': { link: { [pair]: never } } } }), never).toThrow(/the link the answer gives .+ is from a site that is never a source \(/);
+    }
+    expect(() => makeWith({ rows: { 'dry-1': { link: { [pair]: 'http://made-up-times.example/filings/the-page-itself.htm' } } } })).toThrow(/is no https link/);
   });
 
   it('PLANTED: the record keeps the names a row\'s fact took from another extract of the same result, and holds the fact to them', () => {
@@ -1415,6 +1458,19 @@ describe('the list of 31 Dec 2026: a run\'s folder read under the list of today,
     expect(lines).toEqual(['connections record: the folder run-1 is the trial run\'s; the record is made from no row of it']);
     expect(await main(['--write', path.join(parent, 'run-1b'), trial], { log: (l) => lines.push(l), file, onLists })).toBe(1);
     expect(existsSync(file)).toBe(false);
+    // however the folder is spelt (the one reader's look of 31 Dec 2026, LA-2): Windows opens each of these as run-1
+    for (const spelt of ['Run-1', 'RUN-1', 'run-1.', 'run-1..', 'rUn-1. ']) {
+      expect(() => refusedLinksOf(path.join(parent, spelt), list), spelt).toThrow(/the folder run-1 is the trial run's and is never read/);
+      const told = [];
+      expect(await main(['--write', path.join(parent, spelt)], { log: (l) => told.push(l), file, onLists }), spelt).toBe(1);
+      expect(told, spelt).toEqual(['connections record: the folder run-1 is the trial run\'s; the record is made from no row of it']);
+    }
+    expect([isTrialFolder('run-1'), isTrialFolder('run-1b'), isTrialFolder('run-10'), isTrialFolder('xrun-1'), isTrialFolder('run-1-b')]).toEqual([true, false, false, false, false]);
+    // the control: a folder of another name is not refused as the trial run's (it is not there, and that is said in other words)
+    let other = '';
+    try { refusedLinksOf(path.join(parent, 'run-1b'), list); } catch (err) { other = String(err?.message ?? err); }
+    expect(other).not.toBe('');
+    expect(other).not.toMatch(/trial run/);
     // the folder was never made: nothing was read in it, and nothing written
     expect(existsSync(trial)).toBe(false);
   });
