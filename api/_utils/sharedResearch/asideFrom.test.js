@@ -1209,6 +1209,48 @@ describe.each(LISTS)('a list that goes on with words nobody read: the plan threa
     expect(cutOf('Which stocks other than Tesla make electric cars?')).toBeNull();
   });
 
+  // THE ONE READER'S LOOK (review ASD6): what it found is pinned here. Its first row was a missing one; the others
+  // are limits, written down and not mended
+  it('"and or", "or and" and "and / or" with spaces round the slash are two joining words: only "and/or" is one (ASD6-4)', () => {
+    for (const sentence of ['chip stocks other than Nvidia and or that pay a dividend', 'chip stocks other than Nvidia or and that pay a dividend', 'chip stocks other than Nvidia and / or that pay a dividend',
+      'chip stocks other than Nvidia and or', 'chip stocks other than Nvidia or, and that pay a dividend']) {
+      expect(cutOf(sentence), sentence).toBeNull();
+    }
+    expect(cutOf('chip stocks other than Nvidia or and besides AMD')).toEqual([['AMD'], 'chip stocks other than Nvidia or and']);
+    expect(cutOf('chip stocks other than Nvidia and/or that pay a dividend')).toEqual([['NVDA'], 'chip stocks and/or that pay a dividend']);
+    expect(cutOf('chip stocks other than Nvidia and/or besides AMD')).toEqual([['NVDA', 'AMD'], 'chip stocks']);
+  });
+  it('a limit, written and left (ASD6-1): behind any other mark "and" does not go on with the list, and the phrase counts as it did', () => {
+    expect(cutOf('chip stocks (other than Nvidia) and its suppliers')).toEqual([['NVDA'], 'chip stocks and its suppliers']);
+    expect(cutOf('chip stocks "other than Nvidia" and its suppliers')).toEqual([['NVDA'], 'chip stocks and its suppliers']);
+    expect(cutOf('chip stocks other than Nvidia; and its suppliers')).toEqual([['NVDA'], 'chip stocks; and its suppliers']);
+    expect(cutOf('chip stocks other than Nvidia - and its suppliers')).toEqual([['NVDA'], 'chip stocks - and its suppliers']);
+    // and a comma behind a closing bracket is not a comma behind the last name
+    expect(cutOf('chip stocks (other than Nvidia), Broadcomm')).toEqual([['NVDA'], 'chip stocks, Broadcomm']);
+    expect(cutOf('airlines (except Delta) and United')).toEqual(universe === RESEARCH_SESSION_UNIVERSE ? [['DAL'], 'airlines and United'] : null);
+  });
+  it('a limit, written and left (ASD6-2): a sign between the comma or the slash and the word is the next mark, and the phrase counts as it did', () => {
+    expect(cutOf('chip stocks other than Nvidia, "Broadcomm"')).toEqual([['NVDA'], 'chip stocks, "Broadcomm"']);
+    expect(cutOf('chip stocks other than Nvidia, (Broadcomm)')).toEqual([['NVDA'], 'chip stocks, (Broadcomm)']);
+    expect(cutOf('chip stocks other than Nvidia, *Broadcomm*')).toEqual([['NVDA'], 'chip stocks, *Broadcomm*']);
+    expect(cutOf('chip stocks other than Nvidia,, Broadcomm')).toEqual([['NVDA'], 'chip stocks,, Broadcomm']);
+    expect(cutOf('chip stocks other than Nvidia/"Broadcomm"')).toEqual([['NVDA'], 'chip stocks /"Broadcomm"']);
+    // a single quotation mark is read as the word's own: there the phrase does not count
+    expect(cutOf("chip stocks other than Nvidia, 'Broadcomm'")).toBeNull();
+  });
+  it('a limit, written and left (ASD6-5): a second phrase or a following word typed with a capital after the comma is read as a name nobody read', () => {
+    // the first phrase does not count, and the second is read alone
+    for (const second of ['Besides AMD', 'Except AMD', 'But not AMD', 'Not including AMD']) {
+      const cut = asideFromOf(`chip stocks other than Nvidia, ${second}`, { universe });
+      expect([symbolsOf(cut), cut.rest], second).toEqual([['AMD'], 'chip stocks other than Nvidia']);
+      expect(read(cut.masked, universe), second).toEqual(['NVDA']);
+    }
+    expect(cutOf('chip stocks aside from Nvidia, Please')).toBeNull();
+    // in small letters both count, as they did
+    expect(cutOf('chip stocks other than Nvidia, besides AMD')).toEqual([['NVDA', 'AMD'], 'chip stocks']);
+    expect(cutOf('chip stocks aside from Nvidia, please')).toEqual([['NVDA'], 'chip stocks, please']);
+  });
+
   // THE MODEL'S AREA WORDS
   it('the rule is the player\'s sentence\'s own: in the model\'s area words a phrase whose list goes on is cut as it was', () => {
     const left = new Set(['NVDA', 'AMD']);

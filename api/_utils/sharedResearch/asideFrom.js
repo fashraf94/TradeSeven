@@ -110,14 +110,20 @@
 // ("'chips other than Nvidia' he said", "'chips other than Nvidia,' please"), where a double one counts; and where a
 // stock word follows that mark, the opening one stays ("show 'other than Nvidia' stocks please" leaves "show
 // 'please").
-// LIMITS OF THE RULE ON A LIST THAT GOES ON, written and left. It reads a capital and counts words, and knows no
-// name. So a short run that begins with a capital after a comma or a slash stops the phrase where it is no name at
-// all ("Aside from Nvidia, AI chip stocks", "Other than Tesla, EV makers", a sentence typed all in capitals): that
-// sentence stays as it is today. And a name nobody read still gets through in small letters ("except Delta, united"),
-// with four words or more, after any other mark ("except Delta; United"), or after an "and" behind such a mark
-// ("(except Delta) and United"). A second phrase after "and" need not count itself ("besides Nvidia and besides the
-// big ones" leaves Nvidia out). "Which stocks other than Tesla make electric cars?" stays an idea, as it is today:
-// "make" is no word that may follow a name.
+// LIMITS OF THE RULE ON A LIST THAT GOES ON, written and left (the one reader's look, review ASD6, among them). It
+// reads a capital and counts words, and knows no name. So a short run that begins with a capital after a comma or a
+// slash stops the phrase where it is no name at all ("Aside from Nvidia, AI chip stocks", "Other than Tesla, EV
+// makers", a sentence typed all in capitals), and where it is a second phrase or a following word typed with a
+// capital ("other than Nvidia, Besides AMD", "aside from Nvidia, Please"): that sentence stays as it is today. And a
+// name nobody read still gets through in small letters ("except Delta, united"), with four words or more, with a
+// sign between the comma and the name ("except Delta, "United"", "except Delta, (United)": the sign is the next
+// mark; a single quotation mark there is read as the word's own, and stops the phrase), after any other mark
+// ("except Delta; United"), or after an "and" behind such a mark ("(except Delta) and United", "other than Nvidia;
+// and its suppliers"): a mark after the last name lets the phrase count, as it did before the rule. "and / or" with
+// spaces round the slash is not the one joining word "and/or", and the phrase before it does not count. A second
+// phrase after "and" need not count itself ("besides Nvidia and besides the big ones" leaves Nvidia out). "Which
+// stocks other than Tesla make electric cars?" stays an idea, as it is today: "make" is no word that may follow a
+// name.
 // Nothing here calls a model, reads a store or reads a clock.
 
 import { gameUniverse } from './companies.js';
@@ -572,7 +578,7 @@ export function asideFromOf(sentence, { universe = gameUniverse, among = null } 
     const joining = ONLY_A_JOINING_WORD.exec(text.slice(last, start));
     if (joining) cuts.push({ from: last + joining[1].length, to: last + joining[1].length + joining[2].length, ended: false, companies: [] });
     // a single quotation mark that stands open closes right after the last name: the word pattern took it for the
-    // name's own, and it is the sentence's ("'other than Nvidia' and banks", "'chip stocks other than Nvidia'")
+    // name's own, and it is the sentence's ("'other than Nvidia' for banks", "'chip stocks other than Nvidia'")
     const to = /['\u2019]$/.test(text.slice(start, list.pos)) && singleOpenAt(text, start) ? list.pos - 1 : list.pos;
     // `ended`: the cut ends with a short form's own period ("Nvidia Corp.")
     cuts.push({ from: start, to, ended: text[list.pos - 1] === '.' && list.pos > words[list.end - 1].end, companies: list.companies });

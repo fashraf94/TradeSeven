@@ -401,6 +401,8 @@ describe.each(LISTS)('the plan thread\'s rule of 30 Dec 2026 at the route: a lis
     'chip stocks other than Nvidia, AMD, and Broadcomm', 'chip stocks other than Nvidia/Broadcomm', 'chip stocks other than Nvidia and banks other than JPMorgan',
     // the limit the plan thread wrote down, and the comma half's own cost
     'Which stocks other than Tesla make electric cars?', 'Aside from Nvidia, AI chip stocks', 'Other than Tesla, EV makers',
+    // the one reader's look (review ASD6-5): a second phrase typed with a capital after the comma, written down as a limit
+    'chip stocks other than Nvidia, Besides AMD',
   ])('"%s" stays an idea, stored as before', (sentence) => {
     const r = direction(sentence, universe);
     expect(r).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
@@ -422,8 +424,17 @@ describe.each(LISTS)('the plan thread\'s rule of 30 Dec 2026 at the route: a lis
     ['chips besides Nvidia and except AMD', 'chips'],
     ['chip stocks other than Nvidia and AMD', 'chip stocks'],
     ['chips (other than Nvidia) and banks', 'chips and banks'],
+    // the one reader's look (review ASD6-1, ASD6-2): limits written down, as they were before the rule
+    ['chip stocks (other than Nvidia) and its suppliers', 'chip stocks and its suppliers'],
+    ['chip stocks other than Nvidia, "Broadcomm"', 'chip stocks, "Broadcomm"'],
   ])('"%s" is a direction still; what stays, and is searched with: "%s"', (sentence, rest) => {
     expect(direction(sentence, universe)).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest } });
+  });
+  it('a first phrase that no longer counts beside a later one that does, where its company is one main\'s test does not count: a direction with fewer left out', () => {
+    // "waste management" in small letters is read by the whole sentence alone, which never made an idea; "besides Nvidia" still counts
+    const r = direction('stocks other than waste management and its peers, besides Nvidia', universe);
+    expect(r).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest: 'stocks other than waste management and its peers' } });
+    expect(r.asideFrom.companies.map((c) => c.symbol)).toEqual(['NVDA']);
   });
   it('the model\'s area words are cut as they were: there a list that goes on leaves the left-out companies out of what is stored and searched with', () => {
     expect(direction(FOUNDERS, universe, 'semiconductor stocks excluding NVDA, AVGO, AMD and similar names')).toMatchObject({ kind: 'direction', overrode: null, area: 'semiconductor stocks and similar names' });
