@@ -467,6 +467,48 @@ describe('the routes off idea (build prompt 3.3, 3.4)', () => {
     expect(a.body.form.costUsd).toBe(Math.round((0.001 + 0.03 + 0.005) * 1e6) / 1e6);
   });
 
+  // A direction that leaves companies out (the plan thread's page of 29 Dec 2026), end to end at the route: the read
+  // stores what was left out, the area step searches with the sentence without the phrase while the model still reads
+  // the player's own sentence, and a company left out is no candidate, whichever way the answer brings it.
+  it('a direction that leaves companies out: the stored route keeps them, the search is asked without the phrase, and none is a candidate', async () => {
+    const LEFT = 'give me other semi stocks aside from NVDA, AVGO, and AMD';
+    const id = await openSentence(LEFT);
+    state.turnQueue.push(readTurn('direction', { area: 'semiconductor stocks (excluding NVDA, AVGO, AMD)' }));
+    const r = await stepForm(id, 100);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.form.route).toMatchObject({ kind: 'direction', said: 'direction', overrode: null, area: 'semiconductor stocks' });
+    expect(sessionDoc(id).form.route.asideFrom).toEqual({
+      companies: [
+        { symbol: 'NVDA', name: 'NVIDIA Corporation', by: 'strict' }, { symbol: 'AVGO', name: 'Broadcom Inc', by: 'strict' }, { symbol: 'AMD', name: 'Advanced Micro Devices Inc', by: 'strict' },
+      ],
+      classes: [],
+      rest: 'give me other semi stocks',
+    });
+    searched();
+    state.turnQueue.push(turnOk({
+      findings: [{ tempId: 't1', kind: 'relationship', fact: 'Intel sells processors to the makers of computers and servers.', symbol: 'INTC', company: 'Intel', item: 1, date: null }],
+      sellers: [{ name: 'Nvidia', symbol: 'NVDA' }, { name: 'Intel', symbol: 'INTC' }],
+      candidates: [
+        { name: 'Intel', symbol: 'INTC', role: 'Product owner', sells: 'Intel sells processors that computer makers pay for.', ifRight: 'gains', link: 't1' },
+        { name: 'AMD', symbol: 'AMD', role: 'Product owner', sells: 'AMD sells processors.', ifRight: 'loses', link: null },
+      ],
+      context: [{ name: 'Broadcom', symbol: null, why: 'Broadcom sells custom chips.' }],
+      plain: 'Intel sells processors.',
+    }));
+    const a = await stepForm(id, 1);
+    expect(a.statusCode, JSON.stringify(a.body)).toBe(200);
+    expect(state.retrievals[0].focus).toBe('the main listed companies in semiconductor stocks, what they sell and who pays them: give me other semi stocks');
+    expect(state.turns.at(-1).user).toContain(LEFT);
+    expect(a.body.form.candidates.map((c) => c.symbol)).toEqual(['INTC']);
+    expect(sessionDoc(id).form.context.map((c) => [c.symbol, c.reason])).toEqual([['AMD', 'named_by_player'], ['NVDA', 'named_by_player'], ['AVGO', 'named_by_player']]);
+    // the same sentence read as "none" is an idea, as it was: the cut is a direction's alone
+    const other = await openForm(LEFT, 'req-read-2');
+    state.turnQueue.push(readTurn('none', { noneKind: 'too_loose' }));
+    const n = await stepForm(other.body.session.sessionId, 101);
+    expect(n.body.form.route).toMatchObject({ kind: 'idea', said: 'none', overrode: 'names_company' });
+    expect(sessionDoc(other.body.session.sessionId).form.route).not.toHaveProperty('asideFrom');
+  });
+
   it.each([
     ['none', 'What do you think about Deere, or nothing?', { noneKind: 'too_loose', plain: 'Too loose.' }],
     ['direction', 'I like Deere and farm machines.', { area: 'farm machines' }],

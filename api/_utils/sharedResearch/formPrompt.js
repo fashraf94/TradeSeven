@@ -168,7 +168,12 @@ export function renderFormUser({
  * query; the fill for the chosen stock's open parts. The retry never searches.
  */
 export function formFocusOf({ kind, observation, form, pending = [], open = [] }) {
-  const said = String(observation ?? '').replace(/\s+/g, ' ').trim();
+  // A direction that leaves companies out (the plan thread's page of 29 Dec 2026; asideFrom.js, stored on the route
+  // block by formRoute.js) searches with the sentence without the phrase: with the phrase in it, the search is asked
+  // for the very companies the player does not want. The three texts a direction uses carry it (area, link, fill). The
+  // message the model reads (renderFormUser) still holds the player's whole sentence, so the model sees who was left out
+  const without = form?.route?.kind === 'direction' && typeof form.route.asideFrom?.rest === 'string' ? form.route.asideFrom.rest : observation;
+  const said = String(without ?? '').replace(/\s+/g, ' ').trim();
   if (kind === 'find') return `who gets paid if this is right, which companies sell it: ${said}`;
   // beta task 1.5: the area step searches for the companies in the area (words version 2: no longer for who sells into
   // it, which asked a search engine for the suppliers of an area that names a kind of business)

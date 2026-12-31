@@ -948,6 +948,30 @@ function passOneOf(kind, output, x) {
   const context = [...form.context];
   // the plan's ruling on Q3: a direction's context lines take its own words where a reason has them
   const direction = isDirectionForm(form);
+  // A direction that leaves companies out (the plan thread's page of 29 Dec 2026; asideFrom.js, stored on the route
+  // block by formRoute.js): a company the player's sentence left out, or its other share class, is never a candidate
+  // and is always filed as `named_by_player`, whichever way the answer brings it — as a candidate, as one of the area's
+  // companies or as a context name, by its symbol or by its name alone. A written name companyOf gave no symbol
+  // ("Nvidia Corporation (NVDA)", "AMD Inc") is a company left out only where the name IS that company: the list's own
+  // reader reads there no company but ones left out, and companyOf itself would keep that company's symbol for this
+  // name (its identity rule: the name, or the name outside its brackets), or the name outside its brackets is that
+  // symbol with a company form after it. A name that only describes itself by a company left out is not that company,
+  // and is filed as before ("Foxconn (Apple supplier)", "Nvidia rivals", "Meta Materials (META)"). A form with no such
+  // field sets none aside, and runs as before
+  const setAsideInOrder = direction ? [...(form.route.asideFrom?.companies ?? []), ...(form.route.asideFrom?.classes ?? [])].map((c) => c.symbol) : [];
+  const setAside = new Set(setAsideInOrder);
+  /** The entry as the company left out that it is, or null: by its symbol, or by its written name alone. */
+  const asSetAside = (c) => {
+    if (setAside.size === 0) return null;
+    if (c.symbol) return setAside.has(c.symbol) ? c : null;
+    const read = companiesNamedBy(c.name, { universe, names });
+    if (read.length === 0 || !read.every((n) => setAside.has(n.symbol))) return null;
+    const core = coreNameOf(outsideBracketsOf(c.name));
+    // of several (the classes of one company), the first in the order the sentence left them out
+    const first = setAsideInOrder.find((symbol) => read.some((n) => n.symbol === symbol)
+      && (core === symbol || companyOf({ name: c.name, symbol }, { universe, names }).symbol === symbol));
+    return first ? { ...c, symbol: first, name: read.find((n) => n.symbol === first).name } : null;
+  };
   const placed = () => [...candidates, ...context];
   const addContext = (c, reason, extra = {}) => {
     // a name already placed as context keeps its first reason, and takes the partner's own line when it has none yet
@@ -1036,6 +1060,9 @@ function passOneOf(kind, output, x) {
     // find step's mark; one the link answer left out goes on to its link check, as before)
     const mark = markOf(c, raw);
     const by = { role, findingId: null, ifRight: mark };
+    // a company the player's sentence left out: before every other test of a candidate, the mark that it loses included
+    const leftOut = asSetAside(c);
+    if (leftOut) { addContext(leftOut, 'named_by_player', by); continue; }
     if (blocks) { addContext(c, 'premise', by); continue; }
     // only a company that gains if the idea is right is a candidate (the second repair round, B): one marked as losing, or
     // with no mark, goes to context with that reason before any other check, so a paid name that is such a candidate never
@@ -1137,12 +1164,19 @@ function passOneOf(kind, output, x) {
   } else if (kind === 'area') {
     // a seller on the session's list that was not proposed is context the player may pick (the plan's ruling on Q-C:
     // only a name companyOf resolves on the list); the model's own context names, with the reason that fits a direction
-    for (const c of sellers) if (c.symbol && !inList(waiting, c)) addContext(c, 'area_not_proposed');
+    // a company the player's sentence left out is filed as named by the player here too, never as one of the area's
+    // companies that was not proposed: that reason offers a company for a tap (directionPlans/named.js)
+    for (const c of sellers) {
+      const leftOut = asSetAside(c);
+      if (leftOut) addContext(leftOut, 'named_by_player');
+      else if (c.symbol && !inList(waiting, c)) addContext(c, 'area_not_proposed');
+    }
     for (const raw of output.context ?? []) {
       const c = company(raw);
       if (!c.name || inList(waiting, c)) continue;
       const line = lineOf(raw.why, 'context', { max: FIELD_TEXT_MAX });
-      addContext(c, !c.symbol ? 'off_list' : inList(sellers, c) ? 'area_not_proposed' : 'area_not_seller', { line });
+      const leftOut = asSetAside(c);
+      addContext(leftOut ?? c, leftOut ? 'named_by_player' : !c.symbol ? 'off_list' : inList(sellers, c) ? 'area_not_proposed' : 'area_not_seller', { line });
     }
   }
   candidates = candidates.slice(0, FORM_CANDIDATES_MAX);
