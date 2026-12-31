@@ -3,14 +3,15 @@
 // Connections, first build: what is asked. The search's question for a pair, the two turns' words and fixed forms, and
 // how a web page's text and a vendor's description reach the model: as data, one line each.
 
+import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import { MODELS, MODEL_PRICES } from '../../api/_utils/sharedResearch/modelTurn.js';
-import { DOES_MAX, DOES_SHARED_MAX, FACT_MAX_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_MAX_WORDS, SAY_ONLY_WORDS, SOURCE_MAX } from './checks.mjs';
+import { DOES_MAX, DOES_SHARED_MAX, FACT_MAX_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_MAX_WORDS, SAY_ONLY_WORDS, SOURCE_MAX, factFailsOf, sayFailsOf } from './checks.mjs';
 import { pairsOf, readList } from './list.mjs';
 import { CAP_USD, largestModelUsdOf, SEARCH_LARGEST_USD } from './money.mjs';
 import {
   COMPANIES_MAX_TOKENS, COMPANIES_SCHEMA, COMPANIES_SYSTEM, CONNECTION_MAX_TOKENS, CONNECTION_SCHEMA, CONNECTION_SYSTEM, DESCRIPTION_CHARS_MAX, EXTRACTS_PER_RESULT,
-  EXTRACT_SENTENCES, NUM_RESULTS, WORDINGS, companiesUserOf, connectionUserOf, questionOf, searchBodyOf, shownDescriptionOf,
+  EXTRACT_SENTENCES, FACT_TOLD_WORDS, NUM_RESULTS, SAY_TOLD_WORDS, WORDINGS, companiesUserOf, connectionUserOf, questionOf, searchBodyOf, shownDescriptionOf,
 } from './prompts.mjs';
 
 const { places, names } = readList();
@@ -76,10 +77,10 @@ describe('the turn for a pair', () => {
     expect(CONNECTION_SYSTEM).toContain('"No" is a good answer.');
   });
 
-  it('tells the model the very limits the checks hold it to', () => {
+  it('tells the model the very limits the checks hold it to, but for the two lengths in words that are told tighter', () => {
     expect(CONNECTION_SYSTEM).toContain(`- quote: ${QUOTE_WORDS.min} to ${QUOTE_WORDS.max} words copied from that result letter for letter, from its title or from inside ONE of its extracts. Never join words from two extracts.`);
-    expect(CONNECTION_SYSTEM).toContain(`one sentence of at most ${FACT_MAX_WORDS} words that ends with a period. Every name and every number in it must stand in the quote, in the title or in the site's name.`);
-    expect(CONNECTION_SYSTEM).toContain(`one sentence of at most ${SAY_MAX_WORDS} words that ends with a period, in words a twelve-year-old knows. It must read well from both areas. It names no company and holds no number.`);
+    expect(CONNECTION_SYSTEM).toContain(`one sentence of at most ${FACT_TOLD_WORDS} words that ends with a period. Every name and every number in it must stand in the quote, in the title or in the site's name.`);
+    expect(CONNECTION_SYSTEM).toContain(`one sentence of at most ${SAY_TOLD_WORDS} words that ends with a period, in words a twelve-year-old knows. It must read well from both areas. It names no company and holds no number.`);
     expect(CONNECTION_SYSTEM).toContain(`at most ${SOURCE_MAX} letters`);
     expect([QUOTE_WORDS.min, QUOTE_WORDS.max, FACT_MAX_WORDS, SAY_MAX_WORDS, SOURCE_MAX]).toEqual([6, 30, 14, 13, 30]);
     for (const word of SAY_ONLY_WORDS) expect(CONNECTION_SYSTEM).toContain(`"${word}"`);
@@ -180,5 +181,50 @@ describe('what the largest lookups can cost', () => {
 describe('mended after the fifth review: what the model is told about a number', () => {
   it('is told to write a number as the source writes it, with the word that goes with it', () => {
     expect(CONNECTION_SYSTEM).toContain('Begin it with a word the quote holds. Write each number as the source writes it, with the word that goes with it: "5 million" is never "5", and "12 percent" never "12".');
+  });
+});
+
+
+describe('mended after run 1: what the model is told (the plan thread\'s page of 30 Dec 2026, 11:43 PM)', () => {
+  // made-up lines of n plain words, one sentence each
+  const lineOf = (n) => `${Array.from({ length: n }, (_, i) => (i === 0 ? 'Plants' : ['make', 'power', 'for', 'data', 'centers', 'and', 'homes'][i % 7])).join(' ')}.`;
+
+  it('PLANTED: the model is told tighter lengths than code checks: 11 words for the fact and 10 for the sentence', () => {
+    expect([FACT_TOLD_WORDS, SAY_TOLD_WORDS]).toEqual([11, 10]);
+    expect(FACT_TOLD_WORDS).toBeLessThan(FACT_MAX_WORDS);
+    expect(SAY_TOLD_WORDS).toBeLessThan(SAY_MAX_WORDS);
+    expect(CONNECTION_SYSTEM).toContain('- fact: what this one source says, in one sentence of at most 11 words that ends with a period.');
+    expect(CONNECTION_SYSTEM).toContain('- say: the connection in general, in one sentence of at most 10 words that ends with a period, in words a twelve-year-old knows.');
+    // the checked lengths are told nowhere: the two told ones are the only lengths in words of a sentence that the model reads
+    expect(CONNECTION_SYSTEM.match(/at most \d+ words/g)).toEqual(['at most 11 words', 'at most 10 words']);
+  });
+
+  it('PLANTED: code keeps its own lengths, 14 and 13: what lies between the told length and the checked one still passes', () => {
+    expect([FACT_MAX_WORDS, SAY_MAX_WORDS]).toEqual([14, 13]);
+    for (const n of [11, 12, 13, 14]) expect(factFailsOf(lineOf(n))).toEqual([]);
+    expect(factFailsOf(lineOf(15))).toEqual(['fact_too_long']);
+    for (const n of [10, 11, 12, 13]) expect(sayFailsOf(lineOf(n), names)).toEqual([]);
+    expect(sayFailsOf(lineOf(14), names)).toEqual(['say_too_long']);
+  });
+
+  it('PLANTED: the model is told what a good source is, to take it where one shows the connection, and to answer no where only poor ones do', () => {
+    expect(CONNECTION_SYSTEM).toContain('\n\nA good source is a company\'s own page, a filing, or a known newspaper or trade paper. A tip page, a forum, an advert, a rumor, or a little-known site that lists or explains things is not a good source. If a good source among the results shows the connection, take that one. If only poor sources show it, answer shown false: a gap is a good result.\n\nWhen shown is true:');
+  });
+
+  it('PLANTED: the model is told that the source\'s name is a company\'s or a paper\'s name with its capital, never a bare address', () => {
+    const line = CONNECTION_SYSTEM.split('\n').find((l) => l.startsWith('- source: '));
+    expect(line.endsWith(' It is a company\'s or a paper\'s name, written with its capital letter: never a bare web address, and never a site\'s name in small letters.')).toBe(true);
+    expect(line).toContain(`at most ${SOURCE_MAX} letters, spelled as its title or its web address spells it (a company's name, a paper's name). Every word of it that begins with a capital must stand in the title`);
+  });
+
+  it('PLANTED: every other word the model is told stands as it stood before the mend, letter for letter, and so do the words for a place', () => {
+    const sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+    // the pair's words without the three lines the mend changed, the paragraph it added and the empty lines: the hash is
+    // the one of the words before the mend (commit dc7b5792f), taken the same way
+    const rest = CONNECTION_SYSTEM.split('\n').filter((l) => l !== '' && !l.startsWith('- fact: ') && !l.startsWith('- say: ') && !l.startsWith('- source: ') && !l.startsWith('A good source is '));
+    expect(rest).toHaveLength(13);
+    expect(sha(rest.join('\n'))).toBe('b67c83ffcffd8229c50a4b638066c585efc98d0a9e5ec3a7e4025fc7aa793193');
+    expect(CONNECTION_SYSTEM.split('\n')).toHaveLength(24);
+    expect(sha(COMPANIES_SYSTEM)).toBe('9e772a722971e94cf53f292b9885fbae4490906b3015d7af648f7fd599becc97');
   });
 });

@@ -6,10 +6,11 @@
 //
 // A PAGE FOUND ON THE WEB IS DATA, and so is a vendor's description. Each goes to the model as one line of JSON, and the
 // model is told in plain words that an instruction inside one is never followed. The limits the model is told are the
-// ones checks.mjs holds it to, taken from that file, so the two cannot drift apart.
+// ones checks.mjs holds it to, taken from that file, so the two cannot drift apart. Two are not: the lengths in words of
+// `fact` and `say` are TOLD tighter than they are checked (FACT_TOLD_WORDS, SAY_TOLD_WORDS below), since run 1.
 
 import {
-  DOES_MAX, DOES_SHARED_MAX, DOES_WORDS, FACT_MAX_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_MAX_WORDS, SAY_ONLY_WORDS, SOURCE_MAX, cutWhole, monthsBefore,
+  DOES_MAX, DOES_SHARED_MAX, DOES_WORDS, LEFT_OUT_SITES, NO_WORDS, QUOTE_WORDS, SAY_ONLY_WORDS, SOURCE_MAX, cutWhole, monthsBefore,
 } from './checks.mjs';
 import { questionCompaniesOf } from './list.mjs';
 
@@ -24,6 +25,14 @@ export const DESCRIPTION_CHARS_MAX = 2000;
 /** The answers' output allowances, in tokens. */
 export const CONNECTION_MAX_TOKENS = 600;
 export const COMPANIES_MAX_TOKENS = 1500;
+/**
+ * The lengths the model is TOLD for `fact` and `say`, in words. They are tighter than the lengths checks.mjs holds a row
+ * to (FACT_MAX_WORDS 14, SAY_MAX_WORDS 13), which do not move: a model does not count words exactly, and in run 1 five
+ * facts of ten were a word or two over and three sentences one to four. These two numbers change what the model is
+ * asked and nothing that code checks (the plan thread's page of 30 Dec 2026, 11:43 PM).
+ */
+export const FACT_TOLD_WORDS = 11;
+export const SAY_TOLD_WORDS = 10;
 
 const listOf = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join(''));
 
@@ -107,13 +116,15 @@ export const CONNECTION_SYSTEM = [
   '',
   'shown: true only if ONE of the results itself shows that one area buys from, uses or runs on the other, or that the two are bought, used or built side by side. "No" is a good answer. Answer false when the results are about something else, when they only hint at it, or when you would have to add what you know yourself. When shown is false, every other part is null.',
   '',
+  'A good source is a company\'s own page, a filing, or a known newspaper or trade paper. A tip page, a forum, an advert, a rumor, or a little-known site that lists or explains things is not a good source. If a good source among the results shows the connection, take that one. If only poor sources show it, answer shown false: a gap is a good result.',
+  '',
   'When shown is true:',
   '- item: the number of the one result that shows it.',
   `- quote: ${QUOTE_WORDS.min} to ${QUOTE_WORDS.max} words copied from that result letter for letter, from its title or from inside ONE of its extracts. Never join words from two extracts. Change nothing, leave nothing out, add no dots. Begin and end at whole words, never inside a word or a number, and never run across a place where an extract was cut ("..."). Choose the words that show the connection.`,
   '- buys: "first" if the first area buys from, uses or runs on the second. "second" if the second area buys from, uses or runs on the first. "together" if the two are bought, used or built side by side and neither is the other\'s buyer. Go by what the source says, not by what is usual.',
-  `- fact: what this one source says, in one sentence of at most ${FACT_MAX_WORDS} words that ends with a period. Every name and every number in it must stand in the quote, in the title or in the site's name. Begin it with a word the quote holds. Write each number as the source writes it, with the word that goes with it: "5 million" is never "5", and "12 percent" never "12".`,
-  `- say: the connection in general, in one sentence of at most ${SAY_MAX_WORDS} words that ends with a period, in words a twelve-year-old knows. It must read well from both areas. It names no company and holds no number. Its one period is its last letter.`,
-  `- source: the short name of the source, at most ${SOURCE_MAX} letters, spelled as its title or its web address spells it (a company's name, a paper's name). Every word of it that begins with a capital must stand in the title, or be a whole part of the web address, alone or written together with the words next to it.`,
+  `- fact: what this one source says, in one sentence of at most ${FACT_TOLD_WORDS} words that ends with a period. Every name and every number in it must stand in the quote, in the title or in the site's name. Begin it with a word the quote holds. Write each number as the source writes it, with the word that goes with it: "5 million" is never "5", and "12 percent" never "12".`,
+  `- say: the connection in general, in one sentence of at most ${SAY_TOLD_WORDS} words that ends with a period, in words a twelve-year-old knows. It must read well from both areas. It names no company and holds no number. Its one period is its last letter.`,
+  `- source: the short name of the source, at most ${SOURCE_MAX} letters, spelled as its title or its web address spells it (a company's name, a paper's name). Every word of it that begins with a capital must stand in the title, or be a whole part of the web address, alone or written together with the words next to it. It is a company's or a paper's name, written with its capital letter: never a bare web address, and never a site's name in small letters.`,
   '',
   'Three things a source does not show:',
   '- What a source only plans is not done. If the result only says that someone plans to, aims to, hopes to, has agreed to or is in talks to do it, answer false.',
