@@ -397,7 +397,7 @@ describe.each(LISTS)('the plan thread\'s rule of 30 Dec 2026 at the route: a lis
     'chip stocks other than Nvidia and its suppliers', 'chip stocks other than Nvidia and the like', 'tech stocks except Apple and the other big names',
     'chip stocks other than Nvidia, AMD and Broadcomm', 'chips other than Nvidia and Coke', 'banks other than JPMorgan and insurers',
     'chip stocks other than Nvidia and', 'chip stocks other than Nvidia, Broadcomm',
-    // behind a comma, a slash, a first phrase that no longer counts beside a later one that does
+    // behind a comma, a slash, and with a later phrase in the same sentence
     'chip stocks other than Nvidia, AMD, and Broadcomm', 'chip stocks other than Nvidia/Broadcomm', 'chip stocks other than Nvidia and banks other than JPMorgan',
     // the limit the plan thread wrote down, and the comma half's own cost
     'Which stocks other than Tesla make electric cars?', 'Aside from Nvidia, AI chip stocks', 'Other than Tesla, EV makers',
@@ -430,10 +430,20 @@ describe.each(LISTS)('the plan thread\'s rule of 30 Dec 2026 at the route: a lis
   ])('"%s" is a direction still; what stays, and is searched with: "%s"', (sentence, rest) => {
     expect(direction(sentence, universe)).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest } });
   });
-  it('a first phrase that no longer counts beside a later one that does, where its company is one main\'s test does not count: a direction with fewer left out', () => {
-    // "waste management" in small letters is read by the whole sentence alone, which never made an idea; "besides Nvidia" still counts
-    const r = direction('stocks other than waste management and its peers, besides Nvidia', universe);
-    expect(r).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest: 'stocks other than waste management and its peers' } });
+  it.each([
+    // "waste management" in small letters is read by the whole sentence alone, which never made an idea. Before the
+    // mend the first two stayed a direction with fewer companies left out, and the third became one it had never been
+    'stocks other than waste management and its peers, besides Nvidia', 'Aside from Nvidia, which stocks other than waste management and its peers are cheap?',
+    'stocks "other than waste management and no peers" besides Nvidia',
+  ])('"%s": a phrase the rule stops takes the sentence with it, so it is the idea it is on main, with no new field', (sentence) => {
+    const r = direction(sentence, universe);
+    expect(r).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
+    expect(r.named.map((n) => n.symbol)).toEqual(['NVDA', 'WM']);
+    expect(Object.keys(r).sort()).toEqual([...KEYS].sort());
+  });
+  it('a phrase that a word that says no stops is as it was, and the next one is read: the rule is not asked there', () => {
+    const r = direction('no stocks except waste management and its peers, so what besides Nvidia', universe);
+    expect(r).toMatchObject({ kind: 'direction', overrode: null, asideFrom: { rest: 'no stocks except waste management and its peers, so what' } });
     expect(r.asideFrom.companies.map((c) => c.symbol)).toEqual(['NVDA']);
   });
   it('the model\'s area words are cut as they were: there a list that goes on leaves the left-out companies out of what is stored and searched with', () => {

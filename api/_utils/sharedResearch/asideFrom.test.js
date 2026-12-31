@@ -1131,16 +1131,29 @@ describe.each(LISTS)('a list that goes on with words nobody read: the plan threa
   ])('"%s": any other mark between the name and "and" is the mark that follows, and the phrase counts as it did ("%s")', (sentence, rest) => {
     expect(cutOf(sentence)).toEqual([['NVDA'], rest]);
   });
-  it('a first phrase that no longer counts leaves a later one to be read alone: its company still stands in the masked text', () => {
-    for (const [sentence, symbols, rest] of [
-      ['chip stocks other than Nvidia and banks other than JPMorgan', ['JPM'], 'chip stocks other than Nvidia and banks'],
-      ['chip stocks other than Nvidia and then other than AMD', ['AMD'], 'chip stocks other than Nvidia and then'],
-      ['chip stocks other than Nvidia and also besides AMD', ['AMD'], 'chip stocks other than Nvidia and also'],
-    ]) {
-      const cut = asideFromOf(sentence, { universe });
-      expect([symbolsOf(cut), cut.rest], sentence).toEqual([symbols, rest]);
-      expect(read(cut.masked, universe), sentence).toEqual(['NVDA']);
-    }
+  // A PHRASE THE RULE STOPS TAKES THE SENTENCE WITH IT. The comparison against the last commit asked for it: a later
+  // phrase read alone made a direction main never had, with fewer companies left out
+  it('a phrase the rule stops takes the sentence with it: no other phrase of that sentence is read, before it or after it', () => {
+    for (const sentence of [
+      // a later phrase is not read alone
+      'chip stocks other than Nvidia and banks other than JPMorgan', 'chip stocks other than Nvidia and then other than AMD', 'chip stocks other than Nvidia and also besides AMD',
+      'chip stocks other than Nvidia, Broadcomm and banks besides JPMorgan', 'chip stocks other than Nvidia/Broadcomm, besides AMD',
+      // and a phrase that counted before it does not stand
+      'Aside from Nvidia, which chip stocks other than AMD and its peers are cheap?', 'Besides Intel, chip stocks other than Nvidia, Broadcomm',
+      // a name main's own test does not count ("waste management" in small letters), where the later phrase made a
+      // direction with fewer companies left out; and a later phrase that never counted before the rule, because a
+      // word that says no stood in its clause until the first phrase's cut no longer ended there
+      'stocks other than waste management and its peers, besides Nvidia', 'Aside from Nvidia, which stocks other than waste management and its peers are cheap?',
+      'stocks "other than waste management and no peers" besides Nvidia',
+    ]) expect(cutOf(sentence), sentence).toBeNull();
+  });
+  it('only where the rule alone stops the phrase: one that something else stops too is as it was, and the next phrase is read', () => {
+    // a word that says no before it (the build's own rule), a word that may not follow, a hyphen that ties a word on
+    expect(cutOf('no chips except Intel and its peers, so what besides Nvidia')).toEqual([['NVDA'], 'no chips except Intel and its peers, so what']);
+    expect(cutOf('chip stocks other than Nvidia customers, besides AMD')).toEqual([['AMD'], 'chip stocks other than Nvidia customers']);
+    expect(cutOf('chip stocks other than Nvidia-linked names, besides AMD')).toEqual([['AMD'], 'chip stocks other than Nvidia-linked names']);
+    // in the model's area words nothing stops more than its own phrase: a phrase for another company stays, the next is cut
+    expect(areaWithoutOf('chip stocks excluding Intel and peers, not Nvidia', new Set(['NVDA']), { universe })).toBe('chip stocks excluding Intel and peers');
   });
   it('"&" was never a word that may follow a name: with or without a comma before it, it is as it was', () => {
     for (const sentence of ['chips except Nvidia & Broadcomm', 'chips except Nvidia, & Broadcomm', 'chips except Nvidia & that pay', 'chips except Nvidia &']) expect(cutOf(sentence), sentence).toBeNull();
@@ -1216,7 +1229,7 @@ describe.each(LISTS)('a list that goes on with words nobody read: the plan threa
       'chip stocks other than Nvidia and or', 'chip stocks other than Nvidia or, and that pay a dividend']) {
       expect(cutOf(sentence), sentence).toBeNull();
     }
-    expect(cutOf('chip stocks other than Nvidia or and besides AMD')).toEqual([['AMD'], 'chip stocks other than Nvidia or and']);
+    expect(cutOf('chip stocks other than Nvidia or and besides AMD')).toBeNull();
     expect(cutOf('chip stocks other than Nvidia and/or that pay a dividend')).toEqual([['NVDA'], 'chip stocks and/or that pay a dividend']);
     expect(cutOf('chip stocks other than Nvidia and/or besides AMD')).toEqual([['NVDA', 'AMD'], 'chip stocks']);
   });
@@ -1239,12 +1252,8 @@ describe.each(LISTS)('a list that goes on with words nobody read: the plan threa
     expect(cutOf("chip stocks other than Nvidia, 'Broadcomm'")).toBeNull();
   });
   it('a limit, written and left (ASD6-5): a second phrase or a following word typed with a capital after the comma is read as a name nobody read', () => {
-    // the first phrase does not count, and the second is read alone
-    for (const second of ['Besides AMD', 'Except AMD', 'But not AMD', 'Not including AMD']) {
-      const cut = asideFromOf(`chip stocks other than Nvidia, ${second}`, { universe });
-      expect([symbolsOf(cut), cut.rest], second).toEqual([['AMD'], 'chip stocks other than Nvidia']);
-      expect(read(cut.masked, universe), second).toEqual(['NVDA']);
-    }
+    // the first phrase does not count, and takes the sentence with it
+    for (const second of ['Besides AMD', 'Except AMD', 'But not AMD', 'Not including AMD']) expect(cutOf(`chip stocks other than Nvidia, ${second}`), second).toBeNull();
     expect(cutOf('chip stocks aside from Nvidia, Please')).toBeNull();
     // in small letters both count, as they did
     expect(cutOf('chip stocks other than Nvidia, besides AMD')).toEqual([['NVDA', 'AMD'], 'chip stocks']);
@@ -1268,15 +1277,15 @@ describe.each(LISTS)('a list that goes on with words nobody read: the plan threa
   // ROWS OF THIS FILE THAT MOVED WITH THE RULE: each sentence stood in a row above, where another one stands now. The
   // sentence, what the reader answered before the rule, and what it answers now. MOVED-BEGIN
   it.each([
-    ['chip stocks other than Nvidia and banks except JPMorgan, excluding Nvidia', [['NVDA', 'JPM'], 'chip stocks and banks'], [['JPM', 'NVDA'], 'chip stocks other than Nvidia and banks']],
+    ['chip stocks other than Nvidia and banks except JPMorgan, excluding Nvidia', [['NVDA', 'JPM'], 'chip stocks and banks'], null],
     ['chip stocks other than Nvidia, AMD and whoever else makes graphics chips', [['NVDA', 'AMD'], 'chip stocks and whoever else makes graphics chips'], null],
     ['chip stocks other than Nvidia and more to say', [['NVDA'], 'chip stocks and more to say'], null],
     ['chip stocks other than Nvidia or more to say', [['NVDA'], 'chip stocks or more to say'], null],
     ['chip stocks other than Nvidia AND more to say', [['NVDA'], 'chip stocks AND more to say'], null],
     ['chip stocks other than Nvidia OR more to say', [['NVDA'], 'chip stocks OR more to say'], null],
     ['chip stocks other than Nvidia and friends', [['NVDA'], 'chip stocks and friends'], null],
-    ['chip stocks other than Nvidia and banks other than JPMorgan', [['NVDA', 'JPM'], 'chip stocks and banks'], [['JPM'], 'chip stocks other than Nvidia and banks']],
-    ['chip stocks other than Nvidia and then other than AMD', [['NVDA', 'AMD'], 'chip stocks and then'], [['AMD'], 'chip stocks other than Nvidia and then']],
+    ['chip stocks other than Nvidia and banks other than JPMorgan', [['NVDA', 'JPM'], 'chip stocks and banks'], null],
+    ['chip stocks other than Nvidia and then other than AMD', [['NVDA', 'AMD'], 'chip stocks and then'], null],
     ['chip stocks other than Nvidia, and nothing besides AMD', [['NVDA'], 'chip stocks, and nothing besides AMD'], null],
     ['General aside from Nvidia, Motors stocks', [['NVDA'], 'General, Motors stocks'], null],
     ['Texas aside from Nvidia, Instruments stocks', [['NVDA'], 'Texas, Instruments stocks'], null],

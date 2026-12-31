@@ -48,6 +48,12 @@
 //                     read stands there, and the phrase does not count ("except Delta, United", "except
 //                     Delta/United", "other than Nvidia, Broadcomm"). Words in small letters count as they did
 //                     ("aside from Nvidia, please", "aside from NVDA, AVGO, AMD, etc.").
+//                     A phrase this rule alone stops takes the whole sentence with it: no other phrase of that
+//                     sentence counts either, so the sentence is routed, stored and searched as it is today. Else
+//                     "Aside from Nvidia, which stocks other than waste management and its peers?" would stay a
+//                     direction that leaves Nvidia out, with words in what is searched with that nobody read. A
+//                     phrase that something else stops as well (a word that says no before it, a hyphen that ties
+//                     a word on, a company-form tail) is as it was: it does not count, and the next one is read.
 //                     The rule is the player's sentence's own. In the model's area words a phrase whose list goes on
 //                     is cut as it was: there the direction stands either way, the area's words are searched with
 //                     too, and uncut they would hold the very companies the player left out.
@@ -543,7 +549,8 @@ function classesOf(companies, universe) {
 }
 
 /**
- * The companies a text leaves out, or null when no phrase of it counts.
+ * The companies a text leaves out, or null when no phrase of it counts, or when the rule on a list that goes on
+ * stopped one of the player's phrases.
  * @param {string} sentence the player's sentence (or, with `among`, the model's area words)
  * @param {{ universe?: object, among?: Set<string>|null }} [options] `universe`: the session's list. `among`: the area
  *   words' reading (areaWithoutOf): "not" and "without" are phrases too, and a phrase counts only when every company
@@ -568,6 +575,8 @@ export function asideFromOf(sentence, { universe = gameUniverse, among = null } 
     const but = BUT_BEFORE.exec(text.slice(0, m.index));
     const start = but && but.index >= last ? but.index : m.index;
     if (!list || !followsWell(text, words, list.end, list.pos, !among) || (among && !list.companies.every((c) => among.has(c.symbol))) || saysNoBefore(text, last, start, Boolean(among))) {
+      // a phrase that the rule on a list that goes on alone stops takes the sentence with it: no phrase of it counts
+      if (list && !among && followsWell(text, words, list.end, list.pos, false) && !saysNoBefore(text, last, start)) return null;
       // this phrase does not count: the next is looked for from its second letter on ("but not including Nvidia")
       phrases.lastIndex = m.index + 1;
       continue;
