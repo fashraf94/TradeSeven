@@ -876,7 +876,7 @@ describe('mended after the fifth review: the record', () => {
     expect(rowOf(makeWith(nowFirstOut, [runWith(), elsewhere]), pair)).toMatchObject({ ...other, say: 'A reworded made-up line stands here.' });
     expect(livingOver({ runs: [runWith(), elsewhere], decisions: nowFirstOut, list }).unusedSay).toEqual([]);
     // the words the command and the sheet print for it
-    expect(unusedSayLineOf({ run: 'dry-2', pair, held: 'dry-1' })).toBe(`the sentence the answer changes under the run "dry-2" for ${pair} is not used: the file keeps the pair as the run "dry-1" read it`);
+    expect(unusedSayLineOf({ run: 'dry-2', pair, held: 'dry-1' })).toBe(`the sentence the answer changes under the run "dry-2" for ${pair} is not used: the row of the run "dry-1" comes first for that pair`);
     expect(unusedSayLineOf({ run: 'dry-1', pair, held: null })).toBe(`the sentence the answer changes under the run "dry-1" for ${pair} is not used: that row is out`);
     const notes = [];
     recordOf({ readOn: TEST_TODAY, list, runs: [runWith(), again], decisions: under2, onNote: (line) => notes.push(line) });
@@ -889,6 +889,27 @@ describe('mended after the fifth review: the record', () => {
     } };
     const mixedRecord = makeWith(mixed, [runWith(), runOf('dry-2', two.pair), runOf('dry-3', two.pair)]);
     expect(rowOf(mixedRecord, two.pair)).toMatchObject({ say: two.say, on: [{ place: two.claims[1].place, group: two.claims[1].group }] });
+  });
+
+  it('PLANTED (review SB-4): a sentence changed for a row that is out is told as out, also where an earlier run has the pair, and every unused sentence is told', () => {
+    const [one, two] = items;
+    const changed = (pair, text) => ({ [pair]: { say: text, reader: yes } });
+    // the first run has the pair; the second finds it at another link, and a reader of the third says no to that link
+    const runs = [runWith(), runOf('dry-2', one.pair, { change: other }), runOf('dry-3', one.pair, { change: other, score: refusedBy(one.pair) })];
+    const decisions = { rows: { 'dry-2': { say: changed(one.pair, 'A reworded made-up line stands here.') } } };
+    const over = livingOver({ runs, decisions, list });
+    expect(over.pairs.get(one.pair).run).toBe('dry-1');
+    expect(over.unusedSay).toEqual([{ run: 'dry-2', pair: one.pair, held: null }]);
+    expect(rowOf(makeWith(decisions, runs), one.pair)).toMatchObject({ say: one.say, url: one.url });
+    // two sentences that are not used are two lines
+    const both = { rows: { 'dry-2': { say: { ...changed(one.pair, 'A reworded made-up line stands here.'), ...changed(two.pair, 'Another reworded made-up line stands here.') } } } };
+    const notes = [];
+    recordOf({ readOn: TEST_TODAY, list, runs: [runWith(), { ...runWith(), name: 'dry-2' }], decisions: both, onNote: (line) => notes.push(line) });
+    expect(notes).toHaveLength(2);
+    expect([...notes].sort()).toEqual([one.pair, two.pair].map((pair) => unusedSayLineOf({ run: 'dry-2', pair, held: 'dry-1' })).sort());
+    // the line's words say which run's row comes first, and nothing of what the file keeps
+    expect(notes[0]).toContain(': the row of the run "dry-1" comes first for that pair');
+    expect(notes[0]).not.toContain('the file keeps');
   });
 
   it('PLANTED (reviews RC-3, RC-4): the command says which changed sentence is not used, and writes the record all the same', async () => {

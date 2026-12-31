@@ -489,7 +489,7 @@ describe('mended after the third review: the sheet', () => {
     expect(twoRow.slice(0, 2)).toEqual([placeOf(kept.place).name, GROUP_WORDS[kept.group]]);
     expect(lineOf(text, '- One map\'s row taken off the same source in another run')).toBe(`- One map's row taken off the same source in another run, and so off it here: ${placeOf(gone.place).name} ${GROUP_WORDS[gone.group]} ${placeOf(gone.to).name}.`);
     const spares = items.filter((i) => i.pair !== one.pair).map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ');
-    expect(lineOf(text, 'Spares among them')).toBe(`Spares among them: the file keeps each of these pairs as an earlier run read it, and takes this run's row only if that earlier row is taken out: ${spares}.`);
+    expect(lineOf(text, 'Spares among them')).toBe(`Spares among them: an earlier run has a row for each of these pairs too, and the earlier row comes first, so the file takes this run's row only if the earlier one is out. This is told without the answer to this sheet's own rows: ${spares}.`);
     expect(spares).toContain(cell(two.pair));
     expect(lineOf(text, '- Rows that live')).toMatch(new RegExp(`^- Rows that live: ${items.length - 1} pairs, on ${total - one.claims.length - 1} map rows of the list's `));
     expect(text).toContain(`: ${items.length - 1} pairs live, on ${total - one.claims.length - 1} map rows.`);
@@ -576,7 +576,7 @@ describe('mended after the fourth review: the sheet', () => {
     expect(rows.some((c) => c[8] === linkCell(one.url))).toBe(true);
     // each of them is a spare: the file keeps the pair as the first run read it, whether this run's source is the same or another
     const spares = items.map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ');
-    expect(lineOf(text, 'Spares among them')).toBe(`Spares among them: the file keeps each of these pairs as an earlier run read it, and takes this run's row only if that earlier row is taken out: ${spares}.`);
+    expect(lineOf(text, 'Spares among them')).toBe(`Spares among them: an earlier run has a row for each of these pairs too, and the earlier row comes first, so the file takes this run's row only if the earlier one is out. This is told without the answer to this sheet's own rows: ${spares}.`);
     expect(text).not.toContain('Found again by this run');
     expect(lineOf(text, '- Rows that live')).toMatch(new RegExp(`^- Rows that live: ${items.length} pairs, `));
     // what the file holds is counted apart: the first run's rows
@@ -647,7 +647,7 @@ describe('mended after the fourth review: the sheet', () => {
     // every pair but the refused one is in the file as the first run read it, so this run's row for it is a spare; for
     // the refused pair no earlier row is left, and this run's row is the one the file takes
     const spares = items.filter((i) => i.pair !== one.pair).map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ');
-    expect(lineOf(text, 'Spares among them')).toBe(`Spares among them: the file keeps each of these pairs as an earlier run read it, and takes this run's row only if that earlier row is taken out: ${spares}.`);
+    expect(lineOf(text, 'Spares among them')).toBe(`Spares among them: an earlier run has a row for each of these pairs too, and the earlier row comes first, so the file takes this run's row only if the earlier one is out. This is told without the answer to this sheet's own rows: ${spares}.`);
     expect(lineOf(text, '- Rows that live')).toMatch(new RegExp(`^- Rows that live: ${items.length} pairs, `));
   });
 });
@@ -676,7 +676,7 @@ describe('mended after the fifth review: the sheet', () => {
     return run;
   };
   const forRecord = (run, score) => ({ name: run.summary.name, pairRecords: run.pairRecords, placeRecords: run.placeRecords, score });
-  const SPARES = 'Spares among them: the file keeps each of these pairs as an earlier run read it, and takes this run\'s row only if that earlier row is taken out: ';
+  const SPARES = 'Spares among them: an earlier run has a row for each of these pairs too, and the earlier row comes first, so the file takes this run\'s row only if the earlier one is out. This is told without the answer to this sheet\'s own rows: ';
 
   it('PLANTED (reviews RC-1, RC-2): the row the file takes from a later run stood in that run\'s own table, and a map a reader took off a spare is named', () => {
     const all = items.map((i) => i.pair);
@@ -748,6 +748,48 @@ describe('mended after the fifth review: the sheet', () => {
     // a sheet with no such sentence has no such line
     expect(sheetOf({ run: third, score: firstScore, list: world.list, earlier })).not.toContain('- Not used');
     expect(sheetOf({ run: world.run, score: firstScore, list: world.list })).not.toContain('- Not used');
+  });
+
+  it('PLANTED (reviews SC-1, SB-1): the spares\' line tells how the rows of the runs stand, and is the same when the answer to this sheet takes the pair out of the file', () => {
+    const [one] = items;
+    const second = laterRun('dry-2', items.map((i) => i.pair)); // the first run's own sources again
+    const earlier = [{ run: world.run, score: firstScore }];
+    const before = sheetOf({ run: second, score: firstScore, list: world.list, earlier });
+    // the answer to this very sheet takes one pair out: the same source goes in the first run too, and the file holds no row of that pair
+    const decisions = { rows: { 'dry-2': { dropPairs: [one.pair] } } };
+    const after = sheetOf({ run: second, score: firstScore, list: world.list, earlier, decisions });
+    const runs = [forRecord(world.run, firstScore), forRecord(second, firstScore)];
+    expect(livingOver({ runs, decisions: {}, list: world.list }).pairs.get(one.pair).run).toBe('dry-1');
+    expect(livingOver({ runs, decisions, list: world.list }).pairs.has(one.pair)).toBe(false);
+    const line = lineOf(before, 'Spares among them');
+    expect(line).toBe(`${SPARES}${items.map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ')}.`);
+    expect(lineOf(after, 'Spares among them')).toBe(line);
+    // so the line says nothing of what the file keeps: it tells which run's row comes first, and that this sheet's own answer is left out of it
+    expect(line).not.toContain('the file keeps');
+    expect(line).toContain('the earlier row comes first, so the file takes this run\'s row only if the earlier one is out.');
+    expect(line).toContain('This is told without the answer to this sheet\'s own rows: ');
+    // the count over the runs does count that answer
+    expect(before).toContain(`: ${items.length} pairs live, on `);
+    expect(after).toContain(`: ${items.length - 1} pairs live, on `);
+  });
+
+  it('PLANTED (review SC-2): a spare of a place the design thread left out is not named a spare: the file takes that pair from no run', () => {
+    const second = laterRun('dry-2', items.map((i) => i.pair));
+    const earlier = [{ run: world.run, score: firstScore }];
+    const [place] = items[0].pair.split('__');
+    const gone = items.filter((i) => i.pair.split('__').includes(place));
+    const stay = items.filter((i) => !gone.includes(i));
+    expect(gone.length).toBeGreaterThan(0);
+    expect(stay.length).toBeGreaterThan(0);
+    // the place was left out in the answer to the first sheet: it is not kept by run
+    const text = sheetOf({ run: second, score: firstScore, list: world.list, earlier, decisions: { dropPlaces: [place] } });
+    expect(lineOf(text, 'Spares among them')).toBe(`${SPARES}${stay.map((i) => `${cell(i.pair)} (the run "dry-1")`).join(', ')}.`);
+    // the rows themselves stay in the table, and the sheet says that the place is left out
+    expect(rowsOf(text)).toHaveLength(items.length);
+    expect(text).toContain(`- ${placeOf(place).name}: left out of the file by the design thread`);
+    // where every spare is of a place that is left out, the line is not printed
+    const places = [...new Set(items.flatMap((i) => i.pair.split('__')))];
+    expect(sheetOf({ run: second, score: firstScore, list: world.list, earlier, decisions: { dropPlaces: places } })).not.toContain('Spares among them');
   });
 
   it('PLANTED (review RC-6): the count of companies left in their places is the count of the cells that say so', () => {

@@ -18,9 +18,12 @@
 // readers said: it is named under what fell out, and so is a map taken off the same source in another run. A company
 // a reader of another run said "no" to in a place is told as taken out there, whatever this run's readers said.
 //
-// EVERY ROW THE FILE CAN TAKE FROM THIS RUN STANDS IN ITS TABLE. A row whose pair is in the file already, as an
-// earlier run read it, is a spare: it stays among the rows that live, so that the design thread reads it, and a line
-// under the table names it. The file takes it only when the earlier row is taken out.
+// EVERY ROW THE FILE CAN TAKE FROM THIS RUN STANDS IN ITS TABLE. A row whose pair has a row from an earlier run too is
+// a spare, because the earlier row comes first: it stays among the rows that live, so that the design thread reads it,
+// and a line under the table names it with the run that comes first. The file takes it only when the earlier row is
+// out. That line is told like the row tables, without the answer to this sheet's own rows: it says how the rows of the
+// runs stand, and not what the file holds once that answer is counted. A pair of a place the design thread left out is
+// not named there: the file takes it from no run.
 //
 // THE ROW TABLES ARE THE SAME BEFORE AND AFTER THE ANSWER TO THIS VERY SHEET. They show this run's rows as the readers
 // and the earlier runs left them. The design thread's answer about this run's own rows is counted in the gaps and in
@@ -96,14 +99,16 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   // left them, so that the row tables are the same whether the sheet is made before that answer or again with it
   const { [summary.name]: ownAnswer, ...otherRows } = decisions.rows ?? {};
   const overRead = ownAnswer === undefined ? over : livingOver({ runs: runsOver, decisions: { ...decisions, rows: otherRows }, list });
-  const overRows = [...over.pairs.values()].filter(({ item }) => { const [a, b] = item.pair.split('__'); return over.kept.includes(a) && over.kept.includes(b); });
+  // is neither place of this pair left out by the design thread?
+  const keptPair = (id) => id.split('__').every((place) => over.kept.includes(place));
+  const overRows = [...over.pairs.values()].filter(({ item }) => keptPair(item.pair));
   const overOrders = new Map(list.places.map((p) => [p.id, orderOf({ companies: [...over.companies.get(p.id).values()] }, over.dropCompanies[p.id] ?? [])]));
   const runsCounted = earlier.length === 0 ? 'this run' : `this run and the ${earlier.length === 1 ? 'one' : earlier.length} before it`;
   // this run's rows as the file will take them: a source that got a "no" in another run is out here too, whatever this
   // run's readers said, and a map taken off it there is off it here (record.mjs: one source, one verdict)
   const lostElsewhere = new Map(overRead.outElsewhere.filter((x) => x.run === summary.name).map((x) => [x.pair, x]));
   const lostMap = (pair, c) => (lostElsewhere.get(pair)?.maps ?? []).some((d) => d.place === c.place && d.group === c.group);
-  // a row whose pair is in the file already, as an earlier run read it: a spare. It stays in the table
+  // a row whose pair has a row from an earlier run too, which comes first: a spare. It stays in the table
   const spareFrom = new Map(overRead.spares.filter((x) => x.run === summary.name).map((x) => [x.pair, x.from]));
   const living = readHere.filter((l) => !lostElsewhere.get(l.pair)?.whole).map((l) => ({ ...l, claims: l.claims.filter((c) => !lostMap(l.pair, c)) }));
   const livingIds = new Set(living.map((l) => l.pair));
@@ -122,7 +127,8 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const takenOut = passed.filter((r) => !readIds.has(r.id)).map((r) => rowOf(r, fitting(r)));
   const outElsewhere = passed.filter((r) => lostElsewhere.get(r.id)?.whole);
   const mapsOutElsewhere = passed.filter((r) => livingIds.has(r.id)).flatMap((r) => (lostElsewhere.get(r.id)?.maps ?? []).map((c) => `${cell(nameOf(c.place))} ${GROUP_WORDS[c.group]} ${cell(nameOf(c.to))}`));
-  const spareRows = passed.filter((r) => livingIds.has(r.id) && spareFrom.has(r.id));
+  // the spares the line names: not a pair of a place that is left out, which the file takes from no run
+  const spareRows = passed.filter((r) => livingIds.has(r.id) && spareFrom.has(r.id) && keptPair(r.id));
   const mapsOut = passed.filter((r) => livingIds.has(r.id)).flatMap((r) => (scored.get(r.id)?.claimsOut ?? []).map((c) => `${cell(nameOf(c.place))} ${GROUP_WORDS[c.group]} ${cell(nameOf(c.to))}`));
 
   // the companies: this run's lines, each with the side the file will give it once every run so far, the readers' "no"
@@ -194,7 +200,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     '',
     ...(livingRows.length ? table(HEADS, livingRows) : ['None.']),
     '',
-    ...(spareRows.length ? [`Spares among them: the file keeps each of these pairs as an earlier run read it, and takes this run's row only if that earlier row is taken out: ${spareRows.map((r) => `${cell(r.id)} (the run "${cell(spareFrom.get(r.id))}")`).join(', ')}.`, ''] : []),
+    ...(spareRows.length ? [`Spares among them: an earlier run has a row for each of these pairs too, and the earlier row comes first, so the file takes this run's row only if the earlier one is out. This is told without the answer to this sheet's own rows: ${spareRows.map((r) => `${cell(r.id)} (the run "${cell(spareFrom.get(r.id))}")`).join(', ')}.`, ''] : []),
     ...(score ? [
       '## Rows a reader took out',
       '',

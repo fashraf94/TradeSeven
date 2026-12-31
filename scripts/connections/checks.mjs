@@ -590,9 +590,15 @@ const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('
  *     letters apart ("20 MW"); a place in a row ("21st") stands only as that very piece. Any other piece that holds a
  *     digit and no letter ("3:1", "7+8") stands in the source as that very piece. A word of size ("million"), a word
  *     for a place in a row or a share ("tenth") and a percent sign must stand in the source as well.
- *   - A number stands ONLY THE WAY THE SOURCE WRITES IT (tailOf): with the same word of size or the same percent right
- *     after it, or with none on both sides. "5 million vehicles" lends no 5 and no "five"; "12 percent" lends no 12;
- *     "$5M" lends no 5; and "5 plants" lends no "5 million". A number the source writes both ways stands both ways.
+ *   - A number stands WITH THE WORD RIGHT AFTER IT, AS THE SOURCE WRITES IT (tailOf): with the same word of size or the
+ *     same percent right after it, or with none on both sides. "5 million vehicles" lends no 5 and no "five";
+ *     "12 percent" lends no 12; "$5M" lends no 5; and "5 plants" lends no "5 million". A number the source writes both
+ *     ways stands both ways. ONLY THE WORD RIGHT AFTER THE NUMBER IS READ. Not read, and left to the two readers, who
+ *     are shown the whole extract: a span ("$5 to $10 billion", "between 5 and 10 million": its first number stands
+ *     bare, and "5 billion" does not stand), a word of size further on ("5 and a half million", "5+ million",
+ *     "5 hundred thousand"), "5MM", one letter after a space ("5 m"), "crore" and "lakh". The letters "t" and "m"
+ *     written onto a number are read as a size, so a unit written that way stands only as the source writes it
+ *     ("100t", and not "100 tonnes").
  * A name written all in small letters cannot be told from a plain word and is not read here: the two readers do.
  * @returns {string[]} the fails, each naming the word or the number
  */
@@ -657,7 +663,8 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
       continue;
     }
     if (SIZE_WORDS.includes(singular(lower)) || SIZE_WORDS.includes(lower)) {
-      if (!sizeStands(lower)) fails.push(`fact_number_not_in_source:${piece}`);
+      // written as a name, it may stand in the site's name as any name may ("First Solar" at firstsolar.com)
+      if (!sizeStands(lower) && !(isNamePiece(piece) && inHost.has(i))) fails.push(`fact_number_not_in_source:${piece}`);
       continue;
     }
     if (!isNamePiece(piece)) continue;
@@ -778,8 +785,9 @@ const isInitials = (w) => /^(?:\p{L}\.){2,}$/u.test(w);
 /**
  * Is a text one sentence that ends with a period? It ends with one period; it holds no question mark, exclamation mark
  * or run of dots; no word inside it ends with a period, unless that word is a run of initials ("U.S.") or one of
- * SHORT_FORMS; and no period inside a word is followed by a capital ("computers.They": a second sentence with its
- * space left out), unless the word is a run of initials. A period between digits or before a small letter ends nothing
+ * SHORT_FORMS; and no period inside a word is followed by a capital, right after it or after marks alone
+ * ("computers.They", "power.-Amazon": a second sentence with its space left out), unless the word is a run of
+ * initials. A period between digits or before a small letter ends nothing
  * ("4.4", "Amazon.com"). With `strict` (the sentence a player reads) the one period is the last character, and that is
  * the only period there is.
  * A long dash ends a word here as everywhere, so a period right before one ends a sentence.
@@ -794,7 +802,7 @@ export function isOneSentence(text, { strict = false } = {}) {
   return words.every((raw, i) => {
     const w = raw.replace(/["')\]]+$/, '');
     if (isInitials(w)) return true;
-    if (/\p{L}{2}\.\p{Lu}/u.test(w)) return false;
+    if (/\p{L}{2}\.[^\p{L}\p{N}]*\p{Lu}/u.test(w)) return false;
     return i === words.length - 1 || !w.endsWith('.') || SHORT_FORMS.has(w.toLowerCase());
   });
 }

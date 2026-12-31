@@ -1122,3 +1122,80 @@ describe('mended after the fifth review: a long dash ends a word where words are
     expect(fails('Talen built 3 Amazon plants.', 'Talen built plants at a 3:1 rate for Amazon')).toEqual([]);
   });
 });
+
+
+describe('mended after the sixth review: the parts of the number rule that had no row, a name in the site\'s name, and a period before a short dash', () => {
+  const src = { quote: 'Talen supplies power to the Amazon data centers', title: 'Talen and Amazon', url: 'https://made-up.example/a' };
+  const fails = (fact, quote, title = src.title) => factFailsAgainstSource(fact, { ...src, quote, title });
+
+  it('PLANTED (review SA-4): a number\'s word in the title holds as it does in the quote', () => {
+    const title = 'Talen serves 5 million Amazon homes';
+    expect(fails('Talen serves 5 Amazon homes.', 'Talen serves the homes of Amazon workers', title)).toEqual(['fact_number_not_in_source:5 without million']);
+    expect(fails('Talen serves 5 million Amazon homes.', 'Talen serves the homes of Amazon workers', title)).toEqual([]);
+    // the quote and the title are read apart: a number that ends the one and a word of size that begins the other are not one
+    expect(fails('Talen runs 5 Amazon plants.', 'The Amazon data centers get power from Talen plants, in all 5', 'Million-dollar deal for Talen and Amazon')).toEqual([]);
+    // bare in the quote and with its word in the title: it stands both ways
+    expect(fails('Talen serves 5 Amazon homes.', 'Talen serves 5 Amazon homes', title)).toEqual([]);
+  });
+
+  it('PLANTED (review SA-4): a mark, a bracket or a slash between a number and a word of size parts them', () => {
+    for (const quote of ['Talen built 5 (million-dollar) Amazon plants', 'Talen built 5 "million-dollar" Amazon plants', 'Talen built 5 / million Amazon plants', 'Talen built 5; million-dollar Amazon plants']) {
+      expect(fails('Talen built 5 Amazon plants.', quote), quote).toEqual([]);
+      expect(fails('Talen built 5 million Amazon plants.', quote), quote).toEqual(['fact_number_not_in_source:5 million']);
+    }
+  });
+
+  it('PLANTED (review SA-4): a percent in letters written onto a number', () => {
+    for (const told of ['5pc', '5pct', '5percent']) {
+      const quote = `Talen sold ${told} of its power to Amazon`;
+      expect(fails('Talen sold Amazon 5 plants.', quote), told).toEqual(['fact_number_not_in_source:5 without percent']);
+    }
+  });
+
+  it.each(['k', 'm', 'mn', 'mln', 'mil', 'b', 'bn', 'bln', 'bil', 't', 'tn', 'trn'])('PLANTED (review SA-4): the short form "%s" written onto a number makes it another number, and after a space only with two letters or more', (form) => {
+    expect(fails('Talen won 5 Amazon contracts.', `Talen won a $5${form} Amazon contract`)).toEqual([`fact_number_not_in_source:5 without ${form}`]);
+    expect(fails('Talen won 5 Amazon contracts.', `Talen won a $5${form.toUpperCase()} Amazon contract`)).toEqual([`fact_number_not_in_source:5 without ${form}`]);
+    expect(fails(`Talen won a $5${form} Amazon contract.`, `Talen won a $5${form} Amazon contract`)).toEqual([]);
+    expect(fails('Talen won 5 Amazon contracts.', `Talen won a $5 ${form} Amazon contract`)).toEqual(form.length > 1 ? [`fact_number_not_in_source:5 without ${form}`] : []);
+  });
+
+  it('PLANTED (review SA-4): a place in a row written in digits is no bare number beside the same number with its word', () => {
+    expect(fails('Talen serves 5 Amazon homes.', 'The 5th plant of Talen serves 5 million Amazon homes')).toEqual(['fact_number_not_in_source:5 without million']);
+    expect(fails('Talen serves 5 million Amazon homes.', 'The 5th plant of Talen serves 5 million Amazon homes')).toEqual([]);
+  });
+
+  it('PLANTED (review SA-4): the fail names a short form written onto the fact\'s number once', () => {
+    expect(fails('Talen sold 5M Amazon plants.', 'Talen sold 5 plants to M and Amazon')).toEqual(['fact_number_not_in_source:5M']);
+  });
+
+  it.each(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'hundredth', 'thousandth', 'millionth', 'billionth', 'trillionth'])('PLANTED (builder, round 6): "%s" after a number, in a source that has no such word, is one fail that names the word', (word) => {
+    expect(fails(`Talen built 5 ${word} Amazon plants.`, 'Talen built 5 Amazon plants')).toEqual([`fact_number_not_in_source:${word}`]);
+  });
+
+  it('PLANTED (review SA-3): a word of size or of a place in a row that is written as a name may stand in the site\'s name', () => {
+    const at = { quote: 'The company sells panels to Amazon under a new deal', title: 'Amazon Solar deal', url: 'https://firstsolar.com/news/a' };
+    expect(factFailsAgainstSource('First Solar sells panels to Amazon.', at)).toEqual([]);
+    expect(factFailsAgainstSource('Amazon takes panels from First Solar.', at)).toEqual([]);
+    // in small letters it is a number, and the site's name does not hold it up
+    expect(factFailsAgainstSource('Amazon is the first to take Solar panels.', at)).toEqual(['fact_number_not_in_source:first']);
+    // also beside its neighbour of the site's name: "first solar" in small letters is no name
+    expect(factFailsAgainstSource('Amazon takes its first solar panels.', at)).toEqual(['fact_number_not_in_source:first']);
+    // at another site the name stands nowhere
+    expect(factFailsAgainstSource('First Solar sells panels to Amazon.', { ...at, url: 'https://made-up.example/a' })).toEqual(['fact_number_not_in_source:First']);
+    // and a word of the site's name that is not written beside its neighbour does not stand there
+    expect(factFailsAgainstSource('First panels of Solar go to Amazon.', at)).toEqual(['fact_number_not_in_source:First']);
+  });
+
+  it('PLANTED (review SA-5): a period, a short dash or another mark, and a capital are two sentences', () => {
+    for (const mark of [ch(0x2013), '-', ch(0x2212), '"', '(', ch(0x201C)]) {
+      const text = `Talen sells Amazon power.${mark}Amazon pays for it.`;
+      expect(isOneSentence(text), mark).toBe(false);
+      expect(factFailsOf(text), mark).toEqual(['fact_not_one_sentence']);
+    }
+    // initials, a short form and a site's name before a hyphen end nothing
+    expect(isOneSentence('The U.S.-based Talen sells Amazon power.')).toBe(true);
+    expect(isOneSentence('The Amazon.com-owned site buys Talen power.')).toBe(true);
+    expect(isOneSentence('Talen sells power to Amazon Inc.-owned sites.')).toBe(true);
+    expect(isOneSentence('Talen sells 4.4-gigawatt deals to Amazon.')).toBe(true);
+  });
+});

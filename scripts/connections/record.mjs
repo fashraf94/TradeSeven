@@ -30,7 +30,8 @@
 // wrote for it under that run) go together, and are never mixed with another run's. A later run's row for the same
 // pair, from the same source or from another, is a SPARE. It stands on that run's sheet among its rows, so the design
 // thread has read it, and it goes into the file only when the earlier row is taken out. A sentence the design thread
-// changed for a row that is not the one in the file is not used, and the command says so.
+// changed for a spare, or for a row that is out, is not used, and the command says so. (A sentence changed for a pair
+// of a place the same answer leaves out goes with the place, and nothing is said of it.)
 //
 // THE ANSWER'S FILE:
 //   { "rows": { "<run's name>": { "dropPairs": [...], "dropMaps": {...}, "say": {...} } }, "dropCompanies": {...}, "dropPlaces": [...] }
@@ -166,7 +167,9 @@ function answerOf(decisions, { runs, places, pairById }) {
  *     and its sentence, or the one the design thread wrote for it under that run. A later run's row for the same pair
  *     that is left too, from the same source or from another, is a spare (`spares`): it stands among the rows of its
  *     own run's sheet, and it takes the pair's place only when the earlier row goes. A changed sentence whose row is
- *     not the one given is not used (`unusedSay`). Nothing here throws for what another run holds.
+ *     not the one given is not used (`unusedSay`). Nothing here throws for what the rows of another run given hold: a
+ *     throw is about the answer's own form, about the one run a part of it names, or about a run or a company the
+ *     answer names that is not among the runs given (so a sheet is made with every run its answer names).
  *   A COMPANY is read as the last run that read it read it; a run that could not read it (NOT_READ) read nothing, so
  *     what an earlier run read of it stays. A company the design thread took out of a place stays out of it, and so
  *     does a company a reader said "no" to in that place, in whichever run and whatever a later run's readers say.
@@ -270,8 +273,8 @@ export function livingOver({ runs, decisions = {}, list }) {
 
 // ── the record made ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** One sentence of the answer that is not used, in words: its row is not the one the file has. */
-export const unusedSayLineOf = ({ run, pair, held }) => `the sentence the answer changes under the run "${run}" for ${pair} is not used: ${held === null ? 'that row is out' : `the file keeps the pair as the run "${held}" read it`}`;
+/** One sentence of the answer that is not used, in words: its row is out, or another run's row comes first for the pair. */
+export const unusedSayLineOf = ({ run, pair, held }) => `the sentence the answer changes under the run "${run}" for ${pair} is not used: ${held === null ? 'that row is out' : `the row of the run "${held}" comes first for that pair`}`;
 
 /**
  * The record, from the runs and the design thread's answer.
