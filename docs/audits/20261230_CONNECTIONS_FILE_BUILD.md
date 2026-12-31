@@ -4,7 +4,7 @@
 
 This is the record of the build up to its first stop, **before any paid call**. No request has left this machine, no key was read, the file with the keys was never opened, and **nothing was spent**. The run that costs money waits for the founder's own typed "go", as the page says.
 
-**What came after stop 1 is in section 14:** a first real run on the founder's typed "go", which ended by itself after ten lookups and spent $0.1910, and one mend to the words the model is told. Sections 1 to 13 stand as they were written, for the code at `c2e90774e`.
+**What came after stop 1 is in sections 14 and 15:** a first real run on the founder's typed "go", which ended by itself after ten lookups and spent $0.1910; one mend to the words the model is told; then run 1b, the whole run, which spent $2.2147, the two readers, and the sheet (`docs/audits/20261231_CONNECTIONS_SHEET_RUN_1.md`). Nothing on the sheet is approved. Sections 1 to 13 stand as they were written, for the code at `c2e90774e`.
 
 No app file and no server file is changed. Nothing a player sees changes. The 25 files of this change are all new: 24 under `scripts/connections/` and the made file `src/data/connectionsMap.js`, which holds the 28 places and not one connection yet, and which nothing imports.
 
@@ -573,6 +573,45 @@ What the ten showed. The checks did what the page asks; what failed stands in fr
 | WA-3 | A government's page is named neither among the good sources nor among the poor ones, while the page's question 5 for the readers counts a government as good enough | **A limit, and a question for the plan thread.** The paragraph is the plan thread's letter. It can cost a row where only a government's page shows a connection |
 
 The reader's copy was compared with the commit afterwards: it left no file of its own, and every build file was the same.
+
+## 15. Run 1b, the two readers, and the sheet
+
+Added Thursday, December 31, 2026, 12:21 AM US Central. Counts only: no sentence of the model's, no site's name and no text of the price vendor's stands here. The rows themselves are on the sheet, `docs/audits/20261231_CONNECTIONS_SHEET_RUN_1.md`. **Nothing on it is approved**, and nothing was written into `scripts/connections/record.json` or the made file: `record.mjs --check` still counts 0 living rows.
+
+**Run 1b.** The founder's typed "go" under the plan thread's page of December 30, 11:43 PM covers it once. It started on Thursday, December 31, 2026, at 12:07 AM US Central from the pushed head `55999e824` (main fetched first: still `cb2ccb85b`), into the folder `run-1b`, the whole run, the cap as built. It ended at its end six minutes later, exit 0. The folder `run-1` was given to no command.
+
+| What | Count |
+|---|---|
+| The three keys | each printed "present"; no value was printed or read |
+| The first ten pairs | **7 gave a row that passed code** (5 are needed to go on). The 3 refused, each cause counted once a pair: `fact_word` 2, `quote_not_in_source` 1, `source_has_no_name` 1 |
+| All 100 pairs | **46 gave a row that passed code**; the model's own "no" 9; refused by a check 45. No search failed, no model turn failed, no call was not sent |
+| The checks that refused, by name, every time | `fact_name_not_in_source` 23, `fact_word` 17, `fact_too_long` 11, `source_word_nowhere` 10, `fact_number_not_in_source` 5, `no_group_fits` 5, `say_word` 5, `quote_length` 4, `quote_not_in_source` 3, `buys_unreadable` 2, `fact_missing` 2, `say_missing` 2, `source_has_no_name` 2, `source_missing` 2, `fact_not_one_sentence` 1, `fact_too_short` 1, `say_too_long` 1, `source_too_long` 1 |
+| The same, each cause once a pair | `fact_word` 14, `fact_name_not_in_source` 13, `fact_too_long` 11, `no_group_fits` 5, `say_word` 5, `source_word_nowhere` 5, `fact_number_not_in_source` 4, `quote_length` 4, `quote_not_in_source` 3, the rest 1 or 2 each |
+| The words that refused a fact or a sentence | "will" 8, "grow" 3, "price" 2, "rise" 2, and once each "boom", "must", "profit", "stock", "every", "most", "shares" |
+| "may" and "nonprofit" | refused nothing in this run |
+| Search results | 800 returned, 796 shown to the model; dropped before it: 3 as a forum's, 1 whose link is not https |
+| Searches that reported a cost of their own | 100 of 100 ($0.007 each); counted at six cents: 0 |
+| Places and companies | 28 of 28 places run; 135 companies asked for and read from the price vendor; code left 98 in their place and left out 37 (24 as not belonging, 13 refused) |
+| Spent | **$2.2147**: the model $1.5147 in 128 calls, the search $0.7000 in 100 searches. With run 1: **$2.4057 of the $6.00** |
+| Requests that left the machine | 363: 100 to the search's host, 128 to the model's, 135 to the price vendor's; refused by the guard: 0 |
+
+**The mend, counted** (the plan thread's two counts). Of the 91 answers with a connection, 11 facts were still over code's 14 words (8 of 15 words, 3 of 16) and 1 sentence was over code's 13 (14 words); in run 1 it was 5 and 3 of 10. The model wrote more than the told 11 words in 69 facts and more than the told 10 in 54 sentences: the told lengths pull the lengths down, they are not kept. Of the 91 pages the model chose, by the builder's own rough reading of the sites' names (no reader's): 13 a filing, 27 a company's own page, 21 a known paper or trade paper, 4 a filing's text on a site that copies filings, 1 a government's page, and 25 a little-known site. In run 1 six of ten were little-known sites. Two rows were still refused for a source's name without a name word, and 5 pairs for a name word of the source that stands neither in the title nor in the address (the limit WA-1 of section 14).
+
+**The two readers.** Two fresh Sonnet 5.6 readers, each alone, each given the path of its own pack and nothing else; neither saw the other's answers or the model's own "shown". The packs were made from the folder `run-1b` alone: 46 real rows, each with its whole extract and the quote marked in it, 12 planted rows, and 98 companies, in an order of its own for each reader. The brief is the tool's own, word for word, with one practical note added by the builder: that the file is long and is read in parts to its last line, and which ids it holds. Each answered every id, with "yes" and "no" alone.
+
+| What | Count |
+|---|---|
+| The planted rows | 12, three of each kind (another row's quote, buyer and seller switched, a plan told as done, one company's case told as everyone's), each made from a real row of its own. **Reader 1 refused 12 of 12, reader 2 refused 12 of 12; none passed both.** The readers pass their own check, so no second pair read. No planted row is on the sheet |
+| The real rows | 46 read; **32 taken out, 14 live**, on 20 map rows of the list's 151. Two of the 14 lost one of their two map lines |
+| The questions that took rows out, each counted once a row | q2 (the fact shows what the sentence says) 20, q3 (the map line is fair) 15, q5 (the source is good enough) 13, q1 (the quote says the fact) 8, q3b (the second map line) 7. Both readers said a "no" on 27 of the 32; one reader alone took out 5 |
+| Question 5 | The 13 rows it took out are the 13 that rest on a little-known site by the builder's rough reading; 12 of them got the "no" from both readers. The 14 rows that live rest on 5 filings, 5 companies' own pages, 3 papers or trade papers and 1 filing's text on a site that copies filings |
+| How often the two disagree | on 5 of 46 real rows, under the one in five the page names. In each of the five, one reader said "no" to one question (q2 four times, q1 once) and the other said "yes" to all |
+| The companies | 98 read; 9 taken out; 89 left, 55 big and 34 smaller |
+| Answers missing | 0 |
+
+**The gaps** (the sheet names each place). After both readers, 27 of the 28 places have fewer than three rows, 12 of them none; 15 places have fewer than two smaller companies, 9 of them none.
+
+**What was not checked.** Why question 2 took out the most rows was not looked into by the builder: the design thread reads every row with both readers' answers. The builder's sorting of sites is rough and by name alone. No row was repaired, and the model was not asked again. The full suite in WSL was not run: no code changed after the mend, and it is owed once after the last code edit, before the last stop.
 
 ## Appendix: every other planted fault
 
