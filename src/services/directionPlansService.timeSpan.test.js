@@ -4,7 +4,7 @@
 // sentence only the plan's own page adds behind the time span (`span.why`), and the next check in the server's words (`checkLine`). The reader
 // takes each field by its own name, so one it does not name is dropped without a word: this file holds that both are named, and that a row
 // without them is still read. What is read here is made by the server's own functions (row.js) and cut to what an invited player is sent
-// (playerView.js), never written out by hand. Every row, name and id is made up.
+// (playerView.js), never written out by hand. The ticker is one the repository's tests already use; every row, sentence, day and id is made up.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

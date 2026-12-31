@@ -22,7 +22,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFirestore.js';
 
 const state = vi.hoisted(() => ({
-  db: null, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], earningsAnswer: null, mapEmpty: true, nights: [], beside: null,
+  db: null, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], earningsAnswer: null, closeAnswer: null, mapEmpty: true, nights: [], beside: null,
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -68,7 +68,7 @@ vi.mock('../_utils/sharedResearch/retrieval.js', async (importOriginal) => {
 // The market, counted: every request for report days is kept with what it asked. `beside`: a row's own gates, to hold that the
 // longer read and the stored night's read are under way at the same time.
 vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
-  readLastClose: async () => ({ ok: true, close: 400, date: '2026-12-22' }),
+  readLastClose: async () => state.closeAnswer ?? { ok: true, close: 400, date: '2026-12-22' },
   readEarningsDates: async (args) => {
     state.earnings.push(args);
     if (state.beside && args.symbols.length === 1) { state.beside.longerStarted(); await state.beside.untilNightStarted; }
@@ -177,7 +177,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW_MS);
   env = makeSrFirestore({ 'agents/agent-1': AGENT });
-  Object.assign(state, { db: env.db, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], earningsAnswer: null, mapEmpty: true, nights: [], beside: null });
+  Object.assign(state, { db: env.db, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], earningsAnswer: null, closeAnswer: null, mapEmpty: true, nights: [], beside: null });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -256,10 +256,23 @@ describe('when the longer read is not asked at all', () => {
     expect(said).toEqual({ group: 'medium', words: 'Follow until Jan 12, when its test ends.', why: null });
   });
   it('a step that does not finish its form: no row, and no request beyond the form\'s own', async () => {
+    // THE STEP REACHES THE REPORT READS AND STILL LEAVES ITS FORM UNFINISHED (the review of 30 Dec 2026, B-2): it is the form's
+    // last step and it fills every field, but the last close cannot be read, so the form is not complete. A price test, so the
+    // longer read would be asked if the step had finished. The form's own read is made; the longer read and the stored night's
+    // read are not, and no row is stored.
+    state.closeAnswer = { ok: false, reason: 'http_500' };
+    const { r, reads, row, stored } = await finish();
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(stored.form.state).not.toBe('complete');
+    expect(reads).toEqual([OWN_READ]);
+    expect(state.nights).toEqual([]);
+    expect(row).toBeNull();
+  });
+  it('a step whose model answer is cut off ends before any market read: no row, and no report read at all', async () => {
     const { r, reads, row } = await finish({ turn: cutOff });
     expect(r.body.form?.state).not.toBe('complete');
     expect(row).toBeNull();
-    expect(reads.filter(([symbols, , to]) => symbols.length === 1 || to === DAY_98)).toEqual([]);
+    expect(reads).toEqual([]);
   });
 });
 
@@ -273,6 +286,22 @@ describe('the longer read\'s answer (the go, ruling 2), and a read that fails', 
   it('it answers and lists none: three months, `none_listed`', async () => {
     const { row, said } = await finish({ answers: market({ longer: listed({}) }) });
     expect([row.span, row.risk.report, said]).toEqual([THREE_MONTHS, { inSpan: null, why: 'none_listed' }, SAID_THREE_MONTHS]);
+  });
+  // The review of 30 Dec 2026, A-1, A-4 and B-1: a day that is no day to count to, through the real step.
+  it.each([
+    ['only the report of the very day (a plan made on its company\'s report day)', () => ({ first: listed({ CEG: [TODAY] }), longer: listed({ CEG: [TODAY] }) })],
+    ['a day past the 98 days it was asked for (day 150, and one in 2028)', () => ({ longer: listed({ CEG: [after(150), '2028-06-30'] }) })],
+    ['a day on no calendar (February 30)', () => ({ longer: listed({ CEG: ['2027-02-30'] }) })],
+  ])('it lists %s: no day to count to, so three months, `none_listed`, and no line says a day that is none', async (_what, answers) => {
+    const { r, reads, row, said } = await finish({ answers: market(answers()) });
+    expect([r.statusCode, r.body.form.state]).toEqual([200, 'complete']);
+    expect(reads).toEqual([OWN_READ, LONGER_READ]);
+    expect([row.span, row.risk.report, said]).toEqual([THREE_MONTHS, { inSpan: null, why: 'none_listed' }, SAID_THREE_MONTHS]);
+  });
+  it('the form\'s own read lists a far day (day 150): it hides no nearer report, the longer read is asked and its day is the end', async () => {
+    const { reads, row } = await finish({ answers: market({ first: listed({ CEG: [after(150)] }), longer: listed({ CEG: [DAY_57, after(150)] }) }) });
+    expect(reads).toEqual([OWN_READ, LONGER_READ]);
+    expect(row.span).toEqual({ end: DAY_57, from: 'next_report', days: 57, group: 'medium' });
   });
   it.each([
     ['fails', () => FAILED],

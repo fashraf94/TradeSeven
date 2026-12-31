@@ -284,7 +284,11 @@ export default function PlanPage({ page, row, chart = null, onRetryChart, clock,
   const picture = chart?.status === 'ready' && chart.picture?.candles?.days?.length > 0 ? chart.picture : null;
   // How long to follow the plan, with the sentence only this page adds behind it; then its risk; then the next check, once. An ended plan is
   // sent no time span and no next check, so it says neither. The note under the chart still reads `answerBy` (PlanPlayer.jsx).
-  const lines = [[row.span?.words, row.span?.why].filter(Boolean).join(' '), joined(row.risk?.word, row.risk?.usualMove), row.checkLine, row.health?.words].filter(Boolean);
+  // THE ROW IS THE TAB'S LAST READ, and this page's own read can be newer: right after "Stop", or when the plan ended since the tab was read,
+  // the row still holds the time span and the next check of a plan that has ended. The page's own read then says so (`following` false), and
+  // neither is drawn (the review of 30 Dec 2026, C-1). Only then: a page whose own read is still on its way, or failed, keeps both.
+  const over = page.kind === BOARD_HALVES.FOLLOWED && facts?.following === false;
+  const lines = [over ? null : [row.span?.words, row.span?.why].filter(Boolean).join(' '), joined(row.risk?.word, row.risk?.usualMove), over ? null : row.checkLine, row.health?.words].filter(Boolean);
   // The top line: the sentence the plan opens with, whole, and under it, smaller, what the company sells, only when the server sent that very
   // line. A plan that has no opening (from a company or a ticker alone) keeps its line as it was, and its quoted words under it.
   const opening = openingOf(row);

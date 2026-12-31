@@ -14,7 +14,8 @@
 // the longer read is asked (longerReadNeededOf), and the row the step stores (planRowOf). The route's own rows, with the real
 // step and a counted request, are in api/forge/shared-research.planSpan.route.test.js.
 //
-// The form finishes on Wednesday 23 Dec 2026. Every company, sentence and report day is made up.
+// The form finishes on Wednesday 23 Dec 2026. The tickers are ones the repository's tests already use; every sentence,
+// figure and report day about them is made up.
 
 import { describe, it, expect } from 'vitest';
 import { SPAN_REPORT_READ_DAYS, chooseRowOf, followedRowOf, longerReadNeededOf, monthsAfter, ownReportDaysOf, planRowOf } from './row.js';
@@ -130,10 +131,23 @@ const STEPS = [
     { asked: true, kept: 0, ...THREE_MONTHS, report: { inSpan: null, why: 'none_listed' }, dayTest: { inSpan: false, why: null } }],
   ['two reports of the company: the earlier one is the end', { longer: listed({ [CHOSEN]: [after(95), after(57)] }) },
     { asked: true, kept: 0, ...reportOn('2027-02-18', 57, 'Feb 18'), dayTest: { inSpan: false, why: null } }],
+  // A day the source lists that is no day to count to (the review of 30 Dec 2026, A-4 and B-1): one on no calendar, which no
+  // line could write, and one past the 98 days the step asks for. The plan then has its three months.
+  ['a day on no calendar (February 30) and no other: no day known', { longer: listed({ [CHOSEN]: ['2027-02-30'] }) },
+    { asked: true, kept: 0, ...THREE_MONTHS, report: { inSpan: null, why: 'none_listed' }, dayTest: { inSpan: false, why: null } }],
+  ['a day on no calendar beside a real one: the real one is the end', { longer: listed({ [CHOSEN]: ['2027-02-30', after(70)] }) },
+    { asked: true, kept: 0, ...reportOn('2027-03-03', 70, 'Mar 3'), dayTest: { inSpan: false, why: null } }],
+  ['a day past the 98 the step asks for (day 99) is not taken', { longer: listed({ [CHOSEN]: [after(99)] }) },
+    { asked: true, kept: 0, ...THREE_MONTHS, report: { inSpan: null, why: 'none_listed' }, dayTest: { inSpan: false, why: null } }],
+  ['a far day in the form\'s own answer (day 150) hides no nearer report: the longer read is asked and finds it', { own: listed({ [CHOSEN]: [after(150)] }), longer: listed({ [CHOSEN]: [after(57), after(150)] }) },
+    { asked: true, kept: 0, ...reportOn('2027-02-18', 57, 'Feb 18'), dayTest: { inSpan: false, why: null } }],
+  ['a day the form\'s own answer lists past its 31 days and inside the 98 (day 45) is taken, and no longer read is asked', { own: listed({ [CHOSEN]: [after(45)] }) },
+    { asked: false, kept: 0, ...reportOn('2027-02-06', 45, 'Feb 6'), dayTest: { inSpan: false, why: null } }],
 ];
 
 describe('the days of the table are the days it names', () => {
-  it('worked out here: the 15th market day, day 13, 20, 28, 31, 57, 91, 93 and 98, and three months on', () => {
+  it('worked out here: the 15th market day, day 13, 20, 28, 31, 45, 57, 70, 91, 93, 98, 99 and 150, and three months on', () => {
+    expect([45, 70, 99, 150].map((n) => after(n))).toEqual(['2027-02-06', '2027-03-03', '2027-04-01', '2027-05-22']);
     expect(KEPT_TO).toBe('2027-01-15');
     expect([13, 20, 28, 31, 57, 91, 93, 98].map((n) => after(n))).toEqual(['2027-01-05', '2027-01-12', '2027-01-20', '2027-01-23', '2027-02-18', '2027-03-24', '2027-03-26', '2027-03-31']);
     expect([monthsAfter(DAY, 3), after(90)]).toEqual(['2027-03-23', '2027-03-23']);
@@ -196,6 +210,19 @@ describe('when the longer read is asked', () => {
   });
   it('a held report the day after is enough; one that very day, or before it, is not', () => {
     expect([[after(1)], [DAY], ['2026-12-22'], [], null, undefined, ['soon']].map((held) => longerReadNeededOf(formOf('a price'), DAY, held))).toEqual([false, true, true, true, true, true, true]);
+  });
+  it('a day on no calendar, or one past the 98 days, is no report to count to: the longer read is still asked', () => {
+    expect([['2027-02-30'], [after(99)], [after(98)], ['2027-02-28']].map((held) => longerReadNeededOf(formOf('a price'), DAY, held))).toEqual([true, true, false, false]);
+    // the same for a day the form itself keeps
+    const keeps = (date) => {
+      const form = formOf('a price');
+      return { ...form, fields: { ...form.fields, nextCheck: { ...form.fields.nextCheck, earningsWithin15: [{ symbol: CHOSEN, date }] } } };
+    };
+    expect([longerReadNeededOf(keeps('2027-02-30'), DAY, []), longerReadNeededOf(keeps('2027-01-05'), DAY, [])]).toEqual([true, false]);
+    // and no line ever says "null" for a day: the form keeps February 30, the longer read lists none, the plan has its three months
+    const row = planRowOf({ form: keeps('2027-02-30'), findings, urls, night: NIGHT, nowIso: NOW, reports: { held: [], longer: NONE } });
+    expect(row.span).toEqual(THREE_MONTHS.span);
+    expect(JSON.stringify([chooseAt(row, DAY), followedAt(row, '2027-03-24')])).not.toMatch(/null\.|ended null|expected null/);
   });
   it('the days the step holds are the chosen company\'s own, from reads that worked and asked for it', () => {
     const days = [after(20), after(5)];
@@ -317,6 +344,7 @@ describe('a plan made before this build, and a followed plan with no stored row'
     ['no span at all', undefined],
     ['a span that is nothing', null],
     ['an end that is no day', { end: 'soon', from: 'next_report', days: 3, group: 'medium' }],
+    ['an end on no calendar, which no line could write (February 30)', { end: '2027-02-30', from: 'next_report', days: 69, group: 'medium' }],
     ['an end with no word for where it came from', { end: '2027-01-12', days: 20, group: 'medium' }],
     ['a source this build does not know', { end: '2027-01-12', from: 'a later build\'s', days: 20, group: 'medium' }],
   ])('a stored row with %s reads as the third kind too, and never breaks the read', (_what, span) => {

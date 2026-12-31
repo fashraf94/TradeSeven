@@ -170,14 +170,17 @@ describe('whether a report falls inside the span (ruling 9)', () => {
     // a yes needs no further read: a span that runs far past what was read still holds the report that is listed
     expect(fact(withTest('2027-06-01', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }))).toEqual({ inSpan: true, why: null });
   });
-  it('a report on the very day the form finished is inside the span, though it is no end date; one before that day is not', () => {
+  it('a report on the very day the form finished is inside a span to the test\'s day, though it is no end date; one before that day is not; three months do not count it', () => {
     const today = withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: TODAY }] });
     expect(spanOf(today, TODAY)).toMatchObject({ end: '2027-01-12', from: 'wrong_if_date' });
     expect(fact(today)).toEqual({ inSpan: true, why: null });
-    // with no dated test the same report gives no end date: the plan runs its three months, and that report is inside them
+    // with no dated test the same report gives no end date: the plan runs its three months, and whether a report falls inside
+    // them is not known. The report of the very day is not counted for it (a real form never keeps one: formSchedule.js
+    // earningsWithinOf): the fact is what the longer read said, "none listed" to count to, or "read failed" when none was handed
     const noTest = formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsRead: 'ok', earningsWithin15: [{ symbol: 'ETN', date: TODAY }] } }) });
     expect(spanOf(noTest, TODAY)).toEqual({ end: '2027-03-23', from: 'three_months', days: 90, group: 'medium' });
-    expect(fact(noTest)).toEqual({ inSpan: true, why: null });
+    expect(fact(noTest)).toEqual({ inSpan: null, why: 'read_failed' });
+    expect(reportInSpanOf(noTest, spanOf(noTest, TODAY), TODAY, { held: [TODAY], longer: { ok: true, dates: { ETN: [TODAY] } } })).toEqual({ inSpan: null, why: 'none_listed' });
     // a report listed before the day the form finished (the form finished days after its dates were read) has passed
     expect(fact(withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: '2026-12-22' }] }))).toEqual({ inSpan: false, why: null });
     expect(fact(withTest('2027-06-01', { earningsWithin15: [{ symbol: 'ETN', date: '2026-12-22' }] }))).toEqual({ inSpan: null, why: 'past_what_was_read' });

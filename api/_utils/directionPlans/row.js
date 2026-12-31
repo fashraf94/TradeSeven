@@ -51,6 +51,10 @@ const THIRD = 100 / 3;
 
 const hasText = (v) => typeof v === 'string' && v.length > 0;
 const isDay = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`));
+// A day of the calendar, which the row's own words can write (lines.js dayOf). `isDay` is looser and stays as it is for
+// the dates the form keeps: it lets "2027-02-30" through, where Date.parse rolls on to March. A plan's END is said in a
+// line, so it is held to this: a day on no calendar is no report day to count to, and is never said as "expected null".
+const onCalendar = (d) => isDay(d) && ROW.dayOf(d, d) !== null;
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -107,9 +111,16 @@ export function ownReportDaysOf(reads, symbol) {
 // Without it (null) only the dates the form keeps are read.
 const heldDaysOf = (reports) => (Array.isArray(reports?.held) ? reports.held.filter(isDay) : []);
 const longerDaysOf = (form, reports) => ownReportDaysOf([{ symbols: [form?.choice?.symbol], answer: reports?.longer ?? null }], form?.choice?.symbol);
-/** The chosen company's own next report after `day`, in everything the step knows: the earliest such day, or null. A report on `day` itself is not one to count to. */
+/**
+ * The chosen company's own next report after `day`, in everything the step knows: the earliest such day, or null. A report
+ * on `day` itself is not one to count to. Nor is a day on no calendar (onCalendar), nor a day more than
+ * SPAN_REPORT_READ_DAYS off: the step asks no further than that, so a day the source lists past it is not taken, wherever
+ * it was listed (the review of 30 Dec 2026, B-1: the page is silent on such a day; the other readers of that call cut
+ * the answer for themselves too). The plan then has its three months.
+ */
 const nextReportOf = (form, day, reports) => (isDay(day)
-  ? [...ownReportsOf(form), ...heldDaysOf(reports), ...longerDaysOf(form, reports)].sort().find((d) => d > day) ?? null
+  ? [...ownReportsOf(form), ...heldDaysOf(reports), ...longerDaysOf(form, reports)].filter(onCalendar).sort()
+    .find((d) => d > day && daysBetween(day, d) <= SPAN_REPORT_READ_DAYS) ?? null
   : null);
 
 /**
@@ -127,7 +138,8 @@ export function longerReadNeededOf(form, day, held) {
  * else to the chosen stock's own next report, when one is known; else three months from the day the form finished. Every
  * plan has an end, with where it comes from (SPAN_FROMS). A plan does not end at its next check, so the check gives no
  * span. `day`: the Eastern day the form finished. `reports`: what the finishing step knows beyond the form's own dates.
- * `medium`: an end no more than three months away; `longer`: past that (a report 93 to 98 days off can be).
+ * `medium`: an end no more than three months away; `longer`: past that. Three months are 89 to 92 days by the month, so
+ * a report 90 to 98 days off can be `longer`: 91 days off is, for a plan made from 30 Nov to the end of February.
  */
 export function spanOf(form, day, reports = null) {
   if (!isDay(day)) return { end: null, from: null, days: null, group: 'none' };
@@ -156,17 +168,20 @@ export function answerByOf(form, day) {
  *   no when the span ends inside the sessions the form read ahead and none is listed; otherwise not known, with why: the
  *   report dates could not be read (`read_failed`), or the span runs past what was read (`past_what_was_read`).
  *   A span to the company's next report: yes, the end is itself a report day, wherever the step found it.
- *   A span of three months (no day known; the go of 30 Dec 2026, ruling 2): not known. The longer read answered and
- *   listed none (`none_listed`), or it failed or none was handed (`read_failed`). Not "no": a calendar often lists
- *   no day three months out, and the row is never written again.
+ *   A span of three months (no day known; the go of 30 Dec 2026, ruling 2): not known, whatever the form keeps. The
+ *   longer read answered and listed no day to count to (`none_listed`), or it failed or none was handed (`read_failed`).
+ *   Not "no": a calendar often lists no day three months out, and the row is never written again. A REPORT ON THE VERY
+ *   DAY the plan was made is not counted here either (the review of 30 Dec 2026, A-1): it is no day to count to, the
+ *   longer read lists it because its days begin that day, and the form itself never keeps it (formSchedule.js
+ *   earningsWithinOf), so a plan made on its company's report day stores `none_listed` like any other with no day.
  * `no_end_date` is what a row stored before every plan had an end keeps, and what a span with no end still gets.
  * @returns {{ inSpan: boolean|null, why: string|null }}
  */
 export function reportInSpanOf(form, span, day, reports = null) {
   if (!isDay(span?.end) || !isDay(day)) return { inSpan: null, why: 'no_end_date' };
-  if (ownReportsOf(form).some((d) => d >= day && d <= span.end)) return { inSpan: true, why: null };
   if (span.from === 'next_report') return { inSpan: true, why: null };
   if (span.from === 'three_months') return { inSpan: null, why: reports?.longer?.ok === true ? 'none_listed' : 'read_failed' };
+  if (ownReportsOf(form).some((d) => d >= day && d <= span.end)) return { inSpan: true, why: null };
   if (form?.fields?.nextCheck?.earningsRead !== 'ok') return { inSpan: null, why: 'read_failed' };
   const readTo = sessionAfter(day, FORM_EARNINGS_LOOKAHEAD_SESSIONS);
   return readTo !== null && span.end <= readTo ? { inSpan: false, why: null } : { inSpan: null, why: 'past_what_was_read' };
@@ -302,7 +317,7 @@ export const ahead = (day, todayEt) => (isDay(day) && isDay(todayEt) && day >= t
 function spanEndOf(row) {
   const s = row.span;
   const latest = monthsAfter(row.day, SPAN_MEDIUM_MONTHS);
-  if (!isDay(s?.end) || !SPAN_FROMS.includes(s.from)) return { end: latest, from: 'three_months', group: 'medium' };
+  if (!onCalendar(s?.end) || !SPAN_FROMS.includes(s.from)) return { end: latest, from: 'three_months', group: 'medium' };
   return { end: s.end, from: s.from, group: s.group === 'short' ? 'short' : s.end <= latest ? 'medium' : 'longer' };
 }
 

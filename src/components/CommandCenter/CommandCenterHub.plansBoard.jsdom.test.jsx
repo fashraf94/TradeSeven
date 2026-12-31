@@ -380,6 +380,47 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([textOf('[data-hub-plan-page] header [role="status"]'), document.activeElement === page()]).toEqual([expect.stringContaining('You stopped following NRTL.'), true]);
   });
 
+  // THE PAGE DRAWS THE ROW OF THE TAB'S LAST READ, which still holds "Follow until …" and "Next check …" of a plan that has since ended (the
+  // review of 30 Dec 2026, C-1). The page's own answer says the plan ended, and then neither is drawn, whether or not the tab is read again.
+  it('just stopped, with the tab not read again yet: the page says no time span and no next check of the plan that has ended', async () => {
+    const facts = () => [...(q('[data-hub-plan-page-facts]')?.children ?? [])].map((el) => el.textContent);
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: good({ plan: planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story }) }) });
+    await open(site, A.boardFollowing);
+    await openFollowed('plan-tidewater');
+    // still followed: the time span with the page's own sentence, the risk, the next check, how it stands
+    const before = facts();
+    expect(before).toEqual([`${TIDEWATER.span.words} ${TIDEWATER.span.why}`, expect.stringContaining(TIDEWATER.risk.word), TIDEWATER.checkLine, TIDEWATER.health.words]);
+    const rest = [before[1], before[3]];
+    // the tab's next read is held back: the row in hand is the one from before the stop
+    const ended = 'You stopped following it on Dec 23';
+    const later = held(good({ ...A.boardFollowing, rows: A.boardFollowing.rows.map((r) => (r.planId === 'plan-tidewater' ? { ...r, span: null, checkLine: null, ended } : r)) }));
+    f.route.on.list = later;
+    await stopIt();
+    expect([facts(), actions(), textOf('[data-hub-plan-ended]')]).toEqual([rest, [], null]);
+    // and when it lands, the same two, with the plan's own line of when it ended
+    await later.land();
+    expect([facts(), textOf('[data-hub-plan-ended]')]).toEqual([rest, ended]);
+  });
+  it('a plan that ended since the tab was read, and the tab\'s read cut after a stop: the page says no time span and no next check either', async () => {
+    const facts = () => [...(q('[data-hub-plan-page-facts]')?.children ?? [])].map((el) => el.textContent);
+    const over = planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story });
+    const rest = [expect.stringContaining(TIDEWATER.risk.word), TIDEWATER.health.words];
+    // ended elsewhere (a check ended it): the page is only opened, nothing is pressed, and the tab is not read again
+    f.route.on.readPlan = good({ plan: over });
+    await open(site, A.boardFollowing);
+    await openFollowed('plan-tidewater');
+    expect([facts(), actions()]).toEqual([rest, []]);
+    mounted.unmount();
+    // stopped here, and the read of the tab that follows is cut: the stale row stays in hand for as long as the page is open
+    forgetHubPlansForTests();
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: good({ plan: over }) });
+    await open(site, A.boardFollowing);
+    await openFollowed('plan-tidewater');
+    expect(facts()).toHaveLength(4);
+    f.route.on.list = CUT;
+    await stopIt();
+    expect([facts(), actions()]).toEqual([rest, []]);
+  });
   it('Stop asks first: the first press sends nothing; the step says what a stop means, "Keep following" has the focus and keeps the plan', async () => {
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }) });
     await open(site, A.boardFollowing);
