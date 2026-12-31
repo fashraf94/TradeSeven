@@ -18,7 +18,7 @@
 // figure and report day about them is made up.
 
 import { describe, it, expect } from 'vitest';
-import { SPAN_REPORT_READ_DAYS, chooseRowOf, followedRowOf, longerReadNeededOf, monthsAfter, ownReportDaysOf, planRowOf } from './row.js';
+import { SPAN_REPORT_READ_DAYS, chooseRowOf, followedRowOf, longerReadNeededOf, monthsAfter, ownReportDaysOf, planRowOf, spanOf } from './row.js';
 import { ROW } from './lines.js';
 import { earningsWithinOf, sessionAfter } from '../sharedResearch/formSchedule.js';
 import { FORM_EARNINGS_LOOKAHEAD_SESSIONS } from '../../../src/constants/sharedResearch.js';
@@ -233,8 +233,10 @@ describe('when the longer read is asked', () => {
     expect(ownReportDaysOf([{ symbols: null, answer: listed({ [CHOSEN]: days }) }, { symbols: [CHOSEN], answer: null }, null], CHOSEN)).toEqual([]);
     // two reads that both list the company: each day once, in order; what is no day is left out
     expect(ownReportDaysOf([{ symbols: [CHOSEN], answer: listed({ [CHOSEN]: [after(20), 'soon', null, 20270112] }) }, { symbols: [CHOSEN, MAP_PEER], answer: listed({ [CHOSEN]: [after(20), after(9)] }) }], CHOSEN)).toEqual([after(9), after(20)]);
-    // a name every object has is no company
+    // a name every object has is no company, and days an answer only inherits are not the company's own rows (the review of
+    // 30 Dec 2026, E-3: without the second line here nothing needed the check that the rows are the answer's own)
     expect(ownReportDaysOf([{ symbols: ['constructor', 'toString'], answer: listed({}) }], 'constructor')).toEqual([]);
+    expect(ownReportDaysOf([{ symbols: [CHOSEN], answer: listed(Object.create({ [CHOSEN]: days })) }], CHOSEN)).toEqual([]);
     for (const symbol of [null, '', undefined]) expect(ownReportDaysOf([{ symbols: [symbol], answer: listed({ [symbol]: days }) }], symbol)).toEqual([]);
     for (const reads of [null, undefined, 'x', {}]) expect(ownReportDaysOf(reads, CHOSEN)).toEqual([]);
   });
@@ -367,5 +369,53 @@ describe('a plan made before this build, and a followed plan with no stored row'
     expect(at(DAY, { nextCheck: null })).toMatchObject({ span: null, checkLine: null });
     expect(at(DAY, { status: 'ended', ended: { at: '2026-12-22T15:00:00.000Z', by: 'player' } })).toMatchObject({ span: null, checkLine: null });
     expect(JSON.stringify(at(DAY))).not.toMatch(/Follow until|planned time|No end date/);
+  });
+});
+
+// ── three months, by the month ───────────────────────────────────────────────────────────────────────────────────────
+
+// Every row above counts from 23 Dec 2026, where three months on and 90 days on are the same day (the row of the table's days holds
+// that), so none of them could tell the two apart (the review of 30 Dec 2026, E-1). From these two days they differ: 10 Feb 2027
+// (three months on is 10 May, 89 days; 90 days on is 11 May) and 15 Mar 2027 (15 Jun, 92 days; 90 days on is 13 Jun). The form is
+// the table's own; only the day it finishes on is another.
+describe('three months are counted by the month, never as 90 days', () => {
+  const { form } = finishOf({ test: 'news' });
+  const [FEB, MAR] = ['2027-02-10', '2027-03-15'];
+  const storedOn = (day, longer = NONE) => planRowOf({ form, findings, urls, night: NIGHT, nowIso: `${day}T15:00:00.000Z`, reports: { held: [], longer } });
+  /** A row as a build before this one stored it: no end. */
+  const olderOn = (day) => ({ ...storedOn(day), span: { end: null, from: null, days: null, group: 'none' } });
+  it('the days, worked out here: three months on and 90 days on are not the same day', () => {
+    expect([monthsAfter(FEB, 3), after(90, FEB), after(89, FEB)]).toEqual(['2027-05-10', '2027-05-11', '2027-05-10']);
+    expect([monthsAfter(MAR, 3), after(90, MAR), after(92, MAR)]).toEqual(['2027-06-15', '2027-06-13', '2027-06-15']);
+  });
+  it('no day known: the end is three months on, and the line says that day', () => {
+    expect(spanOf(form, FEB, { held: [], longer: NONE })).toEqual({ end: '2027-05-10', from: 'three_months', days: 89, group: 'medium' });
+    expect(spanOf(form, MAR, { held: [], longer: NONE })).toEqual({ end: '2027-06-15', from: 'three_months', days: 92, group: 'medium' });
+    expect([storedOn(FEB).day, storedOn(FEB).span]).toEqual([FEB, { end: '2027-05-10', from: 'three_months', days: 89, group: 'medium' }]);
+    expect(chooseAt(storedOn(FEB), FEB).span.words).toBe('Follow until its next report, or May 10 at the latest.');
+    expect(chooseAt(storedOn(MAR), MAR).span.words).toBe('Follow until its next report, or Jun 15 at the latest.');
+  });
+  it('"Longer" begins the day after three months on: a report on that day is medium, one the day after is longer', () => {
+    const lane = (day, report) => spanOf(form, day, { held: [], longer: listed({ [CHOSEN]: [report] }) }).group;
+    // from 10 Feb, 10 May is 89 days off and 11 May 90; from 15 Mar, 13 Jun is 90 days off, 15 Jun 92 and 16 Jun 93
+    expect([lane(FEB, '2027-05-10'), lane(FEB, '2027-05-11')]).toEqual(['medium', 'longer']);
+    expect([lane(MAR, '2027-06-13'), lane(MAR, '2027-06-15'), lane(MAR, '2027-06-16')]).toEqual(['medium', 'medium', 'longer']);
+  });
+  it('a row with no end stored is read as three months from its own day, and its time has passed from the day after that', () => {
+    expect(chooseAt(olderOn(FEB), FEB).span.words).toBe('Follow until its next report, or May 10 at the latest.');
+    expect(followedAt(olderOn(FEB), '2027-05-10').span.words).toBe('Follow until its next report, or May 10 at the latest.');
+    expect(followedAt(olderOn(FEB), '2027-05-11').span.words).toBe('Its planned time ended May 10. You can keep following it or stop.');
+    expect(chooseAt(olderOn(MAR), MAR).span.words).toBe('Follow until its next report, or Jun 15 at the latest.');
+    expect(followedAt(olderOn(MAR), '2027-06-14').span.words).toBe('Follow until its next report, or Jun 15 at the latest.');
+  });
+  it('a stored row\'s lane is read from its end against three months from its own day', () => {
+    const lane = (day, end) => chooseAt({ ...storedOn(day), span: { end, from: 'next_report', days: 1, group: 'none' } }, day).span.group;
+    expect([lane(FEB, '2027-05-10'), lane(FEB, '2027-05-11')]).toEqual(['medium', 'longer']);
+    expect([lane(MAR, '2027-06-14'), lane(MAR, '2027-06-15'), lane(MAR, '2027-06-16')]).toEqual(['medium', 'medium', 'longer']);
+  });
+  it('the earliest day is the end, in whatever order the step is handed the days it holds', () => {
+    // the route hands them sorted (ownReportDaysOf); nothing above needed the rule's own sort (the review of 30 Dec 2026, E-3)
+    const end = (held) => spanOf(form, DAY, { held, longer: null }).end;
+    expect([end([after(40), after(20)]), end([after(20), after(40)]), end([after(99), after(60), after(30)])]).toEqual([after(20), after(20), after(30)]);
   });
 });

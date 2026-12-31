@@ -243,6 +243,18 @@ describe.each(LAYOUTS)('the top of the plan\'s own page, %s', (layout) => {
     expect(one('[data-hub-plan-ended]').textContent).toBe('You stopped following it on Dec 23');
     expect(view.host.querySelector('header').textContent).not.toMatch(/Follow until|planned time|Next check|keep following/);
   });
+  // A PLAN FOLLOWED BEFORE ROWS WERE STORED (the go, ruling 4) has no card: the board draws only plans to choose from. Its own page is the
+  // one screen where it says its next check, so that page is drawn here, from the server's own row for a plan with no stored row (the
+  // review of 30 Dec 2026, E-2). It is not one of the seven states above: those are the pictures' rows.
+  it('a plan followed before rows were stored: no time span, and its next check once, between its risk and its own word', () => {
+    const sent = followed({ id: 'p-no-row', ...ALDER, nextCheck: '2027-01-05' }, null);
+    expect([sent.kind, sent.span, sent.checkLine]).toEqual(['followed', null, 'Next check Tue Jan 5']);
+    const [row] = plansViewOf({ ...PLANS_ANSWERS.empty, rows: JSON.parse(JSON.stringify(playerAnswerOf({ rows: [sent] }).rows)), counts: { toChoose: 0, following: 1, max: 5 } }).rows;
+    showPage(layout, row);
+    expect(pageFacts()).toEqual(['Not known yet', 'Next check Tue Jan 5', 'Not checked yet']);
+    const top = view.host.querySelector('header').textContent;
+    expect([top.match(/Next check/g).length, /Follow until|planned time|No end date|Answer by|Next report [A-Z]/.test(top)]).toEqual([1, false]);
+  });
   it('the page\'s own sentence stands behind the line in the same place, never as a line of its own', () => {
     showPage(layout, rowOf('report_day'));
     expect(pageFacts().filter((line) => line.includes(EXPECTED))).toEqual([`Follow until its next report, expected Mar 4. ${EXPECTED}`]);
