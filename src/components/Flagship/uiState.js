@@ -1,0 +1,71 @@
+// src/components/Flagship/uiState.js
+//
+// WHERE THE PLAYER IS in the game: which tab, what they tapped, what is open
+// over it. It knows nothing about the week itself; that is the game's own state
+// (src/flagship/sample/sampleGame.js). Every move is one line below, so a
+// screen says `ui.see('GEV')` and never sets a field.
+
+import { useMemo, useReducer } from 'react';
+
+export const TABS = Object.freeze([
+  { id: 'match', label: 'Match' }, { id: 'lineup', label: 'Lineup' }, { id: 'free', label: 'Free agents' }, { id: 'group', label: 'Group' },
+]);
+
+/** Nothing tapped, nothing open: what every change of place starts from. */
+const CLEAR = Object.freeze({ huddle: false, page: null, tapped: null, question: null, opened: null });
+
+export const START = Object.freeze({
+  ...CLEAR,
+  tab: 'match',
+  huddlePart: 'now', // now, plans or record
+  groupPart: 'group', // group, cup or backing
+  /** The day whose tomorrow the Lineup tab shows; any other day it shows today. */
+  tomorrowOf: null,
+  /** Who leaves when a free agent is signed; the team's own suggestion until the player picks another. */
+  drop: null,
+  /** The first line of help, until the player does anything at all. */
+  hint: true,
+});
+
+const MOVES = {
+  /** To a tab. It closes whatever was open over the old one. */
+  go: (s, tab, more) => ({ ...CLEAR, hint: false, tab, ...more }),
+  /** The Huddle opens over the tab the player is on, and closes back to it. */
+  openHuddle: (s, huddlePart = 'now') => ({ ...CLEAR, hint: false, huddle: true, huddlePart }),
+  closeHuddle: () => ({ huddle: false, question: null }),
+  huddleTo: (s, huddlePart) => ({ huddlePart, question: null }),
+  askHuddle: (s, question) => ({ question: s.question === question ? null : question }),
+  groupTo: (s, groupPart) => ({ groupPart, tapped: null }),
+
+  /**
+   * A tapped stock: { symbol, side, phase, how }. `how` is 'look' for a stock
+   * the player asks about, 'lift' for one picked up to trade places, 'denied'
+   * for one that may not be a Star yet. `phase` is the week's phase it was
+   * tapped in; once the week moves on, the tap no longer counts (tappedNow).
+   */
+  tap: (s, tapped) => ({ tapped, hint: false }),
+  untap: () => ({ tapped: null }),
+  showDay: (s, tomorrowOf) => ({ tomorrowOf, tapped: null }),
+  setDrop: (s, drop) => ({ drop }),
+
+  /** A stock's own page, opened from anywhere, on one of its tabs. */
+  see: (s, symbol, tab = 'plan') => ({ page: { symbol, tab }, tapped: null, question: null, opened: null, hint: false }),
+  pageTab: (s, tab) => ({ page: { ...s.page, tab } }),
+  closePage: () => ({ page: null, opened: null }),
+  /** One of a page's questions, opened in place. */
+  open: (s, opened) => ({ opened: s.opened === opened ? null : opened }),
+  /** Back to a fresh start: the week is played again. */
+  restart: () => START,
+};
+
+export const uiReducer = (state, [move, ...args]) => ({ ...state, ...MOVES[move](state, ...args) });
+
+/** @returns {[Object, Object]} where the player is, and the moves by name */
+export function useGameUi() {
+  const [state, dispatch] = useReducer(uiReducer, START);
+  const moves = useMemo(() => Object.fromEntries(Object.keys(MOVES).map((move) => [move, (...args) => dispatch([move, ...args])])), []);
+  return [state, moves];
+}
+
+/** The tapped stock, unless the week has moved on since. */
+export const tappedNow = (ui, facts) => (ui.tapped && ui.tapped.phase === facts.phase ? ui.tapped : null);

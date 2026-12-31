@@ -9,20 +9,11 @@
 //   normalDayPct  how far the stock moves on a normal day, in percent
 //   close         last Friday's close
 //   studied       how many times Shadow has read up on it
-//   setup         what its chart looks like (SETUPS)
+//   setup         what its chart looks like: up, turning, breakout, sideways or falling
 //   chart         how good that chart is, 0 to 100
 //   quality       how good the business is, 0 to 100
 //   week          its moves from Monday to Friday, in percent
 //   fact ... watch  what Shadow knows, and what a night of study brings back
-
-/** What a stock's chart looks like, in the words the screens use: the full line, and the short one for a small card. */
-export const SETUPS = Object.freeze({
-  up: { line: 'Uptrend holding', short: 'Climbing' },
-  turning: { line: 'Pullback, turning up', short: 'Turning up' },
-  breakout: { line: 'Breaking out', short: 'Breaking out' },
-  sideways: { line: 'Going sideways', short: 'Sideways' },
-  falling: { line: 'Still falling', short: 'Falling' },
-});
 
 /** The first of a stock's groups is the one it counts for. */
 export const GROUPS = Object.freeze({

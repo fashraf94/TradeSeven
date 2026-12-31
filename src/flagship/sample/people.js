@@ -11,6 +11,9 @@ export const TEAMS = Object.freeze([
   { name: 'Steady Hands', manager: 'House team', coach: 'guardian', wants: ['COST', 'WMT', 'JNJ', 'MCD', 'V', 'KO', 'ISRG', 'NOW', 'JPM', 'XOM', 'LLY'] },
 ]);
 
+/** The group they play in, and which of its three weeks this is. */
+export const GROUP = Object.freeze({ name: 'Harbor Group', week: 2 });
+
 export const YOU = 2;
 export const RIVAL = 0;
 export const HOUSE = 3;

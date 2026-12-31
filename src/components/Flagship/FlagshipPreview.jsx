@@ -1,0 +1,22 @@
+// src/components/Flagship/FlagshipPreview.jsx
+//
+// THE GAME ON ITS SAMPLE WEEK, for looking at it before there is a live one.
+// Shown only for a web address that ends in ?flagship=1 (src/screens/
+// LeagueScreen.jsx). It saves nothing, calls nothing and costs nothing.
+
+import React, { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import { STARTS, createSampleGame } from '../../flagship/sample/sampleGame.js';
+import FlagshipGame from './FlagshipGame';
+
+/** ?flagship=1&at=wednesday opens the week on Wednesday morning; without it, on the page before the draft. */
+const askedStart = () => {
+  const at = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('at');
+  return STARTS.includes(at) ? at : STARTS[0];
+};
+
+export default function FlagshipPreview({ startAt }) {
+  const calm = !!useReducedMotion(), [game] = useState(() => createSampleGame({ startAt: startAt || askedStart(), calm }));
+  useEffect(() => { game.setCalm(calm); }, [game, calm]);
+  return <FlagshipGame game={game} calm={calm} />;
+}
