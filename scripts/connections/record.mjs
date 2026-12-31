@@ -30,8 +30,9 @@
 // wrote for it under that run) go together, and are never mixed with another run's. A later run's row for the same
 // pair, from the same source or from another, is a SPARE. It stands on that run's sheet among its rows, so the design
 // thread has read it, and it goes into the file only when the earlier row is taken out. A sentence the design thread
-// changed for a spare, or for a row that is out, is not used, and the command says so. (A sentence changed for a pair
-// of a place the same answer leaves out goes with the place, and nothing is said of it.)
+// changed for a spare, or for a row that is out, is not used, and the command says so, also where the same answer
+// leaves the pair's place out. (A sentence changed for the row that comes first goes out with its place when the same
+// answer leaves that place out, and nothing more is said of it. It is checked like every other all the same.)
 //
 // THE ANSWER'S FILE:
 //   { "rows": { "<run's name>": { "dropPairs": [...], "dropMaps": {...}, "say": {...} } }, "dropCompanies": {...}, "dropPlaces": [...] }
@@ -168,8 +169,9 @@ function answerOf(decisions, { runs, places, pairById }) {
  *     that is left too, from the same source or from another, is a spare (`spares`): it stands among the rows of its
  *     own run's sheet, and it takes the pair's place only when the earlier row goes. A changed sentence whose row is
  *     not the one given is not used (`unusedSay`). Nothing here throws for what the rows of another run given hold: a
- *     throw is about the answer's own form, about the one run a part of it names, or about a run or a company the
- *     answer names that is not among the runs given (so a sheet is made with every run its answer names).
+ *     throw is about two runs given under one name, about the answer's own form, about the one run a part of it names,
+ *     or about a run or a company the answer names that is not among the runs given (so a sheet is made with every
+ *     run its answer names).
  *   A COMPANY is read as the last run that read it read it; a run that could not read it (NOT_READ) read nothing, so
  *     what an earlier run read of it stays. A company the design thread took out of a place stays out of it, and so
  *     does a company a reader said "no" to in that place, in whichever run and whatever a later run's readers say.

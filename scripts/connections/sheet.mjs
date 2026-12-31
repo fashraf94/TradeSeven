@@ -18,8 +18,9 @@
 // readers said: it is named under what fell out, and so is a map taken off the same source in another run. A company
 // a reader of another run said "no" to in a place is told as taken out there, whatever this run's readers said.
 //
-// EVERY ROW THE FILE CAN TAKE FROM THIS RUN STANDS IN ITS TABLE. A row whose pair has a row from an earlier run too is
-// a spare, because the earlier row comes first: it stays among the rows that live, so that the design thread reads it,
+// EVERY ROW THE FILE CAN TAKE FROM THIS RUN STANDS IN ITS TABLE. A row whose pair has a row LEFT from an earlier run
+// too (one with a map, once every "no" is counted) is a spare, because the earlier row comes first: it stays among
+// the rows that live, so that the design thread reads it,
 // and a line under the table names it with the run that comes first. The file takes it only when the earlier row is
 // out. That line is told like the row tables, without the answer to this sheet's own rows: it says how the rows of the
 // runs stand, and not what the file holds once that answer is counted. A pair of a place the design thread left out is
@@ -108,7 +109,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   // run's readers said, and a map taken off it there is off it here (record.mjs: one source, one verdict)
   const lostElsewhere = new Map(overRead.outElsewhere.filter((x) => x.run === summary.name).map((x) => [x.pair, x]));
   const lostMap = (pair, c) => (lostElsewhere.get(pair)?.maps ?? []).some((d) => d.place === c.place && d.group === c.group);
-  // a row whose pair has a row from an earlier run too, which comes first: a spare. It stays in the table
+  // a row whose pair has a row left from an earlier run too, which comes first: a spare. It stays in the table
   const spareFrom = new Map(overRead.spares.filter((x) => x.run === summary.name).map((x) => [x.pair, x.from]));
   const living = readHere.filter((l) => !lostElsewhere.get(l.pair)?.whole).map((l) => ({ ...l, claims: l.claims.filter((c) => !lostMap(l.pair, c)) }));
   const livingIds = new Set(living.map((l) => l.pair));

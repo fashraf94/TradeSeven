@@ -1124,7 +1124,7 @@ describe('mended after the fifth review: a long dash ends a word where words are
 });
 
 
-describe('mended after the sixth review: the parts of the number rule that had no row, a name in the site\'s name, and a period before a short dash', () => {
+describe('mended after the sixth and the seventh review: the parts of the number rule that had no row, a word of size in the site\'s name, and a period before a mark', () => {
   const src = { quote: 'Talen supplies power to the Amazon data centers', title: 'Talen and Amazon', url: 'https://made-up.example/a' };
   const fails = (fact, quote, title = src.title) => factFailsAgainstSource(fact, { ...src, quote, title });
 
@@ -1172,18 +1172,42 @@ describe('mended after the sixth review: the parts of the number rule that had n
     expect(fails(`Talen built 5 ${word} Amazon plants.`, 'Talen built 5 Amazon plants')).toEqual([`fact_number_not_in_source:${word}`]);
   });
 
-  it('PLANTED (review SA-3): a word of size or of a place in a row that is written as a name may stand in the site\'s name', () => {
+  it('PLANTED (reviews SA-3, TA-1, TA-2): a word of size or of a place in a row stands in the quote or the title, never in the site\'s name alone, also where it is written as a name', () => {
     const at = { quote: 'The company sells panels to Amazon under a new deal', title: 'Amazon Solar deal', url: 'https://firstsolar.com/news/a' };
-    expect(factFailsAgainstSource('First Solar sells panels to Amazon.', at)).toEqual([]);
-    expect(factFailsAgainstSource('Amazon takes panels from First Solar.', at)).toEqual([]);
-    // in small letters it is a number, and the site's name does not hold it up
+    // a stated limit: a company called by such a word needs the word in the quote or the title
+    expect(factFailsAgainstSource('First Solar sells panels to Amazon.', at)).toEqual(['fact_number_not_in_source:First']);
+    expect(factFailsAgainstSource('First Solar sells panels to Amazon.', { ...at, title: 'First Solar and Amazon deal' })).toEqual([]);
+    expect(factFailsAgainstSource('Amazon takes panels from First Solar.', at)).toEqual(['fact_number_not_in_source:First']);
+    // in small letters it is a number too
     expect(factFailsAgainstSource('Amazon is the first to take Solar panels.', at)).toEqual(['fact_number_not_in_source:first']);
-    // also beside its neighbour of the site's name: "first solar" in small letters is no name
+    // also beside its neighbour of the site's name
     expect(factFailsAgainstSource('Amazon takes its first solar panels.', at)).toEqual(['fact_number_not_in_source:first']);
     // at another site the name stands nowhere
     expect(factFailsAgainstSource('First Solar sells panels to Amazon.', { ...at, url: 'https://made-up.example/a' })).toEqual(['fact_number_not_in_source:First']);
-    // and a word of the site's name that is not written beside its neighbour does not stand there
+    // and wherever the word stands in the sentence
     expect(factFailsAgainstSource('First panels of Solar go to Amazon.', at)).toEqual(['fact_number_not_in_source:First']);
+    // the reason (review TA-1): right after a number the same word is that number's size, whatever the site is called
+    const homes = (told, quote, host) => factFailsAgainstSource(`Talen serves ${told} homes.`, { quote, title: 'Talen and Amazon deal', url: `https://${host}/a` });
+    expect(homes('5 Million Amazon', 'Talen serves 5 Amazon homes today', 'million.com')).toEqual(['fact_number_not_in_source:Million']);
+    expect(homes('5 Million Amazon', 'Talen serves 5 Amazon homes today', 'million-mile.com')).toEqual(['fact_number_not_in_source:Million']);
+    expect(homes('5 Million Mile', 'Talen serves 5 Amazon homes today', 'millionmile.com')).toEqual(['fact_number_not_in_source:Million']);
+    expect(homes('five Million Amazon', 'Talen serves five Amazon homes today', 'million.com')).toEqual(['fact_number_not_in_source:Million']);
+    expect(homes('5 Billion Amazon', 'Talen serves 5 million Amazon homes', 'billion.com')).toEqual(['fact_number_not_in_source:Billion']);
+    expect(homes('5 Thousand Amazon', 'Talen serves 5 Amazon homes today', 'thousand.com')).toEqual(['fact_number_not_in_source:Thousand']);
+    // and a word that has its capital only because it opens the sentence is no name (review TA-2)
+    const opens = (fact, host) => factFailsAgainstSource(fact, { ...src, url: `https://${host}/a` });
+    expect(opens('First plants of Talen serve Amazon.', 'first-energy.com')).toEqual(['fact_number_not_in_source:First']);
+    expect(opens('First plants of Talen serve Amazon.', 'news.first.com')).toEqual(['fact_number_not_in_source:First']);
+    expect(opens('FIRST plants of Talen serve Amazon.', 'first.com')).toEqual(['fact_number_not_in_source:FIRST']);
+    expect(opens('Half of Talen power goes to Amazon.', 'half-moon.com')).toEqual(['fact_number_not_in_source:Half']);
+    expect(opens('Millions get Talen power from Amazon.', 'millions.com')).toEqual(['fact_number_not_in_source:Millions']);
+  });
+
+  it('PLANTED (the refuter of TA): "halves" and "halved" are words of share like "half"', () => {
+    expect(fails('Talen sends Amazon halves of its power.', 'Talen sends Amazon its power')).toEqual(['fact_number_not_in_source:halves']);
+    expect(fails('Talen sends Amazon halves of its power.', 'Talen sends Amazon halves of its power')).toEqual([]);
+    expect(fails('Talen halved its Amazon supply.', 'Talen cut its Amazon supply')).toEqual(['fact_number_not_in_source:halved']);
+    expect(fails('Talen halved its Amazon supply.', 'Talen halved its Amazon supply')).toEqual([]);
   });
 
   it('PLANTED (review SA-5): a period, a short dash or another mark, and a capital are two sentences', () => {
@@ -1197,5 +1221,32 @@ describe('mended after the sixth review: the parts of the number rule that had n
     expect(isOneSentence('The Amazon.com-owned site buys Talen power.')).toBe(true);
     expect(isOneSentence('Talen sells power to Amazon Inc.-owned sites.')).toBe(true);
     expect(isOneSentence('Talen sells 4.4-gigawatt deals to Amazon.')).toBe(true);
+  });
+
+  it('PLANTED (review TA-3): a period inside a word with a mark right after it ends a sentence, whatever follows the mark, after letters and after digits', () => {
+    for (const rest of ['- Amazon pays.', ': Amazon pays.', '-amazon pays.', '-5 plants pay.', '-iPhone makers pay.', '-xAI pays.', '", Amazon says.']) {
+      const text = `Talen sells Amazon power.${rest}`;
+      expect(isOneSentence(text), rest).toBe(false);
+      expect(factFailsOf(text), rest).toEqual(['fact_not_one_sentence']);
+    }
+    // after a number as after a word, before a capital and before a mark
+    expect(isOneSentence('Talen sold Amazon power in 2024.Amazon paid.')).toBe(false);
+    expect(isOneSentence('Talen sold Amazon power in 2024.-Amazon paid.')).toBe(false);
+    // two periods in a row, wherever they stand
+    expect(isOneSentence('Talen sells Amazon power..Amazon pays.')).toBe(false);
+    expect(isOneSentence('Talen sells Amazon power..amazon pays.')).toBe(false);
+    // a short form right before a capital, with no space, is two sentences as it always was
+    expect(isOneSentence('Talen sells power to Amazon Inc.Amazon pays.')).toBe(false);
+  });
+
+  it('PLANTED (review TA-4): a short form before a mark, initials, a site\'s name and a number with a point end nothing', () => {
+    for (const word of ['Inc.-Owned', 'Corp.-Amazon', 'St.-Louis', 'Co.-Developed', 'Inc.(AMZN)', 'Inc.,Google', 'Corp.\'s', '14.4-gigawatt', '$4.4B', 'Amazon.com-Owned', 'Booking.com/Amazon', 'U.S.-Based', 'J.P.-Morgan']) {
+      expect(isOneSentence(`Talen sells power to ${word} sites.`), word).toBe(true);
+    }
+    expect(isOneSentence('Talen (Talen Corp.) sells Amazon power.')).toBe(true);
+    // not told apart by rule, as the doc says: a period after one letter, and a period right before a small letter or a digit
+    expect(isOneSentence('Talen sells Amazon plan A.-Amazon pays.')).toBe(true);
+    expect(isOneSentence('Talen sells Amazon power.amazon pays.')).toBe(true);
+    expect(isOneSentence('Talen sells Amazon power.5 plants pay.')).toBe(true);
   });
 });

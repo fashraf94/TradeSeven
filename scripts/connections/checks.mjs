@@ -521,7 +521,7 @@ function wordNumbersOf(marked) {
  * its plural s). Every word for a place in a row or a share is among them, "first" to "ninetieth" and "hundredth" to
  * "trillionth": "its tenth plant" and "a hundredth of it" say a number.
  */
-export const SIZE_WORDS = Object.freeze([...new Set(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'half', 'third', 'quarter', 'double',
+export const SIZE_WORDS = Object.freeze([...new Set(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'half', 'halves', 'halved', 'third', 'quarter', 'double',
   'doubled', 'triple', 'tripled', 'twice', ...ORDINAL_WORDS, ...BIG_ORDINAL_WORDS])]);
 const singular = (w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 
@@ -589,7 +589,9 @@ const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('
  *     lends no 20. A number with letters right after it ("20MW", "3M") stands as that piece, or as its number and its
  *     letters apart ("20 MW"); a place in a row ("21st") stands only as that very piece. Any other piece that holds a
  *     digit and no letter ("3:1", "7+8") stands in the source as that very piece. A word of size ("million"), a word
- *     for a place in a row or a share ("tenth") and a percent sign must stand in the source as well.
+ *     for a place in a row or a share ("tenth") and a percent sign must stand in the source as well: in its quote or
+ *     its title. The site's name does not hold such a word up, also where it is part of a company's name, so
+ *     "First Solar" in a fact needs "First" in the quote or the title.
  *   - A number stands WITH THE WORD RIGHT AFTER IT, AS THE SOURCE WRITES IT (tailOf): with the same word of size or the
  *     same percent right after it, or with none on both sides. "5 million vehicles" lends no 5 and no "five";
  *     "12 percent" lends no 12; "$5M" lends no 5; and "5 plants" lends no "5 million". A number the source writes both
@@ -663,8 +665,9 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
       continue;
     }
     if (SIZE_WORDS.includes(singular(lower)) || SIZE_WORDS.includes(lower)) {
-      // written as a name, it may stand in the site's name as any name may ("First Solar" at firstsolar.com)
-      if (!sizeStands(lower) && !(isNamePiece(piece) && inHost.has(i))) fails.push(`fact_number_not_in_source:${piece}`);
+      // in the quote or the title, never in the site's name alone, also where it is written as a name: right after a
+      // number the same word is that number's size ("5 Million homes" at million.com)
+      if (!sizeStands(lower)) fails.push(`fact_number_not_in_source:${piece}`);
       continue;
     }
     if (!isNamePiece(piece)) continue;
@@ -785,24 +788,28 @@ const isInitials = (w) => /^(?:\p{L}\.){2,}$/u.test(w);
 /**
  * Is a text one sentence that ends with a period? It ends with one period; it holds no question mark, exclamation mark
  * or run of dots; no word inside it ends with a period, unless that word is a run of initials ("U.S.") or one of
- * SHORT_FORMS; and no period inside a word is followed by a capital, right after it or after marks alone
- * ("computers.They", "power.-Amazon": a second sentence with its space left out), unless the word is a run of
- * initials. A period between digits or before a small letter ends nothing
- * ("4.4", "Amazon.com"). With `strict` (the sentence a player reads) the one period is the last character, and that is
- * the only period there is.
+ * SHORT_FORMS; and no period inside a word, after two letters or digits, has a capital or a mark right after it
+ * ("computers.They", "power.-Amazon", "power.-", "in 2024.Amazon": a second sentence with its space left out), unless
+ * the word is a run of initials or, before a mark, the word up to that period is one of SHORT_FORMS ("Inc.-owned").
+ * A period between digits or before a small letter ends nothing ("4.4", "Amazon.com"). With `strict` (the sentence a
+ * player reads) the one period is the last character, and that is the only period there is.
  * A long dash ends a word here as everywhere, so a period right before one ends a sentence.
- * Not told apart by rule: initials that end one sentence and are followed by the next ("in the U.S. Data centers").
+ * Not told apart by rule: initials or a short form that end one sentence and are followed by the next ("in the U.S.
+ * Data centers"), a period after one letter ("plan A.-Amazon pays"), and a period right before a small letter or a
+ * digit ("power.amazon pays").
  */
 export function isOneSentence(text, { strict = false } = {}) {
   const t = evenOut(text);
-  if (!t.endsWith('.') || t.endsWith('..') || /[?!]/.test(t) || t.includes(ELLIPSIS)) return false;
+  if (!t.endsWith('.') || t.includes('..') || /[?!]/.test(t) || t.includes(ELLIPSIS)) return false;
   if (strict) return t.indexOf('.') === t.length - 1;
   // a long dash ends a word here too: a period, a long dash and a new sentence are two sentences
   const words = evenedWith(text, ' ').split(' ');
   return words.every((raw, i) => {
     const w = raw.replace(/["')\]]+$/, '');
     if (isInitials(w)) return true;
-    if (/\p{L}{2}\.[^\p{L}\p{N}]*\p{Lu}/u.test(w)) return false;
+    if (/[\p{L}\p{N}]{2}\.\p{Lu}/u.test(w)) return false;
+    // a period with a mark right after it, unless the word up to that period is a short form ("Inc.-owned")
+    if ([...w.matchAll(/[\p{L}\p{N}]{2}\.(?=[^\p{L}\p{N}])/gu)].some((m) => !SHORT_FORMS.has(w.slice(0, m.index + m[0].length).toLowerCase()))) return false;
     return i === words.length - 1 || !w.endsWith('.') || SHORT_FORMS.has(w.toLowerCase());
   });
 }
