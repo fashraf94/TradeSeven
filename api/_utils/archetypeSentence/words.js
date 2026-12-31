@@ -47,6 +47,47 @@ export const BANNED_WORDS = Object.freeze({
 });
 
 /**
+ * THE WORDS OF A CONCLUSION OF THE MODEL'S OWN (check 13; the plan thread, 30 Dec 2026), by category, each form written out:
+ *   follows   the words that say what the facts lead to, what they say, or what they come from
+ *   judges    the words that say how much a number is, or how the archetype finds it
+ * Matched as rule 5's words are. Which families are read for them is model.js CONCLUSION_FAMILIES.
+ *
+ * NOT ON THE LIST, ON PURPOSE: only, well, short of, falls short, need, wait, look for, better, clear, strength, stretched,
+ * high, low, usual. A reading's own name is "a breakout needs at least", and a number set beside the packet's own number is
+ * a fact.
+ *
+ * WRITTEN LIMITS: a conclusion in words that are not here is not caught. And a good sentence that holds one of these is
+ * refused. The exam counts both.
+ */
+export const CONCLUSION_WORDS = Object.freeze({
+  follows: Object.freeze([
+    'so', 'therefore', 'thus', 'hence', 'thereby', 'consequently', 'accordingly',
+    'mean', 'means', 'meant', 'meaning',
+    'suggest', 'suggests', 'suggested', 'suggesting',
+    'signal', 'signals', 'signaled', 'signalled', 'signaling', 'signalling',
+    'confirm', 'confirms', 'confirmed', 'confirming', 'confirmation',
+    'imply', 'implies', 'implied', 'implying',
+    'indicate', 'indicates', 'indicated', 'indicating',
+    'show', 'shows', 'showed', 'shown', 'showing',
+    'tell', 'tells', 'told', 'telling',
+    'point to', 'points to', 'pointed to', 'pointing to',
+    'why', 'because', 'due to', 'thanks to', 'driven by',
+  ]),
+  judges: Object.freeze([
+    'enough', 'too',
+    'strong', 'stronger', 'strongest', 'strongly', 'weak', 'weaker', 'weakest', 'weakly', 'weakness',
+    'thin', 'thinner', 'light', 'lighter', 'heavy', 'heavier',
+    'small', 'smaller', 'big', 'bigger', 'large', 'larger',
+    'modest', 'solid', 'healthy',
+    'barely', 'merely', 'just', 'hardly', 'slightly', 'comfortably', 'clearly',
+    'decisive', 'decisively', 'convincing', 'convincingly', 'convinced',
+    'lack', 'lacks', 'lacked', 'lacking',
+    'support', 'supports', 'supported', 'supporting',
+    'room', 'ready', 'looks', 'seems', 'appears',
+  ]),
+});
+
+/**
  * NUMBERS WRITTEN AS WORDS. One of these in a sentence is a number, and it passes only when code's line or a reading's
  * name in the same packet holds that very word ("the last three sessions", "five sessions ago").
  *
@@ -96,21 +137,30 @@ const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** One form as a pattern: a whole word, any case, a phrase's words apart by white space or hyphens. */
 const patternOf = (form) => new RegExp(`(?<!${LETTER_OR_FIGURE})${form.split(' ').map(escaped).join('[\\s-]+')}(?!${LETTER_OR_FIGURE})`, 'iu');
 
-const BANNED_PATTERNS = Object.freeze(Object.entries(BANNED_WORDS).flatMap(([category, forms]) => forms.map((form) => Object.freeze({ category, form, pattern: patternOf(form) }))));
+/** A list by category as patterns, one a form. */
+const patternsOf = (list) => Object.freeze(Object.entries(list).flatMap(([category, forms]) => forms.map((form) => Object.freeze({ category, form, pattern: patternOf(form) }))));
+const BANNED_PATTERNS = patternsOf(BANNED_WORDS);
+const CONCLUSION_PATTERNS = patternsOf(CONCLUSION_WORDS);
 
-/**
- * The first of rule 5's words in a text, with its category; null when it holds none. Where two start at the same place
- * the longer one is named.
- * @returns {{ form: string, category: string, index: number }|null}
- */
-export function bannedIn(text) {
+/** The first form of a list in a text, with its category; null when it holds none. Where two start at the same place the longer one is named. */
+function firstOf(patterns, text) {
   let first = null;
-  for (const { category, form, pattern } of BANNED_PATTERNS) {
+  for (const { category, form, pattern } of patterns) {
     const m = pattern.exec(text);
     if (m !== null && (first === null || m.index < first.index || (m.index === first.index && form.length > first.form.length))) first = { form, category, index: m.index };
   }
   return first;
 }
+/**
+ * The first of rule 5's words in a text, with its category; null when it holds none.
+ * @returns {{ form: string, category: string, index: number }|null}
+ */
+export const bannedIn = (text) => firstOf(BANNED_PATTERNS, text);
+/**
+ * The first word of a conclusion of the model's own in a text, with its category; null when it holds none.
+ * @returns {{ form: string, category: string, index: number }|null}
+ */
+export const conclusionIn = (text) => firstOf(CONCLUSION_PATTERNS, text);
 
 /** Every word of a list in a text, whole and whatever its case, with where it stands. */
 export function wordsIn(text, list) {

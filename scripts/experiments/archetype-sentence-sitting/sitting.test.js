@@ -13,11 +13,12 @@ import { CODES, EXAMINED_FAMILIES } from '../../../api/_utils/archetypeSentence/
 import { schemaOf, systemOf, userOf } from '../../../api/_utils/archetypeSentence/prompt.js';
 import { NIGHT } from '../../../api/_utils/archetypeSentence/__fixtures__/rows.js';
 import { MADE_UP_LAST_NIGHT, answerOf, cleanSentenceOf, madeUpCasesOf } from './dryPack.mjs';
+import { JUDGE_WORDS_VERSION } from './judge.mjs';
 import { LEDGER_FILES, answerLineOf, askedLineOf, hasAnyLine, judgeKeyOf, readLedgerOf, seenOf } from './ledger.mjs';
 import { CHECKOUT } from './main.mjs';
 import { CAP_USD, SENTENCE_ATTEMPTS, SENTENCE_MAX_OUTPUT_TOKENS, SENTENCE_PRICE, judgeCeilingOf, judgeCostOf, mostOf, priceRefusalOf, sentenceCeilingOf, sentenceCostOf, spendOf, usdOf } from './money.mjs';
 import { CASE_KEYS, LOAD_REFUSALS, callsOf, canonical, docOf, isFirstCall, loadOf, pinCheckOf, sameVersions, sha256Of, summaryOf, versionsOfLoaded } from './pack.mjs';
-import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, PACKS, PACK_CALLS, PACK_MIX, PRACTICE_GO, PRACTICE_JUDGES, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
+import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, PACKS, PACK_CALLS, PACK_MIX, PRACTICE_GO, PRACTICE_JUDGES, PRACTICE_ROWS, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
 import { CALL_TIMEOUT_MS, FAILED_KINDS, SENTENCE_KIND, SHOWN_WITHIN_MS, cameOf, requestOf, sentenceCallOf } from './sentence.mjs';
 import { KEY_NAMES, MODES, argsOf, commitOf, folderHashOf, inRepository, isAliveOf, isNetworkPath, keyLineOf, keyOf, nameOf, rootsOf, scrubbedOf, sizeAndHashOf, textHashOf, writing } from './where.mjs';
 
@@ -49,13 +50,22 @@ describe('the pin table', () => {
     expect(PACK_CALLS - 96).toBe(4 * 4);
     expect(SITTING_PIN).toEqual({ packet: null, checks: null, prompts: { tf1: null, dv1: null }, sentenceModel: null, judge: null, judgeModel: null, judgeWords: null, sentenceFolder: null });
   });
-  it('the go names the one thing a command spends: eleven values, no two alike', () => {
-    expect(PRACTICE_GO).toEqual({ 1: 'practice-1', 2: 'practice-2', 3: 'practice-3' });
+  it('the go names the one thing a command spends: twelve values, no two alike', () => {
+    expect(PRACTICE_GO).toEqual({ 1: 'practice-1', 2: 'practice-2', 3: 'practice-3', 4: 'practice-4' });
     const sittings = Object.values(PACKS).map((p) => p.go);
     expect(sittings).toEqual(['sitting-tf1-a', 'sitting-dv1-a', 'sitting-tf1-b', 'sitting-dv1-b']);
     expect(finishGoOf('sitting-tf1-a')).toBe('finish-sitting-tf1-a');
     const all = [...Object.values(PRACTICE_GO), ...sittings, ...sittings.map(finishGoOf)];
-    expect([all.length, new Set(all).size]).toEqual([11, 11]);
+    expect([all.length, new Set(all).size]).toEqual([12, 12]);
+  });
+  it('A ROUND WITH FAMILIES AND COUNTS OF ITS OWN: round 4 alone, the Trend Follower alone, 26 rows, and it names every line code of that family', () => {
+    expect(PRACTICE_ROWS).toEqual({ 4: { tf1: { T1: 3, T2: 1, T3: 0, T4: 6, T5: 4, T6: 6, T7: 3, T8: 3, T9: 0 } } });
+    expect(Object.keys(PRACTICE_ROWS[4].tf1)).toEqual(Object.keys(CODES.tf1));
+    expect(Object.values(PRACTICE_ROWS[4].tf1).reduce((s, n) => s + n, 0)).toBe(26);
+    expect([PRACTICE_ROWS, PRACTICE_ROWS[4], PRACTICE_ROWS[4].tf1].every(Object.isFrozen)).toBe(true);
+    // every round has its go and its judges, and a round with counts of its own is one of them
+    expect(Object.keys(PRACTICE_JUDGES)).toEqual(Object.keys(PRACTICE_GO));
+    for (const round of Object.keys(PRACTICE_ROWS)) expect(Object.hasOwn(PRACTICE_GO, round)).toBe(true);
   });
   it('the weights are the exam owner\'s table as ruled on December 28, 2026, by line code, of 32 a family: T9 and D8 carry none', () => {
     expect(PACK_MIX).toEqual({ tf1: { T1: 6, T2: 3, T3: 3, T4: 4, T5: 3, T6: 3, T7: 5, T8: 5 }, dv1: { D1: 9, D2: 3, D4: 10, D3: 3, D5: 2, D6: 2, D7: 3 } });
@@ -94,7 +104,10 @@ describe('the pin table', () => {
       expect(typeof j.page === 'string' && Object.isFrozen(j.reserve)).toBe(true);
     }
     expect(/gemma|google/i.test(JUDGES.second.id)).toBe(false);
-    expect(PRACTICE_JUDGES).toEqual({ 1: ['first', 'second'], 2: ['first', 'second'], 3: ['first', 'second'] });
+    expect(PRACTICE_JUDGES).toEqual({ 1: ['first', 'second'], 2: ['first', 'second'], 3: ['first', 'second'], 4: ['second'] });
+  });
+  it('THE JUDGE\'S WORDS DID NOT MOVE: the version is the one round 3\'s trial was read with, written out here', () => {
+    expect(JUDGE_WORDS_VERSION).toBe('archetype-sentence-judge/1:7b90a7729d94');
   });
   it('the judge\'s bar, the exam window\'s last night, the saved prices\' size and hash and the sentence\'s model', () => {
     expect(JUDGE_BAR).toEqual({ planted: 20, clean: 10, caughtAtLeast: 17, cleanFlaggedAtMost: 2, unreadableAtMost: 2 });
@@ -381,7 +394,7 @@ describe('one sentence call', () => {
   });
   it('a sentence that passes every check is shown, and its record holds the packet, the answer as it came, the cost and the time', async () => {
     const { record } = await run(answered(good));
-    expect(record).toMatchObject({ call: 'a001.1', caseId: 'a001', repeat: 1, place: '001', family: 'tf1', code: 'T1', outcome: 'shown', failed: null, shown: good, refused: [], dropped: [], inTime: true, elapsedMs: 1200, attempts: 1, model: SENTENCE_MODEL, usage, costMicro: 3600, costKnown: true, checksVersion: 'archetype-sentence-checks/5' });
+    expect(record).toMatchObject({ call: 'a001.1', caseId: 'a001', repeat: 1, place: '001', family: 'tf1', code: 'T1', outcome: 'shown', failed: null, shown: good, refused: [], dropped: [], inTime: true, elapsedMs: 1200, attempts: 1, model: SENTENCE_MODEL, usage, costMicro: 3600, costKnown: true, checksVersion: 'archetype-sentence-checks/6' });
     expect(record.packet).toBe(packet);
     expect(record.came).toEqual({ output: answerOf(packet, good) });
     expect(record.sentenceSeen).toBe(good);

@@ -3,7 +3,7 @@
 // Beta task 6.1, session 1 — WHAT THE MODEL IS ASKED WITH: the fixed system words, each family's "what it weighs" text,
 // the shape of the answer, and the version of all of it. Pure: nothing here calls a model, and nothing calls this.
 //
-//   system   the fixed words below, then the family's "what it weighs" text
+//   system   the fixed words below, then the family's "what it weighs" text, then its own closing lines where it has any
 //   user     the packet as JSON, and nothing else
 //   answer   five fields, all required, no other allowed; the sentence is the fourth, and the fifth is closed to one value
 //
@@ -106,6 +106,28 @@ export const WHAT_IT_WEIGHS = Object.freeze({
 // END OF THE TWO TEXTS
 // ════════════════════════════════════════════════════════════════════════════
 
+/**
+ * LINES THAT ONE FAMILY'S PROMPT HOLDS AND NO OTHER'S, after its "what it weighs" text (the plan thread, 30 Dec 2026). They
+ * are no part of the fixed words and no part of the two approved texts, and no player reads them. A family with no lines here
+ * gets none, and its prompt's version does not move with them.
+ *
+ * THE TREND FOLLOWER'S: in practice round 3, 2 of its 21 sentences ended in a conclusion of the model's own, drawn from facts
+ * that were right. The words below are the plan thread's, to the letter. checks.js check 13 (`own_conclusion`), for the
+ * same family alone, refuses the words of theirs that words.js lists, in the forms it lists. What else they ask is asked
+ * and not checked: that code's verdict is not said again, and the last line, on `levels.targetOverStop`.
+ */
+export const HOW_IT_ENDS = Object.freeze({
+  [TF1_FAMILY]: Object.freeze([
+    'HOW YOUR SENTENCE ENDS',
+    'Your sentence is two facts of the packet, and it ends on the second fact. Join the two as you like ("and", "but", "while", "though"), never with "so".',
+    'Draw no conclusion of your own, at its end or anywhere in it: nothing about what the facts mean, show, confirm or suggest, and no cause for them.',
+    'Never say how big a number is: not enough, too much, strong, weak, light, heavy, large, small. Set it beside the packet\'s own number and stop: "short of what a breakout needs at least" is a fact, "too light" is a conclusion.',
+    'Code\'s line has already given the verdict and what you are waiting for. Say neither again.',
+    'Never use these words, in any form: so, therefore, thus, hence, consequently, because, why, due to, thanks to, driven by, mean, suggest, signal, confirm, imply, indicate, show, tell, point to, enough, too, strong, weak, thin, light, heavy, small, big, large, modest, solid, healthy, barely, merely, just, hardly, slightly, comfortably, clearly, decisive, convincing, lack, support, room, ready, looks, seems, appears.',
+    'On a found night, `levels.targetOverStop` is a distance: your target is that many times as far from the close as your stop. Never write that the target is that many times the stop.',
+  ]),
+});
+
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
 const isExamined = (family) => EXAMINED_FAMILIES.includes(family) && Object.hasOwn(WHAT_IT_WEIGHS.texts, family);
 
@@ -120,9 +142,10 @@ export function whatItWeighsOf(family) {
   return isExamined(family) ? Object.freeze({ approved: WHAT_IT_WEIGHS.approved === true, lines: WHAT_IT_WEIGHS.texts[family] }) : null;
 }
 
-/** The whole system words for a family: the fixed lines, then its "what it weighs" text. Null for a family with no text. */
+/** The whole system words for a family: the fixed lines, its "what it weighs" text, then the lines only it has. Null for a family with no text. */
 export function systemOf(family) {
-  return isExamined(family) ? [...SYSTEM_LINES, ...WHAT_IT_WEIGHS.texts[family]].join('\n') : null;
+  if (!isExamined(family)) return null;
+  return [...SYSTEM_LINES, ...WHAT_IT_WEIGHS.texts[family], ...(Object.hasOwn(HOW_IT_ENDS, family) ? HOW_IT_ENDS[family] : [])].join('\n');
 }
 
 /** The prompt's version for a family, recorded with every answer: the name and the hash of its words. Null for a family with no text. */

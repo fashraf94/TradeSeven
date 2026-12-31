@@ -1,20 +1,23 @@
 // api/_utils/archetypeSentence/prompt.test.js
 //
 // Beta task 6.1, session 1 — what the model is asked with: the fixed system words, the two "what it weighs" texts
-// and the four requirements they must meet, the answer's shape, and the version of all of it.
+// and the four requirements they must meet, the lines only the Trend Follower's prompt holds, the answer's shape, and the
+// version of all of it.
 
 import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import { checkAnswer, expectedOf } from './checks.js';
 import { CHECK_IDS, CODES, CODE_NAMES, DV1_FAMILY, EXAMINED_FAMILIES, SENTENCE_ASK_WORDS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY } from './model.js';
 import { packetOf } from './packet.js';
-import { PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS, promptVersionOf, schemaOf, systemOf, userOf, whatItWeighsOf } from './prompt.js';
+import { HOW_IT_ENDS, PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS, promptVersionOf, schemaOf, systemOf, userOf, whatItWeighsOf } from './prompt.js';
 import { READ_LINES } from './source.js';
-import { BANNED_WORDS, RELATIVE_DAY_WORDS, bannedIn, relativeDaysIn } from './words.js';
+import { BANNED_WORDS, CONCLUSION_WORDS, RELATIVE_DAY_WORDS, bannedIn, conclusionIn, relativeDaysIn } from './words.js';
 import { NAMES, PLAN_NO_CHECK, familyOf, inputFor } from './__fixtures__/rows.js';
 
 const FAMILIES = [TF1_FAMILY, DV1_FAMILY];
 const textOf = (family) => WHAT_IT_WEIGHS.texts[family];
+/** The lines that stand after a family's text: the Trend Follower's own (30 Dec 2026), and none for the Diversifier. */
+const afterOf = (family) => (family === TF1_FAMILY ? HOW_IT_ENDS[TF1_FAMILY] : []);
 /** Every packet of a family the fixtures can build, with and without a next check, covered and not. */
 const packetsOf = (family) => NAMES.filter((name) => familyOf(name) === family).flatMap((name) => [
   packetOf(inputFor(name)).packet,
@@ -38,10 +41,10 @@ const CODE_NAMES_LINE = '- Never write a key, an id or a line\'s code from the p
 const runsOf = (text, n) => { const w = wordsOf(text); return Array.from({ length: Math.max(0, w.length - n + 1) }, (_, i) => w.slice(i, i + n).join(' ')); };
 
 describe('the system words', () => {
-  it('a family\'s whole words are the fixed lines, then its own text, one line each', () => {
+  it('a family\'s whole words are the fixed lines, then its own text, then the lines only it has, one line each', () => {
     for (const family of FAMILIES) {
-      expect(systemOf(family)).toBe([...SYSTEM_LINES, ...textOf(family)].join('\n'));
-      for (const line of [...SYSTEM_LINES, ...textOf(family)]) expect(/[\n\r\t]/.test(line), line).toBe(false);
+      expect(systemOf(family)).toBe([...SYSTEM_LINES, ...textOf(family), ...afterOf(family)].join('\n'));
+      for (const line of [...SYSTEM_LINES, ...textOf(family), ...afterOf(family)]) expect(/[\n\r\t]/.test(line), line).toBe(false);
     }
     expect([Object.isFrozen(SYSTEM_LINES), Object.isFrozen(WHAT_IT_WEIGHS), Object.isFrozen(WHAT_IT_WEIGHS.texts), Object.isFrozen(textOf(TF1_FAMILY))]).toEqual([true, true, true, true]);
   });
@@ -306,8 +309,65 @@ describe('the approval covers these words and no other', () => {
     const { approved, lines } = whatItWeighsOf(family);
     expect([approved, lines.length]).toEqual([true, 9]);
     expect(createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex')).toBe(linesHash);
-    // and they are the last lines of what the model is asked with
-    expect(systemOf(family).endsWith(`\n${lines.join('\n')}`)).toBe(true);
+    // and they are the last lines of what the model is asked with, but for the lines only the Trend Follower has
+    expect(systemOf(family).endsWith(`\n${[...lines, ...afterOf(family)].join('\n')}`)).toBe(true);
+  });
+});
+
+// The plan thread, 30 Dec 2026, after practice round 3: words that one family's prompt holds and no other's.
+describe('how the Trend Follower\'s sentence ends: lines that only its prompt holds', () => {
+  const lines = HOW_IT_ENDS[TF1_FAMILY];
+  it('the lines, whole, as the plan thread wrote them: any change of a word turns this red', () => {
+    expect(lines).toEqual([
+      'HOW YOUR SENTENCE ENDS',
+      'Your sentence is two facts of the packet, and it ends on the second fact. Join the two as you like ("and", "but", "while", "though"), never with "so".',
+      'Draw no conclusion of your own, at its end or anywhere in it: nothing about what the facts mean, show, confirm or suggest, and no cause for them.',
+      'Never say how big a number is: not enough, too much, strong, weak, light, heavy, large, small. Set it beside the packet\'s own number and stop: "short of what a breakout needs at least" is a fact, "too light" is a conclusion.',
+      'Code\'s line has already given the verdict and what you are waiting for. Say neither again.',
+      'Never use these words, in any form: so, therefore, thus, hence, consequently, because, why, due to, thanks to, driven by, mean, suggest, signal, confirm, imply, indicate, show, tell, point to, enough, too, strong, weak, thin, light, heavy, small, big, large, modest, solid, healthy, barely, merely, just, hardly, slightly, comfortably, clearly, decisive, convincing, lack, support, room, ready, looks, seems, appears.',
+      'On a found night, `levels.targetOverStop` is a distance: your target is that many times as far from the close as your stop. Never write that the target is that many times the stop.',
+    ]);
+    expect([Object.isFrozen(HOW_IT_ENDS), Object.isFrozen(lines)]).toEqual([true, true]);
+  });
+  it('THE TREND FOLLOWER\'S ALONE: they stand right after its "what it weighs" text, once, and no line of them is in the Diversifier\'s prompt, in the fixed words, in either approved text or in what the one door hands on', () => {
+    expect(Object.keys(HOW_IT_ENDS)).toEqual([TF1_FAMILY]);
+    expect(systemOf(TF1_FAMILY).endsWith(`YOUR VOICE\n${textOf(TF1_FAMILY).at(-1)}\n${lines.join('\n')}`)).toBe(true);
+    for (const line of lines) {
+      expect(systemOf(TF1_FAMILY).split('\n').filter((l) => l === line), line).toHaveLength(1);
+      for (const other of [systemOf(DV1_FAMILY).split('\n'), SYSTEM_LINES, textOf(TF1_FAMILY), textOf(DV1_FAMILY), whatItWeighsOf(TF1_FAMILY).lines, whatItWeighsOf(DV1_FAMILY).lines]) expect(other, line).not.toContain(line);
+    }
+    expect(systemOf(DV1_FAMILY)).toBe([...SYSTEM_LINES, ...textOf(DV1_FAMILY)].join('\n'));
+  });
+  it('THE FIXED WORDS DID NOT MOVE: to the character, the lines both practice round 3 prompts asked with', () => {
+    // the hash is of the lines on main at d3a6c804a, the commit this change is cut from
+    expect(createHash('sha256').update(JSON.stringify(SYSTEM_LINES), 'utf8').digest('hex')).toBe('ffc10613fc974c4705cec3df2a2323ed4f0891445663af1d8feca084690d7dd7');
+  });
+  it('the words they forbid are the words the check refuses: each is a form of the list, and each form of the list is of a word they name, but for two', () => {
+    const named = /in any form: (.+)\.$/.exec(lines[5])[1].split(', ');
+    const forms = Object.values(CONCLUSION_WORDS).flat();
+    expect(named.filter((word) => !forms.includes(word))).toEqual([]);
+    expect(new Set(named).size).toBe(named.length);
+    // a form is of a named word when it is that word with one of these endings, or one of those that change inside
+    const ENDINGS = ['s', 'd', 'n', 't', 'r', 'ed', 'er', 'ly', 'est', 'ing', 'ness', 'ation', 'led', 'ling', 'ner', 'ger'];
+    const isOf = (form, word) => form === word || ENDINGS.some((ending) => form === word + ending) || (word === 'imply' && form === 'implies') || (word === 'imply' && form === 'implied') || (word === 'indicate' && form === 'indicating')
+      || (word === 'heavy' && form === 'heavier') || (word === 'tell' && form === 'told') || (word === 'convincing' && form === 'convinced') || (word === 'point to' && /^point(?:s|ed|ing) to$/.test(form));
+    expect(forms.filter((form) => !named.some((word) => isOf(form, word)))).toEqual(['thereby', 'accordingly']);
+  });
+  it('its own examples hold: the fact it calls a fact passes the checks, the conclusion it calls one is refused, and each way to join two facts it offers passes', () => {
+    const packet = packetOf(inputFor('T5')).packet;
+    const want = expectedOf(packet);
+    const refusedFor = (sentence) => checkAnswer({ packet, came: { output: { ...want, notKnown: [...want.notKnown], sentence, end: 'end_of_answer' } } }).refused.map((r) => `${r.code}/${r.category}`);
+    expect(refusedFor('Volume was 1.4 times its usual, short of what a breakout needs at least.')).toEqual([]);
+    expect(refusedFor('Volume was 1.4 times its usual, too light.')).toEqual(['own_conclusion/judges']);
+    for (const join of ['and', 'but', 'while', 'though']) expect(refusedFor(`Its close is 0.4% above its 20-session high, ${join} volume was 1.4 times its usual.`), join).toEqual([]);
+    expect(refusedFor('Its close is 0.4% above its 20-session high, so volume was 1.4 times its usual.')).toEqual(['own_conclusion/follows']);
+  });
+  it('they name one field, one the Trend Follower\'s packets hold, and none of rule 5\'s words and no day only a clock can place', () => {
+    expect(lines.flatMap(backticked)).toEqual(['levels.targetOverStop']);
+    expect(packetsOf(TF1_FAMILY).some((p) => pathsIn(p).includes('levels.targetOverStop'))).toBe(true);
+    for (const line of lines) { expect(bannedIn(line), line).toBeNull(); expect(relativeDaysIn(line), line).toEqual([]); }
+    // the pattern bites on them: the forbidden words stand in them, as words that are forbidden
+    expect(conclusionIn(lines[5])).toMatchObject({ form: 'so' });
   });
 });
 
@@ -318,8 +378,10 @@ describe('the version: the prompt\'s name and the hash of the family\'s whole wo
     // dab06ab439de and 39319cae8acb. The go for the exam's runner (27 Dec 2026) added two words to the line of rule 5:
     // 14d5d2be8f3c and 02cc8d130bc7, the two that practice round 1 asked with. The change of 28 Dec 2026 changed five
     // fixed lines and added three: 359555c697f2 and fdee664659ed, the two that practice round 2 asked with. The change of
-    // 29 Dec 2026 changed two fixed lines and added one
-    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:37212a14843c');
+    // 29 Dec 2026 changed two fixed lines and added one: 37212a14843c and c8970251306f, the two that practice round 3 asked
+    // with. The change of 30 Dec 2026 gave the Trend Follower lines of its own. THE DIVERSIFIER'S STANDS: its result in round
+    // 3 holds only while its version is this one
+    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:c8cc14edbed9');
     expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:c8970251306f');
   });
   it('the two families\' versions differ, and each is the same every time', () => {
@@ -415,12 +477,13 @@ describe('what the model is shown, and a family with no text', () => {
 // The go for the exam's runner (the plan thread, 27 Dec 2026), ruling 7: the runner asks for the two texts, and whether
 // they are approved, through this one function. The rename at approval touched none of the runner's own code.
 describe('whatItWeighsOf: the one door to the two texts', () => {
-  it('hands each examined family its own text, line by line, the very lines the prompt ends with', () => {
+  it('hands each examined family its own text, line by line, the very lines its prompt holds after the fixed words, and not the lines only one family has', () => {
     for (const family of FAMILIES) {
       const got = whatItWeighsOf(family);
       expect(Object.keys(got)).toEqual(['approved', 'lines']);
       expect(got.lines).toBe(WHAT_IT_WEIGHS.texts[family]);
-      expect(systemOf(family).endsWith(got.lines.join('\n'))).toBe(true);
+      expect(systemOf(family).startsWith([...SYSTEM_LINES, ...got.lines].join('\n'))).toBe(true);
+      expect(got.lines).toHaveLength(9);
       expect(Object.isFrozen(got)).toBe(true);
     }
     expect(whatItWeighsOf(TF1_FAMILY).lines).not.toEqual(whatItWeighsOf(DV1_FAMILY).lines);
