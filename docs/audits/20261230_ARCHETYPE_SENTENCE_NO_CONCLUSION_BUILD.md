@@ -119,7 +119,7 @@ Two further notes asked for this review and this record, and are met by them.
 
 ## 7. Planted faults
 
-22 faults were put into the final code (`aded206f1`) one at a time, on two `git archive` trees of their own, and taken out again by writing the line back. **All 22 were caught by a test.** Afterwards the eight files the faults touch were the commit's again, by hash.
+27 faults were put into the final code (`aded206f1`) one at a time, on two `git archive` trees of their own, and taken out again by writing the line back. **26 were caught by a test, all of the page's six among them. One was not**, and it is a written limit (section 8, number 8). Afterwards the files the faults touch were the commit's again, by hash.
 
 | The page's six | Rows red |
 |---|---|
@@ -146,7 +146,19 @@ Two further notes asked for this review and this record, and are met by them.
 | The page's line on the trial is gone | 1 |
 | A sitting's page says there was no trial | 1 |
 
-One row is left out of these counts: the folder's import guard also went red in most runs, over the battery's own result files in the tree, and says nothing on a fault.
+Five more, one against each row the review's mends added, and one beside them:
+
+| Fault | Rows red |
+|---|---|
+| One word of the judge's prompt changes | 1 |
+| The check also refuses a sentence of the planted-fault trial | 1 |
+| The `facts` line loses its words on round 4's missing packets and trial | 1 |
+| Round 4's refusal over a page already there points at a next round | 1 |
+| Round 3's refusal over a page already there points at round 4's trial | **0, not caught** |
+
+The second of them was first aimed at a sentence that the made-up rounds fill on a Diversifier's packet, where the check does not run, and nothing went red. Aimed at one that lands on the Trend Follower it was caught. To be sure of the rest, all 33 sentence patterns of the trial were filled on every packet of rounds 1 to 3: 13,288 fillings (some of them the same sentence), none refused by the checks.
+
+One row is left out of the counts of the first 22: the folder's import guard also went red in most runs, over the battery's own result files in the tree, and says nothing on a fault.
 
 ## 8. Limits, and what is left
 
@@ -162,6 +174,7 @@ Found on the way:
 5. **One judge, and no trial before it.** If the judge fails three calls in a row it is asked no more, and the round still finishes with its other sentences unread. The screen and the page say so.
 6. **Stale help text:** `R/run.mjs:12`, `R/run.mjs:16` and `R/where.mjs:193` name rounds 1 to 3 only, and `R/run.mjs:33` says every practice round writes `trial.json`. The command takes `--round 4`.
 7. **A stopped practice round's page** says "a stopped sitting" may be finished (`R/counts.mjs:345`). A practice round cannot be. The words are older than this build, and every round's page has them.
+8. **No test holds one half of a refusal's wording.** If a round 3 page is already there, the refusal must not point at round 4 for a trial, since round 4 has none. The code does this right (`R/main.mjs:462`), and no test would notice if it stopped. It is words on a screen before anything is spent. Found after the one round of mends, so it is written here and not mended.
 
 Not done, as the page says: the sitting's pin table is empty.
 
