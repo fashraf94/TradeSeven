@@ -9,6 +9,7 @@
 //   SNAPSHOT       the saved prices practice makes its rows from, by SHA-256.
 //   JUDGES         the two judges, each as OpenRouter's own pages wrote it on the day named in its row.
 //   PACK_MIX       the exam owner's table: how many of a pack's 32 cases sit on each line code.
+//   PRACTICE_ROWS  the practice rounds whose families and counts of rows are their own, beside each round's go.
 //
 // Pure data and no import: a test reads it, and the stop report prints it as it stands.
 
@@ -113,8 +114,8 @@ export const JUDGES = Object.freeze({
   }),
 });
 
-/** Which judges read a practice round: the trial of round 1 is on both (the go's section 3). */
-export const PRACTICE_JUDGES = Object.freeze({ 1: Object.freeze(['first', 'second']), 2: Object.freeze(['first', 'second']), 3: Object.freeze(['first', 'second']) });
+/** Which judges read a practice round: the trial of round 1 is on both (the go's section 3). Round 4 is read by the second alone, the one that is settled (30 Dec 2026). */
+export const PRACTICE_JUDGES = Object.freeze({ 1: Object.freeze(['first', 'second']), 2: Object.freeze(['first', 'second']), 3: Object.freeze(['first', 'second']), 4: Object.freeze(['second']) });
 
 /** What a judge must reach in the trial to be pinned: of 20 planted, of 10 clean, of all 30. */
 export const JUDGE_BAR = Object.freeze({ planted: 20, clean: 10, caughtAtLeast: 17, cleanFlaggedAtMost: 2, unreadableAtMost: 2 });
@@ -137,6 +138,20 @@ export const PACK_MIX = Object.freeze({
 });
 
 /** The typed values of `--founder-said-go`, a closed list. Each names the one thing its command spends. */
-export const PRACTICE_GO = Object.freeze({ 1: 'practice-1', 2: 'practice-2', 3: 'practice-3' });
+export const PRACTICE_GO = Object.freeze({ 1: 'practice-1', 2: 'practice-2', 3: 'practice-3', 4: 'practice-4' });
+/**
+ * A ROUND WITH FAMILIES AND COUNTS OF ITS OWN (the plan thread, 30 Dec 2026), by its number: for each family it calls, how many
+ * rows each line code gives. A round that is in this table
+ *   calls the families it names and no other, and no made-up fixture packet
+ *   takes exactly these counts: a group that cannot give its count refuses the round before its first call
+ *   has no planted-fault trial: three of the trial's thirty places need a Diversifier's packet. The exam's owner takes round
+ *   3's trial as the bar
+ * A ROUND THAT IS NOT IN IT takes three rows a line code of both families, as rounds 1 to 3 did.
+ *
+ * ROUND 4 is the Trend Follower's alone: 26 sentence calls. `T3` and `T9` take none.
+ */
+export const PRACTICE_ROWS = Object.freeze({
+  4: Object.freeze({ tf1: Object.freeze({ T1: 3, T2: 1, T3: 0, T4: 6, T5: 4, T6: 6, T7: 3, T8: 3, T9: 0 }) }),
+});
 /** Finishing a stopped sitting has a go of its own, given only on the exam owner's word. */
 export const finishGoOf = (go) => `finish-${go}`;

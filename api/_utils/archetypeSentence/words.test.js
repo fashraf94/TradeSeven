@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { CODES, DV1_FAMILY, READINGS, TF1_FAMILY } from './model.js';
 import { packetOf } from './packet.js';
 import { READ_LINES } from './source.js';
-import { BANNED_WORDS, NUMBER_WORDS, RELATIVE_DAY_PHRASES, RELATIVE_DAY_WORDS, bannedIn, relativeDaysIn, wordsIn } from './words.js';
+import { BANNED_WORDS, CONCLUSION_WORDS, NUMBER_WORDS, RELATIVE_DAY_PHRASES, RELATIVE_DAY_WORDS, bannedIn, conclusionIn, relativeDaysIn, wordsIn } from './words.js';
 import { NAMES, familyOf, inputFor } from './__fixtures__/rows.js';
 
 /**
@@ -151,6 +151,49 @@ describe('code\'s own words hold none of rule 5\'s words, so a sentence may alwa
     // "improbable" is caught as itself, never as the "probable" inside it: that one needs no letter before it
     expect(bannedIn('It is improbable.')).toEqual({ form: 'improbable', category: 'likelihood', index: 6 });
     expect(bannedIn('An improbable, probable thing.')).toMatchObject({ form: 'improbable', index: 3 });
+  });
+});
+
+describe('the words of a conclusion of the model\'s own (30 Dec 2026), in full', () => {
+  // written out a second time, by hand, from the plan thread's page: word by word, each with its forms
+  const FOLLOWS = [
+    ['so'], ['therefore'], ['thus'], ['hence'], ['thereby'], ['consequently'], ['accordingly'],
+    ['mean', 'means', 'meant', 'meaning'], ['suggest', 'suggests', 'suggested', 'suggesting'], ['signal', 'signals', 'signaled', 'signalled', 'signaling', 'signalling'],
+    ['confirm', 'confirms', 'confirmed', 'confirming', 'confirmation'], ['imply', 'implies', 'implied', 'implying'], ['indicate', 'indicates', 'indicated', 'indicating'],
+    ['show', 'shows', 'showed', 'shown', 'showing'], ['tell', 'tells', 'told', 'telling'], ['point to', 'points to', 'pointed to', 'pointing to'],
+    ['why'], ['because'], ['due to'], ['thanks to'], ['driven by'],
+  ];
+  const JUDGES = [
+    ['enough'], ['too'], ['strong', 'stronger', 'strongest', 'strongly'], ['weak', 'weaker', 'weakest', 'weakly', 'weakness'], ['thin', 'thinner'], ['light', 'lighter'], ['heavy', 'heavier'],
+    ['small', 'smaller'], ['big', 'bigger'], ['large', 'larger'], ['modest'], ['solid'], ['healthy'], ['barely'], ['merely'], ['just'], ['hardly'], ['slightly'], ['comfortably'], ['clearly'],
+    ['decisive', 'decisively'], ['convincing', 'convincingly', 'convinced'], ['lack', 'lacks', 'lacked', 'lacking'], ['support', 'supports', 'supported', 'supporting'],
+    ['room'], ['ready'], ['looks'], ['seems'], ['appears'],
+  ];
+  it('the list is exactly the forms written here by hand: 52 that say what follows, 51 that judge, two categories, no form twice', () => {
+    expect(CONCLUSION_WORDS).toEqual({ follows: FOLLOWS.flat(), judges: JUDGES.flat() });
+    expect([FOLLOWS.flat().length, JUDGES.flat().length]).toEqual([52, 51]);
+    const all = Object.values(CONCLUSION_WORDS).flat();
+    expect(new Set(all).size).toBe(all.length);
+    expect([Object.isFrozen(CONCLUSION_WORDS), Object.isFrozen(CONCLUSION_WORDS.follows), Object.isFrozen(CONCLUSION_WORDS.judges)]).toEqual([true, true, true]);
+    // none is a word of rule 5's: a sentence is never refused twice for one word
+    for (const form of all) expect(bannedIn(`It is ${form} here.`), form).toBeNull();
+    for (const form of Object.values(BANNED_WORDS).flat()) expect(conclusionIn(`It is ${form} here.`), form).toBeNull();
+  });
+  it('NOT ON THE LIST, on purpose: fourteen words, and no form of the list is found in one', () => {
+    for (const word of ['only', 'well', 'short of', 'falls short', 'need', 'wait', 'look for', 'better', 'clear', 'strength', 'stretched', 'high', 'low', 'usual']) {
+      expect(Object.values(CONCLUSION_WORDS).flat(), word).not.toContain(word);
+      expect(conclusionIn(`It is ${word} here.`), word).toBeNull();
+    }
+  });
+  it('each is found whole and in any case, with its category and where it stands; the first in the text is named', () => {
+    for (const [category, forms] of [['follows', FOLLOWS.flat()], ['judges', JUDGES.flat()]]) for (const form of forms) {
+      expect(conclusionIn(`It ${form} here.`), form).toEqual({ form, category, index: 3 });
+      expect(conclusionIn(`It ${form.toUpperCase()} here.`), form).toEqual({ form, category, index: 3 });
+      for (const longer of [`x${form}`, `${form}x`, `${form}9`]) expect(conclusionIn(`It ${longer} here.`), longer).toBeNull();
+    }
+    expect(conclusionIn('It is strong, so it held.')).toEqual({ form: 'strong', category: 'judges', index: 6 });
+    expect(conclusionIn('So it is strong.')).toEqual({ form: 'so', category: 'follows', index: 0 });
+    for (const word of ['also', 'showroom', 'justify', 'toolkit', 'meanwhile', 'toolbox', 'lightly', 'roomy', 'already', 'look', 'seem', 'appear', '']) expect(conclusionIn(word), word).toBeNull();
   });
 });
 
