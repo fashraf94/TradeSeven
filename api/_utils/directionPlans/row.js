@@ -139,7 +139,8 @@ export function longerReadNeededOf(form, day, held) {
  * plan has an end, with where it comes from (SPAN_FROMS). A plan does not end at its next check, so the check gives no
  * span. `day`: the Eastern day the form finished. `reports`: what the finishing step knows beyond the form's own dates.
  * `medium`: an end no more than three months away; `longer`: past that. Three months are 89 to 92 days by the month, so
- * a report 90 to 98 days off can be `longer`: 91 days off is, for a plan made from 30 Nov to the end of February.
+ * a report 90 to 98 days off can be `longer`: one 91 days off is when the three months are 89 or 90 days (a plan made on
+ * 23 Dec 2026), and is `medium` when they are 91 or 92 (a plan made on 1 Dec 2027, before a leap February).
  */
 export function spanOf(form, day, reports = null) {
   if (!isDay(day)) return { end: null, from: null, days: null, group: 'none' };

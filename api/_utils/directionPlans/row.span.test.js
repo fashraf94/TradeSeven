@@ -400,6 +400,9 @@ describe('three months are counted by the month, never as 90 days', () => {
     // from 10 Feb, 10 May is 89 days off and 11 May 90; from 15 Mar, 13 Jun is 90 days off, 15 Jun 92 and 16 Jun 93
     expect([lane(FEB, '2027-05-10'), lane(FEB, '2027-05-11')]).toEqual(['medium', 'longer']);
     expect([lane(MAR, '2027-06-13'), lane(MAR, '2027-06-15'), lane(MAR, '2027-06-16')]).toEqual(['medium', 'medium', 'longer']);
+    // the same 91 days are "Longer" from 23 Dec 2026 (three months on is 90 days off) and "Medium" from 1 Dec 2027, before a leap
+    // February (three months on is 1 Mar 2028, 91 days off): the one look at the mends, 31 Dec 2026
+    expect([after(91), lane(DAY, after(91)), after(91, '2027-12-01'), lane('2027-12-01', '2028-03-01')]).toEqual(['2027-03-24', 'longer', '2028-03-01', 'medium']);
   });
   it('a row with no end stored is read as three months from its own day, and its time has passed from the day after that', () => {
     expect(chooseAt(olderOn(FEB), FEB).span.words).toBe('Follow until its next report, or May 10 at the latest.');
