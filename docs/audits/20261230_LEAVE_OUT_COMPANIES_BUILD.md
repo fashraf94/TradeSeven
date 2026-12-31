@@ -1,6 +1,6 @@
 # Build record: a direction that leaves companies out
 
-**Date:** Wednesday, December 30, 2026, 5:54 PM CT. **Branch:** `claude/leave-out-companies`, a draft pull request on Hold, cut from `origin/main` at `05615a88e`, with main taken in once at `d3a6c804a` (the plan check's word round, pull request 1271; none of its 13 files is one this branch changes). **The code of this change is frozen at** `d1bd3883403c5eb7c62e0b26abb0eaf4d8d44684`. After it come one commit of comment lines only (`2c045af3c`), one of test rows only (`ee02e2706`), the merge of main (`cdb64112d`) and this record. **Cost:** $0. No model was called, no database was read or written, no request went to the live app, nothing was deployed.
+**Date:** Wednesday, December 30, 2026, 6:14 PM CT. **Branch:** `claude/leave-out-companies`, a draft pull request on Hold, cut from `origin/main` at `05615a88e`, with main taken in once at `d3a6c804a` (the plan check's word round, pull request 1271; none of its 13 files is one this branch changes). **The code of this change is frozen at** `d1bd3883403c5eb7c62e0b26abb0eaf4d8d44684`. After it come one commit of comment lines only (`2c045af3c`), one of test rows only (`ee02e2706`), the merge of main (`cdb64112d`) and two commits of this record. **Cost:** $0. No model was called, no database was read or written, no request went to the live app, nothing was deployed.
 
 There is no switch for this. It is live the moment it is merged, for every account that has directions. The form's own switch decides who that is, and this build does not touch it.
 
@@ -15,7 +15,7 @@ Lines are those of `cdb64112d`, and each was read in this session (VERIFIED). Wh
 | What is stored, what is searched with, what the model reads (points 4 and 6) | **Done** (section 5) |
 | What must not move (page 4) | **None of it moved**: 0 differences over 314,712 route comparisons and 1,098,960 search texts (section 6) |
 | Planted faults, the page's three among them | **312 planted, each caught by a test and edited back** (section 8) |
-| The production build, the full suite once in Linux | Section 10 |
+| The production build, the full suite once in Linux | **Both pass**: the build runs, and of 74,311 rows in 2,209 test files none fails (section 10) |
 | Known limits, said and left (page 5) | Section 11 |
 | **Questions for the plan thread** | **Seven, the first one first** (section 7): a sentence such as "chip stocks other than Nvidia and its suppliers" was an idea before and is now a direction that searches with "chip stocks and its suppliers". The page's own letter asks for it. |
 
@@ -214,7 +214,18 @@ What they were, in plain words:
 
 ## 10. Checks at the end
 
-The lint gate, the production build and the full suite run on the commit that adds this record. Their results are added here in the commit after it.
+All on `95dc4cf79`, the commit that first added this record, with main taken in. All in Linux (WSL, Node 20.20.2, `TZ=UTC`), in a worktree of its own that the commit was brought into as a git bundle. The commit after it changes this section and the date line of this record, and nothing else.
+
+| Check | Result |
+|---|---|
+| The lint gate (`eslint . --config eslint.gate.config.js --max-warnings 0`) | **Passes**: no error, no warning |
+| The production build (`vite build`) | **Runs**: built in 26 seconds, 127 files |
+| The full suite, once, eight workers, under the shared lock | **2,209 test files, 74,311 rows: 74,080 pass, 0 fail, 231 skipped.** It took 12 minutes 53 seconds |
+| This build's five test files in that run | 1,865 rows, all pass. The 231 skipped rows are in 21 other files |
+| An existing row that moved | **None.** No row failed, so nothing was run again. The two existing test files this branch touches have added lines only |
+| Main and every open draft pull request, merged into the branch in memory | At 5:30 PM and again at 6:14 PM CT, the list taken from GitHub each time: main (`d3a6c804a`, already in the branch) and the three open drafts (1094, 1070, 980). Each merges with no conflict, and none changes a file this branch changes |
+
+The suite took longer than the four and a half minutes it has taken on this machine before. Nothing else of this session ran beside it, and no row timed out.
 
 ## 11. Known limits, and what was not checked
 
