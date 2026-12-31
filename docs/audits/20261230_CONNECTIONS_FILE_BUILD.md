@@ -6,6 +6,8 @@ This is the record of the build up to its first stop, **before any paid call**. 
 
 **What came after stop 1 is in sections 14 and 15:** a first real run on the founder's typed "go", which ended by itself after ten lookups and spent $0.1910; one mend to the words the model is told; then run 1b, the whole run, which spent $2.2147, the two readers, and the sheet (`docs/audits/20261231_CONNECTIONS_SHEET_RUN_1.md`). Nothing on the sheet is approved. Sections 1 to 13 stand as they were written, for the code at `c2e90774e`.
 
+**What came after stop 2 is in section 16:** the design thread's new list, which is the list from now on, and the changes of the script before run 2, as the plan thread's page of December 31, 2026, 12:03 PM asks. No run was made for it and nothing was sent. Nothing in the list or on a sheet is approved. The code is at `42d9c2974`.
+
 No app file and no server file is changed. Nothing a player sees changes. The 25 files of this change are all new: 24 under `scripts/connections/` and the made file `src/data/connectionsMap.js`, which holds the 28 places and not one connection yet, and which nothing imports.
 
 Lines are those of `c2e90774e`, set by a script from the committed files, and each was read in this session (VERIFIED). What was taken from somewhere else says so (ASSUMED).
@@ -612,6 +614,151 @@ Added Thursday, December 31, 2026, 12:21 AM US Central. Counts only: no sentence
 **The gaps** (the sheet names each place). After both readers, 27 of the 28 places have fewer than three rows, 12 of them none; 15 places have fewer than two smaller companies, 9 of them none.
 
 **What was not checked.** Why question 2 took out the most rows was not looked into by the builder: the design thread reads every row with both readers' answers. The builder's sorting of sites is rough and by name alone. No row was repaired, and the model was not asked again. The full suite in WSL was not run: no code changed after the mend, and it is owed once after the last code edit, before the last stop.
+
+## 16. The design thread's list, and the changes before run 2
+
+Added Thursday, December 31, 2026, 3:02 PM US Central. **No run was made for this section and nothing was sent: $0.** Counts only: no sentence of the model's, no site's name from a run and no text of the price vendor's stands here. Lines are those of `42d9c2974`, set by a script from the committed files (VERIFIED).
+
+**What came in.** The plan thread's page of Thursday, December 31, 2026, 12:03 PM US Central (it takes the place of its 11:50 AM page, whole), its addition of 12:06 PM (change C), and one file from the founder: the design thread's list. The file had the size and the hash the page names (73,972 bytes, SHA-256 `9bac1729b8e2d01462ef87f959939e56049343426a573e2cdfc6130e4acd6fc7`) and is committed byte for byte as `scripts/connections/list.json`; a test holds it to that hash. Under the withdrawn 11:50 AM page nothing had been changed: the branch stood clean at `9041a0ca4`. **Nothing in the list is approved by the founder**, and nothing was written into `scripts/connections/record.json` or the made file's rows: `record.mjs --check` still counts 0 living rows.
+
+**The list in numbers.** 99 pairs: 85 are looked up, 14 live after run 1b and have no question. 7 pairs are left out: not looked up and not in the file. 28 places, 198 map rows (run 1b's list had 151), 148 companies standing 152 times in a place (run 1b: 130 and 135). Seven groups name more than four places. All 100 pair ids of run 1b stand in the list letter for letter: 93 among the pairs, 7 among the left out; 6 pairs are new. No id is worked out from the groups any more: `list.mjs` takes each pair with its id, its two places, its sentence, its reading and its question from the JSON, and only checks that the id is the two places' ids joined (`scripts/connections/list.mjs:124`).
+
+**What each change touched.**
+
+| The page | What was done | Where |
+|---|---|---|
+| 2.1 Pair ids come from the JSON | The pairs are read from the list's `pairs`; an id that is not its two places is refused | `scripts/connections/list.mjs:183` |
+| 2.2 `say` and `uses` are the list's | The model's fixed form holds five parts and neither a sentence nor a buyer; the list's sentence and reading are set beside its answer before the checks, and they win | `scripts/connections/prompts.mjs:60`, `scripts/connections/run.mjs:331` |
+| 2.3 `ask` is the search's question | The search is sent the pair's own question. **`CN_WORDING` is no setting any more**: the two wordings are gone, and a run that sets it is refused before anything is made | `scripts/connections/run.mjs:305`, `scripts/connections/run.mjs:118` |
+| 2.4 One reading, a row on both maps, four a group | A group holds four rows: the first four that live, in the list's order. A pair cut from one map stays on the other; cut from both, it is out. The sheet names each cut | `scripts/connections/list.mjs:42`, `scripts/connections/record.mjs:405` |
+| 2.5 `leftOut` and `state` | A pair with no question is not looked up, and a run that names one is refused. A left-out pair is no pair of the list | `scripts/connections/list.mjs:190` |
+| 2.6 `belongs` and `does` | The model is asked the place's own question about a company and answers only whether it belongs and with which words of the description. The company's line is the list's, set beside the answer for the checks | `scripts/connections/prompts.mjs:226`, `scripts/connections/run.mjs:371` |
+| 2.7 Companies as the JSON says; no company changes sides | Each company stays on the side the list has it on. A smaller one that is bigger than the place's smallest big one is left out and printed. The record refuses a company on the other side | `scripts/connections/list.mjs:243`, `scripts/connections/record.mjs:587` |
+| 3 The rows that live | A row of an earlier run is taken only as far as it was read under today's list: the list's sentence needs the run's readers or a fresh reader's yes to questions 2 and 4, a map line the run's readers or a fresh reader's yes to question 3, and a row whose run read another buyer than the list names is not taken. A fresh reader's yes counts only for the very sentence it was said to (the mend LA-1 below). A changed link comes in with the answer | `scripts/connections/record.mjs:375` |
+| 4.1, 4.2, 4.4, 4.5 What the model is told | "Shown" only if ONE result shows what the sentence says; the fact names who or what it is about and never begins with the six openings; a government's or a regulator's own page is a good source; "goes with" in the page's words. The whole of the told words is held by a hash in a test | `scripts/connections/prompts.mjs:43` |
+| 4.3 The two limits of the checks that move | A name in the fact, and a word of the source's short name, may stand in any extract of the same result. Numbers stay as they were | `scripts/connections/checks.mjs:632`, `scripts/connections/checks.mjs:723` |
+| 4.5 The readers' line | One line of the readers' pack. The five questions are letter for letter as before | `scripts/connections/readers.mjs:193` |
+| 4.6 Thirteen more sites left out | Added to the sites the checks drop, and the search is told to leave out the same sites | `scripts/connections/checks.mjs:156` |
+| 5 A One second try | Where a check refuses the answer for reasons the model can mend, the same message is sent once more with a block under it: code's reasons by name, each with the word, name or number of the model's own answer that caused it, and the model's own first answer. Never a third. The pair's page keeps both answers and both lists of reasons. The first ten are counted after their second try. The block names at most twelve reasons (the mend LA-7 below) | `scripts/connections/run.mjs:336`, `scripts/connections/prompts.mjs:185` |
+| 5 B A source refused on question 2 or 3 alone counts afresh | A source is held out of later runs only on a reader's no to question 1 or 5, or by the design thread. A run is told which earlier runs' refused links to leave out, and a link refused so for a pair is dropped before the model sees the results. The trial folder is never read, however its name is spelt (the mend LA-2 below) | `scripts/connections/record.mjs:108`, `scripts/connections/run.mjs:73` |
+| 5 C A reader's no to a company counts for its run | The last run that read a company for a place decides, with that run's readers. A company the design thread took out stays out | `scripts/connections/record.mjs:427` |
+| 5 "Also" | The sheet counts the places that hold a company, keeps each run's rows in a table of its own with no row twice, and counts the places with three rows or more. "May" is not built | `scripts/connections/sheet.mjs:57` |
+
+`money.mjs`, `runtime.mjs` and `places.json` are not in the change. In `checks.mjs` nothing moved but the thirteen sites and the two named limits. In `readers.mjs` one line changed.
+
+**Near the part of `run.mjs` that may not be touched.** The page forbids the start of `run.mjs`: the settings' go, the key file, the lock, the ledger, the guard. None of those five was changed, and each is reached in the order it was. Four changes stand beside them, because the page's own orders need them. They are said here so that they can be checked against the diff: (1) where the settings are read, the wording setting became a refusal and a new setting, `CN_REFUSED_FROM`, is read after the go is checked; a real run that looks up pairs must say it (`scripts/connections/run.mjs:119`); (2) a company a run adds must bring its line, since the model writes none; (3) at the run's head the wording is gone and the links to leave out come in, and the choice of a run's pairs, which stands above the lock, takes the pairs the list has a question for, refuses a named pair that has none, and checks each pair's sentence before anything is sent (`scripts/connections/run.mjs:236`); (4) the command reads the refused links of the named earlier runs from their folders after the keys are read and before the run starts (`scripts/connections/run.mjs:553`). It reads files of an earlier run's folder only, sends nothing, and does the same in a dry run.
+
+**Why one company changed sides in run 1b, and why it cannot now.** The old list named four smaller companies for Building crews, and the smaller side holds three. All four belonged. The old order kept the three smallest on the smaller side and set the fourth, STRL, with the big ones, where there was room because one big company had been left out. Now a company's side is the list's and is never worked out from its size: the order is made side by side, a smaller company that is bigger than the place's smallest big one is left out and named on the sheet, and the record refuses a company that stands on the other side than the list's. The new list has STRL on the big side.
+
+**The dry run.** One dry run through all 85 pairs and all 28 places, on the final code (`dry-16`; the one before the mends printed the same lines but for its name). Every answer in it is made up by the script's own stand-in. No key is read and nothing is sent: requests that left the machine 0, refused by the guard 0, spent $0. Second tries are planted behind the stand-in: of every ten pairs, four give a first answer that a check refuses, each in its own way (a quote with one letter changed, a fact with "will", a fact with a name that stands nowhere, a fact that runs too long). The first two are mended on the second try, the third is given again unchanged, and the fourth is followed by the model's own no.
+
+| | |
+|---|---|
+| Pairs looked up | 85 of 85, each with the list's own question |
+| **Second tries asked** | **36** |
+| **After the second try** | **18 passed**, the model said no to 9, 9 were refused again, 0 were not sent or failed |
+| Never a third | 149 model calls in all: 85 first tries, 36 second tries, 28 places |
+| Pairs that passed code's checks in the end | 58; the model's own no 18; refused 9 |
+| The first ten | 7 passed, counted after their second try (5 are needed to go on) |
+| Map rows | 58 pairs on 116 map rows of the list's 198; 4 map rows cut from a full group |
+| Places | 28 of 28 read; 152 companies asked for, 111 left in their places; 28 places hold a company; 23 places have three rows or more |
+
+These are counts of made-up answers. They show that every path runs; they say nothing about what run 2 will find.
+
+**Planted faults.** 46 faults were planted one at a time in the changed code (the two limits and the sites, the told words, the second try, the refused links, the settings, the list's order and sides, the record's rules, the sheet's lines, the readers' line), each in the worktree's own file and each file put back after. 45 reddened a row. The one that did not: a second try asked after the run was halted. The money door refuses to send it either way, so no request and no cent was at stake, but no row held that the pair ends at its first try. A row holds it now, and the same fault planted again reddens it. After the one round of mends all 46 were planted again on the final code: 46 reddened a row, and the tree was as git has it after the last.
+
+**The 14 rows that live, read again (the page's section 3).** Seven of the 14 get the list's sentence, and eight map lines of living rows are new or have another group. A pack of 14 rows was made from the pages of `run-1b`: 10 real rows (a row may bring a sentence and a line) and 4 planted ones, two with another pair's sentence and two with a line turned round. One fresh Sonnet 5.6 reader read it alone and answered with ids, yes and no.
+
+| | |
+|---|---|
+| Planted rows refused | 4 of 4 |
+| Sentences: yes to questions 2 and 4 | 6 of 7 |
+| **The one no** | **`heavy-machines__copper`: question 2 no.** The row is not taken under the list's sentence. The list has no question for it, so run 2 does not look it up either: it is the design thread's to settle |
+| Map lines: yes to question 3 | 8 of 8 |
+| Answers missing | 0 |
+
+The pack, its key and the reader's answers are in the run's own folder, outside the repository, under `run-1b/reread/`. The answer file that the record's command takes is `fresh-reader-answer-with-sentences.json` there: beside each yes it carries the sentence that was read, which the mend LA-1 below asks for. The file made before that mend, `fresh-reader-answer.json`, has no sentences; the record refuses it now, and it is left as it is.
+
+What the record WOULD hold was made as a trial into a scratch file, never into `record.json`: with no fresh answers, 7 living rows on 11 map rows; with them, **13 living rows on 26 map rows**, and four places with three rows or more, Chips among them with four. Of run 1b's companies only those whose line is the list's own are taken, one company in one place, until run 2 has read all 28 places.
+
+**The two links.** Both filings were opened with the chat's own web tool, never with the script, and each row's quote stands on the filing itself letter for letter, once. The record takes a changed link with the answer file (`scripts/connections/record.mjs:270`), and the trial record with both links passes the record's own rules. One limit: with a changed link the record still keeps the title that the run read, the copy's. No screen shows the title.
+
+**The one reader's look.** The page caps the review of this change: one fresh Sonnet reader's look at the whole change, one round of mends, then stop. That is what was done, with one fresh Sonnet 5.6 reader, alone, on a snapshot of `d7eb196aa`, with the page word for word, the diff and run 1b's pair ids. **This is not the review by several readers that `docs/BUILD_RULES.md` asks of a change of this size; the page's cap stands in its place. No second round was made, and nobody has read the mends but the rows that hold them.** The reader was told to look first at two things.
+
+- **Every request a real run sends still goes through the ledger: it holds.** `money.mjs` and `runtime.mjs` are not in the change. A second try is sent the way the first is, through the same seam and the same ledger. Where the cap does not let a second try through, it is not sent, the run halts and the first refusal stands. There is never a third. The first ten are counted after their second try. The go's checks are as they were. `CN_REFUSED_FROM` reads files only, after the keys and before the lock and the guard.
+- **No pair id changed: it holds.** All 100 ids of run 1b stand in the list.
+
+Seven findings, none graded high by the reader. Six are mended, one is a limit.
+
+| | The reader's grade | What it found | What was done |
+|---|---|---|---|
+| LA-1 | medium | A fresh reader's yes was not tied to the sentence it was said to: had the list changed a sentence again, the old yes would have counted for the new one | Mended. The answer carries the sentence that was read, and it must be the list's of today (`scripts/connections/record.mjs:355`) |
+| LA-2 | low | The trial folder could be named `Run-1`, `RUN-1` or `run-1.`, which Windows opens as the same folder | Mended, in the run and in the record (`scripts/connections/record.mjs:136`) |
+| LA-3 | medium to low | The readers' pack cannot take `run-1b` as an earlier run under the new list: `readers.mjs` reads a run's pages by the list of today and counts 7 too few | **A limit.** The page lets one line of `readers.mjs` change. It matters only if run 2 itself gives fewer than twelve rows, when the planted rows are meant to be made from an earlier run's rows too |
+| LA-4 | low | What the design thread took out of a row whose run read another buyer was dropped, so the same source could come back in a later run | Mended: the take-outs are counted first (`scripts/connections/record.mjs:373`) |
+| LA-5 | low | A fact with no word in it had no words among the reasons, so it got no second try | Mended (`scripts/connections/prompts.mjs:147`) |
+| LA-6 | low | A changed link could point to a site that is never a source | Mended: such a link is refused, as a result from that site is dropped |
+| LA-7 | low for money | A test said a second try is never much dearer than the first. For an answer with hundreds of reasons that was untrue: the block grew with them | Mended. The block names at most 12 reasons and 80 letters of a word, and says how many more there are (`scripts/connections/prompts.mjs:174`). The test now holds a fixed sum on top of the first try, under two cents at the most |
+
+The reader planted 11 faults of its own; 9 reddened a row. Of the two that did not, one was a real gap: with two earlier runs named, a command that kept only the last one's refused links passed every row. A row holds it now. The other changes nothing that a run or a file can show, and is left. Each mend was then taken back, one at a time, in the worktree's own file, with the reader's uncaught fault among them: 11 plants, 11 reddened a row.
+
+What the reader did not look at: most of the tests' diff, the list's content, the parts of `checks.mjs`, `build.mjs` and `sheet.mjs` that did not change, the real runs' folders, this record, the suite, the build, the dry run and the cost estimate.
+
+**What run 2 can cost.** Worked out from run 1b's own costs a call: a search $0.0070, a pair's model turn $0.01245 on the mean ($0.01322 at the ninetieth of a hundred, $0.01447 at the dearest), a place's model turn $0.00964 on the mean ($0.01539 at the dearest). Run 2 is 85 searches, 85 pair turns, up to 85 second tries and 28 place turns. $3.5943 is left under the cap.
+
+| The case | Run 2 costs | Left after it |
+|---|---|---|
+| No second try at all | $1.92 | $1.67 |
+| A second try for half the pairs | $2.45 | $1.14 |
+| **Every pair needs its second try**, at run 1b's mean a call | **$2.98**; about $3.05 to $3.10 with the block's own words and the 17 more companies | about $0.50 |
+| The same, every call at run 1b's ninetieth of a hundred | about $3.22 to $3.32 | about $0.30 |
+| The same, every call as dear as run 1b's dearest | about $3.49 to $3.59 | nothing to speak of |
+
+**It fits**, in every case but the last, which no run has come near: there it comes to what is left, to the cent. The money door sets aside the largest a call can cost before it sends it (five to six cents for a pair's call), so in that last case the script itself would end the run under the cap without its last places, because it reads the places after the pairs. Nothing has to be left out beforehand, and nothing was built for it. If the plan thread wants the places safe whatever the pairs cost, the places can be run alone first (`CN_PARTS=places`) and the pairs after; that is two folders, so two runs, and it is the plan thread's to choose. The figure of "a quarter more" for a second try that an earlier test carried is not used here: it was untrue (LA-7).
+
+**The command for run 2.** From the worktree's own folder, at this branch's pushed head, and only after the founder's own typed "go" on the short page, because the last setting is the go's:
+
+`CN_MODE=real CN_OUT=run-2 CN_REFUSED_FROM=run-1b CN_FOUNDER_SAID_GO=yes node scripts/connections/run.mjs`
+
+It makes the folder `run-2` beside `run-1b` under the runs' folder, outside the repository, reads the readers' score of `run-1b` for the links to hold out, and never reads `run-1`. The same command was rehearsed as a dry run on the final code (`dry-17`: made-up answers, no key read, nothing sent) against the real folder `run-1b`: it holds out 19 links, for 19 pairs, that a reader of run 1b refused on question 1 or 5. The second sheet's command was rehearsed with that dry run, `run-1b` and the fresh reader's answers: each run's rows stand in a table of their own. The readers' pack command takes a run of the new list by itself.
+
+**Limits, written down.** What the one round did not close, and what was not checked.
+
+1. **No real call has been made with the new words.** The told words, the smaller fixed form, each pair's own question and the second try have run against the script's stand-in only. The first ten pairs of run 2 are their first real test, and the run ends by itself if fewer than five of them pass after their second try.
+2. **The readers' pack cannot borrow rows of run 1b** (LA-3 above).
+3. **"The fact never begins with It…" is told to the model and checked by nothing.** Code's check of the fact still lets such a fact through, and no question of the readers asks whether the fact can be read alone. The page allows no other limit of `checks.mjs` to move.
+4. A name that begins with a digit is read as a number, so it must stand in the quote or the title and is not found in another extract. That can only refuse a good row.
+5. The model is told that a government's or a regulator's own page is a good source. The readers' question 5 does not name governments, and a reader's no to question 5 holds the source out of later runs.
+6. Two pages whose addresses differ only after a "?" are held out together. That holds out more, never less.
+7. A reason that is the list's own (its sentence, its reading, a group that does not fit) gets no second try: the model cannot mend it. All 99 sentences of the list pass their checks today.
+8. The list's line for a company is held to the same check as a model's line was: a line that repeats the price vendor's words refuses the company. Nothing is mended by hand.
+9. The readers are shown a place by its name and its direction, as before; the model is asked the list's own question for the place. The readers' two questions about a company did not change, as the page says.
+10. A company left out as too big for the smaller side still stands in the readers' pack, though it is in no file.
+11. A fresh reader's answers, or a changed link, for a row that is not taken (another buyer, or a run whose row is a spare) are not used, and the command does not say so.
+12. The name of the trial folder is known however it is spelt; a link or a junction to it under another name is not seen.
+13. On the sheet, the line "Rows that live" counts the run's map rows before a full group is cut (the cut is counted on the next line), and a pair with a spare stands in two runs' tables, once as the row and once as the spare.
+14. Sentences in files that the page does not let change are untrue now: in `checks.mjs`, that nothing asks the model again, that a company's line is the model's own, and the words above a function that orders companies by value, which nothing calls any more; in `readers.mjs`, the words about an earlier run's rows (LA-3) and the pack's own line that calls the sentences a model's.
+15. `heavy-machines__copper` has no sentence that a reader passed and no question in the list (above).
+
+**Checks at the end.** Thursday, December 31, 2026. All on the final code, `42d9c2974`. This section's own commit comes after it and changes this record and nothing else.
+
+| Check | Result |
+|---|---|
+| This folder's tests, on Windows | 810 of 810 rows |
+| Both lints over the folder and the made file | clean |
+| `build.mjs --check` and `record.mjs --check` | The made file matches. The record holds 0 living rows and keeps its rules |
+| Main taken in | Fetched right before: main stood at `bebe97ef2`, 41 commits past the branch's base. The branch merges into it with no conflict, and no file of the branch differs in the merged tree. The checks below ran on that merged tree (`a97f07a9d`, a commit that stands on no branch and was never pushed) |
+| The lint gate over the whole merged tree, in WSL | clean |
+| The production build of the merged tree, in WSL | 129 files, each with the same name and the same hash as in main's build: no screen changes |
+| The tests that walk the repository's files, with this folder's, in WSL | 156 test files, 13,014 rows, all passed; this folder's 810 among them |
+| **The full suite, once, in WSL** (Node 20.20.2, UTC, 8 workers, under the suite lock) | **75,591 rows passed, 0 failed**, 231 skipped by the tests' own settings (none in this folder), in 2,223 test files, 669 seconds |
+| Every other open draft pull request, listed from GitHub again | #1094, #1070 and #980: each merges with this branch's head in memory with no conflict, and none changes a file of this build. #980 changes `package-lock.json` only |
+
+The census in `src/config/backingBetaFlags.test.js` was left as it is, as the earlier page says; its slowest row took 3.2 seconds in this suite. `docs/BUILD_RULES.md` was read again before this commit; main has not changed it since December 28.
+
+**No code edit is expected after this stop, so the suite was run now**, as the page says. This section's commit changes one file under `docs/audits/`. The tests that walk the repository's files are run once more on the tree that holds it; that result stands in the pull request's text and in the stop report, since this file cannot hold a check of its own commit.
+
+The reader's finding LA-3 was run again here and stands: the pack command with `run-1b` named as an earlier run stops with exit 1 and writes nothing.
 
 ## Appendix: every other planted fault
 
