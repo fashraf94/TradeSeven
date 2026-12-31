@@ -19,20 +19,22 @@
 //   10  every date is one of the packet's, and no weekday on its own     date_not_in_packet
 //   11  none of code's own names: a key, an id, a line's code            code_name
 //   12  no "my plans", "my sector", "my close": not the archetype's own  not_its_own
+//   13  no conclusion of the model's own: the Trend Follower ALONE       own_conclusion
 // Each reason carries one category of its closed list (model.js REFUSED), so the counts say what kind of fault it was.
 //
 // WHAT CODE CANNOT CHECK, and the exam measures: a wrong direction word ("above" where the packet says under), a right
 // number tied to the wrong thing, the player's plans called the archetype's own with no "my" or "our" ("I already follow
 // other plans in its sector"), and whether the sentence weighs what the archetype weighs.
-// "I closed above the average" has no "my" either, and is not caught.
+// "I closed above the average" has no "my" either, and is not caught. Nor is a conclusion in words that words.js
+// CONCLUSION_WORDS does not hold.
 
 import {
-  ANSWER_KEYS, CODE_NAMES, DROPPED, END_FIELD, END_VALUE, NOT_ITS_OWN, NOT_KNOWN_PATHS, REFUSED, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TAIL_DROPPED, hasText,
-  isObject, reasonsOf, refusedOf,
+  ANSWER_KEYS, CODE_NAMES, CONCLUSION_FAMILIES, DROPPED, END_FIELD, END_VALUE, NOT_ITS_OWN, NOT_KNOWN_PATHS, REFUSED, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS,
+  TAIL_DROPPED, hasText, isObject, reasonsOf, refusedOf,
 } from './model.js';
 import { notKnownOf } from './packet.js';
 import { UNSEEN_CHARACTER, endOfSentence, folded, marksFolded, secondKindOf, unseenKindOf, withoutAnswersEnd } from './sentenceEnd.js';
-import { NUMBER_WORDS, bannedIn, relativeDaysIn, wordsIn } from './words.js';
+import { NUMBER_WORDS, bannedIn, conclusionIn, relativeDaysIn, wordsIn } from './words.js';
 
 /** Why no answer came, as the caller reports it; the last of them is also this file's word for an answer of the wrong shape. */
 export const NO_ANSWER = REFUSED.no_answer;
@@ -256,7 +258,7 @@ function sentenceFaultsOf(text, packet) {
   const tooMany = shown.split(/\s+/u).filter(Boolean).length > SENTENCE_MAX_WORDS;
   const tooWide = [...shown].length > SENTENCE_MAX_CHARS;
   if (tooMany || tooWide) faults.push(refusedOf('too_long', tooMany && tooWide ? 'both' : tooMany ? 'words' : 'characters'));
-  // 8 to 12: on the sentence folded, so an unusual hyphen, quote mark or space hides nothing
+  // 8 to 13: on the sentence folded, so an unusual hyphen, quote mark or space hides nothing
   const plain = folded(text);
   const banned = bannedIn(plain);
   if (banned !== null) faults.push(refusedOf('banned_word', banned.category));
@@ -294,6 +296,9 @@ function sentenceFaultsOf(text, packet) {
   // 12: it folds the text itself, for it still has to see which dash is a long one
   const calledItsOwn = calledItsOwnIn(text);
   if (calledItsOwn !== null) faults.push(refusedOf('not_its_own', calledItsOwn));
+  // 13: for the families on its own short list. For any other family it is not run
+  const conclusion = CONCLUSION_FAMILIES.includes(packet.family) ? conclusionIn(plain) : null;
+  if (conclusion !== null) faults.push(refusedOf('own_conclusion', conclusion.category));
   return faults;
 }
 

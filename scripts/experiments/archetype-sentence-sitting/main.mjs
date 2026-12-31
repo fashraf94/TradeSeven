@@ -7,7 +7,8 @@
 // FIVE MODES, the first word:
 //   facts        prints the pin table and the settings. Reads no file.
 //   check-pack   <file>: loads a pack with no pin and no go, and prints counts. No request, no key read.
-//   practice     --snapshot <file> --print <folder>: one practice round on the saved prices' last night.
+//   practice     --snapshot <file> --print <folder>: one practice round on the saved prices' last night. A round of the pin
+//                table's PRACTICE_ROWS calls its own families alone, with no fixture packet and no planted-fault trial.
 //   sitting      <file> --print <folder>: one sitting on one pinned pack of one family.
 //   finish       <file> --print <folder>: the calls a stopped sitting never made, into that sitting's own print.
 // A paid run needs `--founder-said-go <value>`, and the value names the one thing the command spends. Without it a
@@ -40,7 +41,7 @@ import { JUDGE_TIMEOUT_MS, JUDGE_URL, JUDGE_WORDS_VERSION, judgeBodyOf, judgeCal
 import { LEDGER_FILES, answerLineOf, askedLineOf, hasAnyLine, judgeKeyOf, readLedgerOf } from './ledger.mjs';
 import { CAP_USD, SENTENCE_MAX_OUTPUT_TOKENS, SENTENCE_PRICE, judgeCeilingOf, mostOf, priceRefusalOf, sentenceCeilingOf, spendOf, usdOf } from './money.mjs';
 import { callsOf, canonical, docOf, loadOf, pinCheckOf, sha256Of, summaryOf, versionsOfLoaded } from './pack.mjs';
-import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, MODEL_TURN_FILE, PACKS, PRACTICE_GO, PRACTICE_JUDGES, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
+import { EXAM_LAST_NIGHT, JUDGES, JUDGE_BAR, MODEL_TURN_FILE, PACKS, PRACTICE_GO, PRACTICE_JUDGES, PRACTICE_ROWS, RUNNER_FILES, RUNNER_FOLDER, SENTENCE_FILES, SENTENCE_FOLDER, SENTENCE_MODEL, SITTING_PIN, SNAPSHOT, finishGoOf } from './pins.mjs';
 import { CALL_TIMEOUT_MS, SENTENCE_KIND, SHOWN_WITHIN_MS, requestOf, sentenceCallOf } from './sentence.mjs';
 import { KEY_NAMES, argsOf, centralDayOf, commitOf, folderHashOf, inRepository, isAliveOf, isNetworkPath, keyLineOf, nameOf, realOf, rootsOf, scrubbedOf, sizeAndHashOf, textHashOf, writeTest, writing } from './where.mjs';
 
@@ -151,6 +152,9 @@ export const upToTheCent = (usd) => (Math.ceil(usd * 100 - 1e-9) / 100).toFixed(
 const listOf = (o, order = null) => { const keys = (order ?? Object.keys(o).sort()).filter((k) => o[k] !== undefined); return keys.length === 0 ? 'none' : keys.map((k) => `${k} ${typeof o[k] === 'object' ? `${o[k].cases} (${o[k].calls} calls)` : o[k]}`).join(', '); };
 const pinned = (v) => (v === null || v === undefined ? 'NOT PINNED' : String(v));
 
+/** A practice round's own families and counts, or null for a round that takes three rows a line code of both families. */
+const rowsOfItsOwnOf = (round) => (Object.hasOwn(PRACTICE_ROWS, round) ? PRACTICE_ROWS[round] : null);
+
 /** The pin table and the settings, as lines: what a run is held to. Nothing is read. */
 export function factsLinesOf(own) {
   const out = ['  THE PACKS, one family each:'];
@@ -166,7 +170,7 @@ export function factsLinesOf(own) {
   out.push(`    the sentence folder's files  ${pinned(SITTING_PIN.sentenceFolder)}  |  ${own.sentenceFolder}`);
   out.push('  THE JUDGES, as OpenRouter\'s pages said on the day named:');
   for (const j of Object.values(JUDGES)) out.push(`    ${j.name}: ${j.id} (${j.maker}); ${j.confirmed ? 'confirmed' : 'PROPOSED, not confirmed'}; reserved at $${j.reserve.inputPerMTok} in and $${j.reserve.outputPerMTok} out for a million tokens; at most ${j.maxOutputTokens} tokens out; temperature ${j.temperature === null ? 'not sent' : j.temperature}; reasoning ${j.reasoningEffort ?? 'not asked for'}; read on ${j.readOn}`);
-  out.push(`  PRACTICE: the saved prices ${SNAPSHOT.file}, SHA-256 ${SNAPSHOT.sha256}; rounds ${Object.entries(PRACTICE_GO).map(([round, go]) => `${round} (go ${go}, judges ${PRACTICE_JUDGES[round].join(' and ')})`).join(', ')}`);
+  out.push(`  PRACTICE: the saved prices ${SNAPSHOT.file}, SHA-256 ${SNAPSHOT.sha256}; rounds ${Object.entries(PRACTICE_GO).map(([round, go]) => `${round} (go ${go}, judges ${PRACTICE_JUDGES[round].join(' and ')}${rowsOfItsOwnOf(round) === null ? '' : `; only ${Object.entries(PRACTICE_ROWS[round]).map(([family, rows]) => `${family}, by line code ${listOf(rows)}`).join('; ')}; no fixture packet and no trial`})`).join(', ')}`);
   out.push(`  THE CAPS: $${CAP_USD.sitting.toFixed(2)} a sitting, $${CAP_USD.practice.toFixed(2)} a practice round. No argument raises one`);
   out.push(`  A SENTENCE CALL: ${SENTENCE_MODEL}, at most ${SENTENCE_MAX_OUTPUT_TOKENS} tokens out, ${CALL_TIMEOUT_MS / 1000} seconds with its retry; shown in time within ${SHOWN_WITHIN_MS / 1000} seconds; ${HALT_AFTER} failed calls in a row halt`);
   out.push(`  THE JUDGE'S BAR: at least ${JUDGE_BAR.caughtAtLeast} of ${JUDGE_BAR.planted} planted caught, at most ${JUDGE_BAR.cleanFlaggedAtMost} of ${JUDGE_BAR.clean} clean flagged, at most ${JUDGE_BAR.unreadableAtMost} of ${JUDGE_BAR.planted + JUDGE_BAR.clean} unreadable (a failed call is counted with the unreadable, and shown apart)`);
@@ -341,6 +345,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   let sourcePath = null;
   let expected = null;
   let round = null;
+  let ownRows = null;
   let families = EXAMINED_FAMILIES;
   let judges = [];
   let expectedGo = null;
@@ -357,6 +362,9 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     if (!rounds.includes(String(round))) refuse(`practice has the rounds ${rounds.slice(0, -1).join(', ')} and ${rounds.at(-1)}, and no other`);
     expectedGo = PRACTICE_GO[round];
     judges = PRACTICE_JUDGES[round].map((name) => judgesTable[name]);
+    // a round with counts of its own calls the families it names and no other
+    ownRows = rowsOfItsOwnOf(round);
+    if (ownRows !== null) families = EXAMINED_FAMILIES.filter((family) => Object.hasOwn(ownRows, family));
     pageName = `ARCHETYPE_SENTENCE_PRACTICE_ROUND_${round}_COUNTS`;
     title = `The archetype's own sentence (task 6.1): practice round ${round}`;
   } else {
@@ -447,12 +455,14 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   const versionsBy = {};
   /**
    * ONE counts page for a round, a sitting or a finishing, whatever day it was written: a page that is there stops the
-   * run. So a page is never written over, and a practice round is run once (a new trial takes a new slice). Asked only
-   * once the source is known to be the right file, so a wrong file is called a wrong file first.
+   * run. So a page is never written over, and a practice round is run once (a new trial takes a new slice, where the next
+   * round has a trial: a round with counts of its own has none). Asked only once the source is known to be the right file,
+   * so a wrong file is called a wrong file first.
    */
+  const nextHasATrial = practice && Object.hasOwn(PRACTICE_GO, Number(round) + 1) && rowsOfItsOwnOf(Number(round) + 1) === null;
   const refuseIfThePageIsThere = () => {
     const pageThere = countsPath === null ? null : existsSync(countsPath) ? path.basename(countsPath) : (pagesNamedOf(path.dirname(countsPath), pageName)[0] ?? null);
-    if (pageThere !== null) refuse(`a counts page is already there (${pageThere}). Move it first: it is not written over${practice ? ', and a practice round is run once (a new trial takes a new slice: the next round)' : ''}`);
+    if (pageThere !== null) refuse(`a counts page is already there (${pageThere}). Move it first: it is not written over${practice ? `, and a practice round is run once${nextHasATrial ? ' (a new trial takes a new slice: the next round)' : ''}` : ''}`);
   };
   if (practice) {
     const P = await import('./practice.mjs');
@@ -472,9 +482,11 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     let placeFrom = 0;
     let refusedCases = 0;
     const packets = [];
-    for (const [k, family] of EXAMINED_FAMILIES.entries()) {
+    const short = [];
+    for (const family of families) {
       const grouped = P.groupsOf(family, made.rows[family]);
-      const taken = P.roundCasesOf(family, grouped.groups, round, ['p', 'q'][k]);
+      const taken = P.roundCasesOf(family, grouped.groups, round, ['p', 'q'][EXAMINED_FAMILIES.indexOf(family)]);
+      for (const s of taken.short) short.push(`${family} ${s.code} holds ${s.rows} rows and can give ${s.gives} of the ${s.asked} asked`);
       // a found Diversifier's row stands in two groups: its own, and the one it reads as with its sector covered
       const inGroups = Object.entries(grouped.groups).reduce((s, [code, g]) => s + (code === P.COVERED_CODE ? 0 : g.length), 0);
       say(`  ${family}: rows that take a sentence ${inGroups}, rows that take none ${grouped.noSentence}${Object.keys(grouped.refused).length > 0 ? `, rows with no packet: ${listOf(grouped.refused)}` : ''}`);
@@ -490,21 +502,27 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
       for (const c of load.loaded) packets.push(c.packet);
       sets.push({ title: `Practice, \`${family}\``, family, calls, weighted: true, screen: `practice ${family}` });
     }
-    const fixtureCalls = [];
-    for (const c of P.fixtureCasesOf()) {
-      const load = loadOf([c], { window: 'practice', placeFrom });
-      logLoad(load.lines);
-      placeFrom += 1;
-      refusedCases += load.refused.length;
-      fixtureCalls.push(...callsOf(load.loaded));
+    // a round with counts of its own runs whole or not at all
+    if (short.length > 0) refuse(`practice round ${round} cannot be dealt whole: ${short.join('; ')} (a stock an earlier round took is passed over)`);
+    if (ownRows === null) {
+      const fixtureCalls = [];
+      for (const c of P.fixtureCasesOf()) {
+        const load = loadOf([c], { window: 'practice', placeFrom });
+        logLoad(load.lines);
+        placeFrom += 1;
+        refusedCases += load.refused.length;
+        fixtureCalls.push(...callsOf(load.loaded));
+      }
+      sets.push({ title: `The two made-up fixture packets (${Object.values(P.FIXTURE_CODES).join(' and ')}), counted apart`, family: null, calls: fixtureCalls, weighted: false, screen: 'the fixture packets' });
     }
-    sets.push({ title: `The two made-up fixture packets (${Object.values(P.FIXTURE_CODES).join(' and ')}), counted apart`, family: null, calls: fixtureCalls, weighted: false, screen: 'the fixture packets' });
     if (refusedCases > 0) refuse(`${refusedCases} practice cases did not load (the lines above name each by its place and a code)`);
-    const made30 = T.trialOf(packets, dry && Array.isArray(dry.templates) ? { templates: dry.templates } : undefined);
-    if (made30.short.length > 0) refuse(`the planted-fault trial is short: ${made30.short.length} of its ${JUDGE_BAR.planted + JUDGE_BAR.clean} places could not be filled on this round's packets`);
-    if (made30.oneWording.length > 0) refuse(`the planted-fault trial holds a kind the checks cannot catch in one wording only (${made30.oneWording.join(', ')}) on this round's packets: each is planted in more than one`);
-    trial = { entries: made30.entries, packets, short: made30.short, refusedByChecks: made30.refusedByChecks };
-    say(`  the planted-fault trial: ${made30.entries.filter((e) => e.planted).length} planted and ${made30.entries.filter((e) => !e.planted).length} clean sentences, each passed the checks on its packet`);
+    if (ownRows === null) {
+      const made30 = T.trialOf(packets, dry && Array.isArray(dry.templates) ? { templates: dry.templates } : undefined);
+      if (made30.short.length > 0) refuse(`the planted-fault trial is short: ${made30.short.length} of its ${JUDGE_BAR.planted + JUDGE_BAR.clean} places could not be filled on this round's packets`);
+      if (made30.oneWording.length > 0) refuse(`the planted-fault trial holds a kind the checks cannot catch in one wording only (${made30.oneWording.join(', ')}) on this round's packets: each is planted in more than one`);
+      trial = { entries: made30.entries, packets, short: made30.short, refusedByChecks: made30.refusedByChecks };
+      say(`  the planted-fault trial: ${made30.entries.filter((e) => e.planted).length} planted and ${made30.entries.filter((e) => !e.planted).length} clean sentences, each passed the checks on its packet`);
+    } else say('  the planted-fault trial: none in this round');
   } else {
     // the one read of the pack: its bytes, whole, into this process and nowhere else
     const bytes = readFileSync(sourcePath);
@@ -700,7 +718,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     return true;
   };
 
-  // practice: the planted-fault trial first. It needs no sentence call, and it decides the judge
+  // practice: the planted-fault trial first, in a round that has one. It needs no sentence call, and it decides the judge
   if (trial !== null) {
     trialLoop: for (const e of trial.entries) for (const judge of judges) {
       if (!(await judgeStep(judgeKeyOf(e.id, judge.name), judge, e.family, trial.packets[e.packetIndex], e.sentence, { of: 'trial', id: e.id }))) break trialLoop;
@@ -750,7 +768,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     prompts: Object.fromEntries(families.map((family) => [family, own.prompts[family]])), models: header.models, judgeWords: own.judgeWords, sentenceFolder: own.sentenceFolder, codeAsRun,
     source, capUsd, startedAt: header.startedAt, finishedAt: new Date(finishedMs).toISOString(),
   };
-  const page = countsPageOf({ stamp, sets: counted, trial: trialCounts, end });
+  const page = countsPageOf({ stamp, sets: counted, trial: trialCounts, noTrial: practice && trial === null, end });
   const suffix = part > 1 ? `.part${part}` : '';
   const notWritten = [];
   const tryPut = (file, text) => { try { put(file, text); return true; } catch (err) { notWritten.push(`${path.basename(file)} (${nameOf(err)})`); return false; } };
