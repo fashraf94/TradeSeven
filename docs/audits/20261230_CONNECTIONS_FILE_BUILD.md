@@ -4,6 +4,8 @@
 
 This is the record of the build up to its first stop, **before any paid call**. No request has left this machine, no key was read, the file with the keys was never opened, and **nothing was spent**. The run that costs money waits for the founder's own typed "go", as the page says.
 
+**What came after stop 1 is in section 14:** a first real run on the founder's typed "go", which ended by itself after ten lookups and spent $0.1910, and one mend to the words the model is told. Sections 1 to 13 stand as they were written, for the code at `c2e90774e`.
+
 No app file and no server file is changed. Nothing a player sees changes. The 25 files of this change are all new: 24 under `scripts/connections/` and the made file `src/data/connectionsMap.js`, which holds the 28 places and not one connection yet, and which nothing imports.
 
 Lines are those of `c2e90774e`, set by a script from the committed files, and each was read in this session (VERIFIED). What was taken from somewhere else says so (ASSUMED).
@@ -518,6 +520,59 @@ Added Wednesday, December 30, 2026, 11:02 PM US Central, in a second commit that
 | The open pull requests, listed from GitHub again before the push (ten, #1273 being merged) | No conflict with any in memory, and none changes a file of this build |
 | Main, right before the push | Fetched again: it had not moved again |
 | After this second commit | Only the scan of characters and the check of the cited lines were run: it changes this file alone |
+
+## 14. Run 1, and the one mend after it
+
+Added Thursday, December 31, 2026, 12:03 AM US Central. The lines cited in this section are those of `b5c4036fe`. Where an earlier section says that the model is told the lengths code checks, this section stands in its place: since this mend two lengths are told tighter than they are checked.
+
+**Run 1.** Started on the founder's own typed "go" on Wednesday, December 30, 2026, at 11:33 PM US Central, into the folder `run-1`, the whole run, the cap as built. It ended by itself 35 seconds later, as built: of its first ten lookups one gave a row that passed code's checks, and five are needed to go on. No reader was started and no sheet was made. By the plan thread's page of 11:43 PM that night run 1 counts as a trial: its one row is not used, and the folder `run-1` is given to none of the commands that make the packs, the sheet, the record or the file. What it spent counts against the cap.
+
+| What | Count |
+|---|---|
+| Main, fetched first | still `cb2ccb85b`; it shares no file with this build |
+| The three keys | each printed "present"; no value was printed or read |
+| Pairs looked up | 10 of 100 |
+| A row that passed code's checks | 1 |
+| The model's own "no" | 0 |
+| Refused by a check | 9 |
+| The checks that refused, by name | `fact_too_long` 5, `say_too_long` 3, `source_has_no_name` 3, `fact_name_not_in_source` 2, `no_group_fits` 2, `fact_word` 1, `say_word` 1 |
+| Search results | 80 returned, 79 shown to the model; 1 dropped as a forum's |
+| Searches that reported a cost of their own | 10 of 10 ($0.007 each); counted at six cents: 0 |
+| Places and companies | not run; 0 reads from the price vendor |
+| Spent | **$0.1910**: the model $0.1210 in 10 calls, the search $0.0700 in 10 searches |
+| Requests that left the machine | 20, to the model's and the search's hosts; refused by the guard: 0 |
+
+What the ten showed. The checks did what the page asks; what failed stands in front of them. The fact was 15 or 16 words in five lookups (code allows 14) and the sentence 14 to 17 in three (code allows 13); in two lookups the lengths were the only cause. In six lookups the model chose a site the builder does not know (the builder's own rough reading of the sites' names, no reader's), and in three of those it gave the site's address, or its name in small letters, as the source's name, which the rule "`source` needs at least one name word" (section 6) refused. In two the model named as the buyer the place the list has as the seller, so no group of the list fitted. In one the fact held two name words that stand neither in the quote nor in the title nor in the site's name. One sentence held "must" and one fact "will".
+
+**The mend** (the plan thread's page of December 30, 11:43 PM: "One small mend to the model's words, then run 1b"). Only what the model is told for a pair changes. No check moves, and neither do the search's question, the eight results, the readers' questions or the first ten's bar of five. Two files changed since stop 1: `scripts/connections/prompts.mjs` and its test file.
+
+| The plan thread's point | What was built | Held by |
+|---|---|---|
+| The model is told at most 11 words for the fact and 10 for the sentence; code keeps 14 and 13 | Two numbers of their own, `scripts/connections/prompts.mjs:34` and `scripts/connections/prompts.mjs:35`, used in the two lines the model reads. Code's own lengths are untouched (`scripts/connections/checks.mjs:718`, `scripts/connections/checks.mjs:717`) | Two rows: the told lengths are 11 and 10, smaller than the checked ones, and the only lengths in words of a sentence that the model reads; a fact of 11 to 14 words and a sentence of 10 to 13 still pass code, 15 and 14 do not |
+| The model is told what a good source is, takes it where one shows the connection, and answers no where only poor ones do | One paragraph in the plan thread's words (`scripts/connections/prompts.mjs:119`) | A row that holds the paragraph letter for letter and where it stands |
+| One sentence more in the `source` line: a company's or a paper's name with its capital letter, never a bare web address, never a site's name in small letters | The sentence stands at the end of that line (`scripts/connections/prompts.mjs:127`) | A row |
+| The words on data, the three things a source does not show and the list of words stay letter for letter | Unchanged | A row that takes the pair's words without the three changed lines and the new paragraph and compares their hash with the one taken from the commit before the mend (`dc7b5792f`); the same row holds the whole of the pair's words and the words for a place by their hashes |
+
+**Checks on the mend**, at `b5c4036fe`:
+
+| Check | What it showed |
+|---|---|
+| The folder's ten test files | 713 of 713 rows green: the 708 of stop 1 and 5 new rows |
+| Both lints on the build's files | exit 0 |
+| `build.mjs --check` and `record.mjs --check` | the made file matches; the record keeps its rules, with 0 living rows |
+| A dry run through all 100 pairs and all 28 places, the thirteenth | exit 0; 0 requests left the machine. The same printed lines and the same sheet as before the mend, but for the run's day and the line that now counts run 1's $0.1910 as an earlier real run |
+| Planted faults | 18, each planted in a scratch copy, the test file run, and the file put back with the same hash: each told length set to the checked one; a number of its own in the fact line; the paragraph on a good source gone, or without its last sentence, or without the little-known site; the source line's new sentence gone; one word changed in the words on data, in the three things, in the lead of the list of words and in the words for a place; each of code's two lengths moved to the told one; the older words of the fact line and of the source line changed; words added to the fact line, to the say line and to the source line. **18 of 18 caught** |
+| Not run | The full suite in WSL. It is owed once after the last code edit, before the last stop (the plan thread's page of December 30, 11:29 PM) |
+
+**The one reader's look.** One fresh Sonnet 5.6 reader, read-only, on its own copy of the mend's first commit, with the plan thread's page word for word. By the plan thread's cap there is one look, one round of mends, and no second look. It found nothing grave: no way the change lets a row without a source through, and no effect on money or on keys. Three small points:
+
+| Id | The point | What was done |
+|---|---|---|
+| WA-1 | The new words send the model to known papers and to companies' own pages. The check of a source's name, which is unchanged and not this mend's to touch, refuses a name whose words stand neither in the page's title nor in the site's address: a paper known by a name of several words whose address holds only its initials, or a company whose address spells its name with other words. The check did so before the mend | **A limit.** It costs rows and lets none through. Run 1b's refusals named `source_word_nowhere` show how often it bites |
+| WA-2 | The row "every other word stands as it stood" leaves three lines out, and the rows that hold those lines hold spans of them: words added to the fact, say or source line were seen by no row | **Mended, in the test file only:** the same row now holds the whole of the pair's words by their hash. Three planted faults of this kind are caught |
+| WA-3 | A government's page is named neither among the good sources nor among the poor ones, while the page's question 5 for the readers counts a government as good enough | **A limit, and a question for the plan thread.** The paragraph is the plan thread's letter. It can cost a row where only a government's page shows a connection |
+
+The reader's copy was compared with the commit afterwards: it left no file of its own, and every build file was the same.
 
 ## Appendix: every other planted fault
 
