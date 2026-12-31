@@ -4,7 +4,7 @@
 // the places that are thin, and what was spent. A web page's text is printed as text and can break no table; the price
 // vendor's text and the market values are never on it; planted rows are never on it.
 
-import { afterAll, beforeAll, describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
@@ -12,6 +12,9 @@ import { pairsOf, readList, runOrderOf } from './list.mjs';
 import { livingOver, orderOf, unusedSayLineOf } from './record.mjs';
 import { GROUP_WORDS, NO_LINK, ROWS_MIN, SMALLER_MIN, cell, linkCell, main, sheetOf } from './sheet.mjs';
 import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
+
+// The rows that make a sheet from a whole dry run take half a second alone, too near the default 5 on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 let world;
 let items;

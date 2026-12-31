@@ -18,6 +18,9 @@ import { loadRun } from './readers.mjs';
 import { KEY_NAMES, LEDGER_FILE, LOCK_FILE, VENDOR_ADDRESS_WORDS, takeRunLock } from './runtime.mjs';
 import { FIRST_PASS_MIN, PARTS, askedOf, capLineOf, capOf, centralDayOf, clientSettingsOf, extraOf, main, partsFor, runConnections, vendorFactsOf, vendorReadOf } from './run.mjs';
 
+// The rows that run a whole dry run take about a second alone, too near the default 5 on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const list = readList();
 const { places, names } = list;
 const placeOf = (id) => places.find((p) => p.id === id);

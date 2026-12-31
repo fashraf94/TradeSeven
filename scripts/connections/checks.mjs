@@ -519,10 +519,11 @@ function wordNumbersOf(marked) {
 /**
  * Words of size and share: a fact that holds one says a number, so the source must hold the word too (with or without
  * its plural s). Every word for a place in a row or a share is among them, "first" to "ninetieth" and "hundredth" to
- * "trillionth": "its tenth plant" and "a hundredth of it" say a number.
+ * "trillionth": "its tenth plant" and "a hundredth of it" say a number. So is every form of "half", "double" and
+ * "triple": "halving its supply" says a number as "halved" does.
  */
 export const SIZE_WORDS = Object.freeze([...new Set(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'half', 'halves', 'halved', 'third', 'quarter', 'double',
-  'doubled', 'triple', 'tripled', 'twice', ...ORDINAL_WORDS, ...BIG_ORDINAL_WORDS])]);
+  'halve', 'halving', 'doubling', 'tripling', 'doubled', 'triple', 'tripled', 'twice', ...ORDINAL_WORDS, ...BIG_ORDINAL_WORDS])]);
 const singular = (w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 
 /** The words that, right after a number, make it another number: "5 million" is no 5, "two dozen" no 2, "its 5 millionth car" no 5. */
@@ -581,13 +582,15 @@ const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('
  *     ("Q3", "A320"). It is compared without case, piece by piece. The sentence's first word is held to it too, unless
  *     it is one of OPENING_WORDS, and may differ by a plural ending. A name stands in the site's name when it is a whole
  *     name of the address, alone or written together with its neighbours (piecesInHost).
- *   - A NUMBER is compared digit for digit with the numbers that stand by themselves in the source (the 3 of "Q3" is
- *     none, and neither is the 21 of "21st"). A whole number below a hundred may be written as words on either side,
+ *   - A NUMBER is compared digit for digit with the numbers that stand by themselves in the quote or the title, never
+ *     with one in the site's name (the 3 of "Q3" is none, and neither is the 21 of "21st"). A whole number below a
+ *     hundred may be written as words on either side,
  *     and is read as its value on both (wordNumbersOf): "25" stands in "twenty-five", and neither "20" nor "five" does.
  *     Number words that stand side by side with only a space between them ("twenty five", "one hundred twenty-five")
  *     are read together and stand only where the source has the same words; "twenty-first" is a place in a row and
- *     lends no 20. A number with letters right after it ("20MW", "3M") stands as that piece, or as its number and its
- *     letters apart ("20 MW"); a place in a row ("21st") stands only as that very piece. Any other piece that holds a
+ *     lends no 20. A number with letters right after it ("20MW", "3M") stands as that piece, in the quote, the title or
+ *     the site's name ("3M" at 3m.com), or as its number and its letters apart in the quote or the title ("20 MW"); a
+ *     place in a row ("21st") stands only as that very piece, in the same three places. Any other piece that holds a
  *     digit and no letter ("3:1", "7+8") stands in the source as that very piece. A word of size ("million"), a word
  *     for a place in a row or a share ("tenth") and a percent sign must stand in the source as well: in its quote or
  *     its title. The site's name does not hold such a word up, also where it is part of a company's name, so
@@ -788,15 +791,19 @@ const isInitials = (w) => /^(?:\p{L}\.){2,}$/u.test(w);
 /**
  * Is a text one sentence that ends with a period? It ends with one period; it holds no question mark, exclamation mark
  * or run of dots; no word inside it ends with a period, unless that word is a run of initials ("U.S.") or one of
- * SHORT_FORMS; and no period inside a word, after two letters or digits, has a capital or a mark right after it
- * ("computers.They", "power.-Amazon", "power.-", "in 2024.Amazon": a second sentence with its space left out), unless
- * the word is a run of initials or, before a mark, the word up to that period is one of SHORT_FORMS ("Inc.-owned").
+ * SHORT_FORMS; and no period inside a word has a capital or a mark right after it when two letters or digits, one
+ * digit or a mark stand right before it ("computers.They", "power.-Amazon", "in 2024.Amazon", "phase 2.Amazon",
+ * "(TLN).Amazon", "100%.-Amazon": a second sentence with its space left out), unless the word is a run of initials
+ * or, before a mark, the word up to that period is one of SHORT_FORMS ("Inc.-owned").
  * A period between digits or before a small letter ends nothing ("4.4", "Amazon.com"). With `strict` (the sentence a
  * player reads) the one period is the last character, and that is the only period there is.
  * A long dash ends a word here as everywhere, so a period right before one ends a sentence.
+ * Refused though it is one sentence, before a mark as before a space: a short form that is not in SHORT_FORMS
+ * ("Berwick, Pa., to Amazon", "gear, etc., for plants"), and one of SHORT_FORMS with a bracket or a quote mark in front
+ * of it in the same word ("(Inc.-owned)").
  * Not told apart by rule: initials or a short form that end one sentence and are followed by the next ("in the U.S.
- * Data centers"), a period after one letter ("plan A.-Amazon pays"), and a period right before a small letter or a
- * digit ("power.amazon pays").
+ * Data centers"), a period right after a single letter ("plan A.-Amazon pays", "AT&T.Amazon pays"), and a period right
+ * before a small letter or a digit ("power.amazon pays").
  */
 export function isOneSentence(text, { strict = false } = {}) {
   const t = evenOut(text);
@@ -810,6 +817,8 @@ export function isOneSentence(text, { strict = false } = {}) {
     if (/[\p{L}\p{N}]{2}\.\p{Lu}/u.test(w)) return false;
     // a period with a mark right after it, unless the word up to that period is a short form ("Inc.-owned")
     if ([...w.matchAll(/[\p{L}\p{N}]{2}\.(?=[^\p{L}\p{N}])/gu)].some((m) => !SHORT_FORMS.has(w.slice(0, m.index + m[0].length).toLowerCase()))) return false;
+    // the same right after one digit or after a mark: "phase 2.Amazon", "(TLN).Amazon", "100%.-Amazon"
+    if (/[^\p{L}.]\.(?:\p{Lu}|[^\p{L}\p{N}])/u.test(w)) return false;
     return i === words.length - 1 || !w.endsWith('.') || SHORT_FORMS.has(w.toLowerCase());
   });
 }

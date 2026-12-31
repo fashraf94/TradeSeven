@@ -4,7 +4,7 @@
 // quote marked; one "no" from either takes a row out; twelve planted bad rows check the readers themselves, and never
 // reach a score's rows.
 
-import { afterAll, beforeAll, describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -13,6 +13,9 @@ import {
 } from './readers.mjs';
 import { evenOut, evenShown } from './checks.mjs';
 import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
+
+// The rows that make the packs from a whole dry run take half a second alone, too near the default 5 on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 let world;
 let items;

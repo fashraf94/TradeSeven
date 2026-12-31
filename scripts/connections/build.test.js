@@ -3,7 +3,7 @@
 // Connections, first build: the file the screens read, and the rules the page's section 7 holds it to. The made file is
 // what the record makes, byte for byte; a hand edit of it is a difference; and nothing under src/ or api/ imports it yet.
 
-import { afterAll, beforeAll, describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +15,9 @@ import { GROUPS, pairsOf, readList } from './list.mjs';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
 import { RECORD_FILE, readRecord, recordFailsOf, recordOf, recordTextOf } from './record.mjs';
 import { TEST_TODAY, TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfPlant } from './testing.mjs';
+
+// The rows that make the file from a whole dry run take a second or two alone, too near the default 5 on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const onLists = (symbol) => RESEARCH_SESSION_UNIVERSE.has(symbol) && !RESEARCH_SESSION_UNIVERSE.retired(symbol);

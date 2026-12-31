@@ -3,13 +3,16 @@
 // Connections, first build: what code checks before a row lives (the page's section 5), and which results the model is
 // shown (section 4, A2). Every text here is made up. Characters that cannot be typed safely are built from their numbers.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   DOES_MAX, DOES_SHARED_MAX, EXTRACT_CHARS_MAX, LEFT_OUT_SITES, NO_WORDS, PLAIN_WORD_NAMES, SAY_ONLY_WORDS, TITLE_CHARS_MAX, checkCompany, checkConnection, companiesNamedInSay, cutWhole, dayOf, dropReasonOf, evenOut, evenShown,
   factFailsAgainstSource, factFailsOf, hostNamesOf, isOneSentence, longestSharedRun, monthsBefore, noWordsIn, orderByValue, piecesInHost, piecesOf, quoteStandsIn,
   realWordsOf, sayFailsOf, siteKindOf, siteKindOfLink, sourceFailsOf, standsInHost, standsWhole, usableResultsOf, whereStands, withoutControls,
 } from './checks.mjs';
 import { readList } from './list.mjs';
+
+// The rows that read every name of the lists take a few seconds alone, too near the default 5 on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const { names } = readList();
 const ch = (...codes) => String.fromCodePoint(...codes);
@@ -1124,7 +1127,7 @@ describe('mended after the fifth review: a long dash ends a word where words are
 });
 
 
-describe('mended after the sixth and the seventh review: the parts of the number rule that had no row, a word of size in the site\'s name, and a period before a mark', () => {
+describe('mended after the sixth, the seventh and the eighth review: the parts of the number rule that had no row, a word of size in the site\'s name, and a period before a mark', () => {
   const src = { quote: 'Talen supplies power to the Amazon data centers', title: 'Talen and Amazon', url: 'https://made-up.example/a' };
   const fails = (fact, quote, title = src.title) => factFailsAgainstSource(fact, { ...src, quote, title });
 
@@ -1210,6 +1213,15 @@ describe('mended after the sixth and the seventh review: the parts of the number
     expect(fails('Talen halved its Amazon supply.', 'Talen halved its Amazon supply')).toEqual([]);
   });
 
+  it('PLANTED (review UA-5): every form of "half", "double" and "triple" is a word of share', () => {
+    for (const [word, plain] of [['halving', 'cutting'], ['doubling', 'growing'], ['tripling', 'growing']]) {
+      expect(fails(`Talen is ${word} its Amazon supply.`, `Talen is ${plain} its Amazon supply`), word).toEqual([`fact_number_not_in_source:${word}`]);
+      expect(fails(`Talen is ${word} its Amazon supply.`, `Talen is ${word} its Amazon supply`), word).toEqual([]);
+    }
+    expect(fails('Talen moves to halve its Amazon supply.', 'Talen moves to cut its Amazon supply')).toEqual(['fact_number_not_in_source:halve']);
+    expect(fails('Talen moves to halve its Amazon supply.', 'Talen moves to halve its Amazon supply')).toEqual([]);
+  });
+
   it('PLANTED (review SA-5): a period, a short dash or another mark, and a capital are two sentences', () => {
     for (const mark of [ch(0x2013), '-', ch(0x2212), '"', '(', ch(0x201C)]) {
       const text = `Talen sells Amazon power.${mark}Amazon pays for it.`;
@@ -1235,6 +1247,9 @@ describe('mended after the sixth and the seventh review: the parts of the number
     // two periods in a row, wherever they stand
     expect(isOneSentence('Talen sells Amazon power..Amazon pays.')).toBe(false);
     expect(isOneSentence('Talen sells Amazon power..amazon pays.')).toBe(false);
+    // also where no other part of the rule sees them: after a short form, and after one letter
+    expect(isOneSentence('Talen sells power to Amazon Inc..Amazon pays.')).toBe(false);
+    expect(isOneSentence('Talen sells Amazon plan A..amazon pays.')).toBe(false);
     // a short form right before a capital, with no space, is two sentences as it always was
     expect(isOneSentence('Talen sells power to Amazon Inc.Amazon pays.')).toBe(false);
   });
@@ -1248,5 +1263,27 @@ describe('mended after the sixth and the seventh review: the parts of the number
     expect(isOneSentence('Talen sells Amazon plan A.-Amazon pays.')).toBe(true);
     expect(isOneSentence('Talen sells Amazon power.amazon pays.')).toBe(true);
     expect(isOneSentence('Talen sells Amazon power.5 plants pay.')).toBe(true);
+  });
+
+  it('PLANTED (review UA-3): a period right after one digit or after a mark, with a capital or a mark right after it, ends a sentence', () => {
+    for (const word of ['phase 2.Amazon', 'phase 2.-Amazon', 'for $5.Amazon', 'power (TLN).Amazon', 'power (TLN).-Amazon', '"power".Amazon', 'sites\'.Amazon', '100%.Amazon', 'plan A+.Amazon']) {
+      const text = `Talen sells Amazon ${word} pays.`;
+      expect(isOneSentence(text), word).toBe(false);
+      expect(factFailsOf(text), word).toEqual(['fact_not_one_sentence']);
+    }
+    // a number with a point, a version and a site's name end nothing
+    for (const word of ['4.4', '$4.4B', '14.4-gigawatt', 'v2.0', '3.5x', '(4.4)', 'Amazon.com', 'No.1']) expect(isOneSentence(`Talen sells Amazon ${word} power.`), word).toBe(true);
+    expect(isOneSentence('Talen sells Amazon power worth $4.5.')).toBe(true);
+    expect(isOneSentence('Talen sells Amazon power (TLN).')).toBe(true);
+  });
+
+  it('PLANTED (reviews UA-1, UA-2): what the doc says is refused though it is one sentence, and what it says is not told apart', () => {
+    // refused, before a mark as before a space: a short form that is not on the list, and a listed one with a bracket or a quote mark in front of it
+    for (const text of ['Talen sells power from Berwick, Pa., to Amazon.', 'Talen sells power from Berwick, Pa. to Amazon.', 'Talen sells Amazon chips, gear, etc., for plants.',
+      'Talen sells Amazon chips, gear, etc. for plants.', 'Talen sells power to Amazon (Inc.-owned) sites.', 'Talen sells power to Amazon (Inc. owned) sites.', 'Talen sells power to "Corp.-run" Amazon sites.']) {
+      expect(isOneSentence(text), text).toBe(false);
+    }
+    // not told apart by rule: a period right after a single letter
+    for (const text of ['Talen sells power to AT&T.Amazon pays.', 'Talen sells Amazon plan A.Amazon pays.']) expect(isOneSentence(text), text).toBe(true);
   });
 });

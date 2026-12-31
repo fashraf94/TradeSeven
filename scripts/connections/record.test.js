@@ -4,7 +4,7 @@
 // order; it is made from real runs whose readers passed their own check; a changed sentence goes through code's checks
 // again; the market values and the price vendor's text never enter it; and it is held to the rules of sections 5 and 7.
 
-import { afterAll, beforeAll, describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +13,9 @@ import { pairsOf, readList } from './list.mjs';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
 import { DECISION_KEYS, NOT_READ, PLACES_MAX, RECORD_FILE, ROW_DECISION_KEYS, livingOf, livingOver, main, orderOf, readRecord, readersOutOf, recordFailsOf, recordOf, recordTextOf, unusedSayLineOf } from './record.mjs';
 import { TEST_TODAY, TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
+
+// The rows that run a whole dry run take about a second alone, too near the default 5 on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const onLists = (symbol) => RESEARCH_SESSION_UNIVERSE.has(symbol) && !RESEARCH_SESSION_UNIVERSE.retired(symbol);
 const list = readList();
