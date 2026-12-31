@@ -38,6 +38,23 @@ describe('the three facts, as records of plain values', () => {
       expect(JSON.stringify(kept)).not.toContain('undefined');
     }
   });
+  it('whatever it is handed, the answer is the three fixed keys and every leaf is a word or null: nothing a store refuses to write (the review of 31 Dec 2026, R1-1)', () => {
+    const leavesOf = (v) => (v !== null && typeof v === 'object' ? Object.values(v).flatMap(leavesOf) : [v]);
+    const odd = ['toString', '__proto__', 'constructor', 'hasOwnProperty', '', ' ', 7, null, undefined, {}, [], 'momentum_chaser', 'DE'];
+    const untils = [UNTIL, null, { day: 7, from: [] }, { day: '', from: '' }, { day: '2027-02-04', from: 'next_report', more: { '': 1 }, list: [[1]] }];
+    let seen = 0;
+    for (const archetype of odd) for (const symbol of odd) for (const until of untils) {
+      const kept = atFollowOf({ plan: planOf({ archetype, choice: { symbol } }), until });
+      expect(Object.keys(kept)).toEqual(['family', 'sectorFund', 'until']);
+      if (kept.sectorFund !== null) expect(Object.keys(kept.sectorFund)).toEqual(['fund', 'listVersion']);
+      if (kept.until !== null) expect(Object.keys(kept.until)).toEqual(['day', 'from']);
+      const leaves = leavesOf(kept);
+      expect(leaves.filter((leaf) => !(leaf === null || (typeof leaf === 'string' && leaf.length > 0))), JSON.stringify(kept)).toEqual([]);
+      seen += leaves.length;
+    }
+    // the loop ran, and over answers that hold words as well as nulls
+    expect(seen).toBeGreaterThan(odd.length * odd.length * untils.length * 3);
+  });
   it('the list\'s version is the nightly prices\' own: twelve hex characters', () => {
     expect(LIST_VERSION).toMatch(/^[0-9a-f]{12}$/);
   });

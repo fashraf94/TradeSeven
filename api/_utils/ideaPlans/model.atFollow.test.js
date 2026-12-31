@@ -4,7 +4,7 @@
 // 31 Dec 2026, part 2). The rule that makes the facts is the caller's; these rows hold what the builder does with it:
 //   - not handed, the plan holds no such field and is exactly the plan of before;
 //   - handed, it is called once, with the plan made and the form's session, and its answer is the plan's `atFollow`,
-//     kept as the store can write it; every other field of the plan is the same;
+//     kept as a copy made through JSON; every other field of the plan is the same;
 //   - A FOLLOW NEVER FAILS BECAUSE OF IT: a rule that throws, or answers no record, leaves null, and the plan is made;
 //   - a stop and a nightly check keep the field as it was.
 // The form and its record are the store's own fixture, made by the form's own functions.
@@ -49,7 +49,7 @@ describe('handed a rule: its answer is the plan\'s `atFollow`', () => {
     expect(sess).toBe(session);
     expect(out.plan.atFollow).toEqual(FACTS);
   });
-  it('the answer is kept as a copy the store can write: a value that is none is dropped, nulls stay', () => {
+  it('the answer is kept as a copy made through JSON: a value that is none is dropped, nulls stay', () => {
     const answer = { family: null, sectorFund: { fund: undefined, listVersion: 'b30e8feb106b' }, until: null, later: undefined, f: () => 1 };
     const out = made(() => answer);
     expect(out.plan.atFollow).toEqual({ family: null, sectorFund: { listVersion: 'b30e8feb106b' }, until: null });

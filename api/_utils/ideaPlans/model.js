@@ -33,7 +33,8 @@
 //                 Each fact is null when it is not known, never guessed; the whole field is null when the rule that
 //                 makes it failed (a follow never fails because of it). Absent on a plan made before this build: no
 //                 older plan is filled in. The rule is the caller's (the route hands the update panel's own), so this
-//                 file loads nothing more. Nothing reads the field yet, and it is not sent with the plan either
+//                 file loads nothing more. Nothing in the app reads the field yet: the player's copy of their
+//                 data shows it (playerExport/model.js), and it is not sent with the plan either
 //   the research  formViewOf(form), copied once and never changed (rule 7): later research goes into `known` and `story`
 //   known         what we know about this stock: sourced, dated entries (seededKnownOf)
 //   nextCheck     { date, rule, what, earningsSymbol }, copied up from the form so plans that are due can be found
@@ -153,10 +154,13 @@ export function storyWith(story, line) {
 }
 
 /**
- * What the plan keeps from the moment it is followed, as the caller's rule answers it: a record of plain values, or null.
+ * What the plan keeps from the moment it is followed, as the caller's rule answers it: a plain record, or null.
  * A FOLLOW NEVER FAILS BECAUSE OF IT: a rule that throws, or answers no plain record (a list, a word, a promise: a rule
- * that reads is not waited for), leaves null. The answer is kept as the store can write it (through JSON: a value that
- * is not one, such as `undefined`, is dropped and never reaches a write).
+ * that reads is not waited for), leaves null. The answer is kept as a copy made through JSON, which drops a value that
+ * is none (`undefined`, a function) and makes a number that is none null. That copy is NO check that the store can
+ * write the answer: a rule could still answer a record the store refuses (an empty key, a record too deep). That the
+ * write is safe rests on the caller's rule: the one there is (planUpdates/reader.js atFollowOf) answers three fixed keys
+ * whose leaves are words or null, and its own rows hold that (the review of 31 Dec 2026, finding R1-1).
  */
 function keptAtFollowOf(rule, plan, session) {
   try {

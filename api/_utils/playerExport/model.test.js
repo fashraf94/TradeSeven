@@ -313,8 +313,8 @@ describe('the file of one player\'s work', () => {
     expect(empty.parts.forms[0]).toEqual(bare.file.parts.forms[0]);
   });
 
-  // What a plan keeps from the moment it was followed (the plan thread's page of 31 Dec 2026, part 2: "the player's data
-  // copy shows the new field"). The stored field is `atFollow`, on the plan. Every value below is made up.
+  // What a plan keeps from the moment it was followed (the plan thread's page of 31 Dec 2026, part 2: the copy of a player's
+  // data shows the new field). The stored field is `atFollow`, on the plan. Every value below is made up.
   it('what a plan keeps from its follow: the whole field goes in, under its own name, leaf by leaf; a plan without it has no such key', async () => {
     const PLAN_1 = 'ideaPlans/s_a_1';
     const kept = { family: 'kept-a-family', sectorFund: { fund: 'kept-a-fund', listVersion: 'kept-a-list' }, until: { day: 'kept-a-day', from: 'kept-a-from' } };

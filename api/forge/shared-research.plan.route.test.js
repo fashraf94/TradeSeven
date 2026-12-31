@@ -472,12 +472,13 @@ describe('what a plan keeps from the moment it is followed', () => {
     const { out, reads, writes } = await touched(() => plan('save', { sessionId }));
     expect(out.status).toBe(200);
     expect(kept(sessionId)).toMatchObject({ family: 'dv1', sectorFund: { fund: 'XLI' }, until: { from: 'three_months' } });
-    expect(reads.filter(([channel]) => channel === 'tx.get').map(([, path]) => path)).toEqual([
-      `sharedResearchSessions/${sessionId}`, `researchWork/sr_${sessionId}`, `ideaPlans/${sessionId}`, `ideaPlanIndex/${UID}`,
-      expect.stringMatching(/^ideaEvents\//),
+    // EVERY read of the request, each channel, in the transaction and outside it: these five and nothing else. So no
+    // stored night, no scan row, no agent and no price is read for the facts, awaited or not (the review of 31 Dec 2026,
+    // R3-1: a row that compared the transaction's reads alone let a read outside it through)
+    expect(reads.map(([channel, path]) => `${channel} ${path}`)).toEqual([
+      `tx.get sharedResearchSessions/${sessionId}`, `tx.get researchWork/sr_${sessionId}`, `tx.get ideaPlans/${sessionId}`, `tx.get ideaPlanIndex/${UID}`,
+      expect.stringMatching(/^tx\.get ideaEvents\//),
     ]);
-    // outside the transaction: none for the facts. No stored night, no scan row, no agent, no price is read for them
-    expect(reads.filter(([, path]) => /setupScan|dailyBars|agents|scan|bars|nights/i.test(String(path)))).toEqual([]);
     expect(shapeOf(writes)).toEqual(['tx.create ideaPlans', 'tx.set ideaPlanIndex', 'tx.create ideaEvents']);
   });
   it('no answer of the route holds the field: the save, its repeat, a read, the list, a stop, and the refusal of a stale stop', async () => {

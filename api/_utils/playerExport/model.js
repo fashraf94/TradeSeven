@@ -42,7 +42,7 @@
 //                       the archetype the plan was followed with, our stamp for the pattern's replay). A plan its own
 //                       price test ended carries the day of the close that ended it, as the list names it.
 //                       And what the plan keeps FROM THE MOMENT IT WAS FOLLOWED (the plan thread's page of 31 Dec 2026,
-//                       part 2: "the player's data copy shows the new field"): `atFollow`, whole, under its own name:
+//                       part 2: the copy of a player's data shows the new field): `atFollow`, whole, under its own name:
 //                       the pattern family of its archetype (a code of ours, in by that page's letter), its stock's
 //                       sector fund with the version of the list it was looked up in, and its "Follow until" day with
 //                       where that day comes from. Its list is here, leaf by leaf (AT_FOLLOW): no list of an invited
@@ -192,8 +192,8 @@ const AT_FOLLOW = Object.freeze({ family: P, sectorFund: { fund: P, listVersion:
 
 /**
  * A followed plan as it goes in the file: as an invited player reads it, and of its copy of the plain lines the two that
- * may be shown. And what it keeps from its follow (the plan thread's page of 31 Dec 2026, part 2: "the player's data copy
- * shows the new field"): under the field's own name, on a plan that holds it, null where the plan holds null (the rule
+ * may be shown. And what it keeps from its follow (the plan thread's page of 31 Dec 2026, part 2: the copy of a player's
+ * data shows the new field): under the field's own name, on a plan that holds it, null where the plan holds null (the rule
  * that makes it failed at the follow). A plan made before that build holds no such field, and its copy has none.
  */
 function planOf(d) {

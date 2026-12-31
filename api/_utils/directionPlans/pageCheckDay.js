@@ -30,8 +30,9 @@ export function pageFormOf(form, todayEt) {
  * The fields a plan keeps for the server alone: the archetype it was followed with, which the pattern's replay reads
  * (ideaPlans/model.js); and its copy of the plain lines (plain plan ideas, Part B), which is never sent as stored: the
  * page is sent `plain`, the two lines that may be shown, worked out below; and what it keeps from the moment it was
- * followed (`atFollow`: the plan thread's page of 31 Dec 2026, part 2), which nothing reads yet: a follow's answer, and
- * every other answer that holds a plan whole, is as it was before that field.
+ * followed (`atFollow`: the plan thread's page of 31 Dec 2026, part 2), which nothing in the app reads yet (the player's
+ * copy of their data shows it): a follow's answer, and every other answer that holds a plan whole, is as it was before
+ * that field.
  */
 const NOT_SENT = Object.freeze(['archetype', 'plainLines', 'atFollow']);
 

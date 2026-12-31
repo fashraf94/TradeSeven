@@ -85,7 +85,7 @@ const factOf = (make) => {
 /**
  * WHAT A PLAN KEEPS FROM THE MOMENT IT IS FOLLOWED (the plan thread's page of 31 Dec 2026, part 2, and its rulings 2 to
  * 5 of that day). A rule and no read: the route hands it to the follow's own save, as the row's state above is handed to
- * the tab's read, so the plan's folder loads nothing of this one's. Nothing reads these facts yet.
+ * the tab's read, so the plan's folder loads nothing of this one's. Nothing in the app reads these facts yet.
  *   family       the pattern family of the archetype the plan was followed with (the plan's own `archetype`); null when
  *                the plan keeps no archetype, or that archetype has no pattern
  *   sectorFund   `{ fund, listVersion }`: the stock's sector fund as the nightly prices' list names it, and the version

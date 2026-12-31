@@ -74,6 +74,10 @@ describe('the pair a plan keeps: the row\'s end and where it comes from', () => 
   it('three months is counted from the ROW\'s own day, to the month\'s last day where it has no such date', () => {
     expect(followUntilOf(rowWith(undefined, { day: '2026-11-30', at: '2026-11-30T15:00:00.000Z' }))).toEqual({ day: '2027-02-28', from: 'three_months' });
     expect(followUntilOf(rowWith(null, { day: '2027-01-31', at: '2027-01-31T15:00:00.000Z' }))).toEqual({ day: '2027-04-30', from: 'three_months' });
+    // the row's day is the Eastern date and its `at` a UTC time: a form finished in the US evening has an `at` dated the
+    // next day. The three months are counted from the DAY, never from the date of `at` (the review of 31 Dec 2026, R3-2)
+    expect(followUntilOf(rowWith(undefined, { day: '2027-01-31', at: '2027-02-01T01:00:00.000Z' }))).toEqual({ day: '2027-04-30', from: 'three_months' });
+    expect(monthsAfter('2027-02-01', 3)).toBe('2027-05-01');
   });
 });
 
