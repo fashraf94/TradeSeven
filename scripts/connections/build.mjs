@@ -1,8 +1,10 @@
 // scripts/connections/build.mjs
 //
 // Connections, first build: THE FILE THE SCREENS READ (the plan thread's page of 30 Dec 2026, section 7). Made from
-// `record.json` (every living row with its quote, each place's companies in their order) and `places.json` (the 28
-// places as the founder approved them). No clock and no network: the same record makes the same file, byte for byte.
+// `record.json` (every living row with its quote, each place's companies in their order) and the list: `places.json`
+// (the 28 places' names, pictures and directions as the founder approved them) and `list.json` (the design thread's
+// list: which places each place's groups name, and in which order). No clock and no network: the same record makes the
+// same file, byte for byte.
 //
 //   node scripts/connections/build.mjs --write    make src/data/connectionsMap.js
 //   node scripts/connections/build.mjs --check    compare it with what this script writes; exit 1 on any difference
@@ -128,13 +130,15 @@ export function fileTextOf(map) {
   const lines = [
     `// ${MADE_FILE_NAME}`,
     '//',
-    '// MADE BY scripts/connections/build.mjs FROM scripts/connections/record.json AND scripts/connections/places.json.',
+    '// MADE BY scripts/connections/build.mjs FROM scripts/connections/record.json, scripts/connections/list.json AND',
+    '// scripts/connections/places.json.',
     '// NOBODY EDITS THIS FILE BY HAND: change the record, then run `node scripts/connections/build.mjs --write`.',
     '// `node scripts/connections/build.mjs --check` reads a hand edit as a difference.',
     '//',
     '// Connections: a place, and what is tied to it. Each place has its rows in three groups (`needs`: what this place',
-    '// buys, uses or runs on; `boughtBy`: who buys, uses or runs on it; `goesWith`: what is bought, used or built beside',
-    '// it) and its companies (`smaller`: the smallest first; `big`: the biggest first). A row is there only with a source:',
+    '// buys, uses or runs on; `boughtBy`: who buys, uses or runs on it; `goesWith`: the two are used, bought, sold or built',
+    '// together, or one of them uses the other) and its companies (`smaller`: the smallest first; `big`: the biggest first;',
+    '// no company changes sides). A group holds at most four rows. A row is there only with a source:',
     '// `say` is the sentence, `fact` what the source says, `source` its name, `url` its link, and `day` the day of the',
     '// page, not of the fact. A pair of places has one sentence on both its maps. A gap is a good result: a group, or a',
     '// place\'s companies, can be empty.',

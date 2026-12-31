@@ -753,7 +753,10 @@ describe('mended after the second review: numbers, cuts, dashes and plain words'
 
   it('still reads the name itself at a sentence\'s start, its possessive, another name\'s plural, and the plural anywhere else', () => {
     expect(PLAIN_WORD_NAMES).toEqual(['Tower', 'Carrier', 'Box', 'Arm']);
-    for (const name of PLAIN_WORD_NAMES) expect(Object.values(names)).toContain(name);
+    // three of the four are short names of the list of today; the fourth left the list on 31 Dec 2026, and the rule
+    // stays for it (the wide list of company names still holds it, so its name is read all the same)
+    for (const name of PLAIN_WORD_NAMES.filter((n) => n !== 'Arm')) expect(Object.values(names)).toContain(name);
+    expect(Object.values(names)).not.toContain('Arm');
     const named = (say) => companiesNamedInSay(say, names).map((c) => c.symbol);
     expect(named('Tower owners rent space on masts.')).toEqual(['TSEM']);
     expect(named('Tower\'s chips go into cars.')).toEqual(['TSEM']);
@@ -1305,5 +1308,123 @@ describe('mended after the sixth, the seventh and the eighth review: the parts o
     // a number with letters written onto it stands when its number and its letters each stand somewhere in the source (review VA-2)
     expect(fails('Talen sells Amazon 20MW.', 'Talen sells Amazon 20 gigawatts and 5 MW')).toEqual([]);
     expect(fails('Talen sells Amazon 20MW.', 'Talen sells Amazon 20 gigawatts')).toEqual(['fact_name_not_in_source:20MW']);
+  });
+});
+
+
+describe('the list of 31 Dec 2026: the sites left out, and the two limits that moved (the plan thread\'s page of that day, 12:03 PM)', () => {
+  const ADDED = ['aivalueatlas.com', 'thebuildout.co', 'arykresearch.com', 'oakmoat.com', 'sterlingcharts.com', 'livetradingnews.com', 'beehiiv.com', 'altsets.com', 'quintel.ai', 'aiformanufacturing.org', 'ultrafacilityportal.io', 's6y.io', 'cloudfront.net'];
+  const good = { title: 'A made-up title', publishedDate: '2026-05-06T00:00:00.000Z', highlights: ['One made-up extract.'] };
+
+  it.each(ADDED)('PLANTED: drops a result from %s before the model sees it, on a part of that site too, and asks the search to leave it out', (site) => {
+    expect(siteKindOf(site)).toBe('left_out');
+    expect(dropReasonOf({ ...good, url: `https://${site}/a/page` }, { today: TODAY })).toBe('site_left_out');
+    expect(dropReasonOf({ ...good, url: `https://www.${site}/a/page` }, { today: TODAY })).toBe('site_left_out');
+    expect(dropReasonOf({ ...good, url: `https://made-up-part.${site}/a/page` }, { today: TODAY })).toBe('site_left_out');
+    expect(LEFT_OUT_SITES).toContain(site);
+    const { kept, dropped } = usableResultsOf([{ ...good, url: `https://${site}/a` }, { ...good, url: 'https://made-up.example/a' }], { today: TODAY });
+    expect(kept.map((r) => r.host)).toEqual(['made-up.example']);
+    expect(dropped).toEqual([{ host: site, why: 'site_left_out' }]);
+  });
+
+  it('leaves no other site out by it: a site whose name only ends like one of them, or holds one, is kept', () => {
+    expect(ADDED).toHaveLength(13);
+    expect(LEFT_OUT_SITES.filter((site) => siteKindOf(site) === 'left_out')).toEqual(ADDED);
+    for (const url of ['https://notbeehiiv.com/a', 'https://beehiiv.com.made-up.example/a', 'https://made-up.example/beehiiv.com', 'https://s6y.io.example/a', 'https://mycloudfront.net/a']) {
+      expect(dropReasonOf({ ...good, url }, { today: TODAY }), url).toBe(null);
+    }
+    expect(new Set(LEFT_OUT_SITES).size).toBe(LEFT_OUT_SITES.length);
+  });
+
+  describe('a name in the fact may stand in any extract of that same result', () => {
+    const quote = 'Made Up Co sells power to Sample Corp data centers under a 20-year deal';
+    const title = 'A made-up deal | Sample Times';
+    const url = 'https://www.sampletimes.example/news/1';
+    const extracts = [`${quote}.`, 'The power comes from the Plainfield plant, which Farland Energy runs with 300 workers and 40 percent of the output.'];
+    const fails = (fact, given = extracts) => factFailsAgainstSource(fact, { quote, title, url, extracts: given });
+
+    it('PLANTED: lets a name through that stands in another extract of the result, and refused it before', () => {
+      expect(fails('Made Up Co sells power from Plainfield to Sample Corp.')).toEqual([]);
+      expect(fails('Made Up Co sells Farland Energy power to Sample Corp.')).toEqual([]);
+      // the same facts with the quote and the title alone, as the check read them before: refused
+      expect(fails('Made Up Co sells power from Plainfield to Sample Corp.', [])).toEqual(['fact_name_not_in_source:Plainfield']);
+      expect(factFailsAgainstSource('Made Up Co sells Farland Energy power to Sample Corp.', { quote, title, url })).toEqual(['fact_name_not_in_source:Farland', 'fact_name_not_in_source:Energy']);
+    });
+
+    it('PLANTED: lets a name from another extract begin the fact, so the fact can name who it is about', () => {
+      expect(fails('Farland Energy runs the plant behind the deal.')).toEqual([]);
+      expect(fails('Plainfield sends power to Sample Corp data centers.')).toEqual([]);
+      expect(fails('Farland Energy runs the plant behind the deal.', [])).toEqual(['fact_name_not_in_source:Farland', 'fact_name_not_in_source:Energy']);
+    });
+
+    it('still refuses a name that stands in no extract, the title and the site\'s name', () => {
+      expect(fails('Made Up Co sells power to Nowhere Corp.')).toEqual(['fact_name_not_in_source:Nowhere']);
+      expect(fails('Elsewhere Energy runs the plant behind the deal.')).toEqual(['fact_name_not_in_source:Elsewhere']);
+    });
+
+    it('PLANTED: numbers stay as they are: a number, its word of size and a percent stand in the quote or the title, never in another extract alone', () => {
+      expect(fails('Made Up Co sells power made by 300 workers.')).toEqual(['fact_number_not_in_source:300']);
+      expect(fails('Made Up Co sells 40 percent of the power.')).toEqual(['fact_number_not_in_source:40', 'fact_number_not_in_source:percent']);
+      expect(fails('Made Up Co sells power under a 20-year deal.')).toEqual([]);
+      // with the extracts and without them, a fact's numbers are judged alike
+      for (const fact of ['Made Up Co sells power made by 300 workers.', 'Made Up Co sells 40 percent of the power.', 'Made Up Co sells power under a 20-year deal.', 'Made Up Co sells power for 21 years.']) {
+        const numbersOf = (list) => list.filter((f) => f.startsWith('fact_number_not_in_source:'));
+        expect(numbersOf(fails(fact)), fact).toEqual(numbersOf(fails(fact, [])));
+      }
+    });
+
+    it('reads an answer with no extracts given as it always did: the quote, the title and the site\'s name', () => {
+      for (const fact of ['Made Up Co sells power to Sample Corp for 20 years.', 'Made Up Co sells power from Plainfield.', 'Sampletimes says Made Up Co sells power.']) {
+        expect(factFailsAgainstSource(fact, { quote, title, url }), fact).toEqual(factFailsAgainstSource(fact, { quote, title, url, extracts: [] }));
+      }
+      expect(factFailsAgainstSource('Sampletimes says Made Up Co sells power.', { quote, title, url })).toEqual([]);
+    });
+  });
+
+  describe('a word of the source\'s short name may stand in any extract of that same result', () => {
+    const title = 'A made-up deal with no paper\'s name in it';
+    const url = 'https://news.example/1';
+
+    it('PLANTED: lets a name through that an extract holds, and refused it before', () => {
+      expect(sourceFailsOf('Farland Energy', { title, url, extracts: ['A statement of Farland Energy says so.'] })).toEqual([]);
+      expect(sourceFailsOf('Farland Energy', { title, url })).toEqual(['source_word_nowhere:Farland', 'source_word_nowhere:Energy']);
+      expect(sourceFailsOf('Farland Energy', { title, url, extracts: [] })).toEqual(['source_word_nowhere:Farland', 'source_word_nowhere:Energy']);
+    });
+
+    it('still refuses a word that stands nowhere, a name too long and a name with no capital', () => {
+      const extracts = ['A statement of Farland Energy says so.'];
+      expect(sourceFailsOf('Farland Daily', { title, url, extracts })).toEqual(['source_word_nowhere:Daily']);
+      expect(sourceFailsOf('Farland Energy Statement Of The Long Year', { title, url, extracts })).toContain('source_too_long');
+      expect(sourceFailsOf('a statement', { title, url, extracts })).toEqual(['source_has_no_name']);
+    });
+  });
+
+  describe('through every check', () => {
+    const pair = { id: 'power-plants__data-centers', first: 'power-plants', second: 'data-centers', rows: [
+      { place: 'power-plants', group: 'boughtBy', to: 'data-centers' },
+      { place: 'data-centers', group: 'needs', to: 'power-plants' },
+    ] };
+    const results = [
+      { n: 1, title: 'Another made-up page', url: 'https://other.example/a', host: 'other.example', day: '2026-03-01', extracts: ['Elsewhere Energy is named in this made-up extract of another result.'] },
+      { n: 2, title: 'A made-up deal', url: 'https://news.example/1', host: 'news.example', day: '2026-05-06', extracts: ['Made Up Co sells power to Sample Corp data centers under a 20-year deal.', 'A statement of Farland Energy says the Plainfield plant makes the power.'] },
+    ];
+    const answer = { shown: true, item: 2, quote: 'Made Up Co sells power to Sample Corp data centers under a 20-year deal', buys: 'second', fact: 'Made Up Co sells Plainfield power to Sample Corp.', say: 'Data centers run on power, day and night.', source: 'Farland Energy' };
+    const check = (change = {}) => checkConnection({ answer: { ...answer, ...change }, results, pair, names });
+
+    it('PLANTED: a row lives whose fact and whose source are named in the result\'s second extract', () => {
+      const out = check();
+      expect(out.fails).toEqual([]);
+      expect(out.outcome).toBe('row');
+      expect(out.row).toMatchObject({ fact: 'Made Up Co sells Plainfield power to Sample Corp.', source: 'Farland Energy', item: 2, where: 'extract', extract: 0 });
+    });
+
+    it('PLANTED: the same result means the same result: a name that stands in another result\'s extract alone is refused', () => {
+      expect(check({ fact: 'Made Up Co sells Elsewhere power to Sample Corp.' })).toMatchObject({ outcome: 'refused', fails: ['fact_name_not_in_source:Elsewhere'] });
+      expect(check({ source: 'Elsewhere Energy' })).toMatchObject({ outcome: 'refused', fails: ['source_word_nowhere:Elsewhere'] });
+    });
+
+    it('the quote still stands in the title or inside ONE extract: a name in another extract does not stretch it', () => {
+      expect(check({ quote: 'data centers under a 20-year deal. A statement of Farland Energy says' })).toMatchObject({ outcome: 'refused', fails: expect.arrayContaining(['quote_not_in_source']) });
+    });
   });
 });

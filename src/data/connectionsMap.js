@@ -1,12 +1,14 @@
 // src/data/connectionsMap.js
 //
-// MADE BY scripts/connections/build.mjs FROM scripts/connections/record.json AND scripts/connections/places.json.
+// MADE BY scripts/connections/build.mjs FROM scripts/connections/record.json, scripts/connections/list.json AND
+// scripts/connections/places.json.
 // NOBODY EDITS THIS FILE BY HAND: change the record, then run `node scripts/connections/build.mjs --write`.
 // `node scripts/connections/build.mjs --check` reads a hand edit as a difference.
 //
 // Connections: a place, and what is tied to it. Each place has its rows in three groups (`needs`: what this place
-// buys, uses or runs on; `boughtBy`: who buys, uses or runs on it; `goesWith`: what is bought, used or built beside
-// it) and its companies (`smaller`: the smallest first; `big`: the biggest first). A row is there only with a source:
+// buys, uses or runs on; `boughtBy`: who buys, uses or runs on it; `goesWith`: the two are used, bought, sold or built
+// together, or one of them uses the other) and its companies (`smaller`: the smallest first; `big`: the biggest first;
+// no company changes sides). A group holds at most four rows. A row is there only with a source:
 // `say` is the sentence, `fact` what the source says, `source` its name, `url` its link, and `day` the day of the
 // page, not of the fact. A pair of places has one sentence on both its maps. A gap is a good result: a group, or a
 // place's companies, can be empty.

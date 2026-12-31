@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RESEARCH_SESSION_UNIVERSE } from '../../api/_utils/sharedResearch/sessionUniverse.js';
 import { CONNECTIONS_READ_ON, PLACES } from '../../src/data/connectionsMap.js';
 import { MADE_FILE, MADE_FILE_NAME, USAGE, fileTextOf, main, mapFailsOf, mapOf } from './build.mjs';
-import { GROUPS, pairsOf, readList } from './list.mjs';
+import { GROUPS, GROUP_MAX, isLookedUp, pairsOf, readList } from './list.mjs';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
 import { RECORD_FILE, readRecord, recordFailsOf, recordOf, recordTextOf } from './record.mjs';
 import { TEST_TODAY, TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfPlant } from './testing.mjs';
@@ -30,6 +30,7 @@ let world;
 let record;
 let small;
 beforeAll(async () => {
+  // every pair the list looks up (85), and every place
   world = await dryRunForTests({ pairs: 100, placeIds: null });
   made.push(world.parent);
   const items = itemsOf(world.run.pairRecords);
@@ -70,15 +71,28 @@ describe('the file\'s data, from a record with every pair in it', () => {
   it('puts a row on every map its pair stands on, in the list\'s own order of each group, with one sentence on both maps', () => {
     const map = fullMap();
     const rows = map.places.flatMap((p) => GROUPS.flatMap((g) => p[g].map((row) => ({ place: p.id, group: g, ...row }))));
-    expect(record.connections).toHaveLength(100);
+    expect(record.connections).toHaveLength(85);
     expect(rows).toHaveLength(record.connections.reduce((n, c) => n + c.on.length, 0));
+    const pairBetween = (a, b) => pairsOf(list.places).find((pair) => (pair.first === a && pair.second === b) || (pair.first === b && pair.second === a));
+    let over = 0;
     for (const p of map.places) {
       const listed = list.places.find((x) => x.id === p.id);
       for (const g of GROUPS) {
         expect(p[g].map((r) => r.to)).toEqual(listed[g].filter((to) => p[g].some((r) => r.to === to)));
         for (const row of p[g]) expect(Object.keys(row)).toEqual(['to', 'say', 'fact', 'source', 'day', 'url']);
+        // PLANTED: a group of the list may name more than four; the file takes the first four that live, in the list's order
+        const living = listed[g].filter((to) => isLookedUp(pairBetween(p.id, to)));
+        expect(p[g].map((r) => r.to), `${p.id}.${g}`).toEqual(living.slice(0, GROUP_MAX));
+        if (living.length > GROUP_MAX) over += 1;
+        // each row carries the list's own sentence for its pair
+        for (const row of p[g]) expect(row.say, `${p.id}.${g}>${row.to}`).toBe(pairBetween(p.id, row.to).say);
       }
     }
+    expect(over).toBeGreaterThan(0);
+    // a pair cut from one map stays on the other
+    const cut = record.connections.filter((c) => c.on.length === 1);
+    expect(cut.length).toBeGreaterThan(0);
+    for (const c of cut) expect(rows.filter((r) => (r.place === c.first && r.to === c.second) || (r.place === c.second && r.to === c.first)), `${c.first}__${c.second}`).toHaveLength(1);
     const twoMaps = pairsOf(list.places).filter((pair) => pair.rows.length === 2);
     let seen = 0;
     for (const pair of twoMaps) {
@@ -153,12 +167,22 @@ describe('the file\'s rules (section 7)', () => {
     const dash = String.fromCodePoint(0x2014);
     const map = smallMap();
     const { p, row } = firstRow(map);
-    row.source = `Made Up${dash}Times`;
+    // the pair's row on its other map, where it has one: a pair has one source on both its maps
+    const back = map.places.find((x) => x.id === row.to);
+    const backRow = GROUPS.flatMap((g) => back[g]).find((r) => r.to === p.id);
+    const setSource = (source) => { row.source = source; if (backRow) backRow.source = source; };
+    setSource(`Made Up${dash}Times`);
     expect(failsOf(map)).toEqual([]);
-    row.source = `Made Up${String.fromCodePoint(0x2015)}Times`;
+    setSource(`Made Up${String.fromCodePoint(0x2015)}Times`);
     expect(failsOf(map)).toContain(`no_source:${p.id}.needs>${row.to}`);
-    row.source = 'Made  Up Times';
+    setSource('Made  Up Times');
     expect(failsOf(map)).toContain(`no_source:${p.id}.needs>${row.to}`);
+    // and a source changed on one of a pair's two maps alone is a difference of its own
+    if (backRow) {
+      setSource('Made Up Times');
+      row.source = 'Sample Daily';
+      expect(failsOf(map)).toEqual(expect.arrayContaining([expect.stringMatching(/^pair_differs_on_its_two_maps:/)]));
+    }
   });
 
   it('at most three smaller and four big companies, each ticker on our lists', () => {
@@ -264,13 +288,18 @@ describe('the made file\'s text', () => {
 
   it('says in its head that it is made, by what, and that nobody edits it by hand', () => {
     const text = fileTextOf({ readOn: null, places: [] });
-    expect(text.split('\n').slice(0, 5)).toEqual([
+    expect(text.split('\n').slice(0, 6)).toEqual([
       '// src/data/connectionsMap.js',
       '//',
-      '// MADE BY scripts/connections/build.mjs FROM scripts/connections/record.json AND scripts/connections/places.json.',
+      '// MADE BY scripts/connections/build.mjs FROM scripts/connections/record.json, scripts/connections/list.json AND',
+      '// scripts/connections/places.json.',
       '// NOBODY EDITS THIS FILE BY HAND: change the record, then run `node scripts/connections/build.mjs --write`.',
       '// `node scripts/connections/build.mjs --check` reads a hand edit as a difference.',
     ]);
+    // "goes with" in the file's head is the plan thread's wording of 31 Dec 2026, and no company changes sides
+    expect(text).toContain('`goesWith`: the two are used, bought, sold or built\n// together, or one of them uses the other)');
+    expect(text).toContain('// no company changes sides). A group holds at most four rows.');
+    expect(text).not.toMatch(/neither is the other|side by side/);
     expect(text).toContain('export const CONNECTIONS_READ_ON = null; // the run\'s day; null while no row has been read\n');
     expect(text.endsWith('export const PLACES = [\n];\n')).toBe(true);
     expect(fileTextOf(fullMap())).toContain(`export const CONNECTIONS_READ_ON = '${TEST_TODAY}'; // the run's day`);
@@ -335,7 +364,9 @@ describe('the command', () => {
     expect(await main(['--write'], io)).toBe(1);
     expect(() => readFileSync(madeFile)).toThrow();
     expect(lines[0][0]).toBe('error');
-    expect(lines[0][1]).toMatch(/^connections build: the record breaks 2 rules, so no file is made: say_word:every:.+; say_word:will:/);
+    // the sentence is no longer the list's own for its pair, and it holds two words a sentence never holds
+    expect(lines[0][1]).toMatch(/^connections build: the record breaks 3 rules, so no file is made: /);
+    for (const rule of ['say_word:every:', 'say_word:will:', 'say_is_not_the_list_s:']) expect(lines[0][1]).toContain(rule);
     expect(await main(['--check'], io)).toBe(1);
     const { io: none } = inTemp(small);
     writeFileSync(none.recordFile, '{ not json');

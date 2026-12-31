@@ -132,7 +132,7 @@ export const TITLE_CHARS_MAX = 300;
 
 /**
  * Sites of a kind that is never a source, by the end of the host's name. The builder's own lists, to be widened as runs
- * show more: a stock-tip page, a forum, a social site, a video site.
+ * show more: a stock-tip page, a forum, a social site, a video site; and the sites the design thread names (`left_out`).
  */
 export const SITE_KINDS = Object.freeze({
   stock_tip: Object.freeze(['seekingalpha.com', 'fool.com', 'fool.co.uk', 'fool.ca', 'fool.com.au', 'zacks.com', 'investorplace.com', 'benzinga.com',
@@ -149,6 +149,10 @@ export const SITE_KINDS = Object.freeze({
   // the price vendor's own site: its address is taken out of every saved line, because the vendor's address carries the
   // key, so a row could not keep its link
   price_vendor: Object.freeze(['eodhd.com']),
+  // sites the design thread took out after reading run 1b's sheet (the plan thread's page of 31 Dec 2026, 12:03 PM):
+  // little-known sites that list, copy or explain things, and two hosts that carry other people's pages
+  left_out: Object.freeze(['aivalueatlas.com', 'thebuildout.co', 'arykresearch.com', 'oakmoat.com', 'sterlingcharts.com', 'livetradingnews.com',
+    'beehiiv.com', 'altsets.com', 'quintel.ai', 'aiformanufacturing.org', 'ultrafacilityportal.io', 's6y.io', 'cloudfront.net']),
 });
 /**
  * A site's own name as one part of a host, whatever the country's ending ("pinterest.co.uk", "reddit.de"): a host that
@@ -606,11 +610,24 @@ const firstWordFormsOf = (w) => [w, `${w}s`, `${w}es`, singular(w), w.endsWith('
  *     written onto a number are read as a size, so a unit written that way stands only as the source writes it
  *     ("100t", and not "100 tonnes").
  * A name written all in small letters cannot be told from a plain word and is not read here: the two readers do.
+ *
+ * A NAME MAY ALSO STAND IN ANY EXTRACT OF THE SAME RESULT (`extracts`; the plan thread's page of 31 Dec 2026, 12:03 PM):
+ * the quote is a few words of one extract, and the page names its company elsewhere. The two readers are shown every
+ * extract. NUMBERS STAY AS THEY WERE: a number, a word of size, a percent and a number with letters written onto it
+ * stand in the quote or the title, and no extract holds one up.
+ * @param {string} fact
+ * @param {object} p
+ * @param {string} p.quote
+ * @param {string} p.title
+ * @param {string} p.url
+ * @param {string[]} [p.extracts]  the result's extracts, for the names alone
  * @returns {string[]} the fails, each naming the word or the number
  */
-export function factFailsAgainstSource(fact, { quote, title, url }) {
+export function factFailsAgainstSource(fact, { quote, title, url, extracts = [] }) {
   const fails = [];
   const source = lowerSetOf([quote, title]);
+  // where a name may stand: the quote, the title, and every extract of the same result
+  const named = extracts.length > 0 ? lowerSetOf([quote, title, ...extracts]) : source;
   const sourceNumbers = new Set(sourceNumbersOf(`${evenOut(quote)} ${evenOut(title)}`));
   // the quote and the title are read apart: a tens word that ends one and a unit word that begins the other are two numbers
   const sourceWordNumbers = new Set([quote, title].flatMap((t) => wordNumbersOf(markedPiecesOf(t))).map((n) => n.value));
@@ -677,8 +694,8 @@ export function factFailsAgainstSource(fact, { quote, title, url }) {
     if (!isNamePiece(piece)) continue;
     if (i === 0 && beginsWithCapital(piece) && !/\p{N}/u.test(piece)) {
       if (OPENING_WORDS.includes(lower)) continue;
-      if (firstWordFormsOf(lower).some((form) => source.has(form)) || inHost.has(i)) continue;
-    } else if (source.has(lower) || inHost.has(i)) continue;
+      if (firstWordFormsOf(lower).some((form) => named.has(form)) || inHost.has(i)) continue;
+    } else if (named.has(lower) || inHost.has(i)) continue;
     fails.push(`fact_name_not_in_source:${piece}`);
   }
   if (percentMissing) fails.push('fact_number_not_in_source:percent');
@@ -691,16 +708,17 @@ export const SOURCE_MAX = 30;
 /**
  * What is wrong with a source's short name (check 2), or nothing: it is there, it has at most SOURCE_MAX letters, it
  * has a name in it (a word with a capital letter, or with a digit among its letters: "Reuters", "nVent", "3M"), and
- * every such word stands in the title or in the site's address (piecesInHost: "The Register" at theregister.com).
+ * every such word stands in the title or in the site's address (piecesInHost: "The Register" at theregister.com), or
+ * in an extract of the same result (`extracts`; the plan thread's page of 31 Dec 2026, 12:03 PM).
  */
-export function sourceFailsOf(source, { title, url }) {
+export function sourceFailsOf(source, { title, url, extracts = [] }) {
   const s = evenOut(source);
   if (!s) return ['source_empty'];
   const fails = [];
   if ([...s].length > SOURCE_MAX) fails.push('source_too_long');
   const pieces = piecesOf(s);
   const inHost = piecesInHost(pieces, url);
-  const inTitle = lowerSetOf([title]);
+  const inTitle = lowerSetOf([title, ...extracts]);
   let names = 0;
   pieces.forEach((piece, i) => {
     if (!isNamePiece(piece)) return;
@@ -929,8 +947,8 @@ export function checkConnection({ answer, results, pair, names }) {
   const quoteWords = realWordsOf(answer.quote).length;
   if (quoteWords < QUOTE_WORDS.min || quoteWords > QUOTE_WORDS.max) fails.push('quote_length');
   fails.push(...factFailsOf(answer.fact));
-  fails.push(...factFailsAgainstSource(answer.fact, { quote: answer.quote, title: result.title, url: result.url }));
-  fails.push(...sourceFailsOf(answer.source, { title: result.title, url: result.url }));
+  fails.push(...factFailsAgainstSource(answer.fact, { quote: answer.quote, title: result.title, url: result.url, extracts: result.extracts ?? [] }));
+  fails.push(...sourceFailsOf(answer.source, { title: result.title, url: result.url, extracts: result.extracts ?? [] }));
   fails.push(...sayFailsOf(answer.say, names));
   const maps = pair.rows.map((row) => ({ ...row, fits: fitsGroup(row, pair, answer.buys) }));
   if (!maps.some((m) => m.fits)) fails.push('no_group_fits');

@@ -3,18 +3,22 @@
 // Connections, first build: THE DRY RUN'S MADE-UP WORLD. A search, a model and a price vendor that answer from this file
 // alone, so a dry run goes through every pair and every place with no request sent and no key in the process. Every
 // text here says it is made up, and no company, source or figure in it is real ("Made Up Co", "Sample Corp",
-// "made-up-times.example"), but for two things the checks must be seen to refuse: one real company's name in a made-up
-// sentence, and the names of four real sites of the kinds that are never a source.
+// "made-up-times.example"), but for the names of four real sites of the kinds that are never a source, which the checks
+// must be seen to drop.
 //
 // The answers are not all good ones, on purpose: a dry run must walk the paths a real run will. By its place in the
-// run's order, a pair's made-up answer is the model's own no, a quote with one letter changed, a fact with "will", a
-// sentence that names a company, a buyer no listed group may fit, or a good answer. Each search brings back two pages
-// that may be shown and six that must be dropped. A few companies come back from the made-up vendor with no description
-// or no market value, and the made-up model says of a few that they do not belong.
+// run's order, a pair's made-up answer is the model's own no, a good answer, or one that a check refuses, WITH A SECOND
+// TRY PLANTED BEHIND IT: a quote with one letter changed and a fact with "will" are mended on the second try; a fact
+// that names a company the page does not hold is given again unchanged, and is refused twice; a fact that is too long
+// is followed by the model's own no. One good answer takes a name from the page's second extract. Each search brings
+// back two pages that may be shown and six that must be dropped. A few companies come back from the made-up vendor with
+// no description or no market value, the made-up model says of a few that they do not belong, and a few smaller
+// companies are given a market value above the big ones'.
 
 import { createHash } from 'node:crypto';
 import { monthsBefore } from './checks.mjs';
-import { pairsOf, runOrderOf } from './list.mjs';
+import { lookUpsOf, pairsOf, readList, runOrderOf } from './list.mjs';
+import { SECOND_TRY_MARK } from './prompts.mjs';
 
 const hashOf = (text) => parseInt(createHash('sha256').update(String(text), 'utf8').digest('hex').slice(0, 8), 16);
 const tagOf = (text) => createHash('sha256').update(String(text), 'utf8').digest('hex').slice(0, 8);
@@ -23,13 +27,23 @@ export const MADE_UP_EXTRACT = 'In this made-up extract, Made Up Co buys sample 
 export const MADE_UP_SECOND_EXTRACT = 'A second made-up extract says that the sample parts are shipped from a made-up plant.';
 export const MADE_UP_QUOTE = 'Made Up Co buys sample parts from Sample Corp under a 12 year deal';
 export const MADE_UP_FACT = 'Made Up Co buys sample parts from Sample Corp for 12 years.';
+/** A fact whose last name stands in the page's second extract alone, and neither in the quote nor in the title. */
+export const MADE_UP_OTHER_FACT = 'Made Up Co buys sample parts shipped from a Plant.';
+/** A fact with more words than a fact may have. */
+export const MADE_UP_LONG_FACT = 'Made Up Co buys sample parts from Sample Corp under a 12 year deal signed for the dry run.';
+/** A fact that names a company the page does not hold. */
+export const MADE_UP_NOWHERE_FACT = 'Made Up Co buys sample parts from Nowhere Corp.';
 export const MADE_UP_SOURCE = 'Made Up Times';
-/** A pair's made-up sentence: both places' names, and the words "made-up". */
-export const madeUpSayOf = (first, second) => `${first.name} use ${second.name.toLowerCase()} in this made-up line.`;
 
-/** What a made-up answer is, by the pair's place in the run's order (its last digit). */
-export const DRY_KINDS = Object.freeze(['no', 'quote_changed', 'fact_will', 'say_company', 'no_buyer', 'good', 'good', 'good', 'good', 'good']);
+/**
+ * What a made-up answer is, by the pair's place in the run's order (its last digit), and what the second try brings
+ * where a check refused the first: `quote_changed` and `fact_will` are mended, `name_nowhere` is given again unchanged,
+ * `fact_long` is followed by the model's own no.
+ */
+export const DRY_KINDS = Object.freeze(['no', 'quote_changed', 'fact_will', 'name_nowhere', 'fact_long', 'good', 'good', 'good', 'good', 'good_other_extract']);
 export const dryKindOf = (position) => DRY_KINDS[position % DRY_KINDS.length];
+/** The kinds whose first answer a check refuses, and how each ends after its second try. */
+export const DRY_SECOND_TRIES = Object.freeze({ quote_changed: 'row', fact_will: 'row', name_nowhere: 'refused', fact_long: 'not_shown' });
 
 /** The made-up search: eight pages for any question, two that may be shown and six that must be dropped. */
 export function madeUpSearch({ today }) {
@@ -55,45 +69,41 @@ export function madeUpSearch({ today }) {
 }
 
 const answerOf = (json) => ({ content: [{ type: 'text', text: JSON.stringify(json) }], usage: { input_tokens: 0, output_tokens: 0 }, stop_reason: 'end_turn' });
-const NO = Object.freeze({ shown: false, item: null, quote: null, buys: null, fact: null, say: null, source: null });
+const NO = Object.freeze({ shown: false, item: null, quote: null, fact: null, source: null });
+const GOOD = Object.freeze({ shown: true, item: 1, quote: MADE_UP_QUOTE, fact: MADE_UP_FACT, source: MADE_UP_SOURCE });
 
-/** The buyer that fits a pair's first listed row. */
-function fittingBuysOf(pair) {
-  const row = pair.rows[0];
-  if (row.group === 'goesWith') return 'together';
-  return (row.group === 'needs') === (row.place === pair.first) ? 'first' : 'second';
-}
-/** A buyer that fits none of a pair's rows, unless one of them is "goes with". */
-const unfittingBuysOf = (pair) => (pair.rows.some((r) => r.group === 'goesWith') ? 'together' : fittingBuysOf(pair) === 'first' ? 'second' : 'first');
-
-/** A pair's made-up answer, by its place in the run's order. */
-export function madeUpAnswerOf(pair, position, placeOf) {
+/**
+ * A pair's made-up answer, by its place in the run's order. `second`: the answer to the second try, where the first was
+ * refused (DRY_SECOND_TRIES).
+ */
+export function madeUpAnswerOf(position, { second = false } = {}) {
   const kind = dryKindOf(position);
   if (kind === 'no') return NO;
-  const good = { shown: true, item: 1, quote: MADE_UP_QUOTE, buys: fittingBuysOf(pair), fact: MADE_UP_FACT, say: madeUpSayOf(placeOf(pair.first), placeOf(pair.second)), source: MADE_UP_SOURCE };
-  if (kind === 'quote_changed') return { ...good, quote: MADE_UP_QUOTE.replace('deal', 'seal') };
-  if (kind === 'fact_will') return { ...good, fact: 'Made Up Co will buy sample parts from Sample Corp.' };
-  if (kind === 'say_company') return { ...good, say: 'Nvidia chips are in this made-up line.' };
-  if (kind === 'no_buyer') return { ...good, buys: unfittingBuysOf(pair) };
-  return good;
+  if (kind === 'quote_changed') return second ? GOOD : { ...GOOD, quote: MADE_UP_QUOTE.replace('deal', 'seal') };
+  if (kind === 'fact_will') return second ? GOOD : { ...GOOD, fact: 'Made Up Co will buy sample parts from Sample Corp.' };
+  if (kind === 'name_nowhere') return { ...GOOD, fact: MADE_UP_NOWHERE_FACT };
+  if (kind === 'fact_long') return second ? NO : { ...GOOD, fact: MADE_UP_LONG_FACT };
+  if (kind === 'good_other_extract') return { ...GOOD, fact: MADE_UP_OTHER_FACT };
+  return GOOD;
 }
 
 /** A company's made-up answer: by its ticker, a few do not belong, and a few copy words the description does not hold. */
 export function madeUpCompanyAnswerOf(symbol) {
   const h = hashOf(`company ${symbol}`) % 9;
-  if (h === 0) return { symbol, belongs: false, does: null, words: null };
-  if (h === 1) return { symbol, belongs: true, does: 'Made-up sample parts', words: 'makes sample parts for another run' };
-  return { symbol, belongs: true, does: 'Made-up sample parts', words: 'makes sample parts for the dry run' };
+  if (h === 0) return { symbol, belongs: false, words: null };
+  if (h === 1) return { symbol, belongs: true, words: 'makes sample parts for another run' };
+  return { symbol, belongs: true, words: 'makes sample parts for the dry run' };
 }
 
 /**
  * The made-up model. It reads which turn it is from the answer's fixed form, the pair from the two areas' names in the
- * message, and each company from its line of data: it is given nothing a real model is not.
+ * message, whether it is a second try from the block under the message, and each company from its line of data: it is
+ * given nothing a real model is not. A pair's place is its place among the pairs a whole run looks up.
  */
 export function madeUpModel({ places }) {
   const placeOf = (id) => places.find((p) => p.id === id);
-  const order = runOrderOf(pairsOf(places));
-  const byNames = new Map(order.map((pair, position) => [`${placeOf(pair.first).name} | ${placeOf(pair.second).name}`, { pair, position }]));
+  const order = runOrderOf(lookUpsOf(pairsOf(places)));
+  const byNames = new Map(order.map((pair, position) => [`${placeOf(pair.first).name} | ${placeOf(pair.second).name}`, position]));
   return async (body) => {
     const user = String(body?.messages?.[0]?.content ?? '');
     if (body?.output_config?.format?.schema?.properties?.companies) {
@@ -102,19 +112,25 @@ export function madeUpModel({ places }) {
     }
     const first = /^First area: .* \(called "(.+)"\)$/m.exec(user)?.[1];
     const second = /^Second area: .* \(called "(.+)"\)$/m.exec(user)?.[1];
-    const found = byNames.get(`${first} | ${second}`);
-    if (!found) throw new Error('connections dry run: the made-up model was asked about a pair the list does not hold');
-    return answerOf(madeUpAnswerOf(found.pair, found.position, placeOf));
+    const position = byNames.get(`${first} | ${second}`);
+    if (position === undefined) throw new Error('connections dry run: the made-up model was asked about a pair the list does not look up');
+    return answerOf(madeUpAnswerOf(position, { second: user.split('\n').includes(SECOND_TRY_MARK) }));
   };
 }
 
-/** The made-up price vendor: a description and a market value for any ticker; a few have no description, a few no market value. */
-export function madeUpVendor() {
+/**
+ * The made-up price vendor: a description and a market value for any ticker; a few have no description, a few no market
+ * value. A company the list has on the big side of a place is given a big value, any other a small one, and a few of
+ * the others a value above every big one, so that the dry run walks "too big for the smaller side" too.
+ */
+export function madeUpVendor({ places = readList().places } = {}) {
+  const big = new Set(places.flatMap((p) => p.big));
   return async (symbol) => {
     const h = hashOf(`vendor ${symbol}`);
+    const value = big.has(symbol) ? 50_000_000_000 + (h % 900) * 1_000_000_000 : h % 13 === 0 ? 2_000_000_000_000 : 100_000_000 + (h % 90) * 100_000_000;
     return {
       General: { Code: symbol, Description: h % 23 === 0 ? null : `${symbol} is a made-up company for the dry run. It makes sample parts for the dry run and sells them to made-up buyers.` },
-      Highlights: { MarketCapitalization: h % 29 === 0 ? null : 100_000_000 + (h % 9000) * 100_000_000 },
+      Highlights: { MarketCapitalization: h % 29 === 0 ? null : value },
     };
   };
 }

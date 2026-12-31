@@ -12,7 +12,7 @@ import path from 'node:path';
 import { MODEL_PRICES, runTurn } from '../../api/_utils/sharedResearch/modelTurn.js';
 import { monthsBefore } from './checks.mjs';
 import { madeUpAnswerOf, madeUpModel } from './fakes.mjs';
-import { pairsOf, readList, runOrderOf } from './list.mjs';
+import { lookUpsOf, pairsOf, readList, runOrderOf } from './list.mjs';
 import { loadRun } from './readers.mjs';
 import { runConnections } from './run.mjs';
 
@@ -40,38 +40,45 @@ const answerOf = (json) => ({ content: [{ type: 'text', text: JSON.stringify(jso
 /** A made-up model: a good answer for every pair, its quote copied from the page it is shown; every company belongs. */
 export const taggedModel = (list) => {
   const placeOf = (id) => list.places.find((p) => p.id === id);
-  const order = runOrderOf(pairsOf(list.places));
+  const order = pairsOf(list.places);
   const base = madeUpModel({ places: list.places });
   return async (body) => {
     const user = String(body.messages[0].content);
     const lines = user.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
     if (body?.output_config?.format?.schema?.properties?.companies) {
-      return answerOf({ companies: lines.map(({ symbol }) => ({ symbol, belongs: true, does: 'Made-up power lines', words: TEST_VENDOR_WORDS })) });
+      return answerOf({ companies: lines.map(({ symbol }) => ({ symbol, belongs: true, words: TEST_VENDOR_WORDS })) });
     }
     const first = /^First area: .* \(called "(.+)"\)$/m.exec(user)[1];
     const second = /^Second area: .* \(called "(.+)"\)$/m.exec(user)[1];
     const pair = order.find((p) => placeOf(p.first).name === first && placeOf(p.second).name === second);
     if (!pair) return base(body);
     const quote = /Made Up Co buys sample parts called \w+ from Sample Corp/.exec(lines[0].extracts[0])[0];
-    return answerOf({ ...madeUpAnswerOf(pair, 5, placeOf), quote, fact: 'Made Up Co buys sample parts from Sample Corp.' });
+    return answerOf({ ...madeUpAnswerOf(5), quote, fact: 'Made Up Co buys sample parts from Sample Corp.' });
   };
 };
 
-/** A made-up price vendor: every company has a description and a market value of its own, by its place in the alphabet. */
-export const taggedVendor = () => async (symbol) => ({
-  General: { Description: `${symbol} ${TEST_VENDOR_WORDS}. It is a made-up company.` },
-  Highlights: { MarketCapitalization: 1_000_000_007 * ([...symbol].reduce((n, ch) => n * 31 + ch.charCodeAt(0), 7) % 9973 + 1) },
-});
+/**
+ * A made-up price vendor: every company has a description and a market value of its own, by its ticker. A company the
+ * list has on the big side of a place is worth more than every company it has on no big side, so that each stays on
+ * the side the list has it on.
+ */
+export const taggedVendor = (list = readList()) => {
+  const big = new Set(list.places.flatMap((p) => p.big));
+  return async (symbol) => ({
+    General: { Description: `${symbol} ${TEST_VENDOR_WORDS}. It is a made-up company.` },
+    Highlights: { MarketCapitalization: (big.has(symbol) ? 100_000_000_000_000 : 0) + 1_000_000_007 * ([...symbol].reduce((n, ch) => n * 31 + ch.charCodeAt(0), 7) % 9973 + 1) },
+  });
+};
 
 /**
  * One dry run in a temp folder of its own, with rows whose quotes differ, read back from its pages.
  * @returns {Promise<{ parent: string, out: object, run: object, list: object }>}
  */
 export async function dryRunForTests({ pairs = 16, pairIds = null, placeIds = ['chips', 'water', 'building-crews'], list = readList(), parent = mkdtempSync(path.join(os.tmpdir(), 'cn-after-test-')), name = 'dry-1' } = {}) {
-  const order = runOrderOf(pairsOf(list.places));
+  const order = runOrderOf(lookUpsOf(pairsOf(list.places)));
   const out = await runConnections(
     { runTurn, prices: MODEL_PRICES, list, now: () => TEST_NOW },
-    { mode: 'dry', parent, name, log: () => {}, parts: 'both', pairIds: pairIds ?? order.slice(0, pairs).map((p) => p.id), placeIds, dryModel: taggedModel(list), drySearch: taggedSearch(), dryVendor: taggedVendor() },
+    { mode: 'dry', parent, name, log: () => {}, parts: 'both', pairIds: pairIds ?? order.slice(0, pairs).map((p) => p.id), placeIds, dryModel: taggedModel(list), drySearch: taggedSearch(), dryVendor: taggedVendor(list) },
   );
   return { parent, out, run: loadRun(out.dir, list), list };
 }

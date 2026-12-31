@@ -1,0 +1,3183 @@
+{
+ "made": "2026-12-31",
+ "by": "the design thread",
+ "note": "The list for run 2. ids are run 1b's ids. uses: which side buys, uses or runs on the other (first, second, together). maps: the one group on each place's map. A group can name more than four: the file takes the first four that live, in this order. say is the sentence the player reads; ask is the search's question; belongs is the question for a company; does is the company's line. Nothing here says that a connection is true: a pair without a source is left out.",
+ "leftOut": [
+  "chips__power-plants",
+  "chip-making-machines__water",
+  "design-software__business-software",
+  "fast-links__cooling",
+  "machine-parts__copper",
+  "nuclear-fuel__heavy-machines",
+  "nuclear-fuel__grid-equipment"
+ ],
+ "pairs": [
+  {
+   "id": "chip-factories__chips",
+   "first": "chip-factories",
+   "second": "chips",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "chip-factories",
+     "group": "boughtBy",
+     "to": "chips"
+    },
+    {
+     "place": "chips",
+     "group": "needs",
+     "to": "chip-factories"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "AI chips are built in chip factories run by other companies.",
+   "ask": null
+  },
+  {
+   "id": "chips__design-software",
+   "first": "chips",
+   "second": "design-software",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "needs",
+     "to": "design-software"
+    },
+    {
+     "place": "design-software",
+     "group": "boughtBy",
+     "to": "chips"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Companies that make AI chips use special software to design them.",
+   "ask": null
+  },
+  {
+   "id": "chips__materials-and-gases",
+   "first": "chips",
+   "second": "materials-and-gases",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "needs",
+     "to": "materials-and-gases"
+    },
+    {
+     "place": "materials-and-gases",
+     "group": "boughtBy",
+     "to": "chips"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Making chips takes very pure gases and chemicals.",
+   "ask": null
+  },
+  {
+   "id": "chips__testing-and-packaging",
+   "first": "chips",
+   "second": "testing-and-packaging",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "needs",
+     "to": "testing-and-packaging"
+    },
+    {
+     "place": "testing-and-packaging",
+     "group": "boughtBy",
+     "to": "chips"
+    }
+   ],
+   "state": "look up",
+   "say": "Some chip companies pay other firms to package their chips.",
+   "ask": "Amkor or ASE annual report: chip companies such as Nvidia, AMD and Broadcom are customers for packaging and test services"
+  },
+  {
+   "id": "chips__chip-making-machines",
+   "first": "chips",
+   "second": "chip-making-machines",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "needs",
+     "to": "chip-making-machines"
+    },
+    {
+     "place": "chip-making-machines",
+     "group": "boughtBy",
+     "to": "chips"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Chip makers need special machines to build their chips.",
+   "ask": null
+  },
+  {
+   "id": "chips__data-centers",
+   "first": "chips",
+   "second": "data-centers",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "boughtBy",
+     "to": "data-centers"
+    },
+    {
+     "place": "data-centers",
+     "group": "needs",
+     "to": "chips"
+    }
+   ],
+   "state": "look up",
+   "say": "Data centers buy chips to do their computing.",
+   "ask": "Nvidia or AMD annual report: cloud companies and data centers buy our data center processors, large customers"
+  },
+  {
+   "id": "chips__phones",
+   "first": "chips",
+   "second": "phones",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "boughtBy",
+     "to": "phones"
+    },
+    {
+     "place": "phones",
+     "group": "needs",
+     "to": "chips"
+    }
+   ],
+   "state": "look up",
+   "say": "Phone makers buy chips from other companies.",
+   "ask": "Broadcom, Qualcomm or Skyworks annual report: Apple is a large customer that uses our chips in the iPhone"
+  },
+  {
+   "id": "chips__cars",
+   "first": "chips",
+   "second": "cars",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "boughtBy",
+     "to": "cars"
+    },
+    {
+     "place": "cars",
+     "group": "needs",
+     "to": "chips"
+    }
+   ],
+   "state": "look up",
+   "say": "Some car makers put AI chips in their cars.",
+   "ask": "Nvidia automotive customers: car makers such as Mercedes-Benz, Toyota or Rivian use Nvidia DRIVE chips in their cars"
+  },
+  {
+   "id": "chips__memory",
+   "first": "chips",
+   "second": "memory",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "goesWith",
+     "to": "memory"
+    },
+    {
+     "place": "memory",
+     "group": "goesWith",
+     "to": "chips"
+    }
+   ],
+   "state": "look up",
+   "say": "AI chips work side by side with memory chips.",
+   "ask": "Micron or SK hynix high-bandwidth memory is used in Nvidia and AMD AI processors, company news release"
+  },
+  {
+   "id": "chips__fast-links",
+   "first": "chips",
+   "second": "fast-links",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "goesWith",
+     "to": "fast-links"
+    },
+    {
+     "place": "fast-links",
+     "group": "goesWith",
+     "to": "chips"
+    }
+   ],
+   "state": "look up",
+   "say": "Fast cables join AI chips so they can work together.",
+   "ask": "Credo, Broadcom, Lumentum or Corning: cables and optical links that connect AI processors, company page or annual report"
+  },
+  {
+   "id": "chips__cooling",
+   "first": "chips",
+   "second": "cooling",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "chips",
+     "group": "goesWith",
+     "to": "cooling"
+    },
+    {
+     "place": "cooling",
+     "group": "goesWith",
+     "to": "chips"
+    }
+   ],
+   "state": "look up",
+   "say": "Cooling machines take the heat away from AI chips.",
+   "ask": "Vertiv liquid cooling for Nvidia processors, company news release: removes the heat from AI chips"
+  },
+  {
+   "id": "phones__chip-factories",
+   "first": "phones",
+   "second": "chip-factories",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "phones",
+     "group": "needs",
+     "to": "chip-factories"
+    },
+    {
+     "place": "chip-factories",
+     "group": "boughtBy",
+     "to": "phones"
+    }
+   ],
+   "state": "look up, new pair",
+   "say": "The chips in some phones are made at big chip factories.",
+   "ask": "TSMC makes the chips Apple designs for the iPhone, newspaper or annual report"
+  },
+  {
+   "id": "chip-making-machines__chip-factories",
+   "first": "chip-making-machines",
+   "second": "chip-factories",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "chip-making-machines",
+     "group": "boughtBy",
+     "to": "chip-factories"
+    },
+    {
+     "place": "chip-factories",
+     "group": "needs",
+     "to": "chip-making-machines"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Chip factories buy their tools from equipment makers.",
+   "ask": null
+  },
+  {
+   "id": "chip-making-machines__memory",
+   "first": "chip-making-machines",
+   "second": "memory",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "chip-making-machines",
+     "group": "boughtBy",
+     "to": "memory"
+    },
+    {
+     "place": "memory",
+     "group": "needs",
+     "to": "chip-making-machines"
+    }
+   ],
+   "state": "look up",
+   "say": "Memory makers buy the machines that make their chips.",
+   "ask": "Lam Research or ASML annual report: memory makers Samsung, SK hynix and Micron are customers that buy our systems"
+  },
+  {
+   "id": "chip-making-machines__machine-parts",
+   "first": "chip-making-machines",
+   "second": "machine-parts",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "chip-making-machines",
+     "group": "needs",
+     "to": "machine-parts"
+    },
+    {
+     "place": "machine-parts",
+     "group": "boughtBy",
+     "to": "chip-making-machines"
+    }
+   ],
+   "state": "look up",
+   "say": "Some chip-making machines are built with parts from other suppliers.",
+   "ask": "Ultra Clean Holdings or Ichor annual report: Lam Research and Applied Materials are our largest customers for subsystems"
+  },
+  {
+   "id": "chip-making-machines__materials-and-gases",
+   "first": "chip-making-machines",
+   "second": "materials-and-gases",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "chip-making-machines",
+     "group": "needs",
+     "to": "materials-and-gases"
+    },
+    {
+     "place": "materials-and-gases",
+     "group": "boughtBy",
+     "to": "chip-making-machines"
+    }
+   ],
+   "state": "look up",
+   "say": "Chip-making machines use special gases to do their work.",
+   "ask": "Linde, Air Liquide or Entegris: process gases used in etch and deposition tools that make chips, company page"
+  },
+  {
+   "id": "chip-making-machines__testing-and-packaging",
+   "first": "chip-making-machines",
+   "second": "testing-and-packaging",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "chip-making-machines",
+     "group": "boughtBy",
+     "to": "testing-and-packaging"
+    },
+    {
+     "place": "testing-and-packaging",
+     "group": "needs",
+     "to": "chip-making-machines"
+    }
+   ],
+   "state": "look up",
+   "say": "Some chip packaging companies buy machines from chip-tool makers.",
+   "ask": "Onto Innovation, KLA or Kulicke and Soffa annual report: packaging and test companies are customers for our equipment"
+  },
+  {
+   "id": "testing-and-packaging__copper",
+   "first": "testing-and-packaging",
+   "second": "copper",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "testing-and-packaging",
+     "group": "needs",
+     "to": "copper"
+    },
+    {
+     "place": "copper",
+     "group": "boughtBy",
+     "to": "testing-and-packaging"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Chip packaging companies buy copper as a raw material.",
+   "ask": null
+  },
+  {
+   "id": "testing-and-packaging__machine-parts",
+   "first": "testing-and-packaging",
+   "second": "machine-parts",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "testing-and-packaging",
+     "group": "needs",
+     "to": "machine-parts"
+    },
+    {
+     "place": "machine-parts",
+     "group": "boughtBy",
+     "to": "testing-and-packaging"
+    }
+   ],
+   "state": "look up",
+   "say": "Some machine parts go into tools that test and package chips.",
+   "ask": "Advanced Energy or MKS annual report: our products are used in back-end test and packaging equipment"
+  },
+  {
+   "id": "testing-and-packaging__chip-factories",
+   "first": "testing-and-packaging",
+   "second": "chip-factories",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "testing-and-packaging",
+     "group": "goesWith",
+     "to": "chip-factories"
+    },
+    {
+     "place": "chip-factories",
+     "group": "goesWith",
+     "to": "testing-and-packaging"
+    }
+   ],
+   "state": "look up",
+   "say": "Chips go from the factory to be tested and packaged.",
+   "ask": "ASE or Amkor annual report: wafers made by foundries such as TSMC are sent to us for packaging and testing"
+  },
+  {
+   "id": "memory__testing-and-packaging",
+   "first": "memory",
+   "second": "testing-and-packaging",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "memory",
+     "group": "needs",
+     "to": "testing-and-packaging"
+    },
+    {
+     "place": "testing-and-packaging",
+     "group": "boughtBy",
+     "to": "memory"
+    }
+   ],
+   "state": "look up",
+   "say": "Memory makers buy tools that test their chips.",
+   "ask": "FormFactor or Teradyne annual report: SK hynix, Samsung and Micron are customers for memory chip testing"
+  },
+  {
+   "id": "testing-and-packaging__factory-robots",
+   "first": "testing-and-packaging",
+   "second": "factory-robots",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "testing-and-packaging",
+     "group": "goesWith",
+     "to": "factory-robots"
+    },
+    {
+     "place": "factory-robots",
+     "group": "goesWith",
+     "to": "testing-and-packaging"
+    }
+   ],
+   "state": "look up",
+   "say": "The same company can make chip testers and factory robots.",
+   "ask": "Teradyne annual report: we design automated test systems for semiconductors and robotics products"
+  },
+  {
+   "id": "machine-parts__materials-and-gases",
+   "first": "machine-parts",
+   "second": "materials-and-gases",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "machine-parts",
+     "group": "goesWith",
+     "to": "materials-and-gases"
+    },
+    {
+     "place": "materials-and-gases",
+     "group": "goesWith",
+     "to": "machine-parts"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Special parts carry gases and chemicals through chip-making machines.",
+   "ask": null
+  },
+  {
+   "id": "machine-parts__chips",
+   "first": "machine-parts",
+   "second": "chips",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "machine-parts",
+     "group": "needs",
+     "to": "chips"
+    },
+    {
+     "place": "chips",
+     "group": "boughtBy",
+     "to": "machine-parts"
+    }
+   ],
+   "state": "look up",
+   "say": "Parts for chip-making machines have chips in them too.",
+   "ask": "Advanced Energy or MKS annual report: our power supplies contain integrated circuits and semiconductors that we buy from suppliers"
+  },
+  {
+   "id": "machine-parts__factory-robots",
+   "first": "machine-parts",
+   "second": "factory-robots",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "machine-parts",
+     "group": "goesWith",
+     "to": "factory-robots"
+    },
+    {
+     "place": "factory-robots",
+     "group": "goesWith",
+     "to": "machine-parts"
+    }
+   ],
+   "state": "look up",
+   "say": "Small robots move the chips around inside chip-making machines.",
+   "ask": "wafer handling robots inside semiconductor equipment: Brooks, Azenta or Ultra Clean precision robotics, company page or annual report"
+  },
+  {
+   "id": "memory__materials-and-gases",
+   "first": "memory",
+   "second": "materials-and-gases",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "memory",
+     "group": "needs",
+     "to": "materials-and-gases"
+    },
+    {
+     "place": "materials-and-gases",
+     "group": "boughtBy",
+     "to": "memory"
+    }
+   ],
+   "state": "look up",
+   "say": "Memory makers use very pure gases to make their chips.",
+   "ask": "Linde or Air Liquide supplies ultra-pure gases to the memory chip factories of Samsung, SK hynix or Micron, already running"
+  },
+  {
+   "id": "materials-and-gases__chip-factories",
+   "first": "materials-and-gases",
+   "second": "chip-factories",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "materials-and-gases",
+     "group": "boughtBy",
+     "to": "chip-factories"
+    },
+    {
+     "place": "chip-factories",
+     "group": "needs",
+     "to": "materials-and-gases"
+    }
+   ],
+   "state": "look up",
+   "say": "Chip factories need a steady flow of very pure gases.",
+   "ask": "Linde or Air Products supplies gases on site to semiconductor factories of TSMC, Samsung or Intel, annual report or news release"
+  },
+  {
+   "id": "chip-factories__water",
+   "first": "chip-factories",
+   "second": "water",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "chip-factories",
+     "group": "needs",
+     "to": "water"
+    },
+    {
+     "place": "water",
+     "group": "boughtBy",
+     "to": "chip-factories"
+    }
+   ],
+   "state": "look up",
+   "say": "Making chips takes a lot of very clean water.",
+   "ask": "ultrapure water is used in semiconductor manufacturing: Xylem, Ecolab, TSMC or Intel water page"
+  },
+  {
+   "id": "power-plants__chip-factories",
+   "first": "power-plants",
+   "second": "chip-factories",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "power-plants",
+     "group": "boughtBy",
+     "to": "chip-factories"
+    },
+    {
+     "place": "chip-factories",
+     "group": "needs",
+     "to": "power-plants"
+    }
+   ],
+   "state": "look up",
+   "say": "Chip factories use a lot of electricity.",
+   "ask": "TSMC, Intel or Micron electricity use of chip factories, sustainability report or newspaper"
+  },
+  {
+   "id": "chip-factories__building-crews",
+   "first": "chip-factories",
+   "second": "building-crews",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "chip-factories",
+     "group": "goesWith",
+     "to": "building-crews"
+    },
+    {
+     "place": "building-crews",
+     "group": "boughtBy",
+     "to": "chip-factories"
+    }
+   ],
+   "state": "look up",
+   "say": "Chip makers hire crews to build their factories.",
+   "ask": "EMCOR, Sterling, Quanta or Fluor annual report: construction work on semiconductor manufacturing plants"
+  },
+  {
+   "id": "factory-robots__chip-factories",
+   "first": "factory-robots",
+   "second": "chip-factories",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "factory-robots",
+     "group": "boughtBy",
+     "to": "chip-factories"
+    },
+    {
+     "place": "chip-factories",
+     "group": "goesWith",
+     "to": "factory-robots"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Chip factories use cameras that help machines line things up.",
+   "ask": null
+  },
+  {
+   "id": "cooling__chip-factories",
+   "first": "cooling",
+   "second": "chip-factories",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "cooling",
+     "group": "boughtBy",
+     "to": "chip-factories"
+    },
+    {
+     "place": "chip-factories",
+     "group": "goesWith",
+     "to": "cooling"
+    }
+   ],
+   "state": "look up",
+   "say": "Chip factories use big cooling machines.",
+   "ask": "Trane chillers and cooling towers for a semiconductor company's plants in Singapore, or Trane high tech and semiconductor cooling page"
+  },
+  {
+   "id": "design-software__data-centers",
+   "first": "design-software",
+   "second": "data-centers",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "design-software",
+     "group": "needs",
+     "to": "data-centers"
+    },
+    {
+     "place": "data-centers",
+     "group": "boughtBy",
+     "to": "design-software"
+    }
+   ],
+   "state": "look up",
+   "say": "Chip design software can run on computers in data centers.",
+   "ask": "Synopsys or Cadence cloud: chip design tools run on Amazon Web Services, Microsoft Azure or Google Cloud, company page"
+  },
+  {
+   "id": "phones__design-software",
+   "first": "phones",
+   "second": "design-software",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "phones",
+     "group": "needs",
+     "to": "design-software"
+    },
+    {
+     "place": "design-software",
+     "group": "boughtBy",
+     "to": "phones"
+    }
+   ],
+   "state": "look up",
+   "say": "Some phone makers use this software to design their own chips.",
+   "ask": "Samsung used Synopsys design software to make its first 3nm smartphone chip, news release or trade press"
+  },
+  {
+   "id": "design-software__cars",
+   "first": "design-software",
+   "second": "cars",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "design-software",
+     "group": "boughtBy",
+     "to": "cars"
+    },
+    {
+     "place": "cars",
+     "group": "goesWith",
+     "to": "design-software"
+    }
+   ],
+   "state": "look up",
+   "say": "Some car companies use chip design software for their electronics.",
+   "ask": "Tesla uses Synopsys software to develop its own custom car chip, newspaper; or a car maker that uses Cadence or Synopsys tools"
+  },
+  {
+   "id": "memory__data-centers",
+   "first": "memory",
+   "second": "data-centers",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "memory",
+     "group": "boughtBy",
+     "to": "data-centers"
+    },
+    {
+     "place": "data-centers",
+     "group": "goesWith",
+     "to": "memory"
+    }
+   ],
+   "state": "look up",
+   "say": "Data centers use a lot of memory chips.",
+   "ask": "Micron annual report: data center and cloud customers buy our memory chips, share of revenue"
+  },
+  {
+   "id": "memory__phones",
+   "first": "memory",
+   "second": "phones",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "memory",
+     "group": "boughtBy",
+     "to": "phones"
+    },
+    {
+     "place": "phones",
+     "group": "needs",
+     "to": "memory"
+    }
+   ],
+   "state": "look up",
+   "say": "Phone makers buy memory chips for their phones.",
+   "ask": "Micron annual report: smartphone makers buy our mobile memory and storage chips"
+  },
+  {
+   "id": "memory__cars",
+   "first": "memory",
+   "second": "cars",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "memory",
+     "group": "boughtBy",
+     "to": "cars"
+    },
+    {
+     "place": "cars",
+     "group": "goesWith",
+     "to": "memory"
+    }
+   ],
+   "state": "look up",
+   "say": "Some memory chips are made for use in cars.",
+   "ask": "Micron automotive memory used in cars for driver assistance and dashboards, company page or annual report"
+  },
+  {
+   "id": "fast-links__copper",
+   "first": "fast-links",
+   "second": "copper",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "fast-links",
+     "group": "needs",
+     "to": "copper"
+    },
+    {
+     "place": "copper",
+     "group": "boughtBy",
+     "to": "fast-links"
+    }
+   ],
+   "state": "look up",
+   "say": "Some of the cables that join computers are made of copper.",
+   "ask": "Credo or Amphenol annual report: copper cables that connect servers in data centers"
+  },
+  {
+   "id": "fast-links__data-centers",
+   "first": "fast-links",
+   "second": "data-centers",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "fast-links",
+     "group": "boughtBy",
+     "to": "data-centers"
+    },
+    {
+     "place": "data-centers",
+     "group": "needs",
+     "to": "fast-links"
+    }
+   ],
+   "state": "look up",
+   "say": "Data centers use fast cables to join their computers.",
+   "ask": "Corning, Credo or Arista annual report: cloud data center customers such as Microsoft, Meta and Amazon buy our products"
+  },
+  {
+   "id": "fast-links__home-internet",
+   "first": "fast-links",
+   "second": "home-internet",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "fast-links",
+     "group": "boughtBy",
+     "to": "home-internet"
+    },
+    {
+     "place": "home-internet",
+     "group": "needs",
+     "to": "fast-links"
+    }
+   ],
+   "state": "look up",
+   "say": "Home internet can travel through fiber cables.",
+   "ask": "Corning supplies AT&T, Verizon or Lumen with fiber cable for home internet, news release or annual report"
+  },
+  {
+   "id": "fast-links__building-crews",
+   "first": "fast-links",
+   "second": "building-crews",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "fast-links",
+     "group": "goesWith",
+     "to": "building-crews"
+    },
+    {
+     "place": "building-crews",
+     "group": "goesWith",
+     "to": "fast-links"
+    }
+   ],
+   "state": "look up",
+   "say": "Crews lay the cables that join data centers.",
+   "ask": "Dycom or MasTec annual report: crews install fiber cable for data centers and phone companies"
+  },
+  {
+   "id": "cooling__copper",
+   "first": "cooling",
+   "second": "copper",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "cooling",
+     "group": "needs",
+     "to": "copper"
+    },
+    {
+     "place": "copper",
+     "group": "boughtBy",
+     "to": "cooling"
+    }
+   ],
+   "state": "look up",
+   "say": "Cooling machines are made with copper.",
+   "ask": "AAON, Trane, Carrier or Lennox annual report: raw materials we buy include copper, steel and aluminum"
+  },
+  {
+   "id": "cooling__water",
+   "first": "cooling",
+   "second": "water",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "cooling",
+     "group": "needs",
+     "to": "water"
+    },
+    {
+     "place": "water",
+     "group": "boughtBy",
+     "to": "cooling"
+    }
+   ],
+   "state": "look up",
+   "say": "Some cooling systems use water to carry the heat away.",
+   "ask": "data center cooling uses water: Equinix, Digital Realty, Google or Microsoft water use for cooling, company page"
+  },
+  {
+   "id": "cooling__power-plants",
+   "first": "cooling",
+   "second": "power-plants",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "cooling",
+     "group": "needs",
+     "to": "power-plants"
+    },
+    {
+     "place": "power-plants",
+     "group": "goesWith",
+     "to": "cooling"
+    }
+   ],
+   "state": "look up",
+   "say": "Cooling uses a big part of a data center's electricity.",
+   "ask": "U.S. Department of Energy: cooling accounts for a share of the electricity a data center uses"
+  },
+  {
+   "id": "cooling__data-centers",
+   "first": "cooling",
+   "second": "data-centers",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "cooling",
+     "group": "boughtBy",
+     "to": "data-centers"
+    },
+    {
+     "place": "data-centers",
+     "group": "needs",
+     "to": "cooling"
+    }
+   ],
+   "state": "look up",
+   "say": "Data centers buy machines that keep their computers cool.",
+   "ask": "Vertiv or Modine annual report: data center customers buy our cooling systems"
+  },
+  {
+   "id": "cooling__homes",
+   "first": "cooling",
+   "second": "homes",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "cooling",
+     "group": "boughtBy",
+     "to": "homes"
+    },
+    {
+     "place": "homes",
+     "group": "needs",
+     "to": "cooling"
+    }
+   ],
+   "state": "look up",
+   "say": "New homes come with machines for heating and cooling.",
+   "ask": "Lennox, Carrier or Trane annual report: home builders and residential new construction buy heating and cooling systems"
+  },
+  {
+   "id": "power-plants__nuclear-fuel",
+   "first": "power-plants",
+   "second": "nuclear-fuel",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "power-plants",
+     "group": "needs",
+     "to": "nuclear-fuel"
+    },
+    {
+     "place": "nuclear-fuel",
+     "group": "boughtBy",
+     "to": "power-plants"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Nuclear plants run on fuel that power companies buy.",
+   "ask": null
+  },
+  {
+   "id": "power-plants__natural-gas",
+   "first": "power-plants",
+   "second": "natural-gas",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "power-plants",
+     "group": "needs",
+     "to": "natural-gas"
+    },
+    {
+     "place": "natural-gas",
+     "group": "boughtBy",
+     "to": "power-plants"
+    }
+   ],
+   "state": "look up",
+   "say": "Some power plants burn natural gas to make electricity.",
+   "ask": "Vistra, NRG or Duke Energy annual report: natural gas-fueled power plants and the gas they buy"
+  },
+  {
+   "id": "power-plants__grid-equipment",
+   "first": "power-plants",
+   "second": "grid-equipment",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "power-plants",
+     "group": "needs",
+     "to": "grid-equipment"
+    },
+    {
+     "place": "grid-equipment",
+     "group": "boughtBy",
+     "to": "power-plants"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Power plants need grid hardware to send their electricity out.",
+   "ask": null
+  },
+  {
+   "id": "power-plants__building-crews",
+   "first": "power-plants",
+   "second": "building-crews",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "power-plants",
+     "group": "needs",
+     "to": "building-crews"
+    },
+    {
+     "place": "building-crews",
+     "group": "boughtBy",
+     "to": "power-plants"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Building crews put up power lines and power plants.",
+   "ask": null
+  },
+  {
+   "id": "power-plants__data-centers",
+   "first": "power-plants",
+   "second": "data-centers",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "power-plants",
+     "group": "boughtBy",
+     "to": "data-centers"
+    },
+    {
+     "place": "data-centers",
+     "group": "needs",
+     "to": "power-plants"
+    }
+   ],
+   "state": "look up",
+   "say": "Some data centers buy electricity straight from a power plant.",
+   "ask": "Talen sells electricity from its power plant to Amazon data centers, or Constellation to Microsoft or Meta, news release"
+  },
+  {
+   "id": "power-plants__cars",
+   "first": "power-plants",
+   "second": "cars",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "power-plants",
+     "group": "boughtBy",
+     "to": "cars"
+    },
+    {
+     "place": "cars",
+     "group": "goesWith",
+     "to": "power-plants"
+    }
+   ],
+   "state": "look up",
+   "say": "Electric cars run on electricity, not on gas.",
+   "ask": "electric cars charging and the electricity they use: Duke Energy, Southern Company or U.S. Department of Energy page"
+  },
+  {
+   "id": "power-plants__power-lines",
+   "first": "power-plants",
+   "second": "power-lines",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "power-plants",
+     "group": "goesWith",
+     "to": "power-lines"
+    },
+    {
+     "place": "power-lines",
+     "group": "goesWith",
+     "to": "power-plants"
+    }
+   ],
+   "state": "look up",
+   "say": "Power lines carry electricity away from the power plants.",
+   "ask": "American Electric Power, Duke Energy or U.S. Energy Information Administration: transmission lines carry electricity from power plants"
+  },
+  {
+   "id": "materials-and-gases__power-plants",
+   "first": "materials-and-gases",
+   "second": "power-plants",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "materials-and-gases",
+     "group": "needs",
+     "to": "power-plants"
+    },
+    {
+     "place": "power-plants",
+     "group": "boughtBy",
+     "to": "materials-and-gases"
+    }
+   ],
+   "state": "look up",
+   "say": "Making industrial gases takes a lot of electricity.",
+   "ask": "Air Products or Linde annual report: electricity is the largest cost in making atmospheric gases"
+  },
+  {
+   "id": "materials-and-gases__natural-gas",
+   "first": "materials-and-gases",
+   "second": "natural-gas",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "materials-and-gases",
+     "group": "needs",
+     "to": "natural-gas"
+    },
+    {
+     "place": "natural-gas",
+     "group": "boughtBy",
+     "to": "materials-and-gases"
+    }
+   ],
+   "state": "look up",
+   "say": "Some industrial gases are made from natural gas.",
+   "ask": "Air Products or Linde annual report: natural gas is the raw material for making hydrogen"
+  },
+  {
+   "id": "data-centers__nuclear-fuel",
+   "first": "data-centers",
+   "second": "nuclear-fuel",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "data-centers",
+     "group": "goesWith",
+     "to": "nuclear-fuel"
+    },
+    {
+     "place": "nuclear-fuel",
+     "group": "goesWith",
+     "to": "data-centers"
+    }
+   ],
+   "state": "look up, new pair",
+   "say": "Some data centers run on power from nuclear plants.",
+   "ask": "Amazon data center powered by the Susquehanna nuclear plant, or Meta and the Clinton nuclear plant, news release or newspaper"
+  },
+  {
+   "id": "grid-equipment__copper",
+   "first": "grid-equipment",
+   "second": "copper",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "grid-equipment",
+     "group": "needs",
+     "to": "copper"
+    },
+    {
+     "place": "copper",
+     "group": "boughtBy",
+     "to": "grid-equipment"
+    }
+   ],
+   "state": "look up",
+   "say": "Makers of grid equipment buy copper to build it.",
+   "ask": "Hubbell, Eaton or Powell annual report: raw materials we buy include copper, steel and aluminum"
+  },
+  {
+   "id": "grid-equipment__power-lines",
+   "first": "grid-equipment",
+   "second": "power-lines",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "grid-equipment",
+     "group": "boughtBy",
+     "to": "power-lines"
+    },
+    {
+     "place": "power-lines",
+     "group": "needs",
+     "to": "grid-equipment"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Power companies buy transformers and turbines from equipment makers.",
+   "ask": null
+  },
+  {
+   "id": "data-centers__grid-equipment",
+   "first": "data-centers",
+   "second": "grid-equipment",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "data-centers",
+     "group": "goesWith",
+     "to": "grid-equipment"
+    },
+    {
+     "place": "grid-equipment",
+     "group": "boughtBy",
+     "to": "data-centers"
+    }
+   ],
+   "state": "look up",
+   "say": "Data centers buy big electrical gear for their power.",
+   "ask": "Eaton, Powell or Vertiv annual report: data center customers buy switchgear, transformers and power equipment"
+  },
+  {
+   "id": "grid-equipment__homes",
+   "first": "grid-equipment",
+   "second": "homes",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "grid-equipment",
+     "group": "boughtBy",
+     "to": "homes"
+    },
+    {
+     "place": "homes",
+     "group": "needs",
+     "to": "grid-equipment"
+    }
+   ],
+   "state": "look up",
+   "say": "Homes use electrical gear such as breaker boxes.",
+   "ask": "Eaton, Hubbell or Generac annual report: residential products such as circuit breakers and loadcenters for homes"
+  },
+  {
+   "id": "grid-equipment__building-crews",
+   "first": "grid-equipment",
+   "second": "building-crews",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "grid-equipment",
+     "group": "goesWith",
+     "to": "building-crews"
+    },
+    {
+     "place": "building-crews",
+     "group": "goesWith",
+     "to": "grid-equipment"
+    }
+   ],
+   "state": "look up",
+   "say": "Crews put in the big electrical gear on the grid.",
+   "ask": "Quanta, MYR Group or Primoris annual report: we install substations, transformers and electrical equipment"
+  },
+  {
+   "id": "power-lines__copper",
+   "first": "power-lines",
+   "second": "copper",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "power-lines",
+     "group": "needs",
+     "to": "copper"
+    },
+    {
+     "place": "copper",
+     "group": "boughtBy",
+     "to": "power-lines"
+    }
+   ],
+   "state": "look up",
+   "say": "Copper is used in the gear that carries electricity.",
+   "ask": "Freeport-McMoRan annual report or Copper Development Association: copper is used in power transmission and distribution"
+  },
+  {
+   "id": "power-lines__homes",
+   "first": "power-lines",
+   "second": "homes",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "power-lines",
+     "group": "boughtBy",
+     "to": "homes"
+    },
+    {
+     "place": "homes",
+     "group": "goesWith",
+     "to": "power-lines"
+    }
+   ],
+   "state": "look up",
+   "say": "Homes get their electricity from power companies.",
+   "ask": "Duke Energy or American Electric Power annual report: residential customers we serve with electricity"
+  },
+  {
+   "id": "power-lines__building-crews",
+   "first": "power-lines",
+   "second": "building-crews",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "power-lines",
+     "group": "needs",
+     "to": "building-crews"
+    },
+    {
+     "place": "building-crews",
+     "group": "boughtBy",
+     "to": "power-lines"
+    }
+   ],
+   "state": "look up",
+   "say": "Power companies hire crews to build and fix their lines.",
+   "ask": "MYR Group, Quanta or Primoris annual report: electric utilities are our customers for power line work"
+  },
+  {
+   "id": "building-crews__heavy-machines",
+   "first": "building-crews",
+   "second": "heavy-machines",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "building-crews",
+     "group": "needs",
+     "to": "heavy-machines"
+    },
+    {
+     "place": "heavy-machines",
+     "group": "boughtBy",
+     "to": "building-crews"
+    }
+   ],
+   "state": "look up",
+   "say": "Building crews use trucks, cranes and digging machines.",
+   "ask": "Quanta, MasTec or Primoris annual report: our fleet of trucks, cranes, backhoes and trenchers"
+  },
+  {
+   "id": "building-crews__copper",
+   "first": "building-crews",
+   "second": "copper",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "building-crews",
+     "group": "needs",
+     "to": "copper"
+    },
+    {
+     "place": "copper",
+     "group": "boughtBy",
+     "to": "building-crews"
+    }
+   ],
+   "state": "look up",
+   "say": "Crews use copper wire in the things they build.",
+   "ask": "IES Holdings or EMCOR annual report: copper wire and other materials we buy for our projects"
+  },
+  {
+   "id": "data-centers__building-crews",
+   "first": "data-centers",
+   "second": "building-crews",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "data-centers",
+     "group": "goesWith",
+     "to": "building-crews"
+    },
+    {
+     "place": "building-crews",
+     "group": "boughtBy",
+     "to": "data-centers"
+    }
+   ],
+   "state": "look up",
+   "say": "Data centers need crews to build and wire them.",
+   "ask": "IES Holdings, EMCOR or Sterling annual report: data center customers for construction and electrical work"
+  },
+  {
+   "id": "homes__building-crews",
+   "first": "homes",
+   "second": "building-crews",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "homes",
+     "group": "needs",
+     "to": "building-crews"
+    },
+    {
+     "place": "building-crews",
+     "group": "boughtBy",
+     "to": "homes"
+    }
+   ],
+   "state": "look up",
+   "say": "Home builders hire crews to put in the wiring.",
+   "ask": "IES Holdings annual report: residential electrical work for home builders such as D.R. Horton and Lennar"
+  },
+  {
+   "id": "heavy-machines__chips",
+   "first": "heavy-machines",
+   "second": "chips",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "heavy-machines",
+     "group": "needs",
+     "to": "chips"
+    },
+    {
+     "place": "chips",
+     "group": "boughtBy",
+     "to": "heavy-machines"
+    }
+   ],
+   "state": "look up",
+   "say": "Some self-driving heavy machines run on AI chips.",
+   "ask": "Caterpillar or Deere self-driving machines use Nvidia processors, news release"
+  },
+  {
+   "id": "heavy-machines__copper",
+   "first": "heavy-machines",
+   "second": "copper",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "heavy-machines",
+     "group": "boughtBy",
+     "to": "copper"
+    },
+    {
+     "place": "copper",
+     "group": "needs",
+     "to": "heavy-machines"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Copper miners use big machines and have worn ones rebuilt.",
+   "ask": null
+  },
+  {
+   "id": "heavy-machines__homes",
+   "first": "heavy-machines",
+   "second": "homes",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "heavy-machines",
+     "group": "boughtBy",
+     "to": "homes"
+    },
+    {
+     "place": "homes",
+     "group": "goesWith",
+     "to": "heavy-machines"
+    }
+   ],
+   "state": "look up",
+   "say": "Digging machines get the land ready for new homes.",
+   "ask": "excavators and loaders used by home builders for site work and residential construction, Caterpillar or Deere page"
+  },
+  {
+   "id": "heavy-machines__factory-robots",
+   "first": "heavy-machines",
+   "second": "factory-robots",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "heavy-machines",
+     "group": "goesWith",
+     "to": "factory-robots"
+    },
+    {
+     "place": "factory-robots",
+     "group": "goesWith",
+     "to": "heavy-machines"
+    }
+   ],
+   "state": "look up",
+   "say": "Some heavy machines are built with help from robots.",
+   "ask": "Deere uses welding robots on the assembly line for its tractors and construction machines, Assembly Magazine or company page"
+  },
+  {
+   "id": "pipelines__heavy-machines",
+   "first": "pipelines",
+   "second": "heavy-machines",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "pipelines",
+     "group": "needs",
+     "to": "heavy-machines"
+    },
+    {
+     "place": "heavy-machines",
+     "group": "boughtBy",
+     "to": "pipelines"
+    }
+   ],
+   "state": "look up",
+   "say": "Big machines lift and lay the pipes for a pipeline.",
+   "ask": "Caterpillar pipelayers used to build oil and gas pipelines, company page"
+  },
+  {
+   "id": "pipelines__building-crews",
+   "first": "pipelines",
+   "second": "building-crews",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "pipelines",
+     "group": "needs",
+     "to": "building-crews"
+    },
+    {
+     "place": "building-crews",
+     "group": "boughtBy",
+     "to": "pipelines"
+    }
+   ],
+   "state": "look up",
+   "say": "Crews build the pipelines that carry oil and gas.",
+   "ask": "Primoris, MasTec or Quanta annual report: pipeline construction for oil and gas companies"
+  },
+  {
+   "id": "cars__copper",
+   "first": "cars",
+   "second": "copper",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "cars",
+     "group": "needs",
+     "to": "copper"
+    },
+    {
+     "place": "copper",
+     "group": "boughtBy",
+     "to": "cars"
+    }
+   ],
+   "state": "look up",
+   "say": "Electric cars have a lot of copper in them.",
+   "ask": "Copper Development Association or Freeport-McMoRan: how much copper an electric car uses"
+  },
+  {
+   "id": "copper__homes",
+   "first": "copper",
+   "second": "homes",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "copper",
+     "group": "boughtBy",
+     "to": "homes"
+    },
+    {
+     "place": "homes",
+     "group": "needs",
+     "to": "copper"
+    }
+   ],
+   "state": "look up",
+   "say": "Homes are built with copper wires and pipes.",
+   "ask": "Mueller Industries, Encore Wire or Copper Development Association: copper wire and tube used in home building"
+  },
+  {
+   "id": "copper__water",
+   "first": "copper",
+   "second": "water",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "copper",
+     "group": "needs",
+     "to": "water"
+    },
+    {
+     "place": "water",
+     "group": "boughtBy",
+     "to": "copper"
+    }
+   ],
+   "state": "look up",
+   "say": "Copper mines need a lot of water.",
+   "ask": "Freeport-McMoRan or Southern Copper annual report: water supply for our copper mines"
+  },
+  {
+   "id": "natural-gas__pipelines",
+   "first": "natural-gas",
+   "second": "pipelines",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "natural-gas",
+     "group": "needs",
+     "to": "pipelines"
+    },
+    {
+     "place": "pipelines",
+     "group": "boughtBy",
+     "to": "natural-gas"
+    }
+   ],
+   "state": "look up",
+   "say": "Gas drillers use pipelines to move their gas.",
+   "ask": "EQT, Range Resources or Antero annual report: we use pipelines to transport our natural gas to market"
+  },
+  {
+   "id": "natural-gas__water",
+   "first": "natural-gas",
+   "second": "water",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "natural-gas",
+     "group": "needs",
+     "to": "water"
+    },
+    {
+     "place": "water",
+     "group": "boughtBy",
+     "to": "natural-gas"
+    }
+   ],
+   "state": "look up",
+   "say": "Gas drillers pump water underground to free the gas.",
+   "ask": "Antero, Range Resources or EQT annual report: hydraulic fracturing uses water, sand and chemicals pumped underground"
+  },
+  {
+   "id": "natural-gas__homes",
+   "first": "natural-gas",
+   "second": "homes",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "natural-gas",
+     "group": "boughtBy",
+     "to": "homes"
+    },
+    {
+     "place": "homes",
+     "group": "goesWith",
+     "to": "natural-gas"
+    }
+   ],
+   "state": "look up",
+   "say": "Some homes are heated with natural gas.",
+   "ask": "U.S. Energy Information Administration: natural gas is used to heat homes, share of households"
+  },
+  {
+   "id": "pipelines__power-plants",
+   "first": "pipelines",
+   "second": "power-plants",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "pipelines",
+     "group": "boughtBy",
+     "to": "power-plants"
+    },
+    {
+     "place": "power-plants",
+     "group": "goesWith",
+     "to": "pipelines"
+    }
+   ],
+   "state": "look up",
+   "say": "Power plants get their natural gas through pipelines.",
+   "ask": "Kinder Morgan or Williams annual report: our pipelines deliver natural gas to power plants"
+  },
+  {
+   "id": "nuclear-fuel__water",
+   "first": "nuclear-fuel",
+   "second": "water",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "nuclear-fuel",
+     "group": "needs",
+     "to": "water"
+    },
+    {
+     "place": "water",
+     "group": "boughtBy",
+     "to": "nuclear-fuel"
+    }
+   ],
+   "state": "look up, new pair",
+   "say": "Some uranium is mined by pumping water through the rock.",
+   "ask": "Uranium Energy, enCore or Cameco annual report: in-situ recovery pumps groundwater through the ore to dissolve uranium"
+  },
+  {
+   "id": "materials-and-gases__nuclear-fuel",
+   "first": "materials-and-gases",
+   "second": "nuclear-fuel",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "materials-and-gases",
+     "group": "boughtBy",
+     "to": "nuclear-fuel"
+    },
+    {
+     "place": "nuclear-fuel",
+     "group": "needs",
+     "to": "materials-and-gases"
+    }
+   ],
+   "state": "look up, new pair",
+   "say": "Some uranium miners use oxygen to wash it out of rock.",
+   "ask": "Uranium Energy news release or annual report: oxygen and carbon dioxide are delivered and used for in-situ recovery of uranium"
+  },
+  {
+   "id": "water__power-plants",
+   "first": "water",
+   "second": "power-plants",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "water",
+     "group": "needs",
+     "to": "power-plants"
+    },
+    {
+     "place": "power-plants",
+     "group": "boughtBy",
+     "to": "water"
+    }
+   ],
+   "state": "look up",
+   "say": "It takes electricity to clean water and pump it.",
+   "ask": "U.S. Environmental Protection Agency or Xylem: electricity used by water and wastewater plants"
+  },
+  {
+   "id": "materials-and-gases__water",
+   "first": "materials-and-gases",
+   "second": "water",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "materials-and-gases",
+     "group": "boughtBy",
+     "to": "water"
+    },
+    {
+     "place": "water",
+     "group": "needs",
+     "to": "materials-and-gases"
+    }
+   ],
+   "state": "look up",
+   "say": "Some gases are used to clean water.",
+   "ask": "Linde or Air Products water treatment: oxygen and carbon dioxide used to treat water, company page"
+  },
+  {
+   "id": "water__homes",
+   "first": "water",
+   "second": "homes",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "water",
+     "group": "boughtBy",
+     "to": "homes"
+    },
+    {
+     "place": "homes",
+     "group": "goesWith",
+     "to": "water"
+    }
+   ],
+   "state": "look up",
+   "say": "Homes get clean water from water companies.",
+   "ask": "American Water Works or American States Water annual report: residential customers we serve with water"
+  },
+  {
+   "id": "cars__factory-robots",
+   "first": "cars",
+   "second": "factory-robots",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "cars",
+     "group": "needs",
+     "to": "factory-robots"
+    },
+    {
+     "place": "factory-robots",
+     "group": "boughtBy",
+     "to": "cars"
+    }
+   ],
+   "state": "look up",
+   "say": "Car makers use robots to build their cars.",
+   "ask": "Cognex, Rockwell or FANUC annual report: car makers are customers for factory robots and automation"
+  },
+  {
+   "id": "factory-robots__chips",
+   "first": "factory-robots",
+   "second": "chips",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "factory-robots",
+     "group": "needs",
+     "to": "chips"
+    },
+    {
+     "place": "chips",
+     "group": "boughtBy",
+     "to": "factory-robots"
+    }
+   ],
+   "state": "look up",
+   "say": "Some factory robots run on AI chips.",
+   "ask": "Teradyne Robotics, Rockwell or Cognex products use Nvidia processors, news release"
+  },
+  {
+   "id": "data-centers__business-software",
+   "first": "data-centers",
+   "second": "business-software",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "data-centers",
+     "group": "boughtBy",
+     "to": "business-software"
+    },
+    {
+     "place": "business-software",
+     "group": "needs",
+     "to": "data-centers"
+    }
+   ],
+   "state": "look up",
+   "say": "Business software runs on computers in data centers.",
+   "ask": "Salesforce, ServiceNow or Box annual report: we run our service from data centers operated by others"
+  },
+  {
+   "id": "business-software__hospitals",
+   "first": "business-software",
+   "second": "hospitals",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "business-software",
+     "group": "boughtBy",
+     "to": "hospitals"
+    },
+    {
+     "place": "hospitals",
+     "group": "needs",
+     "to": "business-software"
+    }
+   ],
+   "state": "look up",
+   "say": "Hospitals keep patient records on software they buy.",
+   "ask": "MEDITECH, Oracle Health or Epic patient record software now live at HCA or other hospitals, news release"
+  },
+  {
+   "id": "building-crews__business-software",
+   "first": "building-crews",
+   "second": "business-software",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "building-crews",
+     "group": "goesWith",
+     "to": "business-software"
+    },
+    {
+     "place": "business-software",
+     "group": "boughtBy",
+     "to": "building-crews"
+    }
+   ],
+   "state": "look up, new pair",
+   "say": "Building crews use software to plan and track their work.",
+   "ask": "Procore annual report: contractors use our construction management software"
+  },
+  {
+   "id": "business-software__home-internet",
+   "first": "business-software",
+   "second": "home-internet",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "business-software",
+     "group": "boughtBy",
+     "to": "home-internet"
+    },
+    {
+     "place": "home-internet",
+     "group": "goesWith",
+     "to": "business-software"
+    }
+   ],
+   "state": "look up, new pair",
+   "say": "Some phone companies use business software to serve customers.",
+   "ask": "ServiceNow or Salesforce customers AT&T, Verizon, T-Mobile or Comcast, company page or news release"
+  },
+  {
+   "id": "materials-and-gases__hospitals",
+   "first": "materials-and-gases",
+   "second": "hospitals",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "materials-and-gases",
+     "group": "boughtBy",
+     "to": "hospitals"
+    },
+    {
+     "place": "hospitals",
+     "group": "needs",
+     "to": "materials-and-gases"
+    }
+   ],
+   "state": "lives after run-1b",
+   "say": "Hospitals get the gases they need for patient care from gas makers.",
+   "ask": null
+  },
+  {
+   "id": "hospitals__power-plants",
+   "first": "hospitals",
+   "second": "power-plants",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "hospitals",
+     "group": "needs",
+     "to": "power-plants"
+    },
+    {
+     "place": "power-plants",
+     "group": "boughtBy",
+     "to": "hospitals"
+    }
+   ],
+   "state": "look up",
+   "say": "Hospitals use a lot of electricity.",
+   "ask": "U.S. Department of Energy or Energy Information Administration: electricity use of hospitals"
+  },
+  {
+   "id": "hospitals__water",
+   "first": "hospitals",
+   "second": "water",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "hospitals",
+     "group": "needs",
+     "to": "water"
+    },
+    {
+     "place": "water",
+     "group": "boughtBy",
+     "to": "hospitals"
+    }
+   ],
+   "state": "look up",
+   "say": "Hospitals need clean, safe water.",
+   "ask": "Ecolab water safety programs for hospitals, company page or annual report"
+  },
+  {
+   "id": "home-internet__building-crews",
+   "first": "home-internet",
+   "second": "building-crews",
+   "uses": "first",
+   "maps": [
+    {
+     "place": "home-internet",
+     "group": "needs",
+     "to": "building-crews"
+    },
+    {
+     "place": "building-crews",
+     "group": "boughtBy",
+     "to": "home-internet"
+    }
+   ],
+   "state": "look up",
+   "say": "Crews lay the cables that bring internet to homes.",
+   "ask": "Dycom or MasTec annual report: AT&T, Comcast and Verizon are customers for laying fiber and cable"
+  },
+  {
+   "id": "data-centers__home-internet",
+   "first": "data-centers",
+   "second": "home-internet",
+   "uses": "second",
+   "maps": [
+    {
+     "place": "data-centers",
+     "group": "boughtBy",
+     "to": "home-internet"
+    },
+    {
+     "place": "home-internet",
+     "group": "needs",
+     "to": "data-centers"
+    }
+   ],
+   "state": "look up",
+   "say": "Phone companies rent space on towers that others own.",
+   "ask": "American Tower or Crown Castle annual report: T-Mobile, AT&T and Verizon are tenants that lease space on our towers"
+  },
+  {
+   "id": "phones__home-internet",
+   "first": "phones",
+   "second": "home-internet",
+   "uses": "together",
+   "maps": [
+    {
+     "place": "phones",
+     "group": "goesWith",
+     "to": "home-internet"
+    },
+    {
+     "place": "home-internet",
+     "group": "goesWith",
+     "to": "phones"
+    }
+   ],
+   "state": "look up",
+   "say": "Phone companies sell phones along with their service.",
+   "ask": "T-Mobile, Verizon or AT&T annual report: we sell smartphones to our wireless customers, equipment revenue"
+  }
+ ],
+ "places": [
+  {
+   "id": "chips",
+   "needs": [
+    "chip-factories",
+    "design-software",
+    "materials-and-gases",
+    "testing-and-packaging",
+    "chip-making-machines"
+   ],
+   "boughtBy": [
+    "data-centers",
+    "phones",
+    "cars",
+    "factory-robots",
+    "heavy-machines",
+    "machine-parts"
+   ],
+   "goesWith": [
+    "memory",
+    "fast-links",
+    "cooling"
+   ],
+   "belongs": "Makes or designs computer chips for AI, data centers or networks",
+   "smaller": [
+    "RMBS",
+    "SMTC",
+    "MXL"
+   ],
+   "big": [
+    "NVDA",
+    "AVGO",
+    "AMD"
+   ],
+   "does": {
+    "RMBS": "Chips that help memory run faster",
+    "SMTC": "Chips that send data over cables",
+    "MXL": "Chips that send data through networks",
+    "NVDA": "Chips that run AI",
+    "AVGO": "Custom AI chips and network chips",
+    "AMD": "AI chips and computer processors"
+   }
+  },
+  {
+   "id": "chip-making-machines",
+   "needs": [
+    "machine-parts",
+    "materials-and-gases"
+   ],
+   "boughtBy": [
+    "chips",
+    "chip-factories",
+    "memory",
+    "testing-and-packaging"
+   ],
+   "goesWith": [],
+   "belongs": "Makes machines used to make, clean, measure or check computer chips",
+   "smaller": [
+    "ONTO",
+    "ACLS",
+    "ACMR"
+   ],
+   "big": [
+    "AMAT",
+    "LRCX",
+    "KLAC",
+    "ASML"
+   ],
+   "does": {
+    "ONTO": "Machines that measure and check chips",
+    "ACLS": "Machines that add ions to chip wafers",
+    "ACMR": "Machines that clean chip wafers",
+    "AMAT": "Machines that build up and etch chips",
+    "LRCX": "Machines that etch and clean chips",
+    "KLAC": "Machines that check chips for flaws",
+    "ASML": "Machines that print chips with light"
+   }
+  },
+  {
+   "id": "testing-and-packaging",
+   "needs": [
+    "chip-making-machines",
+    "copper",
+    "machine-parts"
+   ],
+   "boughtBy": [
+    "chips",
+    "memory"
+   ],
+   "goesWith": [
+    "chip-factories",
+    "factory-robots"
+   ],
+   "belongs": "Tests or packages computer chips, or makes the tools that do it",
+   "smaller": [
+    "AEHR",
+    "COHU",
+    "FORM"
+   ],
+   "big": [
+    "TER",
+    "AMKR",
+    "ASX"
+   ],
+   "does": {
+    "AEHR": "Machines that test chips under stress",
+    "COHU": "Machines that handle and test chips",
+    "FORM": "Tools that touch and test chips",
+    "TER": "Machines that test chips",
+    "AMKR": "Packages and tests chips for others",
+    "ASX": "Packages and tests chips for others"
+   }
+  },
+  {
+   "id": "materials-and-gases",
+   "needs": [
+    "power-plants",
+    "natural-gas"
+   ],
+   "boughtBy": [
+    "chip-factories",
+    "hospitals",
+    "water",
+    "memory",
+    "chips",
+    "chip-making-machines",
+    "nuclear-fuel"
+   ],
+   "goesWith": [
+    "machine-parts"
+   ],
+   "belongs": "Makes industrial gases, chemicals, or materials that chips are made with",
+   "smaller": [
+    "AXTI",
+    "PLAB",
+    "ENTG"
+   ],
+   "big": [
+    "LIN",
+    "APD",
+    "Q"
+   ],
+   "does": {
+    "AXTI": "Special wafers that chips are built on",
+    "PLAB": "Masks used to print chips",
+    "ENTG": "Pure chemicals and filters for chips",
+    "LIN": "Industrial gases such as oxygen",
+    "APD": "Industrial gases such as hydrogen",
+    "Q": "Materials for making chips"
+   }
+  },
+  {
+   "id": "design-software",
+   "needs": [
+    "data-centers"
+   ],
+   "boughtBy": [
+    "chips",
+    "phones",
+    "cars"
+   ],
+   "goesWith": [],
+   "belongs": "Makes software used to design chips or to improve how they are made",
+   "smaller": [
+    "PDFS"
+   ],
+   "big": [
+    "SNPS",
+    "CDNS"
+   ],
+   "does": {
+    "PDFS": "Software that helps make better chips",
+    "SNPS": "Software for designing chips",
+    "CDNS": "Software for designing chips"
+   }
+  },
+  {
+   "id": "memory",
+   "needs": [
+    "chip-making-machines",
+    "testing-and-packaging",
+    "materials-and-gases"
+   ],
+   "boughtBy": [
+    "data-centers",
+    "phones",
+    "cars"
+   ],
+   "goesWith": [
+    "chips"
+   ],
+   "belongs": "Makes memory chips, memory modules, or the chips that run them",
+   "smaller": [
+    "SIMO",
+    "RMBS",
+    "PENG"
+   ],
+   "big": [
+    "MU",
+    "SKHY",
+    "SNDK"
+   ],
+   "does": {
+    "SIMO": "Chips that control flash memory",
+    "RMBS": "Chips that help memory run faster",
+    "PENG": "Memory modules for computers",
+    "MU": "Memory chips for computers and phones",
+    "SKHY": "Memory chips, also for AI",
+    "SNDK": "Flash memory chips and drives"
+   }
+  },
+  {
+   "id": "fast-links",
+   "needs": [
+    "copper"
+   ],
+   "boughtBy": [
+    "data-centers",
+    "home-internet"
+   ],
+   "goesWith": [
+    "chips",
+    "building-crews"
+   ],
+   "belongs": "Makes cables, fiber, lasers, switches or chips that link computers in networks",
+   "smaller": [
+    "SMTC",
+    "MTSI",
+    "CRDO"
+   ],
+   "big": [
+    "AVGO",
+    "GLW",
+    "ANET",
+    "LITE"
+   ],
+   "does": {
+    "SMTC": "Chips that send data over cables",
+    "MTSI": "Chips for fast fiber links",
+    "CRDO": "Fast cables and the chips inside them",
+    "AVGO": "Chips for data center networks",
+    "GLW": "Glass fiber and cable",
+    "ANET": "Network switches for data centers",
+    "LITE": "Lasers and parts for fiber links"
+   }
+  },
+  {
+   "id": "cooling",
+   "needs": [
+    "copper",
+    "water",
+    "power-plants"
+   ],
+   "boughtBy": [
+    "chip-factories",
+    "data-centers",
+    "homes"
+   ],
+   "goesWith": [
+    "chips"
+   ],
+   "belongs": "Makes cooling equipment for data centers or other buildings",
+   "smaller": [
+    "AAON",
+    "MOD",
+    "SPXC"
+   ],
+   "big": [
+    "VRT",
+    "TT",
+    "CARR"
+   ],
+   "does": {
+    "AAON": "Cooling and heating units for buildings",
+    "MOD": "Cooling units for data centers",
+    "SPXC": "Cooling towers and heating units",
+    "VRT": "Cooling and power for data centers",
+    "TT": "Cooling and heating for buildings",
+    "CARR": "Air conditioners and cooling systems"
+   }
+  },
+  {
+   "id": "power-plants",
+   "needs": [
+    "nuclear-fuel",
+    "natural-gas",
+    "grid-equipment",
+    "building-crews"
+   ],
+   "boughtBy": [
+    "data-centers",
+    "chip-factories",
+    "hospitals",
+    "water",
+    "cars",
+    "materials-and-gases"
+   ],
+   "goesWith": [
+    "cooling",
+    "power-lines",
+    "pipelines"
+   ],
+   "belongs": "Runs power plants or sells the electricity they make",
+   "smaller": [
+    "TLN",
+    "ORA",
+    "CWEN"
+   ],
+   "big": [
+    "CEG",
+    "VST",
+    "NRG"
+   ],
+   "does": {
+    "TLN": "Nuclear and gas power plants",
+    "ORA": "Power plants run on heat from the earth",
+    "CWEN": "Wind, solar and gas power plants",
+    "CEG": "Nuclear and other power plants",
+    "VST": "Gas, nuclear and solar power plants",
+    "NRG": "Power plants and electricity for homes"
+   }
+  },
+  {
+   "id": "cars",
+   "needs": [
+    "chips",
+    "copper",
+    "factory-robots"
+   ],
+   "boughtBy": [],
+   "goesWith": [
+    "design-software",
+    "memory",
+    "power-plants"
+   ],
+   "belongs": "Makes cars, trucks or electric vehicles",
+   "smaller": [
+    "RIVN",
+    "LCID",
+    "BLBD"
+   ],
+   "big": [
+    "TSLA",
+    "GM",
+    "F"
+   ],
+   "does": {
+    "RIVN": "Electric trucks, SUVs and vans",
+    "LCID": "Electric cars",
+    "BLBD": "School buses, some of them electric",
+    "TSLA": "Electric cars",
+    "GM": "Cars, trucks and electric vehicles",
+    "F": "Trucks, SUVs, vans and cars"
+   }
+  },
+  {
+   "id": "phones",
+   "needs": [
+    "chips",
+    "chip-factories",
+    "design-software",
+    "memory"
+   ],
+   "boughtBy": [],
+   "goesWith": [
+    "home-internet"
+   ],
+   "belongs": "Makes phones or personal computers, or chips that go into them",
+   "smaller": [
+    "SYNA",
+    "CRUS",
+    "SWKS"
+   ],
+   "big": [
+    "QCOM",
+    "AAPL",
+    "DELL",
+    "HPQ"
+   ],
+   "does": {
+    "SYNA": "Touch and wireless chips for devices",
+    "CRUS": "Sound chips for phones",
+    "SWKS": "Wireless chips for phones",
+    "QCOM": "Chips that run phones",
+    "AAPL": "iPhones, Macs and iPads",
+    "DELL": "Personal computers and servers",
+    "HPQ": "Personal computers and printers"
+   }
+  },
+  {
+   "id": "data-centers",
+   "needs": [
+    "chips",
+    "fast-links",
+    "cooling",
+    "power-plants"
+   ],
+   "boughtBy": [
+    "design-software",
+    "business-software",
+    "home-internet"
+   ],
+   "goesWith": [
+    "memory",
+    "nuclear-fuel",
+    "grid-equipment",
+    "building-crews"
+   ],
+   "belongs": "Owns or runs data centers or cell towers",
+   "smaller": [
+    "APLD",
+    "IREN"
+   ],
+   "big": [
+    "EQIX",
+    "DLR",
+    "AMT",
+    "CCI"
+   ],
+   "does": {
+    "APLD": "Builds and runs data centers",
+    "IREN": "Runs data centers for AI",
+    "EQIX": "Data centers around the world",
+    "DLR": "Rents out space in data centers",
+    "AMT": "Owns cell towers",
+    "CCI": "Owns cell towers"
+   }
+  },
+  {
+   "id": "chip-factories",
+   "needs": [
+    "chip-making-machines",
+    "materials-and-gases",
+    "water",
+    "power-plants"
+   ],
+   "boughtBy": [
+    "chips",
+    "phones"
+   ],
+   "goesWith": [
+    "testing-and-packaging",
+    "building-crews",
+    "factory-robots",
+    "cooling"
+   ],
+   "belongs": "Runs factories that make computer chips",
+   "smaller": [
+    "TSEM",
+    "GFS"
+   ],
+   "big": [
+    "TSM",
+    "INTC"
+   ],
+   "does": {
+    "TSEM": "Makes chips for other companies",
+    "GFS": "Makes chips for other companies",
+    "TSM": "Makes chips for other companies",
+    "INTC": "Makes chips in its own factories"
+   }
+  },
+  {
+   "id": "machine-parts",
+   "needs": [
+    "chips"
+   ],
+   "boughtBy": [
+    "chip-making-machines",
+    "testing-and-packaging"
+   ],
+   "goesWith": [
+    "materials-and-gases",
+    "factory-robots"
+   ],
+   "belongs": "Makes parts, power supplies or systems that go into chip-making machines",
+   "smaller": [
+    "UCTT",
+    "AEIS",
+    "MKSI"
+   ],
+   "big": [],
+   "does": {
+    "UCTT": "Parts and systems for chip machines",
+    "AEIS": "Power supplies for chip machines",
+    "MKSI": "Gas and power parts for chip machines"
+   }
+  },
+  {
+   "id": "grid-equipment",
+   "needs": [
+    "copper"
+   ],
+   "boughtBy": [
+    "power-plants",
+    "power-lines",
+    "data-centers",
+    "homes"
+   ],
+   "goesWith": [
+    "building-crews"
+   ],
+   "belongs": "Makes electrical equipment, poles or parts for the electric grid",
+   "smaller": [
+    "POWL",
+    "VMI",
+    "NVT"
+   ],
+   "big": [
+    "ETN",
+    "GEV",
+    "HUBB"
+   ],
+   "does": {
+    "POWL": "Big electrical switches and controls",
+    "VMI": "Steel poles for power lines",
+    "NVT": "Boxes and connectors for wiring",
+    "ETN": "Switches, breakers and transformers",
+    "GEV": "Grid equipment and power turbines",
+    "HUBB": "Parts for power lines and substations"
+   }
+  },
+  {
+   "id": "power-lines",
+   "needs": [
+    "grid-equipment",
+    "copper",
+    "building-crews"
+   ],
+   "boughtBy": [
+    "homes"
+   ],
+   "goesWith": [
+    "power-plants"
+   ],
+   "belongs": "An electric power company that brings electricity to homes and businesses",
+   "smaller": [
+    "MGEE",
+    "POR",
+    "IDA"
+   ],
+   "big": [
+    "AEP",
+    "DUK",
+    "SO"
+   ],
+   "does": {
+    "MGEE": "Power company in Wisconsin",
+    "POR": "Power company in Oregon",
+    "IDA": "Power company in Idaho and Oregon",
+    "AEP": "Power company in the Midwest and South",
+    "DUK": "Power company, Southeast and Midwest",
+    "SO": "Power company in the Southeast"
+   }
+  },
+  {
+   "id": "building-crews",
+   "needs": [
+    "heavy-machines",
+    "copper"
+   ],
+   "boughtBy": [
+    "data-centers",
+    "power-lines",
+    "homes",
+    "chip-factories",
+    "pipelines",
+    "power-plants",
+    "home-internet"
+   ],
+   "goesWith": [
+    "fast-links",
+    "grid-equipment",
+    "business-software"
+   ],
+   "belongs": "Builds or wires power lines, pipelines, data centers or other large buildings",
+   "smaller": [
+    "MYRG",
+    "PRIM",
+    "IESC"
+   ],
+   "big": [
+    "PWR",
+    "MTZ",
+    "EME",
+    "STRL"
+   ],
+   "does": {
+    "MYRG": "Builds power lines and substations",
+    "PRIM": "Builds power lines and pipelines",
+    "IESC": "Wires homes and data centers",
+    "PWR": "Builds power lines and pipelines",
+    "MTZ": "Builds phone, power and pipe networks",
+    "EME": "Wires and equips large buildings",
+    "STRL": "Prepares the ground for data centers"
+   }
+  },
+  {
+   "id": "heavy-machines",
+   "needs": [
+    "chips"
+   ],
+   "boughtBy": [
+    "building-crews",
+    "copper",
+    "homes",
+    "pipelines"
+   ],
+   "goesWith": [
+    "factory-robots"
+   ],
+   "belongs": "Makes machines for construction or mining",
+   "smaller": [
+    "TEX",
+    "OSK"
+   ],
+   "big": [
+    "CAT",
+    "DE"
+   ],
+   "does": {
+    "TEX": "Rock crushers and lifts",
+    "OSK": "Lifts and work trucks",
+    "CAT": "Diggers, mining trucks and engines",
+    "DE": "Tractors, diggers and loaders"
+   }
+  },
+  {
+   "id": "copper",
+   "needs": [
+    "heavy-machines",
+    "water"
+   ],
+   "boughtBy": [
+    "grid-equipment",
+    "cars",
+    "homes",
+    "power-lines",
+    "building-crews",
+    "cooling",
+    "fast-links",
+    "testing-and-packaging"
+   ],
+   "goesWith": [],
+   "belongs": "Mines copper, alone or with other metals",
+   "smaller": [
+    "ERO",
+    "HBM",
+    "TGB"
+   ],
+   "big": [
+    "FCX",
+    "SCCO",
+    "TECK"
+   ],
+   "does": {
+    "ERO": "Mines copper in Brazil",
+    "HBM": "Mines copper and gold",
+    "TGB": "Mines copper in Canada",
+    "FCX": "Mines copper and gold",
+    "SCCO": "Mines copper in Peru and Mexico",
+    "TECK": "Mines copper and zinc"
+   }
+  },
+  {
+   "id": "nuclear-fuel",
+   "needs": [
+    "water",
+    "materials-and-gases"
+   ],
+   "boughtBy": [
+    "power-plants"
+   ],
+   "goesWith": [
+    "data-centers"
+   ],
+   "belongs": "Mines uranium or makes fuel for nuclear plants",
+   "smaller": [
+    "UEC",
+    "LEU"
+   ],
+   "big": [
+    "CCJ"
+   ],
+   "does": {
+    "UEC": "Mines uranium in the United States",
+    "LEU": "Enriched uranium for power plants",
+    "CCJ": "Mines uranium and makes fuel"
+   }
+  },
+  {
+   "id": "natural-gas",
+   "needs": [
+    "pipelines",
+    "water"
+   ],
+   "boughtBy": [
+    "power-plants",
+    "materials-and-gases",
+    "homes"
+   ],
+   "goesWith": [],
+   "belongs": "Drills for oil or natural gas",
+   "smaller": [
+    "RRC",
+    "AR"
+   ],
+   "big": [
+    "EQT",
+    "EXE"
+   ],
+   "does": {
+    "RRC": "Drills for gas in Pennsylvania",
+    "AR": "Drills for gas in Appalachia",
+    "EQT": "Drills for gas in Appalachia",
+    "EXE": "Drills for natural gas"
+   }
+  },
+  {
+   "id": "pipelines",
+   "needs": [
+    "heavy-machines",
+    "building-crews"
+   ],
+   "boughtBy": [
+    "natural-gas",
+    "power-plants"
+   ],
+   "goesWith": [],
+   "belongs": "Runs pipelines for oil or natural gas",
+   "smaller": [
+    "KNTK",
+    "DTM"
+   ],
+   "big": [
+    "KMI",
+    "WMB"
+   ],
+   "does": {
+    "KNTK": "Gas pipelines and plants in Texas",
+    "DTM": "Natural gas pipelines and storage",
+    "KMI": "Pipelines for gas and fuel",
+    "WMB": "Natural gas pipelines"
+   }
+  },
+  {
+   "id": "water",
+   "needs": [
+    "power-plants",
+    "materials-and-gases"
+   ],
+   "boughtBy": [
+    "chip-factories",
+    "homes",
+    "copper",
+    "natural-gas",
+    "cooling",
+    "hospitals",
+    "nuclear-fuel"
+   ],
+   "goesWith": [],
+   "belongs": "Supplies or treats water, or makes the pumps, meters, valves or pipes for it",
+   "smaller": [
+    "BMI",
+    "MWA",
+    "AWR"
+   ],
+   "big": [
+    "XYL",
+    "ECL"
+   ],
+   "does": {
+    "BMI": "Water meters",
+    "MWA": "Valves and fire hydrants for water",
+    "AWR": "Water company in California",
+    "XYL": "Pumps, meters and water treatment",
+    "ECL": "Water treatment for businesses"
+   }
+  },
+  {
+   "id": "factory-robots",
+   "needs": [
+    "chips"
+   ],
+   "boughtBy": [
+    "chip-factories",
+    "cars"
+   ],
+   "goesWith": [
+    "testing-and-packaging",
+    "machine-parts",
+    "heavy-machines"
+   ],
+   "belongs": "Makes robots, cameras or controls that automate factories or warehouses",
+   "smaller": [
+    "CGNX",
+    "SYM",
+    "ATS"
+   ],
+   "big": [
+    "ROK",
+    "TER"
+   ],
+   "does": {
+    "CGNX": "Cameras that guide machines",
+    "SYM": "Robots that run warehouses",
+    "ATS": "Builds automated factory lines",
+    "ROK": "Controls and software for factories",
+    "TER": "Robot arms, and chip testers"
+   }
+  },
+  {
+   "id": "business-software",
+   "needs": [
+    "data-centers"
+   ],
+   "boughtBy": [
+    "hospitals",
+    "building-crews",
+    "home-internet"
+   ],
+   "goesWith": [],
+   "belongs": "Makes software that companies run their work on",
+   "smaller": [
+    "BOX",
+    "FRSH",
+    "WK"
+   ],
+   "big": [
+    "MSFT",
+    "CRM",
+    "NOW"
+   ],
+   "does": {
+    "BOX": "Keeps company files in the cloud",
+    "FRSH": "Customer service software",
+    "WK": "Software for company reports",
+    "MSFT": "Office, cloud and business programs",
+    "CRM": "Software for sales and service",
+    "NOW": "Software that runs office tasks"
+   }
+  },
+  {
+   "id": "homes",
+   "needs": [
+    "cooling",
+    "grid-equipment",
+    "building-crews",
+    "copper"
+   ],
+   "boughtBy": [],
+   "goesWith": [
+    "power-lines",
+    "heavy-machines",
+    "natural-gas",
+    "water"
+   ],
+   "belongs": "Builds homes, or sells or puts in what homes are built and improved with",
+   "smaller": [
+    "TGLS",
+    "IBP"
+   ],
+   "big": [
+    "DHI",
+    "LEN",
+    "HD"
+   ],
+   "does": {
+    "TGLS": "Windows and glass for buildings",
+    "IBP": "Puts insulation into new homes",
+    "DHI": "Builds homes",
+    "LEN": "Builds homes",
+    "HD": "Tools and materials for home projects"
+   }
+  },
+  {
+   "id": "hospitals",
+   "needs": [
+    "business-software",
+    "materials-and-gases",
+    "power-plants",
+    "water"
+   ],
+   "boughtBy": [],
+   "goesWith": [],
+   "belongs": "Runs hospitals, surgery centers or nursing homes",
+   "smaller": [
+    "SGRY",
+    "ENSG",
+    "ARDT"
+   ],
+   "big": [
+    "HCA",
+    "THC",
+    "UHS"
+   ],
+   "does": {
+    "SGRY": "Surgery centers and hospitals",
+    "ENSG": "Nursing homes and rehab care",
+    "ARDT": "Hospitals and clinics",
+    "HCA": "Hospitals and surgery centers",
+    "THC": "Hospitals and surgery centers",
+    "UHS": "Hospitals and mental health centers"
+   }
+  },
+  {
+   "id": "home-internet",
+   "needs": [
+    "fast-links",
+    "building-crews",
+    "data-centers"
+   ],
+   "boughtBy": [],
+   "goesWith": [
+    "business-software",
+    "phones"
+   ],
+   "belongs": "Sells mobile phone or home internet service",
+   "smaller": [
+    "TDS",
+    "LILA"
+   ],
+   "big": [
+    "T",
+    "VZ",
+    "TMUS",
+    "CMCSA"
+   ],
+   "does": {
+    "TDS": "Phone and internet in smaller towns",
+    "LILA": "Phone and internet in Latin America",
+    "T": "Phone and home internet service",
+    "VZ": "Phone and home internet service",
+    "TMUS": "Phone and home internet service",
+    "CMCSA": "Home internet, TV and phone service"
+   }
+  }
+ ],
+ "names": {
+  "AAON": "AAON",
+  "AAPL": "Apple",
+  "ACLS": "Axcelis",
+  "ACMR": "ACM Research",
+  "AEHR": "Aehr",
+  "AEIS": "Advanced Energy",
+  "AEP": "American Electric Power",
+  "AMAT": "Applied Materials",
+  "AMD": "AMD",
+  "AMKR": "Amkor",
+  "AMT": "American Tower",
+  "ANET": "Arista",
+  "APD": "Air Products",
+  "APLD": "Applied Digital",
+  "AR": "Antero",
+  "ARDT": "Ardent Health",
+  "ASML": "ASML",
+  "ASX": "ASE",
+  "ATS": "ATS",
+  "AVGO": "Broadcom",
+  "AWR": "American States Water",
+  "AXTI": "AXT",
+  "BLBD": "Blue Bird",
+  "BMI": "Badger Meter",
+  "BOX": "Box",
+  "CARR": "Carrier",
+  "CAT": "Caterpillar",
+  "CCI": "Crown Castle",
+  "CCJ": "Cameco",
+  "CDNS": "Cadence",
+  "CEG": "Constellation",
+  "CGNX": "Cognex",
+  "CMCSA": "Comcast",
+  "COHU": "Cohu",
+  "CRDO": "Credo",
+  "CRM": "Salesforce",
+  "CRUS": "Cirrus Logic",
+  "CWEN": "Clearway",
+  "DE": "Deere",
+  "DELL": "Dell",
+  "DHI": "D.R. Horton",
+  "DLR": "Digital Realty",
+  "DTM": "DT Midstream",
+  "DUK": "Duke Energy",
+  "ECL": "Ecolab",
+  "EME": "EMCOR",
+  "ENSG": "Ensign",
+  "ENTG": "Entegris",
+  "EQIX": "Equinix",
+  "EQT": "EQT",
+  "ERO": "Ero Copper",
+  "ETN": "Eaton",
+  "EXE": "Expand Energy",
+  "F": "Ford",
+  "FCX": "Freeport",
+  "FORM": "FormFactor",
+  "FRSH": "Freshworks",
+  "GEV": "GE Vernova",
+  "GFS": "GlobalFoundries",
+  "GLW": "Corning",
+  "GM": "GM",
+  "HBM": "Hudbay",
+  "HCA": "HCA",
+  "HD": "Home Depot",
+  "HPQ": "HP",
+  "HUBB": "Hubbell",
+  "IBP": "Installed Building",
+  "IDA": "Idacorp",
+  "IESC": "IES Holdings",
+  "INTC": "Intel",
+  "IREN": "IREN",
+  "KLAC": "KLA",
+  "KMI": "Kinder Morgan",
+  "KNTK": "Kinetik",
+  "LCID": "Lucid",
+  "LEN": "Lennar",
+  "LEU": "Centrus",
+  "LILA": "Liberty Latin America",
+  "LIN": "Linde",
+  "LITE": "Lumentum",
+  "LRCX": "Lam Research",
+  "MGEE": "MGE Energy",
+  "MKSI": "MKS",
+  "MOD": "Modine",
+  "MSFT": "Microsoft",
+  "MTSI": "MACOM",
+  "MTZ": "MasTec",
+  "MU": "Micron",
+  "MWA": "Mueller Water",
+  "MXL": "MaxLinear",
+  "MYRG": "MYR Group",
+  "NOW": "ServiceNow",
+  "NRG": "NRG",
+  "NVDA": "Nvidia",
+  "NVT": "nVent",
+  "ONTO": "Onto Innovation",
+  "ORA": "Ormat",
+  "OSK": "Oshkosh",
+  "PDFS": "PDF Solutions",
+  "PENG": "Penguin Solutions",
+  "PLAB": "Photronics",
+  "POR": "Portland General",
+  "POWL": "Powell",
+  "PRIM": "Primoris",
+  "PWR": "Quanta",
+  "Q": "Qnity",
+  "QCOM": "Qualcomm",
+  "RIVN": "Rivian",
+  "RMBS": "Rambus",
+  "ROK": "Rockwell",
+  "RRC": "Range Resources",
+  "SCCO": "Southern Copper",
+  "SGRY": "Surgery Partners",
+  "SIMO": "Silicon Motion",
+  "SKHY": "SK Hynix",
+  "SMTC": "Semtech",
+  "SNDK": "Sandisk",
+  "SNPS": "Synopsys",
+  "SO": "Southern Company",
+  "SPXC": "SPX",
+  "STRL": "Sterling",
+  "SWKS": "Skyworks",
+  "SYM": "Symbotic",
+  "SYNA": "Synaptics",
+  "T": "AT&T",
+  "TDS": "TDS",
+  "TECK": "Teck",
+  "TER": "Teradyne",
+  "TEX": "Terex",
+  "TGB": "Taseko",
+  "TGLS": "Tecnoglass",
+  "THC": "Tenet",
+  "TLN": "Talen",
+  "TMUS": "T-Mobile",
+  "TSEM": "Tower",
+  "TSLA": "Tesla",
+  "TSM": "TSMC",
+  "TT": "Trane",
+  "UCTT": "Ultra Clean",
+  "UEC": "Uranium Energy",
+  "UHS": "Universal Health",
+  "VMI": "Valmont",
+  "VRT": "Vertiv",
+  "VST": "Vistra",
+  "VZ": "Verizon",
+  "WK": "Workiva",
+  "WMB": "Williams",
+  "XYL": "Xylem"
+ }
+}

@@ -2,13 +2,22 @@
 //
 // Connections, first build: THE RUN (the plan thread's page of 30 Dec 2026, section 4). One lookup at a time, in two parts.
 //
-//   A. THE CONNECTIONS, one lookup for each pair of places: one search (eight results with short extracts); code drops
-//      what may not be shown (checks.mjs usableResultsOf); one model turn says whether one of the results shows the
-//      connection, in a fixed form; code checks the answer (checks.mjs checkConnection). A row that fails one check is
-//      out. Nothing is repaired and the model is not asked again.
+//   A. THE CONNECTIONS, one lookup for each pair the list has a question for (list.mjs lookUpsOf): one search with the
+//      pair's own question (eight results with short extracts); code drops what may not be shown (checks.mjs
+//      usableResultsOf), and a link a reader of an earlier run refused for this pair (CN_REFUSED_FROM); one model turn
+//      says whether one of the results shows what the pair's sentence says, in a fixed form; code checks the answer
+//      (checks.mjs checkConnection), with the list's own sentence and the list's own reading of who uses whom set
+//      beside it. A row that fails one check is out, and nothing is repaired by hand.
+//      ONE SECOND TRY: where a check refuses the answer, the same message is sent once more with code's reasons under
+//      it (prompts.mjs secondTryOf). The second answer goes through the same checks. Refused again, the pair is
+//      refused; there is never a third try. The pair's page keeps both answers and both lists of reasons (`tries`).
+//      Every second try is sent as the first is: through the same turn, the same seam and the same ledger.
 //   B. THE COMPANIES, one model turn for each place: one read a company from the price vendor (its own description and
-//      its market value); the turn says of each company whether the description puts it in the place, and its line; code
-//      checks each answer and orders the companies that are left by market value (checks.mjs orderByValue).
+//      its market value); the turn says of each company whether the description says what the list's question for
+//      that place asks, and with which words; the company's line is the list's own; code checks each answer and
+//      orders the companies that are left by market value, each on the side the list has it on (list.mjs orderBySide).
+//      No company changes sides, and a smaller one that is bigger than the place's smallest big one is left out and
+//      named.
 //
 //   node scripts/connections/run.mjs     with its settings in the environment:
 //     CN_OUT              the run's folder's name, under the runs' folder (it must not exist: a run never writes over another)
@@ -20,12 +29,18 @@
 //                         names only places runs no pair, and any other run runs both
 //     CN_PAIRS, CN_PLACES ids, with commas: only these (a run for the gaps). Places named for a run of pairs alone, or
 //                         pairs named for a run of places alone, are refused: they would be passed over
-//     CN_WORDING          1 (the default) or 2: the search's other words
-//     CN_EXTRA            a JSON file of companies the list does not hold, by place: { "place-id": [{ "symbol", "name" }] }
+//     CN_REFUSED_FROM     the names of earlier runs' folders, with commas, or the word none. For each pair, a link that
+//                         a reader of such a run refused on question 1 or 5 is not shown to the model again (record.mjs
+//                         refusedLinksOf). A real run that looks up pairs must say it. The trial folder run-1 is never read
+//     CN_EXTRA            a JSON file of companies the list does not hold, by place:
+//                         { "place-id": [{ "symbol", "name", "does" }] }, each on the smaller side, with its line
 //                         Each place it names must be one this run reads, or the run is refused before it starts
+//   CN_WORDING is no setting any more: each pair's question for the search is the list's own, and a run that sets it is
+//   refused.
 //
 // A WHOLE RUN (no pair named, and pairs among its parts) starts with ten pairs from different places. If fewer than
-// FIRST_PASS_MIN of them give a row that passes code's checks, it ends by itself: no other pair and no place is run.
+// FIRST_PASS_MIN of them give a row that passes code's checks, counted after their second try, it ends by itself: no
+// other pair and no place is run.
 //
 // WHAT IT TOUCHES. Three hosts in a real run (the model's, the search's, the price vendor's), none in a dry run; the
 // run's folder, OUTSIDE the repository. No database, no Firebase, not the live site.
@@ -40,19 +55,22 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkCompany, checkConnection, isDay, orderByValue, usableResultsOf } from './checks.mjs';
+import { DOES_MAX, checkCompany, checkConnection, hostOf, isDay, sayFailsOf, usableResultsOf } from './checks.mjs';
 import { madeUpModel, madeUpSearch, madeUpVendor } from './fakes.mjs';
-import { BIG_MAX, FIRST_LOOKUPS, SMALLER_MAX, companiesOf, pairsOf, readList, runOrderOf } from './list.mjs';
+import { BIG_MAX, FIRST_LOOKUPS, SMALLER_MAX, companiesOf, isLookedUp, lookUpsOf, orderBySide, pairsOf, readList, runOrderOf } from './list.mjs';
 import { ALLOWED_HOSTS, CAP_USD, VENDOR_HOST, installFetchGuard, makeLedger, makeSeam } from './money.mjs';
 import {
-  COMPANIES_MAX_TOKENS, COMPANIES_SCHEMA, COMPANIES_SYSTEM, CONNECTION_MAX_TOKENS, CONNECTION_SCHEMA, CONNECTION_SYSTEM, WORDINGS, companiesUserOf,
-  connectionUserOf, questionOf, searchBodyOf, shownDescriptionOf,
+  COMPANIES_MAX_TOKENS, COMPANIES_SCHEMA, COMPANIES_SYSTEM, CONNECTION_MAX_TOKENS, CONNECTION_SCHEMA, CONNECTION_SYSTEM, canTryAgain, companiesUserOf,
+  connectionUserOf, searchBodyOf, shownDescriptionOf,
 } from './prompts.mjs';
+import { linkKeyOf, refusedLinksOf } from './record.mjs';
 import { KEY_NAMES, LEDGER_FILE, OUT_PARENT, earlierSpendOf, envFileOf, outDirOf, prepareEnv, scrubConsole, scrubDeep, scrubKeys, takeRunLock, underTheRunsFolder } from './runtime.mjs';
 
 /** Of a whole run's first lookups, this many must give a row that passes code's checks, or the run ends by itself. */
 export const FIRST_PASS_MIN = 5;
 export const PARTS = Object.freeze(['pairs', 'places', 'both']);
+/** The trial run's folder: its rows are used by nothing, and no run reads it. */
+export const TRIAL_RUNS = Object.freeze(['run-1']);
 export const SEARCH_TIMEOUT_MS = 20_000;
 export const MODEL_TIMEOUT_MS = 90_000;
 export const VENDOR_TIMEOUT_MS = 20_000;
@@ -97,9 +115,25 @@ export function askedOf(env) {
   if (!PARTS.includes(parts)) throw new Error('connections run: CN_PARTS must be pairs, places or both');
   const clash = partsClashOf(parts, pairIds, placeIds);
   if (clash) throw new Error(`connections run: ${clash}`);
-  const wording = Number(env.CN_WORDING ?? 1);
-  if (!WORDINGS.includes(wording)) throw new Error('connections run: CN_WORDING must be 1 or 2');
-  return { mode, capUsd, name: env.CN_OUT, founderSaidGo: mode === 'real' && founderSaidGo, parts, wording, pairIds, placeIds, extraFile: env.CN_EXTRA || null };
+  if (env.CN_WORDING !== undefined && env.CN_WORDING !== '') throw new Error('connections run: CN_WORDING is no setting any more: each pair\'s question for the search is the list\'s own');
+  const refusedFrom = refusedFromOf(env.CN_REFUSED_FROM);
+  if (mode === 'real' && parts !== 'places' && refusedFrom === null) throw new Error('connections run: a real run that looks up pairs says CN_REFUSED_FROM: the earlier runs whose refused links are left out (their folders\' names), or the word none');
+  return { mode, capUsd, name: env.CN_OUT, founderSaidGo: mode === 'real' && founderSaidGo, parts, pairIds, placeIds, refusedFrom, extraFile: env.CN_EXTRA || null };
+}
+
+/**
+ * The earlier runs whose refused links a run leaves out, from its setting: their folders' names, [] for the word
+ * "none", null when nothing is said. A name is a folder's own name and no path, and never the trial run's.
+ */
+export function refusedFromOf(text) {
+  if (text === undefined || text === null || text === '') return null;
+  if (String(text).trim() === 'none') return [];
+  const names = idsOf(text, 'CN_REFUSED_FROM');
+  for (const name of names) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes('..')) throw new Error('connections run: CN_REFUSED_FROM names runs\' folders by their own names, never by a path');
+    if (TRIAL_RUNS.includes(name)) throw new Error(`connections run: the folder ${name} is the trial run's and is never read`);
+  }
+  return names;
 }
 
 /**
@@ -123,7 +157,12 @@ export function partsClashOf(parts, pairIds, placeIds) {
 /** The run's day, in US Central time: the day the file is read on, and the day the 36 months are counted back from. */
 export const centralDayOf = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
 
-/** The companies a run adds to places, read and held to their shape: a place of the list, a ticker on our lists, a short name. */
+/**
+ * The companies a run adds to places, read and held to their shape: a place of the list, a ticker on our lists, a short
+ * name and a line of at most DOES_MAX letters (a company's line is given, never written by the model). An added
+ * company stands on the smaller side, and one that is bigger than the place's smallest big company is left out and
+ * named (list.mjs orderBySide).
+ */
 export function extraOf(value, { places, onLists }) {
   if (value === null || value === undefined) return {};
   if (typeof value !== 'object' || Array.isArray(value)) throw new Error('connections run: the extra companies must be given by place');
@@ -135,7 +174,8 @@ export function extraOf(value, { places, onLists }) {
       if (typeof c?.symbol !== 'string' || typeof c?.name !== 'string' || !c.name.trim() || !onLists(c.symbol)) throw new Error(`connections run: the extra company ${String(c?.symbol)} of ${placeId} is not on our lists, or has no name`);
       if ([...place.smaller, ...place.big].includes(c.symbol)) throw new Error(`connections run: ${c.symbol} is in ${placeId} already`);
       if (companies.filter((other) => other?.symbol === c.symbol).length > 1) throw new Error(`connections run: the extra company ${c.symbol} is named twice for ${placeId}`);
-      return { symbol: c.symbol, name: c.name.trim(), side: 'smaller', extra: true };
+      if (typeof c.does !== 'string' || !c.does.trim() || [...c.does.trim()].length > DOES_MAX) throw new Error(`connections run: the extra company ${c.symbol} of ${placeId} has no line of at most ${DOES_MAX} letters`);
+      return { symbol: c.symbol, name: c.name.trim(), side: 'smaller', does: c.does.trim(), extra: true };
     });
   }
   return out;
@@ -169,11 +209,12 @@ function scrubbedErrorOf(err) {
  * @param {object} opts
  *   mode 'dry' | 'real'; capUsd; parent (the runs' folder, outside the repository) and name (the run's folder in it; it
  *   must not exist); founderSaidGo (a real run needs it true: askedOf sets it); parts; pairIds and placeIds (only
- *   these); wording; extra (extraOf's); log; dryModel, drySearch and dryVendor (a dry run's own, for the tests' rows)
+ *   these); leftOutLinks (by pair id, the links not shown again: record.mjs refusedLinksOf); extra (extraOf's); log;
+ *   dryModel, drySearch and dryVendor (a dry run's own, for the tests' rows)
  */
 export async function runConnections(deps, opts) {
   const { runTurn, prices, queryExa = null, modelCreate = null, vendorRead = null, list = readList(), now = Date.now } = deps;
-  const { mode, capUsd = CAP_USD, parent = OUT_PARENT, name, founderSaidGo = false, pairIds = null, placeIds = null, parts = partsFor(pairIds, placeIds), wording = 1, extra = {}, log = console.log, dryModel = null, drySearch = null, dryVendor = null } = opts;
+  const { mode, capUsd = CAP_USD, parent = OUT_PARENT, name, founderSaidGo = false, pairIds = null, placeIds = null, parts = partsFor(pairIds, placeIds), leftOutLinks = {}, extra = {}, log = console.log, dryModel = null, drySearch = null, dryVendor = null } = opts;
   // the run's own checks, whoever calls it: the mode, the go, the cap, the folder
   if (mode !== 'dry' && mode !== 'real') throw new Error('connections run: the mode must be dry or real');
   const dry = mode === 'dry';
@@ -182,7 +223,6 @@ export async function runConnections(deps, opts) {
   if (!PARTS.includes(parts)) throw new Error('connections run: the parts must be pairs, places or both');
   const clash = partsClashOf(parts, pairIds, placeIds);
   if (clash) throw new Error(`connections run: ${clash}`);
-  if (!WORDINGS.includes(wording)) throw new Error('connections run: the wording must be 1 or 2');
   const dir = outDirOf({ name, parent, repoRoot: REPO_ROOT });
   if (!dry && !underTheRunsFolder(dir)) throw new Error('connections run: a real run\'s folder is made under the one runs\' folder, so the cap counts every real run');
   if (!dry && (typeof queryExa !== 'function' || typeof modelCreate !== 'function' || typeof vendorRead !== 'function')) throw new Error('connections run: a real run needs the search, the model and the price vendor');
@@ -190,9 +230,16 @@ export async function runConnections(deps, opts) {
   const { places, names } = list;
   const placeOf = (id) => places.find((p) => p.id === id);
   const allPairs = pairsOf(places);
-  // a whole run looks up every pair, in the run's own order: only such a run has first lookups
+  // a whole run looks up every pair the list has a question for, in the run's own order: only such a run has first lookups
   const whole = pairIds === null && parts !== 'places';
-  const pairs = parts === 'places' ? [] : whole ? runOrderOf(allPairs) : pairIds.map((id) => allPairs.find((p) => p.id === id) ?? (() => { throw new Error(`connections run: no pair ${id}`); })());
+  const pairs = parts === 'places' ? [] : whole ? runOrderOf(lookUpsOf(allPairs)) : pairIds.map((id) => allPairs.find((p) => p.id === id) ?? (() => { throw new Error(`connections run: no pair ${id}`); })());
+  const notAsked = pairs.filter((p) => !isLookedUp(p)).map((p) => p.id);
+  if (notAsked.length > 0) throw new Error(`connections run: the list has no question for ${notAsked.join(', ')}: a pair that lives after an earlier run is not looked up again`);
+  // the pair's sentence is the list's, and no answer can mend it: one that fails a check of its own stops the run before anything is sent
+  for (const pair of pairs) {
+    const fails = sayFailsOf(pair.say, names);
+    if (fails.length > 0) throw new Error(`connections run: the list's sentence for ${pair.id} fails ${fails.join(', ')}; nothing was sent`);
+  }
   const placesAsked = parts === 'pairs' ? [] : placeIds === null ? [...places] : placeIds.map((id) => placeOf(id) ?? (() => { throw new Error(`connections run: no place ${id}`); })());
   if (pairs.length === 0 && placesAsked.length === 0) throw new Error('connections run: nothing to run');
   // an added company is read with its place: a run that does not read the place would pass it over without a word
@@ -254,25 +301,41 @@ export async function runConnections(deps, opts) {
     async function lookUp(pair) {
       const first = placeOf(pair.first);
       const second = placeOf(pair.second);
-      const query = questionOf(first, second, names, wording);
-      const record = { id: pair.id, first: pair.first, second: pair.second, rows: pair.rows, wording, query, at: new Date(now()).toISOString(), outcome: null, results: [], dropped: [], answer: null, fails: [], maps: [], row: null, turn: null };
+      const query = pair.ask; // the pair's own question, as the list writes it
+      const record = { id: pair.id, first: pair.first, second: pair.second, rows: pair.rows, uses: pair.uses, say: pair.say, query, at: new Date(now()).toISOString(), outcome: null, results: [], dropped: [], answer: null, fails: [], maps: [], row: null, turn: null, tries: [] };
       let out;
       try {
         out = await seam.sendSearch(searchBodyOf(query, { today }), { timeoutMs: SEARCH_TIMEOUT_MS }, queryExa);
       } catch (err) {
         return { ...record, outcome: err?.notSent ? 'not_sent' : 'search_failed', why: String(err?.message ?? err) };
       }
-      const returned = Array.isArray(out?.results) ? out.results.length : 0;
-      const { kept, dropped } = usableResultsOf(out?.results, { today });
-      Object.assign(record, { returned, results: kept, dropped });
+      const found = Array.isArray(out?.results) ? out.results : [];
+      // a link a reader of an earlier run refused for this very pair is not shown again: it is dropped before the
+      // results are numbered, so the model never sees it
+      const heldOut = new Set(leftOutLinks[pair.id] ?? []);
+      const isHeldOut = (r) => heldOut.size > 0 && heldOut.has(linkKeyOf(r?.url));
+      const { kept, dropped } = usableResultsOf(found.filter((r) => !isHeldOut(r)), { today });
+      Object.assign(record, { returned: found.length, results: kept, dropped: [...found.filter(isHeldOut).map((r) => ({ host: hostOf(r?.url), why: 'refused_in_an_earlier_run' })), ...dropped] });
       if (kept.length === 0) return { ...record, outcome: 'no_usable_result' };
-      const callsBefore = ledger.state.calls;
-      const turn = await turnOf({ system: CONNECTION_SYSTEM, user: connectionUserOf(first, second, kept), schema: CONNECTION_SCHEMA, maxOutputTokens: CONNECTION_MAX_TOKENS });
-      record.turn = { ok: turn.ok, reason: turn.reason ?? null, attempts: turn.attempts, usage: turn.usage, costUsd: turn.costUsd, stopReason: turn.stopReason };
-      // "not sent" only when no attempt of this turn left: a first attempt that was sent and failed is a failed call
-      if (!turn.ok) return { ...record, outcome: seam.halt && /_499$/.test(String(turn.reason)) && ledger.state.calls === callsBefore ? 'not_sent' : 'model_failed' };
-      const verdict = checkConnection({ answer: turn.output, results: kept, pair, names });
-      return { ...record, answer: turn.output, outcome: verdict.outcome, fails: verdict.fails ?? [], maps: verdict.maps ?? [], row: verdict.row ?? null };
+      /**
+       * One try: the turn, and its answer through every check. The pair's sentence and who uses whom are the list's,
+       * and are set beside the model's answer for the checks. `again`: the first answer and its fails, for the second try.
+       */
+      const tryOnce = async (again) => {
+        const callsBefore = ledger.state.calls;
+        const turn = await turnOf({ system: CONNECTION_SYSTEM, user: connectionUserOf(first, second, pair.say, kept, { again }), schema: CONNECTION_SCHEMA, maxOutputTokens: CONNECTION_MAX_TOKENS });
+        const told = { ok: turn.ok, reason: turn.reason ?? null, attempts: turn.attempts, usage: turn.usage, costUsd: turn.costUsd, stopReason: turn.stopReason };
+        // "not sent" only when no attempt of this turn left: a first attempt that was sent and failed is a failed call
+        if (!turn.ok) return { turn: told, answer: null, outcome: seam.halt && /_499$/.test(String(turn.reason)) && ledger.state.calls === callsBefore ? 'not_sent' : 'model_failed', fails: [], maps: [], row: null };
+        const verdict = checkConnection({ answer: { ...turn.output, buys: pair.uses, say: pair.say }, results: kept, pair, names });
+        return { turn: told, answer: turn.output, outcome: verdict.outcome, fails: verdict.fails ?? [], maps: verdict.maps ?? [], row: verdict.row ?? null };
+      };
+      const tries = [await tryOnce(null)];
+      // ONE second try, where a check refused the first answer for reasons the model can mend; never a third
+      if (tries[0].outcome === 'refused' && canTryAgain(tries[0].fails) && !seam.halt) tries.push(await tryOnce({ answer: tries[0].answer, fails: tries[0].fails }));
+      // the pair ends as its last answer ended. A second try that was not sent, or that failed, leaves the first refusal
+      const last = tries.length === 2 && tries[1].answer !== null ? tries[1] : tries[0];
+      return { ...record, tries, answer: last.answer, outcome: last.outcome, fails: last.fails, maps: last.maps, row: last.row, turn: last.turn };
     }
 
     // ── part B: one turn for each place ─────────────────────────────────────────────────────────────────────────────
@@ -303,11 +366,13 @@ export async function runConnections(deps, opts) {
         if (!turn?.ok) return { ...c, outcome: 'left_out', why: seam.halt && /_499$/.test(String(turn?.reason)) && ledger.state.calls === callsBefore ? 'not_sent' : 'model_failed', answer: null, fails: [], does: null };
         const given = answers.get(c.symbol) ?? [];
         if (given.length !== 1) return { ...c, outcome: 'left_out', why: given.length === 0 ? 'not_answered' : 'answered_twice', answer: null, fails: [], does: null };
-        const verdict = checkCompany({ answer: given[0], description: c.shown });
+        // the company's line is the list's own (or the added company's own): the model says only whether it belongs, and with which words
+        const verdict = checkCompany({ answer: { ...given[0], does: c.does }, description: c.shown });
         if (verdict.outcome === 'belongs') return { ...c, outcome: 'belongs', why: null, answer: given[0], fails: [], does: verdict.does };
         return { ...c, outcome: 'left_out', why: verdict.outcome, answer: given[0], fails: verdict.fails ?? [], does: null };
       });
-      const order = orderByValue(checked.filter((c) => c.outcome === 'belongs').map((c) => ({ symbol: c.symbol, value: c.value, side: c.side })), { smallerMax: SMALLER_MAX, bigMax: BIG_MAX });
+      // each company on the side the list has it on; a smaller one bigger than the smallest big one is named under `tooBig`
+      const order = orderBySide(checked.filter((c) => c.outcome === 'belongs').map((c) => ({ symbol: c.symbol, value: c.value, side: c.side })), { smallerMax: SMALLER_MAX, bigMax: BIG_MAX });
       return { id: place.id, at: new Date(now()).toISOString(), turn: turn ? { ok: turn.ok, reason: turn.reason ?? null, attempts: turn.attempts, usage: turn.usage, costUsd: turn.costUsd, stopReason: turn.stopReason } : null, companies: checked, order };
     }
 
@@ -318,7 +383,7 @@ export async function runConnections(deps, opts) {
         pairRecords.push(record);
         putData(path.join('pairs', `${pair.id}.json`), record);
         // ids, outcomes and the names of failed checks only: no sentence of the model's, no text of a page
-        say(`connections run: pair ${i + 1}/${pairs.length} ${pair.id}: ${record.outcome}${record.fails.length ? ` (${record.fails.map((f) => f.split(':')[0]).join(', ')})` : ''}; shown ${record.results.length} of ${record.returned ?? 0} results; spent by this run ${usd(ledger.state.spentMicros)}`);
+        say(`connections run: pair ${i + 1}/${pairs.length} ${pair.id}: ${record.outcome}${record.fails.length ? ` (${record.fails.map((f) => f.split(':')[0]).join(', ')})` : ''}${record.tries.length > 1 ? `; after a second try (the first: ${record.tries[0].fails.map((f) => f.split(':')[0]).join(', ')})` : ''}; shown ${record.results.length} of ${record.returned ?? 0} results; spent by this run ${usd(ledger.state.spentMicros)}`);
         if (whole && i + 1 === FIRST_LOOKUPS && pairRecords.filter((r) => r.outcome === 'row').length < FIRST_PASS_MIN) { ended = 'first_lookups'; break; }
       }
       if (ended === 'to_the_end') {
@@ -329,7 +394,7 @@ export async function runConnections(deps, opts) {
           putData(path.join('places', `${place.id}.json`), record);
           const kept = record.companies.filter((c) => c.outcome === 'belongs').length;
           // counts and tickers only: no word of the vendor's and no market value
-          say(`connections run: place ${i + 1}/${placesAsked.length} ${place.id}: ${kept} of ${record.companies.length} companies left; smaller ${record.order.smaller.length}, big ${record.order.big.length}, spare ${record.order.spare.join(' ') || 'none'}; changed sides ${record.order.moved.map((m) => `${m.symbol} to ${m.to}`).join(', ') || 'none'}; left out ${record.companies.filter((c) => c.outcome === 'left_out').map((c) => `${c.symbol} (${c.why})`).join(', ') || 'none'}`);
+          say(`connections run: place ${i + 1}/${placesAsked.length} ${place.id}: ${kept} of ${record.companies.length} companies left; smaller ${record.order.smaller.length}, big ${record.order.big.length}, spare ${record.order.spare.join(' ') || 'none'}; too big for the smaller side ${record.order.tooBig.join(' ') || 'none'}; left out ${record.companies.filter((c) => c.outcome === 'left_out').map((c) => `${c.symbol} (${c.why})`).join(', ') || 'none'}`);
         }
       }
     } catch (err) {
@@ -339,7 +404,7 @@ export async function runConnections(deps, opts) {
     }
     if (seam.halt) ended = `halted: ${seam.halt}`;
 
-    const summary = summaryOf({ name, mode, today, startedAt, finishedAt: new Date(now()).toISOString(), wording, whole, pairs, placesAsked, pairRecords, placeRecords, ended, ledger: ledger.state, earlier, guard: guard.tally, crashed: crashed ? scrubKeys(String(crashed?.message ?? crashed)).slice(0, 300) : null });
+    const summary = summaryOf({ name, mode, today, startedAt, finishedAt: new Date(now()).toISOString(), whole, pairs, placesAsked, pairRecords, placeRecords, ended, ledger: ledger.state, earlier, guard: guard.tally, crashed: crashed ? scrubKeys(String(crashed?.message ?? crashed)).slice(0, 300) : null, leftOutLinks });
     const counts = scrubKeys(countsPageOf(summary));
     try {
       putData('summary.json', summary);
@@ -362,11 +427,25 @@ export async function runConnections(deps, opts) {
 export const READ_STATES = Object.freeze(['ok', 'no_description', 'no_market_value']);
 
 /** The run in numbers and ids: what its other pages are made from. No sentence, no vendor's text, no market value. */
-export function summaryOf({ name, mode, today, startedAt, finishedAt, wording, whole, pairs, placesAsked, pairRecords, placeRecords, ended, ledger, earlier, guard, crashed }) {
+export function summaryOf({ name, mode, today, startedAt, finishedAt, whole, pairs, placesAsked, pairRecords, placeRecords, ended, ledger, earlier, guard, crashed, leftOutLinks = {} }) {
   const maps = pairRecords.filter((r) => r.outcome === 'row').flatMap((r) => r.maps);
   const companies = placeRecords.flatMap((p) => p.companies.map((c) => ({ ...c, place: p.id })));
+  // the pairs that were asked a second time, by how the second try ended (a second try that was not sent, or failed, among them)
+  const again = pairRecords.filter((r) => (r.tries ?? []).length > 1);
   return {
-    name, mode, today, startedAt, finishedAt, wording, whole, ended, crashed,
+    name, mode, today, startedAt, finishedAt, whole, ended, crashed,
+    secondTries: {
+      asked: again.length,
+      passed: again.filter((r) => r.tries[1].outcome === 'row').length,
+      saidNo: again.filter((r) => r.tries[1].outcome === 'not_shown').length,
+      refusedAgain: again.filter((r) => r.tries[1].outcome === 'refused').length,
+      notSentOrFailed: again.filter((r) => !['row', 'not_shown', 'refused'].includes(r.tries[1].outcome)).length,
+      // a first answer a check refused for a reason no second try can mend (none of the model's own), so none was asked
+      notAsked: pairRecords.filter((r) => (r.tries ?? []).length === 1 && r.tries[0].outcome === 'refused').map((r) => r.id),
+      firstFails: tally(again.flatMap((r) => r.tries[0].fails.map((f) => f.split(':')[0]))),
+    },
+    // by pair, how many links were not to be shown again (the readers of an earlier run refused them)
+    leftOutLinks: { pairs: Object.keys(leftOutLinks).filter((id) => (leftOutLinks[id] ?? []).length > 0).length, links: Object.values(leftOutLinks).reduce((n, links) => n + (links?.length ?? 0), 0) },
     pairs: {
       asked: pairs.length,
       run: pairRecords.length,
@@ -389,6 +468,7 @@ export function summaryOf({ name, mode, today, startedAt, finishedAt, wording, w
       companies: { asked: companies.length, read: companies.filter((c) => READ_STATES.includes(c.read)).length, left: companies.filter((c) => c.outcome === 'belongs').length, leftOut: tally(companies.filter((c) => c.outcome === 'left_out').map((c) => c.why)) },
       leftOut: companies.filter((c) => c.outcome === 'left_out').map((c) => ({ place: c.place, symbol: c.symbol, why: c.why, fails: c.fails })),
       spares: placeRecords.flatMap((p) => p.order.spare.map((symbol) => ({ place: p.id, symbol }))),
+      tooBig: placeRecords.flatMap((p) => (p.order.tooBig ?? []).map((symbol) => ({ place: p.id, symbol }))),
       moved: placeRecords.flatMap((p) => p.order.moved.map((m) => ({ place: p.id, ...m }))),
       order: Object.fromEntries(placeRecords.map((p) => [p.id, { smaller: p.order.smaller, big: p.order.big }])),
     },
@@ -408,15 +488,18 @@ export function countsPageOf(s) {
     `# Connections run "${s.name}": ${s.mode === 'dry' ? 'a DRY run, every answer made up, nothing sent' : 'a REAL run'}`,
     '',
     `- The run's day: ${s.today}. It ended: ${s.ended === 'to_the_end' ? 'at its end' : s.ended === 'first_lookups' ? 'by itself after the first lookups' : s.ended}.${s.crashed ? ` It stopped on an error of its own: ${s.crashed}` : ''}`,
-    `- Pairs looked up: ${s.pairs.run} of ${s.pairs.asked} (search wording ${s.wording}). A row that passed code's checks: ${o.row ?? 0}. The model's own no: ${o.not_shown ?? 0}. Refused by a check: ${o.refused ?? 0}. No result that may be shown: ${o.no_usable_result ?? 0}. Search failed: ${o.search_failed ?? 0}. Model failed: ${o.model_failed ?? 0}. Not sent: ${o.not_sent ?? 0}.`,
-    ...(first ? [`- The first lookups: ${first.passed} of ${first.of} gave a row that passed (${first.needed} are needed to go on).`] : []),
-    `- Checks that refused, by name: ${linesOf(s.pairs.fails)}.`,
-    `- Search results: ${s.results.returned} returned, ${s.results.shown} shown to the model. Dropped before the model: ${linesOf(s.results.dropped)}.`,
+    `- Pairs looked up: ${s.pairs.run} of ${s.pairs.asked}, each with the list's own question. A row that passed code's checks: ${o.row ?? 0}. The model's own no: ${o.not_shown ?? 0}. Refused by a check: ${o.refused ?? 0}. No result that may be shown: ${o.no_usable_result ?? 0}. Search failed: ${o.search_failed ?? 0}. Model failed: ${o.model_failed ?? 0}. Not sent: ${o.not_sent ?? 0}.`,
+    ...(first ? [`- The first lookups: ${first.passed} of ${first.of} gave a row that passed, counted after their second try (${first.needed} are needed to go on).`] : []),
+    `- Second tries: ${s.secondTries.asked} pairs were asked once more after a check refused their first answer. After it: ${s.secondTries.passed} passed, the model said no to ${s.secondTries.saidNo}, ${s.secondTries.refusedAgain} were refused again, ${s.secondTries.notSentOrFailed} were not sent or failed. Refused with no second try (a reason that is none of the model's): ${s.secondTries.notAsked.length}.`,
+    `- The checks that refused a first answer which then got a second try, by name: ${linesOf(s.secondTries.firstFails)}.`,
+    `- Checks that refused in the end, by name: ${linesOf(s.pairs.fails)}.`,
+    `- Search results: ${s.results.returned} returned, ${s.results.shown} shown to the model. Dropped before the model: ${linesOf(s.results.dropped)}. Links held out because a reader of an earlier run refused them: ${s.leftOutLinks.links}, for ${s.leftOutLinks.pairs} pairs.`,
     `- Map rows of the pairs that passed: ${s.maps.fit} fit their group; left out of a map because the group does not fit: ${s.maps.leftOut.length}${s.maps.leftOut.length ? ` (${s.maps.leftOut.join('; ')})` : ''}.`,
     `- Places run: ${s.places.run} of ${s.places.asked}. Companies asked for: ${s.places.companies.asked}; read from the price vendor: ${s.places.companies.read}; left in their place: ${s.places.companies.left}; left out: ${linesOf(s.places.companies.leftOut)}.`,
     `- Companies left out: ${s.places.leftOut.map((c) => `${c.symbol} in ${c.place} (${c.why})`).join('; ') || 'none'}.`,
     `- Spares (left in between, not in the file): ${s.places.spares.map((c) => `${c.symbol} in ${c.place}`).join('; ') || 'none'}.`,
-    `- Companies that changed sides: ${s.places.moved.map((c) => `${c.symbol} in ${c.place}, to ${c.to}`).join('; ') || 'none'}.`,
+    `- Too big for the smaller side (bigger than the place's smallest big company; left out of the file): ${s.places.tooBig.map((c) => `${c.symbol} in ${c.place}`).join('; ') || 'none'}.`,
+    `- Companies that changed sides: ${s.places.moved.map((c) => `${c.symbol} in ${c.place}, to ${c.to}`).join('; ') || 'none'} (no company changes sides by itself any more).`,
     `- Not run: pairs ${s.pairs.notRun.length}, places ${s.places.notRun.length}.`,
     `- Money: this run spent ${usd(s.ledger.spentMicros)} (model ${usd(s.ledger.modelMicros)} in ${s.ledger.calls} calls, search ${usd(s.ledger.searchMicros)} in ${s.ledger.searches} searches, ${s.ledger.vendorReads} reads from the price vendor at no charge); earlier real runs spent ${usd(s.earlier.spentMicros)}; the cap is $${Number(s.ledger.capUsd).toFixed(2)}. Calls not sent: ${s.ledger.notSent.length}.`,
     `- Requests that left this machine: ${s.guard.allowed}. Refused by the guard: ${s.guard.refused.length}.`,
@@ -465,6 +548,12 @@ export async function main(env = process.env, log = console.log, { readEnvFile =
   const list = readList();
   const onLists = (symbol) => RESEARCH_SESSION_UNIVERSE.has(symbol) && !RESEARCH_SESSION_UNIVERSE.retired(symbol);
   const extra = extraOf(asked.extraFile ? JSON.parse(readFileSync(asked.extraFile, 'utf8')) : null, { places: list.places, onLists });
+  // the links not shown again: for each pair, the ones a reader of a named earlier run refused on question 1 or 5
+  const leftOutLinks = {};
+  for (const earlierName of asked.refusedFrom ?? []) {
+    for (const [pairId, links] of Object.entries(refusedLinksOf(path.join(parent, earlierName), list))) leftOutLinks[pairId] = [...new Set([...(leftOutLinks[pairId] ?? []), ...links])];
+  }
+  log(`connections run: links held out, refused by a reader of ${(asked.refusedFrom ?? []).join(', ') || 'no earlier run'}: ${Object.values(leftOutLinks).reduce((n, links) => n + links.length, 0)}, for ${Object.keys(leftOutLinks).length} pairs`);
   const deps = { runTurn, prices: MODEL_PRICES, list };
   if (real) {
     const { queryExa } = await import('../../api/helpers/exaClient.js');
@@ -473,7 +562,7 @@ export async function main(env = process.env, log = console.log, { readEnvFile =
     const client = new Anthropic(clientSettingsOf(env));
     Object.assign(deps, { queryExa, modelCreate: (body, options) => client.messages.create(body, options), vendorRead: vendorReadOf(env) });
   }
-  const out = await runConnections(deps, { ...asked, parent, extra, log });
+  const out = await runConnections(deps, { ...asked, parent, extra, leftOutLinks, log });
   log(out.counts);
   log(`connections run: its pages are in ${out.dir}`);
   return out;

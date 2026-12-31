@@ -74,19 +74,32 @@ describe('a row as a reader is shown it', () => {
   it('is every company code left in a place, with the description\'s own words marked', () => {
     const left = world.run.placeRecords.flatMap((p) => p.companies.filter((c) => c.outcome === 'belongs').map((c) => `${p.id} ${c.symbol}`));
     expect(companies.map((c) => `${c.place} ${c.symbol}`)).toEqual(left);
-    expect(left.length).toBe(6 + 3 + 8);
+    expect(left.length).toBe(6 + 5 + 7);
+    const placeOf = (id) => world.list.places.find((p) => p.id === id);
     for (const c of companies) {
       expect(c.marked).toContain(`${MARK_OPEN}${TEST_VENDOR_WORDS}${MARK_CLOSE}`);
-      expect(c.does).toBe('Made-up power lines');
+      // the company's line is the list's own, written by the design thread: the model wrote none
+      expect(c.does, `${c.place} ${c.symbol}`).toBe(evenShown(placeOf(c.place).does[c.symbol]));
       expect(Object.keys(c).sort()).toEqual(['does', 'marked', 'name', 'place', 'symbol']); // no market value
     }
+    expect(new Set(companies.map((c) => c.does)).size).toBeGreaterThan(12);
   });
 
   it('says a map line in a reader\'s words', () => {
     const placeOf = (id) => world.list.places.find((p) => p.id === id);
     expect(claimLineOf({ place: 'power-plants', group: 'needs', to: 'nuclear-fuel' }, placeOf)).toBe('Seen from "Power plants": it NEEDS "Nuclear fuel" (it buys from, uses or runs on it).');
     expect(claimLineOf({ place: 'chips', group: 'boughtBy', to: 'data-centers' }, placeOf)).toBe('Seen from "Chips": it is BOUGHT BY "Data centers" (they buy from, use or run on it).');
-    expect(claimLineOf({ place: 'chips', group: 'goesWith', to: 'memory' }, placeOf)).toMatch(/^Seen from "Chips": it GOES WITH "Memory" \(the two are bought, used or built side by side/);
+    // PLANTED: the reader's line for "goes with", letter for letter as the plan thread's page of 31 Dec 2026 gives it
+    expect(claimLineOf({ place: 'chips', group: 'goesWith', to: 'memory' }, placeOf)).toBe('Seen from "Chips": it GOES WITH "Memory" (the two are used, bought, sold or built together, or one of them uses the other).');
+    expect(claimLineOf({ place: 'chips', group: 'goesWith', to: 'memory' }, placeOf)).not.toMatch(/buyer|side by side/);
+  });
+
+  it('PLANTED: shows a reader of a "goes with" line the new words, in the pack itself', () => {
+    const withLine = items.find((i) => i.claims.some((c) => c.group === 'goesWith'));
+    expect(withLine).toBeDefined();
+    const { text } = packOf({ items, planted, companies, reader: 1, seed: 'dry-1', list: world.list });
+    expect(text).toMatch(/it GOES WITH "[^"]+" \(the two are used, bought, sold or built together, or one of them uses the other\)\./);
+    expect(text).not.toContain('neither is the other\'s buyer');
   });
 });
 
@@ -283,11 +296,19 @@ describe('the score', () => {
 
   it('a "no" to a map line takes that map\'s row out and leaves the pair\'s other map; a "no" to its only map takes the pair out', () => {
     const two = items.find((i) => i.claims.length === 2 && !plan.some((p) => p.base === i.pair)) ?? items.find((i) => i.claims.length === 2);
-    const single = items.find((i) => i.claims.length === 1);
     expect(two).toBeDefined();
-    expect(single).toBeDefined();
+    // the list of 31 Dec 2026 gives every pair a row on both maps, so a row with one map line is made here: one of a
+    // pair's two lines taken away (as a later run's row has it when one of its two lines did not fit)
+    expect(items.every((i) => i.claims.length === 2)).toBe(true);
+    const whole = items.find((i) => i.pair !== two.pair && !plan.some((p) => p.base === i.pair));
+    const single = { ...whole, claims: whole.claims.slice(0, 1) };
+    const withSingle = items.map((i) => (i.pair === single.pair ? single : i));
+    const scoreWithSingle = (no1, no2) => {
+      const [one, other] = [1, 2].map((reader) => packOf({ items: withSingle, planted, companies, reader, seed: 'dry-1', list: world.list }));
+      return { score: scoreOf({ keys: [one.key, other.key], answers: [answersOf(one.key, no1(one.key)), answersOf(other.key, no2(other.key))] }) };
+    };
     const no = (key) => ({ ...refuseAllPlanted(key), [idOfPair(key, two.pair)]: ['q3b'], [idOfPair(key, single.pair)]: ['q3'] });
-    const { score } = scoreWith(no, refuseAllPlanted);
+    const { score } = scoreWithSingle(no, refuseAllPlanted);
     const a = score.rows.find((r) => r.pair === two.pair);
     expect(a.out).toBe(false);
     expect(a.claimsOut).toEqual([two.claims[1]]);
@@ -399,7 +420,7 @@ describe('the command', () => {
     writeFileSync(path.join(folder, PLAN_FILE), JSON.stringify(plan));
     expect(main(['pack', world.out.dir], { log: (l) => lines.push(l), list: world.list })).toBe(0);
     expect(readdirSync(folder).sort()).toEqual(['key-1.json', 'key-2.json', 'pack-1.md', 'pack-2.md', PLAN_FILE].sort());
-    expect(lines).toEqual(['connections readers: two packs made, each with 16 real rows, 12 planted rows and 17 companies']);
+    expect(lines).toEqual(['connections readers: two packs made, each with 16 real rows, 12 planted rows and 18 companies']);
     expect(readFileSync(path.join(folder, 'pack-1.md'), 'utf8')).toBe(packs()[0].text);
     expect(JSON.parse(readFileSync(path.join(folder, 'key-2.json'), 'utf8'))).toEqual(packs()[1].key);
     const before = readFileSync(path.join(folder, 'pack-1.md'), 'utf8');
@@ -419,7 +440,7 @@ describe('the command', () => {
     expect(lines[1]).toBe('connections readers: planted rows 12; refused by reader 1: 12, by reader 2: 9; passed both: 0; the readers DO NOT PASS their own check');
     writeFileSync(path.join(folder, 'answers-2.json'), JSON.stringify(answersOf(two.key, refuse(two.key, 12))));
     expect(main(['score', world.out.dir], { log: (l) => lines.push(l), list: world.list })).toBe(0);
-    expect(lines.at(-3)).toBe('connections readers: real rows 16, taken out 0; companies 17, taken out 0');
+    expect(lines.at(-3)).toBe('connections readers: real rows 16, taken out 0; companies 18, taken out 0');
     expect(lines.at(-1)).toBe('connections readers: the readers disagree on 0 of 16 real rows; answers missing: 0');
     const score = JSON.parse(readFileSync(path.join(folder, 'score.json'), 'utf8'));
     expect(score.planted.ok).toBe(true);

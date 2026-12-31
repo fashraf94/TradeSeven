@@ -190,7 +190,7 @@ export function plantedOf(items, plan, { more = [] } = {}) {
 const GROUP_LINE = Object.freeze({
   needs: (a, b) => `Seen from "${a}": it NEEDS "${b}" (it buys from, uses or runs on it).`,
   boughtBy: (a, b) => `Seen from "${a}": it is BOUGHT BY "${b}" (they buy from, use or run on it).`,
-  goesWith: (a, b) => `Seen from "${a}": it GOES WITH "${b}" (the two are bought, used or built side by side, and neither is the other's buyer).`,
+  goesWith: (a, b) => `Seen from "${a}": it GOES WITH "${b}" (the two are used, bought, sold or built together, or one of them uses the other).`,
 });
 /** A map line in a reader's words. */
 export const claimLineOf = (claim, placeOf) => GROUP_LINE[claim.group](placeOf(claim.place).name, placeOf(claim.to).name);
