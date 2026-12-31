@@ -225,6 +225,10 @@ describe('mended after run 1: what the model is told (the plan thread\'s page of
     expect(rest).toHaveLength(13);
     expect(sha(rest.join('\n'))).toBe('b67c83ffcffd8229c50a4b638066c585efc98d0a9e5ec3a7e4025fc7aa793193');
     expect(CONNECTION_SYSTEM.split('\n')).toHaveLength(24);
+    // the whole of the pair's words as the mend left them (the reader's WA-2: the hash above leaves three lines out, and
+    // the rows that hold those lines hold spans of them, so words ADDED to one of them were seen by no row). Whoever
+    // changes a word the model is told changes this hash with it, on purpose.
+    expect(sha(CONNECTION_SYSTEM)).toBe('fa8e6d892632d4caacce2467d624b0a9ccfd4baf8cce380f1c49f4635d719644');
     expect(sha(COMPANIES_SYSTEM)).toBe('9e772a722971e94cf53f292b9885fbae4490906b3015d7af648f7fd599becc97');
   });
 });
