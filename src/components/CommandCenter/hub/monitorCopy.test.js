@@ -9,6 +9,7 @@ import { ROW } from '../../../../api/_utils/directionPlans/lines.js';
 import { GUIDE_COPY, agentCalled } from './guideCopy';
 import { PLANS_HUB_COPY } from './hubCopy';
 import { MONITOR_COPY, agentOf, possessiveOf } from './monitorCopy';
+import { titledTestOf } from './planBoardModel';
 
 /** The table, noting each line that a row below reads: a line nobody typed from its card is found by its name. */
 const read = new Set();
@@ -241,8 +242,8 @@ const APPROVED = [
 /** The words that come in sets. Read here, with the rows above, so the row that counts what was read sees them too. */
 const { table, level } = replay;
 const SETS = [
-  ['the five columns', Object.values(rows.columns), ['Plan you follow', 'Idea wrong', 'Next check', 'Research', 'Last check']],
-  ['the row on a phone', [rows.wrongIf('orders fall')], ['Idea wrong: orders fall']],
+  ['the five columns', Object.values(rows.columns), ['Plan you follow', 'What could go wrong', 'Next check', 'Research', 'Last check']],
+  ['what is read aloud for a row\'s test', [rows.wrongIf('orders fall')], ['What could go wrong: orders fall']],
   ['the top on a phone, and a check with no day after it', [head.next('Thu Jan 7'), head.checked(DAY)], ['Next check Thu Jan 7', 'Checked Wed Dec 30']],
   ['the four tabs', Object.values(M.tabs), ['Plan', 'Calendar', 'Dig Deeper', 'Agent Notes']],
   ['the slides', { ...M.slides }, { idea: 'The idea', firstCheck: 'First check', lastCheck: 'Last check', wrong: 'What proves it wrong', price: 'Price', built: 'What built up' }],
@@ -290,6 +291,13 @@ describe('the monitoring screens\' words are the approved ones', () => {
 
 
 describe('what the words lean on', () => {
+  // The founder's line of 30 Dec 2026: Monitoring's second column, and the same words read aloud, are "What could go wrong". Those are the words of
+  // the plan page's card and of a plain test's own title, so a row's cell never says them a second time (sections/FollowedRows.jsx RowTest).
+  it('the second column is named as the plan page\'s card is, and what is read aloud for a row is a plain test\'s own titled line, letter for letter', () => {
+    expect([rows.columns.wrong, rows.wrongIf('orders fall')]).toEqual([PLANS_HUB_COPY.chart.risk, titledTestOf('orders fall')]);
+    expect(rows.columns.wrong).toBe('What could go wrong');
+  });
+
   it('without a name the agent is the hub\'s own words, small inside a sentence, as the guide calls it', () => {
     for (const name of ['Shadow', null, '']) expect(agentOf(name)).toEqual(agentCalled(name));
     expect(act.asked(NOBODY)).toBe('Asked. Your agent looks again at the next check.');

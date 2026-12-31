@@ -2347,7 +2347,7 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
   const tab = () => get({ list: 'plans' });
   const TAB_KEYS = ['plansTab', 'pilot', 'runs', 'directionMax', 'offers', 'run', 'rows', 'counts', 'blocked'];
   // `cameFrom` and `sells`: the two facts the screen makes a plan's opening sentence from (plain plan ideas, Part A; shared-research.plainIdeas.route.test.js)
-  const SHARED_KEYS = ['lead', 'symbol', 'name', 'idea', 'direction', 'startedFrom', 'cameFrom', 'sells', 'evidence', 'span', 'risk', 'test', 'answerBy', 'checkDay', 'archetype'];
+  const SHARED_KEYS = ['lead', 'symbol', 'name', 'idea', 'direction', 'startedFrom', 'cameFrom', 'sells', 'evidence', 'span', 'risk', 'test', 'answerBy', 'checkDay', 'checkLine', 'archetype'];
   const CHOOSE_KEYS = ['kind', 'sessionId', ...SHARED_KEYS, 'leaves', 'isNew', 'ended'];
   // `check`: a followed row's "last check" state, which the route adds from the update panel's row rule (beta task 3.3)
   const FOLLOWED_KEYS = ['kind', 'planId', 'rev', ...SHARED_KEYS, 'leaves', 'isNew', 'health', 'lastLine', 'ended', 'check'];
@@ -2422,10 +2422,11 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
       // a typed sentence the model read as an area; the company's own "sells" line, which is this row's idea too
       cameFrom: { kind: 'area', offerId: null }, sells: 'Microsoft sells chips that AI data center builders pay for.',
       evidence: { level: msft.evidence.level, words: ROW.evidence[msft.evidence.level], counts: ROW.countsLineOf(sessionDoc(id.MSFT).planRow.evidence) },
-      span: { group: 'none', words: `No end date yet. The next check is ${ROW.dayOf(checkDay('MSFT'), TODAY)}.` },
+      // a price test and no report listed: three months from the day the form finished (17 Dec 2026), with the sentence the page adds
+      span: { group: 'medium', words: 'Follow until its next report, or Mar 17 at the latest.', why: 'Companies usually report every three months.' },
       risk: { word: 'Not known yet', usualMove: null },
       test: { line: form('MSFT').fields.wrongIf.text, percent: 15 },
-      answerBy: `Next check ${ROW.weekdayOf(checkDay('MSFT'), TODAY)}`, checkDay: checkDay('MSFT'),
+      answerBy: `Next check ${ROW.weekdayOf(checkDay('MSFT'), TODAY)}`, checkDay: checkDay('MSFT'), checkLine: `Next check ${ROW.weekdayOf(checkDay('MSFT'), TODAY)}`,
       archetype: null, leaves: 'Dec 24', isNew: true, ended: null,
     });
     expect(['thin', 'supported', 'well']).toContain(msft.evidence.level);
@@ -2447,10 +2448,11 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
       const was = before.rows.find((x) => x.symbol === row.symbol);
       // but for the next check on a plan that ended: it is checked no more, so its row names none, in words or as a day
       const ended = row.symbol === 'AVGO';
-      for (const k of SHARED_KEYS) expect(row[k], `${row.symbol} ${k}`).toEqual(ended && k === 'span' ? { group: 'none', words: 'No end date yet.' } : ended && (k === 'answerBy' || k === 'checkDay') ? null : was[k]);
+      // and an ended plan says no time span at all (the build page's point 6)
+      for (const k of SHARED_KEYS) expect(row[k], `${row.symbol} ${k}`).toEqual(ended && ['span', 'answerBy', 'checkDay', 'checkLine'].includes(k) ? null : was[k]);
     }
-    expect(nvda.span.words).toBe(`No end date yet. The next check is ${ROW.dayOf(checkDay('NVDA'), TODAY)}.`);
-    expect(nvda.answerBy).toBe(`Next check ${ROW.weekdayOf(checkDay('NVDA'), TODAY)}`);
+    expect(nvda.span).toEqual({ group: 'medium', words: 'Follow until its next report, or Mar 17 at the latest.', why: 'Companies usually report every three months.' });
+    expect([nvda.answerBy, nvda.checkLine]).toEqual([`Next check ${ROW.weekdayOf(checkDay('NVDA'), TODAY)}`, `Next check ${ROW.weekdayOf(checkDay('NVDA'), TODAY)}`]);
     // the run: the last one that ended, exactly as its own read says it
     expect(r.body.run).toEqual((await readRun(run.runId)).body.run);
     expectContract(r.body.run);
@@ -2498,7 +2500,10 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
       expect(rows[f.symbol].at).toBe(sessionDoc(f.sessionId).form.updatedAt);
     }
     // the night is stored on the row: the newest stored night, else the one before it, else none
-    expect(rows.NVDA.risk).toEqual({ night: NIGHT, swing: 0.0477, rank: 71.4, of: 498, third: 'jumpy', reason: null, report: { inSpan: null, why: 'no_end_date' } });
+    expect(rows.NVDA.risk).toEqual({ night: NIGHT, swing: 0.0477, rank: 71.4, of: 498, third: 'jumpy', reason: null, report: { inSpan: null, why: 'none_listed' } });
+    // how long to follow it, stored as a day and a code and never a line: no day in the test and no report listed in the 98 days asked for, so three
+    // months from the day the form finished
+    for (const f of run.forms) expect(rows[f.symbol].span, f.symbol).toEqual({ end: '2027-03-17', from: 'three_months', days: 90, group: 'medium' });
     expect(rows.AVGO.risk).toMatchObject({ night: '2026-12-15', third: 'calm' });
     expect(rows.MSFT.risk).toMatchObject({ night: null, third: null, reason: 'not_stored' });
     expect(rows.NVDA.liquidityTier).toBe('deep');

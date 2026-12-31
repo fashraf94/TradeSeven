@@ -84,6 +84,12 @@ export const RUN_NONE_LINES = Object.freeze({
   too_loose: 'That is too wide to search honestly. Name an area, a product or a company.',
   not_research: 'Your agents can research an idea, an area or a stock. Say what you want to look at.',
 });
+/**
+ * The first look of an idea found no company on the stock list (the founder's line of 30 Dec 2026). The form says the same
+ * end in its own line, which stays where it is (formWords.js FORM_NO_LISTED_PAID, an examined file, untouched); a run says
+ * this one. An area's own line ("None of this area's companies was found on the list.") is the form's for a run too.
+ */
+export const RUN_NO_LISTED_COMPANY = 'Your agents found no company on the stock list that fits this direction. Next time, try naming the area or the product behind it.';
 /** The first look ended with no company to make a plan for (and the form's own "no company" line does not apply). */
 export const RUN_NOTHING_FOUND = 'The research did not find a company to make a plan for.';
 /**
@@ -203,12 +209,29 @@ export const ROW = Object.freeze({
   /** The counts a level never shows without (rulings of 22 Dec, answer 4 and section 5). */
   countsLineOf: ({ sources, within30, peers }) => `${sources} source${sources === 1 ? '' : 's'}, ${within30} from the last 30 days, ${peers} peer${peers === 1 ? '' : 's'}`,
   /**
-   * The span's words, by its group: the approved legend ("Short: about two weeks · Medium: up to three months ·
-   * Longer: more than three months") cut to what a row's own lane says. `short` is the archetype's: no row of this build
-   * has it.
+   * HOW LONG TO FOLLOW A PLAN (the founder's lines of 30 Dec 2026, letter for letter), by where the plan's end comes
+   * from (row.js SPAN_FROMS): the day in its test, the company's own next report, or three months after the day the plan
+   * was made. `day`: the end day by dayOf, so with no weekday. Every row says one of the three until its day has passed.
+   */
+  followLineOf: Object.freeze({
+    wrong_if_date: ({ day }) => `Follow until ${day}, when its test ends.`,
+    next_report: ({ day }) => `Follow until its next report, expected ${day}.`,
+    three_months: ({ day }) => `Follow until its next report, or ${day} at the latest.`,
+  }),
+  /** The sentence the plan's own page adds behind that line, and a card never shows. A test's day needs none. */
+  followWhy: Object.freeze({ wrong_if_date: null, next_report: 'That is when new numbers come out.', three_months: 'Companies usually report every three months.' }),
+  /**
+   * The end day has passed (from the day after it). On a plan the player follows, both sentences; on a plan to choose
+   * from, the first alone: nobody follows it, so there is nothing to keep or to stop.
+   */
+  followPassedLineOf: ({ day, followed }) => (followed ? `Its planned time ended ${day}. You can keep following it or stop.` : `Its planned time ended ${day}.`),
+  /**
+   * NO ROW SAYS THESE ANY MORE (how long to follow a plan, the plan thread's go of 30 Dec 2026, ruling 3: they stay in the
+   * code, uncalled). The span's words by its group were the approved legend cut to a row's lane; `short` is the
+   * archetype's, and no row ever had it.
    */
   span: Object.freeze({ short: 'About two weeks', medium: 'Up to three months', longer: 'More than three months' }),
-  /** No end date (rulings of 22 Dec, answer 12 and section 5): with the next check's day when the plan has one. */
+  /** No end date (rulings of 22 Dec, answer 12 and section 5). Uncalled too: every row has an end now. */
   spanNoneLineOf: ({ nextCheck }) => (nextCheck ? `No end date yet. The next check is ${nextCheck}.` : 'No end date yet.'),
   /** Risk's word, by the third of the stock list its usual daily move ranks in. */
   risk: Object.freeze({ calm: 'Calm', average: 'Average', jumpy: 'Jumpy' }),
@@ -216,7 +239,11 @@ export const ROW = Object.freeze({
   riskNotKnown: 'Not known yet',
   /** The usual daily move, from the last stored night: `percent` is the figure as text ("1.8"). */
   usualMoveLineOf: ({ percent }) => `Usually moves ${percent} percent in a day`,
-  /** The line under the test (the contract, section 3): the test's own date, else this company's next report, else the next check. */
+  /**
+   * The line under the test (the contract, section 3): the test's own date, else this company's next report, else the next
+   * check. The note under a plan's chart reads it (`answerBy`). The card and the top of the page say the next check alone,
+   * once (`checkLine`: nextCheckLineOf), behind how long to follow the plan and its risk.
+   */
   answerByLineOf: ({ day }) => `Answer by ${day}`,
   nextReportLineOf: ({ day }) => `Next report ${day}`,
   nextCheckLineOf: ({ day }) => `Next check ${day}`,

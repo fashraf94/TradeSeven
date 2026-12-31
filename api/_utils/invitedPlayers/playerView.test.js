@@ -155,8 +155,10 @@ describe('a field added later never reaches a player until it is named', () => {
       offers: '[{id,text,why,footnote}]',
       // (`check`, beta task 3.3, the update panel: a followed row's "last check" state)
       // (`cameFrom` and `sells`, plain plan ideas, Part A; the plan thread's go of 27 Dec 2026: "The invited players' list names `cameFrom` and `sells`")
+      // (`span.why` and `checkLine`, how long to follow a plan; the build page of 30 Dec 2026: "Each new field a screen needs
+      // (the reason, the next check's line), and the same field named for an invited player in playerView.js")
       rows: `[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,startedFrom{place,thought},cameFrom{kind,offerId},sells,plainTest${PLAIN_TEST},`
-        + 'evidence{level,words,counts},span{group,words},risk{word,usualMove},test{line,percent},answerBy,checkDay,'
+        + 'evidence{level,words,counts},span{group,words,why},risk{word,usualMove},test{line,percent},answerBy,checkDay,checkLine,'
         + `archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended,check${CHECK}}]`,
       counts: '{toChoose,following,max}',
       blocked: '{code,message}',
@@ -198,13 +200,13 @@ describe('a field added later never reaches a player until it is named', () => {
 describe('the Plans tab\'s read, through the view', () => {
   const choose = {
     kind: 'choose', lead: 'research', sessionId: 's-1', symbol: 'ETN', name: 'Eaton', idea: 'Eaton sells switchgear to data center builders.', direction: 'Data centers are short of power.',
-    startedFrom: { place: 'x', thought: 'A post said the grid is full.' }, checkDay: '2026-12-30',
+    startedFrom: { place: 'x', thought: 'A post said the grid is full.' }, checkDay: '2026-12-30', checkLine: 'Next check Wed Dec 30',
     // plain plan ideas, Part A: what the screen makes the plan's opening sentence from
     cameFrom: { kind: 'offered', offerId: 'made-up-area' }, sells: 'Eaton sells switchgear to data center builders.',
     // plain plan ideas, Part B: the row's plain test, with the plain lines' switch on
     plainTest: { clause: 'the kettle boils more slowly than before', case: 'keeps_all' },
     evidence: { level: 'well', words: 'Well supported', counts: '4 sources, 2 from the last 30 days, 1 peer' },
-    span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' },
+    span: { group: 'medium', words: 'Follow until its next report, expected Mar 4.', why: 'That is when new numbers come out.' },
     risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' },
     test: { line: 'The close falls 12 percent below the last close.', percent: 12 },
     answerBy: 'Next check Wed Dec 30', archetype: { name: 'Value', words: 'Reads the plan as a value investor would.' },
@@ -262,6 +264,24 @@ describe('the Plans tab\'s read, through the view', () => {
     // null stays null (a plan followed before rows were stored), and nothing of ours rides in beside the two names
     expect(sent({ ...followed, cameFrom: null, sells: null })).toMatchObject({ cameFrom: null, sells: null });
     expect(sent({ ...choose, cameFrom: { kind: 'offered', offerId: 'made-up-area', text: 'A made-up area', sectors: ['XLK'] } }).cameFrom).toEqual({ kind: 'offered', offerId: 'made-up-area' });
+  });
+  // How long to follow a plan (the build page of 30 Dec 2026, section 5, question 2): the page's own sentence and the next
+  // check's line are new fields, so each must be named here or an invited player's screen would say neither.
+  it('a pilot player is sent how long to follow a plan with the page\'s own sentence, and the next check in words, on both kinds of row', () => {
+    const sent = (row) => playerAnswerOf({ rows: [row] }).rows[0];
+    const spans = [
+      { group: 'medium', words: 'Follow until Jan 12, when its test ends.', why: null },
+      { group: 'medium', words: 'Follow until its next report, expected Mar 4.', why: 'That is when new numbers come out.' },
+      { group: 'medium', words: 'Follow until its next report, or Mar 29 at the latest.', why: 'Companies usually report every three months.' },
+      { group: 'longer', words: 'Its planned time ended Mar 4. You can keep following it or stop.', why: null },
+    ];
+    for (const row of [choose, followed]) {
+      for (const span of spans) expect(sent({ ...row, span, checkLine: 'Next check Wed Jan 6' }), `${row.kind} ${span.words}`).toMatchObject({ span, checkLine: 'Next check Wed Jan 6' });
+      // an ended plan has no time span and no next check: null stays null
+      expect(sent({ ...row, span: null, checkLine: null }), row.kind).toMatchObject({ span: null, checkLine: null });
+    }
+    // nothing of the stored span rides in beside the three names: not its end day, where it comes from, or its days
+    expect(sent({ ...choose, span: { ...spans[1], end: '2027-03-04', from: 'next_report', days: 64 } }).span).toEqual(spans[1]);
   });
   // Plain plan ideas, Part B (the plan thread's ruling of 28 Dec 2026). The route's own answers are held in shared-research.plainLines.route.test.js.
   it('a pilot player is sent a plan\'s plain lines in the three places a screen reads them, and nothing of the stored record beside them', () => {

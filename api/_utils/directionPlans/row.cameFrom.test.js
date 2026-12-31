@@ -190,6 +190,6 @@ describe('the two facts as the screen reads them', () => {
 
   it('no sentence of ours is on either: the row keeps a code, an id and the company\'s own line', () => {
     const text = JSON.stringify([stored({}, { offerId: 'made-up-area' }), view(stored({}, { offerId: 'made-up-area' }))]);
-    for (const words of ['If ', 'You said', 'You asked about', 'does more business', 'sells more']) expect(text, words).not.toContain(words);
+    for (const words of ['If ', 'You said', 'Your direction:', 'does more business', 'sells more']) expect(text, words).not.toContain(words);
   });
 });

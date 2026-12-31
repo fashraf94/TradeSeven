@@ -894,7 +894,7 @@ export const PLANS_HUB_COPY = Object.freeze({
     arrange: 'Arrange by',
     sorts: Object.freeze({ confidence: 'Confidence', span: 'Time span', risk: 'Risk' }),
     confidence: 'Confidence is how much research is behind a plan. It is not the odds of a profit.',
-    span: 'Time span runs to the date in the plan\'s test, or to the company\'s next report.',
+    span: 'Time span is how long to follow a plan: until its test ends, or until the company\'s next report.',
     risk: 'Risk is how much the stock usually moves in a day, next to the rest of the list.',
     spans: Object.freeze({ short: 'Short', medium: 'Medium', longer: 'Longer', none: 'No end date yet' }),
     fromArchetype: 'Your archetype',
@@ -1064,7 +1064,7 @@ export const PLANS_HUB_COPY = Object.freeze({
       then: (company) => `If you are right, ${company} does more business.`,
     }),
     area: Object.freeze({
-      said: (words) => `You asked about "${words}"`,
+      said: (words) => `Your direction: "${words}"`,
       then: (company) => `If demand goes up, ${company} does more business.`,
     }),
   }),

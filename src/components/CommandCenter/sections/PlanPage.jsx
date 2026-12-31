@@ -282,7 +282,9 @@ export default function PlanPage({ page, row, chart = null, onRetryChart, clock,
   const plainTest = facts?.plain?.test?.clause;
   // The chart's own picture, when it holds days to draw: the Technical tab, and the dates only it knows.
   const picture = chart?.status === 'ready' && chart.picture?.candles?.days?.length > 0 ? chart.picture : null;
-  const lines = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy, row.health?.words].filter(Boolean);
+  // How long to follow the plan, with the sentence only this page adds behind it; then its risk; then the next check, once. An ended plan is
+  // sent no time span and no next check, so it says neither. The note under the chart still reads `answerBy` (PlanPlayer.jsx).
+  const lines = [[row.span?.words, row.span?.why].filter(Boolean).join(' '), joined(row.risk?.word, row.risk?.usualMove), row.checkLine, row.health?.words].filter(Boolean);
   // The top line: the sentence the plan opens with, whole, and under it, smaller, what the company sells, only when the server sent that very
   // line. A plan that has no opening (from a company or a ticker alone) keeps its line as it was, and its quoted words under it.
   const opening = openingOf(row);
@@ -311,7 +313,7 @@ export default function PlanPage({ page, row, chart = null, onRetryChart, clock,
           {row.startedFrom ? <p data-hub-plan-started-from="" style={{ ...small, color: C.ink2, overflowWrap: 'anywhere' }}>{PLANS.page.startedFrom[row.startedFrom.place](row.startedFrom.thought)}</p> : null}
           {/* Left out under an opening: a typed one holds these words, and an offered direction's are not the player's own. */}
           {row.direction && !opening ? <p style={{ ...small, color: C.ink2, overflowWrap: 'anywhere' }}>{quoted(row.direction)}</p> : null}
-          {lines.length > 0 ? <p style={{ ...small, display: 'flex', flexWrap: 'wrap', gap: '2px 18px', fontSize: 13.5, color: C.ink2 }}>{lines.map((line) => <span key={line}>{line}</span>)}</p> : null}
+          {lines.length > 0 ? <p data-hub-plan-page-facts="" style={{ ...small, display: 'flex', flexWrap: 'wrap', gap: '2px 18px', fontSize: 13.5, color: C.ink2 }}>{lines.map((line) => <span key={line}>{line}</span>)}</p> : null}
         </div>
         {ONBOARDING_GUIDE_ENABLED ? <Pointed at={POINTS.FOLLOW} control end><PlanAction page={page} onFollow={onFollow} onStop={onStop} /></Pointed> : <PlanAction page={page} onFollow={onFollow} onStop={onStop} />}
       </header>

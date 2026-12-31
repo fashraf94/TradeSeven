@@ -102,12 +102,12 @@ const OLDER = { ...AREA, sells: null };
 const SAID = {
   thought: `You said "${WORDS}." If you are right, Northline Grid does more business.`,
   thoughtThen: 'If you are right, Northline Grid does more business.',
-  area: 'You asked about "Power for data centers." If demand goes up, Northline Grid does more business.',
+  area: 'Your direction: "Power for data centers." If demand goes up, Northline Grid does more business.',
   areaThen: 'If demand goes up, Northline Grid does more business.',
   offered: 'If more power lines get built and repaired, Northline Grid sells more.',
 };
 /** Words that stand in every sentence a plan can open with: none of them may be in anything the hub sends. */
-const NO_WORD_OF = ['You said', 'You asked about', 'If you are right', 'If demand goes up', 'does more business', 'sells more', 'If more power lines'];
+const NO_WORD_OF = ['You said', 'Your direction:', 'If you are right', 'If demand goes up', 'does more business', 'sells more', 'If more power lines'];
 /** The pointer's line, as approved: whole over a "sells" line, and its first sentence alone with none (D3). */
 const POINTS_AT = { both: 'What has to happen, and who gains if it does. Under it is what Northline Grid sells.', one: 'What has to happen, and who gains if it does.' };
 
@@ -147,7 +147,7 @@ describe.each(SITES)('"You brought a thought. This is a plan.", at the %s site',
     expect(beside('idea')).toEqual([`"${WORDS}"`, GUIDE.sheet.reaches(NORTHLINE.name), then]);
     const sheet = q('[data-hub-guide-plan-sheet]').textContent;
     expect(sheet.split(WORDS)).toHaveLength(2);
-    for (const words of ['You said', 'You asked about', SELLS]) expect(sheet, words).not.toContain(words);
+    for (const words of ['You said', 'Your direction:', SELLS]) expect(sheet, words).not.toContain(words);
   });
 
   it('a plan with an opening and no line of its own still has the row: the opening is what there is to say', async () => {

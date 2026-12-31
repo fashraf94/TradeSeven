@@ -134,7 +134,8 @@ function evidenceOf(v) {
   return level && text(v.words) && text(v.counts) ? { level, words: v.words, counts: v.counts } : null;
 }
 
-const spanOf = (v) => (isObject(v) && oneOf(SPAN_GROUPS, v.group) && text(v.words) ? { group: v.group, words: v.words } : null);
+// How long to follow the plan: the server's line, and the sentence its own page adds behind it (`why`; a card shows the line alone).
+const spanOf = (v) => (isObject(v) && oneOf(SPAN_GROUPS, v.group) && text(v.words) ? { group: v.group, words: v.words, why: text(v.why) } : null);
 const riskOf = (v) => (isObject(v) && text(v.word) ? { word: v.word, usualMove: text(v.usualMove) } : null);
 const testOf = (v) => (isObject(v) && text(v.line) ? { line: v.line, percent: number(v.percent) } : null);
 // Plain plan ideas, Part B. The server sends a plain line only with its own switch on, and only one it checked and may show; this file reads no
@@ -188,6 +189,8 @@ function rowOf(v) {
     answerBy: text(v.answerBy),
     // The next check's day itself. The server leaves out one that has passed, so nothing here compares it with today.
     checkDay: dayOf(v.checkDay),
+    // The same day in the server's words ("Next check Wed Jan 6"), said once on the card and at the top of the page.
+    checkLine: text(v.checkLine),
     archetype: archetypeOf(v.archetype),
     direction: text(v.direction),
     startedFrom: startedFromOf(v.startedFrom),

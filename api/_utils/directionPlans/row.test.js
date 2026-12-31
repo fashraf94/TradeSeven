@@ -12,13 +12,17 @@
 //   answer 14: the idea is "the `sells` line. A form without a candidate line sends the form's question instead."
 //   answer 8: liquidity is kept "on the stored row for code", named "nowhere in the player's view".
 // And the screens' contract v1.1, section 3, with their addition of 23 Dec 2026 (the code words).
+// HOW LONG TO FOLLOW A PLAN (the build page and the go of 30 Dec 2026) changed answer 12's last part: a plan with no
+// date in its test and no report known no longer has the group `none`. It runs three months from the day its form
+// finished, every plan has an end, and each row says how long to follow it in the founder's lines of that day. The rows
+// below that held "No end date yet" hold the new rule; the table of plans is in row.span.test.js.
 // Every sentence and name below is made up.
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  PLAN_ROW_SCHEMA, ROW_LEAD, ROW_KEEP_DAYS, ROW_KEEP_MS, ROW_NEW_MS, SPAN_MEDIUM_MONTHS, SPAN_GROUPS, RISK_THIRDS,
+  PLAN_ROW_SCHEMA, ROW_LEAD, ROW_KEEP_DAYS, ROW_KEEP_MS, ROW_NEW_MS, SPAN_MEDIUM_MONTHS, SPAN_GROUPS, SPAN_FROMS, SPAN_REPORT_READ_DAYS, RISK_THIRDS,
   monthsAfter, spanOf, answerByOf, reportInSpanOf, ideaOf, riskOf, planRowOf, isPlanRow, usualMovePercentOf, rowViewOf, rowLeavesMsOf, chooseRowOf, planLeavesMsOf, followedRowOf,
 } from './row.js';
 import { ROW, YEARLESS_MONTHS_BACK, YEARLESS_MONTHS_AHEAD } from './lines.js';
@@ -69,6 +73,9 @@ describe('the row\'s own figures', () => {
     expect(SPAN_MEDIUM_MONTHS).toBe(3);
     // the screens' addition of 23 Dec 2026: "`span.group` is `short`, `medium`, `longer` or `none`"
     expect(SPAN_GROUPS).toEqual(['short', 'medium', 'longer', 'none']);
+    // where a plan's end comes from, and how far ahead the finishing step asks for report days (30 Dec 2026)
+    expect(SPAN_FROMS).toEqual(['wrong_if_date', 'next_report', 'three_months']);
+    expect(SPAN_REPORT_READ_DAYS).toBe(98);
     expect(RISK_THIRDS).toEqual(['calm', 'average', 'jumpy']);
   });
   it.each([
@@ -89,26 +96,32 @@ describe('the span (answer 12)', () => {
     const own = { fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsWithin15: [{ symbol: 'GEV', date: '2026-12-28' }, { symbol: 'ETN', date: '2027-01-05' }] } }) };
     expect(spanOf(formOf(own), TODAY)).toEqual({ end: '2027-01-05', from: 'next_report', days: 13, group: 'medium' });
     const peersOnly = { fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsWithin15: [{ symbol: 'GEV', date: '2026-12-28' }] } }) };
-    expect(spanOf(formOf(peersOnly), TODAY)).toEqual({ end: null, from: null, days: null, group: 'none' });
+    // a peer's report is no end: the plan runs its three months
+    expect(spanOf(formOf(peersOnly), TODAY)).toEqual({ end: '2027-03-23', from: 'three_months', days: 90, group: 'medium' });
   });
   it('the test\'s date wins over the report', () => {
     const both = { fields: fieldsWith({ wrongIf: { check: 'date', text: 'A test.', value: { date: '2027-02-18' } }, nextCheck: { date: '2026-12-30', earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] } }) };
     expect(spanOf(formOf(both), TODAY)).toMatchObject({ end: '2027-02-18', from: 'wrong_if_date' });
   });
-  it('the next check gives no span: a price test with no report has none', () => {
-    expect(spanOf(formOf(), TODAY)).toEqual({ end: null, from: null, days: null, group: 'none' });
+  it('the next check gives no span: a price test with no report known runs three months from the day the form finished', () => {
+    expect(spanOf(formOf(), TODAY)).toEqual({ end: '2027-03-23', from: 'three_months', days: 90, group: 'medium' });
+    expect(spanOf(formOf(), TODAY).end).not.toBe(formOf().fields.nextCheck.date);
+    // the month's last day when it has no such date
+    expect(spanOf(formOf(), '2026-11-30')).toEqual({ end: '2027-02-28', from: 'three_months', days: 90, group: 'medium' });
   });
   it('no row of this build is short: that group is the archetype\'s', () => {
     for (const date of ['2026-12-24', '2027-01-05', '2027-06-01']) expect(spanOf(formOf(dateTest(date)), TODAY).group).not.toBe('short');
   });
-  it('a date that is no date is no end', () => {
-    expect(spanOf(formOf(dateTest('soon')), TODAY).group).toBe('none');
-    expect(spanOf(formOf(dateTest('2027-01-12')), null).group).toBe('none');
+  it('a date that is no date is no end: the plan runs its three months; with no day to count from there is no span', () => {
+    expect(spanOf(formOf(dateTest('soon')), TODAY)).toEqual({ end: '2027-03-23', from: 'three_months', days: 90, group: 'medium' });
+    // no day the form finished on: nothing to count from (planRowOf stores no row then)
+    expect(spanOf(formOf(dateTest('2027-01-12')), null)).toEqual({ end: null, from: null, days: null, group: 'none' });
+    expect(spanOf(formOf(), 'Dec 23')).toEqual({ end: null, from: null, days: null, group: 'none' });
   });
   it('a date on a test that is not a date test is no end: a price, a figure or a news test has none', () => {
     for (const check of ['price', 'figure', 'news', undefined]) {
       const form = formOf({ fields: fieldsWith({ wrongIf: { state: 'filled', text: 'A test.', check, value: { date: '2027-01-12', percent: 12 } } }) });
-      expect(spanOf(form, TODAY), String(check)).toEqual({ end: null, from: null, days: null, group: 'none' });
+      expect(spanOf(form, TODAY), String(check)).toEqual({ end: '2027-03-23', from: 'three_months', days: 90, group: 'medium' });
       expect(answerByOf(form, TODAY), String(check)).toEqual({ kind: 'check', date: '2026-12-30' });
     }
   });
@@ -121,7 +134,7 @@ describe('the span (answer 12)', () => {
       expect(spanOf(form, TODAY), date).toEqual({ end: '2027-01-05', from: 'next_report', days: 13, group: 'medium' });
       expect(answerByOf(form, TODAY), date).toEqual({ kind: 'report', date: '2027-01-05' });
       const alone = formOf(dateTest(date));
-      expect(spanOf(alone, TODAY), date).toEqual({ end: null, from: null, days: null, group: 'none' });
+      expect(spanOf(alone, TODAY), date).toEqual({ end: '2027-03-23', from: 'three_months', days: 90, group: 'medium' });
       expect(answerByOf(alone, TODAY), date).toEqual({ kind: 'check', date: '2026-12-30' });
     }
     // the day after is an end, of one day
@@ -129,7 +142,7 @@ describe('the span (answer 12)', () => {
   });
   it('a report listed on or before the day the form finished is not its next report', () => {
     const past = { fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsWithin15: [{ symbol: 'ETN', date: '2026-12-23' }, { symbol: 'ETN', date: '2026-12-21' }] } }) };
-    expect(spanOf(formOf(past), TODAY).group).toBe('none');
+    expect(spanOf(formOf(past), TODAY)).toEqual({ end: '2027-03-23', from: 'three_months', days: 90, group: 'medium' });
     expect(answerByOf(formOf(past), TODAY)).toEqual({ kind: 'check', date: '2026-12-30' });
     const next = { fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsWithin15: [{ symbol: 'ETN', date: '2026-12-21' }, { symbol: 'ETN', date: '2027-01-05' }] } }) };
     expect(spanOf(formOf(next), TODAY)).toMatchObject({ end: '2027-01-05', from: 'next_report' });
@@ -161,10 +174,10 @@ describe('whether a report falls inside the span (ruling 9)', () => {
     const today = withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: TODAY }] });
     expect(spanOf(today, TODAY)).toMatchObject({ end: '2027-01-12', from: 'wrong_if_date' });
     expect(fact(today)).toEqual({ inSpan: true, why: null });
-    // with no dated test the same report gives no end date, so nothing is known
+    // with no dated test the same report gives no end date: the plan runs its three months, and that report is inside them
     const noTest = formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsRead: 'ok', earningsWithin15: [{ symbol: 'ETN', date: TODAY }] } }) });
-    expect(spanOf(noTest, TODAY).group).toBe('none');
-    expect(fact(noTest)).toEqual({ inSpan: null, why: 'no_end_date' });
+    expect(spanOf(noTest, TODAY)).toEqual({ end: '2027-03-23', from: 'three_months', days: 90, group: 'medium' });
+    expect(fact(noTest)).toEqual({ inSpan: true, why: null });
     // a report listed before the day the form finished (the form finished days after its dates were read) has passed
     expect(fact(withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: '2026-12-22' }] }))).toEqual({ inSpan: false, why: null });
     expect(fact(withTest('2027-06-01', { earningsWithin15: [{ symbol: 'ETN', date: '2026-12-22' }] }))).toEqual({ inSpan: null, why: 'past_what_was_read' });
@@ -186,13 +199,59 @@ describe('whether a report falls inside the span (ruling 9)', () => {
     expect(fact(withTest('2027-01-12', { earningsRead: 'failed' }))).toEqual({ inSpan: null, why: 'read_failed' });
     expect(fact(withTest('2027-01-12', { earningsRead: undefined }))).toEqual({ inSpan: null, why: 'read_failed' });
   });
-  it('not known, with why: the plan has no end date', () => {
-    expect(fact(formOf())).toEqual({ inSpan: null, why: 'no_end_date' });
+  // No plan is stored without an end any more. The code stays for a span that has none: what a row stored before
+  // 30 Dec 2026 keeps, and what a span with nothing to count from gets.
+  it('not known, with why: a span with no end date', () => {
     expect(reportInSpanOf(formOf(), null, TODAY)).toEqual({ inSpan: null, why: 'no_end_date' });
+    expect(reportInSpanOf(formOf(), { end: null, from: null, days: null, group: 'none' }, TODAY)).toEqual({ inSpan: null, why: 'no_end_date' });
     expect(reportInSpanOf(withTest('2027-01-12'), { end: '2027-01-12' }, null)).toEqual({ inSpan: null, why: 'no_end_date' });
   });
+  // The go of 30 Dec 2026, ruling 2. A plan of three months is one whose company has no report day known. "No" would say
+  // more than was read: a calendar often lists no day three months out, and the row is never written again.
+  it('three months, not known with why: the longer read listed none; or it failed, or none was handed', () => {
+    const three = spanOf(formOf(), TODAY);
+    expect(three.from).toBe('three_months');
+    const withLonger = (longer) => reportInSpanOf(formOf(), three, TODAY, { held: [], longer });
+    expect(withLonger({ ok: true, dates: {} })).toEqual({ inSpan: null, why: 'none_listed' });
+    expect(withLonger({ ok: true, dates: { ETN: [] } })).toEqual({ inSpan: null, why: 'none_listed' });
+    // a related company's day in the answer is not the company's own: still none listed
+    expect(withLonger({ ok: true, dates: { GEV: ['2027-02-02'] } })).toEqual({ inSpan: null, why: 'none_listed' });
+    for (const failed of [{ ok: false, reason: 'timeout' }, { ok: false }, null, undefined, {}]) expect(withLonger(failed), JSON.stringify(failed)).toEqual({ inSpan: null, why: 'read_failed' });
+    // none handed at all (a caller that knows only the form)
+    expect(fact(formOf())).toEqual({ inSpan: null, why: 'read_failed' });
+    // the form's own read having worked changes nothing: the read that counts for three months is the longer one
+    expect(fact(formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsRead: 'ok', earningsWithin15: [] } }) }))).toEqual({ inSpan: null, why: 'read_failed' });
+  });
+  it('a span to the company\'s next report: yes, the end is itself a report day, wherever the step found it', () => {
+    const held = { held: ['2027-01-20'], longer: null };
+    const byHeld = spanOf(formOf(), TODAY, held);
+    expect(byHeld).toEqual({ end: '2027-01-20', from: 'next_report', days: 28, group: 'medium' });
+    expect(reportInSpanOf(formOf(), byHeld, TODAY, held)).toEqual({ inSpan: true, why: null });
+    const longer = { held: [], longer: { ok: true, dates: { ETN: ['2027-03-25'] } } };
+    const byLonger = spanOf(formOf(), TODAY, longer);
+    expect(byLonger).toEqual({ end: '2027-03-25', from: 'next_report', days: 92, group: 'longer' });
+    expect(reportInSpanOf(formOf(), byLonger, TODAY, longer)).toEqual({ inSpan: true, why: null });
+    // the form's own read having failed does not matter: the day is known
+    expect(reportInSpanOf(formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsRead: 'failed', earningsWithin15: [] } }) }), byLonger, TODAY, longer)).toEqual({ inSpan: true, why: null });
+  });
+  it('a span to the test\'s day reads the dates the form keeps, as before: what the step knows beyond them changes nothing', () => {
+    const more = { held: ['2027-01-20'], longer: { ok: true, dates: { ETN: ['2027-01-20'] } } };
+    for (const [date, nextCheck, want] of [
+      ['2027-01-12', {}, { inSpan: false, why: null }],
+      ['2027-06-01', {}, { inSpan: null, why: 'past_what_was_read' }],
+      ['2027-01-12', { earningsRead: 'failed' }, { inSpan: null, why: 'read_failed' }],
+      ['2027-06-01', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }, { inSpan: true, why: null }],
+    ]) {
+      const form = withTest(date, nextCheck);
+      expect(spanOf(form, TODAY, more), date).toEqual(spanOf(form, TODAY));
+      expect(reportInSpanOf(form, spanOf(form, TODAY, more), TODAY, more), date).toEqual(want);
+      expect(fact(form), date).toEqual(want);
+    }
+  });
   it('the stored row keeps it with its risk, as a fact and a code', () => {
-    expect(stored().risk.report).toEqual({ inSpan: null, why: 'no_end_date' });
+    expect(stored().risk.report).toEqual({ inSpan: null, why: 'read_failed' });
+    expect(stored({}, { reports: { held: [], longer: { ok: true, dates: {} } } }).risk.report).toEqual({ inSpan: null, why: 'none_listed' });
+    expect(stored({}, { reports: { held: [], longer: { ok: true, dates: { ETN: ['2027-03-01'] } } } }).risk.report).toEqual({ inSpan: true, why: null });
     const row = planRowOf({ form: withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }), findings, urls, night: NIGHT, nowIso: NOW });
     expect(row.risk.report).toEqual({ inSpan: true, why: null });
     expect(planRowOf({ form: withTest('2027-01-12'), findings, urls, night: null, nowIso: NOW }).risk).toEqual({ night: null, swing: null, rank: null, of: null, third: null, reason: 'not_stored', report: { inSpan: false, why: null } });
@@ -200,7 +259,22 @@ describe('whether a report falls inside the span (ruling 9)', () => {
   it('no line of ours says it: nothing of it reaches the row as the screen reads it', () => {
     const row = planRowOf({ form: withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }), findings, urls, night: NIGHT, nowIso: NOW });
     const text = JSON.stringify(rowViewOf(row, { todayEt: TODAY }));
-    for (const word of ['inSpan', 'report"', 'why', 'past_what_was_read']) expect(text, word).not.toContain(word);
+    for (const word of ['inSpan', 'report"', 'past_what_was_read']) expect(text, word).not.toContain(word);
+    // every code it can hold, on a row of each kind of end, read as a plan to choose from and as a followed one
+    const none = { held: [], longer: { ok: true, dates: {} } };
+    const rows = [row, stored(), stored({}, { reports: none }), stored({}, { reports: { held: ['2027-01-20'], longer: null } }), { ...stored(), span: { end: null, from: null, days: null, group: 'none' }, risk: { ...stored().risk, report: { inSpan: null, why: 'no_end_date' } } }];
+    expect(rows.map((r) => r.risk.report.why)).toEqual([null, 'read_failed', 'none_listed', null, 'no_end_date']);
+    for (const r of rows) {
+      for (const followed of [false, true]) {
+        const view = rowViewOf(r, { todayEt: TODAY, followed });
+        const seen = JSON.stringify(view);
+        for (const word of ['inSpan', 'report"', 'past_what_was_read', 'none_listed', 'read_failed', 'no_end_date']) expect(seen, word).not.toContain(word);
+        // the view's risk is its word and its move, and the one "why" a view holds is the time span's own sentence
+        expect(Object.keys(view.risk)).toEqual(['word', 'usualMove']);
+        expect(seen.match(/"why"/g)).toHaveLength(1);
+        expect([null, ...Object.values(ROW.followWhy)]).toContain(view.span.why);
+      }
+    }
   });
 });
 
@@ -277,18 +351,22 @@ describe('the stored row', () => {
       cameFrom: { kind: 'area', offerId: null },
       sells: 'Eaton sells switchgear to the firms that build data centers.',
       evidence: { version: 'evidence-level/v0.1-provisional', level: 'well', reasons: [], sources: 5, dated: 3, within90: 3, within30: 2, peers: 1, premise: 'shown', link: 'supported' },
-      span: { end: null, from: null, days: null, group: 'none' },
+      // no date in its test and no report known: three months from the day it finished, as a day and a code
+      span: { end: '2027-03-23', from: 'three_months', days: 90, group: 'medium' },
       test: { line: 'The close falls 12 percent below the last close.', check: 'price', percent: 12 },
       answerBy: { kind: 'check', date: '2026-12-30' },
       nextCheck: '2026-12-30',
-      risk: { night: '2026-12-22', swing: 0.0184, rank: 71.4, of: 498, third: 'jumpy', reason: null, report: { inSpan: null, why: 'no_end_date' } },
+      risk: { night: '2026-12-22', swing: 0.0184, rank: 71.4, of: 498, third: 'jumpy', reason: null, report: { inSpan: null, why: 'read_failed' } },
       liquidityTier: 'deep',
       archetype: null,
     });
   });
   it('it holds no ready line of ours: a reworded line reaches every row at its next read', () => {
     const text = JSON.stringify(stored());
-    for (const word of ['Well supported', 'Jumpy', 'No end date', 'Next check', 'Usually moves', 'sources,']) expect(text, word).not.toContain(word);
+    for (const word of ['Well supported', 'Jumpy', 'No end date', 'Next check', 'Usually moves', 'sources,', 'Follow until', 'planned time', 'at the latest', 'new numbers', 'every three months']) expect(text, word).not.toContain(word);
+    // nor the dates its end was picked from: the end's day and where it comes from, no more
+    const picked = JSON.stringify(stored({}, { reports: { held: ['2027-01-20', '2027-04-21'], longer: { ok: true, dates: { ETN: ['2027-01-20'] } } } }));
+    for (const word of ['held', 'longer"', '2027-04-21', 'dates']) expect(picked, word).not.toContain(word);
     expect(isPlanRow(stored())).toBe(true);
   });
   it('the day is the Eastern day the form finished', () => {
@@ -324,7 +402,7 @@ describe('the stored row', () => {
   });
   it('no night stored: the row is stored all the same, its risk with the reason', () => {
     const row = stored({}, { night: { night: null, reason: 'not_stored' } });
-    expect(row.risk).toEqual({ night: null, swing: null, rank: null, of: null, third: null, reason: 'not_stored', report: { inSpan: null, why: 'no_end_date' } });
+    expect(row.risk).toEqual({ night: null, swing: null, rank: null, of: null, third: null, reason: 'not_stored', report: { inSpan: null, why: 'read_failed' } });
     expect(row.liquidityTier).toBeNull();
     expect(stored({}, { night: null }).risk.reason).toBe('not_stored');
   });
@@ -344,11 +422,12 @@ describe('the row as the screen reads it (the contract, section 3)', () => {
       cameFrom: { kind: 'area', offerId: null },
       sells: 'Eaton sells switchgear to the firms that build data centers.',
       evidence: { level: 'well', words: 'Well supported', counts: '5 sources, 2 from the last 30 days, 1 peer' },
-      span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' },
+      span: { group: 'medium', words: 'Follow until its next report, or Mar 23 at the latest.', why: 'Companies usually report every three months.' },
       risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' },
       test: { line: 'The close falls 12 percent below the last close.', percent: 12 },
       answerBy: 'Next check Wed Dec 30',
       checkDay: '2026-12-30',
+      checkLine: 'Next check Wed Dec 30',
       archetype: null,
     });
   });
@@ -361,26 +440,52 @@ describe('the row as the screen reads it (the contract, section 3)', () => {
     expect(e({ level: 'strong' })).toBeNull();
     expect(view({ ...stored(), evidence: null }).evidence).toBeNull();
   });
-  it('no end date names the next check only while that day is today or ahead; a followed plan\'s check is handed in', () => {
-    const none = (todayEt, check) => rowViewOf({ ...stored(), span: { group: 'none' } }, { todayEt, ...(check === undefined ? {} : { check }) }).span.words;
-    expect(none('2026-12-29')).toBe('No end date yet. The next check is Dec 30.');
-    expect(none('2026-12-30')).toBe('No end date yet. The next check is Dec 30.');
-    expect(none('2026-12-31')).toBe('No end date yet.');
-    expect(none('2027-02-10')).toBe('No end date yet.');
+  // The check day is said once, in a line of its own (`checkLine`): the time span's words never name it.
+  it('the next check, in words: only while that day is today or ahead; a followed plan\'s check is handed in', () => {
+    const line = (todayEt, check) => rowViewOf(stored(), { todayEt, ...(check === undefined ? {} : { check }) });
+    expect(line('2026-12-29').checkLine).toBe('Next check Wed Dec 30');
+    expect(line('2026-12-30').checkLine).toBe('Next check Wed Dec 30');
+    expect(line('2026-12-31').checkLine).toBeNull();
+    expect(line('2027-02-10').checkLine).toBeNull();
     // the check handed in is the one said, never the stored row's
-    expect(none('2027-02-10', '2027-02-17')).toBe('No end date yet. The next check is Feb 17.');
-    expect(none('2026-12-23', '2026-12-22')).toBe('No end date yet.');
-    expect(none('2026-12-23', null)).toBe('No end date yet.');
+    expect(line('2027-02-10', '2027-02-17').checkLine).toBe('Next check Wed Feb 17');
+    expect(line('2026-12-23', '2026-12-22').checkLine).toBeNull();
+    expect(line('2026-12-23', null).checkLine).toBeNull();
+    // it is the day `checkDay` holds, in words: the two are there together or not at all
+    for (const [todayEt, check] of [['2026-12-29'], ['2026-12-31'], ['2027-02-10', '2027-02-17'], ['2026-12-23', null]]) {
+      const v = line(todayEt, check);
+      expect(v.checkLine === null, todayEt).toBe(v.checkDay === null);
+    }
+    // and no time span says it: a row whose span and check fall on one day says the check in its own line only
+    for (const todayEt of ['2026-12-23', '2026-12-30', '2026-12-31']) expect(line(todayEt).span.words, todayEt).not.toMatch(/check/i);
   });
-  it('the span\'s words by its group; no end date says when the next check is', () => {
-    const s = (span, nextCheck = '2026-12-30') => view({ ...stored(), span, nextCheck }).span;
-    expect(s({ group: 'medium' })).toEqual({ group: 'medium', words: 'Up to three months' });
-    expect(s({ group: 'longer' })).toEqual({ group: 'longer', words: 'More than three months' });
-    expect(s({ group: 'short' })).toEqual({ group: 'short', words: 'About two weeks' });
-    expect(s({ group: 'none' })).toEqual({ group: 'none', words: 'No end date yet. The next check is Dec 30.' });
-    expect(s({ group: 'none' }, null)).toEqual({ group: 'none', words: 'No end date yet.' });
-    expect(s({ group: 'forever' }).group).toBe('none');
-    expect(s(null).group).toBe('none');
+  it('a row stored before every plan had an end is read as three months from its own day: nothing is written for it', () => {
+    const old = { ...stored(), span: { end: null, from: null, days: null, group: 'none' }, risk: { ...stored().risk, report: { inSpan: null, why: 'no_end_date' } } };
+    const before = JSON.stringify(old);
+    const want = { group: 'medium', words: 'Follow until its next report, or Mar 23 at the latest.', why: 'Companies usually report every three months.' };
+    expect(view(old).span).toEqual(want);
+    // counted from the day the row was stored, never from the day of the read
+    expect(rowViewOf(old, { todayEt: '2027-02-10' }).span).toEqual(want);
+    expect(rowViewOf({ ...old, day: '2026-11-30', at: '2026-11-30T15:00:00.000Z' }, { todayEt: '2026-12-23' }).span.words).toBe('Follow until its next report, or Feb 28 at the latest.');
+    // a span that is missing, or holds anything this build does not know, reads the same way
+    for (const span of [null, undefined, {}, { group: 'none' }, { group: 'forever' }, { end: '2027-01-12' }, { end: '2027-01-12', from: 'somewhere' }, { end: 'soon', from: 'wrong_if_date' }]) {
+      expect(view({ ...stored(), span }).span, JSON.stringify(span)).toEqual(want);
+    }
+    // the read changes nothing of the row it was handed
+    expect(JSON.stringify(old)).toBe(before);
+  });
+  it('the lane: an end no more than three months after the row\'s day is medium, a day more is longer; the archetype\'s short stays', () => {
+    const g = (span) => view({ ...stored(), span }).span.group;
+    expect(g({ end: '2027-01-12', from: 'wrong_if_date', days: 20, group: 'medium' })).toBe('medium');
+    expect(g({ end: '2027-03-23', from: 'next_report' })).toBe('medium');
+    expect(g({ end: '2027-03-24', from: 'next_report' })).toBe('longer');
+    expect(g({ end: '2027-03-31', from: 'next_report', group: 'longer' })).toBe('longer');
+    // a stored group that disagrees with its own end is not believed
+    expect(g({ end: '2027-03-31', from: 'next_report', group: 'medium' })).toBe('longer');
+    expect(g({ end: '2027-01-12', from: 'wrong_if_date', group: 'longer' })).toBe('medium');
+    expect(g({ end: '2027-01-05', from: 'wrong_if_date', group: 'short' })).toBe('short');
+    // no row falls in "none" any more
+    for (const span of [null, { group: 'none' }, { end: null, from: null, days: null, group: 'none' }]) expect(g(span)).toBe('medium');
   });
   it('risk\'s word by its third, with the usual daily move to one decimal', () => {
     const r = (third, swing) => view({ ...stored(), risk: { ...stored().risk, third, swing } }).risk;
@@ -494,15 +599,16 @@ describe('a followed plan\'s row', () => {
   it('the next check a followed row names is its plan\'s own, never a day already gone', () => {
     const at = (p, todayEt) => followedRowOf({ plan: p, row: stored(), nowMs: Date.parse(`${todayEt}T15:00:00.000Z`), todayEt });
     const moved = plan({ nextCheck: { date: '2027-02-17', rule: 'review' } });
-    expect(at(moved, '2027-02-10')).toMatchObject({ answerBy: 'Next check Wed Feb 17', span: { group: 'none', words: 'No end date yet. The next check is Feb 17.' } });
+    const SPAN = { group: 'medium', words: 'Follow until its next report, or Mar 23 at the latest.', why: 'Companies usually report every three months.' };
+    expect(at(moved, '2027-02-10')).toMatchObject({ answerBy: 'Next check Wed Feb 17', checkLine: 'Next check Wed Feb 17', checkDay: '2027-02-17', span: SPAN });
     // the plan's check has passed and no check has moved it yet: no "next" is said
     const stale = plan({ nextCheck: { date: '2026-12-30' } });
-    expect(at(stale, '2026-12-30')).toMatchObject({ answerBy: 'Next check Wed Dec 30' });
-    expect(at(stale, '2027-02-10')).toMatchObject({ answerBy: null, span: { group: 'none', words: 'No end date yet.' } });
+    expect(at(stale, '2026-12-30')).toMatchObject({ answerBy: 'Next check Wed Dec 30', checkLine: 'Next check Wed Dec 30' });
+    expect(at(stale, '2027-02-10')).toMatchObject({ answerBy: null, checkLine: null, checkDay: null, span: SPAN });
     // a plan with no check of its own: the stored row's, by the same rule
-    expect(at(plan(), '2026-12-24')).toMatchObject({ answerBy: 'Next check Wed Dec 30' });
-    expect(at(plan({ nextCheck: { date: 'soon' } }), '2026-12-24')).toMatchObject({ answerBy: 'Next check Wed Dec 30' });
-    expect(at(plan(), '2027-02-10')).toMatchObject({ answerBy: null });
+    expect(at(plan(), '2026-12-24')).toMatchObject({ answerBy: 'Next check Wed Dec 30', checkLine: 'Next check Wed Dec 30' });
+    expect(at(plan({ nextCheck: { date: 'soon' } }), '2026-12-24')).toMatchObject({ answerBy: 'Next check Wed Dec 30', checkLine: 'Next check Wed Dec 30' });
+    expect(at(plan(), '2027-02-10')).toMatchObject({ answerBy: null, checkLine: null });
   });
   // Beta task 3.3 (the update panel): the row's "last check" state is the panel's own rule, handed in by the route. The
   // row holds none of the rule: it calls what it is handed with the plan and the day of the read, and adds the answer.
@@ -548,18 +654,27 @@ describe('a followed plan\'s row', () => {
     // a plan still followed has no such day, whatever it holds
     expect(followed(plan({ status: 'following', ended: { day: '2026-12-21' } })).ended).toBeNull();
   });
-  it('an ended plan is checked no more: its row names no next check, and keeps its test\'s date and its own report', () => {
+  // An ended plan shows no time span at all: its own line says when it ended (the build page of 30 Dec 2026, item 6).
+  it('an ended plan is checked no more and has no time span: its row names no next check, and the line under its test keeps its test\'s date and its own report', () => {
     const over = { status: 'ended', ended: { at: '2026-12-22T16:00:00.000Z', by: 'player', reason: null }, nextCheck: { date: '2026-12-30' } };
-    expect(followed(plan(over))).toMatchObject({ answerBy: null, span: { group: 'none', words: 'No end date yet.' } });
-    // the same plan while it is followed names it
-    expect(followed(plan({ nextCheck: { date: '2026-12-30' } }))).toMatchObject({ answerBy: 'Next check Wed Dec 30', span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' } });
+    expect(followed(plan(over))).toMatchObject({ answerBy: null, checkLine: null, checkDay: null, span: null, ended: 'You stopped following it on Dec 22' });
+    // the same plan while it is followed names its check and says how long to follow it
+    expect(followed(plan({ nextCheck: { date: '2026-12-30' } }))).toMatchObject({ answerBy: 'Next check Wed Dec 30', checkLine: 'Next check Wed Dec 30', span: { group: 'medium', words: 'Follow until its next report, or Mar 23 at the latest.' } });
     // an ended plan with no check of its own: the stored row's is not said either
-    expect(followed(plan({ ...over, nextCheck: undefined }))).toMatchObject({ answerBy: null, span: { words: 'No end date yet.' } });
-    // a test with its own date, and the company's own report: facts of the plan, which stay
+    expect(followed(plan({ ...over, nextCheck: undefined }))).toMatchObject({ answerBy: null, checkLine: null, span: null });
+    // a test with its own date, and the company's own report: facts of the plan, which stay in the line under the test
     const dated = stored({ fields: fieldsWith({ wrongIf: { state: 'filled', text: 'A test.', check: 'date', value: { date: '2027-01-19' } } }) });
-    expect(followed(plan(over), dated)).toMatchObject({ answerBy: 'Answer by Tue Jan 19', span: { group: 'medium', words: 'Up to three months' } });
+    expect(followed(plan(over), dated)).toMatchObject({ answerBy: 'Answer by Tue Jan 19', span: null });
     const reported = stored({ choice: { symbol: 'ETN', name: 'Eaton' }, fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsRead: 'ok', earningsWithin15: [{ symbol: 'ETN', date: '2027-01-12' }] } }) });
-    expect(followed(plan(over), reported)).toMatchObject({ answerBy: 'Next report Tue Jan 12', span: { group: 'medium' } });
+    expect(followed(plan(over), reported)).toMatchObject({ answerBy: 'Next report Tue Jan 12', span: null });
+    // however it ended, and whether its end day has passed or not: no span, so never the passed line
+    for (const ended of [{ at: '2026-12-22T16:00:00.000Z', by: 'player' }, { at: '2026-12-22T16:00:00.000Z', by: 'code', reason: 'wrong_if_price', day: '2026-12-21' }]) {
+      for (const todayEt of [TODAY, '2027-01-19', '2027-01-20', '2027-06-01']) {
+        const row = followedRowOf({ plan: plan({ ...over, ended }), row: dated, nowMs: NOW_MS, todayEt });
+        expect(row.span, `${ended.by} ${todayEt}`).toBeNull();
+        expect(JSON.stringify(row), `${ended.by} ${todayEt}`).not.toMatch(/planned time|Follow until|keep following/);
+      }
+    }
   });
   it('the day it ended and the day it leaves are Eastern days: 10:30 at night is not yet the next day', () => {
     // 10:30 PM Eastern on Dec 22 is the 23rd in London; seven days on is 10:30 PM Eastern on the 29th, the 30th in London
@@ -574,6 +689,17 @@ describe('a followed plan\'s row', () => {
       risk: { word: 'Not known yet', usualMove: null }, test: null, answerBy: null, archetype: null, isNew: false,
       health: { state: 'not_checked', words: 'Not checked yet' },
     });
+    // the plan thread's go of 30 Dec 2026, ruling 4: it says no time span, and does say its next check, the plan's own
+    expect([old.span, old.checkLine, old.checkDay]).toEqual([null, null, null]);
+    const at = (p, todayEt) => followedRowOf({ plan: p, row: null, nowMs: NOW_MS, todayEt });
+    const checked = plan({ nextCheck: { date: '2027-01-05', rule: 'review' } });
+    expect(at(checked, TODAY)).toMatchObject({ span: null, answerBy: null, checkDay: '2027-01-05', checkLine: 'Next check Tue Jan 5' });
+    expect(at(checked, '2027-01-05')).toMatchObject({ span: null, checkLine: 'Next check Tue Jan 5' });
+    // once that day has passed, nothing; and an ended one names none
+    expect(at(checked, '2027-01-06')).toMatchObject({ span: null, checkLine: null, checkDay: null });
+    expect(at(plan({ nextCheck: { date: '2027-01-05' }, status: 'ended', ended: { at: '2026-12-22T16:00:00.000Z', by: 'player' } }), TODAY)).toMatchObject({ span: null, checkLine: null, checkDay: null });
+    // the same fields as a row with a stored row has, in the same order: the screen reads one shape
+    expect(Object.keys(old)).toEqual(Object.keys(followed()));
   });
 });
 
@@ -583,6 +709,8 @@ describe('the row\'s words (lines.js ROW)', () => {
     ROW.countsLineOf({ sources: 4, within30: 2, peers: 1 }), ROW.spanNoneLineOf({ nextCheck: 'Dec 30' }), ROW.spanNoneLineOf({ nextCheck: null }),
     ROW.usualMoveLineOf({ percent: '1.8' }), ROW.answerByLineOf({ day: 'Tue Jan 12' }), ROW.nextReportLineOf({ day: 'Thu Feb 18' }), ROW.nextCheckLineOf({ day: 'Wed Dec 30' }),
     ROW.stoppedLineOf({ day: 'Dec 22' }), ROW.endedLineOf({ day: 'Dec 22' }),
+    ...Object.values(ROW.followLineOf).map((line) => line({ day: 'Mar 4' })), ...Object.values(ROW.followWhy).filter((line) => line !== null),
+    ROW.followPassedLineOf({ day: 'Mar 4', followed: true }), ROW.followPassedLineOf({ day: 'Mar 4', followed: false }),
   ];
   it('the founder\'s words, word for word (22 Dec 2026, section 5)', () => {
     expect(ROW.countsLineOf({ sources: 4, within30: 2, peers: 1 })).toBe('4 sources, 2 from the last 30 days, 1 peer');
@@ -592,6 +720,24 @@ describe('the row\'s words (lines.js ROW)', () => {
     expect(ROW.answerByLineOf({ day: 'Tue Jan 12' })).toBe('Answer by Tue Jan 12');
     expect(ROW.nextReportLineOf({ day: 'Thu Feb 18' })).toBe('Next report Thu Feb 18');
     expect(ROW.nextCheckLineOf({ day: 'Wed Dec 30' })).toBe('Next check Wed Dec 30');
+  });
+  // The build page of 30 Dec 2026, section 4: "The founder approved these eight lines as written on December 30, 2026,
+  // 1:04 PM CT. Use them letter for letter." Its first table, cell by cell.
+  it('how long to follow a plan: the founder\'s lines, letter for letter (30 Dec 2026, section 4)', () => {
+    expect(ROW.followLineOf.wrong_if_date({ day: 'Jan 12' })).toBe('Follow until Jan 12, when its test ends.');
+    expect(ROW.followLineOf.next_report({ day: 'Mar 4' })).toBe('Follow until its next report, expected Mar 4.');
+    expect(ROW.followLineOf.three_months({ day: 'Mar 29' })).toBe('Follow until its next report, or Mar 29 at the latest.');
+    expect(ROW.followPassedLineOf({ day: 'Mar 4', followed: true })).toBe('Its planned time ended Mar 4. You can keep following it or stop.');
+    // "On a plan to choose from, only the first sentence of that line stands."
+    expect(ROW.followPassedLineOf({ day: 'Mar 4', followed: false })).toBe('Its planned time ended Mar 4.');
+    // "Added on the page only": a test's day has nothing
+    expect(ROW.followWhy).toEqual({ wrong_if_date: null, next_report: 'That is when new numbers come out.', three_months: 'Companies usually report every three months.' });
+    // a line for each place an end can come from, and no other
+    expect(Object.keys(ROW.followLineOf)).toEqual([...SPAN_FROMS]);
+    expect(Object.keys(ROW.followWhy)).toEqual([...SPAN_FROMS]);
+    // the words no row says any more stay in the code, uncalled (the go of 30 Dec 2026, ruling 3)
+    expect(ROW.span).toEqual({ short: 'About two weeks', medium: 'Up to three months', longer: 'More than three months' });
+    expect(ROW.spanNoneLineOf({ nextCheck: null })).toBe('No end date yet.');
   });
   // The contract writes next January with no year in December ("Answer by Tue Jan 12"; "Next report Thu Feb 18").
   it('dates are month first; the year is left out for the twelve months around the read (five back, six ahead) and written outside them', () => {
@@ -634,6 +780,6 @@ describe('the row\'s words (lines.js ROW)', () => {
   });
   it('the object is frozen: a word is changed in the file, never at a read', () => {
     expect(Object.isFrozen(ROW)).toBe(true);
-    for (const k of ['evidence', 'span', 'risk', 'health']) expect(Object.isFrozen(ROW[k]), k).toBe(true);
+    for (const k of ['evidence', 'span', 'risk', 'health', 'followLineOf', 'followWhy']) expect(Object.isFrozen(ROW[k]), k).toBe(true);
   });
 });

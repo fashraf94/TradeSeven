@@ -56,12 +56,12 @@ const KINDS = {
   },
   'a typed area': {
     sent: { direction: AREA, cameFrom: { kind: 'area', offerId: null }, sells: SELLS },
-    kind: 'area', opening: 'You asked about "Power for data centers." If demand goes up, Northline Grid does more business.', under: SELLS,
+    kind: 'area', opening: 'Your direction: "Power for data centers." If demand goes up, Northline Grid does more business.', under: SELLS,
   },
   // The server reads an older row's typed words as an area, and sends no line on what the company sells: its `idea` may be the form's question.
   'an older plan with typed words': {
     sent: { direction: AREA, cameFrom: { kind: 'area', offerId: null }, sells: null, idea: QUESTION },
-    kind: 'area', opening: 'You asked about "Power for data centers." If demand goes up, Northline Grid does more business.', under: null,
+    kind: 'area', opening: 'Your direction: "Power for data centers." If demand goes up, Northline Grid does more business.', under: null,
   },
   'a ticker alone': { sent: { direction: null, cameFrom: { kind: 'company', offerId: null }, sells: null, idea: QUESTION }, kind: null, opening: null, line: QUESTION, quoted: null },
   'one company named in a sentence': {
@@ -134,7 +134,7 @@ describe.each(['phone', 'desktop'])('the Plans tab\'s row, %s', (layout) => {
       // nothing changes: the row's line, and the player's words in their quotes under it when they typed a sentence
       expect([idea.textContent, Object.hasOwn(idea.dataset, 'hubPlanOpening')]).toEqual([line, false]);
       expect(one('[data-hub-plan-direction]')?.textContent ?? null).toBe(quoted);
-      expect(one('[data-hub-plan-row]').textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
+      expect(one('[data-hub-plan-row]').textContent).not.toMatch(/You said|Your direction:|does more business|sells more\./);
     }
   });
 
@@ -147,7 +147,7 @@ describe.each(['phone', 'desktop'])('the Plans tab\'s row, %s', (layout) => {
     showList(layout, row);
     expect([all('[data-hub-followed-row="closed"]').length, one('[data-hub-plan-idea]'), one('[data-hub-plan-direction]')]).toEqual([1, null, null]);
     for (const words of [SELLS, QUESTION, sent.direction].filter(Boolean)) expect(one('[data-hub-followed-row]').textContent, words).not.toContain(words);
-    expect(one('[data-hub-followed-row]').textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
+    expect(one('[data-hub-followed-row]').textContent).not.toMatch(/You said|Your direction:|does more business|sells more\./);
     const { above, heading } = ideaSlideOf({ row, panel: { parts: null, level: null } });
     expect([[above, heading].filter(Boolean).join(' '), above !== null, heading.includes('"')]).toEqual([opening ?? line, ['thought', 'area'].includes(kind), false]);
   });
@@ -158,7 +158,7 @@ describe.each(['phone', 'desktop'])('the Plans tab\'s row, %s', (layout) => {
     showBoard(layout, rowOf({ ...KINDS['a typed thought'].sent, direction: long }));
     expect(one('[data-hub-plan-idea]').textContent).toBe(`You said "${'abcde '.repeat(23).trimEnd()}\u2026" If you are right, Northline Grid does more business.`);
     showBoard(layout, rowOf({ ...KINDS['a typed area'].sent, direction: long }));
-    expect(one('[data-hub-plan-idea]').textContent).toBe(`You asked about "${'abcde '.repeat(23).trimEnd()}\u2026" If demand goes up, Northline Grid does more business.`);
+    expect(one('[data-hub-plan-idea]').textContent).toBe(`Your direction: "${'abcde '.repeat(23).trimEnd()}\u2026" If demand goes up, Northline Grid does more business.`);
   });
 
   // The plan thread's rulings on Part A's questions 5 and 7: a pair of quote marks typed around all of the words is not said twice, two
@@ -175,7 +175,7 @@ describe.each(['phone', 'desktop'])('the Plans tab\'s row, %s', (layout) => {
   it('an offered direction whose id has no sentence here reads as an area, in the direction\'s own words', () => {
     showBoard(layout, rowOf({ direction: 'A direction added later', cameFrom: { kind: 'offered', offerId: 'a-direction-added-later' }, sells: SELLS }));
     const idea = one('[data-hub-plan-idea]');
-    expect([idea.textContent, idea.dataset.hubPlanOpening]).toEqual(['You asked about "A direction added later." If demand goes up, Northline Grid does more business.', 'area']);
+    expect([idea.textContent, idea.dataset.hubPlanOpening]).toEqual(['Your direction: "A direction added later." If demand goes up, Northline Grid does more business.', 'area']);
   });
 
   it('every row has its own: three kinds of plan side by side, and the rest of each row as it was', () => {
@@ -213,7 +213,7 @@ describe.each(['phone', 'desktop'])('the top of a plan\'s own page, %s', (layout
       expect(one('[data-hub-plan-sells]')).toBeNull();
       expect(lines.filter((words) => [SELLS, QUESTION].includes(words))).toEqual([line]);
       expect(lines.filter((words) => words.startsWith('"'))).toEqual(quoted ? [quoted] : []);
-      expect(header().textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
+      expect(header().textContent).not.toMatch(/You said|Your direction:|does more business|sells more\./);
     }
   });
 
@@ -263,14 +263,14 @@ describe.each(['phone', 'desktop'])('the top of a plan\'s own page, %s', (layout
       expect([one('[data-hub-plan-opening]'), one('[data-hub-plan-sells]')]).toEqual([null, null]);
       expect(lines.filter((words) => [SELLS, QUESTION].includes(words))).toEqual([line]);
       expect(lines.filter((words) => words.startsWith('"'))).toEqual(quoted ? [quoted] : []);
-      expect(header().textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
+      expect(header().textContent).not.toMatch(/You said|Your direction:|does more business|sells more\./);
     }
   });
 
   it('the player\'s words are only ever text in it', () => {
     const typed = '<img src=x onerror=alert(1)> & "more"';
     showPage(layout, rowOf({ ...KINDS['a typed area'].sent, direction: typed }));
-    expect(one('[data-hub-plan-opening]').textContent).toBe(`You asked about "${typed}." If demand goes up, Northline Grid does more business.`);
+    expect(one('[data-hub-plan-opening]').textContent).toBe(`Your direction: "${typed}." If demand goes up, Northline Grid does more business.`);
     expect(all('[data-hub-plan-opening] *')).toEqual([]);
   });
 

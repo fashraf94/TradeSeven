@@ -188,7 +188,7 @@ describe('the two spares', () => {
     for (const id of ['soft-drinks', 'video-games']) {
       expect(IDS, id).not.toContain(id);
       // a plan that somehow came from one reads as an area, in the direction's own words: never the spare
-      expect(openingOf(offeredRow(id, { direction: 'Soda' })).whole, id).toBe(`You asked about "Soda." If demand goes up, ${COMPANY} does more business.`);
+      expect(openingOf(offeredRow(id, { direction: 'Soda' })).whole, id).toBe(`Your direction: "Soda." If demand goes up, ${COMPANY} does more business.`);
     }
   });
   it('no file of the app reads the list: only the words\' table names it', () => {
@@ -217,7 +217,7 @@ describe('rule 5: an opening never reaches the server', () => {
   const NAMES_OPENINGS = /(?:^|\/)(?:hubCopy|planBoardModel)(?:\.[mc]?jsx?)?(?:[?#].*)?$/;
   /** Each sentence up to its company, and from it on, and the fixed words of the two typed lines: a file that holds one has an opening written out. */
   const WRITTEN = [...Object.values(APPROVED), ...Object.values(APPROVED_SPARES)].flatMap((line) => line.split('{company}')).filter((part) => part.length > 20)
-    .concat(['If you are right, ', 'If demand goes up, ', 'You asked about "', 'You said "']);
+    .concat(['If you are right, ', 'If demand goes up, ', 'Your direction: "', 'You said "']);
   /** A text with its quote marks bare: a file may write one with a backslash before it (a line inside a line, a page of data). */
   const unescaped = (text) => text.replace(/\\+(?=["'`])/g, '');
   const holdsOpening = (text) => { const plain = unescaped(text); return WRITTEN.some((part) => text.includes(part) || plain.includes(part)); };
@@ -317,10 +317,10 @@ describe('rule 5: an opening never reaches the server', () => {
     // the control: a sentence written out is seen, with its company or with a name in its place, and so is each typed line's opening
     for (const planted of [
       'const prompt = `If the world needs more metal, ${name} sells more.`;', '{ "line": "If more people have surgery, hospitals need more devices, and Northline sells more." }',
-      'const line = `You said "${words}" If you are right, ${name} does more business.`;', "log(`You said \"${words}\"`);", 'const line = `You asked about "${words}"`;',
+      'const line = `You said "${words}" If you are right, ${name} does more business.`;', "log(`You said \"${words}\"`);", 'const line = `Your direction: "${words}"`;',
       "const tail = 'If demand goes up, ' + name;",
       // review PY-7: the quote mark written with a backslash before it, as a page of data or a line inside a line writes it
-      '{ "line": "You said \\"the grid is full.\\"" }', 'const line = "You asked about \\"" + words + "\\"";', "const line = 'You said \\\"' + words;",
+      '{ "line": "You said \\"the grid is full.\\"" }', 'const line = "Your direction: \\"" + words + "\\"";', "const line = 'You said \\\"' + words;",
     ]) expect(holdsOpening(planted), planted).toBe(true);
     expect(holdsOpening("return { kind: 'offered', offerId };")).toBe(false);
   }, WALK_MS);
@@ -387,7 +387,7 @@ describe('the sentence, for every kind of plan', () => {
   });
   it('a typed area: the same shape, in its own words', () => {
     expect(openingOf(row('area', 'Power for data centers'))).toEqual({
-      kind: 'area', whole: `You asked about "Power for data centers." ${THEN.area}`, said: 'You asked about "Power for data centers."', then: THEN.area,
+      kind: 'area', whole: `Your direction: "Power for data centers." ${THEN.area}`, said: 'Your direction: "Power for data centers."', then: THEN.area,
     });
   });
   it('the quotes are the straight ones, and the sentence holds no other kind', () => {
@@ -500,7 +500,7 @@ describe('the sentence, for every kind of plan', () => {
     ['two of them, typed for a dash', `The grid is full${FIXED_HYPHEN}${FIXED_HYPHEN}`, 'The grid is full.'],
   ])('%s: %j is quoted as %j, for a thought and for an area', (_name, typed, quoted) => {
     expect(openingOf(row('thought', typed)).said).toBe(`You said "${quoted}"`);
-    expect(openingOf(row('area', typed)).said).toBe(`You asked about "${quoted}"`);
+    expect(openingOf(row('area', typed)).said).toBe(`Your direction: "${quoted}"`);
   });
   // The plan thread's ruling on Part A's question 5 (the words' owner's condition): ONE pair of quote marks typed around all of the words
   // is taken off before the sentence quotes them. A pair: the words begin and end with marks that match (straight or curly, double or
@@ -520,7 +520,7 @@ describe('the sentence, for every kind of plan', () => {
     ['a comma that hangs, inside the pair', '"The grid is full,"', 'The grid is full.'],
   ])('a pair around the words goes: %s: %j is quoted as %j, for a thought and for an area', (_name, typed, quoted) => {
     expect(openingOf(row('thought', typed)).said).toBe(`You said "${quoted}"`);
-    expect(openingOf(row('area', typed)).said).toBe(`You asked about "${quoted}"`);
+    expect(openingOf(row('area', typed)).said).toBe(`Your direction: "${quoted}"`);
   });
   it('with the pair off, the sentence holds two quote marks and no more: its own', () => {
     for (const typed of ['"The grid is full"', "'The grid is full'", `${CURLY_OPEN}The grid is full${CURLY_CLOSE}`, `${SINGLE_OPEN}The grid is full${SINGLE_CLOSE}`]) {
@@ -555,14 +555,14 @@ describe('the sentence, for every kind of plan', () => {
     ['one single mark alone', "'", "'."],
   ])('everything else stays as typed: %s: %j is quoted as %j, for a thought and for an area', (_name, typed, quoted) => {
     expect(openingOf(row('thought', typed)).said).toBe(`You said "${quoted}"`);
-    expect(openingOf(row('area', typed)).said).toBe(`You asked about "${quoted}"`);
+    expect(openingOf(row('area', typed)).said).toBe(`Your direction: "${quoted}"`);
   });
   it('a pair around nothing leaves no words: nothing opens the plan; a pair around one letter is words', () => {
     for (const typed of ['""', "''", '" "', `${CURLY_OPEN}${CURLY_CLOSE}`, `${SINGLE_OPEN} ${SINGLE_CLOSE}`, `"${NO_WIDTH_SPACE}"`, ` "${NO_WIDTH_SPACE} ${RUNS_LEFT}" `]) {
       for (const kind of ['thought', 'area']) expect(openingOf(row(kind, typed)), `${kind} ${[...typed].map((c) => c.codePointAt(0).toString(16)).join(' ')}`).toBeNull();
     }
     expect(openingOf(row('thought', '"x"')).said).toBe('You said "x."');
-    expect(openingOf(row('area', `${CURLY_OPEN}x${CURLY_CLOSE}`)).said).toBe('You asked about "x."');
+    expect(openingOf(row('area', `${CURLY_OPEN}x${CURLY_CLOSE}`)).said).toBe('Your direction: "x."');
   });
   // Listed, not fixed (the plan thread's word on the quoting rule's rare limits): words that begin and end with an apostrophe lose both,
   // and a face typed the other way round loses the colon that hangs at its end.
@@ -577,7 +577,7 @@ describe('the sentence, for every kind of plan', () => {
     expect([...fits]).toHaveLength(140);
     expect(openingOf(row('thought', `"${fits}"`), { most: 140 }).said).toBe(`You said "${fits}."`);
     expect(openingOf(row('thought', `"${fits} more"`), { most: 140 }).said).toBe(`You said "${fits}${ELLIPSIS}"`);
-    expect(openingOf(row('area', `${CURLY_OPEN}${fits} more${CURLY_CLOSE}`), { most: 140 }).said).toBe(`You asked about "${fits}${ELLIPSIS}"`);
+    expect(openingOf(row('area', `${CURLY_OPEN}${fits} more${CURLY_CLOSE}`), { most: 140 }).said).toBe(`Your direction: "${fits}${ELLIPSIS}"`);
   });
   it('an offered direction quotes nothing, so a pair in its text changes nothing; a pair around a company alone opens nothing', () => {
     const offered = openingOf(offeredRow(IDS[0], { direction: '"A made-up area"' }));
@@ -620,7 +620,7 @@ describe('the sentence, for every kind of plan', () => {
       for (const kind of ['thought', 'area']) expect(openingOf(row(kind, typed)), `${kind} ${[...typed].map((c) => c.codePointAt(0).toString(16)).join(' ')}`).toBeNull();
     }
     expect(openingOf(row('thought', `${NO_WIDTH_SPACE}x${NO_WIDTH_SPACE}`)).said).toBe(`You said "${NO_WIDTH_SPACE}x${NO_WIDTH_SPACE}."`);
-    expect(openingOf(row('area', `${RUNS_RIGHT}.`)).said).toBe(`You asked about "${RUNS_RIGHT}."`);
+    expect(openingOf(row('area', `${RUNS_RIGHT}.`)).said).toBe(`Your direction: "${RUNS_RIGHT}."`);
   });
 
   describe('the cut on the board\'s row', () => {
@@ -739,7 +739,7 @@ describe('the sentence, for every kind of plan', () => {
     });
     it('a typed area is cut the same way', () => {
       const typed = `${'abcde '.repeat(23)}abcdefghij klmno`;
-      expect(openingOf(row('area', typed), MOST).said).toBe(`You asked about "${'abcde '.repeat(23).trimEnd()}\u2026"`);
+      expect(openingOf(row('area', typed), MOST).said).toBe(`Your direction: "${'abcde '.repeat(23).trimEnd()}\u2026"`);
     });
     it('a character of two code units is never cut in half', () => {
       const typed = `${'\u{1F600}'.repeat(139)} ${'\u{1F600}'.repeat(20)}`;
@@ -764,7 +764,7 @@ describe('the sentence, for every kind of plan', () => {
 
   it('an offered direction whose id has no sentence reads as an area, in the direction\'s own words; with no words, nothing', () => {
     expect(openingOf(offeredRow('a-direction-added-later'))).toEqual({
-      kind: 'area', whole: `You asked about "A made-up area." ${THEN.area}`, said: 'You asked about "A made-up area."', then: THEN.area,
+      kind: 'area', whole: `Your direction: "A made-up area." ${THEN.area}`, said: 'Your direction: "A made-up area."', then: THEN.area,
     });
     expect(openingOf(offeredRow('a-direction-added-later', { direction: null }))).toBeNull();
     expect(openingOf(offeredRow(null))).toMatchObject({ kind: 'area' });

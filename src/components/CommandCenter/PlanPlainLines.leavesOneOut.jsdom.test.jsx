@@ -98,11 +98,13 @@ function followedRowSays(plainTest) {
   } finally { restore(); }
 }
 
-it('a followed plan\'s row, in Monitoring: case 2 leads with the card\'s own title, shown and read aloud, and cases 1 and 3 do not move with it', () => {
+// Since the founder's line of 30 Dec 2026 the column itself is named "What could go wrong", the card's own title. So in every case the cell shows
+// its sentence alone under that name, and the title is read aloud once before it (a screen reader is not given the columns' names).
+it('a followed plan\'s row, in Monitoring: under the column "What could go wrong" the cell shows the sentence alone, and the title is read aloud before it, in all three cases', () => {
   const stored = PLANS_ANSWERS.boardFollowing.rows[0].test.line;
-  expect(followedRowSays(LEAVES_ONE_OUT)).toEqual([`What could go wrong: ${LINE}`, `What could go wrong: ${LINE}`]);
-  expect(followedRowSays(KEEPS_ALL)).toEqual([LINE, `Idea wrong: ${LINE}`]);
-  expect(followedRowSays(null)).toEqual([stored, `Idea wrong: ${stored}`]);
+  expect(followedRowSays(LEAVES_ONE_OUT)).toEqual([LINE, `What could go wrong: ${LINE}`]);
+  expect(followedRowSays(KEEPS_ALL)).toEqual([LINE, `What could go wrong: ${LINE}`]);
+  expect(followedRowSays(null)).toEqual([stored, `What could go wrong: ${stored}`]);
 });
 
 describe.each(['phone', 'desktop'])('case 2, %s', (layout) => {
@@ -137,7 +139,7 @@ describe.each(['phone', 'desktop'])('case 2, %s', (layout) => {
       cardSays(clause, null)[0], followedRowSays({ clause, case: 'keeps_all' })[1], followedRowSays({ clause, case: 'leaves_one_out' })[1],
     ];
     expect(says).toEqual([
-      `Wrong if ${clause}`, `What could go wrong: ${clause}`, `Wrong if ${clause}`, sentence, sentence, `Idea wrong: ${clause}`, `What could go wrong: ${clause}`,
+      `Wrong if ${clause}`, `What could go wrong: ${clause}`, `Wrong if ${clause}`, sentence, sentence, `What could go wrong: ${clause}`, `What could go wrong: ${clause}`,
     ]);
     for (const line of says) expect(line).not.toMatch(/\.\./);
   });
