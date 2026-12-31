@@ -1218,6 +1218,14 @@ describe.each(LISTS)('a list that goes on with words nobody read: the plan threa
     expect(cutOf('Aside from Nvidia, AI chip stocks I should see')).toEqual([['NVDA'], 'AI chip stocks I should see']);
     expect(cutOf('Other than Tesla, I like EV makers')).toEqual([['TSLA'], 'I like EV makers']);
   });
+  it('two limits the comparison against the last commit showed, written and left: a word is what the code splits a text into', () => {
+    // a hyphen or a dash joins two words into one, so a capital further in is a capital in the first word: the phrase does not count
+    for (const sentence of ['chip stocks other than Nvidia/please\u2013United', 'chip stocks other than Nvidia, suppliers\u2013United', 'chip stocks other than Nvidia, suppliers-United']) expect(cutOf(sentence), sentence).toBeNull();
+    expect(cutOf('chip stocks other than Nvidia, e-commerce names')).toEqual([['NVDA'], 'chip stocks, e-commerce names']);
+    // a single quotation mark on the word after "and" is read as that word's own, and so is a hyphen: no following word stands there
+    for (const sentence of ['chip stocks other than Nvidia and which\' pay a dividend', 'chip stocks other than Nvidia and \'which pay a dividend\'', 'chip stocks other than Nvidia and with-it names']) expect(cutOf(sentence), sentence).toBeNull();
+    expect(cutOf('chip stocks other than Nvidia and which pay a dividend')).toEqual([['NVDA'], 'chip stocks and which pay a dividend']);
+  });
   it('a limit the plan thread wrote down: "make" is no word that may follow a name, so this sentence stays as it is on main', () => {
     expect(cutOf('Which stocks other than Tesla make electric cars?')).toBeNull();
   });
