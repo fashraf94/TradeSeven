@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/pack.mjs
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
 //
-// The directions-3 exam's run — THE PACK'S DOOR. The sealed pack is kept outside every repository by the founder, who
+// The leave-out-1 check's run — THE PACK'S DOOR. The sealed pack is kept outside every repository by the founder, who
 // gives the run its path. This file is the only one that opens it, and it is opened by a real run only.
 //
 // THE CHECKS, IN THIS ORDER, and before the run's folder, the keys or the app: the path (a whole path, a plain file,
@@ -18,23 +19,26 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { outDirOf } from '../offered-directions-run/runtime.mjs';
 
-/** The sealed pack, as the build prompt of 27 Dec 2026 gives it: its name, hash and size, and nothing else of it. */
+/** The sealed pack, as the build prompt of 31 Dec 2026 gives it: its name, hash and size, and nothing else of it. */
 export const SEALED = Object.freeze({
-  name: 'cases.directions-3.json',
-  sha256: '7284b28b9aaa16b0a46bf32e23e73a9aebc7bbea380985f5678bd91f934fc389',
-  bytes: 6325,
+  name: 'cases.leave-out-1.json',
+  sha256: '95307de9b4195c9a12a2ab784322f92ba8cc4c0f5874e87677f11f207a8389ee',
+  bytes: 2297,
   schema: 'e2-directions-cases-3',
 });
 export const MADE_UP_SCHEMA = 'directions-exam-made-up-1';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const MADE_UP_FILE = path.join(HERE, '__fixtures__', 'pack.made-up.json');
 
-/** The four parts: the id's letter, how many cases the sealed pack holds and how many runs each has. */
+/**
+ * The four parts: the id's letter, how many cases the sealed pack holds and how many runs each has. The sealed pack holds no
+ * filled form, and one that does is refused; the part stays known, for the made-up pack and its dry run.
+ */
 export const PARTS = Object.freeze({
-  first_look: Object.freeze({ letter: 'F', cases: 16, runs: 2 }),
-  read: Object.freeze({ letter: 'S', cases: 16, runs: 2 }),
-  whole_run: Object.freeze({ letter: 'W', cases: 3, runs: 2 }),
-  filled_form: Object.freeze({ letter: 'D', cases: 4, runs: 1 }),
+  first_look: Object.freeze({ letter: 'F', cases: 6, runs: 2 }),
+  read: Object.freeze({ letter: 'S', cases: 8, runs: 2 }),
+  whole_run: Object.freeze({ letter: 'W', cases: 1, runs: 2 }),
+  filled_form: Object.freeze({ letter: 'D', cases: 0, runs: 1 }),
 });
 export const PART_NAMES = Object.freeze(Object.keys(PARTS));
 const CASE_FIELDS = Object.freeze(['id', 'part', 'runs', 'sentence', 'stopAfter']);

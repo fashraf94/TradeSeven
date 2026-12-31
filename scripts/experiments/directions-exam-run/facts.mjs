@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/facts.mjs
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
 //
-// The directions-3 exam's run — WHAT ONE SITTING SHOWS, worked out from its record. Pure functions: a record in, facts out.
+// The leave-out-1 check's run — WHAT ONE SITTING SHOWS, worked out from its record. Pure functions: a record in, facts out.
 // The two pages are written from these facts alone (print.mjs): the exam owner's print, which holds sentences, companies
 // and the model's own lines and stays outside the repository, and the counts page, which holds ids and counts only.
 //
@@ -28,7 +29,8 @@ const spendOf = (sends, searches) => ({
 /**
  * The route the read gave. `said`: the model's own reading, null when none came back; `readFailed`: why no reading came
  * back, or null. A failed read is routed as an idea by the app's own rule: it is marked as failed, and is never the
- * model saying idea.
+ * model saying idea. `asideFrom`: what a direction leaves out, whole, as the route holds it (the companies with how each
+ * was read, their other share classes, the words without the phrase); null where the route has none.
  */
 export function routeOf(route, tools) {
   if (!route || route.state !== 'read') return null;
@@ -36,6 +38,7 @@ export function routeOf(route, tools) {
     kind: route.kind, said: route.said ?? null, readFailed: route.failed ?? null, overrode: route.failed ? null : route.overrode ?? null, noneKind: route.noneKind ?? null,
     named: (route.named ?? []).map((n) => ({ symbol: n.symbol, name: n.name, by: n.by })), eventWord: route.eventWord ?? null, figure: route.figure ?? null,
     area: route.area ?? null, company: route.company ? { ...route.company, list: tools.listOf(route.company.symbol) } : null, line: route.line ?? null, wordsVersion: route.wordsVersion ?? null,
+    asideFrom: route.asideFrom ?? null,
   };
 }
 

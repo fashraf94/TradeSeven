@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/seams.test.js
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
 //
-// The directions-3 exam's run — THE CAP AND THE GUARD, on their parts:
+// The leave-out-1 check's run — THE CAP AND THE GUARD, on their parts:
 //   · the money set aside is added up for every open call before each send, whatever form made it
 //   · a ticket is one call's own: two calls in flight never use each other's, and none outlives its call
 //   · a failed search blocks no other call; a halt stops all of them
@@ -36,8 +37,8 @@ beforeEach(() => {
 afterEach(() => { resetRun(); seam.ledger = null; seam.transport = null; seam.searchTransport = null; seam.prices = null; });
 
 describe('the cap', () => {
-  it('is $8 over every real run of this exam, and the largest charge of a call is the app\'s own arithmetic', () => {
-    expect([CAP_USD, SEARCH_LARGEST_USD]).toEqual([8, 0.06]);
+  it('is $3 over every real run of this exam, and the largest charge of a call is the app\'s own arithmetic', () => {
+    expect([CAP_USD, SEARCH_LARGEST_USD]).toEqual([3, 0.06]);
     expect(FORMAT_ALLOWANCE_TOKENS).toBe(OUTPUT_FORMAT_ALLOWANCE_TOKENS);
     const p = MODEL_PRICES[MODEL];
     expect(largestModelUsdOf(body())).toBe((Buffer.byteLength(JSON.stringify(body()), 'utf8') + FORMAT_ALLOWANCE_TOKENS) * p.inputPerMTok / 1e6 + 2500 * p.outputPerMTok / 1e6);

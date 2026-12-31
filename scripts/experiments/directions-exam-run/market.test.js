@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/market.test.js
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
 //
-// The directions-3 exam's run — THE MARKET SNAPSHOT, on stubs only: the vendor is never asked here, and the command's own
+// The leave-out-1 check's run — THE MARKET SNAPSHOT, on stubs only: the vendor is never asked here, and the command's own
 // file (marketSnapshot.run.mjs) is never run. And the check that the two hosts can be reached, on a stubbed connection.
 
 import { EventEmitter } from 'node:events';
@@ -10,7 +11,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { earlierSpendOf } from '../offered-directions-run/runtime.mjs';
 import { madeUpSnapshot } from './fakes.mjs';
-import { MARKET_KEY_NAME, MARKET_LEAST_COMPANIES, buildSnapshot, checkSnapshot, marketReaderOf, mayBeChosen, mayStartAt, nyDayOf, openSnapshot, saveSnapshot, snapshotCommand, snapshotFileOf } from './market.mjs';
+import { DRY_RUNS_PARENT, MARKET_KEY_NAME, MARKET_LEAST_COMPANIES, RUNS_PARENT, SITTING_DIR, buildSnapshot, checkSnapshot, marketReaderOf, mayBeChosen, mayStartAt, nyDayOf, openSnapshot, saveSnapshot, snapshotCommand, snapshotFileOf } from './market.mjs';
 import { mustReach, reachOf } from './reach.mjs';
 
 const KEY = 'made-up-market-key-03';
@@ -98,6 +99,10 @@ describe('the command, on a stubbed vendor', () => {
 });
 
 describe('the run\'s own door to it', () => {
+  it('the sitting\'s folder is leave-out-1\'s own: the snapshot, the runs and the dry runs are all in it, so nothing of the spent exam\'s folder is read', () => {
+    expect([SITTING_DIR, RUNS_PARENT, DRY_RUNS_PARENT]).toEqual(['C:/Users/fashr/pd-measurements/leave-out-1', 'C:/Users/fashr/pd-measurements/leave-out-1/runs', 'C:/Users/fashr/pd-measurements/leave-out-1/dry-runs']);
+    expect(snapshotFileOf(DAY).replace(/\\/g, '/')).toBe(`C:/Users/fashr/pd-measurements/leave-out-1/market-snapshot.${DAY}.json`);
+  });
   it('none, another day\'s, or one that was changed is refused', () => {
     const dir = freshDir();
     expect(() => openSnapshot({ day: DAY, dir })).toThrow('is not in the sitting\'s folder; take it first, and nothing was sent');

@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/print.mjs
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
 //
-// The directions-3 exam's run — THE TWO PAGES, from the sittings' facts (facts.mjs). Pure functions: facts in, text out.
+// The leave-out-1 check's run — THE TWO PAGES, from the sittings' facts (facts.mjs). Pure functions: facts in, text out.
 //
 //   ownerPrintOf    the exam owner's print. It holds sentences, companies and the model's own lines AS THEY WERE WRITTEN,
 //                   a line that repeats a case's sentence too (the owner's own answer). It is written outside the
@@ -78,7 +79,7 @@ const lineCode = (w, which) => {
  */
 export function countsPageOf(facts, meta) {
   const out = [
-    '# The directions-3 exam: the counts', '',
+    '# The leave-out-1 check: the counts', '',
     meta.dry ? 'A DRY RUN on a made-up pack: made-up answers, no request, no money. Nothing here says anything about the app\'s reading.' : 'A real run.',
     'Case ids, counts and code words only. No sentence, no company and no line a model wrote is on this page.', '',
     ...(meta.underWay ? ['THE RUN HAD NOT ENDED when this page was written. It is written again after every sitting.', ''] : []),
@@ -200,6 +201,9 @@ function formLines(x) {
   ];
 }
 
+/** What a direction leaves out, whole, as the route holds it (facts.mjs routeOf). On this page only: `rest` is the player's own words. */
+const asideLine = (a) => (a ? `${a.companies.map((n) => `${co(n)}, by ${n.by}`).join('; ')}; their other share classes: ${a.classes.map(co).join('; ') || 'none'}; the words without them: ${said(a.rest)}` : 'none');
+
 function readLines({ route: r, fromWords, readFailed }) {
   if (fromWords) return [`- No read was made: the whole of the words is one listed company, and the app's code took it: ${co(fromWords)}, ${listWord(fromWords.list)}`];
   if (!r) return [readFailed ? `- THE READ FAILED (${readFailed}): it was sent, and no route was stored` : '- The read: none was made'];
@@ -208,6 +212,7 @@ function readLines({ route: r, fromWords, readFailed }) {
     `- Route: ${r.kind}${r.noneKind ? ` (${r.noneKind})` : ''}; ${reading}`,
     `- The model's own line on how it read the words: ${said(r.line)}`,
     `- Listed companies code read as named: ${r.named.map((n) => `${co(n)}, by ${n.by}`).join('; ') || 'none'}; event word: ${r.eventWord ?? 'none'}; figure: ${r.figure ?? 'none'}`,
+    `- Companies the words name only to leave them out: ${asideLine(r.asideFrom)}`,
     `- Area words: ${said(r.area)}${r.company ? `; company: ${co(r.company)}, ${listWord(r.company.list)}` : ''}`,
   ];
 }
@@ -246,7 +251,7 @@ function sittingLines(f) {
 export function ownerPrintOf(facts, meta) {
   const chosen = facts.flatMap((f) => f.forms);
   const out = [
-    '# The directions-3 exam: the print for the exam\'s owner', '',
+    '# The leave-out-1 check: the print for the exam\'s owner', '',
     'FOR THE EXAM\'S OWNER ONLY. Outside the repository, never committed, never read back by a chat. It holds companies and the model\'s own lines as they were written, also where a line repeats a case\'s words.', '',
     meta.dry ? 'A DRY RUN on a made-up pack: every answer is made up.' : 'A real run.', '',
     ...(meta.underWay ? ['THE RUN HAD NOT ENDED when this page was written. It is written again after every sitting.', ''] : []),

@@ -1,8 +1,9 @@
 // scripts/experiments/directions-exam-run/directionsExam.run.mjs
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
 //
-// THE DIRECTIONS-3 EXAM'S SITTING: THE ENTRY. The sealed pack's four parts (reads, first looks, whole runs, filled forms),
-// each case as many times as its `runs` says, through the route's own handler in this process. Kept out of the default
-// suite (no `.test.` in its name); run with its own config, from the repository's root, in PowerShell:
+// THE LEAVE-OUT-1 CHECK'S SITTING: THE ENTRY. The sealed pack's parts (first looks, reads, a whole run; filled forms are in
+// the made-up pack only), each case as many times as its `runs` says, through the route's own handler in this process.
+// Kept out of the default suite (no `.test.` in its name); run with its own config, from the repository's root, in PowerShell:
 //
 //   A DRY RUN (the made-up pack; no request leaves the machine, no money):
 //     $env:D3_MODE = 'dry'; $env:D3_OUT = 'dry-1'; node C:/Users/fashr/portfolio-duel/node_modules/vitest/vitest.mjs run --config scripts/experiments/directions-exam-run/vitest.directions-exam.config.mjs
@@ -16,9 +17,9 @@
 //   D3_FOUNDER_SAID_GO   yes: a real run refuses to start without it. Set only after the founder's own typed "go"
 //   D3_PACK              a real run: the whole path of the sealed pack, outside every repository. No default (pack.mjs)
 //   D3_OUT               the run's folder, by name. It must not exist: no run writes over another
-//   D3_OUT_PARENT        a DRY run's: where its folder is made (else directions-3/dry-runs, beside the runs). A real run's is always under this exam's one runs'
-//                        folder, C:/Users/fashr/pd-measurements/directions-3/runs, so the cap counts every real run
-//   D3_CAP_USD           a LOWER cap than $8. A higher one is refused
+//   D3_OUT_PARENT        a DRY run's: where its folder is made (else leave-out-1/dry-runs, beside the runs). A real run's is always under this exam's one runs'
+//                        folder, C:/Users/fashr/pd-measurements/leave-out-1/runs, so the cap counts every real run
+//   D3_CAP_USD           a LOWER cap than $3. A higher one is refused
 //
 // NODE_USE_SYSTEM_CA=1 lets Node take the certificates this PC itself trusts (reach.mjs says why it is needed).
 //
@@ -56,7 +57,7 @@ const { REPO_ROOT, loadApp } = await import('./app.mjs');
 const { mustReach } = await import('./reach.mjs');
 const { ALLOWED_HOSTS } = await import('./seams.mjs');
 
-it('the directions-3 exam', async () => {
+it('the leave-out-1 check', async () => {
   const env = process.env;
   console.log(capLineOf(capOf(env.D3_CAP_USD), env.D3_MODE === 'real' ? 'real' : 'dry'));
   const asked = askedOf(env);

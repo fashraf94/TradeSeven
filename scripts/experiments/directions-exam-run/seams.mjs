@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/seams.mjs
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
 //
-// The directions-3 exam's run — THE SEAMS: the two places a request can leave the process (a model call, a search), each
+// The leave-out-1 check's run — THE SEAMS: the two places a request can leave the process (a model call, a search), each
 // behind the dollar cap, each recorded; and the guard on every request.
 //
 // THIS IS THIS FOLDER'S OWN CAP. The offered directions' harness has one of the same method
@@ -43,7 +44,7 @@ import { isWordingCall } from './wording.mjs';
 export { ALLOWED_HOSTS, FORMAT_ALLOWANCE_TOKENS, MODEL_HOST, NOT_SENT_STATUS, SEARCH_HOST, SEARCH_LARGEST_USD, sha256 };
 
 /** This exam's cap, in dollars, over every real run of it together. A setting may lower it, never raise it. */
-export const CAP_USD = 8;
+export const CAP_USD = 3;
 /**
  * Errors in a row, over the whole run, that halt it: the vendor answers nothing but errors. Where one form moves at a
  * time, the offered harness's own numbers (four model errors, three search errors): a sitting is sat once, so an outage

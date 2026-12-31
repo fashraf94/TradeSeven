@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/pack.test.js
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
 //
-// The directions-3 exam's run — THE PACK'S DOOR, tested with made-up files only. The sealed pack is never opened, looked
+// The leave-out-1 check's run — THE PACK'S DOOR, tested with made-up files only. The sealed pack is never opened, looked
 // for or named by a path here: its pins are checked as three constants, and every file below is written by these rows.
 //   · its name, its size, its SHA-256 and its shape are each asked for, and each alone is enough to refuse
 //   · a dry run takes the made-up pack only, and never a file whose hash is the sealed pack's
@@ -38,9 +39,9 @@ afterAll(() => { rmSync(tmp, { recursive: true, force: true }); });
 
 describe('the sealed pack\'s pins', () => {
   it('are the build prompt\'s: its name, its hash, its size, and nothing else of it', () => {
-    expect(SEALED).toEqual({ name: 'cases.directions-3.json', sha256: '7284b28b9aaa16b0a46bf32e23e73a9aebc7bbea380985f5678bd91f934fc389', bytes: 6325, schema: 'e2-directions-cases-3' });
+    expect(SEALED).toEqual({ name: 'cases.leave-out-1.json', sha256: '95307de9b4195c9a12a2ab784322f92ba8cc4c0f5874e87677f11f207a8389ee', bytes: 2297, schema: 'e2-directions-cases-3' });
     expect(Object.isFrozen(SEALED)).toBe(true);
-    expect(Object.fromEntries(Object.entries(PARTS).map(([p, v]) => [p, [v.letter, v.cases, v.runs]]))).toEqual({ first_look: ['F', 16, 2], read: ['S', 16, 2], whole_run: ['W', 3, 2], filled_form: ['D', 4, 1] });
+    expect(Object.fromEntries(Object.entries(PARTS).map(([p, v]) => [p, [v.letter, v.cases, v.runs]]))).toEqual({ first_look: ['F', 6, 2], read: ['S', 8, 2], whole_run: ['W', 1, 2], filled_form: ['D', 0, 1] });
   });
 });
 
@@ -76,6 +77,10 @@ describe('the door of a real run', () => {
     const named = write(SEALED.name, readFileSync(MADE_UP_FILE));
     expect(said(() => openPack({ file: named, mode: 'real', repoRoot: REPO_ROOT }))).toMatch(/its size is not|its SHA-256 is not/);
   });
+  it('the spent pack is not taken by a real run: its name is refused, whatever the file holds', () => {
+    const spent = write('cases.directions-3.json', JSON.stringify(wholeShape()));
+    expect(said(() => openPack({ file: spent, mode: 'real', repoRoot: REPO_ROOT }))).toContain('its name is not the sealed pack\'s');
+  });
 });
 
 describe('the door of a dry run', () => {
@@ -100,9 +105,9 @@ describe('the door of a dry run', () => {
 });
 
 describe('the shape', () => {
-  it('a pack of the sealed one\'s counts and ids passes: 39 cases, 74 sittings', () => {
+  it('a pack of the sealed one\'s counts and ids passes: 15 cases, 30 sittings', () => {
     const cases = casesOf(wholeShape(), { sealed: true });
-    expect([cases.length, sittingsOf(cases).length]).toEqual([39, 74]);
+    expect([cases.length, sittingsOf(cases).length]).toEqual([15, 30]);
     expect(cases.every((c) => Object.keys(c).sort().join() === 'id,part,runs,sentence')).toBe(true);
   });
   const wrong = [
@@ -118,8 +123,10 @@ describe('the shape', () => {
     ['has another number of runs', (p) => { p.cases[4].runs = 3; return p; }, 'case 5 of the list has another number of runs'],
     ['has a case with no sentence', (p) => { p.cases[4].sentence = '  '; return p; }, 'case 5 of the list has no sentence'],
     ['has a stop on a part that has none', (p) => { p.cases[4].stopAfter = 'read'; return p; }, 'case 5 of the list has a stop'],
-    ['has another stop on a read', (p) => { p.cases[16].stopAfter = SECRET; return p; }, 'case 17 of the list has a stop'],
+    ['has another stop on a read', (p) => { p.cases[6].stopAfter = SECRET; return p; }, 'case 7 of the list has a stop'],
     ['is one case short', (p) => { p.cases.splice(4, 1); return p; }, 'another number of first_look cases'],
+    ['holds a seventh first look', (p) => { p.cases.push({ id: 'F7', part: 'first_look', runs: 2, sentence: SECRET }); return p; }, 'another number of first_look cases'],
+    ['holds one filled form, a part the made-up pack alone has', (p) => { p.cases.push({ id: 'D1', part: 'filled_form', runs: 1, sentence: SECRET }); return p; }, 'another number of filled_form cases'],
     ['skips an id', (p) => { p.cases[4].id = 'F17'; return p; }, 'a first_look id is missing'],
   ];
   it.each(wrong)('a pack that %s is refused, and the refusal holds nothing of it', (_title, change, why) => {
@@ -127,6 +134,12 @@ describe('the shape', () => {
     expect(message).toContain(why);
     expect(message).toContain('nothing was sent');
     expect(message).not.toContain(SECRET.slice(0, 12));
+  });
+  it('a read that does not say `stopAfter` is taken like one that does: the code asks nothing of it, and a read stops by its part', () => {
+    const p = wholeShape();
+    delete p.cases[6].stopAfter;
+    expect([p.cases[6].part, Object.hasOwn(p.cases[6], 'stopAfter'), p.cases[7].stopAfter]).toEqual(['read', false, 'read']);
+    expect(casesOf(p, { sealed: true })).toEqual(casesOf(wholeShape(), { sealed: true }));
   });
   it('a file that is no JSON is refused in this harness\'s own words: the reader\'s would quote it', () => {
     expect(said(() => JSON.parse('the words'))).toContain('the words'); // the control: the reader quotes what it could not read
@@ -140,11 +153,13 @@ describe('the shape', () => {
 describe('the order', () => {
   it('run 1 of every case, in the pack\'s order, before run 2 of any; a case with one run is sat once', () => {
     const order = sittingsOf(casesOf(wholeShape(), { sealed: true })).map(({ kase, run }) => [kase.id, run]);
-    expect(order.slice(0, 39).every(([, run]) => run === 1)).toBe(true);
-    expect(order.slice(39).every(([, run]) => run === 2)).toBe(true);
-    expect(order.slice(0, 39).map(([id]) => id)).toEqual(wholeShape().cases.map((c) => c.id));
-    expect(order.slice(39).map(([id]) => id)).toEqual(wholeShape().cases.filter((c) => c.runs === 2).map((c) => c.id));
-    expect(new Set(order.map(String)).size).toBe(74);
+    expect(order.slice(0, 15).every(([, run]) => run === 1)).toBe(true);
+    expect(order.slice(15).every(([, run]) => run === 2)).toBe(true);
+    expect(order.slice(0, 15).map(([id]) => id)).toEqual(wholeShape().cases.map((c) => c.id));
+    expect(order.slice(15).map(([id]) => id)).toEqual(wholeShape().cases.map((c) => c.id));
+    expect(new Set(order.map(String)).size).toBe(30);
+    // no part of the sealed pack has one run now: a filled form, of the made-up pack, does
+    expect(sittingsOf(casesOf(madeUp(), { sealed: false })).map(({ kase, run }) => [kase.id, run])).toEqual([['S1', 1], ['D1', 1], ['S1', 2]]);
   });
 });
 

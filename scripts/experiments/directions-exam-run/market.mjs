@@ -1,6 +1,7 @@
 // scripts/experiments/directions-exam-run/market.mjs
+// The pack the runner holds now: leave-out-1 (since 31 Dec 2026). It sat the directions-3 exam on 29 Dec 2026, and that pack is spent.
 //
-// The directions-3 exam's run — THE MARKET SNAPSHOT. A filled form reads two things from the app's market vendor: the
+// The leave-out-1 check's run — THE MARKET SNAPSHOT. A filled form reads two things from the app's market vendor: the
 // chosen stock's last close (for a price test) and the report dates ahead (for the next check). The paid run may reach
 // the model and the search only, so both are fetched ONCE, just before the sitting, by a command of its own
 // (marketSnapshot.run.mjs) under the founder's own typed "go", and saved with a hash (the plan thread's ruling D1 of
@@ -26,7 +27,7 @@ import { getPreviousSessionDate } from '../../../src/utils/marketCalendar.js';
 import { envFileOf, loadKeys } from '../offered-directions-run/runtime.mjs';
 
 /** The sitting's folder, outside the repository: the snapshot is a plain file here, and the runs' folders are under `runs`. */
-export const SITTING_DIR = 'C:/Users/fashr/pd-measurements/directions-3';
+export const SITTING_DIR = 'C:/Users/fashr/pd-measurements/leave-out-1';
 export const RUNS_PARENT = `${SITTING_DIR}/runs`;
 /** Dry runs are kept apart: a dry run stopped half made must not stand in a real run's way. */
 export const DRY_RUNS_PARENT = `${SITTING_DIR}/dry-runs`;
