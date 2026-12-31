@@ -1,6 +1,6 @@
 # Build record: Connections, first build, up to stop 1: the script, its checks, and the file the screens will read
 
-**Date:** Wednesday, December 30, 2026, 10:24 PM US Central. **Branch:** `claude/connections-file`, a draft pull request on Hold, cut from `origin/main` at `d3a6c804a` (fetched again right before this was written: main has not moved). **The code is frozen at** `c2e90774ecf2797b5c4197b284ced3c8c16b3bdd`.
+**Date:** Wednesday, December 30, 2026, 10:24 PM US Central. **Branch:** `claude/connections-file`, a draft pull request on Hold, cut from `origin/main` at `d3a6c804a` (fetched again right before this was written: main had not moved; it moved half an hour later, section 13). **The code is frozen at** `c2e90774ecf2797b5c4197b284ced3c8c16b3bdd`.
 
 This is the record of the build up to its first stop, **before any paid call**. No request has left this machine, no key was read, the file with the keys was never opened, and **nothing was spent**. The run that costs money waits for the founder's own typed "go", as the page says.
 
@@ -88,7 +88,7 @@ A dry run is the script itself with a made-up search, a made-up model and a made
 
 The guard is on in a dry run too, with no host allowed, so a request that tried to leave would have been refused and counted.
 
-Three made-up rows, as the sheet prints them. Every word in them is made up; the rows only show the form:
+Three made-up rows, as the sheet prints them but for one cell: under "Link" the sheet prints a link to a made-up address on a reserved test domain (`[link](https://made-up-times.example/deals/...)`), which is written out in words here. Every word in them is made up; the rows only show the form:
 
 | Place | Group | Place | Sentence | Fact | Quote | Source | Day | Link | Reader 1 | Reader 2 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -504,6 +504,20 @@ Each of these is the builder's choice. Each refuses more than the page's letter,
 - The folders the page says not to open were not opened, listed or searched.
 - The two last commits were read by no reader. They change two doc comments and add test rows, and no line of code; each added row was seen to go red on a planted fault.
 - The merges with three old pull requests that change the package lock (#980, #427, #422) were made in memory and have no conflict, but were not installed and run.
+
+## 13. After this record was first committed
+
+Added Wednesday, December 30, 2026, 11:02 PM US Central, in a second commit that changes this file only. Above, two sentences were made exact (the line on main in the head, and the "Link" cell in section 3); nothing else was changed. No code changed, and still nothing was run for real.
+
+| What | What it showed |
+|---|---|
+| At the commit that added this record (`779cd56f2`), in WSL | The production build again: exit 0, all 129 built files the same as main's build. The tests that walk the repository's files and this folder's: 12,912 of 12,912 rows passed, on a quiet machine |
+| The one row of main's own that ran out of time (section 10) | It did so once more, in a first run of the file-walking tests at that commit, while the builder's own clean-up of old Linux worktrees loaded the disk. Looked at after that: alone it takes 2.1 s at main and 2.0 to 2.4 s on this branch (three runs each, turn about); in the same run of all the file-walking tests on a quiet machine it takes 3.9 s at main and 4.0 s on this branch. So it is near its limit of 5 seconds at main already, in that kind of run, and this build does not move it. Nothing was changed for it |
+| Main | Moved: another chat's #1273 was merged at 10:31 PM US Central (main is now `cb2ccb85b`). It changes 15 files and shares none with this build. The branch was left as it is, cut from `d3a6c804a` |
+| This branch merged into that main: the tree GitHub tests, made as a scratch commit that stands on no branch and was not pushed | Lint gate over the whole repository: exit 0. Production build: exit 0, all 129 built files the same as the new main's build. The file-walking tests: 12,912 of 12,912 rows. **The full suite a second time: 73,038 rows passed, 0 failed, 231 skipped, in 2,216 test files** |
+| The open pull requests, listed from GitHub again before the push (ten, #1273 being merged) | No conflict with any in memory, and none changes a file of this build |
+| Main, right before the push | Fetched again: it had not moved again |
+| After this second commit | Only the scan of characters and the check of the cited lines were run: it changes this file alone |
 
 ## Appendix: every other planted fault
 
