@@ -72,12 +72,12 @@ describe('a row, wide', () => {
     expect([row('before_on').firstElementChild.textContent, inRow('before_on', 'test'), inRow('before_on', 'next'), row('before_on').querySelector('[data-hub-plan-evidence]').textContent, inRow('before_on', 'state')]).toEqual([
       'PWR Quanta Services', "Quanta's backlog of signed work shrinks in its next report.", 'Wed Dec 30', 'Thin · 4 sources, 4 from the last 30 days, 3 peers', 'Not checked yet · first check Dec 30',
     ]);
-    expect([...q('[data-hub-followed-columns]').children].map((el) => el.textContent)).toEqual(['Plan you follow', 'Idea wrong', 'Next check', 'Research', 'Last check']);
+    expect([...q('[data-hub-followed-columns]').children].map((el) => el.textContent)).toEqual(['Plan you follow', 'What could go wrong', 'Next check', 'Research', 'Last check']);
   });
   it('read aloud: the columns\' names are not, so a cell says what it is', () => {
     show([rowOf('quiet')]);
     expect(q('[data-hub-followed-columns]').getAttribute('aria-hidden')).toBe('true');
-    expect(heard('quiet')).toEqual(['PWR Quanta Services', "Idea wrong: Quanta's backlog of signed work shrinks in its next report.", 'Next check Thu Jan 7', 'Research Thin · 4 sources, 4 from the last 30 days, 3 peers', 'Checked Dec 30 · quiet']);
+    expect(heard('quiet')).toEqual(['PWR Quanta Services', "What could go wrong: Quanta's backlog of signed work shrinks in its next report.", 'Next check Thu Jan 7', 'Research Thin · 4 sources, 4 from the last 30 days, 3 peers', 'Checked Dec 30 · quiet']);
   });
   it.each(NAMES)('%s: the test whole, a level never without its counts, and nothing beside a fact that was not sent', (name) => {
     show([rowOf(name)]);
@@ -109,27 +109,33 @@ describe('the plan\'s test in plain words', () => {
     for (const name of NAMES) {
       show([rowOf(name)]);
       const stored = W[name].row.test?.line ?? null;
-      expect([Object.hasOwn(W[name].row, 'plainTest'), inRow(name, 'test'), heard(name).filter((words) => words.startsWith('Idea wrong'))], name).toEqual([false, stored, stored ? [`Idea wrong: ${stored}`] : []]);
+      expect([Object.hasOwn(W[name].row, 'plainTest'), inRow(name, 'test'), heard(name).filter((words) => words.startsWith('What could go wrong'))], name).toEqual([false, stored, stored ? [`What could go wrong: ${stored}`] : []]);
       view.unmount();
     }
     // One of them, word for word: what is shown, cell by cell, and what is read aloud.
     show([rowOf('strained')]);
     const research = 'Thin · 4 sources, 4 from the last 30 days, 3 peers';
     expect([row('strained').firstElementChild.textContent, inRow('strained', 'test'), inRow('strained', 'next'), row('strained').querySelector('[data-hub-plan-evidence]').textContent, inRow('strained', 'state')]).toEqual(['PWR Quanta Services', STORED, 'Thu Dec 31', research, 'Strained · your call']);
-    expect(heard('strained')).toEqual(['PWR Quanta Services', `Idea wrong: ${STORED}`, 'Next check Thu Dec 31', `Research ${research}`, 'Strained · your call']);
+    expect(heard('strained')).toEqual(['PWR Quanta Services', `What could go wrong: ${STORED}`, 'Next check Thu Dec 31', `Research ${research}`, 'Strained · your call']);
   });
   it('it keeps every number and day: the plain clause stands in the stored test\'s place, shown and read aloud, and nothing else of the row changes', () => {
     show([{ ...rowOf('quiet'), plainTest: PLAIN }]);
-    expect([inRow('quiet', 'test'), heard('quiet')[1], row('quiet').textContent.includes(STORED)]).toEqual([LINE, `Idea wrong: ${LINE}`, false]);
+    expect([inRow('quiet', 'test'), heard('quiet')[1], row('quiet').textContent.includes(STORED)]).toEqual([LINE, `What could go wrong: ${LINE}`, false]);
     view.unmount();
     expect(htmlOf({ plainTest: PLAIN }).replaceAll(LINE, STORED)).toBe(htmlOf({}));
   });
-  it('it leaves a number or a day out: the plain clause brings its own title, shown and read aloud, in place of the column\'s words, and nothing else of the row changes', () => {
+  // The founder's line of 30 Dec 2026: the column is named "What could go wrong", which is this clause's own title. "Where a cell carries the same
+  // words in front, the cell shows the sentence alone and what is read aloud stays whole." So the title stands once over the column, never a
+  // second time in the cell, and a screen reader, which is not given the columns' names, still hears it once before the sentence.
+  it('it leaves a number or a day out: the cell shows the plain clause alone under the column\'s name, the title is read aloud once before it, and nothing else of the row changes', () => {
     const TITLED = `What could go wrong: ${LINE}`;
     show([{ ...rowOf('quiet'), plainTest: { clause: LINE, case: 'leaves_one_out' } }]);
-    expect([inRow('quiet', 'test'), heard('quiet')[1], row('quiet').textContent.includes(STORED), row('quiet').textContent.includes('Idea wrong')]).toEqual([TITLED, TITLED, false, false]);
+    expect([inRow('quiet', 'test'), heard('quiet')[1], row('quiet').textContent.includes(STORED), row('quiet').textContent.includes('Idea wrong')]).toEqual([LINE, TITLED, false, false]);
+    // once in what is read aloud, never in what is shown: the cell's own words do not say the column's name again
+    expect([heard('quiet').join(' ').match(/What could go wrong/g).length, row('quiet').querySelector('[data-hub-followed-test]').closest('[aria-hidden="true"]').textContent]).toEqual([1, LINE]);
+    expect([...q('[data-hub-followed-columns]').children].map((el) => el.textContent)[1]).toBe('What could go wrong');
     view.unmount();
-    expect(htmlOf({ plainTest: { clause: LINE, case: 'leaves_one_out' } }).replaceAll(TITLED, STORED)).toBe(htmlOf({}).replace(`Idea wrong: ${STORED}`, STORED));
+    expect(htmlOf({ plainTest: { clause: LINE, case: 'leaves_one_out' } }).replaceAll(LINE, STORED)).toBe(htmlOf({}));
   });
   it.each([
     ['none was sent', undefined],
@@ -142,14 +148,14 @@ describe('the plan\'s test in plain words', () => {
   it('a plan with no stored test says none, even if a plain one came', () => {
     expect(htmlOf({ test: null, plainTest: PLAIN })).toBe(htmlOf({ test: null }));
     show([{ ...rowOf('quiet'), test: null, plainTest: PLAIN }]);
-    expect([inRow('quiet', 'test'), row('quiet').textContent.includes(LINE), heard('quiet').some((words) => words.startsWith('Idea wrong'))]).toEqual([null, false, false]);
+    expect([inRow('quiet', 'test'), row('quiet').textContent.includes(LINE), heard('quiet').some((words) => words.startsWith('What could go wrong'))]).toEqual([null, false, false]);
   });
   it('on a phone, and on an Overview, a closed row says no test, plain or stored: it is today\'s row, to the letter', () => {
     for (const plainTest of [PLAIN, { clause: LINE, case: 'leaves_one_out' }]) expect(htmlOf({ plainTest }, PHONE)).toBe(htmlOf({}, PHONE));
     for (const width of [WIDE, PHONE]) {
       const [plain, today] = [PLAIN, undefined].map((plainTest) => { show([{ ...rowOf('quiet'), plainTest }], { part: Overview, width }); const html = q('[data-hub-short-row]').outerHTML; view.unmount(); return html; });
       expect(plain, `${width}`).toBe(today);
-      for (const words of [LINE, STORED, 'Idea wrong']) expect(plain, words).not.toContain(words);
+      for (const words of [LINE, STORED, 'Idea wrong', 'What could go wrong']) expect(plain, words).not.toContain(words);
     }
   });
 });

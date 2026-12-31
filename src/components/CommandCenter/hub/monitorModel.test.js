@@ -106,9 +106,9 @@ describe('the idea\'s slide', () => {
     ['parts_second_open', QUESTION, null, 'Thin', [['Has a source', SHOWN], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 'link', null],
     ['parts_both_open', QUESTION, null, 'Thin', [['Still open', NO_SOURCE], ['Still open', `How it reaches ${STOCK}. Not supported yet.`]], 'premise', null],
     ['parts_one', `If more power lines get built and repaired, ${STOCK} sells more.`, null, 'Well supported', [['Has a source', REACHES]], 'company', SELLS],
-    ['words_area', DEMAND, 'You asked about "Companies that build power lines."', 'Well supported', [['Has a source', REACHES]], 'company', W.words_area.row.sells],
+    ['words_area', DEMAND, 'Your direction: "Companies that build power lines."', 'Well supported', [['Has a source', REACHES]], 'company', W.words_area.row.sells],
     ['parts_none', QUESTION, null, 'Well supported', [], null, null],
-    ['older', DEMAND, `You asked about ${OWN_WORDS}`, 'Thin', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 'premise', null],
+    ['older', DEMAND, `Your direction: ${OWN_WORDS}`, 'Thin', [['Still open', NO_SOURCE], ['Has a source', REACHES]], 'premise', null],
   ])('%s: headed "%s", and above it %s', (name, heading, above, levelWord, parts, first, sells) => {
     const slide = ideaSlideOf(W[name]);
     expect([slide.heading, slide.above, slide.levelWord, slide.parts.map((part) => [part.badge, read(part.line)]), slide.first, slide.sells && read(slide.sells)]).toEqual([heading, above, levelWord, parts, first, sells]);

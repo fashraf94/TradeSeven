@@ -128,7 +128,7 @@ import { advanceRun } from '../_utils/directionPlans/advance.js';
 import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
 import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
 import { readTabOffers } from '../_utils/directionPlans/offers.js';
-import { planRowOf } from '../_utils/directionPlans/row.js';
+import { planRowOf, ownReportDaysOf, longerReadNeededOf, SPAN_REPORT_READ_DAYS } from '../_utils/directionPlans/row.js';
 import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
 import { pageFormOf, pagePictureOf, pagePlanOf, pageReplayOf } from '../_utils/directionPlans/pageCheckDay.js';
 import { readRiskNight } from '../_utils/directionPlans/source.js';
@@ -1487,7 +1487,27 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
   // plans from a direction (session 2): a form this step finishes complete stores its board row in the same save
   // (directionPlans/row.js). The last stored night's facts are read here, before the save: two documents at most, and
   // only on the step that finishes a form. A read that fails leaves the row without its risk word; it never fails the step.
-  const rowNight = nextForm.state === 'complete' ? await readRiskNight(db, { symbol: nextForm.choice?.symbol, todayEt }) : null;
+  // HOW LONG TO FOLLOW THE PLAN (the build page and the go of 30 Dec 2026). Beside that read, ONE more read is made, and only
+  // when it is needed (row.js longerReadNeededOf): the plan's test holds no day, and the answers this step holds in its
+  // hands (the form's own two reads above, 31 days ahead) list no report of the chosen company after today. It asks for
+  // that company's report days alone, SPAN_REPORT_READ_DAYS ahead, through the same bounded fetch as the form's own
+  // market reads, so it never keeps the step past the step's own limit. A read that fails, throws or lists none leaves
+  // the plan its three months; it never fails the step. The form's own reads, the dates the form keeps and its next
+  // check are not touched by it: its answer goes to the row alone.
+  const finished = nextForm.state === 'complete';
+  const chosen = nextForm.choice?.symbol;
+  const heldReports = finished ? ownReportDaysOf([{ symbols: ownEarnings, answer: earningsOwn }, { symbols: fromMap, answer: earningsMap }], chosen) : [];
+  const readLongerReports = async () => {
+    try {
+      return await readEarningsDates({ symbols: [chosen], from: todayEt, to: dayAfter(todayEt, SPAN_REPORT_READ_DAYS), ...market });
+    } catch (err) {
+      console.error('[shared-research] the longer report read threw:', err?.message || err);
+      return { ok: false, reason: 'threw' };
+    }
+  };
+  const [rowNight, longerReports] = finished
+    ? await Promise.all([readRiskNight(db, { symbol: chosen, todayEt }), longerReadNeededOf(nextForm, todayEt, heldReports) ? readLongerReports() : null])
+    : [null, null];
   const partnerExchange = exchangeOf({
     who: 'partner', kind: 'step', text: checked.text, at: persistIso, stepId, intent: FORM_INTENT,
     findingIds: checked.findings.map((f) => f.findingId),
@@ -1508,7 +1528,7 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
       // the row is worked out inside the save, from the form and the record it writes and the session it read
       row: rowNight ? (written, recordWritten, stored) => planRowOf({
         form: written, findings: recordWritten.findings, urls: searchedUrlsOf(stored, r && !r.error ? fit.items : []), night: rowNight, nowIso: persistIso,
-        startedFrom: stored.startedFrom, offerId: stored.offerId,
+        startedFrom: stored.startedFrom, offerId: stored.offerId, reports: { held: heldReports, longer: longerReports },
       }) : null,
     }));
   } catch (err) {

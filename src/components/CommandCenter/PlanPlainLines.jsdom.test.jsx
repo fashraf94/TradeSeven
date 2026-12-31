@@ -217,7 +217,7 @@ describe.each(LAYOUTS)('the Plans tab\'s row, %s', (layout) => {
       // The line as it is shown, and as it is read aloud in its place.
       const lines = all('[data-hub-followed-test]').map((el) => [el.textContent, el.closest('[aria-hidden="true"]').previousElementSibling.textContent]);
       const titled = `What could go wrong: ${LINE}`;
-      expect(lines).toEqual(layout === 'phone' ? [] : [[LINE, `Idea wrong: ${LINE}`], [titled, titled], [followed.test.line, `Idea wrong: ${followed.test.line}`]]);
+      expect(lines).toEqual(layout === 'phone' ? [] : [[LINE, titled], [LINE, titled], [followed.test.line, `What could go wrong: ${followed.test.line}`]]);
       expect(['p-1', 'p-2', 'p-3'].map((id) => PLAIN_WORDS.test(one(`[data-hub-followed-plan="${id}"]`).textContent))).toEqual([layout === 'desktop', layout === 'desktop', false]);
     } finally { restore(); }
   });

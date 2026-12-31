@@ -138,16 +138,16 @@ const ENDED = [
   ['a run closed over a plan that could still move', withPlans(['running'], { open: false }), 'none_finished', L.RUN_NONE_FINISHED],
   ['a run closed over a plan whose first step went through: it never came to its end', withPlans(['underway'], { open: false }), 'none_finished', L.RUN_NONE_FINISHED],
   ['a direction no company sells into', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' } })), 'no_company', FORM_NO_AREA_SELLER],
-  ['an idea no listed company is paid in', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' } })), 'no_company', FORM_NO_LISTED_PAID],
+  ['an idea no listed company is paid in', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' } })), 'no_company', L.RUN_NO_LISTED_COMPANY],
   ['a first look that came to its choice with no company', early(atChoice(0)), 'no_company', L.RUN_NOTHING_FOUND],
   ['a direction no company sells into, after a step that failed and was run again', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' }, ...after(lost(FIND), FIND) })), 'no_company', FORM_NO_AREA_SELLER],
   // a part of the first look failed: the line says that no company was found, and the code says why
   ['a direction no company was found for, the first look\'s search failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' }, ...after(blind(FIND)) })), 'first_look_failed', FORM_NO_AREA_SELLER],
-  ['an idea no company was found for, the first look\'s search failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, ...after(blind(FIND)) })), 'first_look_failed', FORM_NO_LISTED_PAID],
-  ['an idea no company was found for, the search for a company\'s link failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, ...after(FIND, blind(LINK)) })), 'first_look_failed', FORM_NO_LISTED_PAID],
-  ['an idea no company was found for, the search for a company\'s link went with a step that failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, ...after(FIND, lost(LINK)) })), 'first_look_failed', FORM_NO_LISTED_PAID],
-  ['words whose read failed, and no company was found for them as an idea', early(firstLookOver({ blocked: 'no_listed_company', route: READ_FAILED })), 'first_look_failed', FORM_NO_LISTED_PAID],
-  ...['steps_failed', 'searches_spent'].map((code) => [`an idea no company was found for, and the form says that its steps ended it (${code})`, early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, notes: note(code) })), 'first_look_failed', FORM_NO_LISTED_PAID]),
+  ['an idea no company was found for, the first look\'s search failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, ...after(blind(FIND)) })), 'first_look_failed', L.RUN_NO_LISTED_COMPANY],
+  ['an idea no company was found for, the search for a company\'s link failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, ...after(FIND, blind(LINK)) })), 'first_look_failed', L.RUN_NO_LISTED_COMPANY],
+  ['an idea no company was found for, the search for a company\'s link went with a step that failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, ...after(FIND, lost(LINK)) })), 'first_look_failed', L.RUN_NO_LISTED_COMPANY],
+  ['words whose read failed, and no company was found for them as an idea', early(firstLookOver({ blocked: 'no_listed_company', route: READ_FAILED })), 'first_look_failed', L.RUN_NO_LISTED_COMPANY],
+  ...['steps_failed', 'searches_spent'].map((code) => [`an idea no company was found for, and the form says that its steps ended it (${code})`, early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, notes: note(code) })), 'first_look_failed', L.RUN_NO_LISTED_COMPANY]),
   ['a direction no company was found for, and nothing says that a search was made', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' }, ...after() })), 'first_look_failed', FORM_NO_AREA_SELLER],
   ['a first look that came to its choice with no company, its search failed', early({ ...atChoice(0), ...after(blind(FIND)) }), 'first_look_failed', L.RUN_NOTHING_FOUND],
   ...Object.keys(L.RUN_NONE_LINES).map((noneKind) => [`words nothing can be researched for (${noneKind})`, early(firstLookOver({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', noneKind } })), 'not_researchable', L.RUN_NONE_LINES[noneKind]]),
@@ -231,6 +231,30 @@ describe('how a run ended', () => {
     expect(['done', 'stopped']).toContain(v.state);
   });
 
+  // The build page of 30 Dec 2026, section 4 (the founder approved it as written): "A run on an idea that found no company",
+  // today "No company on the list is paid in this idea's money flow.", after: the line below. "The run says its own line,
+  // beside RUN_NONE_LINES in lines.js. formWords.js is an examined file and does not change, and the form's own line stays
+  // there. "None of this area's companies was found on the list." stays."
+  it('an idea that found no company: the run says its own line, letter for letter, and the form keeps its own', () => {
+    expect(L.RUN_NO_LISTED_COMPANY).toBe('Your agents found no company on the stock list that fits this direction. Next time, try naming the area or the product behind it.');
+    expect(FORM_NO_LISTED_PAID).toBe("No company on the list is paid in this idea's money flow.");
+    expect(FORM_NO_AREA_SELLER).toBe("None of this area's companies was found on the list.");
+    const of = (kind) => ENDED.filter(([, run]) => run.origin.form.blocked === 'no_listed_company' && (run.origin.form.route.kind === 'direction') === (kind === 'area'));
+    // every row of an idea says the run's line, whatever its code; every row of an area the form's, as before
+    expect(of('idea').length).toBeGreaterThanOrEqual(7);
+    for (const [what, run, , message] of of('idea')) {
+      expect(message, what).toBe(L.RUN_NO_LISTED_COMPANY);
+      expect(view(run).message, what).not.toBe(FORM_NO_LISTED_PAID);
+    }
+    expect(of('area').length).toBeGreaterThanOrEqual(4);
+    for (const [what, , , message] of of('area')) expect(message, what).toBe(FORM_NO_AREA_SELLER);
+    // no other row of the table holds either the new line or the old one
+    const others = ENDED.filter(([, run]) => run.origin.form.blocked !== 'no_listed_company');
+    for (const [what, , , message] of others) expect([L.RUN_NO_LISTED_COMPANY, FORM_NO_LISTED_PAID], what).not.toContain(message);
+    // the form itself still holds its own line: nothing of the form's words moved
+    expect(view(ENDED.find(([what]) => what === 'an idea no listed company is paid in')[1]).forms).toEqual([]);
+  });
+
   it('every code of the list is given by one of the rows above', () => {
     expect(new Set(ENDED.map(([, , ending]) => ending))).toEqual(new Set(RUN_ENDINGS));
   });
@@ -241,7 +265,7 @@ describe('how a run ended', () => {
     let form = { ...unread(), route: { state: 'read', kind: 'idea' }, steps: [FIND], stepsUsed: 1, searches: 1, pending: [company], next: 'step' };
     for (const stepId of ['link-1', 'link-2']) form = failedFormStep(form, { step: stepOf(1, { stepId, kind: 'link', failed: 'timeout' }), nowIso: NOW });
     expect([form.state, form.blocked, form.context.map((c) => c.detail)]).toEqual(['incomplete', 'no_listed_company', ['searches_spent']]);
-    expect(view(early(form))).toMatchObject({ ending: 'first_look_failed', message: FORM_NO_LISTED_PAID });
+    expect(view(early(form))).toMatchObject({ ending: 'first_look_failed', message: L.RUN_NO_LISTED_COMPANY });
   });
   // through the reader's own answers (formRoute.js): with no reading, any words are researched as an idea; an idea by a rule of the reader's is one that was read
   it.each([
@@ -257,7 +281,7 @@ describe('how a run ended', () => {
     const opened = awaitingReadOf(openingFormOf({ text, input: { read: 'sentence' }, nowIso: NOW }));
     const read = formReadOf(opened, formRouteOf({ sentence: text, turn }), { nowIso: NOW });
     expect([read.route.kind, read.route.overrode]).toEqual(['idea', overrode]);
-    expect(view(early({ ...read, ...after(FIND), blocked: 'no_listed_company', state: 'incomplete', next: 'done' }))).toMatchObject({ ending, message: FORM_NO_LISTED_PAID });
+    expect(view(early({ ...read, ...after(FIND), blocked: 'no_listed_company', state: 'incomplete', next: 'done' }))).toMatchObject({ ending, message: L.RUN_NO_LISTED_COMPANY });
   });
   const SETTLE = { close: { ok: true, close: 100, date: '2026-12-16' }, earnings: { ok: true, dates: {} }, todayEt: '2026-12-17', findingsById: new Map(), nowIso: NOW };
   const endingOfPlan = (form) => {

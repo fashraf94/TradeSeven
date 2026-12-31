@@ -1062,7 +1062,9 @@ describe('the Plans tab\'s read, for an invited player', () => {
       expect(row).toMatchObject({ lead: 'research', name: 'Deere & Company', direction: null, archetype: null, isNew: true, risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' } });
       expect(['thin', 'supported', 'well']).toContain(row.evidence.level);
       for (const k of ['idea', 'answerBy']) expect(typeof row[k], k).toBe('string');
-      for (const [part, keys] of [['evidence', ['level', 'words', 'counts']], ['span', ['group', 'words']], ['risk', ['word', 'usualMove']], ['test', ['line', 'percent']]]) expect(Object.keys(row[part]), part).toEqual(keys);
+      for (const [part, keys] of [['evidence', ['level', 'words', 'counts']], ['span', ['group', 'words', 'why']], ['risk', ['word', 'usualMove']], ['test', ['line', 'percent']]]) expect(Object.keys(row[part]), part).toEqual(keys);
+      // how long to follow the plan, with the page's own sentence, and the next check in words: all three reach an invited player
+      expect([row.span.words, row.span.why, row.checkLine]).toEqual([expect.stringMatching(/^Follow until its next report, or [A-Z][a-z]{2} \d{1,2} at the latest\.$/), 'Companies usually report every three months.', expect.stringMatching(/^Next check [A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}$/)]);
     }
     expect(r.body.rows[0]).toMatchObject({ leaves: 'Dec 25', ended: null });
     expect(r.body.rows[1]).toMatchObject({ rev: saved.body.plan.rev, leaves: null, ended: null, health: { state: 'not_checked', words: 'Not checked yet' }, lastLine: { day: 'Dec 18' } });

@@ -17,7 +17,7 @@ describe('a followed plan\'s idea', () => {
   it('words the player typed: the half from "If" on heads the slide, the quoted half stands above it, and a part without a source gets the words alone', () => {
     expect(ideaOf(rowOf('thought'))).toEqual({ heading: RIGHT, above: 'You said "The grid is full."', quote: '"The grid is full."', sells: SELLS });
     expect(ideaOf(rowOf('area', { direction: 'companies that build power lines' }))).toEqual({
-      heading: DEMAND, above: 'You asked about "companies that build power lines."', quote: '"companies that build power lines."', sells: SELLS,
+      heading: DEMAND, above: 'Your direction: "companies that build power lines."', quote: '"companies that build power lines."', sells: SELLS,
     });
   });
   it('the two quotes are one: the same words with the same end, however they were typed', () => {
@@ -41,7 +41,7 @@ describe('a followed plan\'s idea', () => {
     ['a mark at the start alone: as typed', '"Lines are short', '"Lines are short.'],
     ['a mark at the end alone: as typed', 'Lines are short"', 'Lines are short".'],
   ])('a pair of quote marks typed around all of the words comes off before they are quoted, and every other mark stays: %s', (_what, direction, words) => {
-    for (const [kind, said] of [['thought', `You said "${words}"`], ['area', `You asked about "${words}"`]]) {
+    for (const [kind, said] of [['thought', `You said "${words}"`], ['area', `Your direction: "${words}"`]]) {
       expect(ideaOf(rowOf(kind, { direction })), kind).toMatchObject({ above: said, quote: `"${words}"` });
     }
     // A plan with no sentence has the second quote alone.
@@ -61,7 +61,7 @@ describe('a followed plan\'s idea', () => {
     const offered = (offerId) => ideaOf(rowOf('offered', { direction: 'Equipment for the electric grid', cameFrom: { kind: 'offered', offerId } }));
     expect(offered('electric-grid-equipment')).toEqual({ heading: 'If more power lines get built and repaired, Quanta Services sells more.', above: null, quote: null, sells: SELLS });
     // One whose id has no sentence reads as an area, in the direction's own words. They are still not the player's.
-    expect(offered('a-direction-added-later')).toEqual({ heading: DEMAND, above: 'You asked about "Equipment for the electric grid."', quote: null, sells: SELLS });
+    expect(offered('a-direction-added-later')).toEqual({ heading: DEMAND, above: 'Your direction: "Equipment for the electric grid."', quote: null, sells: SELLS });
   });
   it('a company or a ticker alone keeps its stored line; words the player typed before they picked a company of their own are still quoted', () => {
     expect(ideaOf(rowOf('company', { direction: null, idea: QUESTION, sells: null }))).toEqual({ heading: QUESTION, above: null, quote: null, sells: null });
@@ -71,7 +71,7 @@ describe('a followed plan\'s idea', () => {
     expect(ideaOf(rowOf('company', { direction: null }))).toEqual({ heading: SELLS, above: null, quote: null, sells: null });
   });
   it('an older plan has no line on what the company sells, and its stored line does not stand in for it', () => {
-    expect(ideaOf(rowOf('area', { sells: null }))).toEqual({ heading: DEMAND, above: 'You asked about "The grid is full."', quote: '"The grid is full."', sells: null });
+    expect(ideaOf(rowOf('area', { sells: null }))).toEqual({ heading: DEMAND, above: 'Your direction: "The grid is full."', quote: '"The grid is full."', sells: null });
   });
   it('no words, words that draw nothing, and a row that does not say where it came from: the stored line, and nothing quoted', () => {
     const unseen = String.fromCodePoint(0x200b);

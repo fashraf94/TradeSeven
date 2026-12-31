@@ -1118,7 +1118,7 @@ describe('the Plans tab: its lines, exactly', () => {
       board: {
         arrange: 'Arrange by', sorts: { confidence: 'Confidence', span: 'Time span', risk: 'Risk' },
         confidence: 'Confidence is how much research is behind a plan. It is not the odds of a profit.',
-        span: "Time span runs to the date in the plan's test, or to the company's next report.",
+        span: "Time span is how long to follow a plan: until its test ends, or until the company's next report.",
         risk: 'Risk is how much the stock usually moves in a day, next to the rest of the list.',
         spans: { short: 'Short', medium: 'Medium', longer: 'Longer', none: 'No end date yet' },
         fromArchetype: 'Your archetype', notKnown: 'Not known yet', isNew: 'New',
@@ -1148,7 +1148,7 @@ describe('the Plans tab: its lines, exactly', () => {
     // offered directions' sentences are held word for word, by the catalogue's own ids, in hub/planOpenings.test.js.
     expect(Object.fromEntries(Object.entries(typed).map(([kind, line]) => [kind, [line.said('The grid is full.'), line.then('Northline Grid')]]))).toEqual({
       thought: ['You said "The grid is full."', 'If you are right, Northline Grid does more business.'],
-      area: ['You asked about "The grid is full."', 'If demand goes up, Northline Grid does more business.'],
+      area: ['Your direction: "The grid is full."', 'If demand goes up, Northline Grid does more business.'],
     });
     expect(Object.values(offered).every((line) => typeof line === 'function')).toBe(true);
     expect([low(20), highAndLow(20)]).toEqual(['20-session low', '20-session high and low']);

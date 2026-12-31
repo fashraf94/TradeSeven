@@ -323,7 +323,7 @@ describe('the idea\'s slide', () => {
   });
   it('an older plan has no line on what the company sells and shows none: the name is a name, and no press says it', () => {
     show('older');
-    expect([top(), company().tagName, company().textContent, q('[data-hub-monitor-building]')]).toEqual([['You asked about "Data centers are running short of power."', 'If demand goes up, Quanta Services does more business.'], 'SPAN', 'Quanta Services', null]);
+    expect([top(), company().tagName, company().textContent, q('[data-hub-monitor-building]')]).toEqual([['Your direction: "Data centers are running short of power."', 'If demand goes up, Quanta Services does more business.'], 'SPAN', 'Quanta Services', null]);
     for (const id of ['link', 'premise']) { press(`[data-hub-monitor-badge="${id}"]`); expect(slide('idea').textContent, id).not.toContain(SELLS); }
     expect(said('idea')).toBe('No source yet shows this part of the idea: "Data centers are running short of power."');
   });

@@ -48,13 +48,13 @@ import { formStepKindOf, isDirectionForm } from '../sharedResearch/form.js';
 import { isHeld, offeredTextOf } from '../offeredDirections/catalogue.js';
 import { CATALOGUE } from '../offeredDirections/lines.js';
 import { offeredDirectionsIsOn } from '../offeredDirections/mode.js';
-import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
+import { FORM_NO_AREA_SELLER } from '../sharedResearch/formWords.js';
 import { finishesAloneOn } from './jobGate.js';
 import { namedViewOf } from './named.js';
 import { startedFromOf } from './startedFrom.js';
 import {
   RUN_STOPPED_MONTH, RUN_STOPPED_MONTH_NO_PLAN, RUN_STOPPED_WEEK, RUN_PAUSED_TODAY, RUN_PAUSED, RUN_NONE_FINISHED, RUN_NONE_FINISHED_GIVEN_BACK,
-  RUN_NONE_LINES, RUN_NOTHING_FOUND, RUN_FOUND_SEVERAL, RUN_FOUND_ONE, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
+  RUN_NONE_LINES, RUN_NO_LISTED_COMPANY, RUN_NOTHING_FOUND, RUN_FOUND_SEVERAL, RUN_FOUND_ONE, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
   PLAN_PART_MISSING, PLAN_FAILED_TWICE, PLAN_STOPPED_MONTH, PLAN_STOPPED_WEEK, PLAN_GAVE_UP, PLAN_CLOSED, RUN_CLOSED,
 } from './lines.js';
 
@@ -416,7 +416,8 @@ function noFormEndingOf(origin, at) {
   // form's stored line, which says "I" (formWords.js FORM_NONE_LINES), and never the model's
   if (form?.blocked === 'not_researchable') return { code: 'not_researchable', line: Object.hasOwn(RUN_NONE_LINES, form.route?.noneKind) ? RUN_NONE_LINES[form.route.noneKind] : RUN_NOTHING_FOUND };
   const noCompany = lookedToItsEnd(form) ? 'no_company' : 'first_look_failed';
-  if (form?.blocked === 'no_listed_company') return { code: noCompany, line: isDirectionForm(form) ? FORM_NO_AREA_SELLER : FORM_NO_LISTED_PAID };
+  // an area's line is the form's own; an idea's is the run's (the founder's line of 30 Dec 2026), never the form's "money flow" one
+  if (form?.blocked === 'no_listed_company') return { code: noCompany, line: isDirectionForm(form) ? FORM_NO_AREA_SELLER : RUN_NO_LISTED_COMPANY };
   if (noted(form, 'steps_failed') || noted(form, 'searches_spent')) return { code: 'first_look_failed', line: RUN_FIRST_LOOK_FAILED };
   // its first look was still running: the player closed it, or the run gave its step up
   if (form?.state === 'running' && origin.status !== 'open') return { code: 'closed', line: RUN_CLOSED };

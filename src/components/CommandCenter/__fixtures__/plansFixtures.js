@@ -57,10 +57,15 @@ const LEVELS = {
   supported: { level: 'supported', words: 'Supported', counts: '3 sources, 2 from the last 30 days' },
   well: { level: 'well', words: 'Well supported', counts: '6 sources, 4 from the last 30 days, 1 peer' },
 };
+// How long to follow a plan, as the server says it since 30 Dec 2026 (api/_utils/directionPlans/lines.js ROW.followLineOf): `words` is the line the
+// card and the page both show, `why` the sentence the page alone adds behind it. `short` is the archetype's lane and `none` an older answer's: no
+// row of today's server has either, and the board still draws both.
 const SPANS = {
-  short: { group: 'short', words: 'About three weeks' },
-  medium: { group: 'medium', words: 'About three months' },
-  longer: { group: 'longer', words: 'About seven months' },
+  short: { group: 'short', words: 'Follow until Jan 14, when its test ends.', why: null },
+  medium: { group: 'medium', words: 'Follow until its next report, expected Mar 18.', why: 'That is when new numbers come out.' },
+  longer: { group: 'longer', words: 'Follow until Jul 20, when its test ends.', why: null },
+  report: { group: 'medium', words: 'Follow until its next report, expected Feb 19.', why: 'That is when new numbers come out.' },
+  latest: { group: 'medium', words: 'Follow until its next report, or Mar 21 at the latest.', why: 'Companies usually report every three months.' },
   none: { group: 'none', words: 'No end date yet' },
 };
 const RISKS = {
@@ -77,27 +82,27 @@ const NORTHLINE = row({
   idea: 'Orders for its switchgear are growing faster than it can build it.',
   evidence: LEVELS.well, span: SPANS.medium, risk: RISKS.average,
   test: { line: 'orders fall below last quarter in its next report', percent: null },
-  answerBy: 'Answer by Thu Mar 18', path: PATH, isNew: true,
+  answerBy: 'Next report Thu Mar 18', checkLine: 'Next check Thu Feb 18', path: PATH, isNew: true,
 });
 const COPPERVALE = row({
   kind: 'choose', sessionId: 'form-coppervale', symbol: 'CPVL', name: 'Coppervale Cable',
   idea: 'It sells the heavy cable new data centers need.',
   evidence: LEVELS.supported, span: SPANS.short, risk: RISKS.calm,
   test: { line: 'it closes 8% below where it was found', percent: 8 },
-  answerBy: 'Answer by Thu Jan 14',
+  answerBy: 'Answer by Thu Jan 14', checkLine: 'Next check Tue Jan 5',
 });
 const HALDEN = row({
   kind: 'choose', sessionId: 'form-halden', symbol: 'HLDN', name: 'Halden Cooling',
   idea: 'Its cooling units are named in two new building plans.',
   evidence: LEVELS.thin, span: SPANS.longer, risk: RISKS.jumpy,
-  test: { line: 'neither building plan is approved by summer', percent: null },
-  answerBy: 'Next report Thu Feb 18', direction: null,
+  test: { line: 'neither building plan is approved by Jul 20', percent: null },
+  answerBy: 'Answer by Tue Jul 20', checkLine: 'Next check Wed Jan 6', direction: null,
 });
 
 /** The last check of a followed plan and the next: `day` for one that ran, and no next one for a plan that ended. */
 const checkOf = (code, day = null, next = { day: '2027-01-05', words: 'Jan 5', due: false }) => ({ code, day: day && `2026-12-${day}`, words: day && `Dec ${day}`, next, on: true });
 const followed = (over) => row({
-  kind: 'followed', rev: 1, evidence: LEVELS.supported, span: SPANS.none, risk: RISKS.average,
+  kind: 'followed', rev: 1, evidence: LEVELS.supported, span: SPANS.latest, risk: RISKS.average, checkLine: 'Next check Tue Jan 5',
   health: { state: 'not_checked', words: 'Not checked yet' }, check: checkOf('not_checked'), ...over,
 });
 const TIDEWATER = followed({
@@ -109,8 +114,11 @@ const TIDEWATER = followed({
 const ALDER = followed({
   planId: 'plan-alder', symbol: 'ALDR', name: 'Alder Freight',
   idea: 'It is adding ships while others are cutting back.',
-  test: { line: 'it closes 10% below where it was found', percent: 10 }, answerBy: 'Next report Fri Feb 19',
+  test: { line: 'it closes 10% below where it was found', percent: 10 }, answerBy: 'Next report Fri Feb 19', span: SPANS.report,
 });
+
+/** A plan that ended says no time span and no next check (the server's followedRowOf): what its row is sent in their place. */
+const OVER = { span: null, checkLine: null };
 
 const choose = [NORTHLINE, COPPERVALE, HALDEN];
 const following = [TIDEWATER, ALDER];
@@ -205,10 +213,10 @@ export const PLANS_ANSWERS = Object.freeze({
   boardHealth: boardOf([
     { ...TIDEWATER, health: { state: 'holding', words: 'Holding' }, check: checkOf('quiet', 21) },
     { ...ALDER, health: { state: 'strained', words: 'Strained' }, check: checkOf('strained', 21) },
-    { ...FIVE[0], health: { state: 'broken', words: 'Broken' }, check: checkOf('ended', 21, null), ended: 'It ended on Dec 21' },
+    { ...FIVE[0], ...OVER, health: { state: 'broken', words: 'Broken' }, check: checkOf('ended', 21, null), ended: 'It ended on Dec 21' },
     { ...FIVE[1], health: { state: 'not_checked', words: 'Not checked yet' } },
   ]),
-  boardEnded: boardOf([{ ...ALDER, check: checkOf('ended', null, null), ended: 'You stopped following it on Dec 20' }]),
+  boardEnded: boardOf([{ ...ALDER, ...OVER, check: checkOf('ended', null, null), ended: 'You stopped following it on Dec 20' }]),
   // a later build's row, beside today's: led by the archetype, with no research test and no level
   boardArchetypeLed: boardOf([NORTHLINE, { ...COPPERVALE, lead: 'archetype', evidence: null, test: null, archetype: { name: 'Diversifier', words: 'A setup is forming' } }]),
 });

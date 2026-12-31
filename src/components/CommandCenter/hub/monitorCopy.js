@@ -24,8 +24,8 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
   /** The list of followed plans: its count, its five columns, and what each row says of its last check. `day` is the server's own short day. */
   rows: Object.freeze({
     count: (n, max) => `Following ${n} of ${max}`,
-    columns: Object.freeze({ plan: 'Plan you follow', wrong: 'Idea wrong', next: 'Next check', research: 'Research', last: 'Last check' }),
-    wrongIf: (test) => `Idea wrong: ${test}`,
+    columns: Object.freeze({ plan: 'Plan you follow', wrong: 'What could go wrong', next: 'Next check', research: 'Research', last: 'Last check' }),
+    wrongIf: (test) => `What could go wrong: ${test}`,
     notChecked: 'Not checked yet',
     firstCheck: (day) => `Not checked yet · first check ${day}`,
     firstCheckDue: 'Not checked yet · first check due',

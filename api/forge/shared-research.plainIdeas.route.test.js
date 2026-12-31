@@ -393,7 +393,7 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
     it('no sentence of an opening is stored or sent: the server keeps a code, an id and the company\'s line', async () => {
       await drive(uid, { offerId: OFFER });
       const everything = JSON.stringify([[...env.store.keys()].map((p) => env.doc(p)), await tabOf(uid), state.turns, state.logs, state.lines]);
-      for (const words of ['You said', 'You asked about', 'If you are right', 'If demand goes up', 'does more business', 'sells more.']) expect(everything, words).not.toContain(words);
+      for (const words of ['You said', 'Your direction:', 'If you are right', 'If demand goes up', 'does more business', 'sells more.']) expect(everything, words).not.toContain(words);
     });
 
     it('it is written by the start\'s own write: the same documents, as many times, as a start with typed words', async () => {

@@ -182,7 +182,11 @@ describe.each(['off', 'question'])('the setting %s: TODAY\'S EXACT TEST IN EVERY
     const { followed } = await tabAt(mode);
     expect(followed.kind).toBe('followed');
     expect(followedRowSays(followed)).toContain(bare(STORED.leaves));
-    expect(document.body.textContent).not.toMatch(/kettle|What could go wrong/);
+    // "What could go wrong" is the column's own name since the founder's line of 30 Dec 2026, and what is read aloud before every row's test: it
+    // says nothing of the setting. The plain clause is what must not be here. The name stands once over the column and once in what is read aloud.
+    expect(document.body.textContent).not.toMatch(/kettle/);
+    expect(document.body.textContent.match(/What could go wrong/g)).toHaveLength(2);
+    expect(followedRowSays(followed)).not.toMatch(/What could go wrong/);
   });
   it('THE PLAN\'S PAGE: the card holds the exact test alone; the Why tab asks the plain question only when that is on', async () => {
     const { followed } = await tabAt(mode);

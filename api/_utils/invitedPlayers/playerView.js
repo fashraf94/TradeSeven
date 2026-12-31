@@ -160,6 +160,8 @@ const CHECK_STATE = Object.freeze({ code: P, day: P, words: P, next: { day: P, w
  * `cameFrom` and `sells` (plain plan ideas, Part A; the plan thread's go of 27 Dec 2026): where the plan came from, as a
  * code with the offered direction's id, and the company's own "sells" line. The screen makes the sentence a plan opens
  * with from them, so a pilot player must be sent both.
+ * `span.why` and `checkLine` (how long to follow a plan, the go of 30 Dec 2026): the sentence the plan's page adds behind
+ * the time span, and the next check in words. Without their names here an invited player's page would say neither.
  */
 const TAB_ROW = Object.freeze({
   kind: P, lead: P, sessionId: P, planId: P, rev: P, symbol: P, name: P, idea: P, direction: P, startedFrom: STARTED_FROM,
@@ -167,11 +169,12 @@ const TAB_ROW = Object.freeze({
   // the row's plain test, with the plain lines' switch on (directionPlans/tab.js readPlansTab)
   plainTest: PLAIN.test,
   evidence: { level: P, words: P, counts: P },
-  span: { group: P, words: P },
+  span: { group: P, words: P, why: P },
   risk: { word: P, usualMove: P },
   test: { line: P, percent: P },
   answerBy: P,
   checkDay: P,
+  checkLine: P,
   archetype: { name: P, words: P },
   leaves: P, isNew: P,
   health: { state: P, words: P },

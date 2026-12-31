@@ -108,7 +108,11 @@ describe.each(SITES)('the board, %s', (site) => {
     expect(q('[data-hub-plans-board]').getAttribute('aria-labelledby')).toBe(q('[data-hub-plans-board-title]').id);
     expect(rowIds()).toEqual(['form-northline', 'form-coppervale', 'form-halden']);
     const card = row('form-northline').textContent;
-    for (const fact of ['NRTL', 'Northline Grid', 'New', 'Well supported · 6 sources, 4 from the last 30 days, 1 peer', NORTHLINE.idea, 'About three months', 'Average · Usually moves 1.8% in a day', 'Answer by Thu Mar 18', 'Wrong if orders fall below last quarter in its next report', '"Power for data centers"']) expect(card).toContain(fact);
+    for (const fact of ['NRTL', 'Northline Grid', 'New', 'Well supported · 6 sources, 4 from the last 30 days, 1 peer', NORTHLINE.idea, 'Follow until its next report, expected Mar 18.', 'Average · Usually moves 1.8% in a day', 'Next check Thu Feb 18', 'Wrong if orders fall below last quarter in its next report', '"Power for data centers"']) expect(card).toContain(fact);
+    // How long to follow it, then the risk, then the next check "and nothing else in that place" (the founder's lines of 30 Dec 2026): the check day
+    // is said once, "Answer by" and "Next report {day}" have left the card, and the sentence the plan's own page adds is not on it.
+    expect([...row('form-northline').querySelector('[data-hub-plan-facts]').children].map((el) => el.textContent)).toEqual(['Follow until its next report, expected Mar 18.', 'Average · Usually moves 1.8% in a day', 'Next check Thu Feb 18']);
+    expect([card.match(/Next check/g).length, /Answer by|Next report Thu|That is when new numbers come out/.test(card)]).toEqual([1, false]);
     expect(textOf('[data-hub-plans-board] [data-hub-plans-nothing-bought]')).toBe('Nothing has been bought');
     expect(textOf('[data-hub-plans-foot]')).toBe('Plans you do not follow leave this list after seven days.');
     // One control a row: a button that opens the plan. Nothing here follows one.
@@ -146,7 +150,7 @@ describe.each(SITES)('the board, %s', (site) => {
     const measure = () => all('[data-hub-plans-measure] > span').map((el) => el.textContent);
     expect([lanes(), measure()]).toEqual([[['Well supported', ['form-northline']], ['Supported', ['form-coppervale']], ['Thin', ['form-halden']]], [NOT_ODDS]]);
     await tap(choice('sort:span'));
-    expect([lanes(), measure()]).toEqual([[['Short', ['form-coppervale']], ['Medium', ['form-northline']], ['Longer', ['form-halden']]], ['Time span runs to the date in the plan\'s test, or to the company\'s next report.', NOT_ODDS]]);
+    expect([lanes(), measure()]).toEqual([[['Short', ['form-coppervale']], ['Medium', ['form-northline']], ['Longer', ['form-halden']]], ['Time span is how long to follow a plan: until its test ends, or until the company\'s next report.', NOT_ODDS]]);
     await tap(choice('sort:risk'));
     expect([lanes(), measure()]).toEqual([[['Calm', ['form-coppervale']], ['Average', ['form-northline']], ['Jumpy', ['form-halden']]], ['Risk is how much the stock usually moves in a day, next to the rest of the list.', NOT_ODDS]]);
     // Arranging asks the server for nothing.
@@ -279,7 +283,9 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([link.href, link.target, link.rel]).toEqual(['https://news.example.com/northline-orders', '_blank', 'noopener noreferrer']);
     expect([q('[data-hub-plan-action="follow"]').textContent, q('[data-hub-plan-action="stop"]'), textOf('[data-hub-plan-page] [data-hub-plans-nothing-bought]')]).toEqual(['Follow this plan', null, 'Nothing has been bought']);
     expect(textOf('[data-hub-plan-confidence]')).toBe(NOT_ODDS);
-    for (const fact of ['About three months', 'Average · Usually moves 1.8% in a day', 'Answer by Thu Mar 18', '"Power for data centers"', NORTHLINE.idea]) expect(page().querySelector('header').textContent).toContain(fact);
+    // the top of the page: how long to follow it, with the sentence the page alone adds, then the risk, then the next check, once
+    for (const fact of ['Follow until its next report, expected Mar 18. That is when new numbers come out.', 'Average · Usually moves 1.8% in a day', 'Next check Thu Feb 18', '"Power for data centers"', NORTHLINE.idea]) expect(page().querySelector('header').textContent).toContain(fact);
+    expect([page().querySelector('header').textContent.match(/Next check/g).length, /Answer by|Next report Thu/.test(page().querySelector('header').textContent)]).toEqual([1, false]);
     expect(page().textContent).not.toMatch(/secret|187\.2|171\.4|0\.42|earnings|\$/);
     // It takes the whole width while it is open, and Deploy stays on the page.
     expect(page().querySelector('[data-hub-plan-wide]').textContent).toContain('"stage" "panel" "side"');
@@ -374,6 +380,47 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([textOf('[data-hub-plan-page] header [role="status"]'), document.activeElement === page()]).toEqual([expect.stringContaining('You stopped following NRTL.'), true]);
   });
 
+  // THE PAGE DRAWS THE ROW OF THE TAB'S LAST READ, which still holds "Follow until …" and "Next check …" of a plan that has since ended (the
+  // review of 30 Dec 2026, C-1). The page's own answer says the plan ended, and then neither is drawn, whether or not the tab is read again.
+  it('just stopped, with the tab not read again yet: the page says no time span and no next check of the plan that has ended', async () => {
+    const facts = () => [...(q('[data-hub-plan-page-facts]')?.children ?? [])].map((el) => el.textContent);
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: good({ plan: planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story }) }) });
+    await open(site, A.boardFollowing);
+    await openFollowed('plan-tidewater');
+    // still followed: the time span with the page's own sentence, the risk, the next check, how it stands
+    const before = facts();
+    expect(before).toEqual([`${TIDEWATER.span.words} ${TIDEWATER.span.why}`, expect.stringContaining(TIDEWATER.risk.word), TIDEWATER.checkLine, TIDEWATER.health.words]);
+    const rest = [before[1], before[3]];
+    // the tab's next read is held back: the row in hand is the one from before the stop
+    const ended = 'You stopped following it on Dec 23';
+    const later = held(good({ ...A.boardFollowing, rows: A.boardFollowing.rows.map((r) => (r.planId === 'plan-tidewater' ? { ...r, span: null, checkLine: null, ended } : r)) }));
+    f.route.on.list = later;
+    await stopIt();
+    expect([facts(), actions(), textOf('[data-hub-plan-ended]')]).toEqual([rest, [], null]);
+    // and when it lands, the same two, with the plan's own line of when it ended
+    await later.land();
+    expect([facts(), textOf('[data-hub-plan-ended]')]).toEqual([rest, ended]);
+  });
+  it('a plan that ended since the tab was read, and the tab\'s read cut after a stop: the page says no time span and no next check either', async () => {
+    const facts = () => [...(q('[data-hub-plan-page-facts]')?.children ?? [])].map((el) => el.textContent);
+    const over = planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story });
+    const rest = [expect.stringContaining(TIDEWATER.risk.word), TIDEWATER.health.words];
+    // ended elsewhere (a check ended it): the page is only opened, nothing is pressed, and the tab is not read again
+    f.route.on.readPlan = good({ plan: over });
+    await open(site, A.boardFollowing);
+    await openFollowed('plan-tidewater');
+    expect([facts(), actions()]).toEqual([rest, []]);
+    mounted.unmount();
+    // stopped here, and the read of the tab that follows is cut: the stale row stays in hand for as long as the page is open
+    forgetHubPlansForTests();
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: good({ plan: over }) });
+    await open(site, A.boardFollowing);
+    await openFollowed('plan-tidewater');
+    expect(facts()).toHaveLength(4);
+    f.route.on.list = CUT;
+    await stopIt();
+    expect([facts(), actions()]).toEqual([rest, []]);
+  });
   it('Stop asks first: the first press sends nothing; the step says what a stop means, "Keep following" has the focus and keeps the plan', async () => {
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }) });
     await open(site, A.boardFollowing);

@@ -77,7 +77,12 @@ describe('the run\'s lines (plans from a direction)', () => {
   const rowWords = Object.entries(RUN_LINES.ROW).flatMap(([k, v]) => (typeof v === 'function'
     ? [[`ROW.${k}`, /^(day|weekday)Of$/.test(k) ? v('2026-12-30', '2026-12-23') : v(ROW_ARGS)]]
     : typeof v === 'string' ? [[`ROW.${k}`, v]]
-      : Object.entries(v).map(([kk, s]) => [`ROW.${k}.${kk}`, s])));
+      // a set by code. How long to follow a plan (30 Dec 2026) is a set of lines made from a day, and the sentence the page adds behind one is
+      // null where a code adds none: a made line is read as made, and the one null that is meant is passed over (a test's day adds no
+      // sentence: followWhy.wrong_if_date). Any other member that is not text is still named by the row below (the review of 30 Dec 2026, D-2)
+      : Object.entries(v).filter(([kk, s]) => !(k === 'followWhy' && kk === 'wrong_if_date' && s === null)).map(([kk, s]) => [`ROW.${k}.${kk}`, typeof s === 'function' ? s(ROW_ARGS) : s])))
+    // the passed line has a second sentence on a plan the player follows: both are read
+    .concat([['ROW.followPassedLineOf, followed', RUN_LINES.ROW.followPassedLineOf({ ...ROW_ARGS, followed: true })]]);
   it('there are lines to read, each a sentence', () => {
     expect(lines.length).toBeGreaterThan(30);
     for (const [k, s] of lines) expect(typeof s === 'string' && s.length > 10, k).toBe(true);

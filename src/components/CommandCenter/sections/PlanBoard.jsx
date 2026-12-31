@@ -44,7 +44,8 @@ function PlanChart({ path }) {
 
 function PlanRow({ row, onOpen, arrive, reducedMotion }) {
   const id = rowIdOf(row);
-  const facts = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy].filter(Boolean);
+  // How long to follow the plan, then its risk, then the next check and nothing else in that place: the check day is said once.
+  const facts = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.checkLine].filter(Boolean);
   // The sentence the plan opens with, alone in the idea's place; the player's words in it are cut when they are long. A plan that has none
   // (from a company or a ticker alone) keeps its line, and its quoted words under it.
   const opening = openingOf(row, { most: OPENING_WORDS_MOST });

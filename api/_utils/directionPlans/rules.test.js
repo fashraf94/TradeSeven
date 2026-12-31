@@ -553,7 +553,9 @@ describe('the run as the screens read it (the contract, section 2)', () => {
     expect(ended({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', noneKind: 'toString', shown: 'The fixed line.' } }).message).toBe(L.RUN_NOTHING_FOUND);
     expect(ended({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', shown: null } }).message).toBe(L.RUN_NOTHING_FOUND);
     expect(ended({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' } }).message).toBe(FORM_NO_AREA_SELLER);
-    expect(ended({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' } }).message).toBe(FORM_NO_LISTED_PAID);
+    // an idea that found no company: the run's own line (30 Dec 2026), not the form's, which an examined file keeps
+    expect(ended({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' } }).message).toBe(L.RUN_NO_LISTED_COMPANY);
+    expect(L.RUN_NO_LISTED_COMPANY).not.toBe(FORM_NO_LISTED_PAID);
     expect(ended({ route: { state: 'read', kind: 'idea' }, notes: [{ code: 'steps_failed', field: 'form' }] }).message).toBe(L.RUN_FIRST_LOOK_FAILED);
     expect(ended({ route: { state: 'read', kind: 'idea' } }).message).toBe(L.RUN_NOTHING_FOUND);
     expect(view({ origin: sessionOf(atChoice(0)), siblings: [] }).message).toBe(L.RUN_NOTHING_FOUND);

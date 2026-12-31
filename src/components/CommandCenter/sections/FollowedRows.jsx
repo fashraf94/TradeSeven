@@ -41,13 +41,14 @@ function Cell({ said = null, isPlain = false, children }) {
 /**
  * What would prove the idea wrong, by the one rule of every plan's row (hub/planBoardModel.js testLineOf; plain plan ideas, Part B): the stored test,
  * whole, or its plain clause where that keeps every number and day of it. A plain clause that leaves one out brings its own title, "What could
- * go wrong", shown and read aloud, so it never stands under this column's words alone.
+ * go wrong". That is this column's own name now (the founder's line of 30 Dec 2026), so the cell shows the sentence alone under it, and the
+ * title is still read aloud whole: a screen reader is not given the columns' names.
  */
 function RowTest({ row }) {
   const test = testLineOf(row);
   if (test === null) return <Cell />;
   const titled = test.shows === TEST_SHOWS.TITLED ? titledTestOf(test.clause) : null;
-  return <Cell said={titled ?? M.rows.wrongIf(test.clause)}><span data-hub-followed-test="">{titled ?? test.clause}</span></Cell>;
+  return <Cell said={titled ?? M.rows.wrongIf(test.clause)}><span data-hub-followed-test="">{test.clause}</span></Cell>;
 }
 
 /** The company of a row, here and on an Overview: its symbol, and its short name when one was sent. */

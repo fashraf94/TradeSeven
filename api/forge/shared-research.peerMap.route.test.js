@@ -93,6 +93,8 @@ const { sessionAfter } = await import('../_utils/sharedResearch/formSchedule.js'
 const { peerMapPeersOf: realPeersOf } = await vi.importActual('../_utils/sharedResearch/peerMap.js');
 const { PEER_MAP_LINKS } = await import('../_utils/sharedResearch/peerMapData.js');
 const { gameUniverse } = await import('../_utils/sharedResearch/companies.js');
+/** A calendar day `n` days after another, worked out here and not by the code under test. */
+const daysAfter = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 const AGENT = { ownerId: 'u1', name: 'Atlas', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
 let env;
@@ -215,9 +217,12 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     const [{ args: [symbol, opts], turnsBefore }] = state.mapReads;
     expect([symbol, opts.universe, opts.todayEt, turnsBefore]).toEqual(['CEG', gameUniverse, todayEt, 1]);
     // the last step's earnings reads: the step's own symbols, the read it makes with no map, then the map's peer in a read
-    // of its own (task 1.7 review, KB-3), so a read that fails for a map symbol never takes a date away
-    expect(state.earnings.map((e) => e.symbols)).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT']]);
+    // of its own (task 1.7 review, KB-3), so a read that fails for a map symbol never takes a date away. Then, since how long to follow a plan is
+    // said on every plan (the go of 30 Dec 2026): the form finished, its test holds no day and neither read listed a report of Constellation's own,
+    // so the step asks once more, for Constellation alone, from today to 98 days ahead. The two reads before it are as they were, letter for letter.
+    expect(state.earnings.map((e) => e.symbols)).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT'], ['CEG']]);
     expect(state.earnings[1]).toMatchObject({ from: state.earnings[0].from, to: state.earnings[0].to });
+    expect([state.earnings[0].from, state.earnings[0].to, state.earnings[2].from, state.earnings[2].to]).toEqual([todayEt, daysAfter(todayEt, 31), todayEt, daysAfter(todayEt, 98)]);
     const peers = r.body.form.fields.peers;
     const [msft] = realPeersOf('CEG', { universe: gameUniverse, todayEt }).peers;
     // the link's date is read from the record, so a newer connections file needs no edit here
@@ -275,7 +280,8 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     state.turnQueue.push(CEG_FILL());
     const r = await stepForm(o.body.session.sessionId, 1);
     expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
-    expect(state.earnings.map((e) => e.symbols)).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT']]);
+    // the last read is the chosen company's own, 98 days ahead (how long to follow a plan): Corning is in none of the three
+    expect(state.earnings.map((e) => e.symbols)).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT'], ['CEG']]);
     expect(r.body.form.fields.peers.dropped).toEqual([{ name: glw[0].name, symbol: 'GLW', reason: glw[0].reason, from: 'map', source: 'connections', linkId: glw[0].linkId, otherLinkIds: [] }]);
   });
   it('a research-list session: the map is read with the session\'s own list, not the game\'s', async () => {
@@ -494,8 +500,9 @@ describe('the map\'s symbols are read apart from the step\'s own (task 1.7 revie
     } finally {
       logged.mockRestore();
     }
-    expect(withMap.reads).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT']]);
-    expect(without.reads).toEqual([['CEG', 'ETN', 'GEV']]);
+    // each ends with the read of the chosen company alone, 98 days ahead (how long to follow a plan); it changes nothing of the next check
+    expect(withMap.reads).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT'], ['CEG']]);
+    expect(without.reads).toEqual([['CEG', 'ETN', 'GEV'], ['CEG']]);
     expect(without.nextCheck).toMatchObject({ date: sessionAfter(todayEt, 2), rule: 'earnings', earningsSymbol: 'ETN' });
     expect(withMap.nextCheck).toEqual(without.nextCheck);
   });
