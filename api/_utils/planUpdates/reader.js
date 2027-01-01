@@ -49,7 +49,7 @@ import { patternOf } from './pattern.js';
 import { sinceOf, startDayOf } from './since.js';
 import { sourcesOf, storedLevelOf } from './sources.js';
 import {
-  etDateOf, eventIdOf, eventRefOf, historyOf, latestNightOf, planCheckFlagOn, pictureIsOn, planWakeFlagOn, readScanOf, readBars,
+  LIST_VERSION, etDateOf, eventIdOf, eventRefOf, familyOfArchetype, historyOf, latestNightOf, planCheckFlagOn, pictureIsOn, planWakeFlagOn, readScanOf, readBars,
   readInvestigation, readNightAnswers, readPlan, readPlayerUpdates, readReportDates, sectorFundFactOf, sessionsBack,
 } from './source.js';
 
@@ -72,6 +72,40 @@ export const panelSwitches = () => {
  * already holds, so the row costs no read more. `todayEt`: the Eastern day of the tab's read.
  */
 export const rowCheckOf = (plan, { todayEt }) => checkStateOf({ plan, todayEt, checksOn: planCheckFlagOn() });
+
+/** One fact, worked out on its own: what `make` answers, or null when it answers nothing or throws. */
+const factOf = (make) => {
+  try {
+    return make() ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * WHAT A PLAN KEEPS FROM THE MOMENT IT IS FOLLOWED (the plan thread's page of 31 Dec 2026, part 2, and its rulings 2 to
+ * 5 of that day). A rule and no read: the route hands it to the follow's own save, as the row's state above is handed to
+ * the tab's read, so the plan's folder loads nothing of this one's. Nothing in the app reads these facts yet.
+ *   family       the pattern family of the archetype the plan was followed with (the plan's own `archetype`); null when
+ *                the plan keeps no archetype, or that archetype has no pattern
+ *   sectorFund   `{ fund, listVersion }`: the stock's sector fund as the nightly prices' list names it, and the version
+ *                of the list that was asked; `fund` is null for a stock that list gives none. Null when the plan names no stock
+ *   until        `{ day, from }`: the "Follow until" day and where it comes from, as the route read them from the form's
+ *                stored row (directionPlans/followUntil.js). Null for a form that keeps no row: nothing is made up for it
+ * EACH FACT IS NULL WHEN IT IS NOT KNOWN, never guessed, and each is worked out on its own: one that throws is null and
+ * the others stand. The moment itself and the archetype's id are the plan's already (`choice.at`, `archetype`). Nothing
+ * here reads a store: a follow makes no read more for these, and cannot fail on one.
+ * @param {object} a
+ * @param {object} a.plan     the plan just made (ideaPlans/model.js planOf)
+ * @param {{ day: string, from: string }|null} [a.until]  the row's end as read, or null
+ */
+export function atFollowOf({ plan, until = null }) {
+  return {
+    family: factOf(() => familyOfArchetype(plan?.archetype)),
+    sectorFund: factOf(() => (hasText(plan?.choice?.symbol) ? { fund: sectorFundFactOf(plan.choice.symbol, null, null, null).fund ?? null, listVersion: LIST_VERSION } : null)),
+    until: factOf(() => (hasText(until?.day) && hasText(until?.from) ? { day: until.day, from: until.from } : null)),
+  };
+}
 
 /** One of the newer parts, read or built on its own: whatever goes wrong, the part is null and the log says so once. */
 async function partOf(what, make) {

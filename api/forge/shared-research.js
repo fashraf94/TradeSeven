@@ -131,6 +131,7 @@ import { readTabOffers } from '../_utils/directionPlans/offers.js';
 import { planRowOf, ownReportDaysOf, longerReadNeededOf, SPAN_REPORT_READ_DAYS } from '../_utils/directionPlans/row.js';
 import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
 import { pageFormOf, pagePictureOf, pagePlanOf, pageReplayOf } from '../_utils/directionPlans/pageCheckDay.js';
+import { followUntilOf } from '../_utils/directionPlans/followUntil.js';
 import { readRiskNight } from '../_utils/directionPlans/source.js';
 // plain plan ideas, Part B (dark: src/config/plainLinesFlags.js, read through gate.js at call time)
 import { plainQuestionsOn, plainTestsOn } from '../_utils/plainLines/gate.js';
@@ -138,7 +139,7 @@ import { runPlainStage } from '../_utils/plainLines/stage.js';
 import { plainViewOf } from '../_utils/plainLines/view.js';
 import { reservePlainLines, recordPlainLines } from '../_utils/sharedResearch/store.js';
 import { pictureAnswerOf } from '../_utils/planPicture/answer.js';
-import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf } from '../_utils/planUpdates/answer.js';
+import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf, atFollowOf } from '../_utils/planUpdates/answer.js';
 
 export const config = { maxDuration: 30 };
 
@@ -1651,14 +1652,22 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
 //
 // A plan is answered whole as its page reads it: a check day that has passed is left out (directionPlans/pageCheckDay.js).
 // That is so for each of the four ways a plan leaves here: a save, a read, a stop, and the refusal of a stop that comes
-// with the plan as it is now (`plan_stale`), which the page draws too. The stored plan keeps its day.
+// with the plan as it is now (`plan_stale`), which the page draws too. The stored plan keeps its day. The same cut leaves
+// out what a plan keeps for the server alone, `atFollow` among it: a save's answer is as it was before that field.
 
 async function handlePlan(body, res, { db, uid }) {
   const nowIso = new Date().toISOString();
   const pageOf = (plan) => pagePlanOf(plan, etDateOf(nowIso));
   if (body.op === 'save') {
     if (!isHostId(body.sessionId)) throw refuse(400, 'invalid_request');
-    const saved = await savePlan(db, { uid, sessionId: body.sessionId, nowIso, events: (plan) => [planFollowedEventOf({ userId: uid, plan, at: nowIso })] });
+    const saved = await savePlan(db, {
+      uid, sessionId: body.sessionId, nowIso, events: (plan) => [planFollowedEventOf({ userId: uid, plan, at: nowIso })],
+      // what the plan keeps from this moment (the plan thread's page of 31 Dec 2026, part 2): the pattern family of its
+      // archetype and its stock's sector fund, by the update panel's own rule, and the "Follow until" day of the form's
+      // stored row, by the board's. The save already holds the session, so this reads nothing; a fact that is not known
+      // is null, and none of it can fail the follow (ideaPlans/model.js planOf)
+      atFollow: (plan, session) => atFollowOf({ plan, until: followUntilOf(session?.planRow) }),
+    });
     return answer(res, 200, { plan: pageOf(saved.plan), ...(saved.replay ? { replay: true } : {}) });
   }
   if (body.op === 'list') return answer(res, 200, await listPlans(db, { uid }));
