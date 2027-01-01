@@ -92,7 +92,7 @@ describe('after a question', () => {
     const fresh = listen();
     press(/^How can we protect/);
     expect(game.snapshot().state.looking).toBeTruthy();
-    expect(fresh()).toHaveLength(1);
+    expect(fresh()).toEqual([`Looking at ${game.snapshot().free().length} free agents. Only calm ones, with a safe plan.`]);
     await until(() => !game.snapshot().state.looking);
     expect(fresh()).toEqual([expect.stringMatching(/Shadow: .+ Coach: .+/)]);
   });

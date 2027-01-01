@@ -1077,9 +1077,8 @@ describe('a stock\'s page', () => {
       expect([symbol, way()]).toEqual([symbol, [change.way > 0 ? ['up', '\u25b2', C.up] : ['down', '\u25bc', C.down]]]);
       expect([symbol, /your direction/.test(said(top()))]).toEqual([symbol, inDirection]);
       key('Escape');
-      if (width !== PHONE) continue;
-      key('Escape'); // the stock's sheet, still open under its page
-      expect(has('Close')).toBe(false);
+      expect(dialog()).toBeUndefined();
+      if (width === PHONE) expect(has('Close')).toBe(false); // the stock's sheet went when its page came
     }
     expect(['GEV', 'MU', 'HOOD'].map((s) => pageModel(game.snapshot(), s, START)).map((p) => [p.change.way, p.inDirection])).toEqual([[1, true], [-1, true], [1, false]]);
   });

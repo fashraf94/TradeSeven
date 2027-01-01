@@ -383,11 +383,14 @@ describe('the preview', () => {
   });
 
   it('leaves room for the app\'s bar only where there is one, and takes the bug button away while it is open', () => {
+    const gone = () => [...document.querySelectorAll('style')].some((el) => el.textContent.includes('button[aria-label="Report a bug"] { display: none'));
     preview('?flagship=1');
     const game = document.querySelector('[data-flagship]');
     expect(game.style.paddingBottom).toContain('64px');
-    expect(document.querySelector('style').textContent).toContain('button[aria-label="Report a bug"]');
+    expect(gone()).toBe(true);
     render(<FlagshipPreview isDesktop />);
     expect(game.style.paddingBottom).toBe('0px');
+    render(null); // the player has left
+    expect(gone()).toBe(false);
   });
 });

@@ -662,12 +662,11 @@ describe('the free agents', () => {
 
 describe('the plans', () => {
   it('change from the moment the player says so, never before it', () => {
-    const { act, facts } = open({ startAt: 'check' }), seven = facts().lineup(0), place = seven.indexOf('VST'), was = facts().stockDay('VST', 0, CHECK, place);
+    const { act, facts } = open({ startAt: 'check' }), place = facts().lineup(0).indexOf('VST'), until = (step) => facts().stockDay('VST', 0, step, place), before = until(CHECK - 1);
+    expect(until(CHECK).end).toBeNull();
     act.setStyle('VST', 'safe');
-    expect(facts().styleAt('VST', 0, CHECK - 1)).toBe('balanced');
-    expect(facts().styleAt('VST')).toBe('safe');
-    expect(facts().stockDay('VST', 0, CHECK - 1, place).points).toBe(facts().stockDay('VST', 0, CHECK - 1, place, null).points);
-    expect(was.end).toBeNull();
+    expect([facts().styleAt('VST', 0, CHECK - 1), facts().styleAt('VST')]).toEqual(['balanced', 'safe']);
+    expect(until(CHECK - 1)).toEqual(before);
   });
 
   it('change from the next day on once the last price is in, also in the moment before the day has closed', () => {

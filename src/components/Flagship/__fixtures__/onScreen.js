@@ -245,6 +245,5 @@ export async function around(game, width, symbol = 'GEV') {
   press(new RegExp(`^See .*${symbol}|^See (the|how|its)`));
   for (const view of ['Chart', 'BaggerBomb', ...(has('Analysis') ? ['Analysis'] : [])]) { press(view); await loaded(); look(view); }
   press(/^Close/);
-  if (has('Close')) press('Close'); // on a phone the stock's sheet is still open under its page
   return words;
 }
