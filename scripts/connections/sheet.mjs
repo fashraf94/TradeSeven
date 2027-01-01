@@ -37,6 +37,20 @@
 // takes), and in no table of this run's rows. Its answer about companies and places is not kept by run: a company's
 // side counts it, as said above.
 //
+// A SECOND READING (the plan thread's page of 31 Dec 2026, 4:41 PM). Rows of this run that a reader took out and two
+// fresh readers then read once more stand in a table of their own, each with the list's sentence of today, this run's
+// two readers' cells, how many fresh readers' yes it needs, the two fresh readers' cells, and whether it lives. They
+// are left out of the table of rows a reader took out, so no row stands twice. That table is the same whatever else
+// the answer to this sheet says: it shows the second reading, and the design thread's look comes after it. A company
+// this run's readers took out that stays (both readers of an earlier run passed it) or is back (one fresh reader's
+// yes) says so beside its side, and a column holds the fresh reader's cell. Whether the file holds such a company is
+// told by its side, as for every company: one that is a spare or too big for the smaller side is in no count of the
+// companies the file keeps. A second reading whose fresh readers have not passed their own check is refused
+// (record.mjs livingOver), so no sheet is made from one. On a LATER run's sheet a row that lives on a second reading
+// stands in its own run's table and is named under it. A sheet whose answer brings no second reading of this run's
+// rows or companies is the same as before, to the letter, but for the one thing no answer is needed for: a company
+// both readers of an earlier run passed stays, and its cell says so.
+//
 // WHAT IS NEVER ON IT: the price vendor's descriptions and the market values. A company's row holds its short name,
 // its ticker, its side and its line, and the order alone tells its size. Planted rows are never on it either: the
 // readers' score names real rows only.
@@ -50,6 +64,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GROUPS, GROUP_MAX, pairsOf, readList } from './list.mjs';
+import { evenShown } from './checks.mjs';
 import { NOT_READ, cutLineOf, livingOf, livingOver, loadRunOver, notReadLineOf, orderOf, readersOutOf, unusedSayLineOf } from './record.mjs';
 
 export const GROUP_WORDS = Object.freeze({ needs: 'needs', boughtBy: 'bought by', goesWith: 'goes with' });
@@ -103,8 +118,11 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const over = livingOver({ runs: runsOver, decisions, list });
   // the same without the design thread's answer to this very sheet: this run's rows as the readers and the earlier runs
   // left them, so that the row tables are the same whether the sheet is made before that answer or again with it
+  // The second reading of this run's rows is kept in it: it is a reading, like the readers' own, and the table of the
+  // rows read a second time shows it whatever else the answer says
   const { [summary.name]: ownAnswer, ...otherRows } = decisions.rows ?? {};
-  const overRead = ownAnswer === undefined ? over : livingOver({ runs: runsOver, decisions: { ...decisions, rows: otherRows }, list });
+  const readRows = ownAnswer?.again === undefined ? otherRows : { ...otherRows, [summary.name]: { again: ownAnswer.again } };
+  const overRead = ownAnswer === undefined ? over : livingOver({ runs: runsOver, decisions: { ...decisions, rows: readRows }, list });
   // is neither place of this pair left out by the design thread?
   const keptPair = (id) => id.split('__').every((place) => over.kept.includes(place));
   const overRows = [...over.pairs.values()].filter(({ item }) => keptPair(item.pair));
@@ -130,9 +148,39 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const HEADS = ['Place', 'Group', 'Place', 'Sentence', 'Fact', 'Quote', 'Source', 'Day', 'Link', 'Reader 1', 'Reader 2'];
   const livingRows = passed.filter((r) => livingIds.has(r.id)).map((r) => rowOf(r, living.find((l) => l.pair === r.id).claims));
   const fitting = (record) => record.maps.filter((m) => m.fits);
-  const takenOut = passed.filter((r) => !readIds.has(r.id)).map((r) => rowOf(r, fitting(r)));
+  // the rows of this run that were read a second time: a table of their own, and not among the rows a reader took out
+  const secondRead = new Map(overRead.again.filter((a) => a.run === summary.name).map((a) => [a.pair, a]));
+  const takenOutAll = passed.filter((r) => !readIds.has(r.id));
+  const takenOut = takenOutAll.filter((r) => !secondRead.has(r.id)).map((r) => rowOf(r, fitting(r)));
+  const sayOfList = (id) => evenShown(pairsOf(list.places).find((p) => p.id === id).say);
+  /** Does a row read a second time live, as the file would take it from this run? */
+  const livesCell = (id) => {
+    const a = secondRead.get(id);
+    if (!a.lives) return 'no';
+    if (lostElsewhere.get(id)?.whole) return 'no: the same source is held out by another run';
+    if (overRead.pairs.get(id)?.run === summary.name && overRead.pairs.get(id).again === true) return 'yes';
+    if (spareFrom.has(id)) return `yes, as a spare: the run "${cell(spareFrom.get(id))}" has a row for this pair and comes first`;
+    if (overRead.cut.some((c) => c.pair === id)) return 'no: cut from groups that hold their rows already';
+    return 'no: not taken under the list of today';
+  };
+  const SECOND_HEADS = ['Place', 'Group', 'Place', 'Sentence', 'Fact', 'Quote', 'Source', 'Day', 'Link', 'Reader 1', 'Reader 2', 'Needs', 'Reader A', 'Reader B', 'Lives'];
+  const secondRecords = passed.filter((r) => secondRead.has(r.id));
+  const secondRows = secondRecords.map((r) => {
+    const a = secondRead.get(r.id);
+    const cells = rowOf(r, fitting(r));
+    cells[3] = cell(sayOfList(r.id)); // the sentence that was read the second time: the list's of today
+    return [...cells, a.needs === 1 ? 'reader A' : 'both', readerCell({ no: a.no[0] }), readerCell({ no: a.no[1] }), livesCell(r.id)];
+  });
+  const secondLiving = secondRecords.filter((r) => livesCell(r.id).startsWith('yes'));
+  const secondNewSay = secondRecords.filter((r) => r.row.say !== sayOfList(r.id));
+  const needing = (n) => secondRecords.filter((r) => secondRead.get(r.id).needs === n);
+  const livingOf2 = (n) => needing(n).filter((r) => secondLiving.includes(r)).length;
+  // a link the answer to this sheet changes for one of this run's rows: told in a line, since the tables hold the run's
+  // own. Only on a sheet with a second reading of this run's rows: without one the sheet is as it was before
+  const ownLinks = secondRows.length === 0 ? [] : Object.entries(ownAnswer?.link ?? {}).filter(([id]) => passed.some((r) => r.id === id));
+  const checkHere = over.secondChecks.find((c) => c.run === summary.name) ?? null;
   const outElsewhere = passed.filter((r) => lostElsewhere.get(r.id)?.whole);
-  const mapsOutElsewhere = passed.filter((r) => livingIds.has(r.id)).flatMap((r) => (lostElsewhere.get(r.id)?.maps ?? []).map((c) => `${cell(nameOf(c.place))} ${GROUP_WORDS[c.group]} ${cell(nameOf(c.to))}`));
+  const mapsOutElsewhere = passed.filter((r) => livingIds.has(r.id) || secondLiving.includes(r)).flatMap((r) => (lostElsewhere.get(r.id)?.maps ?? []).map((c) => `${cell(nameOf(c.place))} ${GROUP_WORDS[c.group]} ${cell(nameOf(c.to))}`));
   // the spares the line names: not a pair of a place that is left out, which the file takes from no run
   const spareRows = passed.filter((r) => livingIds.has(r.id) && spareFrom.has(r.id) && keptPair(r.id));
   const mapsOut = passed.filter((r) => livingIds.has(r.id)).flatMap((r) => (scored.get(r.id)?.claimsOut ?? []).map((c) => `${cell(nameOf(c.place))} ${GROUP_WORDS[c.group]} ${cell(nameOf(c.to))}`));
@@ -156,7 +204,10 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     return {
       name,
       rows,
-      newSay: taken.filter((l) => l.say !== l.record.row.say).map((l) => l.item.pair),
+      // a row that lives on a second reading was read whole by that reading's two fresh readers: it is named for
+      // itself, and is not among the rows whose new sentence one fresh reader read
+      second: taken.filter((l) => l.again === true).map((l) => l.item.pair),
+      newSay: taken.filter((l) => l.again !== true && l.say !== l.record.row.say).map((l) => l.item.pair),
       newLines: taken.flatMap((l) => l.on.filter((o) => !readThere(l, o)).map((o) => `${cell(l.item.pair)} on ${cell(nameOf(o.place))} (${GROUP_WORDS[o.group]})`)),
       newLink: taken.filter((l) => l.url !== l.record.row.url).map((l) => l.item.pair),
     };
@@ -172,22 +223,52 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   // why the file does not take a company this run read as belonging, when it stands on no side
   const notTakenWhy = (p, symbol) => {
     const entry = over.companies.get(p.id).get(symbol);
-    if (readersOutOf(score, p.id).includes(symbol)) return 'taken out by a reader';
+    if (readersOutOf(score, p.id).includes(symbol)) return entry?.secondNo?.length > 0 ? 'taken out by a reader, and not passed by the fresh reader' : 'taken out by a reader';
     if (!entry) return 'no longer named by the list for this place';
     if (entry.why === 'read_with_another_line') return 'read with another line than the list has today (not in the file)';
     return 'not in the file';
   };
+  // a company this run's readers took out that the file keeps all the same, and why: both readers of an earlier run
+  // passed it, or one fresh reader said yes to both questions
+  const secondOf = (p, symbol) => { const entry = over.companies.get(p.id).get(symbol); return entry && readersOutOf(score, p.id).includes(symbol) ? entry : null; };
+  // does the file hold it: on the smaller side or the big one of a place that is in the file, and not as a spare or too big
+  const heldIn = (p, symbol) => over.kept.includes(p.id) && ['smaller', 'big'].includes(sideIn(overOrders.get(p.id), symbol));
+  // a smaller company alone carries a line in the file: only there does an earlier run's line show
+  const earlierLine = (entry) => entry?.lineFrom !== undefined && entry.side === 'smaller';
+  const whyStill = (p, symbol) => {
+    const entry = secondOf(p, symbol);
+    const held = heldIn(p, symbol);
+    if (entry?.keptBy !== undefined) {
+      return held ? `; kept, because both readers of the run "${cell(entry.keptBy)}" passed it${earlierLine(entry) ? ', with that run\'s line' : ''}`
+        : `; the reader's "no" does not take it out, because both readers of the run "${cell(entry.keptBy)}" passed it`;
+    }
+    if (entry?.readAgain === true) return held ? '; back, on one fresh reader\'s yes to both questions' : '; the reader\'s "no" does not take it out: one fresh reader said yes to both questions';
+    return '';
+  };
+  const firmsSecond = placeRecords.flatMap((p) => p.companies.map((c) => ({ entry: secondOf(p, c.symbol), held: heldIn(p, c.symbol) })).filter(({ entry }) => entry !== null && over.kept.includes(p.id) && !droppedAt(p.id).includes(entry.symbol)));
+  // RA-4: every company the answer brings a second reading of under this run, whatever the design thread did with it since
+  const companiesReadHere = checkHere?.companiesRead ?? 0;
+  const firmsReadAgain = companiesReadHere > 0;
+  // the ones the file holds; a spare or one too big for the smaller side is not in the file, and is counted apart
+  const firmsKept = firmsSecond.filter(({ entry, held }) => held && entry.keptBy !== undefined).map(({ entry }) => entry);
+  const firmsBack = firmsSecond.filter(({ entry, held }) => held && entry.readAgain === true).map(({ entry }) => entry);
+  const firmsNotHeld = firmsSecond.filter(({ entry, held }) => !held && (entry.keptBy !== undefined || entry.readAgain === true)).length;
   const companyRows = placeRecords.flatMap((p) => {
     const order = overOrders.get(p.id);
     const here = belongingAt(p);
     const sideOf = (symbol) => (!over.kept.includes(p.id) ? 'its place is left out by the design thread'
-      : droppedAt(p.id).includes(symbol) ? 'taken out by the design thread' : sideIn(order, symbol) ?? notTakenWhy(p, symbol));
+      : droppedAt(p.id).includes(symbol) ? 'taken out by the design thread' : `${sideIn(order, symbol) ?? notTakenWhy(p, symbol)}${whyStill(p, symbol)}`);
     const placed = [...order.smaller, ...order.big, ...order.spare, ...order.tooBig].filter((symbol) => here.includes(symbol));
     const inOrder = [...placed, ...here.filter((symbol) => !placed.includes(symbol))];
     return inOrder.map((symbol) => {
       const c = p.companies.find((x) => x.symbol === symbol);
       const verdict = firms.get(`${p.id} ${symbol}`);
-      return [cell(nameOf(p.id)), `${cell(c.name)} (${cell(symbol)}), ${sideOf(symbol)}`, cell(c.does), readerCell(verdict?.readers[0]), readerCell(verdict?.readers[1])];
+      const entry = over.companies.get(p.id).get(symbol);
+      // the line this run read, which its readers and the fresh reader judged; and, for a smaller company the file holds
+      // with an earlier run's line, that line after it
+      const fileLine = secondOf(p, symbol) && earlierLine(entry) && heldIn(p, symbol) ? ` In the file, the line of the run "${cell(entry.lineFrom)}": ${cell(entry.does)}` : '';
+      return [cell(nameOf(p.id)), `${cell(c.name)} (${cell(symbol)}), ${sideOf(symbol)}`, `${cell(c.does)}${fileLine}`, readerCell(verdict?.readers[0]), readerCell(verdict?.readers[1]),
+        ...(firmsReadAgain ? [entry?.secondNo === undefined ? '-' : readerCell({ no: entry.secondNo })] : [])];
     });
   });
 
@@ -232,13 +313,15 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   return [
     `# Connections: the sheet of run "${cell(summary.name)}"${dry ? ' (A DRY RUN: every row below is made up)' : ''}`,
     '',
-    `The run's day: ${cell(summary.today)}. ${score ? 'Two readers have read every row code let through.' : 'No reader has read these rows yet.'} Nothing on this sheet is approved.`,
+    `The run's day: ${cell(summary.today)}. ${score ? 'Two readers have read every row code let through.' : 'No reader has read these rows yet.'}${secondRows.length ? ` Two fresh readers have read ${secondRows.length} of the rows a second time.` : ''}${firmsReadAgain ? ` One fresh reader has read ${companiesReadHere} of the companies a second time.` : ''} Nothing on this sheet is approved.`,
     '',
     `- Pairs looked up: ${summary.pairs.run} of ${summary.pairs.asked}. Code's checks let ${passed.length} through, refused ${o.refused ?? 0}, and the model itself said no to ${o.not_shown ?? 0}.`,
     `- Rows that live${score ? ' after both readers' : ''}: ${living.length} pairs, on ${living.reduce((n, l) => n + l.claims.length, 0)} map rows of the list's ${list.places.reduce((n, p) => n + GROUPS.reduce((m, g) => m + p[g].length, 0), 0)}.`,
+    ...(secondRows.length ? [`- Rows read a second time: ${secondRows.length} of the ${takenOutAll.length} a reader of this run took out. ${secondLiving.length} of them live on that reading: ${livingOf2(1)} of the ${needing(1).length} that need reader A's yes, and ${livingOf2(2)} of the ${needing(2).length} that need both fresh readers' yes. They stand in a table of their own.`] : []),
     ...(over.cut.length ? [`- Map rows cut from a full group${overNote} (a group holds ${GROUP_MAX} rows): ${over.cut.length}. They are named below, and they are not in the file.`] : []),
     ...(again ? [`- Second tries: ${again.asked} pairs were asked once more after a check refused their first answer; after it ${again.passed} passed, the model said no to ${again.saidNo}, ${again.refusedAgain} were refused again, and ${again.notSentOrFailed ?? 0} were not sent or failed.`] : []),
     `- Companies left in their places: ${leftIn} of ${summary.places.companies.asked} asked for (${summary.places.companies.read} read from the price vendor). Places that hold a company: ${placesHolding} of the ${placeRecords.length} this run read.`,
+    ...(firmsKept.length + firmsBack.length + firmsNotHeld > 0 || firmsReadAgain ? [`- Companies a reader of this run took out that the file holds all the same: ${firmsKept.length} because both readers of an earlier run passed them (smaller ones with the list's line ${firmsKept.filter((entry) => entry.side === 'smaller' && !earlierLine(entry)).length}, smaller ones with the earlier run's line ${firmsKept.filter((entry) => earlierLine(entry)).length}, big ones, which carry no line, ${firmsKept.filter((entry) => entry.side !== 'smaller').length}), and ${firmsBack.length} on one fresh reader's yes to both questions.${firmsNotHeld ? ` A reader's "no" does not take out ${firmsNotHeld} more, which the file does not hold all the same, as a spare or too big for the smaller side: the companies' table says which.` : ''}`] : []),
     ...(earlier.length > 0 ? [`- Over ${runsCounted}, once the design thread's answer so far is counted: ${overRows.length} pairs live, on ${overRows.reduce((n, l) => n + l.on.length, 0)} map rows. Each pair is counted once, in the run the file takes it from.`] : []),
     `- Places with ${ROWS_MIN} rows or more${overNote}: ${enoughRows.length} of the ${inFile.length} in the file.`,
     ...(gone.length ? [`- Pairs this run looked up that the list no longer holds: ${gone.length}. Their pages are not read, and they stand in no table below.`] : []),
@@ -251,6 +334,18 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     ...(livingRows.length ? table(HEADS, livingRows) : ['None.']),
     '',
     ...(spareRows.length ? [`Spares among them: an earlier run has a row for each of these pairs too, and the earlier row comes first, so the file takes this run's row only if the earlier one is out. This is told without the answer to this sheet's own rows: ${spareRows.map((r) => `${cell(r.id)} (the run "${cell(spareFrom.get(r.id))}")`).join(', ')}.`, ''] : []),
+    ...(ownLinks.length ? [`A link changed to the page the first one is a copy of. The tables hold the run's own link; the record holds the new one where it takes this run's row: ${ownLinks.map(([id, url]) => `${cell(id)} (${linkCell(url)})`).join(', ')}.`, ''] : []),
+    ...(secondRows.length ? [
+      '## The rows read a second time',
+      '',
+      `A reader of this run took each of these rows out. Two fresh readers, each alone, then read it once more, with the sentence the list has today and every extract, and answered all five questions. A row lives when the fresh readers it needs said yes to everything, every map line too: reader A alone, or both. "Reader 1" and "Reader 2" are this run's own readers, who read the sentence the run had. None of these rows stands in another table of this sheet.`,
+      '',
+      ...table(SECOND_HEADS, secondRows),
+      '',
+      `- The list changed the sentence of ${secondNewSay.length} of them after the run, and the fresh readers read the new one: ${secondNewSay.map((r) => cell(r.id)).join(', ') || 'none'}.`,
+      `- They live on that reading: ${secondLiving.length} of ${secondRows.length}${secondLiving.length ? ` (${secondLiving.map((r) => cell(r.id)).join(', ')})` : ''}.`,
+      '',
+    ] : []),
     ...earlierTables.flatMap((t) => [
       `## The rows the file takes from the run "${cell(t.name)}"`,
       '',
@@ -258,7 +353,8 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
       '',
       ...(t.rows.length ? table(HEADS, t.rows) : ['None.']),
       '',
-      `- The list changed the sentence of ${t.newSay.length} of them, and one fresh reader said yes to questions 2 and 4 for each: ${t.newSay.map((id) => cell(id)).join(', ') || 'none'}.`,
+      ...(t.second.length ? [`- Rows among them that a reader of that run took out, and that live on a second reading of the whole row by two fresh readers (the list's sentence of today, every question and every map line): ${t.second.map((id) => cell(id)).join(', ')}. The readers' two cells hold that run's own readers' answers; the fresh readers' answers and their own check stand on that run's sheet.`] : []),
+      `- The list changed the sentence of ${t.newSay.length} of ${t.second.length ? 'the others' : 'them'}, and one fresh reader said yes to questions 2 and 4 for each: ${t.newSay.map((id) => cell(id)).join(', ') || 'none'}.`,
       `- Map lines the list added or moved to another group, each with one fresh reader's yes to question 3: ${t.newLines.join('; ') || 'none'}.`,
       `- A link changed to the page the first one is a copy of: ${t.newLink.map((id) => cell(id)).join(', ') || 'none'}.`,
       '',
@@ -275,7 +371,8 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     '',
     'In each place the smaller ones stand first, the smallest first, then the big ones, the biggest first.',
     '',
-    ...(companyRows.length ? table(['Place', 'Company', 'Line', 'Reader 1', 'Reader 2'], companyRows) : ['None.']),
+    ...(firmsReadAgain ? ['One fresh reader read some of the companies a reader of this run took out once more, with the whole description, the list\'s own question for the place (c1) and the list\'s line (c2). Its cell stands in the last column; a company it did not read has "-" there. A company that both readers of an earlier run passed stays whatever the fresh reader said to c1: its answer to c2 decides only whose line the company keeps.', ''] : []),
+    ...(companyRows.length ? table(['Place', 'Company', 'Line', 'Reader 1', 'Reader 2', ...(firmsReadAgain ? ['Fresh reader'] : [])], companyRows) : ['None.']),
     '',
     '## What fell out, and why',
     '',
@@ -292,7 +389,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     ...(over.linesNotRead.length ? [`- A map line of the list that nobody has read for a row that lives, or that a reader refused (the row keeps its other line): ${over.linesNotRead.map((l) => `${cell(l.pair)} on ${cell(nameOf(l.place))} (${GROUP_WORDS[l.group]}), of the run "${cell(l.run)}"`).join('; ')}.`] : []),
     ...(over.cut.length ? [`- Cut from a group that holds ${GROUP_MAX} rows already (the list names more; the first ${GROUP_MAX} that live are taken, in the list's order): ${over.cut.map((c) => cell(cutLineOf(c))).join('; ')}.`] : []),
     ...(firmsNotTaken.length ? [`- Companies this run's readers passed that the file does not take: ${firmsNotTaken.join('; ')}.`] : []),
-    ...(score ? [`- Taken out by a reader: ${takenOut.length} pairs (the table above) and ${firmsOut.length} companies${firmsOut.length ? ` (${firmsOut.map((c) => `${cell(c.symbol)} in ${cell(nameOf(c.place))}`).join(', ')})` : ''}.`] : []),
+    ...(score ? [`- Taken out by a reader: ${takenOutAll.length} pairs (${secondRows.length ? `${takenOut.length} in the table above, ${secondRows.length} in the table of the rows read a second time` : 'the table above'}) and ${firmsOut.length} companies${firmsOut.length ? ` (${firmsOut.map((c) => `${cell(c.symbol)} in ${cell(nameOf(c.place))}`).join(', ')})` : ''}.${firmsKept.length + firmsBack.length > 0 ? ` Of those companies, the file keeps ${firmsKept.length + firmsBack.length} all the same: the companies' table says which, and why.` : ''}`] : []),
     `- Companies left out by code: ${leftOut.join('; ') || 'none'}.`,
     `- Spares, left in between and not in the file${overNote}: ${inFile.flatMap((p) => overOrders.get(p.id).spare.map((s) => `${cell(s)} in ${cell(p.name)}`)).join('; ') || 'none'}.`,
     `- Too big for the smaller side: a smaller company that is bigger than its place's smallest big one, left out of the file${overNote}: ${inFile.flatMap((p) => overOrders.get(p.id).tooBig.map((s) => `${cell(s)} in ${cell(p.name)}`)).join('; ') || 'none'}. No company changes sides.`,
@@ -329,6 +426,9 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
       '',
       `- Planted bad rows: ${score.planted.of}. Reader 1 refused ${score.planted.refused[0]}, reader 2 refused ${score.planted.refused[1]}; ${score.planted.passedBoth.length} passed both. The readers ${score.planted.ok ? 'pass' : 'DO NOT PASS'} their own check. No planted row is on this sheet.`,
       `- The readers disagree on ${score.disagreement.differ} of ${score.disagreement.real} real rows${score.disagreement.over ? ': MORE than one in five' : ''}. Answers missing: ${score.notAnswered.length} (a missing answer counts as "no" for a real row, and is no refusal of a planted one).`,
+      // a second reading whose fresh readers have not passed their own check is refused before any sheet is made (livingOver)
+      ...(checkHere && checkHere.rowsRead > 0 ? [`- The second reading of rows: planted bad rows ${checkHere.rows.planted}. Reader A refused ${checkHere.rows.refused[0]}, reader B refused ${checkHere.rows.refused[1]}; ${checkHere.rows.passedBoth} passed both. The two fresh readers pass their own check; had they not, no sheet would be made from their reading. No planted row is on this sheet.`] : []),
+      ...(checkHere && checkHere.companiesRead > 0 ? [`- The second reading of companies: planted companies that do not belong ${checkHere.companies.planted}. The fresh reader refused ${checkHere.companies.refused} and passed ${checkHere.companies.passed}. It passes its own check; had it not, no sheet would be made from its reading. No planted company is on this sheet.`] : []),
       '',
     ] : []),
   ].join('\n');

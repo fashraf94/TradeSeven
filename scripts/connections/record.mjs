@@ -47,9 +47,21 @@
 // A GROUP HOLDS GROUP_MAX ROWS. The list may name more places for a group. The file takes the first GROUP_MAX of them
 // that live, in the list's own order, and a pair cut from one map stays on the other.
 //
+// A ROW READ A SECOND TIME (the plan thread's page of 31 Dec 2026, 4:41 PM). A row that code let through and its run's
+// readers took out may be read once more, by two fresh readers, each alone, with the list's sentence of today and every
+// extract, all five questions. The answer file brings both readers' answers under the run (`again`), reader A's first,
+// with the sentence that was read and how many of them the row needs (`needs`: 1, reader A's yes to everything; 2, both
+// readers' yes to everything). EVERYTHING means every question and every map line the run put the row on: one "no", to
+// one map line too, and the row stays out as its run's readers left it. A row that lives so is that run's row: with its
+// fact, its quote and its source as the run found them, and the list's sentence. Its source is not held out by the
+// "no" its run's readers said, since the second reading is the reading that counts for it; a "no" to the same source in
+// ANOTHER run holds it out all the same, and so does the design thread's. What a run's own readers passed is not read
+// again: an answer that brings a second reading for such a row is refused.
+//
 // THE ANSWER'S FILE:
-//   { "rows": { "<run's name>": { "dropPairs": [...], "dropMaps": {...}, "say": {...}, "maps": {...}, "link": {...} } },
-//     "dropCompanies": {...}, "dropPlaces": [...] }
+//   { "rows": { "<run's name>": { "dropPairs": [...], "dropMaps": {...}, "say": {...}, "maps": {...}, "link": {...}, "again": {...} } },
+//     "dropCompanies": {...}, "dropPlaces": [...], "companiesAgain": { "<run's name>": { "<place>": { "<ticker>": {...} } } },
+//     "againChecks": { "<run's name>": { "rows": {...}, "companies": {...} } } }
 //
 // THE COMPANIES. A place's companies are the list's, each on the side the list has it on and with the list's own line.
 // The ones that are left (code's checks, the readers, the design thread) are put in order by market value here, from
@@ -59,8 +71,30 @@
 // line than the list's of today is not taken from that run. A company the design thread took out of a place stays out
 // of it, whichever run reads it again.
 //
+// A YES FROM BOTH READERS IN ANY RUN KEEPS A COMPANY (the page of 31 Dec 2026, 4:41 PM). A company that both readers of
+// an earlier run passed for a place stays in it when the readers of a later run say "no": this stands in place of "the
+// last run decides" for such a company. It is on the list's side, in the later run's order. Its line is the list's
+// where one fresh reader says the list's line is true to the description, and the earlier run's own line where not
+// (the record names that run beside the line: `lineFrom`). THE BUILDER'S READING: this is about a later run's READERS.
+// A company that a later run's code left out (the model said it does not belong, or a check refused its words) is
+// still read as that run read it, whoever passed it before.
+//
+// A COMPANY READ A SECOND TIME. A company a run's readers took out may be read once more by one fresh reader who is
+// shown the whole description as that run read it, with the list's own question for the place and the list's line.
+// For a company no earlier run's readers both passed, a yes to both puts it back, as that run read it. For one they
+// did pass, which stays whatever the fresh reader says, its answer about the line alone counts: it decides whose line
+// the company keeps. The answer file brings the reader's two answers with the line that was read (`companiesAgain`),
+// and a yes counts only for the list's line of today.
+//
 // THE READERS' OWN CHECK. A run's rows are taken only when its readers passed the planted rows: all twelve stood in
-// both packs, each reader refused ten or more, none passed both.
+// both packs, each reader refused ten or more, none passed both. A SECOND READING HAS A CHECK OF ITS OWN, and the answer
+// file brings its counts (`againChecks`): the two fresh readers of the rows are held to the same twelve planted rows
+// and the same numbers, and the one fresh reader of the companies to four planted companies that do not belong, of
+// which it may pass one at most. A SECOND READING WHOSE CHECK IS MISSING OR NOT PASSED IS REFUSED WHOLE (livingOver): a
+// reader that does not pass does not count, so neither the record nor a sheet is made from it. THE BUILDER'S READING:
+// the page names one number for the rows' readers (ten of the twelve) and one for the companies' (one passed at most);
+// the rest is the readers' tool's standing check (none of the planted rows passed both) and, for the companies, that a
+// planted company the reader did not answer is no refusal.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -185,14 +219,54 @@ export function orderOf(placeRecord, out = []) {
 /** The tickers the readers of one run took out of a place. */
 export const readersOutOf = (score, place) => (score?.companies ?? []).filter((c) => c.place === place && c.out).map((c) => c.symbol);
 
-/** The parts of the design thread's answer. */
-export const DECISION_KEYS = Object.freeze(['rows', 'dropCompanies', 'dropPlaces']);
 /**
- * The parts of its answer to ONE run's sheet: the rows of that run it takes out or takes off one map; and, for a row
- * the list of today changed, one fresh reader's answers (`say`: questions 2 and 4 for the list's sentence; `maps`:
- * question 3 for a map line that is new or whose group changed) and a changed link (`link`).
+ * The parts of the design thread's answer. `companiesAgain`: by the run's name, the companies of that run read a
+ * second time. `againChecks`: by the run's name, how the fresh readers of a second reading did on what was planted.
  */
-export const ROW_DECISION_KEYS = Object.freeze(['dropPairs', 'dropMaps', 'say', 'maps', 'link']);
+export const DECISION_KEYS = Object.freeze(['rows', 'dropCompanies', 'dropPlaces', 'companiesAgain', 'againChecks']);
+/**
+ * The parts of its answer to ONE run's sheet: the rows of that run it takes out or takes off one map; for a row the
+ * list of today changed, one fresh reader's answers (`say`: questions 2 and 4 for the list's sentence; `maps`:
+ * question 3 for a map line that is new or whose group changed) and a changed link (`link`); and, for a row that run's
+ * readers took out, the second reading of it by two fresh readers (`again`).
+ */
+export const ROW_DECISION_KEYS = Object.freeze(['dropPairs', 'dropMaps', 'say', 'maps', 'link', 'again']);
+/** How many fresh readers' yes a row read a second time needs: 1, reader A's; 2, both readers'. */
+export const AGAIN_NEEDS = Object.freeze([1, 2]);
+/** The questions of a second reading that are asked once a row; question 3 is asked once for each map line. */
+const AGAIN_QUESTIONS = Object.freeze(['q1', 'q2', 'q4', 'q5']);
+const isYesNo = (v) => v === 'yes' || v === 'no';
+/** Does an object hold these keys and no other? */
+const onlyKeys = (object, keys) => Object.keys(object).every((k) => keys.includes(k));
+/**
+ * One fresh reader's answers to a row read a second time, as the questions answered "no", named as a reader's pack
+ * names them: q1, q2, q4, q5, then q3 for the row's first map line and q3b for its second (`lines`, in the run's order).
+ */
+const noOf = (reader, lines) => [
+  ...AGAIN_QUESTIONS.filter((q) => reader[q] !== 'yes'),
+  ...lines.flatMap((line, n) => (reader.maps.find((m) => m.place === line.place && m.group === line.group)?.q3 === 'yes' ? [] : [n === 0 ? 'q3' : 'q3b'])),
+];
+const isCount = (v) => Number.isInteger(v) && v >= 0;
+/**
+ * The numbers a second reading's fresh readers are held to. The rows': the readers' tool's own (readers.mjs: twelve
+ * planted rows, ten or more refused by each reader); the companies': four planted, one passed at most. They are written
+ * here and not taken from that file, so that the run's script loads no more than before; a test holds the two alike.
+ */
+export const AGAIN_ROWS_PLANTED = 12;
+export const AGAIN_ROWS_MIN_REFUSED = 10;
+export const AGAIN_COMPANIES_PLANTED = 4;
+export const AGAIN_COMPANIES_MAX_PASSED = 1;
+/**
+ * Did the two fresh readers of the rows pass their own check? `check`: `{ planted, refused: [reader A's, reader B's],
+ * passedBoth }`. The same numbers as a run's own readers: all twelve planted rows, each reader refused ten or more
+ * with a "no" of its own, none passed both.
+ */
+export const rowsAgainCheckOk = (check) => check?.planted === AGAIN_ROWS_PLANTED && check.refused.every((n) => n >= AGAIN_ROWS_MIN_REFUSED) && check.passedBoth === 0;
+/**
+ * Did the one fresh reader of the companies pass its own check? `check`: `{ planted, refused, passed }`. All four
+ * planted companies stood in the pack, it passed one at most, and it refused the others with a "no" of its own.
+ */
+export const companiesAgainCheckOk = (check) => check?.planted === AGAIN_COMPANIES_PLANTED && check.passed <= AGAIN_COMPANIES_MAX_PASSED && check.refused >= AGAIN_COMPANIES_PLANTED - AGAIN_COMPANIES_MAX_PASSED;
 /** Why a run left a company out when it could not read it at all: the vendor gave no answer, the call was not sent, the model's turn failed or passed it over. */
 export const NOT_READ = Object.freeze(['read_failed', 'not_sent', 'model_failed', 'not_answered', 'answered_twice']);
 
@@ -240,8 +314,17 @@ export function seenOf(record) {
  *                    { 'a__b': [{ place, group, reader: { q3: 'yes' } }] }
  *     link           a changed link, by pair id: { 'a__b': 'https://...' }; never to a site of a kind that is never a
  *                    source (checks.mjs siteKindOfLink: the sites a run's results are dropped for)
+ *     again          the second reading of a row that run's readers took out, by pair id, WITH THE SENTENCE THAT WAS
+ *                    READ, how many fresh readers' yes the row needs, and both readers' answers, reader A's first:
+ *                    { 'a__b': { say: '...', needs: 1, readers: [{ q1, q2, q4, q5, maps: [{ place, group, q3 }] }, {...}] } }.
+ *                    Every answer is "yes" or "no", written out; question 3 is answered for each map line
  *   dropCompanies  tickers taken out, by place id: { 'place-id': ['SYM'] }
  *   dropPlaces     place ids left out of the file; every row to or from one goes with it
+ *   companiesAgain by the run's name and the place's id, the companies that run's readers took out and one fresh
+ *                  reader read once more, each WITH THE LINE THAT WAS READ and the reader's two answers:
+ *                  { 'run': { 'place-id': { 'SYM': { does: '...', reader: { c1: 'yes', c2: 'no' } } } } }
+ *   againChecks    by the run's name, the fresh readers' own check of a second reading:
+ *                  { 'run': { rows: { planted: 12, refused: [12, 11], passedBoth: 0 }, companies: { planted: 4, refused: 4, passed: 0 } } }
  * An answer that names something that is not there (a part that is no part of an answer, a run that is none of the
  * runs, a pair or a place the list does not hold, a map the pair does not stand on) is refused whole: a misspelt name
  * must not leave a row in.
@@ -249,17 +332,34 @@ export function seenOf(record) {
 function answerOf(decisions, { runs, places, pairById }) {
   if (!isMap(decisions)) throw new Error('connections record: the answer is no object');
   for (const key of Object.keys(decisions)) if (!DECISION_KEYS.includes(key)) throw new Error(`connections record: the answer holds "${key}", which is no part of an answer (${DECISION_KEYS.join(', ')})`);
-  const { rows = {}, dropCompanies = {}, dropPlaces = [] } = decisions;
-  if (!isMap(rows) || !isMap(dropCompanies) || !Array.isArray(dropPlaces)) throw new Error('connections record: the answer\'s parts have the wrong form: rows is by the run\'s name, dropCompanies by the place\'s id, dropPlaces is a list');
+  const { rows = {}, dropCompanies = {}, dropPlaces = [], companiesAgain = {}, againChecks = {} } = decisions;
+  if (!isMap(rows) || !isMap(dropCompanies) || !Array.isArray(dropPlaces) || !isMap(companiesAgain) || !isMap(againChecks)) throw new Error('connections record: the answer\'s parts have the wrong form: rows is by the run\'s name, dropCompanies by the place\'s id, dropPlaces is a list, companiesAgain and againChecks are by the run\'s name');
   const names = runs.map(nameOfRun);
   if (new Set(names).size !== names.length) throw new Error(`connections record: two of the runs have one name (${names.join(', ')})`);
   for (const [name, answer] of Object.entries(rows)) {
     if (!names.includes(name)) throw new Error(`connections record: the answer names the run "${name}", which is none of the runs given (${names.join(', ') || 'none'})`);
     if (!isMap(answer)) throw new Error(`connections record: the answer for the run "${name}" is no object`);
     for (const key of Object.keys(answer)) if (!ROW_DECISION_KEYS.includes(key)) throw new Error(`connections record: the answer for the run "${name}" holds "${key}", which is no part of it (${ROW_DECISION_KEYS.join(', ')})`);
-    const { dropPairs = [], dropMaps = {}, say = {}, maps = {}, link = {} } = answer;
-    if (!Array.isArray(dropPairs) || !isMap(dropMaps) || !isMap(say) || !isMap(maps) || !isMap(link)) throw new Error(`connections record: the answer for the run "${name}" has parts of the wrong form: dropPairs is a list, dropMaps, say, maps and link are by the pair's id`);
-    for (const id of [...dropPairs, ...Object.keys(dropMaps), ...Object.keys(say), ...Object.keys(maps), ...Object.keys(link)]) if (!pairById.has(id)) throw new Error(`connections record: the answer names ${String(id)}, which is no pair of the list`);
+    const { dropPairs = [], dropMaps = {}, say = {}, maps = {}, link = {}, again = {} } = answer;
+    if (!Array.isArray(dropPairs) || !isMap(dropMaps) || !isMap(say) || !isMap(maps) || !isMap(link) || !isMap(again)) throw new Error(`connections record: the answer for the run "${name}" has parts of the wrong form: dropPairs is a list, dropMaps, say, maps, link and again are by the pair's id`);
+    for (const id of [...dropPairs, ...Object.keys(dropMaps), ...Object.keys(say), ...Object.keys(maps), ...Object.keys(link), ...Object.keys(again)]) if (!pairById.has(id)) throw new Error(`connections record: the answer names ${String(id)}, which is no pair of the list`);
+    for (const [id, second] of Object.entries(again)) {
+      const bad = (what) => new Error(`connections record: the second reading the answer brings for ${id} ${what}`);
+      if (!isMap(second) || Object.keys(second).some((k) => !['say', 'needs', 'readers'].includes(k))) throw bad('is no object of say, needs and readers alone');
+      if (typeof second.say !== 'string') throw bad('does not carry the sentence that was read (say); a yes counts only for the very sentence it was said to');
+      if (!AGAIN_NEEDS.includes(second.needs)) throw bad(`does not say how many fresh readers' yes the row needs (needs: ${AGAIN_NEEDS.join(' or ')})`);
+      if (!Array.isArray(second.readers) || second.readers.length !== 2) throw bad('does not bring two readers\' answers, reader A\'s first');
+      for (const reader of second.readers) {
+        // nothing else may stand in a reader's answers: a "q3" beside `maps` would be an answer that is not counted
+        if (!isMap(reader) || !onlyKeys(reader, [...AGAIN_QUESTIONS, 'maps']) || AGAIN_QUESTIONS.some((q) => !isYesNo(reader[q])) || !Array.isArray(reader.maps) || reader.maps.some((m) => !isMap(m) || !onlyKeys(m, ['place', 'group', 'q3']) || !isYesNo(m.q3))) {
+          throw bad('has a reader without a written "yes" or "no" to questions 1, 2, 4 and 5, and to question 3 for each map line, or with something else in its answers ({ q1, q2, q4, q5, maps: [{ place, group, q3 }] } and nothing more)');
+        }
+        for (const [i, m] of reader.maps.entries()) {
+          if (!pairById.get(id).rows.some((r) => same(r, m))) throw bad(`names the map ${String(m.place)}.${String(m.group)}, which is no map that pair stands on (the place by its id; the group is needs, boughtBy or goesWith)`);
+          if (reader.maps.findIndex((x) => same(x, m)) !== i) throw bad(`names the map ${m.place}.${m.group} twice for one reader`);
+        }
+      }
+    }
     for (const [id, lines] of [...Object.entries(dropMaps), ...Object.entries(maps)]) {
       for (const d of Array.isArray(lines) && lines.length > 0 ? lines : [null]) {
         if (!pairById.get(id).rows.some((r) => isMap(d) && same(r, d))) throw new Error(`connections record: the answer names the map ${String(d?.place)}.${String(d?.group)} for ${id}, which is no map that pair stands on (the place by its id; the group is needs, boughtBy or goesWith)`);
@@ -276,8 +376,32 @@ function answerOf(decisions, { runs, places, pairById }) {
     if (!places.some((p) => p.id === placeId)) throw new Error(`connections record: the answer takes companies out of ${placeId}, which is no place of the list (a place by its id)`);
     if (!Array.isArray(symbols)) throw new Error(`connections record: the companies the answer takes out of ${placeId} are no list of tickers`);
   }
-  const rowsOf = (name) => { const { dropPairs = [], dropMaps = {}, say = {}, maps = {}, link = {} } = rows[name] ?? {}; return { dropPairs, dropMaps, say, maps, link }; };
-  return { names, rowsOf, dropCompanies, dropPlaces };
+  for (const [name, byPlace] of Object.entries(companiesAgain)) {
+    if (!names.includes(name)) throw new Error(`connections record: the answer names the run "${name}", which is none of the runs given (${names.join(', ') || 'none'})`);
+    if (!isMap(byPlace)) throw new Error(`connections record: the companies read a second time under the run "${name}" are not given by the place's id`);
+    for (const [placeId, firms] of Object.entries(byPlace)) {
+      if (!places.some((p) => p.id === placeId)) throw new Error(`connections record: the answer brings a second reading of companies of ${placeId}, which is no place of the list (a place by its id)`);
+      if (!isMap(firms)) throw new Error(`connections record: the companies of ${placeId} read a second time are not given by their tickers`);
+      for (const [symbol, second] of Object.entries(firms)) {
+        if (!isMap(second) || !onlyKeys(second, ['does', 'reader']) || typeof second.does !== 'string' || !isMap(second.reader) || !onlyKeys(second.reader, ['c1', 'c2']) || !isYesNo(second.reader.c1) || !isYesNo(second.reader.c2)) {
+          throw new Error(`connections record: the second reading the answer brings for ${symbol} in ${placeId} does not carry the line that was read (does) and one fresh reader's written "yes" or "no" to both questions (reader: c1, c2), and nothing more`);
+        }
+      }
+    }
+  }
+  for (const [name, check] of Object.entries(againChecks)) {
+    if (!names.includes(name)) throw new Error(`connections record: the answer names the run "${name}", which is none of the runs given (${names.join(', ') || 'none'})`);
+    // counts that can stand together: a planted row or company that passed is one that was not refused, so nobody
+    // refuses and passes more than were planted
+    const rowsOk = (c) => isMap(c) && onlyKeys(c, ['planted', 'refused', 'passedBoth']) && isCount(c.planted) && Array.isArray(c.refused) && c.refused.length === 2 && c.refused.every(isCount) && isCount(c.passedBoth)
+      && c.refused.every((n) => n + c.passedBoth <= c.planted);
+    const firmsOk = (c) => isMap(c) && onlyKeys(c, ['planted', 'refused', 'passed']) && isCount(c.planted) && isCount(c.refused) && isCount(c.passed) && c.refused + c.passed <= c.planted;
+    if (!isMap(check) || Object.keys(check).some((k) => !['rows', 'companies'].includes(k)) || (check.rows !== undefined && !rowsOk(check.rows)) || (check.companies !== undefined && !firmsOk(check.companies))) {
+      throw new Error(`connections record: the fresh readers' own check the answer brings for the run "${name}" has the wrong form: rows is { planted, refused: [reader A's, reader B's], passedBoth }, companies is { planted, refused, passed }, each a count and nothing more, with no more refused and passed than were planted`);
+    }
+  }
+  const rowsOf = (name) => { const { dropPairs = [], dropMaps = {}, say = {}, maps = {}, link = {}, again = {} } = rows[name] ?? {}; return { dropPairs, dropMaps, say, maps, link, again }; };
+  return { names, rowsOf, dropCompanies, dropPlaces, companiesAgainOf: (name) => companiesAgain[name] ?? {}, checksOf: (name) => againChecks[name] ?? {} };
 }
 
 /**
@@ -289,10 +413,19 @@ function answerOf(decisions, { runs, places, pairById }) {
  *   A PAIR IS GIVEN AS ONE RUN READ IT: the first run, in the order given, whose row for the pair has a map left once
  *     every "no" is counted. A later run's row for the same pair that is left too is a spare (`spares`). A fresh
  *     reader's answers for a sentence whose row is not the one given are not used (`unusedSay`).
+ *   A ROW READ A SECOND TIME (the answer's `again` under its run) lives in that run on the fresh readers' yes to
+ *     everything: reader A's, or both readers', as the answer says the row needs. It is then that run's row like any
+ *     other: the design thread may take it out or change its link, another run's "no" to its source holds it out, and
+ *     an earlier run's row for the pair comes first.
  *   A COMPANY is read as the last run that read it read it, with that run's readers' verdict; a run that could not read
  *     it (NOT_READ) read nothing, so what an earlier run read of it stays. Only a company the list names for the place
- *     counts (or one a run added to it), on the list's side, and only as read with the list's own line.
- * It does not ask whether a run's readers passed their own check: the record does (recordOf), a sheet need not.
+ *     counts (or one a run added to it), on the list's side, and only as read with the list's own line. A company both
+ *     readers of an earlier run passed for the place stays when a later run's readers say "no" (`keptBy`, and
+ *     `lineFrom` where it keeps the earlier run's line); any other that a run's readers took out comes back on one
+ *     fresh reader's yes to both questions (`readAgain`).
+ * It does not ask whether a run's OWN readers passed their check: the record does (recordOf), a sheet need not. A
+ * SECOND reading is another matter: one whose fresh readers' check is missing or not passed is refused here, whole, so
+ * that neither the record nor a sheet takes anything from readers that do not count.
  * @param {object} p
  * @param {object[]} p.runs        `{ name, pairRecords, placeRecords, score }` of each run, the first run first
  * @param {object} [p.decisions]   the design thread's answer (answerOf)
@@ -314,6 +447,13 @@ function answerOf(decisions, { runs, places, pairById }) {
  *   companies: Map<string, Map<string, object>>,   by place id, every company a run read for it, by ticker
  *   kept: string[],                                 the places that are not left out
  *   dropCompanies: object,
+ *   again: Array<{ run: string, pair: string, needs: number, no: string[][], lives: boolean }>,   every row read a
+ *                                                   second time: each fresh reader's "no" (reader A's first), and
+ *                                                   whether the row lives in its run on that reading
+ *   secondChecks: Array<{ run: string, rowsRead: number, companiesRead: number, rows: object|null, companies: object|null }>,
+ *                                                   by run with a second reading, how many rows and companies were
+ *                                                   read a second time, and the fresh readers' own check as the answer
+ *                                                   brings it (passed, for whatever was read: see above)
  * }}
  */
 export function livingOver({ runs, decisions = {}, list }) {
@@ -322,17 +462,53 @@ export function livingOver({ runs, decisions = {}, list }) {
   const pairById = new Map(allPairs.map((p) => [p.id, p]));
   const answer = answerOf(decisions, { runs, places, pairById });
   const kept = places.map((p) => p.id).filter((id) => !answer.dropPlaces.includes(id));
+  // a second reading counts only with its fresh readers' own check passed: a reader that does not pass does not count,
+  // so nothing of that reading is taken, by the record or by a sheet
+  for (const name of answer.names) {
+    const check = answer.checksOf(name);
+    const rowsRead = Object.keys(answer.rowsOf(name).again).length;
+    const companiesRead = Object.values(answer.companiesAgainOf(name)).reduce((sum, firms) => sum + Object.keys(firms).length, 0);
+    if ((rowsRead > 0 && !rowsAgainCheckOk(check.rows)) || (companiesRead > 0 && !companiesAgainCheckOk(check.companies))) {
+      throw new Error(`connections record: the fresh readers of the second reading under the run "${name}" have not passed their own check on what was planted, or the answer does not bring it (againChecks); a reader that does not pass does not count, and nothing of that reading is taken`);
+    }
+  }
   const readings = []; // each run's rows that live in that run and are read under the list of today, the first run first
   const noTo = new Set(); // the sources that are held out of every run
   const mapsOff = new Map(); // by source, the maps the design thread took off it in any run
   const notRead = [];
   const linesNotRead = [];
+  const againRead = [];
   runs.forEach((run, n) => {
     const name = answer.names[n];
-    const { dropPairs, dropMaps, say, maps: reread, link } = answer.rowsOf(name);
+    const { dropPairs, dropMaps, say, maps: reread, link, again } = answer.rowsOf(name);
     const scored = new Map((run.score?.rows ?? []).map((r) => [r.pair, r]));
     const here = new Map(livingOf(run).map((item) => [item.pair, item]));
-    for (const id of [...dropPairs, ...Object.keys(dropMaps), ...Object.keys(say), ...Object.keys(reread), ...Object.keys(link)]) {
+    // the rows read a second time: one that code let through and this run's readers took out, read with the list's
+    // sentence of today. It lives on the yes to everything of the fresh readers it needs: every question, every map line
+    const back = new Map(); // by pair, the row that lives on its second reading
+    const secondNo = new Map(); // by pair, the "no" of the fresh readers whose answer counts, for a row that stays out
+    for (const [id, second] of Object.entries(again)) {
+      const record = run.pairRecords.find((r) => r.id === id && r.outcome === 'row');
+      if (!record) throw new Error(`connections record: the answer for the run "${name}" brings a second reading of ${id}, and code let no row of that pair through in that run`);
+      if (here.has(id)) throw new Error(`connections record: the answer for the run "${name}" brings a second reading of ${id}, which that run's own readers passed; what they passed is not read again`);
+      if (evenShown(second.say) !== evenShown(pairById.get(id).say)) throw new Error(`connections record: the second reading of ${id} was of a sentence that is not the list's sentence of today; a yes counts only for the very sentence it was said to, and an answer writes none of its own`);
+      const lines = record.maps.filter((m) => m.fits).map(({ place, group, to }) => ({ place, group, to }));
+      for (const [r, reader] of second.readers.entries()) {
+        if (reader.maps.length !== lines.length || !lines.every((line) => reader.maps.some((m) => same(m, line)))) throw new Error(`connections record: reader ${r === 0 ? 'A' : 'B'} of the second reading of ${id} did not answer question 3 for each map line the run put that row on, once`);
+      }
+      const no = second.readers.map((reader) => noOf(reader, lines));
+      const counting = no.slice(0, second.needs);
+      const lives = lines.length > 0 && counting.every((x) => x.length === 0);
+      if (lives) back.set(id, { pair: id, row: record.row, claims: lines });
+      else secondNo.set(id, counting.flat());
+      againRead.push({ run: name, pair: id, needs: second.needs, no, lives });
+    }
+    for (const id of [...dropPairs, ...Object.keys(dropMaps), ...Object.keys(link)]) {
+      if (!here.has(id) && !back.has(id)) throw new Error(`connections record: the answer for the run "${name}" names ${id}, which has no living row in that run`);
+    }
+    for (const id of [...Object.keys(say), ...Object.keys(reread)]) {
+      // a row read a second time was read whole, sentence and map lines, by the fresh readers of that reading
+      if (back.has(id) || secondNo.has(id)) throw new Error(`connections record: the answer for the run "${name}" brings one fresh reader's answers for ${id} beside a second reading of the whole row; the second reading is the one that counts`);
       if (!here.has(id)) throw new Error(`connections record: the answer for the run "${name}" names ${id}, which has no living row in that run`);
     }
     for (const record of run.pairRecords) {
@@ -340,16 +516,19 @@ export function livingOver({ runs, decisions = {}, list }) {
       const pair = pairById.get(record.id);
       if (!pair) continue; // a pair the list no longer holds: its row is in no file
       const key = sourceKeyOf(record.id, record.row);
-      const item = here.get(record.id);
+      const second = back.has(record.id);
+      const item = here.get(record.id) ?? back.get(record.id);
       if (!item) {
-        // taken out by a reader of this run: the source is held out only where the "no" was to the source itself
-        if (sourceRefusedBy(scored.get(record.id))) noTo.add(key);
+        // taken out by a reader of this run: the source is held out only where the "no" was to the source itself. A
+        // second reading that leaves the row out counts like the run's own: a "no" to the source holds it out
+        if (sourceRefusedBy(scored.get(record.id)) || HOLD_OUT_QUESTIONS.some((q) => (secondNo.get(record.id) ?? []).includes(q))) noTo.add(key);
         continue;
       }
-      // the sentence: the list's. Read by the run's own readers, or by one fresh reader (questions 2 and 4)
+      // the sentence: the list's. Read by the run's own readers, by one fresh reader (questions 2 and 4), or, for a row
+      // read a second time, by the fresh readers of that reading (checked above: it was the list's sentence of today)
       const listSay = evenShown(pair.say);
       const fresh = say[pair.id];
-      const readHere = record.row.say === listSay;
+      const readHere = second || record.row.say === listSay;
       if (fresh !== undefined) {
         // a yes counts only for the very sentence it was said to: the answer carries the sentence that was read, and it is the list's of today
         if (typeof fresh?.say !== 'string') throw new Error(`connections record: the fresh reader's answers for the sentence of ${pair.id} do not carry the sentence that was read (say); a yes counts only for the very sentence it was said to`);
@@ -377,7 +556,7 @@ export function livingOver({ runs, decisions = {}, list }) {
       const sentenceRead = readHere || (fresh?.reader?.q2 === 'yes' && fresh?.reader?.q4 === 'yes');
       if (!sentenceRead) { notRead.push({ run: name, pair: pair.id, why: fresh === undefined ? 'the list changed its sentence, and no fresh reader has read the new one' : 'the fresh reader did not say yes to questions 2 and 4 for the list\'s sentence' }); continue; }
       if (on.length === 0) { notRead.push({ run: name, pair: pair.id, why: 'none of the list\'s map lines was read for it' }); continue; }
-      readings.push({ run: name, key, item, record, pair, on, fresh: fresh !== undefined, url: link[pair.id] ?? record.row.url });
+      readings.push({ run: name, key, item, record, pair, on, fresh: fresh !== undefined, again: second, url: link[pair.id] ?? record.row.url });
     }
   });
   const pairs = new Map();
@@ -398,7 +577,7 @@ export function livingOver({ runs, decisions = {}, list }) {
       if (reading.fresh) unusedSay.push({ run: reading.run, pair: item.pair, held: on.length > 0 ? held.run : null });
       continue;
     }
-    pairs.set(item.pair, { item, record: reading.record, on: on.map(({ place, group }) => ({ place, group })), say: evenShown(reading.pair.say), url: reading.url, run: reading.run });
+    pairs.set(item.pair, { item, record: reading.record, on: on.map(({ place, group }) => ({ place, group })), say: evenShown(reading.pair.say), url: reading.url, run: reading.run, ...(reading.again ? { again: true } : {}) });
   }
   // a group holds GROUP_MAX rows: the first that live, in the list's own order. A pair of a place that is left out
   // takes no room: it is in no file. A pair cut from one map stays on the other
@@ -421,11 +600,15 @@ export function livingOver({ runs, decisions = {}, list }) {
   for (const [id, living] of [...pairs]) if (living.on.length === 0) pairs.delete(id); // cut from both its maps
   const companies = new Map(places.map((place) => {
     const read = new Map();
-    for (const run of runs) {
+    const passedBefore = new Map(); // by ticker, the last run so far whose two readers both passed it for this place, with the line they read
+    runs.forEach((run, n) => {
+      const name = answer.names[n];
+      const secondHere = answer.companiesAgainOf(name)[place.id] ?? {};
+      const used = new Set();
       const record = run.placeRecords.find((r) => r.id === place.id);
-      if (!record) continue;
       const refused = readersOutOf(run.score, place.id); // a reader's "no" counts for the run it was said in
-      for (const c of record.companies) {
+      const verdicts = new Map((run.score?.companies ?? []).filter((c) => c.place === place.id).map((c) => [c.symbol, c]));
+      for (const c of record?.companies ?? []) {
         const listed = sideOf(place, c.symbol);
         if (listed === null && c.extra !== true) continue; // the list no longer names it in this place
         // a run that could not read a company read nothing: what an earlier run read of it stays
@@ -434,14 +617,42 @@ export function livingOver({ runs, decisions = {}, list }) {
         const entry = { ...c, side: listed ?? 'smaller' };
         if (c.outcome !== 'belongs') read.set(c.symbol, entry);
         else if (c.does !== line) read.set(c.symbol, { ...entry, outcome: 'left_out', why: 'read_with_another_line' });
-        else if (refused.includes(c.symbol)) read.set(c.symbol, { ...entry, outcome: 'left_out', why: 'a_reader_said_no' });
-        else read.set(c.symbol, entry);
+        else if (refused.includes(c.symbol)) {
+          // this run's readers took it out. One fresh reader may have read it once more, with the list's line
+          const second = secondHere[c.symbol];
+          if (second !== undefined) {
+            if (evenShown(second.does) !== line) throw new Error(`connections record: the second reading of ${c.symbol} in ${place.id} was of a line that is not the list's line of today; a yes counts only for the very line it was said to`);
+            used.add(c.symbol);
+          }
+          const saidNo = second === undefined ? null : ['c1', 'c2'].filter((q) => second.reader[q] !== 'yes');
+          const told = saidNo === null ? {} : { secondNo: saidNo };
+          const before = passedBefore.get(c.symbol);
+          if (before) {
+            // a yes from both readers of an earlier run keeps it. Its line is the list's on one fresh reader's yes to
+            // the line, and the earlier run's own where not
+            const withList = before.does === line || second?.reader?.c2 === 'yes';
+            read.set(c.symbol, { ...entry, ...told, keptBy: before.run, ...(withList ? {} : { does: before.does, lineFrom: before.run }) });
+          } else if (saidNo !== null && saidNo.length === 0) read.set(c.symbol, { ...entry, ...told, readAgain: true });
+          else read.set(c.symbol, { ...entry, ...told, outcome: 'left_out', why: 'a_reader_said_no' });
+        } else read.set(c.symbol, entry);
+        // both readers of this run passed it for this place: a later run's readers do not take it out again
+        if (c.outcome === 'belongs' && verdicts.get(c.symbol)?.out === false) passedBefore.set(c.symbol, { run: name, does: c.does });
       }
-    }
+      for (const symbol of Object.keys(secondHere)) {
+        if (!used.has(symbol)) throw new Error(`connections record: the answer brings a second reading of ${symbol} in ${place.id} under the run "${name}", and that run's readers did not take that company out of that place as read with the list's line`);
+      }
+    });
     for (const symbol of answer.dropCompanies[place.id] ?? []) if (!read.has(symbol)) throw new Error(`connections record: the answer takes ${String(symbol)} out of ${place.id}, and no run read that company for that place (a company by its ticker)`);
     return [place.id, read];
   }));
-  return { pairs, outElsewhere, spares, unusedSay, notRead, linesNotRead, cut, companies, kept, dropCompanies: answer.dropCompanies };
+  // the fresh readers' own check, by run with a second reading, as the answer brings it (passed: see the top)
+  const secondChecks = answer.names.map((name) => {
+    const rowsRead = againRead.filter((a) => a.run === name).length;
+    const companiesRead = Object.values(answer.companiesAgainOf(name)).reduce((sum, firms) => sum + Object.keys(firms).length, 0);
+    const check = answer.checksOf(name);
+    return { run: name, rowsRead, companiesRead, rows: check.rows ?? null, companies: check.companies ?? null };
+  }).filter((c) => c.rowsRead > 0 || c.companiesRead > 0);
+  return { pairs, outElsewhere, spares, unusedSay, notRead, linesNotRead, cut, companies, kept, dropCompanies: answer.dropCompanies, again: againRead, secondChecks };
 }
 
 // ── the record made ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -489,7 +700,8 @@ export function recordOf({ readOn, list, runs, decisions = {}, onNote = () => {}
     if (order.smaller.length + order.big.length === 0) continue;
     companies.push({
       place: place.id,
-      smaller: order.smaller.map((symbol) => ({ symbol, name: bySymbol.get(symbol).name, does: bySymbol.get(symbol).does })),
+      // a company kept on an earlier run's two readers' yes stands with that run's line where no fresh reader passed the list's: the run is named beside it
+      smaller: order.smaller.map((symbol) => ({ symbol, name: bySymbol.get(symbol).name, does: bySymbol.get(symbol).does, ...(bySymbol.get(symbol).lineFrom ? { lineFrom: bySymbol.get(symbol).lineFrom } : {}) })),
       big: order.big.map((symbol) => ({ symbol, name: bySymbol.get(symbol).name })),
     });
   }
@@ -583,12 +795,19 @@ export function recordFailsOf(record, { list, onLists }) {
       if (typeof c?.does !== 'string' || !c.does || evenShown(c.does) !== c.does) { fails.push(at(`does_missing:${String(c?.symbol)}`)); continue; }
       if ([...c.does].length > DOES_MAX) fails.push(at(`does_too_long:${c.symbol}`));
       for (const w of noWordsIn(c.does)) fails.push(at(`does_word:${w}:${c.symbol}`));
-      // a company the list names stands on the list's side, with the list's line; one a run added stands on the smaller side
+      // a company the list names stands on the list's side, with the list's line; one a run added stands on the smaller
+      // side. The one line that is not the list's: the line of an earlier run whose two readers both passed the company,
+      // kept where no fresh reader passed the list's line. The record names that run beside it (lineFrom), and never
+      // beside the list's own line
+      const hasFrom = Object.hasOwn(c, 'lineFrom');
+      const named = hasFrom && typeof c.lineFrom === 'string' && c.lineFrom !== '' && evenShown(c.lineFrom) === c.lineFrom;
+      if (hasFrom && !named) fails.push(at(`line_from_names_no_run:${c.symbol}`));
       if (sideOf(place, c.symbol) === 'big') fails.push(at(`company_on_the_other_side:${c.symbol}`));
-      else if (sideOf(place, c.symbol) === 'smaller' && c.does !== evenShown(place.does[c.symbol])) fails.push(at(`does_is_not_the_list_s:${c.symbol}`));
+      else if (sideOf(place, c.symbol) === 'smaller' && c.does !== evenShown(place.does[c.symbol]) && !named) fails.push(at(`does_is_not_the_list_s:${c.symbol}`));
+      else if (hasFrom && (sideOf(place, c.symbol) !== 'smaller' || c.does === evenShown(place.does[c.symbol]))) fails.push(at(`line_from_beside_the_list_s_line:${c.symbol}`));
     }
     for (const c of entry.big) {
-      if (c && Object.hasOwn(c, 'does')) fails.push(at(`big_company_with_a_line:${String(c.symbol)}`));
+      if (c && (Object.hasOwn(c, 'does') || Object.hasOwn(c, 'lineFrom'))) fails.push(at(`big_company_with_a_line:${String(c.symbol)}`));
       if (sideOf(place, c?.symbol) !== 'big') fails.push(at(`company_on_the_other_side:${String(c?.symbol)}`));
     }
   }

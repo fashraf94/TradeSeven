@@ -177,7 +177,7 @@
     }
    ],
    "state": "look up",
-   "say": "Some car makers put AI chips in their cars.",
+   "say": "Some car makers use new computer chips in their cars.",
    "ask": "Nvidia automotive customers: car makers such as Mercedes-Benz, Toyota or Rivian use Nvidia DRIVE chips in their cars"
   },
   {
@@ -576,7 +576,7 @@
     }
    ],
    "state": "look up",
-   "say": "Chip factories need a steady flow of very pure gases.",
+   "say": "Some chip factories get their gases from plants on site.",
    "ask": "Linde or Air Products supplies gases on site to semiconductor factories of TSMC, Samsung or Intel, annual report or news release"
   },
   {
@@ -597,7 +597,7 @@
     }
    ],
    "state": "look up",
-   "say": "Making chips takes a lot of very clean water.",
+   "say": "Making chips takes a lot of water.",
    "ask": "ultrapure water is used in semiconductor manufacturing: Xylem, Ecolab, TSMC or Intel water page"
   },
   {
@@ -618,7 +618,7 @@
     }
    ],
    "state": "look up",
-   "say": "Chip factories use a lot of electricity.",
+   "say": "Some chip makers use a huge amount of electricity.",
    "ask": "TSMC, Intel or Micron electricity use of chip factories, sustainability report or newspaper"
   },
   {
@@ -639,7 +639,7 @@
     }
    ],
    "state": "look up",
-   "say": "Chip makers hire crews to build their factories.",
+   "say": "Some chip makers hire crews to get building sites ready.",
    "ask": "EMCOR, Sterling, Quanta or Fluor annual report: construction work on semiconductor manufacturing plants"
   },
   {
@@ -765,7 +765,7 @@
     }
    ],
    "state": "look up",
-   "say": "Data centers use a lot of memory chips.",
+   "say": "Some memory chips are made for data centers.",
    "ask": "Micron annual report: data center and cloud customers buy our memory chips, share of revenue"
   },
   {
@@ -912,7 +912,7 @@
     }
    ],
    "state": "look up",
-   "say": "Cooling machines are made with copper.",
+   "say": "Some cooling machines are made with copper.",
    "ask": "AAON, Trane, Carrier or Lennox annual report: raw materials we buy include copper, steel and aluminum"
   },
   {
@@ -1227,7 +1227,7 @@
     }
    ],
    "state": "look up",
-   "say": "Makers of grid equipment buy copper to build it.",
+   "say": "Some makers of grid equipment buy copper to build it.",
    "ask": "Hubbell, Eaton or Powell annual report: raw materials we buy include copper, steel and aluminum"
   },
   {
@@ -1269,7 +1269,7 @@
     }
    ],
    "state": "look up",
-   "say": "Data centers buy big electrical gear for their power.",
+   "say": "Some makers of electrical gear sell to data centers.",
    "ask": "Eaton, Powell or Vertiv annual report: data center customers buy switchgear, transformers and power equipment"
   },
   {
@@ -1416,7 +1416,7 @@
     }
    ],
    "state": "look up",
-   "say": "Crews use copper wire in the things they build.",
+   "say": "Some building crews use copper in their work.",
    "ask": "IES Holdings or EMCOR annual report: copper wire and other materials we buy for our projects"
   },
   {
@@ -1437,7 +1437,7 @@
     }
    ],
    "state": "look up",
-   "say": "Data centers need crews to build and wire them.",
+   "say": "Some data centers hire crews to wire them.",
    "ask": "IES Holdings, EMCOR or Sterling annual report: data center customers for construction and electrical work"
   },
   {
@@ -1458,7 +1458,7 @@
     }
    ],
    "state": "look up",
-   "say": "Home builders hire crews to put in the wiring.",
+   "say": "Some crews put the wiring into homes.",
    "ask": "IES Holdings annual report: residential electrical work for home builders such as D.R. Horton and Lennar"
   },
   {
@@ -1500,7 +1500,7 @@
     }
    ],
    "state": "lives after run-1b",
-   "say": "Copper miners use big machines and have worn ones rebuilt.",
+   "say": "Copper miners buy and rebuild big machines made by heavy equipment makers.",
    "ask": null
   },
   {
@@ -1647,7 +1647,7 @@
     }
    ],
    "state": "look up",
-   "say": "Copper mines need a lot of water.",
+   "say": "Some copper mines run on fuel, electricity and water.",
    "ask": "Freeport-McMoRan or Southern Copper annual report: water supply for our copper mines"
   },
   {
@@ -1668,7 +1668,7 @@
     }
    ],
    "state": "look up",
-   "say": "Gas drillers use pipelines to move their gas.",
+   "say": "Some gas drillers use pipelines to move their gas.",
    "ask": "EQT, Range Resources or Antero annual report: we use pipelines to transport our natural gas to market"
   },
   {
@@ -1773,7 +1773,7 @@
     }
    ],
    "state": "look up, new pair",
-   "say": "Some uranium miners use oxygen to wash it out of rock.",
+   "say": "Some uranium miners pump oxygen into the ground.",
    "ask": "Uranium Energy news release or annual report: oxygen and carbon dioxide are delivered and used for in-situ recovery of uranium"
   },
   {
@@ -2025,7 +2025,7 @@
     }
    ],
    "state": "look up",
-   "say": "Hospitals need clean, safe water.",
+   "say": "Some hospitals buy help to treat their water.",
    "ask": "Ecolab water safety programs for hospitals, company page or annual report"
   },
   {
@@ -2088,7 +2088,7 @@
     }
    ],
    "state": "look up",
-   "say": "Phone companies sell phones along with their service.",
+   "say": "Some phone companies sell phones too.",
    "ask": "T-Mobile, Verizon or AT&T annual report: we sell smartphones to our wireless customers, equipment revenue"
   }
  ],

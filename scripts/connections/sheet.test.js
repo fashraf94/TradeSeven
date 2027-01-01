@@ -743,14 +743,18 @@ describe('mended after the fourth review: the sheet', () => {
     // the same once this run's own readers have passed it
     const back = sheetOf({ run: sameAgain, score: firstScore, list: world.list, earlier: [{ run: world.run, score: noToMyrg }] });
     expect(companyCell(back)).toMatch(/\(MYRG\), smaller$/);
-    // the other way round: the first run's readers passed it, this run's reader says no. This run read it last: it is out
+    // the other way round: both readers of the first run passed it, this run's reader says no. (The plan thread's page
+    // of 31 Dec 2026, 4:41 PM) a yes from both readers of an earlier run keeps it, and the cell says why it stays
     const later = sheetOf({ run: sameAgain, score: noToMyrg, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
-    expect(companyCell(later)).toMatch(/\(MYRG\), taken out by a reader$/);
+    expect(companyCell(later)).toMatch(/\(MYRG\), smaller; kept, because both readers of the run "dry-1" passed it$/);
+    // where a reader of the first run said no too, this run read it last, and it is out
+    const outTwice = sheetOf({ run: sameAgain, score: noToMyrg, list: world.list, earlier: [{ run: world.run, score: noToMyrg }] });
+    expect(companyCell(outTwice)).toMatch(/\(MYRG\), taken out by a reader$/);
     // a "no" from the one run's own readers is told as theirs
     const own = sheetOf({ run: world.run, score: noToMyrg, list: world.list });
     expect(companyCell(own)).toMatch(/\(MYRG\), taken out by a reader$/);
     // no sheet tells a company as out because of another run's reader
-    for (const sheet of [text, back, later, own]) {
+    for (const sheet of [text, back, later, outTwice, own]) {
       expect(sheet).not.toContain('taken out by a reader of another run');
       expect(sheet).not.toContain('- Companies out, whatever this run');
     }
@@ -947,7 +951,7 @@ describe('mended after the fifth review: the sheet', () => {
 
   it('PLANTED (review RC-6): the count of companies left in their places is the count of the cells that say so', () => {
     const countOf = (text) => Number(/^- Companies left in their places: (\d+) of /.exec(lineOf(text, '- Companies left in their places'))[1]);
-    const cellsLeft = (text) => tableAfter(text, '## The companies').slice(2).map(cellsOf).filter((c) => /\), (smaller|big)$/.test(c[1])).length;
+    const cellsLeft = (text) => tableAfter(text, '## The companies').slice(2).map(cellsOf).filter((c) => /\), (smaller|big)(;|$)/.test(c[1])).length;
     const sideOfMyrg = (text) => tableAfter(text, '## The companies').slice(2).map(cellsOf).find((c) => c[1].includes('(MYRG)'))[1];
     const earlierScore = scoreWith((key) => ({ [idOfCompany(key, 'building-crews', 'MYRG')]: ['c2'] }));
     const passed = sheetOf({ run: again.run, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
@@ -963,12 +967,16 @@ describe('mended after the fifth review: the sheet', () => {
     const sameAgain = { ...world.run, summary: { ...world.run.summary, name: 'dry-2' } };
     const noToXylem = scoreWith((key) => ({ [idOfCompany(key, 'water', 'XYL')]: ['c2'] }));
     const whole = sheetOf({ run: sameAgain, score: null, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
-    const lessByReader = sheetOf({ run: sameAgain, score: noToXylem, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
+    // a reader of each run said no: not both readers of the earlier run passed it, so this run's "no" takes it out
+    const lessByReader = sheetOf({ run: sameAgain, score: noToXylem, list: world.list, earlier: [{ run: world.run, score: noToXylem }] });
+    // (the plan thread's page of 31 Dec 2026, 4:41 PM) both readers of the earlier run passed it: this run's "no" leaves it in, and it is counted
+    const keptByEarlier = sheetOf({ run: sameAgain, score: noToXylem, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
     const earlierReader = sheetOf({ run: sameAgain, score: null, list: world.list, earlier: [{ run: world.run, score: noToXylem }] });
     const lessByAnswer = sheetOf({ run: world.run, score: null, list: world.list, decisions: { dropCompanies: { water: ['XYL'] } } });
-    for (const text of [whole, lessByReader, earlierReader, lessByAnswer]) expect(countOf(text)).toBe(cellsLeft(text));
+    for (const text of [whole, lessByReader, keptByEarlier, earlierReader, lessByAnswer]) expect(countOf(text)).toBe(cellsLeft(text));
     expect(countOf(whole)).toBe(18);
     expect(countOf(lessByReader)).toBe(countOf(whole) - 1);
+    expect(countOf(keptByEarlier)).toBe(countOf(whole));
     expect(countOf(earlierReader)).toBe(countOf(whole)); // (change C) the earlier reader's "no" counts in the earlier run
     expect(countOf(lessByAnswer)).toBe(countOf(whole) - 1);
     // a first run alone, before its readers and after them
@@ -1172,5 +1180,274 @@ describe('the list of 31 Dec 2026 on the sheet', () => {
     expect(main([second.out.dir, own.out.dir], { log, list: world.list })).toBe(0);
     expect(tableAfter(lines[2], FIRST)).toHaveLength(2 + 4);
     expect(lines[2]).not.toContain('GONEPAGE');
+  });
+});
+
+describe('a second reading on the sheet (the plan thread\'s page of 31 Dec 2026, 4:41 PM)', () => {
+  const SECOND = '## The rows read a second time';
+  const OUT = '## Rows a reader took out';
+  const lineOf = (text, start) => text.split('\n').find((l) => l.startsWith(start));
+  let ids; // three rows of the run that stand on both their maps
+  let outScore; // reader 2 said no to all three: to the sentence of the first, to the source of the second and the third
+  let firstScore;
+  let earlierRun; // the same run under an earlier name
+  beforeAll(() => {
+    firstScore = scoreWith();
+    ids = [...livingOver({ runs: [{ name: 'dry-1', pairRecords: world.run.pairRecords, placeRecords: world.run.placeRecords, score: firstScore }], decisions: {}, list: world.list }).pairs.values()].filter((l) => l.on.length === 2).slice(0, 3).map((l) => l.item.pair);
+    outScore = scoreWith(() => ({}), (key) => ({ [idOfPair(key, ids[0])]: ['q2'], [idOfPair(key, ids[1])]: ['q1'], [idOfPair(key, ids[2])]: ['q5'] }));
+    earlierRun = { ...world.run, summary: { ...world.run.summary, name: 'dry-0' } };
+  });
+  /** One fresh reader's answers to a row read a second time: yes to everything, or "no" where named. */
+  const freshRow = (pairId, no = []) => {
+    const lines = world.run.pairRecords.find((r) => r.id === pairId).maps.filter((m) => m.fits);
+    return { ...Object.fromEntries(['q1', 'q2', 'q4', 'q5'].map((q) => [q, no.includes(q) ? 'no' : 'yes'])), maps: lines.map((m, n) => ({ place: m.place, group: m.group, q3: no.includes(n === 0 ? 'q3' : 'q3b') ? 'no' : 'yes' })) };
+  };
+  const secondOf = (pairId, { needs = 1, a = [], b = [] } = {}) => ({ say: sayOfList(pairId), needs, readers: [freshRow(pairId, a), freshRow(pairId, b)] });
+  const ROWS_CHECK = { planted: 12, refused: [12, 11], passedBoth: 0 };
+  /** The answer to the run's sheet: the first row lives on reader A's yes, the second needs both and reader B says no to one map line; the third is not read again. */
+  const answer = (more = {}, check = { rows: ROWS_CHECK }) => ({
+    rows: { 'dry-1': { again: { [ids[0]]: secondOf(ids[0], { b: ['q1'] }), [ids[1]]: secondOf(ids[1], { needs: 2, b: ['q3b'] }) }, ...more } },
+    ...(check ? { againChecks: { 'dry-1': check } } : {}),
+  });
+  const sheet = (decisions = {}, more = {}) => sheetOf({ run: world.run, score: outScore, list: world.list, decisions, ...more });
+  const rowOfPair = (text, heading, pairId) => {
+    const record = world.run.pairRecords.find((r) => r.id === pairId);
+    return tableAfter(text, heading).slice(2).map(cellsOf).find((c) => c[4] === cell(record.row.fact) && c[5] === cell(record.row.quote));
+  };
+  /** How many rows the sheet counts for a place, in either of its two lists of places. */
+  const rowsAt = (text, placeId) => {
+    const { name } = world.list.places.find((p) => p.id === placeId);
+    return Number(text.split('\n').find((l) => l.startsWith(`- ${cell(name)}: `)).slice(`- ${cell(name)}: `.length).split(' ')[0]);
+  };
+
+  it('PLANTED: the rows read a second time stand in a table of their own, with the list\'s sentence, both runs of readers and whether each lives, and in no other table', () => {
+    const before = sheet();
+    const text = sheet(answer());
+    // before: all three among the rows a reader took out, and no word of a second reading anywhere
+    expect(tableAfter(before, OUT).slice(2)).toHaveLength(3);
+    for (const words of ['read a second time', 'Reader A', 'Reader B', 'Fresh reader', 'fresh reader', 'kept, because', 'back, on one']) expect(before, words).not.toContain(words);
+    // after: two in the table of their own, the third alone among the rows a reader took out
+    const heads = cellsOf(tableAfter(text, SECOND)[0]);
+    expect(heads).toEqual(['Place', 'Group', 'Place', 'Sentence', 'Fact', 'Quote', 'Source', 'Day', 'Link', 'Reader 1', 'Reader 2', 'Needs', 'Reader A', 'Reader B', 'Lives']);
+    expect(tableAfter(text, SECOND).slice(2)).toHaveLength(2);
+    expect(tableAfter(text, OUT).slice(2)).toHaveLength(1);
+    expect(rowOfPair(text, OUT, ids[2])).toBeDefined();
+    for (const id of ids.slice(0, 2)) expect(rowOfPair(text, OUT, id)).toBeUndefined();
+    // the first: the list's sentence, this run's readers, then reader A's yes, reader B's "no" that does not count, and it lives
+    const one = rowOfPair(text, SECOND, ids[0]);
+    expect(one[3]).toBe(cell(evenShown(sayOfList(ids[0]))));
+    expect(one.slice(9)).toEqual(['yes', 'no (q2)', 'reader A', 'yes', 'no (q1)', 'yes']);
+    // the second needs both, and reader B said no to its second map line: it does not live
+    expect(rowOfPair(text, SECOND, ids[1]).slice(9)).toEqual(['yes', 'no (q1)', 'both', 'yes', 'no (q3b)', 'no']);
+    // the tables of this run's rows as its readers left them are as before, to the letter
+    expect(tableAfter(text, '## The rows that live')).toEqual(tableAfter(before, '## The rows that live'));
+    expect(lineOf(text, '- Rows that live')).toBe(lineOf(before, '- Rows that live'));
+    // the counts say so
+    expect(lineOf(text, '- Rows read a second time')).toBe('- Rows read a second time: 2 of the 3 a reader of this run took out. 1 of them live on that reading: 1 of the 1 that need reader A\'s yes, and 0 of the 1 that need both fresh readers\' yes. They stand in a table of their own.');
+    expect(lineOf(text, '- They live on that reading')).toBe(`- They live on that reading: 1 of 2 (${cell(ids[0])}).`);
+    expect(lineOf(text, '- Taken out by a reader')).toMatch(/^- Taken out by a reader: 3 pairs \(1 in the table above, 2 in the table of the rows read a second time\) and /);
+    expect(lineOf(before, '- Taken out by a reader')).toMatch(/^- Taken out by a reader: 3 pairs \(the table above\) and /);
+    expect(text).toContain('Two fresh readers have read 2 of the rows a second time. Nothing on this sheet is approved.');
+    // the row that lives is counted for both its places; the one that stays out for none
+    const [first, second] = ids[0].split('__');
+    expect(rowsAt(text, first)).toBe(rowsAt(before, first) + 1);
+    expect(rowsAt(text, second)).toBe(rowsAt(before, second) + 1);
+    const total = (t) => world.list.places.reduce((n, p) => n + rowsAt(t, p.id), 0);
+    expect(total(text)).toBe(total(before) + 2);
+    // the fresh readers' own check stands with the readers'
+    expect(lineOf(text, '- The second reading of rows')).toBe('- The second reading of rows: planted bad rows 12. Reader A refused 12, reader B refused 11; 0 passed both. The two fresh readers pass their own check; had they not, no sheet would be made from their reading. No planted row is on this sheet.');
+    expect(text).not.toContain('PLANTEDWORDS');
+  });
+
+  it('PLANTED: a row read a second time is shown with the sentence the list has today, and the sheet names the rows whose sentence the list changed after the run', () => {
+    const EARLIER = 'An earlier made-up line stands here.';
+    const run = { ...world.run, pairRecords: world.run.pairRecords.map((r) => (r.id !== ids[0] ? r : { ...r, row: { ...r.row, say: EARLIER } })) };
+    const text = sheetOf({ run, score: outScore, list: world.list, decisions: answer() });
+    expect(rowOfPair(text, SECOND, ids[0])[3]).toBe(cell(evenShown(sayOfList(ids[0]))));
+    expect(text).not.toContain(EARLIER);
+    expect(lineOf(text, '- The list changed the sentence of')).toBe(`- The list changed the sentence of 1 of them after the run, and the fresh readers read the new one: ${cell(ids[0])}.`);
+    expect(lineOf(sheet(answer()), '- The list changed the sentence of')).toBe('- The list changed the sentence of 0 of them after the run, and the fresh readers read the new one: none.');
+    // without the second reading the run's own sentence stands among the rows a reader took out
+    expect(sheetOf({ run, score: outScore, list: world.list })).toContain(EARLIER);
+  });
+
+  it('PLANTED: the table of the second reading is the same whatever else the answer says, and no sheet is made when a check is missing or not passed', () => {
+    const text = sheet(answer());
+    // the design thread takes the living row out afterwards: the table still shows the reading, and the place counts no row for it
+    const dropped = sheet(answer({ dropPairs: [ids[0]] }));
+    expect(tableAfter(dropped, SECOND)).toEqual(tableAfter(text, SECOND));
+    const [first] = ids[0].split('__');
+    expect(rowsAt(dropped, first)).toBe(rowsAt(text, first) - 1);
+    // a changed link is told in a line of its own, and the tables hold the run's own link
+    const link = 'https://made-up-filings.example/the-page-itself';
+    const linked = sheet(answer({ link: { [ids[0]]: link } }));
+    expect(tableAfter(linked, SECOND)).toEqual(tableAfter(text, SECOND));
+    expect(lineOf(linked, 'A link changed to the page')).toBe(`A link changed to the page the first one is a copy of. The tables hold the run's own link; the record holds the new one where it takes this run's row: ${cell(ids[0])} ([link](${link})).`);
+    expect(lineOf(text, 'A link changed to the page')).toBeUndefined();
+    // a changed link with no second reading of this run's rows: the sheet is as before, to the letter
+    const livingId = world.run.pairRecords.find((r) => r.outcome === 'row' && !ids.includes(r.id) && rowOfPair(text, '## The rows that live', r.id)).id;
+    expect(sheet({ rows: { 'dry-1': { link: { [livingId]: link } } } })).toBe(sheet());
+    // no check, or one that is not passed: the fresh readers do not count, and no sheet is made from their reading
+    expect(() => sheet(answer({}, null))).toThrow(/have not passed their own check on what was planted, or the answer does not bring it/);
+    expect(() => sheet(answer({}, { rows: { planted: 12, refused: [12, 9], passedBoth: 0 } }))).toThrow(/a reader that does not pass does not count, and nothing of that reading is taken/);
+    // a row that lives on its second reading and loses one map to the design thread's take-off of the same source in
+    // another run: named like any living row's
+    const [mapOff] = world.run.pairRecords.find((r) => r.id === ids[0]).maps.filter((m) => m.fits);
+    const nameOfPlace = (placeId) => world.list.places.find((p) => p.id === placeId).name;
+    const offBefore = sheet({ ...answer(), rows: { ...answer().rows, 'dry-0': { dropMaps: { [ids[0]]: [{ place: mapOff.place, group: mapOff.group }] } } } }, { earlier: [{ run: earlierRun, score: firstScore }] });
+    expect(rowOfPair(offBefore, SECOND, ids[0]).at(-1)).toMatch(/^yes/);
+    expect(lineOf(offBefore, '- One map\'s row the design thread took off the same source in another run')).toContain(`${cell(nameOfPlace(mapOff.place))} ${GROUP_WORDS[mapOff.group]} ${cell(nameOfPlace(mapOff.to))}`);
+    // the same source held out by another run: the row does not live, whatever the fresh readers said
+    const refusedBefore = scoreWith(() => ({}), (key) => ({ [idOfPair(key, ids[0])]: ['q1'] }));
+    const heldOut = sheet(answer(), { earlier: [{ run: earlierRun, score: refusedBefore }] });
+    expect(rowOfPair(heldOut, SECOND, ids[0]).at(-1)).toBe('no: the same source is held out by another run');
+    // an earlier run has a living row for the pair: this one is a spare
+    const spare = sheet(answer(), { earlier: [{ run: earlierRun, score: firstScore }] });
+    expect(rowOfPair(spare, SECOND, ids[0]).at(-1)).toBe('yes, as a spare: the run "dry-0" has a row for this pair and comes first');
+    expect(lineOf(spare, '- They live on that reading')).toBe(`- They live on that reading: 1 of 2 (${cell(ids[0])}).`);
+  });
+
+  it('PLANTED: a company a reader of this run took out that stays or is back says so beside its side, with the fresh reader\'s cell, and the count is the count of the cells', () => {
+    const COMPANIES = '## The companies';
+    const lineFor = (place, symbol) => evenShown(world.list.places.find((p) => p.id === place).does[symbol]);
+    // the earlier run: both its readers passed MYRG; a reader of it said no to XYL and to IESC
+    const earlierScore = scoreWith((key) => ({ [idOfCompany(key, 'water', 'XYL')]: ['c2'], [idOfCompany(key, 'building-crews', 'IESC')]: ['c1'] }));
+    // this run: a reader says no to all three
+    const here = scoreWith((key) => ({ [idOfCompany(key, 'building-crews', 'MYRG')]: ['c1'], [idOfCompany(key, 'water', 'XYL')]: ['c1'], [idOfCompany(key, 'building-crews', 'IESC')]: ['c1'] }));
+    const run = { ...world.run, summary: { ...world.run.summary, name: 'dry-2' } };
+    const second = (xyl) => ({
+      companiesAgain: { 'dry-2': { 'building-crews': { MYRG: { does: lineFor('building-crews', 'MYRG'), reader: { c1: 'no', c2: 'yes' } } }, water: { XYL: { does: lineFor('water', 'XYL'), reader: xyl } } } },
+      againChecks: { 'dry-2': { companies: { planted: 4, refused: 3, passed: 1 } } },
+    });
+    const make = (decisions, earlier = world.run) => sheetOf({ run, score: here, list: world.list, earlier: [{ run: earlier, score: earlierScore }], decisions });
+    const cellsFor = (text, symbol) => tableAfter(text, COMPANIES).slice(2).map(cellsOf).find((c) => c[1].includes(`(${symbol})`));
+    const countOf = (text) => Number(/^- Companies left in their places: (\d+) of /.exec(lineOf(text, '- Companies left in their places'))[1]);
+    const cellsLeft = (text) => tableAfter(text, COMPANIES).slice(2).map(cellsOf).filter((c) => /\), (smaller|big)(;|$)/.test(c[1])).length;
+
+    // with no second reading: MYRG stays on the earlier run's two readers' yes, with the list's line, which that run read too
+    const plain = make({});
+    expect(cellsOf(tableAfter(plain, COMPANIES)[0])).toEqual(['Place', 'Company', 'Line', 'Reader 1', 'Reader 2']);
+    expect(cellsFor(plain, 'MYRG')[1]).toMatch(/\(MYRG\), smaller; kept, because both readers of the run "dry-1" passed it$/);
+    expect(cellsFor(plain, 'XYL')[1]).toMatch(/\(XYL\), taken out by a reader$/);
+    expect(cellsFor(plain, 'IESC')[1]).toMatch(/\(IESC\), taken out by a reader$/);
+    expect(countOf(plain)).toBe(cellsLeft(plain));
+    const HELD = '- Companies a reader of this run took out that the file holds all the same';
+    expect(lineOf(plain, HELD)).toBe(`${HELD}: 1 because both readers of an earlier run passed them (smaller ones with the list's line 1, smaller ones with the earlier run's line 0, big ones, which carry no line, 0), and 0 on one fresh reader's yes to both questions.`);
+
+    // one fresh reader has read MYRG and XYL once more
+    const text = make(second({ c1: 'yes', c2: 'yes' }));
+    expect(cellsOf(tableAfter(text, COMPANIES)[0])).toEqual(['Place', 'Company', 'Line', 'Reader 1', 'Reader 2', 'Fresh reader']);
+    for (const line of tableAfter(text, COMPANIES).slice(2)) expect(cellsOf(line)).toHaveLength(6);
+    // MYRG stays whatever the fresh reader said to the place's question; its cell is shown
+    expect(cellsFor(text, 'MYRG')[1]).toMatch(/\(MYRG\), smaller; kept, because both readers of the run "dry-1" passed it$/);
+    expect(cellsFor(text, 'MYRG').slice(2)).toEqual([cell(lineFor('building-crews', 'MYRG')), 'no (c1)', 'yes', 'no (c1)']);
+    // XYL is back on the fresh reader's yes to both
+    expect(cellsFor(text, 'XYL')[1]).toMatch(/\(XYL\), (smaller|big); back, on one fresh reader's yes to both questions$/);
+    expect(cellsFor(text, 'XYL').at(-1)).toBe('yes');
+    // IESC was not read again: it is out, and its last cell says it was not read
+    expect(cellsFor(text, 'IESC')[1]).toMatch(/\(IESC\), taken out by a reader$/);
+    expect(cellsFor(text, 'IESC').at(-1)).toBe('-');
+    expect(countOf(text)).toBe(cellsLeft(text));
+    expect(countOf(text)).toBe(countOf(plain) + 1);
+    expect(lineOf(text, HELD)).toBe(`${HELD}: 1 because both readers of an earlier run passed them (smaller ones with the list's line 1, smaller ones with the earlier run's line 0, big ones, which carry no line, 0), and 1 on one fresh reader's yes to both questions.`);
+    expect(lineOf(text, '- Taken out by a reader')).toContain('Of those companies, the file keeps 2 all the same: the companies\' table says which, and why.');
+    expect(text).toContain('One fresh reader has read 2 of the companies a second time. Nothing on this sheet is approved.');
+    expect(lineOf(text, '- The second reading of companies')).toBe('- The second reading of companies: planted companies that do not belong 4. The fresh reader refused 3 and passed 1. It passes its own check; had it not, no sheet would be made from its reading. No planted company is on this sheet.');
+    // the fresh reader says no to XYL: out, and the cell says who said no
+    const refused = make(second({ c1: 'no', c2: 'yes' }));
+    expect(cellsFor(refused, 'XYL')[1]).toMatch(/\(XYL\), taken out by a reader, and not passed by the fresh reader$/);
+    expect(cellsFor(refused, 'XYL').at(-1)).toBe('no (c1)');
+    expect(countOf(refused)).toBe(countOf(plain));
+    // a check that is not passed, or none: the fresh reader does not count, and no sheet is made from its reading
+    expect(() => make({ ...second({ c1: 'yes', c2: 'yes' }), againChecks: { 'dry-2': { companies: { planted: 4, refused: 2, passed: 2 } } } })).toThrow(/have not passed their own check on what was planted/);
+    expect(() => make({ ...second({ c1: 'yes', c2: 'yes' }), againChecks: {} })).toThrow(/or the answer does not bring it/);
+    // the design thread takes XYL out afterwards: it was read all the same, so the count and the column stay, and its cell stands
+    const droppedAfter = make({ ...second({ c1: 'yes', c2: 'yes' }), dropCompanies: { water: ['XYL'] } });
+    expect(droppedAfter).toContain('One fresh reader has read 2 of the companies a second time. Nothing on this sheet is approved.');
+    expect(cellsFor(droppedAfter, 'XYL')[1]).toMatch(/\(XYL\), taken out by the design thread$/);
+    expect(cellsFor(droppedAfter, 'XYL').at(-1)).toBe('yes');
+    expect(lineOf(droppedAfter, HELD)).toContain('and 0 on one fresh reader\'s yes to both questions.');
+    const bothDropped = make({ ...second({ c1: 'yes', c2: 'yes' }), dropCompanies: { water: ['XYL'], 'building-crews': ['MYRG'] } });
+    expect(bothDropped).toContain('One fresh reader has read 2 of the companies a second time. Nothing on this sheet is approved.');
+    expect(cellsOf(tableAfter(bothDropped, COMPANIES)[0])).toEqual(['Place', 'Company', 'Line', 'Reader 1', 'Reader 2', 'Fresh reader']);
+    expect(lineOf(bothDropped, HELD)).toContain('all the same: 0 because both readers of an earlier run passed them');
+    // MYRG grown too big for the smaller side: the reader's "no" does not take it out, but the file does not hold it, and
+    // it is in no count of the companies the file keeps
+    const tooBigRun = { ...run, placeRecords: run.placeRecords.map((p) => (p.id !== 'building-crews' ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== 'MYRG' ? c : { ...c, value: 9e15 })) })) };
+    const tooBig = sheetOf({ run: tooBigRun, score: here, list: world.list, earlier: [{ run: world.run, score: earlierScore }], decisions: {} });
+    expect(cellsFor(tooBig, 'MYRG')[1]).toMatch(/\(MYRG\), too big for the smaller side \(not in the file\); the reader's "no" does not take it out, because both readers of the run "dry-1" passed it$/);
+    expect(lineOf(tooBig, HELD)).toBe(`${HELD}: 0 because both readers of an earlier run passed them (smaller ones with the list's line 0, smaller ones with the earlier run's line 0, big ones, which carry no line, 0), and 0 on one fresh reader's yes to both questions. A reader's "no" does not take out 1 more, which the file does not hold all the same, as a spare or too big for the smaller side: the companies' table says which.`);
+    expect(lineOf(tooBig, '- Taken out by a reader')).not.toContain('the file keeps');
+    expect(countOf(tooBig)).toBe(cellsLeft(tooBig));
+    expect(countOf(tooBig)).toBe(countOf(plain) - 1);
+
+    // the earlier run read MYRG with a line of its own: MYRG keeps that line until one fresh reader passes the list's
+    const OLD_LINE = 'Builds made-up lines the earlier way.';
+    const earlierLine = { ...world.run, placeRecords: world.run.placeRecords.map((p) => (p.id !== 'building-crews' ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== 'MYRG' ? c : { ...c, does: OLD_LINE })) })) };
+    const withOld = make({}, earlierLine);
+    expect(cellsFor(withOld, 'MYRG')[1]).toMatch(/\(MYRG\), smaller; kept, because both readers of the run "dry-1" passed it, with that run's line$/);
+    // the Line cell holds the line this run's readers judged, and after it the line the file holds
+    expect(cellsFor(withOld, 'MYRG')[2]).toBe(`${cell(lineFor('building-crews', 'MYRG'))} In the file, the line of the run "dry-1": ${cell(OLD_LINE)}`);
+    expect(lineOf(withOld, HELD)).toContain('(smaller ones with the list\'s line 0, smaller ones with the earlier run\'s line 1, big ones, which carry no line, 0)');
+    const withList = make(second({ c1: 'yes', c2: 'yes' }), earlierLine);
+    expect(cellsFor(withList, 'MYRG')[1]).toMatch(/\(MYRG\), smaller; kept, because both readers of the run "dry-1" passed it$/);
+    expect(cellsFor(withList, 'MYRG')[2]).toBe(cell(lineFor('building-crews', 'MYRG')));
+    // a place the design thread left out is in no file: its kept company is told as left out, with no line "in the file"
+    const placeOut = make({ dropPlaces: ['building-crews'] }, earlierLine);
+    expect(cellsFor(placeOut, 'MYRG')[1]).toMatch(/\(MYRG\), its place is left out by the design thread$/);
+    expect(cellsFor(placeOut, 'MYRG')[2]).toBe(cell(lineFor('building-crews', 'MYRG')));
+    expect(placeOut).not.toContain(OLD_LINE);
+    expect(lineOf(placeOut, HELD)).toBeUndefined();
+    // a BIG company kept from an earlier run that read it with another line: a big one carries no line in the file, so
+    // no earlier line is told, shown or counted for it
+    const noToBig = scoreWith((key) => ({ [idOfCompany(key, 'building-crews', 'PWR')]: ['c1'] }));
+    const bigEarlier = { ...world.run, placeRecords: world.run.placeRecords.map((p) => (p.id !== 'building-crews' ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== 'PWR' ? c : { ...c, does: OLD_LINE })) })) };
+    const bigKept = sheetOf({ run, score: noToBig, list: world.list, earlier: [{ run: bigEarlier, score: earlierScore }], decisions: {} });
+    expect(cellsFor(bigKept, 'PWR')[1]).toMatch(/\(PWR\), big; kept, because both readers of the run "dry-1" passed it$/);
+    expect(cellsFor(bigKept, 'PWR')[2]).toBe(cell(lineFor('building-crews', 'PWR')));
+    expect(bigKept).not.toContain(OLD_LINE);
+    expect(lineOf(bigKept, HELD)).toBe(`${HELD}: 1 because both readers of an earlier run passed them (smaller ones with the list's line 0, smaller ones with the earlier run's line 0, big ones, which carry no line, 1), and 0 on one fresh reader's yes to both questions.`);
+    // a smaller company that is back on the fresh reader's yes, and has grown too big for the smaller side: the file
+    // does not hold it, and it is in no count of the companies the file keeps
+    const noToAwr = scoreWith((key) => ({ [idOfCompany(key, 'water', 'AWR')]: ['c1'] }));
+    const awrBig = { ...run, placeRecords: run.placeRecords.map((p) => (p.id !== 'water' ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== 'AWR' ? c : { ...c, value: 9e15 })) })) };
+    const awrAgain = { companiesAgain: { 'dry-2': { water: { AWR: { does: lineFor('water', 'AWR'), reader: { c1: 'yes', c2: 'yes' } } } } }, againChecks: { 'dry-2': { companies: { planted: 4, refused: 3, passed: 1 } } } };
+    const backNotHeld = sheetOf({ run: awrBig, score: noToAwr, list: world.list, decisions: awrAgain });
+    expect(cellsFor(backNotHeld, 'AWR')[1]).toMatch(/\(AWR\), too big for the smaller side \(not in the file\); the reader's "no" does not take it out: one fresh reader said yes to both questions$/);
+    expect(lineOf(backNotHeld, HELD)).toBe(`${HELD}: 0 because both readers of an earlier run passed them (smaller ones with the list's line 0, smaller ones with the earlier run's line 0, big ones, which carry no line, 0), and 0 on one fresh reader's yes to both questions. A reader's "no" does not take out 1 more, which the file does not hold all the same, as a spare or too big for the smaller side: the companies' table says which.`);
+    expect(lineOf(backNotHeld, '- Taken out by a reader')).not.toContain('the file keeps');
+    expect(countOf(backNotHeld)).toBe(cellsLeft(backNotHeld));
+    // the same company at its own size is back in the file
+    const backHeld = sheetOf({ run, score: noToAwr, list: world.list, decisions: awrAgain });
+    expect(cellsFor(backHeld, 'AWR')[1]).toMatch(/\(AWR\), smaller; back, on one fresh reader's yes to both questions$/);
+    expect(lineOf(backHeld, HELD)).toContain('and 1 on one fresh reader\'s yes to both questions.');
+    expect(countOf(backHeld)).toBe(countOf(backNotHeld) + 1);
+    // the vendor's text is on none of them
+    for (const each of [plain, text, refused, withOld, withList, droppedAfter, bothDropped, tooBig, placeOut, bigKept, backNotHeld, backHeld]) expect(each).not.toContain(TEST_VENDOR_WORDS);
+  });
+
+  it('PLANTED: on a later run\'s sheet a row that lives on a second reading is named under its own run\'s table, and is not told as read by one fresh reader', () => {
+    const EARLIER = 'An earlier made-up line stands here.';
+    const later = { ...world.run, summary: { ...world.run.summary, name: 'dry-2' } };
+    const TAKEN = '## The rows the file takes from the run "dry-1"';
+    const NAMED = '- Rows among them that a reader of that run took out';
+    const SAID = '- The list changed the sentence of';
+    // the earlier run read the first row with a sentence the list has changed since; its readers took the row out, and
+    // it lives on the second reading, which read the list's sentence of today
+    const before = { ...world.run, pairRecords: world.run.pairRecords.map((r) => (r.id !== ids[0] ? r : { ...r, row: { ...r.row, say: EARLIER } })) };
+    const text = sheetOf({ run: later, score: firstScore, list: world.list, earlier: [{ run: before, score: outScore }], decisions: answer() });
+    const taken = tableAfter(text, TAKEN).slice(2).map(cellsOf);
+    const record = world.run.pairRecords.find((r) => r.id === ids[0]);
+    const row = taken.find((c) => c[4] === cell(record.row.fact) && c[5] === cell(record.row.quote));
+    // it stands in that run's table, with the list's sentence and that run's own readers' cells
+    expect(row[3]).toBe(cell(evenShown(sayOfList(ids[0]))));
+    expect(row.slice(9)).toEqual(['yes', 'no (q2)']);
+    expect(lineOf(text, NAMED)).toBe(`${NAMED}, and that live on a second reading of the whole row by two fresh readers (the list's sentence of today, every question and every map line): ${cell(ids[0])}. The readers' two cells hold that run's own readers' answers; the fresh readers' answers and their own check stand on that run's sheet.`);
+    // its new sentence was read by those two, on every question: it is not among the rows one fresh reader read the sentence of
+    expect(lineOf(text, SAID)).toBe(`${SAID} 0 of the others, and one fresh reader said yes to questions 2 and 4 for each: none.`);
+    // with no second reading, the later sheet is worded as before
+    const plain = sheetOf({ run: later, score: firstScore, list: world.list, earlier: [{ run: world.run, score: firstScore }] });
+    expect(lineOf(plain, NAMED)).toBeUndefined();
+    expect(lineOf(plain, SAID)).toBe(`${SAID} 0 of them, and one fresh reader said yes to questions 2 and 4 for each: none.`);
   });
 });

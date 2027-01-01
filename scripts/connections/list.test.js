@@ -29,11 +29,29 @@ const LIVING = [
 
 describe('the list, as the design thread gave it on 31 Dec 2026', () => {
   it('PLANTED: is the file as it was copied, byte for byte: its length and its hash are the page\'s', () => {
-    // the size and the hash the plan thread's page of 31 Dec 2026, 12:03 PM names (line ends read as one kind). A change
-    // to any id, sentence, question, group, company or line is a change to this number, and is the design thread's to make
+    // the list the plan thread's page of 31 Dec 2026, 12:03 PM names (73,972 bytes, hash 9bac1729...), with the eighteen
+    // sentences of the design thread's file of that day, 4:41 PM, set in letter for letter and no other byte changed:
+    // seventeen cut to what their source shows, and the sentence of heavy-machines__copper as run 1b's readers read it
+    // (line ends read as one kind). A change to any id, sentence, question, group, company or line is a change to this
+    // number, and is the design thread's to make
     const text = lf(LIST_FILE);
-    expect(Buffer.byteLength(text, 'utf8')).toBe(73972);
-    expect(sha(text)).toBe('9bac1729b8e2d01462ef87f959939e56049343426a573e2cdfc6130e4acd6fc7');
+    expect(Buffer.byteLength(text, 'utf8')).toBe(74021);
+    expect(sha(text)).toBe('c90b317246d0c076eb0be7f178065dac8107d31861ebea4d56c4808b12463f33');
+  });
+
+  it('PLANTED: the eighteen sentences of the design thread\'s file of 31 Dec 2026, 4:41 PM stand under their own pairs, letter for letter', () => {
+    // the seventeen pairs that file marks as changed, in its order, and the one that got back the sentence of run 1b.
+    // The hash was taken from THE DESIGN THREAD'S FILE (each id with its sentence, as JSON), not from this list: a
+    // sentence under another pair, or with one letter changed, makes another hash, which the hash of the whole file
+    // above (taken from the list itself) could not tell
+    const SET_IN = [
+      'materials-and-gases__chip-factories', 'chip-factories__water', 'power-plants__chip-factories', 'chip-factories__building-crews', 'cooling__copper',
+      'grid-equipment__copper', 'data-centers__building-crews', 'copper__water', 'natural-gas__pipelines', 'materials-and-gases__nuclear-fuel', 'hospitals__water',
+      'phones__home-internet', 'chips__cars', 'memory__data-centers', 'data-centers__grid-equipment', 'building-crews__copper', 'homes__building-crews', 'heavy-machines__copper',
+    ];
+    expect(new Set(SET_IN).size).toBe(18);
+    const sayOf = new Map(pairs.map((p) => [p.id, p.say]));
+    expect(sha(JSON.stringify(SET_IN.map((id) => [id, sayOf.get(id)])))).toBe('7773ad9405550b713dbb651a29cae48cd2e650d9dcb34de0881959b1387f8a0b');
   });
 
   it('holds 28 places, 99 pairs with a row on both their places\' maps, 7 pairs left out and 148 companies', () => {
