@@ -63,7 +63,7 @@ const Big = ({ big, size: { gap, height, text: words }, onAsk }) => (
 );
 /** The three that are always there. */
 const Small = ({ small, size: { height, text: words }, wide, onAsk }) => (
-  <div style={wide ? { flex: 'none', display: 'flex', gap: 8 } : { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(max-content, 1fr))', gap: 6, marginTop: 8 }}>
+  <div style={wide ? { flex: 'none', display: 'flex', gap: 8 } : { display: 'grid', gridTemplateColumns: `repeat(${small.length}, minmax(max-content, 1fr))`, gap: 6, marginTop: 8 }}>
     {small.map(({ id, text, on }) => (
       <button key={id} type="button" onClick={() => onAsk(id)} aria-pressed={on} style={{ minWidth: 0, height, padding: wide ? '0 16px' : '0 2px', borderRadius: height / 2, ...asked(on) }}><span style={{ ...type(...words, 600, -0.01), whiteSpace: 'nowrap' }}>{text}</span></button>
     ))}

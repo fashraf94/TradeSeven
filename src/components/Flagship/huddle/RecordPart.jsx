@@ -48,7 +48,7 @@ export default function RecordPart({ facts, on }) {
         <Three>{splits.counts.map((x) => <Count key={x.who} name={x.name} ink={INKS[x.who]} count={x.right} of={x.of} />)}</Three>
         <div style={{ marginTop: 8 }}>
           {splits.rows.map((x) => (
-            <button key={`${x.when} ${x.text}`} type="button" onClick={() => on.see(x.symbol)} style={{ display: 'flex', alignItems: 'center', width: '100%', minHeight: 44, padding: '0 2px', border: 0, borderBottom: `1px solid ${tint('white', 7)}`, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
+            <button key={x.key} type="button" onClick={() => on.see(x.symbol)} style={{ display: 'flex', alignItems: 'center', width: '100%', minHeight: 44, padding: '0 2px', border: 0, borderBottom: `1px solid ${tint('white', 7)}`, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
               <span style={{ flex: 'none', width: 46, ...digits(12, 16, 500), color: C.ink3 }}>{x.when}</span><span style={{ flex: 1, minWidth: 0, padding: '5px 8px 5px 0', ...type(13.5, 18) }}>{x.text}</span><span style={{ ...type(14.5, 20, 700), color: PAID[x.way] }}>{x.worth}</span>
             </button>
           ))}
@@ -60,9 +60,11 @@ export default function RecordPart({ facts, on }) {
           <Button kind="ghost" onPress={() => on.study(study.symbol)} style={{ marginTop: 10, borderColor: soft(C.teal, 55), color: C.teal }}>Dig deeper on {study.symbol}</Button>
         </section>
       )}
-      <section aria-label="Your direction" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: 14, borderRadius: 20, border: `1.5px solid ${soft(C.you, 34)}`, background: `linear-gradient(140deg, ${wash('purple', 25)} 0%, ${C.panel} 64%)` }}>
-        <Tile size={44}><DirectionMark id={direction.id} size={25} style={{ color: C.ink }} /></Tile><div style={{ minWidth: 0 }}><h2 style={H2}>{direction.name}</h2><div style={{ marginTop: 2, ...type(13.5, 18), color: C.ink2 }}>{direction.text}</div></div>
-      </section>
+      {direction && (
+        <section aria-label="Your direction" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: 14, borderRadius: 20, border: `1.5px solid ${soft(C.you, 34)}`, background: `linear-gradient(140deg, ${wash('purple', 25)} 0%, ${C.panel} 64%)` }}>
+          <Tile size={44}><DirectionMark id={direction.id} size={25} style={{ color: C.ink }} /></Tile><div style={{ minWidth: 0 }}><h2 style={H2}>{direction.name}</h2><div style={{ marginTop: 2, ...type(13.5, 18), color: C.ink2 }}>{direction.text}</div></div>
+        </section>
+      )}
     </>
   );
 }

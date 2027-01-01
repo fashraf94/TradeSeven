@@ -80,10 +80,10 @@ function callText(facts, { symbol, day, by, with: side }) {
 function splits(facts, calls) {
   const past = facts.pastSplits, split = calls.filter((c) => c.right), own = calls.filter(isYours);
   const agent = (who) => ({ who, name: NAMES[who], right: past.filter((p) => p.right === who).length + split.filter((c) => c.right === who).length, of: past.length + split.length });
-  const row = (symbol, when, text, worth) => ({ symbol, when, text, worth: points(worth), way: Math.sign(worth) });
+  const row = (key, symbol, when, text, worth) => ({ key, symbol, when, text, worth: points(worth), way: Math.sign(worth) });
   return {
     counts: [agent('shadow'), agent('coach'), { who: 'you', name: 'You', right: past.filter((p) => p.worth >= 0).length + own.filter((c) => c.worth >= 0).length, of: past.length + own.length }],
-    rows: [...calls.map((c) => row(c.symbol, shortDay(facts, c.day), callText(facts, c), c.worth)), ...past.map((p) => row(p.symbol, p.week.replace('week', 'Wk'), p.did, p.worth))],
+    rows: [...calls.map((c) => row(`${c.day}`, c.symbol, shortDay(facts, c.day), callText(facts, c), c.worth)), ...past.map((p) => row(`${p.week} ${p.day}`, p.symbol, p.week.replace('week', 'Wk'), p.did, p.worth))],
   };
 }
 
@@ -100,6 +100,6 @@ export function recordModel(facts) {
     plans: plansDid(facts), splits: splits(facts, calls),
     /** The stock that made the most for the player while nobody knows why. */
     study: unread?.made > 0 ? { symbol: unread.symbol, text: `${unread.symbol} has scored ${score(unread.made)} for you, and nobody has studied it.` } : null,
-    direction: { id: direction.id, name: direction.name, text: signed && facts.fitsDirection(signed.symbol) ? `${signed.symbol} joined this direction. Your plans can use it too.` : 'What it learns here goes back to your plans.' },
+    direction: direction && { id: direction.id, name: direction.name, text: signed && facts.fitsDirection(signed.symbol) ? `${signed.symbol} joined this direction. Your plans can use it too.` : 'What it learns here goes back to your plans.' },
   };
 }

@@ -362,7 +362,7 @@ export function factsOf(state) {
     /** Each day's points for both sides; null for a day that has not opened. */
     days: WEEK.map((_, d) => (d < day ? { mine: myPoints(d, CLOSE), theirs: seatPoints(d, CLOSE) } : d === day && started ? today : null)),
     /** What the two agents say about a stock, and whether the coach likes it (1, 0 or -1), next to the team the player has on a day; `without` is the stock that would leave for it. */
-    coachLine: (symbol, d = day, without) => coachLine(symbol, loadout, beside(d, without), lastDays(symbol, closed) > 0), studyLine: (symbol, d = day) => studyLine(symbol, d, study), coachMood: (symbol, d = day, without) => coachMood(symbol, loadout, beside(d, without)),
+    coachLine: (symbol, d = day, without) => coachLine(symbol, loadout, beside(d, without), lastDays(symbol, closed) > 0), studyLine: (symbol) => studyLine(symbol, day, study), coachMood: (symbol, d = day, without) => coachMood(symbol, loadout, beside(d, without)),
     /** What a stock's chart looks like (slate.js `setup`): one that was falling and is up over the last days that closed is bouncing. */
     looks: (symbol) => { const { setup } = stockOf(symbol); return setup === 'falling' && lastDays(symbol, closed) > 0 ? 'bounce' : setup; },
     fitsDirection: (symbol) => fitsDirection(symbol, loadout),

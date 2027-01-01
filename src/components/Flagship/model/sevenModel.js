@@ -10,7 +10,7 @@ import { splitWords, tieModel } from './checkModel';
 import { faceOf, noPrice } from './faceModel';
 import { oursModel } from './freeModel';
 import { SIGNING_DAY } from './huddleLine';
-import { loadoutFor } from './loadoutModel';
+import { NO_DIRECTION, loadoutFor } from './loadoutModel';
 import { ownPlan } from './planModel';
 
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -84,6 +84,6 @@ export function sevenModel(facts) {
     dial: over || argued || (done && !then) ? null : { value: styles.length === 1 ? styles[0] : null, line: done ? `Today is done. This counts from ${then}.` : null },
     argued: argued && { text: `${splitWords(argued)}. ${argued.late ? 'Once that is settled you can change the plans.' : 'Answer that first, then you can change the plans.'}`, button: argued.late ? 'Hear what they say' : 'Break the tie' },
     hint: argued ? null : hintOf(facts, rows), orders: ordersOf(facts), needs: needs(facts),
-    next: { coach: { id: next.coach, name: coachOf(next.coach).name }, direction: directions.find((d) => d.id === next.direction) },
+    next: { coach: { id: next.coach, name: coachOf(next.coach).name }, direction: directions.find((d) => d.id === next.direction) ?? NO_DIRECTION },
   };
 }

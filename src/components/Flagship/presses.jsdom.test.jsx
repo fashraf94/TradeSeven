@@ -168,6 +168,15 @@ describe('the draft', () => {
     return game;
   });
 
+  on(ALL, 'while they write it their button says so, and the one that drafts stays where the finger knows it', async (width) => {
+    const game = go(width, 'draft', /^COST, /), both = () => buttons(/^(Make a plan$|Writing|Draft COST|Wait)/).map((b) => [said(b), b.disabled]);
+    if (width === PHONE) press('Make a plan for COST'); else { expect(both()).toEqual([['Make a plan', false], ['Draft COST', false]]); press('Make a plan'); }
+    expect(both()).toEqual([['Writing the plan...', true], ['Draft COST', false]]);
+    await until(() => game.snapshot().hasPlan('COST'));
+    expect(both()).toEqual([[width === PHONE ? 'Draft COST with this plan' : 'Draft COST', false]]);
+    return game;
+  });
+
   on(ALL, 'a plan of the board is played bolder before its stock is drafted, and taken back', async (width) => {
     const game = go(width, 'draft', /^VST, /, /^See the plan(,| for) VST/), plan = () => [game.snapshot().styleAt('VST'), has('Undo'), text().includes('Changed by you')];
     await loaded();
@@ -364,9 +373,24 @@ describe('the free agents', () => {
     mine();
     ['Group', 'Free agents'].forEach((name) => press(name));
     expect(card()).toBe(team);
-    mine();
+    for (const back of [() => key('Escape'), ...(width === PHONE ? [] : [() => press('Stop looking at CEG')])]) {
+      for (const way of [[], ['See the plan for CEG', /^Close/]]) { // its own page was open in between, or not
+        mine();
+        way.forEach((name) => press(name));
+        back();
+        expect([card(), has('Stop looking at CEG')]).toEqual([team, false]);
+      }
+    }
+    return game;
+  });
+
+  on(ALL, 'Escape closes what lies over the card, or nothing, before it puts the stock back', (width) => {
+    const game = go(width, 'monday', 'Free agents', /^CEG, /, width === PHONE ? HUDDLE : 'See the plan for CEG'), under = () => document.querySelector('main section[tabindex="-1"]')?.getAttribute('aria-label');
+    act(() => buttons(/Start Monday$/)[0].focus()); // the clock stands over both, on a desktop in the Huddle's own column
     key('Escape');
-    expect(card()).toBe(team);
+    expect(has(width === PHONE ? 'Close the Huddle' : /^Close/)).toBe(true);
+    press(width === PHONE ? 'Close the Huddle' : /^Close/);
+    expect([card(), under()]).toEqual(Array(2).fill('CEG, Constellation Energy'));
     return game;
   });
 

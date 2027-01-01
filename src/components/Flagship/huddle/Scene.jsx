@@ -11,6 +11,7 @@ import React from 'react';
 import { C, WAY, glide, soft, tint, digits, type } from '../gameStyle';
 import { Figure, YouMark } from '../parts/Figure';
 import { useLowScreen } from '../parts/useMedia';
+import { commas } from '../words';
 
 /** Where everything stands, in px: the ring and the line beside it, each figure's size and place, the floor and the player's mark. */
 const SHEET = { height: 214, ring: 106, top: 32, line: 82, shadow: [158, -22, 14], coach: [158, -18, 10], glow: 104, floor: 176, you: 48, foot: 10 };
@@ -36,7 +37,7 @@ function Line({ who, scene: { side, calls }, at }) {
 const ROUND = 2 * Math.PI * 46;
 /** The ring opens the plan of the stock in it. Without one, or beside its open page, it only shows. In the draft it counts the seconds of the player's pick. */
 function Ring({ scene, at, onSee, children }) {
-  const { symbol, move, fill, tint: name, seconds, see = 'See the plan for' } = scene, color = TINTS[name], Box = onSee ? 'button' : 'div', press = onSee ? { type: 'button', onClick: onSee, 'aria-label': `${see} ${symbol}, ${move.text}` } : seconds !== undefined ? { role: 'timer', 'aria-label': `${seconds} seconds left` } : null;
+  const { symbol, move, fill, tint: name, seconds, see = 'See the plan for' } = scene, color = TINTS[name], Box = onSee ? 'button' : 'div', press = onSee ? { type: 'button', onClick: onSee, 'aria-label': commas(`${see} ${symbol}`, move.text) } : seconds !== undefined ? { role: 'timer', 'aria-label': `${seconds} seconds left` } : null;
   return (
     <Box {...press} style={{ position: 'absolute', left: '50%', top: at.top, width: at.ring, height: at.ring, marginLeft: -at.ring / 2, padding: 0, border: 0, borderRadius: '50%', background: `radial-gradient(circle at 50% 38%, ${C.card} 0%, ${C.panel} 72%)`, boxShadow: `0 0 44px ${soft(color, FAINT.includes(name) ? 16 : 38)}`, cursor: onSee ? 'pointer' : undefined, transition: glide('box-shadow') }}>
       <svg aria-hidden="true" viewBox="0 0 106 106" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', transform: 'rotate(-90deg)', color }}>

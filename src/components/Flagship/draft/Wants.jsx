@@ -38,17 +38,16 @@ const CARD = { position: 'relative', minWidth: 0, borderRadius: 22, overflow: 'h
 const edgeOf = ({ who, state }) => (state === 'takes' ? TONES[who].ink : state === 'yours' ? soft(TONES[who].ink, 42) : tint('white', 12));
 const glowOf = ({ who, state }) => (state === 'takes' ? `0 0 34px ${soft(TONES[who].ink, 35)}` : 'none');
 
-/** One agent and the stock it wants. */
+/** One agent and the stock it wants. Until it has named one, the card only says that it still looks. */
 function Want({ want, coach, calm, size, drawn, on }) {
   const { who, symbol, name, plan, line, more, state } = want, { name: tone, ink, title } = TONES[who];
   return (
-    <section aria-label={`${title} wants ${symbol}`} style={{ ...CARD, ...size.card, border: `1.5px solid ${edgeOf(want)}`, background: `linear-gradient(170deg, ${wash(tone, 16)} 0%, ${C.panel} 58%)`, boxShadow: glowOf(want), opacity: state === 'waits' ? 0.42 : state === 'quiet' ? 0.62 : 1 }}>
+    <section aria-label={symbol ? `${title} wants ${symbol}` : title} style={{ ...CARD, ...size.card, border: `1.5px solid ${edgeOf(want)}`, background: `linear-gradient(170deg, ${wash(tone, 16)} 0%, ${C.panel} 58%)`, boxShadow: glowOf(want), opacity: state === 'waits' ? 0.42 : state === 'quiet' ? 0.62 : 1 }}>
       {drawn && (who === 'shadow' ? <Figure size={96} alive calm={calm} mood={MOODS[state]} style={{ position: 'absolute', right: -14, top: -14 }} /> : <Figure coach={coach} size={92} alive calm={calm} mood={MOODS[state]} style={{ position: 'absolute', right: 0, top: -8 }} />)}
       <div style={{ ...type(13, 16, 700), color: ink }}>{title}</div>
-      <Name symbol={symbol} name={name} size={size.symbol} ink={ink} onSee={() => on.see(symbol)} style={{ margin: '-2px -12px 0' }} />
+      {symbol ? <Name symbol={symbol} name={name} size={size.symbol} ink={ink} onSee={() => on.see(symbol)} style={{ margin: '-2px -12px 0' }} /> : <div style={{ margin: '6px 0 4px', ...type(18, 23, 800, -0.02) }}>{name}</div>}
       <div style={type(...size.line)}>{line}</div><div style={{ ...type(12.5, 17), color: C.ink2 }}>{more}</div>
-      <div style={{ marginTop: 'auto', paddingTop: 6 }}><PlanLine plan={plan} size={13} /></div>
-      <Take want={want} onDraft={on.draft} style={{ ...size.take, marginTop: 9 }} />
+      {symbol && <><div style={{ marginTop: 'auto', paddingTop: 6 }}><PlanLine plan={plan} size={13} /></div><Take want={want} onDraft={on.draft} style={{ ...size.take, marginTop: 9 }} /></>}
     </section>
   );
 }

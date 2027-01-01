@@ -6,7 +6,7 @@
 // has not answered yet says so.
 
 import { STARS } from '../../../flagship/rules.js';
-import { dayName, money, placeName, sentences, wayOf } from '../words';
+import { dayName, money, normalOf, placeName, sentences, wayOf } from '../words';
 
 const say = (verdict, line) => ({ verdict, line });
 /** What an agent says that has no answer yet. */
@@ -25,7 +25,7 @@ const ENOUGH = 0.5;
 
 /** What to say about somebody else's stock: its chart, unless today says something else. A falling stock that is up at all is not still falling, and one that bounces does not while it is down. */
 function threatOf(facts, symbol) {
-  const chart = facts.looks(symbol), move = facts.started ? facts.dayMove(symbol) : 0, days = move / facts.stock(symbol).normalDayPct;
+  const chart = facts.looks(symbol), move = facts.started ? facts.dayMove(symbol) : 0, days = move / normalOf(facts.stock(symbol));
   if (chart === 'falling') return wayOf(move) > 0 ? TODAY.up : THREAT.falling;
   if (chart === 'bounce') return wayOf(move) < 0 ? TODAY.down : THREAT.bounce;
   return chart === 'sideways' && days >= ENOUGH ? TODAY.up : days <= -ENOUGH ? TODAY.down : THREAT[chart] ?? UNREAD;
@@ -50,8 +50,8 @@ export function coachOn(facts, symbol, drop) {
   return { mood, came, wants: mood > 0 || !!came, line: came ? `It closed ${came.above ? 'above' : 'below'} ${money(came.price)}, as I asked.` : facts.coachLine(symbol, facts.day, drop) };
 }
 
-/** What Shadow says about any stock: what it knows about the company, and how well. */
-export const shadowLine = (facts, symbol, day) => sentences(facts.stock(symbol).fact, facts.studyLine(symbol, day));
+/** What Shadow says about any stock: what it knows about the company, and how well. That is what it knows now: a night that is still to come has not taught it anything, whatever day the plan is for. */
+export const shadowLine = (facts, symbol) => sentences(facts.stock(symbol).fact, facts.studyLine(symbol));
 
 /** "Sign it" is about the one stock each of them named. A coach that had to name one which is not its kind says that too. */
 function onFree(facts, symbol, drop) {
@@ -69,13 +69,16 @@ function onBoard(facts, symbol) {
   };
 }
 
-/** Why the coach plays a stock as a Star: it is its kind, or the team knows it, which a Star needs. */
-export const starLine = (facts, symbol, day) => (facts.coachMood(symbol, day) > 0 ? facts.coachLine(symbol, day) : facts.studied(symbol, day) ? 'We have studied it, and a Star needs that.' : 'Nobody else is studied, so it stands in.');
+/** Why the coach plays a stock as a Star: it is its kind, or the team knows it, which a Star needs, or will know it by then. */
+export function starLine(facts, symbol, day) {
+  if (facts.coachMood(symbol, day) > 0) return facts.coachLine(symbol, day);
+  return !facts.studied(symbol, day) ? 'Nobody else is studied, so it stands in.' : facts.studied(symbol, facts.day) ? 'We have studied it, and a Star needs that.' : 'Shadow reads it tonight, and a Star needs that.';
+}
 
 /** One of the player's own: the place each would give it, and why. */
 function onOurs(facts, symbol, day) {
   const { shadow, coach } = facts.placeFor(symbol, day), at = (place, line) => (place == null ? NO_ANSWER : say(`${placeName(place)} for me`, line));
-  return { shadow: at(shadow, shadowLine(facts, symbol, day)), coach: at(coach, coach < STARS ? starLine(facts, symbol, day) : facts.coachLine(symbol, day)) };
+  return { shadow: at(shadow, shadowLine(facts, symbol)), coach: at(coach, coach < STARS ? starLine(facts, symbol, day) : facts.coachLine(symbol, day)) };
 }
 
 /**
@@ -94,6 +97,9 @@ export function voicesOf(facts, { symbol, side, day = facts.day, drop }) {
   if (side === 'rival') return { shadow: say(theirPlace(facts, facts.rivalLineup(facts.day).indexOf(symbol)), fact), coach: say(verdict, sentences(chart, forUs)) };
   return { shadow: say('Taken', fact), coach: say('Not ours', chart) }; // a team the player does not meet cannot hurt them
 }
+
+/** What Shadow says of a stock that only the other side has: how much it swings on a normal day. */
+export const swingOf = (stock) => { const usual = normalOf(stock); return usual >= 3.4 ? 'It can swing' : usual >= 2.2 ? 'It can move' : usual ? 'It moves slowly' : UNREAD[0]; };
 
 /** Whose a rival's stock is, and as what: "Maya's Star", or only whose while it has no place that day. */
 export const theirPlace = ({ rival: { manager } }, place) => (place < 0 ? `${manager}'s stock` : `${manager}'s ${placeName(place)}`);

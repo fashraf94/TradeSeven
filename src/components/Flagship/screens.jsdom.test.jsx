@@ -811,6 +811,25 @@ describe('what scrolls so that the player sees it', () => {
       reopen();
     }
   });
+
+  it('a tapped card once more when its sheet has something else to say, and not while the sheet only grows', () => {
+    const { widen } = boxes(), box = Element.prototype.getBoundingClientRect, room = () => document.querySelector('main [data-scroll]').lastElementChild.style.height;
+    let refused = 300;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function measured() { const bottom = this.dataset?.symbol === 'HOOD' ? 700 : this.hasAttribute('data-scroll') ? 780 : null; return bottom ? { ...box.call(this), bottom } : box.call(this); });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function high() { return this.style.maxHeight.includes('50%') ? 150 : refused; }); // a stock that was picked up leaves half the tab in sight
+    show(PHONE, { startAt: 'monday' });
+    press('Lineup');
+    scrolls.length = 0;
+    press(/^HOOD, Support/);
+    expect([ways(), room()]).toEqual([[['scrollBy', 90, 'smooth']], '82px']);
+    press(/^GEV, Star/); // it may not be a Star yet, and its sheet says so
+    expect([ways().slice(1), room()]).toEqual([[['scrollBy', 240, 'smooth']], '232px']);
+    refused = 340;
+    widen(PHONE);
+    expect([ways().length, room()]).toEqual([2, '272px']);
+    press('Close');
+    expect(room()).toBe('0px');
+  });
 });
 
 // ── The day under the finger, and the plan on the chart ─────────────────────

@@ -11,6 +11,7 @@ import { factsOf } from '../../../flagship/sample/facts.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { USUAL } from '../../../flagship/__fixtures__/weeks.js';
 import { START, tappedNow, uiReducer } from '../uiState';
+import { aboutModel } from './aboutModel';
 import { analysisModel } from './analysisModel';
 import { bombModel } from './bombModel';
 import { levelsModel } from './chartModel';
@@ -25,6 +26,7 @@ import { notesOn } from './notesModel';
 import { pageModel } from './pageModel';
 import { recordModel } from './recordModel';
 import { sevenModel } from './sevenModel';
+import { sheetModel } from './sheetModel';
 import { spokenModel } from './spokenModel';
 import { teamLog } from './teamLog';
 import { money, percent } from '../words';
@@ -212,6 +214,16 @@ describe('between the days', () => {
   it('a card tells a stock nobody has read from one that is being read', () => {
     const note = (...moves) => lineupModel(week('wednesday', ...moves), START).cards.find((c) => c.symbol === 'HOOD').note;
     expect([note(), note((act) => act.study('HOOD'))]).toEqual(['Not studied', 'Being studied']);
+  });
+
+  it('what Shadow only reads tonight is not studied yet, and an agent that makes it a Star for tomorrow says so', () => {
+    const asks = (symbol) => (act) => act.study(symbol), evening = (symbol, ...more) => week('check', answer('coach'), asks(symbol), ...more), sheet = (facts, symbol) => sheetModel(facts, { symbol, side: 'mine', how: 'look' }, facts.day);
+    const beside = (facts, symbol) => aboutModel(facts, ui(['see', symbol]), { symbol, side: 'mine', how: 'page' }), star = (facts) => lineupModel(facts, ui(['go', 'lineup'], ['showDay', facts.day])).says.shadow;
+    const hood = evening('HOOD'), tonight = 'Where new traders trade. I am studying it tonight.';
+    expect([sheet(hood, 'HOOD').shadow.line, beside(hood, 'HOOD').shadow.line]).toEqual([tonight, tonight]);
+    expect(star(evening('AVGO'))).toEqual({ verdict: 'AVGO is my Star', line: 'Makes custom AI chips for the giants. I am studying it tonight.' });
+    expect(sheet(weekAs('contrarian', 'standard', 'steady', play, answer('coach'), asks('ISRG')), 'ISRG').coach).toEqual({ verdict: 'Star for me', line: 'Shadow reads it tonight, and a Star needs that.' });
+    expect(sheet(evening('HOOD', play), 'HOOD').shadow.line).toBe('Where new traders trade. I studied it this week.'); // on Wednesday that night is behind them
   });
 
   it('a day on which both sides made the same is nobody\'s', () => {

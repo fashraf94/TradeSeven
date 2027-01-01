@@ -7,7 +7,7 @@
 
 import { STARS } from '../../../flagship/rules.js';
 import { coachOf } from '../../../flagship/coaches.js';
-import { BOMBS, BUSTS, dayName, listOf, marketTime, percent, placeName, score, shortTime, signed as points, wayOf, whenNext } from '../words';
+import { BOMBS, BUSTS, dayName, listOf, marketTime, percent, placeName, score, shortTime, signed as points, usualDay, wayOf, whenNext } from '../words';
 import { decidedVoices, decisionOn, splitWords, tieModel } from './checkModel';
 import { faceOf } from './faceModel';
 import { canJoin, gapQuestion, lately, roomFor } from './freeModel';
@@ -206,7 +206,7 @@ const ASKS = Object.freeze({
 });
 
 /** What a stock does on a normal day, where there is no move to show. */
-export const usualMove = (facts, symbol) => ({ text: `${facts.stock(symbol).normalDayPct.toFixed(1)}% a day`, way: 0 });
+export const usualMove = (facts, symbol) => { const usual = usualDay(facts.stock(symbol)); return { text: usual && `${usual} a day`, way: 0 }; };
 const NO_PRICE = { text: 'No price', way: 0 };
 /** The stock between the two figures: its move, and how far it is on the way to the last bomb. */
 function sceneOf(facts, moment, symbol) {

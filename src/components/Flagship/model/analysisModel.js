@@ -12,7 +12,7 @@ import { changesOn } from './freeModel';
 import { noteBeside } from './notesModel';
 import { STYLE_IDS, drawPlan, endedAs, endsLabel } from './planModel';
 import { sayOn } from './sheetModel';
-import { NO_ANSWER, voicesOf } from './voicesModel';
+import { NO_ANSWER, swingOf, voicesOf } from './voicesModel';
 
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 
@@ -95,15 +95,13 @@ function tradeLine({ style, live }) {
 }
 const waitLine = (facts, symbol, wait) => (wait.price === null ? `It waits until ${wait.why || 'another one'} leaves. We hold enough in ${facts.groupName(symbol)}.` : `It has to close ${wait.above ? 'above' : 'below'} ${money(wait.price)} first. That is ${wait.why}.`);
 const lastDay = (facts) => dayName(facts, facts.days.length - 1);
-/** How much a stock swings on a normal day, for one that only the other side has. */
-const swing = (usual) => (usual >= 3.4 ? 'It can swing' : usual >= 2.2 ? 'It can move' : 'It moves slowly');
 
 function authors(facts, page) {
   const { symbol, side, mine, free, has, drop, wait, tie, leaves, planDay } = page, { day, over, study } = facts, stock = facts.stock(symbol), asked = study[symbol] ?? null, known = facts.studied(symbol, day);
   const own = tie || decidedVoices(facts, symbol), says = own || voicesOf(facts, { symbol, side, day: mine && !leaves ? planDay : day, drop }), reading = !known && asked !== null, nights = stock.studied + (known && asked !== null ? 1 : 0);
   return {
     shadow: {
-      verdict: side === 'rival' ? swing(stock.normalDayPct) : says.shadow.verdict, words: own ? says.shadow.line : known ? stock.drives : stock.fact,
+      verdict: side === 'rival' ? swingOf(stock) : says.shadow.verdict, words: own ? says.shadow.line : known ? stock.drives : stock.fact,
       from: known ? `${nights} ${nights === 1 ? 'night' : 'nights'} of study` : reading ? 'reading it tonight' : 'not studied yet',
       risk: known ? stock.slows : 'Not known yet. One night would tell us.', watching: known ? stock.watch : null, canStudy: !known && !reading && !over && !leaves && (mine || free),
     },

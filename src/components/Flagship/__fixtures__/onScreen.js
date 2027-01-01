@@ -133,7 +133,7 @@ export const isOn = (name) => buttons(name)[0]?.getAttribute('aria-pressed') ===
  * @param {string|RegExp|HTMLElement} name what it says; the first one of that name is pressed
  */
 export function press(name) {
-  const button = name instanceof Element ? name : buttons(name)[0];
+  const button = name instanceof Element ? name : name && buttons(name)[0];
   if (!button) throw new Error(`there is no button ${name}, only: ${buttons().map(said).join(' | ')}`);
   if (button.disabled || button.getAttribute('aria-disabled')) throw new Error(`${said(button)} cannot be pressed`);
   act(() => { button.focus(); button.click(); });
@@ -197,14 +197,15 @@ const paints = (el) => [el.getAttribute('style'), ...['fill', 'stroke'].map((nam
 export function sound(game) {
   const facts = game.snapshot();
   for (const b of all('button')) {
-    expect(said(b), b.outerHTML.slice(0, 200)).not.toBe('');
+    expect(said(b), b.outerHTML.slice(0, 200)).toMatch(/[^\s,]$/);
+    expect(said(b)).not.toMatch(/, *,/); // a name has no empty piece in it
     expect(unsaid(b), said(b)).toEqual([]);
     expect(b.parentElement.closest('button')).toBeNull();
     expect(b.getAttribute('type')).toBe('button');
   }
   const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(text()).not.toMatch(/undefined|NaN|\[object|null|\( *\)/);
+  expect(text()).not.toMatch(/undefined|NaN|\[object|null|\( *\)| (?:with|or|and) ?[.,?]/);
   const wrong = [], look = (el) => el.childNodes.forEach((node) => { if (node.nodeType === 1) look(node); else if (node.nodeType === 3) { const n = signed(node); if (n && (n.up ? n.loss : n.gain)) wrong.push(n.words); } });
   look(scope());
   expect(wrong).toEqual([]);
@@ -213,6 +214,23 @@ export function sound(game) {
     const [mine, theirs] = [facts.me.name, facts.rival.name].map((name) => all('div').find((el) => el.children.length === 0 && el.textContent === name)?.nextElementSibling.textContent);
     expect([mine, theirs]).toEqual([points(facts.week.mine), points(facts.week.theirs)]);
   }
+}
+
+/** Everything there is to open before the week, from the loadout's first page on, each part as sound as the next, and what it says. */
+export async function before(game, symbol = 'GEV') {
+  const words = {}, look = (name) => { sound(game); words[name] = text(); };
+  look('Loadout');
+  for (const what of ['Coach', 'Direction']) { press(new RegExp(`^${what}: `)); look(what); press('Close'); }
+  press('Enter the draft');
+  look('Draft');
+  press(new RegExp(`^${symbol}, `));
+  look('tapped');
+  const see = buttons(new RegExp(`^See .*${symbol}`)).pop();
+  if (!see) return words; // on a desktop a stock of the board has no page before it has a plan
+  press(see);
+  for (const view of ['Chart', 'BaggerBomb', 'Analysis']) { if (has(view)) press(view); await loaded(); look(view); }
+  press(/^Close/);
+  return words;
 }
 
 /** Everything there is to open in the week, each part as sound as the next, and what it says. */

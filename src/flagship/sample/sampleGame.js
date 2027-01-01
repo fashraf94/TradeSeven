@@ -213,12 +213,14 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     later(`plan ${symbol}`, by === 'coach' ? WAIT.writeTrade : WAIT.checkReason, () => { if (by === 'coach') write(symbol, 'shadow'); else written(symbol); });
   }
 
-  /** From this moment on, or from the next bell. */
+  /** From this moment on, or from the next bell. A day is done with its last price, also while the week still stands at the close for a moment. */
   const fromNow = () => {
-    if (state.stage !== 'week') return { day: 0, step: 0 };
-    if (state.phase === 'after') return { day: state.day + 1, step: 0 };
-    return { day: state.day, step: state.phase === 'before' ? 0 : state.step };
+    const { stage, day, step } = state;
+    if (stage !== 'week') return { day: 0, step: 0 };
+    return step >= CLOSE ? { day: day + 1, step: 0 } : { day, step };
   };
+  /** After Friday's last price there is no plan left to change. */
+  const isOver = () => state.stage === 'week' && state.day === LAST && state.step >= CLOSE;
   /** One more word on how bold a stock plays. The earlier ones stay, so a step back is always there; `after` tells a word that came after a call of the same moment from one before it. */
   const withStyle = (styles, symbol, style, from) => ({ ...styles, [symbol]: [...(styles[symbol] || []), { ...from, style, ...(from.day in state.calls && from.step === CHECK && { after: true }) }] });
   /** Nobody changes a plan while the two agents argue about it: the player answers them first. */
@@ -273,9 +275,9 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
 
     // the plans
     /** From now on. A plan that plays that way already is left alone, so a second press never takes a raised price back. */
-    setStyle: (symbol, style) => { if (state.phase !== 'over' && !argued(symbol) && snapshot().styleFor(symbol) !== style) set((s) => ({ styles: withStyle(s.styles, symbol, style, fromNow()) })); },
+    setStyle: (symbol, style) => { if (!isOver() && !argued(symbol) && snapshot().styleFor(symbol) !== style) set((s) => ({ styles: withStyle(s.styles, symbol, style, fromNow()) })); },
     setEveryStyle: (style) => {
-      if (state.phase === 'over') return;
+      if (isOver()) return;
       const from = fromNow(), { roster, styleAt } = snapshot(), change = roster(from.day).filter((symbol) => !argued(symbol) && styleAt(symbol) !== style);
       if (change.length) set((s) => ({ styles: change.reduce((styles, symbol) => withStyle(styles, symbol, style, from), s.styles) }));
     },

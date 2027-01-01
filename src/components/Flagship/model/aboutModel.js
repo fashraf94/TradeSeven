@@ -13,7 +13,7 @@ import { lineupDay } from './lineupModel';
 import { noteBeside } from './notesModel';
 import { pageModel } from './pageModel';
 import { sheetModel } from './sheetModel';
-import { theirPlace } from './voicesModel';
+import { swingOf, theirPlace } from './voicesModel';
 
 /**
  * @param {Object|null} tapped the tapped stock, if it still counts (uiState.js tappedNow)
@@ -27,9 +27,6 @@ export function aboutWhom(facts, ui, tapped) {
   return hero ? { symbol: hero, side: 'free', how: 'card' } : null;
 }
 
-/** What a rival's stock could do on one day, by how far it usually moves. */
-const swing = (normalDayPct) => (normalDayPct >= 3.4 ? 'It can swing' : normalDayPct >= 2.2 ? 'It can move' : 'It moves slowly');
-
 /** Whose stock it is and how its day goes, in one line under its name. */
 function lineOf(facts, { symbol, side, place, face }) {
   const { signed, step, closeStep } = facts, words = chartWords(facts, symbol), chart = words && `${words}.`, mine = side === 'mine';
@@ -41,17 +38,17 @@ function lineOf(facts, { symbol, side, place, face }) {
 
 /** The same shape as huddleModel's answer, for one stock, with its plan and what the player can do about it. */
 export function aboutModel(facts, ui, { symbol, side, how }) {
-  const { day, started, phase } = facts, { normalDayPct, fact } = facts.stock(symbol), paged = how === 'page', mine = side === 'mine', rival = side === 'rival';
+  const { day, started, phase } = facts, stock = facts.stock(symbol), paged = how === 'page', mine = side === 'mine', rival = side === 'rival';
   const looked = ui.tab === 'lineup' && !paged ? lineupDay(facts, ui).shown : day, place = mine ? facts.lineup(looked).indexOf(symbol) : rival ? facts.rivalLineup(looked).indexOf(symbol) : -1;
   const face = started && looked === day && place >= 0 ? faceOf(facts, { symbol, place, mine }) : null, free = side === 'free', written = free && facts.hasPlan(symbol) && !facts.state.writing[symbol];
   const sheet = sheetModel(facts, { symbol, side, how, drop: free ? roomFor(facts, ui, symbol).drop : undefined }, looked), did = lately(facts, symbol);
   const move = face ? { text: percent(face.pct), way: wayOf(face.pct) } : did.moved && !mine && !rival ? { text: did.text, way: did.way } : usualMove(facts, symbol);
   return {
     symbol, title: nameOf(facts.stock(symbol)) || symbol, line: lineOf(facts, { symbol, side, place, face }),
-    shadow: rival ? { verdict: swing(normalDayPct), line: fact } : sheet.shadow, coach: sheet.coach,
+    shadow: rival ? { verdict: swingOf(stock), line: stock.fact } : sheet.shadow, coach: sheet.coach,
     scene: { symbol, move, fill: face ? fillOf(face.x) : 0, tint: rival ? 'rival' : 'teal', side: null, byYou: false, calls: false, ...(sheet.plan || written ? null : { see: 'Look closer at' }) },
     note: noteBeside(facts, symbol), plan: paged ? null : sheet.plan, see: paged ? null : written ? 'See the plan' : sheet.see,
     actions: paged ? pageModel(facts, symbol, ui).actions : sheet.act ? [{ ...sheet.act, kind: 'primary' }] : [],
-    back: phase === 'check' ? `Back to the tie on ${facts.check(day).symbol}` : null, canClose: how !== 'card',
+    back: phase === 'check' ? `Back to the tie on ${facts.check(day).symbol}` : null, canClose: how !== 'card' || ui.card === symbol, // one the player put there, they can put back
   };
 }

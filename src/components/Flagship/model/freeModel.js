@@ -129,27 +129,27 @@ function rowsOf(facts, hero, drop) {
 }
 
 export function freeModel(facts, ui) {
-  const { canSign, question, behind, ahead, lead, state } = facts, team = facts.answer(), { asks } = team, hero = onTheCard(facts, ui), room = roomFor(facts, ui, hero);
+  const { canSign, question, behind, ahead, lead, state, direction } = facts, team = facts.answer(), { asks } = team, hero = onTheCard(facts, ui), room = roomFor(facts, ui, hero);
   const gap = behind ? 'up' : ahead ? 'safe' : null, asked = canSign ? asks : gap, ours = oursModel(facts, asked), card = hero && cardModel(facts, hero, room);
   const big = QUESTIONS.filter((q) => q.big), lit = (q) => ({ ...q, on: question === q.id });
   const pick = (symbol) => ({ symbol: symbol ?? null, on: !!symbol && hero === symbol });
   const looks = { title: `Looking at ${facts.free().length} free agents`, line: question === 'safe' ? 'Only calm ones, with a safe plan.' : 'Only big movers, with a bold plan.' };
   return {
     // the question the score asks for stands first; like the answer it goes by the last close, so the two do not trade places while a day is on
-    open: canSign, big: (facts.stoodAhead ? big.reverse() : big).map(lit), small: QUESTIONS.filter((q) => !q.big).map(lit),
+    open: canSign, big: (facts.stoodAhead ? big.reverse() : big).map(lit), small: QUESTIONS.filter((q) => !q.big && (direction || q.id !== 'fit')).map(lit), // without a direction of the player's own there is nothing to fit
     looking: canSign && state.looking ? looks : !card ? { title: 'Nobody named one yet', line: 'They are still looking.' } : null,
     say: {
       up: behind ? `We trail by ${score(-lead)}. A bold plan can win ${card?.plan?.works >= -lead ? '' : 'some of '}that back.` : 'Bold plans. They win more and lose more.',
       safe: ahead ? `We lead by ${score(lead)}. A safe plan keeps it.` : 'Safe plans. They win less and lose less.',
       beat: card && !facts.free().some((f) => f.shadow + f.coach > rateOurs(facts, room.drop)) ? `Nobody free beats ${room.drop} right now. These come closest.` : '',
-      none: `Nothing free fits ${facts.direction.name}. These come closest.`,
+      none: `Nothing free fits ${direction?.name}. These come closest.`,
     }[asks] || '',
     // what each agent brought back; one that has no answer yet has no stock
     picks: !canSign || !card ? null : team.shadow === team.coach ? { both: pick(team.shadow) } : { shadow: pick(team.shadow), coach: pick(team.coach) },
     card, room,
     left: canSign ? 'One signing a week' : facts.signed ? 'Your one signing is used' : 'Opens again next week',
     ours, oursTitle: !ours.length ? null : canSign ? { up: 'Or play one of ours bolder', safe: 'Or play one of ours safer' }[asked] : behind ? `We trail by ${score(-lead)}. Play one of ours bolder` : `We lead by ${score(lead)}. Play one of ours safer`,
-    title: { up: 'More bold plans', safe: 'More safe plans', beat: `Ranked against ${room.drop}`, fit: `Fits ${facts.direction.name}`, move: facts.closed === 0 ? 'Moving into the week' : 'Moving the most', none: 'Everyone else', all: 'Everyone else' }[asks],
+    title: { up: 'More bold plans', safe: 'More safe plans', beat: `Ranked against ${room.drop}`, fit: `Fits ${direction?.name}`, move: facts.closed === 0 ? 'Moving into the week' : 'Moving the most', none: 'Everyone else', all: 'Everyone else' }[asks],
     rows: card ? rowsOf(facts, hero, room.drop) : [],
   };
 }

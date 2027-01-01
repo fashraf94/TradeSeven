@@ -159,7 +159,7 @@ describe('what nobody can know yet', () => {
 });
 
 /**
- * What the screens said on January 1, 2027: the mockup's words, screen by screen, and what two reviews then mended. A word, a
+ * What the screens said on January 1, 2027: the mockup's words, screen by screen, and what three reviews then mended. A word, a
  * number or an order that changes anywhere in the twelve weeks changes the fingerprint of its model, which says where to
  * look. Changed on purpose? Then `npx vitest run src/components/Flagship/model -u` writes the new ones down.
  */
@@ -179,30 +179,30 @@ describe('the dozen weeks', () => {
         "draft: page chart": "246 looks, a380ee0c",
         "draft: page levels": "246 looks, 3ed02939",
         "draft: page list": "246 looks, a5b80406",
-        "draft: page page": "246 looks, 14091d11",
-        "draft: talk": "246 looks, 474b1730",
+        "draft: page page": "246 looks, 53e25f32",
+        "draft: talk": "246 looks, 53e70695",
         "loadout: coach": "12 looks, 5922c8fc",
         "loadout: direction": "12 looks, d6456dfb",
         "loadout: first": "12 looks, 4cdae9e0",
         "loadout: half": "12 looks, 3ab288cc",
-        "week: about": "718 looks, a385be50",
+        "week: about": "718 looks, b59f6acb",
         "week: cup": "718 looks, bb1ec9a5",
-        "week: free": "718 looks, 4027f397",
+        "week: free": "718 looks, 911a9d8e",
         "week: group": "718 looks, 4bd763c8",
         "week: huddle": "718 looks, 27cf55eb",
         "week: line": "718 looks, 1008842b",
-        "week: lineup": "718 looks, 72c2521b",
-        "week: match": "718 looks, 7a188411",
+        "week: lineup": "718 looks, e916cdd1",
+        "week: match": "718 looks, b20c8f44",
         "week: notes": "718 looks, 75e759a5",
-        "week: page analysis": "718 looks, 05cbfc3f",
-        "week: page bombs": "718 looks, 784eeef0",
-        "week: page chart": "718 looks, 4d52b9ef",
-        "week: page levels": "718 looks, c542214b",
-        "week: page list": "718 looks, 8d729030",
-        "week: page page": "718 looks, 2766dbb5",
-        "week: record": "718 looks, 9af7f24c",
-        "week: seven": "718 looks, f3442e27",
-        "week: sheet": "718 looks, e518129d",
+        "week: page analysis": "718 looks, 55899807",
+        "week: page bombs": "718 looks, 7f7b2879",
+        "week: page chart": "718 looks, 0b9b5f70",
+        "week: page levels": "718 looks, c60637fb",
+        "week: page list": "718 looks, 2a45011b",
+        "week: page page": "718 looks, 92f45948",
+        "week: record": "718 looks, 108d8a1c",
+        "week: seven": "718 looks, c698cc9a",
+        "week: sheet": "718 looks, 1c8b3e35",
         "week: stage": "718 looks, 617e3994",
       }
     `);

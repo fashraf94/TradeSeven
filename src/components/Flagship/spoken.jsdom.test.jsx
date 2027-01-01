@@ -8,7 +8,7 @@
 // every half hour; those nobody reads out.
 
 import { describe, expect, it } from 'vitest';
-import { PHONE, ROOMY, SCREENS, all, has, key, loaded, onScreen, press, show, text, until, wait } from './__fixtures__/onScreen.js';
+import { PHONE, ROOMY, SCREENS, all, has, key, loaded, onScreen, press, reopen, show, text, until, wait } from './__fixtures__/onScreen.js';
 
 onScreen();
 
@@ -253,5 +253,18 @@ describe('the draft', () => {
     await until(() => !game.snapshot().state.writing[symbol]);
     expect(fresh()).toHaveLength(1);
     expect(text()).not.toContain('They are writing a plan.');
+  });
+
+  it.each(SCREENS)('tells the player\'s own turn once, whatever they look at until then, on %s', async (_, width) => {
+    for (const names of [[], [/^VST, /], [/^VST, /, /^See the plan(,| for) VST/]]) {
+      const game = show(width, { startAt: 'draft' }), heard = [];
+      expect(now()).toEqual(['Your pick. Then your team picks the next one.']);
+      ['Draft GEV', ...names].forEach((name) => press(name));
+      await loaded();
+      const fresh = listen();
+      await until(() => { heard.push(...fresh()); return !game.snapshot().state.draft.running; });
+      expect([...heard, ...fresh()]).toEqual(['Your pick. Your team took RCL. It was Coach\'s turn.']);
+      reopen();
+    }
   });
 });

@@ -13,6 +13,7 @@ import { PlanLine } from './parts/PlanParts';
 import { useLowWindow } from './parts/useMedia';
 import { lineupModel } from './model/lineupModel';
 import { endsLabel } from './model/planModel';
+import { commas } from './words';
 
 const EDGE = { Star: tint('gold', 45), Core: tint('white', 22), Support: tint('white', 13) };
 const TIMES = { Star: C.gold, Core: C.ink2, Support: C.ink3 };
@@ -48,7 +49,7 @@ const named = ({ name: [size, ...rest], room }, symbol) => type(room ? symbolFit
 const LOW_FIGURE = 0.72;
 const edgeOf = ({ lifted, target, tapped, role }) => (lifted ? C.ink : target ? soft(C.you, 75) : tapped ? tint('white', 55) : EDGE[role]);
 /** Everything the card shows. Once a plan is over its note says what it made. */
-const label = ({ symbol, role, note, plan, lifted, target }) => `${symbol}, ${role}, ${note}${plan.done ? '' : `, ${endsLabel(plan)}`}${lifted ? ', picked up' : target ? ', trade places with it' : ''}`;
+const label = ({ symbol, role, note, plan, lifted, target }) => commas(symbol, role, note, !plan.done && endsLabel(plan), lifted ? 'picked up' : target && 'trade places with it');
 
 /** Where a figure stands on a Star: at a place of its own, or in the middle of a card whose height follows the window. */
 const standing = ([size, right, top]) => ({ position: 'absolute', right, ...(top === undefined ? { top: '50%', marginTop: -size / 2 } : { top }) });

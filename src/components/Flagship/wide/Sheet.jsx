@@ -56,7 +56,7 @@ function Coach({ sheet, roomy, calm, on }) {
       <Dock title="Make it yours" topic="coach" side={<Close onPress={on.close} />} foot={(
         <>
           <div role="status" style={{ marginBottom: 14 }}>
-            {low ? <div style={{ ...OPENS, textAlign: 'center' }}>Your board opens with <span style={{ fontWeight: 700, color: C.ink }}>{opens}</span></div> : (
+            {!opens ? null : low ? <div style={{ ...OPENS, textAlign: 'center' }}>Your board opens with <span style={{ fontWeight: 700, color: C.ink }}>{opens}</span></div> : (
               <>
                 <div style={OPENS}>Your board opens with</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 8 }}>
@@ -95,14 +95,16 @@ function Direction({ sheet, roomy, calm, on }) {
             </button>
           ))}
         </div>
-        <div style={{ flex: 'none', marginTop: 14, padding: '6px 18px 6px 12px', borderRadius: 22, border: `1.5px solid ${tint('white', 10)}`, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 }}>
-          <Figure size={58} /><span style={{ ...type(16, 21, 700), color: C.ink2 }}>{next.name}</span><span style={{ marginLeft: 'auto', ...type(14, 19), color: C.ink3 }}>{next.line}</span>
-        </div>
+        {next && (
+          <div style={{ flex: 'none', marginTop: 14, padding: '6px 18px 6px 12px', borderRadius: 22, border: `1.5px solid ${tint('white', 10)}`, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 }}>
+            <Figure size={58} /><span style={{ ...type(16, 21, 700), color: C.ink2 }}>{next.name}</span><span style={{ marginLeft: 'auto', ...type(14, 19), color: C.ink3 }}>{next.line}</span>
+          </div>
+        )}
       </main>
       <Dock topic="direction" side={<Close onPress={on.close} />} foot={<Done what="direction" done={done} onPress={on.done} />}>
         <Scene scene={{ tint: 'you', fill: 1 }} coach={coach} calm={calm} docked><Tile size={62}><DirectionMark id={id} size={34} style={{ color: C.ink }} /></Tile></Scene>
         <Headline title={name} line={words} said />
-        <div style={{ ...OPENS, marginTop: 30 }}>Your board opens with</div>
+        {board.length > 0 && <div style={{ ...OPENS, marginTop: 30 }}>Your board opens with</div>}
         <ul style={{ margin: '4px 0 0', padding: 0, listStyle: 'none' }}>{board.map((s) => <li key={s.symbol} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 50, borderTop: `1px solid ${tint('white', 8)}` }}><span style={{ flex: 'none', width: 74, ...type(19, 24, 800, -0.02) }}>{s.symbol}</span><span style={{ ...type(14, 19), color: C.ink2 }}>{s.name}</span></li>)}</ul>
       </Dock>
     </>

@@ -602,6 +602,33 @@ describe('the plans', () => {
     expect(was.end).toBeNull();
   });
 
+  it('change from the next day on once the last price is in, also in the moment before the day has closed', () => {
+    const { act, facts, state } = open({ startAt: 'check' }), monday = () => facts().lineup(MONDAY).map((symbol, place) => facts().stockDay(symbol, MONDAY, CLOSE, place));
+    act.answer('coach');
+    until(() => facts().step === CLOSE);
+    const was = monday();
+    act.setStyle('MU', 'safe');
+    act.setEveryStyle('bold');
+    expect([facts().phase, monday()]).toEqual(['open', was]);
+    expect(state().styles.MU).toEqual([{ day: 1, step: 0, style: 'safe' }, { day: 1, step: 0, style: 'bold' }]);
+    expect(facts().roster(1).map((symbol) => facts().styleAt(symbol, 1, 0))).toEqual(Array(7).fill('bold'));
+  });
+
+  it('stay as they are after Friday\'s last price, also in the moment before the week is over', () => {
+    const { act, facts, state } = open({ startAt: 'wednesday' });
+    act.play();
+    until(() => facts().phase === 'check');
+    act.answer('shadow');
+    until(() => facts().step === CLOSE);
+    const was = state().styles;
+    act.setStyle('GEV', 'safe');
+    act.setEveryStyle('bold');
+    expect([facts().day, facts().phase, state().styles]).toEqual([FRIDAY, 'open', was]);
+    until(() => facts().over);
+    act.setEveryStyle('bold');
+    expect(state().styles).toEqual(was);
+  });
+
   it('all change together on one tap', () => {
     const { act, facts } = open({ startAt: 'wednesday', calm: true });
     act.setEveryStyle('bold');

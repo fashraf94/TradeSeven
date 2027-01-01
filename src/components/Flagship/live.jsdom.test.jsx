@@ -11,8 +11,8 @@
 
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { gameWithout, theySay } from './__fixtures__/live.js';
-import { PHONE, SCREENS, around, dialog, has, loaded, onScreen, press, render, said, show, sound, text, until } from './__fixtures__/onScreen.js';
+import { gameWith, gameWithout, theySay } from './__fixtures__/live.js';
+import { PHONE, SCREENS, around, buttons, dialog, has, loaded, onScreen, press, render, said, show, sound, text, until } from './__fixtures__/onScreen.js';
 import { createSampleGame } from '../../flagship/sample/sampleGame.js';
 import FlagshipGame from './FlagshipGame';
 
@@ -70,6 +70,24 @@ describe.each(SCREENS)('on %s', (_, width) => {
     const words = await around(game, width);
     expect(words.Now).toMatch(/Tuesday is yours 215 to 112\. Shadow .*Tue 2:00 GEV's plan went on, they did not both answer Tue 8:00/);
     expect(words.Record).toMatch(/Tue They did not both answer, so GEV's plan went on \+83/);
+  });
+
+  it('a trade of two places that the bell was faster than puts the stock down, and nobody speaks of homework', () => {
+    const game = createSampleGame({ startAt: 'monday' }), late = (symbol) => ({ ok: false, why: 'locked', symbol });
+    window.innerWidth = width;
+    render(<FlagshipGame game={{ ...game, act: { ...game.act, trade: late } }} />);
+    ['Lineup', /^MU, Core/, /^GEV, Star/].forEach((name) => press(name));
+    expect([has(/picked up|trade places with it/), has('See the plan, MU'), /homework/.test(text())]).toEqual([false, false, false]);
+    sound(game);
+  });
+
+  it('two calls of one week that read the same are two rows of the record', () => {
+    const one = { symbol: 'GEV', week: 'week 1', text: '', did: 'You sided with Coach: keep GEV\'s plan', right: 'coach' };
+    window.innerWidth = width;
+    render(<FlagshipGame game={gameWith(createSampleGame({ startAt: 'monday' }), (facts) => ({ ...facts, pastSplits: [{ ...one, day: 'Fri', worth: 24 }, { ...one, day: 'Mon', worth: 31 }] }))} />);
+    if (width === PHONE) press(/^Huddle\. /);
+    press('Record');
+    expect(buttons(/^Wk 1/).map(said)).toEqual(['Wk 1 You sided with Coach: keep GEV\'s plan +24', 'Wk 1 You sided with Coach: keep GEV\'s plan +31']);
   });
 
   it('a stock that does not trade says so wherever it stands', async () => {

@@ -25,6 +25,15 @@ export const useLowWindow = () => useMedia('(max-height: 799px)');
 
 const layoutFor = (width) => (width >= ROOM.roomy ? 'roomy' : width >= ROOM.docked ? 'docked' : 'phone');
 
+/** Measures a box, now and whenever its size changes. @returns what ends that */
+export function watchSize(el, measure) {
+  measure();
+  if (typeof ResizeObserver !== 'function') return undefined;
+  const watch = new ResizeObserver(measure);
+  watch.observe(el);
+  return () => watch.disconnect();
+}
+
 /**
  * Something that follows from how large a box is: a layout, the size of a
  * figure. Null until the box has been measured, before anything is drawn.
@@ -33,12 +42,8 @@ const layoutFor = (width) => (width >= ROOM.roomy ? 'roomy' : width >= ROOM.dock
 export function useRoom(box, workOut) {
   const [room, setRoom] = useState(null);
   useLayoutEffect(() => {
-    const el = box.current, measure = () => { const { width, height } = el.getBoundingClientRect(); setRoom(workOut(width || window.innerWidth, height || window.innerHeight)); };
-    measure();
-    if (typeof ResizeObserver !== 'function') return undefined;
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
+    const el = box.current;
+    return watchSize(el, () => { const { width, height } = el.getBoundingClientRect(); setRoom(workOut(width || window.innerWidth, height || window.innerHeight)); });
   }, [box, workOut]);
   return room;
 }

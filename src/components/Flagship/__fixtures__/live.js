@@ -55,15 +55,18 @@ const rivalHas = (many) => (facts) => {
   const { rival } = facts.seats, has = facts.rivalLineup(0).slice(0, many), lost = facts.rivalLineup(0).slice(many);
   return { ...facts, rivalLineup: (day, seat = rival) => facts.rivalLineup(day, seat).filter((s) => seat !== rival || has.includes(s)), drafted: (seat) => (seat === rival ? has : facts.drafted(seat)), sideOf: (s) => (lost.includes(s) ? 'taken' : facts.sideOf(s)) };
 };
+/** How far this stock moves on a normal day, nobody has worked out. Then nobody can have a plan for it or play it either: both are counted in normal days. */
+const unmeasured = (symbol) => (facts) => (facts.hasPlan(symbol) || facts.sideOf(symbol) === 'rival' ? facts : { ...facts, stock: (s) => (s === symbol ? { ...facts.stock(s), normalDayPct: null } : facts.stock(s)) });
 /** At an open check. */
 const atCheck = (change) => (facts) => ({ ...facts, check: (day) => { const open = facts.check(day); return open && facts.phase === 'check' && day === facts.day ? { ...open, ...change(open) } : open; } });
 
 /**
- * What a live game can be without, each by its name: what the facts a screen reads say then, and which stocks do not trade.
- * @type {Object<string, { change: (facts: Object) => Object, still?: string[] }>}
+ * What a live game can be without, each by its name: what the facts a screen reads say then, which stocks do not trade,
+ * when it shows (in the week, before it, or both), and on which stock, if it is another one than GEV.
+ * @type {Object<string, { change: (facts: Object) => Object, still?: string[], shows?: 'week'|'before'|'both', symbol?: string }>}
  */
 export const MISSING = {
-  'one of our stocks has no price and no last close': { change: unpriced('GEV'), still: ['GEV'] },
+  'one of our stocks has no price and no last close': { change: unpriced('GEV'), still: ['GEV'], shows: 'both' },
   'one of theirs has none': { change: unpriced('TSLA'), still: ['TSLA'] },
   'a free agent has none': { change: unpriced('NRG'), still: ['NRG'] },
   'only Shadow has named a free agent': { change: named({ coach: null }) },
@@ -72,16 +75,22 @@ export const MISSING = {
   'there is no free agent left': { change: (facts) => ({ ...named({ shadow: null, coach: null, pool: [], ready: [] })(facts), free: () => [], freeOrder: () => ({ shadow: [], coach: [] }) }) },
   'the rival has three stocks': { change: rivalHas(3) },
   'the rival has none': { change: rivalHas(0) },
-  'the rival has no coach, and another team has none': { change: (facts) => { const teams = facts.teams.map((team, seat) => (seat < 2 ? { ...team, coach: undefined } : team)); return { ...facts, teams, rival: teams[facts.seats.rival] }; } },
+  'the rival has no coach, and another team has none': { shows: 'both', change: (facts) => { const teams = facts.teams.map((team, seat) => (seat < 2 ? { ...team, coach: undefined } : team)); return { ...facts, teams, rival: teams[facts.seats.rival] }; } },
   'the coach has named no Star and no place, and has not said how bold or who makes room': {
     change: (facts) => ({
       ...facts, planned: (day) => [facts.planned(day)[0], null], placeFor: (...asked) => ({ ...facts.placeFor(...asked), coach: null }), stylesOf: (symbol) => ({ ...facts.stylesOf(symbol), coach: null }), ours: (asked) => facts.ours(asked).filter((o) => o.by !== 'coach'),
       makesRoom: (...asked) => { const { shadow, coach, choices } = facts.makesRoom(...asked); return { shadow, coach: null, choices: choices.filter((s) => s === shadow || s !== coach) }; },
     }),
   },
-  'the two have no words about any stock': { change: (facts) => ({ ...facts, coachLine: () => null, studyLine: () => null }) },
-  'nobody has read a chart yet': { change: (facts) => ({ ...facts, looks: () => undefined }) },
-  'the stocks have no company names and no facts': { change: (facts) => ({ ...facts, stock: (symbol) => ({ ...facts.stock(symbol), name: undefined, fact: undefined }) }) },
+  'the two have no words about any stock': { shows: 'both', change: (facts) => ({ ...facts, coachLine: () => null, studyLine: () => null }) },
+  'nobody has read a chart yet': { shows: 'both', change: (facts) => ({ ...facts, looks: () => undefined }) },
+  'nobody has worked out how far one stock moves on a normal day': { shows: 'both', change: unmeasured('PWR'), symbol: 'PWR' },
+  'the stocks have no company names and no facts': { shows: 'both', change: (facts) => ({ ...facts, stock: (symbol) => ({ ...facts.stock(symbol), name: undefined, fact: undefined }) }) },
   'an answer at the check is still on its way, after the time for it': { change: (facts) => atCheck(({ views, why }) => ({ views: { ...views, coach: null }, why: { ...why, coach: null } }))({ ...facts, now: facts.phase === 'check' ? facts.now + 40 * 60_000 : facts.now }) },
   'nobody has worked out the chance': { change: (facts) => ({ ...facts, chance: null }) },
+  'the player has no direction yet': { shows: 'both', change: (facts) => ({ ...facts, direction: null, loadout: { ...facts.loadout, direction: null }, fitsDirection: () => false }) },
+  'no direction is being studied': { shows: 'before', change: (facts) => ({ ...facts, nextDirection: null }) },
+  'no stock opens the board yet': { shows: 'before', change: (facts) => ({ ...facts, opensWith: () => [] }) },
+  'the coach has named nobody for this pick': { shows: 'before', change: (facts) => ({ ...facts, draftBoard: () => ({ ...facts.draftBoard(), coach: [] }) }) },
+  'the coach has named nobody for the pick after it': { shows: 'before', change: (facts) => ({ ...facts, wantsAfter: (symbol) => { const next = facts.wantsAfter(symbol); return next && { ...next, coach: undefined }; } }) },
 };

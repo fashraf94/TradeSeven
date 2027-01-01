@@ -28,6 +28,10 @@ export const score = (n) => `${n < 0 ? MINUS : ''}${Math.abs(n).toLocaleString('
 const tenthsOf = (n) => Math.round((n + Math.sign(n) * 1e-9) * 10) / 10;
 /** A move, one decimal: +2.9%, −0.5%, 0.0%. A dash when there is none. */
 export const percent = (n) => { const t = Number.isFinite(n) ? tenthsOf(n) : null; return t === null ? NONE : `${t > 0 ? '+' : t < 0 ? MINUS : ''}${Math.abs(t).toFixed(1)}%`; };
+/** How far a stock moves on a normal day, in percent. No number (NaN) while nobody has worked that out. */
+export const normalOf = ({ normalDayPct: n }) => (Number.isFinite(n) ? n : NaN);
+/** The same in words: 3.2%, or nothing. */
+export const usualDay = (stock) => { const n = normalOf(stock); return n ? `${n.toFixed(1)}%` : ''; };
 /** Which way a move goes, as it is written: 1, -1, or 0 for one that reads 0.0% or is not there. What a screen colors goes by this. */
 export const wayOf = (n) => (Number.isFinite(n) ? Math.sign(tenthsOf(n)) || 0 : 0);
 /** One for all: making a new one for every price took longer than everything else a screen works out. */
@@ -72,6 +76,9 @@ export const sentences = (...list) => list.filter(Boolean).join(' ');
 
 /** A company's name; nothing when it has none of its own, or the same as its symbol. */
 export const nameOf = ({ symbol, name }) => (name && name !== symbol ? name : '');
+
+/** Everything there is to say about one row, for a screen reader. What is not there leaves no gap. */
+export const commas = (...list) => list.filter(Boolean).join(', ');
 
 /** Who likes a stock, for a screen reader: the lists show it as two dots. */
 export const likedText = ({ shadow, coach }) => (shadow && coach ? ', both like it' : shadow ? ', Shadow likes it' : coach ? ', Coach likes it' : '');

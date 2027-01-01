@@ -9,6 +9,7 @@ import { tappedNow } from '../uiState';
 import { nameOf, sentences } from '../words';
 import { aboutModel, aboutWhom } from './aboutModel';
 import { splitLine, tieModel } from './checkModel';
+import { headOf as draftHead, turnOf } from './draftModel';
 import { freeHero, freeLine, freeModel, nightLine } from './freeModel';
 import { huddleModel, weekHead, weekMoment } from './huddleModel';
 import { lineupModel } from './lineupModel';
@@ -36,6 +37,8 @@ function onStock(facts, ui, docked, tapped) {
  * words. The order counts: what the player did goes before the week, and the week before what came up on the screen.
  */
 const TOPICS = Object.freeze({
+  /** The player's own turn in the draft, for the page that lies over the board: the board says it itself. */
+  turn: (facts) => { const turn = turnOf(facts); return turn.mine ? { key: `${turn.pick}`, say: () => headline(draftHead(facts, turn)) } : NOTHING; },
   /** A new stock on the team, in the words of its card. */
   signed: (facts, ui) => (!facts.signed ? NOTHING : { key: facts.signed.symbol, say: () => { const { symbol, head, joined } = freeModel(facts, ui).card; return `${head.text}: ${named(facts, symbol)}. ${joined.line} Shadow: ${freeLine(facts, ui).text}`; } }),
   /** A night the player asked Shadow to spend on a stock. */
@@ -59,13 +62,16 @@ const TOPICS = Object.freeze({
   },
 });
 
+/** The ones that there are before the week. */
+const BEFORE_IT = ['turn', 'page'];
+
 /**
  * @param {boolean} docked the Huddle stands beside the screen and says what both think
  * @param {Object|null} was what this gave last; null = the game has just opened, and only the week is told
  * @returns {{ keys: Object, text: string, by: string }|null} null while nothing is new. Else the keys of now, the first news in words, and the topic it comes from
  */
 export function spokenModel(facts, ui, docked, was) {
-  const before = was?.keys, now = Object.entries(TOPICS).map(([name, topic]) => ({ name, ...(facts.stage === 'week' || name === 'page' ? topic(facts, ui, docked, before) : NOTHING) }));
+  const before = was?.keys, now = Object.entries(TOPICS).map(([name, topic]) => ({ name, ...(facts.stage === 'week' || BEFORE_IT.includes(name) ? topic(facts, ui, docked, before) : NOTHING) }));
   const news = now.filter(({ name, key }) => (before ? key !== before[name] : name === 'week'));
   if (was && !news.length) return null;
   const keys = Object.fromEntries(now.map(({ name, key }) => [name, key]));

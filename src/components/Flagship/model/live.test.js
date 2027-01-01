@@ -17,13 +17,14 @@ import { aboutModel } from './aboutModel';
 import { analysisModel } from './analysisModel';
 import { bombModel } from './bombModel';
 import { levelsModel } from './chartModel';
+import { draftModel } from './draftModel';
 import { faceLabel } from './faceModel';
 import { freeLine, freeModel } from './freeModel';
 import { groupModel } from './groupModel';
 import { huddleLine } from './huddleLine';
-import { huddleModel } from './huddleModel';
+import { huddleModel, usualMove } from './huddleModel';
 import { lineupModel } from './lineupModel';
-import { firstPage } from './loadoutModel';
+import { coachSheet, directionSheet, firstPage } from './loadoutModel';
 import { matchModel } from './matchModel';
 import { notesOn, openNote } from './notesModel';
 import { pageModel } from './pageModel';
@@ -146,6 +147,8 @@ describe('a stock without a price', () => {
 describe('with something missing', () => {
   /** A moment of the week as a live game without it would tell it, and how the two answer one of the player's questions then. */
   const at = (startAt, name) => { const { change, still = [] } = MISSING[name]; noPriceFor(...still); return change(createSampleGame({ startAt, calm: true }).snapshot()); };
+  /** The same day, some half hours after its bell. */
+  const during = (facts, step) => { const later = factsOf({ ...facts.state, phase: 'open', step }); return { ...later, stock: facts.stock }; };
   const asked = (facts, id) => { const { shadow, coach } = huddleModel(facts, ui(['askHuddle', id]), 1); return [shadow, coach]; };
   const pageOf = (facts, symbol) => { const page = pageModel(facts, symbol, ui(['see', symbol])); return { page, analysis: analysisModel(facts, page), bombs: bombModel(facts, page), levels: levelsModel(facts, page) }; };
   const SILENT = { verdict: 'Still thinking', line: 'I have no answer yet.' }, LOOKING = { verdict: 'Still looking', line: 'I have not found one yet.' };
@@ -194,6 +197,41 @@ describe('with something missing', () => {
     expect([huddle.shadow.verdict, huddle.shadow.worth, huddle.coach]).toEqual(['Bank it now', 'Keep +58', { how: null, ...SILENT, worth: '' }]);
     for (const tab of ['match', 'lineup', 'free', 'group']) expect(huddleLine(facts, tab, { free: freeLine(facts, START), group: { who: 'coach', text: '' } }).text).toBe('They talk about GEV. One is still thinking.');
     expect([analysis.coach.verdict, analysis.coach.words, sevenModel(facts).argued]).toEqual(['Still thinking', 'I have no answer yet.', { text: 'They talk about GEV. Once that is settled you can change the plans.', button: 'Hear what they say' }]);
+  });
+
+  it('a player who has not studied an idea yet is asked to pick one, and nobody looks for what fits it', () => {
+    const facts = at('wednesday', 'the player has no direction yet'), sheet = directionSheet(facts, { what: 'direction', when: 'now', loadout: facts.loadout }), none = { id: null, name: 'None yet', words: 'Pick one, and Shadow looks there first.' };
+    expect([firstPage(facts).direction, sevenModel(facts).next.direction, recordModel(facts).direction]).toEqual(['None yet', none, null]);
+    expect([sheet, sheet.directions.some((d) => d.on), sheet.done]).toMatchObject([none, false, { text: 'Pick a direction', off: true }]);
+    expect(freeModel(facts, START).small.map((q) => q.id)).toEqual(['beat', 'move']);
+    expect(freeModel(at('wednesday', 'nobody has named one'), START).small.map((q) => q.id)).toEqual(['beat', 'fit', 'move']);
+    const picked = directionSheet(facts, { what: 'direction', when: 'now', loadout: { ...facts.loadout, direction: 'shop' } });
+    expect([picked.name, picked.done]).toEqual(['Shoppers', { text: 'Equip Shoppers', off: false }]);
+  });
+
+  it('a loadout says nothing of a board that is not there, nor of a next direction that nobody studies', () => {
+    const facts = at('loadout', 'no stock opens the board yet'), edit = (what) => ({ what, when: 'now', loadout: facts.loadout });
+    expect([firstPage(facts).opens, coachSheet(facts, edit('coach')).opens, coachSheet(facts, edit('coach')).board]).toEqual(['', '', []]);
+    expect([directionSheet(facts, edit('direction')).next.name, directionSheet(at('loadout', 'no direction is being studied'), edit('direction')).next]).toEqual(['Weight loss shots', null]);
+  });
+
+  it('an agent that has named no stock in the draft is still looking, and only the wishes there are are told', () => {
+    const facts = at('draft', 'the coach has named nobody for this pick'), { wants } = draftModel(facts, START), next = draftModel(at('draft', 'the coach has named nobody for the pick after it'), ui(['openRow', 'GEV'])).rows.find((r) => r.open);
+    expect([wants.shadow.symbol, wants.shadow.text, wants.coach, wants.agree]).toEqual(['GEV', 'Draft GEV', { who: 'coach', symbol: null, name: 'Still looking', line: 'I have not named one yet.', state: 'quiet' }, false]);
+    expect(next.after).toBe('Then your team would want MU.');
+  });
+
+  it('a stock whose normal day nobody has worked out says so, or says nothing', () => {
+    const name = 'nobody has worked out how far one stock moves on a normal day', board = at('draft', name), { page, bombs, levels } = pageOf(board, 'PWR'), row = draftModel(board, START).rows.find((r) => r.symbol === 'PWR');
+    expect([row.usual, usualMove(board, 'PWR').text, page.status.facts.map((f) => f.text)]).toEqual(['', '', ['as your Star']]);
+    const first = { ...board, draftBoard: () => ({ ...board.draftBoard(), coach: ['PWR'] }) }; // one the coach names all the same
+    expect([draftModel(first, START).wants.coach.more, draftModel(board, START).wants.coach.more]).toEqual(['', '2.8% on a normal day']);
+    // the scale of its day is counted in normal days, so it stays empty, also while the stock trades
+    const day = pageOf(during(at('wednesday', name), 6), 'PWR'), story = 'Nobody has worked out a normal day for PWR yet, so nobody can say where its bombs are.';
+    for (const b of [bombs, day.bombs]) expect([b.about, b.story, b.started, b.line, b.bead, b.plan, b.toGo, new Set(b.levels.flatMap((l) => [l.move, l.price, l.tag]))]).toEqual(['Its normal day', story, false, [], null, null, null, new Set(['\u2013', ''])]);
+    expect([bombs.from, day.bombs.from, levels.levels]).toEqual([expect.stringMatching(/^From \$/), expect.stringMatching(/^From \$/), null]);
+    const theirs = { ...board, stage: 'week', sideOf: () => 'rival', rivalLineup: () => [] };
+    expect([pageOf(theirs, 'PWR').analysis.shadow.verdict, aboutModel(theirs, START, { symbol: 'PWR', side: 'rival', how: 'look' }).shadow.verdict]).toEqual(['Hard to say', 'Hard to say']);
   });
 
   it('a chance nobody has worked out is not shown', () => {

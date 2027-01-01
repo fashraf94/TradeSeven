@@ -196,7 +196,7 @@ export const TRUTHS = {
     return keeps || !!other;
   })],
   'the words over the story of a day say what it is about': [15000, forStocks(['mine', 'rival', 'taken', 'free'], ({ bombs: { about, story } }, _, wrong) => {
-    const is = /^A normal day for /.test(story) ? 'Its normal day' : /^(?:Needs |It runs to |It has passed |It has fallen |It reached \$[\d.,]+, its bank price)/.test(story) ? 'What has to happen' : 'What happened';
+    const is = /^(?:A|Nobody has worked out a) normal day for /.test(story) ? 'Its normal day' : /^(?:Needs |It runs to |It has passed |It has fallen |It reached \$[\d.,]+, its bank price)/.test(story) ? 'What has to happen' : 'What happened';
     if (about !== is) wrong(`${about}: ${story}`);
   })],
 
@@ -270,10 +270,16 @@ export const TRUTHS = {
     return 1;
   })],
   'a coach that wants a stock as a Star says what it likes about it, or why it plays it all the same': [200, forStocks(['mine'], ({ symbol, page, analysis, sheet }, { facts, tabs }, wrong) => {
-    const why = (day) => (facts.coachMood(symbol, day) > 0 ? facts.coachLine(symbol, day) ?? '' : facts.studied(symbol, day) ? 'We have studied it, and a Star needs that.' : 'Nobody else is studied, so it stands in.');
+    const why = (day) => (facts.coachMood(symbol, day) > 0 ? facts.coachLine(symbol, day) ?? '' : !facts.studied(symbol, day) ? 'Nobody else is studied, so it stands in.' : facts.studied(symbol, facts.day) ? 'We have studied it, and a Star needs that.' : 'Shadow reads it tonight, and a Star needs that.');
     const on = page.leaves || page.joins ? facts.day : page.planDay, says = [[analysis.coach.verdict, analysis.coach.words, on], [sheet.coach.verdict, sheet.coach.line, on], [tabs.lineup.says.coach.verdict, tabs.lineup.says.coach.line, facts.day]].filter(([verdict]) => [`${symbol} is my Star`, 'Star for me'].includes(verdict));
     for (const [verdict, line, day] of says) if (line !== 'You moved my Star. I follow your lineup.' && !(line ?? '').startsWith(why(day))) wrong(`${verdict}: ${line}`);
     return says.length > 0 && facts.coachMood(symbol, on) <= 0;
+  })],
+  'nobody has studied what Shadow only reads tonight': [70, forStocks(['mine', 'free'], ({ symbol, page, analysis, sheet, about }, { facts, tabs }, wrong) => {
+    if (facts.study[symbol] == null || facts.studied(symbol, facts.day)) return 0;
+    const stars = Object.values(tabs.lineup.says).filter(({ verdict }) => verdict === `${symbol} is my Star`);
+    within([page, analysis, sheet, about, stars, tabs.free.card?.symbol === symbol && tabs.free.card]).texts.filter((t) => /I studied it|We have studied it/.test(t)).forEach(wrong);
+    return 1;
   })],
   'a stock\'s page and its sheet give it the same place': [2500, forStocks(['mine'], ({ page, analysis, sheet }, _, wrong) => {
     if (page.joins) return 0; // it has no sheet before it plays

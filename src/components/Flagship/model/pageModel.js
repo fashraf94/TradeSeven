@@ -4,7 +4,7 @@
 // plan counts for it, how its day goes, and the one or two things the player
 // can do about it.
 
-import { dayName, inPoints, marketTime, money, nameOf, percent, placeName, placeTimes, wayOf } from '../words';
+import { dayName, inPoints, marketTime, money, nameOf, percent, placeName, placeTimes, usualDay, wayOf } from '../words';
 import { splitLine, tieModel } from './checkModel';
 import { turnOf, whoTook } from './draftModel';
 import { lately, roomFor } from './freeModel';
@@ -42,9 +42,9 @@ function endedText(facts, today) {
 /** The line on top of the page: what is going on with this stock right now, and the few numbers behind it. */
 function statusOf(facts, s) {
   const { symbol, side, mine, free, board, drafted, place, joins, leaves, today, making, has, wait, tie } = s, { day, started, over, signed } = facts, fact = (text, ink = null) => ({ text, ink }), moved = (n, text) => fact(text, { 1: 'up', [-1]: 'down' }[wayOf(n)]);
-  const usual = fact(`${facts.stock(symbol).normalDayPct.toFixed(1)}% on a normal day`), did = lately(facts, symbol), ran = fact(`${did.text} ${did.span}`.trim(), { 1: 'up', [-1]: 'down' }[did.way]);
+  const normal = usualDay(facts.stock(symbol)), usual = normal && fact(`${normal} on a normal day`), did = lately(facts, symbol), ran = fact(`${did.text} ${did.span}`.trim(), { 1: 'up', [-1]: 'down' }[did.way]);
   const pct = today ? today.pct : facts.dayMove(symbol), move = started && moved(pct, percent(pct)), role = place >= 0 && fact(`your ${placeName(place)}`), closed = facts.step >= facts.closeStep;
-  const say = (text, ink, ...list) => ({ text, ink, facts: list });
+  const say = (text, ink, ...list) => ({ text, ink, facts: list.filter((f) => f?.text) }); // what nobody knows leaves no gap
   if (making) return say('They are writing a plan', 'teal', usual);
   if (board) return say(drafted ? 'On your team' : has ? 'On the board, with a plan' : 'On the board, no plan yet', has ? 'teal' : null, usual, fact('as your Star'));
   if (side === 'gone') return say(`${whoTook(facts, symbol)} took it`, null, usual);
@@ -76,8 +76,9 @@ function actionsOf(facts, s) {
   const act = (id, text, kind = 'primary') => ({ id, text, kind }), off = (text) => [act('off', text, 'off')], watch = act('watch', state.watching[symbol] ? 'Watching it' : 'Tell me when it starts', state.watching[symbol] ? 'watching' : 'primary');
   if (board) { // the clock runs on while they write, so the pick never waits for the plan
     if (drafted) return [];
-    const pick = turnOf(facts).mine ? [act('draft', `Draft ${symbol}${has ? ' with this plan' : ''}`, 'you')] : off(making ? 'Writing the plan...' : 'Wait for your pick');
-    return has || making ? pick : [act('write', 'Make a plan', 'ghost'), ...pick];
+    const pick = turnOf(facts).mine ? act('draft', `Draft ${symbol}${has ? ' with this plan' : ''}`, 'you') : act('wait', 'Wait for your pick', 'off');
+    // while they write, their button says so in the same place: the other one must not grow under the finger
+    return has ? [pick] : [making ? act('writing', 'Writing the plan...', 'off') : act('write', 'Make a plan', 'ghost'), pick];
   }
   if (making) return off('Writing the plan...');
   if (tie) return [act('shadow', tie.shadow.verdict), act('coach', tie.coach.verdict, 'gold')].filter(({ id }) => tie[id].how); // nobody sides with an agent that has no answer yet

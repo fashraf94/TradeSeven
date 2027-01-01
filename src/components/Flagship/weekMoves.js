@@ -23,6 +23,8 @@ export function weekMoves({ facts, act, ui, go, onEdit, docked = false }) {
 
   return {
     tapped, look, see,
+    /** Escape puts back what the player tapped, picked up or put on the free agents' card, unless something lies over the tab: that closes first. */
+    escape: (e) => { if (e.key === 'Escape' && (tapped || ui.card) && !ui.page && !ui.huddle) go.untap(); },
     /** The first line of help, about the clock, stands until the player has done anything at all. */
     hint: !!act.play && ui.hint && phase === 'before' && facts.day === 0 && ui.tab === 'match',
 
@@ -33,7 +35,7 @@ export function weekMoves({ facts, act, ui, go, onEdit, docked = false }) {
       act.play();
     }),
 
-    /** The lineup's own taps: the first picks a stock up, the second trades the two places, or says why not. */
+    /** The lineup's own taps: the first picks a stock up, the second trades the two places, or says what the stock lacks for a Star's place. When the bell was faster the places are locked, and the tab says that itself. */
     card: ({ symbol }, canTrade) => {
       const lifted = tapped?.how === 'lift' ? tapped.symbol : null;
       if (!canTrade) look(symbol, 'mine');
@@ -41,7 +43,7 @@ export function weekMoves({ facts, act, ui, go, onEdit, docked = false }) {
       else if (!lifted) tap(symbol, 'mine', 'lift');
       else {
         const answer = act.trade(lifted, symbol);
-        if (answer.ok) go.untap(); else tap(answer.symbol, 'mine', 'denied');
+        if (answer.why === 'star_not_studied') tap(answer.symbol, 'mine', 'denied'); else go.untap();
       }
     },
     undoLineup: () => { act.undoLineup(); go.untap(); },

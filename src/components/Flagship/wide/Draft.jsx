@@ -14,6 +14,7 @@ import { AboutActions, Bubbles, Headline, NoteRow } from '../huddle/Talk';
 import { draftModel } from '../model/draftModel';
 import { draftTalk } from '../model/draftTalkModel';
 import { splitAt } from '../model/stageModel';
+import { commas } from '../words';
 import { Button, CloseButton } from '../parts/Buttons';
 import { DirectionMark } from '../parts/Direction';
 import { Figure } from '../parts/Figure';
@@ -79,7 +80,7 @@ function Board({ rows, coach, direction, roomy, onOpen }) {
       <ul tabIndex={-1} data-scroll="bar" style={{ flex: 1, minHeight: 0, margin: 0, padding: '0 0 18px', overflowY: 'auto', overflowX: 'hidden', listStyle: 'none' }}>
         {rows.map(({ symbol, name, label, read, usual, inDirection, plan, likes, open }) => (
           <li key={symbol}>
-            <button type="button" onClick={() => onOpen(symbol)} aria-pressed={open} aria-label={roomy ? `${label}, ${read}, ${usual} on a normal day` : label} style={{ ...line(roomy), width: '100%', minHeight: 46, border: 0, borderTop: `1px solid ${tint('white', 7)}`, background: open ? soft(C.you, 16) : 'transparent', textAlign: 'left', cursor: 'pointer' }}>
+            <button type="button" onClick={() => onOpen(symbol)} aria-pressed={open} aria-label={roomy ? commas(label, read, usual && `${usual} on a normal day`) : label} style={{ ...line(roomy), width: '100%', minHeight: 46, border: 0, borderTop: `1px solid ${tint('white', 7)}`, background: open ? soft(C.you, 16) : 'transparent', textAlign: 'left', cursor: 'pointer' }}>
               <span style={type(18, 23, 700)}>{symbol}</span><span style={{ minWidth: 0, ...type(14.5, 19), color: C.ink2, ...ONE_LINE }}>{name}</span>
               {roomy && <><span style={{ ...type(14.5, 19), color: C.ink2, whiteSpace: 'nowrap' }}>{read}</span><span style={{ ...digits(14, 19, 500), ...RIGHT, color: C.ink2 }}>{usual}</span></>}
               <span style={{ display: 'flex', justifyContent: 'center' }}>{inDirection && <DirectionMark id={direction} size={18} />}</span>
@@ -125,7 +126,7 @@ function BothTeams({ facts, team, calm }) {
  * @param {Object} onPage what can be done on a stock's page (../FlagshipGame.jsx)
  */
 export default function Draft({ facts, ui, calm, roomy, on, onPage, more }) {
-  const { full, mine, seconds, count, slots, round, wants, rows, team, finish } = draftModel(facts, ui, BOARD), talk = draftTalk(facts, ui), { about, title, line: words, ink, scene, moods, symbol } = talk;
+  const { full, mine, seconds, head, count, slots, round, wants, rows, team, finish } = draftModel(facts, ui, BOARD), talk = draftTalk(facts, ui), { about, title, line: words, ink, scene, moods, symbol } = talk;
   const coach = facts.coach.id, { page } = ui, looks = about === 'stock', board = useRef(null), turn = mine && facts.state.picks.length, seen = useRef(turn);
   // when the turn changes the best of what is left stands on top again
   useEffect(() => { if (seen.current !== turn) { seen.current = turn; board.current?.querySelector('[data-scroll]')?.scrollTo?.({ top: 0, behavior: calm ? 'auto' : 'smooth' }); } }, [turn, calm]);
@@ -146,7 +147,9 @@ export default function Draft({ facts, ui, calm, roomy, on, onPage, more }) {
         )}
       </main>
       <Dock topic={`${about}:${symbol ?? ''}`} side={mine && looks && <PickClock seconds={seconds} size={44} />} foot={foot}>
-        <span role="status" style={HIDDEN}>{looks ? (facts.state.writing[symbol] ? 'They are writing a plan.' : title) : mine || full ? `${title}. ${words}` : ''}</span>
+        {/* whose turn it is, and the stock the player looks at: each is said when it is another one, whatever the other says */}
+        <span role="status" style={HIDDEN}>{mine || full ? `${head.title}. ${head.line}` : ''}</span>
+        <span role="status" style={HIDDEN}>{looks ? (facts.state.writing[symbol] ? 'They are writing a plan.' : title) : ''}</span>
         <Scene scene={scene} coach={coach} moods={moods} calm={calm} docked onSee={talk.see ? () => on.see(symbol) : null} />
         {looks && <CloseButton onPress={on.back} label="Back to what they want" style={{ position: 'absolute', right: 4, top: 2 }} />}
         <Headline title={title} line={words} ink={inkOf(ink)} />

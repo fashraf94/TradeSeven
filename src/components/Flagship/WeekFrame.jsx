@@ -20,29 +20,37 @@ import { huddleLine } from './model/huddleLine';
 import { lineupDay } from './model/lineupModel';
 import { sheetModel } from './model/sheetModel';
 import { asPart } from './parts/frame';
-import { useShortScreen } from './parts/useMedia';
+import { useShortScreen, watchSize } from './parts/useMedia';
 import { weekMoves } from './weekMoves';
 
 /** The room the Huddle's button takes at the foot of a tab. */
 const FOOT = 92;
 
-/** How tall the open sheet is, and the tapped card scrolled clear of it. */
-function useSheetRoom(scroller, sheet, symbol, calm) {
-  const [room, setRoom] = useState(0);
-  useLayoutEffect(() => { setRoom(symbol && sheet.current ? sheet.current.offsetHeight : 0); }, [symbol, sheet]);
+const CLOSED = Object.freeze({ room: 0, symbol: '', how: '' });
+/** How tall the open sheet is, whatever it says by now. The tapped card is scrolled clear of it when it opens and when it says something else; while it only grows, the tab stays where the player has it. */
+function useSheetRoom(scroller, sheet, { symbol, how } = CLOSED, calm = false) {
+  const [open, setOpen] = useState(CLOSED), cleared = useRef(CLOSED);
+  useLayoutEffect(() => {
+    if (!symbol) { setOpen(CLOSED); return undefined; }
+    const el = sheet.current;
+    return watchSize(el, () => setOpen((was) => (was.room === el.offsetHeight && was.symbol === symbol && was.how === how ? was : { room: el.offsetHeight, symbol, how })));
+  }, [symbol, how, sheet]);
   useEffect(() => {
-    const box = scroller.current, card = symbol && room && box ? [...box.querySelectorAll('[data-symbol]')].find((el) => el.dataset.symbol === symbol) : null;
+    const was = cleared.current, box = scroller.current;
+    cleared.current = open;
+    if (!open.symbol || (was.symbol === open.symbol && was.how === open.how)) return;
+    const card = [...box.querySelectorAll('[data-symbol]')].find((el) => el.dataset.symbol === open.symbol);
     if (!card) return;
-    const by = card.getBoundingClientRect().bottom - (box.getBoundingClientRect().bottom - room - 8) + 12;
+    const by = card.getBoundingClientRect().bottom - (box.getBoundingClientRect().bottom - open.room - 8) + 12;
     if (by > 0) box.scrollBy?.({ top: by, behavior: calm ? 'auto' : 'smooth' });
-  }, [symbol, room, scroller, calm]);
-  return room;
+  }, [open, scroller, calm]);
+  return open.room;
 }
 
 /** @param {Function} onEdit opens the loadout's sheets (weekMoves.js) */
 export default function WeekFrame({ facts, act, ui, go, calm, onEdit }) {
   const does = weekMoves({ facts, act, ui, go, onEdit }), { tapped } = does, onSheet = tapped && tapped.side !== 'free' ? tapped : null; // a free agent opens on its own tab's card
-  const scroller = useRef(null), sheetBox = useRef(null), room = useSheetRoom(scroller, sheetBox, onSheet?.symbol, calm);
+  const scroller = useRef(null), sheetBox = useRef(null), room = useSheetRoom(scroller, sheetBox, onSheet ?? undefined, calm);
   const { shown } = lineupDay(facts, ui), looked = ui.tab === 'lineup' ? shown : facts.day, short = useShortScreen();
 
   // a new tab starts at its top
@@ -57,7 +65,7 @@ export default function WeekFrame({ facts, act, ui, go, calm, onEdit }) {
   }[ui.tab], line = () => huddleLine(facts, ui.tab, { free: ui.tab === 'free' ? freeLine(facts, ui) : null, group: groupLine(facts) });
 
   return (
-    <div onKeyDown={(e) => { if (e.key === 'Escape' && tapped) go.untap(); }} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <div onKeyDown={does.escape} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <Stage facts={facts} tab={ui.tab} folded={ui.huddle || short} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
       <main style={{ position: 'relative', flex: 1, minHeight: 0 }}>
         {/* the tab stays as it was under the Huddle, out of sight and out of reach; what the keyboard goes to comes up clear of the sheet or the button over its foot */}

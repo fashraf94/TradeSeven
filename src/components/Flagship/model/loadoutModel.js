@@ -14,12 +14,15 @@ const boardOf = (facts, loadout) => facts.opensWith(loadout).map((symbol) => ({ 
 const sameHabits = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
 const sameLoadout = (a, b) => a.coach === b.coach && a.push === b.push && a.direction === b.direction && sameHabits(a.habits, b.habits);
 
+/** A player who has not studied any idea of their own yet. */
+export const NO_DIRECTION = Object.freeze({ id: null, name: 'None yet', words: 'Pick one, and Shadow looks there first.' });
+
 export function firstPage(facts) {
-  const { group, coach, direction, me, rival, seats, loadout } = facts, theirs = coachOf(rival.coach), record = (seat) => { const { wins, losses } = facts.recordOf(seat); return `${wins}\u2013${losses}`; };
+  const { group, coach, direction, me, rival, seats, loadout } = facts, theirs = coachOf(rival.coach), board = facts.opensWith(loadout), record = (seat) => { const { wins, losses } = facts.recordOf(seat); return `${wins}\u2013${losses}`; };
   return {
     week: `Week ${group.week} of ${GROUP.weeks}`, group: group.name, time: group.draft.time, when: `Draft ${group.draft.day}`,
     me: { name: me.name, who: `You and the ${coach.name}`, record: record(seats.you) }, rival: { name: rival.name, who: theirs ? `${rival.manager} and the ${theirs.name}` : rival.manager, record: record(seats.rival) },
-    opens: `It opens your board with ${listOf(facts.opensWith(loadout))}.`, studied: `${facts.studiedIn().length} studied`, coach: coach.name, direction: direction.name,
+    opens: board.length ? `It opens your board with ${listOf(board)}.` : '', studied: `${facts.studiedIn().length} studied`, coach: coach.name, direction: (direction ?? NO_DIRECTION).name,
   };
 }
 
@@ -44,11 +47,11 @@ export function coachSheet(facts, edit) {
 }
 
 export function directionSheet(facts, edit) {
-  const { loadout } = edit, { when, changed } = sheet(facts, edit), { directions, nextDirection } = facts, on = directions.find((d) => d.id === loadout.direction);
+  const { loadout } = edit, { when, changed } = sheet(facts, edit), { directions, nextDirection } = facts, on = directions.find((d) => d.id === loadout.direction) ?? NO_DIRECTION;
   return {
     when, id: on.id, name: on.name, words: on.words, coach: loadout.coach, board: boardOf(facts, loadout),
-    next: { name: nextDirection.name, line: `Shadow is still studying it. Ready ${nextDirection.ready}.` },
+    next: nextDirection && { name: nextDirection.name, line: `Shadow is still studying it. Ready ${nextDirection.ready}.` },
     directions: directions.map(({ id, name, words, plans }) => ({ id, name, words, on: id === on.id, guides: `Guides ${plans} of your plans`, studied: facts.studiedIn(id) })),
-    done: { text: `${changed ? 'Equip' : 'Keep'} ${on.name}`, off: false },
+    done: on.id ? { text: `${changed ? 'Equip' : 'Keep'} ${on.name}`, off: false } : { text: 'Pick a direction', off: true },
   };
 }

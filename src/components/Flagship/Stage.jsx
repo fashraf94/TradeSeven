@@ -83,7 +83,7 @@ export const Score = ({ side, name, value, at, ink, large }) => {
 /** Darker corners behind the two names and scores, so the figures never cost them their contrast. */
 export const Corners = ({ shown, style }) => <div aria-hidden="true" style={{ position: 'absolute', inset: 0, ...style, background: `radial-gradient(58% 74% at 0% 100%, ${C.shade} 0%, transparent 100%), radial-gradient(58% 74% at 100% 100%, ${C.shade} 0%, transparent 100%)`, opacity: shown ? 1 : 0, transition: glide('opacity', 0.3), pointerEvents: 'none' }} />;
 
-/** A side's agent, drawn once at its large size and scaled, so it glides when the stage folds. */
+/** A side's agent, drawn once at its large size and scaled, so it glides when the stage folds. Every side has one here: a team whose coach nobody knows shows its research agent, where the group's table leaves the place empty. */
 export const Side = ({ side, place: [size, x, y], drawn, ...figure }) => (
   <div style={{ position: 'absolute', [side]: x, top: y, width: drawn, height: drawn, transform: `scale(${size / drawn})`, transformOrigin: side === 'left' ? '0 0' : '100% 0', transition: glide(`${side}, top, transform`, MOVE), pointerEvents: 'none' }}>
     <Figure size={drawn} alive {...figure} />

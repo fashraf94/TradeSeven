@@ -47,7 +47,7 @@ export default function Week({ facts, act, ui, go, calm, roomy, onEdit, onPage, 
   }[ui.tab];
 
   return (
-    <div onKeyDown={(e) => { if (e.key === 'Escape' && tapped) go.untap(); }} style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+    <div onKeyDown={does.escape} style={{ flex: 1, minHeight: 0, display: 'flex' }}>
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Stage facts={facts} tab={ui.tab} folded={!!page} roomy={roomy} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
         <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>

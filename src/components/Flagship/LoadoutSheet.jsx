@@ -45,7 +45,7 @@ function Coach({ sheet, calm, on }) {
           <div style={{ flex: 'none', padding: '14px 16px 0' }}><CoachDetails sheet={sheet} on={on} /></div>
         </div>
       </div>
-      <Foot><div role="status" style={{ marginBottom: 10, ...type(13.5, 18), color: C.ink2, textAlign: 'center' }}>Your board opens with <span style={{ fontWeight: 700, color: C.ink }}>{opens}</span></div><Done what="coach" done={done} onPress={on.done} /></Foot>
+      <Foot><div role="status" style={{ marginBottom: 10, ...type(13.5, 18), color: C.ink2, textAlign: 'center' }}>{opens && <>Your board opens with <span style={{ fontWeight: 700, color: C.ink }}>{opens}</span></>}</div><Done what="coach" done={done} onPress={on.done} /></Foot>
     </>
   );
 }
@@ -73,10 +73,12 @@ function Direction({ sheet, on }) {
               </span>
             </button>
           ))}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 20, border: `1.5px solid ${tint('white', 8)}` }}>
-            <span style={{ flex: 'none', width: 46, height: 46, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 15, background: wash('white', 7), overflow: 'hidden' }}><Figure size={52} /></span>
-            <span style={{ minWidth: 0 }}><span style={{ display: 'block', ...type(15.5, 20, 700), color: C.ink2 }}>{next.name}</span><span style={{ display: 'block', ...type(12.5, 16), color: C.ink3 }}>{next.line}</span></span>
-          </div>
+          {next && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 20, border: `1.5px solid ${tint('white', 8)}` }}>
+              <span style={{ flex: 'none', width: 46, height: 46, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 15, background: wash('white', 7), overflow: 'hidden' }}><Figure size={52} /></span>
+              <span style={{ minWidth: 0 }}><span style={{ display: 'block', ...type(15.5, 20, 700), color: C.ink2 }}>{next.name}</span><span style={{ display: 'block', ...type(12.5, 16), color: C.ink3 }}>{next.line}</span></span>
+            </div>
+          )}
         </div>
       </div>
       <Foot><Done what="direction" done={done} onPress={on.done} /></Foot>
