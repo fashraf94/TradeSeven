@@ -396,6 +396,12 @@ describe('where the keys are', () => {
     act(() => box.focus());
     press(one('add'));
     expect(document.activeElement).toBe(host.querySelector('textarea'));
+    // Nor does a layer that somebody shuts from elsewhere leave the notebook with a claim to it.
+    act(() => box.focus());
+    press(close());
+    act(() => box.blur());
+    resize(1080, 740);
+    expect(document.activeElement).toBe(document.body);
     box.remove();
   });
   it('a row that goes with its shelf leaves it on the page it was on, and so does a room that turns: the year goes on', () => {
@@ -1365,6 +1371,42 @@ describe('the desktop: two pages', () => {
     clock.toEnd();
     expect([one('note').dataset.notebookNote, document.activeElement]).toEqual(['microsoft', one('[data-notebook-part-tab="proof"]')]);
   });
+  it('a press is taken or held as a whole: the year may end while it is down, and the second one does nothing', () => {
+    room = [900, 700];
+    const onTake = vi.fn();
+    const mouse = (kind, el, after) => send(el, new MouseEvent(kind, { bubbles: true, cancelable: true, detail: 1 }), after);
+    for (const at of ['story', 'proof']) {
+      const clock = clockOf();
+      act(() => root.render(null));
+      show({ reducedMotion: false, clock, onTake });
+      press(one('fill'));
+      clock.frame();
+      const tab = one(`[data-notebook-part-tab="${at}"]`);
+      mouse('mousedown', tab, 1000);
+      // A browser gives it the focus there, and the next note is due before the finger is up.
+      act(() => tab.focus());
+      clock.toEnd();
+      expect([one('fill').textContent, one('note').dataset.notebookNote]).toEqual(['Watch it fill', 'average']);
+      mouse('click', tab, 90);
+      expect(tab.getAttribute('aria-selected'), at).toBe('true');
+      // "I doubt it" has come as the year ended.
+      const [doubt] = all('take');
+      mouse('mousedown', doubt, 90);
+      mouse('click', doubt, 300);
+      expect(onTake).not.toHaveBeenCalled();
+      mouse('mousedown', doubt, 200);
+      mouse('click', doubt, 90);
+      expect(onTake).toHaveBeenCalledTimes(1);
+      // One that was held and let go elsewhere says nothing about the next one: of the mouse, or of a key, whose click has no start.
+      for (const next of [() => { mouse('mousedown', one('fill'), 1000); mouse('click', one('fill'), 90); }, () => press(one('fill'))]) {
+        press(one('fill'));
+        mouse('mousedown', one('fill'), 200);
+        next();
+        expect([clock.asked, one('fill').textContent]).toEqual([false, 'Watch it fill']);
+      }
+      onTake.mockClear();
+    }
+  });
   it('the second tap of a double one is not for the row that has come to stand there as the year stopped', () => {
     for (const size of [[1240, 700], [900, 700]]) for (const reducedMotion of [false, true]) {
       room = size;
@@ -1405,9 +1447,12 @@ describe('the desktop: two pages', () => {
     const plans = [{ ...APPLE.plans[0], from: FIRST_LOOK.today, to: null, exit: null, movePct: null }];
     show({ notebook: { ...FIRST_LOOK, plans } });
     expect([text('key'), dot()]).toEqual(['The thick line is when we owned it. No notes yet.', NB.violet]);
+    // Also on the day it ended, when that is the day it began: the line is no longer than the dot then.
+    show({ notebook: { ...FIRST_LOOK, plans: [{ ...plans[0], to: FIRST_LOOK.today, exit: 248, movePct: 0.4 }] } });
+    expect([text('key'), dot()]).toEqual(['The thick line is when we owned it. No notes yet.', NB.violet]);
     show({ notebook: FIRST_LOOK });
     expect(dot()).toBe(NB.ink);
-    // In the year as it was: we were in from March 23 to April 27, and again on July 27.
+    // In the year as it was: we were in from March 23 to April 28, and again on July 27.
     show();
     expect(dot()).toBe(NB.ink);
     for (const [day, ink] of [['Mar 20', NB.ink], ['Mar 23', NB.violet], ['Apr 8', NB.violet], ['May 13', NB.ink], ['May 28', NB.ink], ['Jun 10', NB.ink], ['Jun 10', NB.ink], ['Jul 27', NB.violet], ['Aug 5', NB.ink]]) {

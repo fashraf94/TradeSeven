@@ -77,7 +77,9 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
   const book = useRef(null);                              // the notebook: the left page, or the phone's whole form
   const right = useRef(null);                             // the page beside it
   const page = useRef(null);                              // the page that lies over it on the phone
-  const year = useYearPlay(fill, { reducedMotion, clock, onRest: pick, reading: () => Boolean(right.current?.contains(document.activeElement)) });
+  const { settle, still } = useSettle();
+  // However the year ends, it brings today's notes under the finger, where others stood.
+  const year = useYearPlay(fill, { reducedMotion, clock, onRest: (id) => { settle(); pick(id); }, reading: () => Boolean(right.current?.contains(document.activeElement)) });
 
   // Everything below is drawn from the notebook as it stands at this moment: today's, or as it stood on a day of the year while that is played.
   const now = year.t === null ? null : fillAt(fill, year.t);
@@ -104,14 +106,11 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
   }, [playing, open, awaited, place, note, chosen, onShelf]);
 
   const { from, hold, comes, keep } = useKeptFocus(writing || laid, (read) => page.current ?? (read ? right.current : null) ?? book.current);
-  const { settle, still } = useSettle();
   // Whoever presses anything has gone on, and the note they saved waits on its shelf without taking them there.
   const goOn = () => setAwaited(null);
 
-  // What ends the year brings today's notes under the finger, where others stood.
-  const stop = () => { if (playing) settle(); year.stop(); };
-  const choose = (nextShelf, next) => { stop(); go(nextShelf, next); };
-  const onPin = (id) => { stop(); pick(id); };
+  const choose = (nextShelf, next) => { year.stop(); go(nextShelf, next); };
+  const onPin = (id) => { year.stop(); pick(id); };
   // Along today's shelf, also from a day of the year: it is today's notes that come.
   const onStep = (by) => { const all = placesOn(notebook.notes, onShelf, notebook.unknown); choose(onShelf, all[(all.indexOf(place) + by + all.length) % all.length]); };
   const onOpen = (event) => { settle(); from(event); year.stop(); setPart(null); setOpen(place); };
@@ -119,7 +118,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
   // A note that was opened before the room got wide lies under these no more: it would come back over them in a narrow one.
   const onAdd = (event) => { settle(); from(event); year.stop(); setOpen(null); setWriting(true); };
   // A press need not bring the focus along, and with the focus on a note's page the year would end before the next one.
-  const onFill = (event) => { if (!playing || !reducedMotion || year.last) settle(); arrive(event.currentTarget); setOpen(null); setPart(null); year.press(); };
+  const onFill = (event) => { if (!playing) settle(); arrive(event.currentTarget); setOpen(null); setPart(null); year.press(); };
   // The note stands on its shelf once the notebook it was saved in is handed back.
   const onKept = (id) => { setWriting(false); go('plays'); setAwaited(id); };
   const onKeyDown = (event) => {
@@ -175,7 +174,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
                 </>
               )}
             </section>
-            <section key={place} ref={right} tabIndex={-1} aria-label={note ? note.short : COPY.unknown} data-notebook-right="" onClickCapture={stop} onKeyDownCapture={stop} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '20px 26px 18px 28px' : '18px 20px 16px 22px', borderLeft: `1px solid ${NB.line}`, background: `linear-gradient(90deg, ${tint(NB.bg, 75)} 0, transparent 26px), ${NB.page}`, display: 'flex', flexDirection: 'column', ...scrolls }}>
+            <section key={place} ref={right} tabIndex={-1} aria-label={note ? note.short : COPY.unknown} data-notebook-right="" onClickCapture={year.stop} onKeyDownCapture={year.stop} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '20px 26px 18px 28px' : '18px 20px 16px 22px', borderLeft: `1px solid ${NB.line}`, background: `linear-gradient(90deg, ${tint(NB.bg, 75)} 0, transparent 26px), ${NB.page}`, display: 'flex', flexDirection: 'column', ...scrolls }}>
               {note ? <NotePage note={note} {...pages} /> : ask ? <Unknown ask={ask} shelf={onShelf} act={act} figures={figures} big /> : null}
             </section>
           </div>

@@ -43,14 +43,15 @@ const away = (box, [x, y]) => Math.hypot(Math.max(box.left - x, 0, x - box.right
 /** Over and under its point first, then with a corner at it, then clear of it to a side: [across, down]. */
 const SIDES = [[0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [-2, 0], [2, 0], [-2, -1], [2, -1], [-2, 1], [2, 1]];
 const NOT_FREE = 10000;        // more than everything else a place can cost
-const MISREAD = 60;            // as much as twelve points of a line under a word
+const MISREAD = 1000;          // more than any line under a word
 
 /**
  * A place for each word by a point it names (`at`: the first is the one it wants most). It never leaves the box. It takes a place that is free of
  * the words before it and of `taken` wherever there is one, and keeps off the `lines` as far as it can. `clash` says that none was free: such a
  * word is left out, and takes no place from the next one.
  * @param {{ text: string, at: [number, number][], wide: number, tall: number, others?: [number, number][] }[]} words   the first ones choose
- *                                      first. `others`: points that are not its own: nearer to one of them a word would be read as that one's
+ *                                      first. `others`: points that are not its own. Nearer to one of them a word would be read as that one's, so
+ *                                      it stands there only where nothing else is free
  */
 export function placeWords(words, { w, top = 0, bottom, lines = [], taken = [] }) {
   const boxes = [...taken];
@@ -163,13 +164,13 @@ export function yearPicture({ dates, closes, since, plans, notes, w, h, big = fa
 
 /**
  * The picture's lines as they stand on `day`, up to its place `end`: before the first look, since it, and the days we were in. One day alone is a dot
- * of that line. `owned`: we are in on that day.
+ * of that line. `owned`: we were in on that day, the one we left on with it.
  */
 export function linesTo({ line, first, spans }, end, day) {
   const n = Math.floor(end);
   const cut = (a, b) => (b > a ? pathOf(line.slice(a, b + 1)) : '');
   const inside = spans.filter((span) => span.from <= day).map(({ a, b }) => cut(a, Math.min(b, n)) || pathOf([line[a], line[a]]));
-  return { before: cut(0, first), since: cut(first, n), inside: inside.join(''), at: line[n], owned: spans.some((span) => span.from <= day && (!span.to || span.to > day)) };
+  return { before: cut(0, first), since: cut(first, n), inside: inside.join(''), at: line[n], owned: spans.some((span) => span.from <= day && (!span.to || span.to >= day)) };
 }
 
 /* ---- a habit's own pictures ---- */

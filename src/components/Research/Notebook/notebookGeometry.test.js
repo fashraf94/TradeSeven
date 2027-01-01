@@ -266,11 +266,11 @@ describe('the year with its pins', () => {
     expect(pointsOf(on(day, day.last).inside)).toEqual([[x, y], [x, y]]);
     expect(pointsOf(on(apple, apple.last).inside)).toHaveLength(apple.spans.reduce((sum, span) => sum + span.b - span.a + 1, 0));
   });
-  it('says whether we own it on a day: from the one we came in on to the last one before we left', () => {
+  it('says whether we owned it on a day: from the one we came in on to the one we left on', () => {
     const { dates } = shownPrices(APPLE);
     const owned = (picture, day) => linesTo(picture, placeOf(dates, day), day).owned;
     // In on March 23 and out on April 28.
-    expect(['2026-03-20', '2026-03-23', '2026-04-27', '2026-04-28', '2026-12-30'].map((day) => owned(apple, day))).toEqual([false, true, true, false, false]);
+    expect(['2026-03-20', '2026-03-23', '2026-04-27', '2026-04-28', '2026-04-29', '2026-12-30'].map((day) => owned(apple, day))).toEqual([false, true, true, true, false, false]);
     const open = draw({ ...APPLE, plans: [{ ...APPLE.plans[2], to: null, exit: null, movePct: null }] });
     expect([open.spans[0].from, '2026-12-30'].map((day) => owned(open, day))).toEqual([true, true]);
   });
@@ -446,7 +446,7 @@ describe('the picture of one plan', () => {
     const weekend = draw(APPLE.prices, { id: 'p', from: '2026-04-11', to: '2026-04-14', entry: 262, exit: 259 }, {});
     expect(pointsOf(weekend.inside)).toHaveLength(3);
   });
-  it('no word stands nearer to the point of another one than to its own, however close together they are', () => {
+  it('no word stands nearer to the point of another one than to its own, where a place at its own is free', () => {
     const { dates, closes } = APPLE.prices;
     const far = ({ left, top, text }, { x, y }) => Math.hypot(Math.max(left - x, 0, x - left - text.length * 7 - 2), Math.max(top - y, 0, y - top - 15));
     const wrong = [];
@@ -456,6 +456,11 @@ describe('the picture of one plan', () => {
       if (words.length !== dots.length || words.some((word, k) => dots.some((dot) => far(word, dots[k]) > far(word, dot) + 0.15))) wrong.push([plan.from, days, pct, `${w}x${h}`, later]);
     }
     expect(wrong).toEqual([]);
+    // Nor where the line of the price runs through most of the places at its own: what a word says counts for more than how well it reads.
+    const plan = { id: 'p', from: '2026-09-30', to: '2026-10-29', entry: 326.36, exit: 355.89 };
+    const { words, dots } = draw(APPLE.prices, plan, { later: '2026-11-16' }, 358, 190);
+    expect(words[2].text).toBe('$352.78 on Nov 16');
+    expect(far(words[2], dots[2])).toBeLessThan(far(words[2], dots[1]));
   });
   it('leaves out no word that has a free place', () => {
     const plan = { id: 'p', from: '2026-07-02', to: '2026-07-31', entry: 308.63, exit: 308.91 };

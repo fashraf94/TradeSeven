@@ -59,8 +59,8 @@ const READ = '[data-notebook-right], [data-notebook-page]';
  * gone too, to `rest(read)`, which hears whether it was on a note that is read. It is taken from nobody: what has it elsewhere on the page keeps
  * it, and so does a page that nothing had it on.
  *   - Safari gives a button that is pressed no focus, and a screen reader may press one from somewhere else. So `from` is told of the opener at its
- *     press, and `hold` at the press that shuts a layer: those were made in here. No other press counts, or each of them would take a reader's
- *     place on the page to the top of the notebook.
+ *     press: what opens takes the focus. And `hold` is told of the press that shuts a layer: when nothing has the focus then, it was in here. No
+ *     other press counts, or each of them would take a reader's place on the page to the top of the notebook.
  *   - A layer also comes when the room turns, and nobody pressed anything: `comes` is its `arrive`, and takes the focus only if it was in here.
  *   - React hears no blur from what it takes away itself, so `held` still says that the focus was in here.
  */
@@ -69,7 +69,7 @@ export function useKeptFocus(layered, rest) {
   const read = useRef(false);
   const opener = useRef(null);
   const was = useRef(false);
-  const hold = () => { held.current = true; };
+  const hold = () => { if (document.activeElement === document.body) held.current = true; };
   const comes = useCallback((el) => { if (held.current) arrive(el); }, []);
   useLayoutEffect(() => {
     const back = was.current && !layered && opener.current?.isConnected ? opener.current : null;
@@ -77,11 +77,11 @@ export function useKeptFocus(layered, rest) {
     if (held.current && document.activeElement === document.body) (back ?? rest(read.current))?.focus({ preventScroll: true });
   });
   return {
-    from: (event) => { opener.current = event.currentTarget; hold(); },
+    from: (event) => { opener.current = event.currentTarget; held.current = true; },
     hold,
     comes,
     keep: {
-      onFocus: ({ target }) => { hold(); read.current = target.closest(READ) !== null; },
+      onFocus: ({ target }) => { held.current = true; read.current = target.closest(READ) !== null; },
       // A window that is left keeps its focus where it was, though that is a blur too.
       onBlur: (event) => { held.current = event.currentTarget.contains(document.activeElement); },
     },
@@ -93,13 +93,16 @@ const SETTLE_MS = 400;
 /**
  * The second tap of a double one lands on what has just come, or on what was under it, and nobody meant that: `settle` takes no press for a moment
  * after the last one. `still` hears every press, and says whether it held it: from its start, or it would take the focus from the box that has
- * just opened.
+ * just opened. A press is held or taken as a whole: its click goes the way of its start. The click of a key or a screen reader has none.
  */
 export function useSettle() {
   const pressed = useRef(-Infinity);
   const until = useRef(-Infinity);
+  const began = useRef(null);
   const still = (event) => {
-    if (event.timeStamp >= until.current) { pressed.current = event.timeStamp; return false; }
+    const taken = event.type === 'click' && event.detail > 0 && began.current !== null ? began.current : event.timeStamp >= until.current;
+    began.current = event.type === 'mousedown' ? taken : null;
+    if (taken) { pressed.current = event.timeStamp; return false; }
     event.preventDefault();
     event.stopPropagation();
     return true;
