@@ -585,6 +585,19 @@ const DARK_BY_DESIGN = {
   //   version 2, never a build PR; it moves the pin rows in plainLinesFlags.test.js
   //   and plainLines.dark.test.js in the same commit (BUILD_RULES §2). Rollback:
   //   back to 'off' with its pin rows.
+  // CONNECTIONS_MODE intentionally ABSENT, and it must stay absent: who has the
+  // Connections tab in the Command Center's hub (the plan thread's pages of Dec 30,
+  // 2026 and Jan 1, 2027) is a STRING TRI-STATE ('off' | 'listed' | 'everyone') in
+  // its own module, src/config/connectionsFlags.js, so buildFlagMap never sees it
+  // and the integrity test below would fail the key outright. Noted HERE so a flip
+  // is loud in the place a reader looks for the dark runway;
+  // connectionsFlags.test.js asserts both halves.
+  //   Runway: it merges at 'listed', the founder's own two accounts. 'everyone' is
+  //   the founder's own PR, after the founder's yes to the data file's sentences
+  //   and a try of the 14 new direction texts with the model; it moves the pin row
+  //   in connectionsFlags.test.js in the same commit (BUILD_RULES §2). Rollback:
+  //   back to 'listed', or to 'off' (then the tab is not in the build), with its
+  //   pin row.
   // SETUP_SCAN_ENABLED intentionally ABSENT: the setup scan's nightly job flipped
   // true in task 5.2's own pull request (the plan thread's prompt of 22 Dec 2026,
   // after #1212, #1214 and #1215 merged, the indexes were deployed and the nightly

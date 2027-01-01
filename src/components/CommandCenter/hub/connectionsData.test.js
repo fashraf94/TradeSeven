@@ -1,0 +1,121 @@
+// src/components/CommandCenter/hub/connectionsData.test.js
+//
+// Connections — THE DATA THE TAB READS: its form, what "All places" makes of it, and where it comes from.
+//   - The rows on the form run on every file in FILES: the sample now, and the real one (src/data/connectionsMap.js) beside it once it is on main.
+//   - ONE ROW IS RED ON PURPOSE until then, the last one: the tab still reads the sample, and the row keeps the sample off main.
+
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { offeredTextOf } from '../../../../api/_utils/offeredDirections/catalogue.js';
+import { IDEA_PICTURES, PLACE_PICTURES } from '../../../data/ideaPictures';
+import * as sample from '../__fixtures__/connectionsSample';
+import { formatHubMarketDate } from './activityDates';
+import { GROUPS, ROWS_TO_START, placeOf, rowsOf, startsOf } from './connectionsModel';
+
+const FILES = [['the sample', sample]];
+
+/** The longest texts the screens were measured with in a browser. A file that says more has to be looked at again. */
+const MOST = { rowsOfAGroup: 4, sayWords: 13, factWords: 14, sourceLetters: 30, doesLetters: 40, smaller: 3, big: 4 };
+const words = (text) => text.trim().split(/\s+/).length;
+const isText = (value) => typeof value === 'string' && value.trim() === value && value !== '';
+
+describe.each(FILES)('the form of %s', (_name, { PLACES, ...rest }) => {
+  const rows = PLACES.flatMap((place) => GROUPS.flatMap((group) => place[group].map((row) => ({ ...row, on: place.id, group }))));
+
+  it('has the two exports, and 28 places with the same fields and a name, a picture and a text of their own', () => {
+    expect(Object.keys(rest)).toEqual(['CONNECTIONS_READ_ON']);
+    expect(formatHubMarketDate(rest.CONNECTIONS_READ_ON)).not.toBe('');
+    expect(PLACES).toHaveLength(28);
+    for (const place of PLACES) expect(Object.keys(place), place.id).toEqual(['id', 'name', 'picture', 'direction', 'offeredId', 'needs', 'boughtBy', 'goesWith', 'smaller', 'big']);
+    for (const field of ['id', 'name', 'picture', 'direction']) {
+      expect(PLACES.every((place) => isText(place[field])), field).toBe(true);
+      expect(new Set(PLACES.map((place) => place[field])).size, field).toBe(28);
+    }
+  });
+
+  it('each place\'s picture is one of the 54 or one of the eight, and all eight are used', () => {
+    expect(PLACES.filter(({ picture }) => !IDEA_PICTURES[picture] && !PLACE_PICTURES[picture])).toEqual([]);
+    expect(PLACES.map(({ picture }) => picture).filter((id) => PLACE_PICTURES[id]).sort()).toEqual(Object.keys(PLACE_PICTURES).sort());
+  });
+
+  it('an offered direction a place names is one the server has, with the same text', () => {
+    const named = PLACES.filter(({ offeredId }) => offeredId !== null);
+    expect(named).toHaveLength(14);
+    expect(named.map(({ offeredId }) => offeredTextOf(offeredId))).toEqual(named.map(({ direction }) => direction));
+  });
+
+  it('a row leads to another place of the file, no place stands twice on one map, and each row has its sentence and its source', () => {
+    for (const row of rows) {
+      const { on, group, ...own } = row;
+      expect(Object.keys(own).sort(), `${on} ${group} ${row.to}`).toEqual(['day', 'fact', 'say', 'source', 'to', 'url']);
+      expect(Object.values(own).every(isText), `${on} ${group} ${row.to}`).toBe(true);
+      expect(placeOf(PLACES, row.to), `${on} ${group} ${row.to}`).not.toBeNull();
+      expect(row.to).not.toBe(on);
+      expect(formatHubMarketDate(row.day), row.day).not.toBe('');
+      expect(row.url).toMatch(/^https:\/\/[^\s"<>]+$/);
+    }
+    for (const place of PLACES) {
+      const all = GROUPS.flatMap((group) => place[group].map(({ to }) => to));
+      expect(new Set(all).size, place.id).toBe(all.length);
+    }
+  });
+
+  it('a company has its name and its ticker, a smaller one also its line, and none stands on both sides', () => {
+    for (const { id, smaller, big } of PLACES) {
+      for (const company of smaller) expect([Object.keys(company), Object.values(company).every(isText)], id).toEqual([['symbol', 'name', 'does'], true]);
+      for (const company of big) expect([Object.keys(company), Object.values(company).every(isText)], id).toEqual([['symbol', 'name'], true]);
+      const all = [...smaller, ...big].map(({ symbol }) => symbol);
+      expect(new Set(all).size, id).toBe(all.length);
+    }
+  });
+
+  it('nothing in it is longer than what the screens were measured with', () => {
+    expect(PLACES.flatMap((place) => GROUPS.map((group) => place[group].length)).filter((n) => n > MOST.rowsOfAGroup)).toEqual([]);
+    expect(rows.filter(({ say, fact, source }) => words(say) > MOST.sayWords || words(fact) > MOST.factWords || source.length > MOST.sourceLetters)).toEqual([]);
+    expect(PLACES.filter(({ smaller, big }) => smaller.length > MOST.smaller || big.length > MOST.big).map(({ id }) => id)).toEqual([]);
+    expect(PLACES.flatMap(({ smaller }) => smaller).filter(({ does }) => does.length > MOST.doesLetters)).toEqual([]);
+  });
+});
+
+describe('the sample holds every case of "All places"', () => {
+  const { PLACES } = sample;
+  const count = (id) => rowsOf(PLACES, id).length;
+
+  it('24 places have three rows or more and are there, in the file\'s order; two have two, one has one and one has none, and are not', () => {
+    const left = PLACES.map(({ id }) => id).filter((id) => !startsOf(PLACES).some((place) => place.id === id));
+    expect(startsOf(PLACES).map(({ id }) => id)).toEqual(PLACES.map(({ id }) => id).filter((id) => count(id) >= ROWS_TO_START));
+    expect(startsOf(PLACES)).toHaveLength(24);
+    expect(left.map((id) => [id, count(id)])).toEqual([['nuclear-fuel', 2], ['pipelines', 0], ['business-software', 2], ['hospitals', 1]]);
+  });
+
+  it('each of those with one or two is a stop on the map of a place a player can start from', () => {
+    const reached = startsOf(PLACES).flatMap(({ id }) => rowsOf(PLACES, id).map(({ to }) => to));
+    for (const id of ['nuclear-fuel', 'business-software', 'hospitals']) expect(reached, id).toContain(id);
+  });
+
+  it('the place with none is on no map: one row leads to it, Natural gas\'s, and that one is left out', () => {
+    const inFile = PLACES.flatMap(({ id, ...place }) => GROUPS.flatMap((group) => place[group].filter(({ to }) => to === 'pipelines').map(() => id)));
+    expect(inFile).toEqual(['natural-gas']);
+    expect(PLACES.flatMap(({ id }) => rowsOf(PLACES, id)).filter(({ to }) => to === 'pipelines')).toEqual([]);
+    expect([placeOf(PLACES, 'natural-gas').needs.length, rowsOf(PLACES, 'natural-gas').filter(({ group }) => group === 'needs').length]).toEqual([2, 1]);
+  });
+});
+
+describe('where the tab\'s data comes from', () => {
+  const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const shipped = readdirSync(SRC, { recursive: true }).map((name) => name.split(path.sep).join('/'))
+    .filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$/.test(name) && !/(?:^|\/)__\w+__\//.test(name));
+  const takers = (file) => shipped.filter((name) => new RegExp(`(?:from|import\\()\\s*['"][^'"]*/${file}(?:\\.js)?['"]`).test(readFileSync(path.join(SRC, name), 'utf8')));
+  const [real, made] = [takers('connectionsMap'), takers('connectionsSample')];
+
+  it('one file reads it, and hands it on', () => {
+    expect(shipped.length).toBeGreaterThan(500);
+    expect([...real, ...made]).toEqual(['components/CommandCenter/sections/Connections.jsx']);
+  });
+
+  it('RED UNTIL THE REAL FILE IS ON MAIN: the tab reads src/data/connectionsMap.js, and no file that ships takes a sample', () => {
+    expect({ readsTheRealFile: real, takesTheSample: made }).toEqual({ readsTheRealFile: ['components/CommandCenter/sections/Connections.jsx'], takesTheSample: [] });
+  });
+});

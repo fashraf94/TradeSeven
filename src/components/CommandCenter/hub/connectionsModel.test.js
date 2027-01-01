@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  AT_FIRST, GROUPS, ROWS_TO_START, THINGS_TO_WALK, close, endWay, groupsIn, middleOf, openRowOf, placeOf, press, rowsOf, shownGroupOf, startsOf, turnTo, walkTo,
+  AT_FIRST, GROUPS, ROWS_TO_START, THINGS_TO_WALK, close, endWay, groupsIn, middleOf, openRowOf, pageDayOf, placeOf, press, rowsOf, shownGroupOf, startsOf, turnTo, walkTo,
 } from './connectionsModel';
 
 const row = (to) => ({ to, say: `On ${to}.`, fact: 'A fact.', source: 'Someone', day: '2026-05-06', url: 'https://example.com' });
@@ -38,6 +38,12 @@ describe('a place\'s rows', () => {
   it('a place that is not in the file has none, and a row that leads to one is left out', () => {
     expect(rowsOf(WORLD, 'nowhere')).toEqual([]);
     expect(rowsOf([place('a', { needs: ['gone', 'b'] }), place('b', { needs: ['a'] })], 'a').map((r) => r.to)).toEqual(['b']);
+  });
+});
+
+describe('a source\'s day', () => {
+  it('is the page\'s own day with its year, in every month and on any computer\'s clock: the text is read, not moved through a time zone', () => {
+    expect(['2026-05-06', '2027-01-01', '2024-09-20', '2026-12-31', '2028-02-29'].map(pageDayOf)).toEqual(['May 6, 2026', 'Jan 1, 2027', 'Sep 20, 2024', 'Dec 31, 2026', 'Feb 29, 2028']);
   });
 });
 

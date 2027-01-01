@@ -11,6 +11,11 @@
 //     and keeps the ticks. Nothing of it is stored or sent: the tab is handed the ref that holds it.
 // Reads only its arguments. No clock, no I/O.
 
+import { formatHubMarketDate } from './activityDates';
+
+/** The day of a source's page, with its year: "May 6, 2026". */
+export const pageDayOf = (day) => `${formatHubMarketDate(day).slice(4)}, ${day.slice(0, 4)}`;
+
 /** A place's three groups, by the file's own names for them, in the order a phone goes through them. */
 export const GROUPS = /* @__PURE__ */ Object.freeze(['needs', 'boughtBy', 'goesWith']);
 
