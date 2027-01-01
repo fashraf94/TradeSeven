@@ -70,10 +70,13 @@ function NotLoaded({ failures, isAsking, onRetry }) {
 
 /** The panel for one loader. The default export below has the real one; the tests have one of their own. */
 export function createConnectionsPanel(load) {
+  /** The loader that is out or that came. One that failed goes, and is back when Try again has brought it. */
   let kept = null;
   const loaderOf = () => {
-    kept ??= createBodyLoader(() => load().catch((error) => { kept = null; throw error; }));
-    return kept;
+    if (kept !== null) return kept;
+    const own = createBodyLoader(() => load().then((module) => { kept ??= own; return module; }, (error) => { kept = null; throw error; }));
+    kept = own;
+    return own;
   };
 
   /**

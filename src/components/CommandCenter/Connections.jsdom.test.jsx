@@ -9,7 +9,16 @@
 
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** When each light that is drawn sets out, in seconds, as the animation is told. */
+const f = vi.hoisted(() => ({ delays: [] }));
+vi.mock('./sections/MonitorParts', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, Light: (props) => { const light = real.Light(props); if (light) f.delays.push(light.props.transition.delay); return light; } };
+});
+
 import ConnectionsView from './sections/ConnectionsView';
+import { formOf } from './hub/connectionsSlots';
 import { PLACES } from './__fixtures__/connectionsSample';
 import { click, installFakeLayout, mount, press } from './__fixtures__/hubTestKit';
 
@@ -36,8 +45,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const element = ({ places = PLACES, kept = { current: null }, moves = false }) => (
-  <ConnectionsView places={places} kept={kept} onDirection={(place) => did.directions.push(place.id)} onCompany={(company) => did.companies.push(company.symbol)} reducedMotion={!moves} />
+const element = ({ places = PLACES, kept = { current: null }, moves = false, ...room }) => (
+  <ConnectionsView places={places} kept={kept} onDirection={(place) => did.directions.push(place.id)} onCompany={(company) => did.companies.push(company.symbol)} reducedMotion={!moves} {...room} />
 );
 /** The screens in one form, over what is kept. */
 function show(form, more = {}) {
@@ -57,6 +66,8 @@ const focused = () => { const at = document.activeElement; return at === documen
 /** Each thing the box says on its own: a line, a row of the companies, a button. */
 const lines = () => [...part('box').querySelectorAll('h2, p, button')].filter((el) => !el.closest('[data-hub-connections-holds]')).map((el) => el.textContent);
 const at = (...way) => ({ current: { way, open: null, group: null, seen: [...way] } });
+/** Where a name stands, by the picture it belongs to. */
+const standsAt = ({ style: { right, left, top } }) => (right.startsWith('calc(100%') ? 'left of it' : left.startsWith('calc(100%') ? 'right of it' : top.startsWith('calc(100%') ? 'under it' : 'elsewhere');
 /** What is open, by the stop's own button. */
 const open = () => all('[data-hub-connections-stop][aria-pressed="true"]').map((el) => el.dataset.hubConnectionsStop);
 
@@ -105,6 +116,17 @@ describe('a place and what is tied to it', () => {
     expect([named('stop'), lines()[1]]).toEqual([['water', 'power-plants', 'homes', 'materials-and-gases'], '4 things are tied to natural gas. Tap one to see how.']);
   });
 
+  it('a name stands beside its picture on the two sides of a wide map and under it everywhere else, and a group\'s words on the group\'s own side', () => {
+    const names = () => all('[role="group"]').map((group) => [...new Set([...group.querySelectorAll('button')].map((el) => standsAt(el.lastElementChild)))].join());
+    show('beside', { kept: at('chips') });
+    expect([...names(), standsAt(part('middle').lastElementChild)]).toEqual(['left of it', 'right of it', 'under it', 'under it']);
+    expect(all('[data-hub-connections-caption]').map(({ style }) => [style.left, style.right, style.top, style.bottom])).toEqual([['20px', '', '16px', ''], ['', '20px', '16px', ''], ['0px', '0px', '', '12px']]);
+    show('phone', { kept: at('chips') });
+    expect(names()).toEqual(['under it']);
+    tap('stop="design-software"');
+    expect([part('middle'), stop('design-software')].map((el) => [el.textContent, standsAt(el.lastElementChild)])).toEqual([['Chips', 'under it'], ['Design software', 'under it']]);
+  });
+
   it('one with a single thing says so, and its words fit', () => {
     show('beside', { kept: at('hospitals') });
     expect([lines()[1], named('stop')]).toEqual(['One thing is tied to hospitals. Tap it to see how.', ['business-software']]);
@@ -112,9 +134,9 @@ describe('a place and what is tied to it', () => {
 });
 
 describe('a stop', () => {
-  it('pressed: its line alone is lit, the box says how it is tied, and the focus stays on it; pressed again: as before', () => {
+  it('pressed: the box says how it is tied, and it has the focus, which some browsers do not give it; pressed again: as before', () => {
     show('beside', { kept: at('chips') });
-    pressOn('stop="fast-links"');
+    tap('stop="fast-links"');
     expect([open(), focused(), named('stop').length]).toEqual([['fast-links'], 'stop=fast-links', 11]);
     expect(lines()).toEqual([
       GROUPS.goesWith, 'Fast links', 'Thousands of chips have to talk to each other.', 'Nvidia and Corning expand U.S. fiber production. Nvidia, May 6, 2026',
@@ -129,9 +151,26 @@ describe('a stop', () => {
     expect([open(), lines().slice(0, 2)]).toEqual([['phones'], [GROUPS.boughtBy, 'Phones']]);
   });
 
+  it('open, its line and its ring are lit, and every other line, picture and name steps back; with none open all look alike', () => {
+    const looks = (open) => {
+      show('beside', { kept: { current: { ...at('chips').current, open } } });
+      return Object.fromEntries(all('[data-hub-connections-stop]').map((el) => {
+        const line = q(`[data-hub-connections-line="${el.dataset.hubConnectionsStop}"] path`);
+        const shown = (one) => Number(one.style.opacity);
+        return [el.dataset.hubConnectionsStop, { line: Number(line.getAttribute('opacity')), width: Number(line.getAttribute('stroke-width')), ring: el.querySelector('[data-hub-place-picture]').style.boxShadow, picture: shown(el.firstElementChild), name: shown(el.lastElementChild.firstElementChild) }];
+      }));
+    };
+    const { cars: plain, ...alike } = looks(null);
+    expect([plain.picture, plain.name, plain.line > 0 && plain.line < 1]).toEqual([1, 1, true]);
+    for (const one of Object.values(alike)) expect(one).toEqual(plain);
+    const { cars: lit, ...others } = looks('cars');
+    expect([lit.line, lit.width > plain.width, lit.ring !== plain.ring && lit.ring !== '', lit.picture, lit.name]).toEqual([1, true, true, 1, 1]);
+    for (const [id, one] of Object.entries(others)) expect([one.line < plain.line, one.width, one.ring, one.picture < 1, one.name < 1], id).toEqual([true, plain.width, plain.ring, true, true]);
+  });
+
   it('Escape closes it and gives it the focus, from wherever in the tab the key was pressed; with none open it does nothing', () => {
     show('beside', { kept: at('chips') });
-    pressOn('stop="memory"');
+    tap('stop="memory"');
     act(() => part('direction').focus());
     press(part('direction'), 'Escape');
     expect([open(), focused()]).toEqual([[], 'stop=memory']);
@@ -171,7 +210,10 @@ describe('a stop', () => {
   it('on a phone the two pictures with one line are left, the stop is the same button, and "Back to" gives it back the focus', () => {
     show('phone', { kept: at('chips') });
     const button = stop('design-software');
-    pressOn('stop="design-software"');
+    const height = () => parseFloat(part('map').style.height);
+    const before = height();
+    tap('stop="design-software"');
+    expect(height()).toBeLessThan(before);
     expect([part('map').dataset.hubConnectionsMap, named('stop'), named('line'), named('middle'), part('turn')]).toEqual(['pair', ['design-software'], ['design-software'], ['chips'], null]);
     expect([stop('design-software') === button, focused(), part('back').textContent]).toEqual([true, 'stop=design-software', 'Back to chips']);
     expect(q('[role="group"]').getAttribute('aria-label')).toBe(GROUPS.needs);
@@ -207,6 +249,32 @@ describe('the walk', () => {
     expect(part('way').getAttribute('aria-label')).toBe('Your walk so far');
   });
 
+  it('a step brings the walk into view, with what stands over it, and "All places" the first heading; the focus goes there without moving the page itself', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    show('phone', { above: 56 });
+    tap('from="chips"');
+    expect([scrolls, part('way').style.scrollMarginTop]).toEqual([[['hubConnectionsWay', 'nearest', 'instant']], '56px']);
+    tap('stop="design-software"');
+    tap('walk');
+    tap('to="chips"');
+    tap('all');
+    expect(scrolls.slice(1)).toEqual([['hubConnectionsWay', 'start', 'instant'], ['hubConnectionsWay', 'nearest', 'instant'], ['hubConnectionsWay', 'nearest', 'instant'], ['hubConnectionsTitle', 'nearest', 'instant']]);
+    expect(focus.mock.calls.map(([how]) => how?.preventScroll)).toEqual([true, true, true, true, true]);
+  });
+
+  it('"seen" and the name of the way are for a screen reader alone: neither is drawn; the tick stays on a stop that is open on a phone', () => {
+    show('phone', { kept: at('chips', 'fast-links') });
+    const unseen = () => { const { style, textContent } = stop('chips').lastElementChild; return [textContent, style.position, style.width, style.height, style.overflow]; };
+    expect([unseen(), document.body.textContent.includes('Your walk')]).toEqual([[' seen', 'absolute', '1px', '1px', 'hidden'], false]);
+    tap('stop="chips"');
+    expect([unseen()[0], stop('chips').querySelector('[data-hub-connections-tick]') !== null]).toEqual([' seen', true]);
+  });
+
+  it('"All places" stays at the edge of the row on a phone, over what slides under it, and stands behind the last place otherwise', () => {
+    const edge = (form, more) => { show(form, { kept: at('chips', 'cooling'), ...more }); const { position, right, background } = part('all').style; return [position, parseFloat(right), background.includes('linear-gradient')]; };
+    expect([edge('phone', { bleed: 14 }), edge('phone'), edge('under')]).toEqual([['sticky', -12, true], ['sticky', 0, true], ['', NaN, false]]);
+  });
+
   it('one on the way is gone back to, and the later ones fall away; the ticks stay', () => {
     const kept = at('chips', 'cooling', 'data-centers', 'power-plants');
     show('beside', { kept });
@@ -226,9 +294,13 @@ describe('the walk', () => {
     wide.mockReturnValue(900);
     tap('walk');
     expect([named('to'), part('way').scrollLeft]).toEqual([['chips', 'cooling', next], 900]);
+    // And where the row has another width.
+    part('way').scrollLeft = 20;
+    layout.resize({ connectionsWidth: 340 });
+    expect(part('way').scrollLeft).toBe(900);
   });
 
-  it('a place on it that takes the focus by the keys comes wholly into the row, on a phone clear of "All places"; a press of a finger slides nothing', () => {
+  it('what takes the focus by the keys comes wholly into the row: a place, on a phone clear of "All places", and "All places" itself where it does not stay in view; a press of a finger slides nothing', () => {
     const WIDE = 120;
     const ALL = 110;
     /** The row, 362 px from the left edge 14, with each place 120 px wide and "All places" at its end: over it on a phone, after the last place otherwise. */
@@ -245,7 +317,7 @@ describe('the walk', () => {
     const phone = walkIn('phone', true);
     expect([phone(0, 'to="cooling"'), phone(0, 'to="data-centers"'), phone(300, 'to="data-centers"'), phone(300, 'to="chips"'), phone(130, 'all')]).toEqual([0, 108, 236, -4, 130]);
     const wide = walkIn('under', true);
-    expect([wide(0, 'to="cooling"'), wide(0, 'to="power-plants"'), wide(300, 'to="data-centers"')]).toEqual([0, 122, 236]);
+    expect([wide(0, 'to="cooling"'), wide(0, 'to="power-plants"'), wide(300, 'to="data-centers"'), wide(242, 'all')]).toEqual([0, 122, 236, 352]);
     const finger = walkIn('phone', false);
     expect([finger(0, 'to="power-plants"'), finger(300, 'to="chips"')]).toEqual([0, 300]);
   });
@@ -306,6 +378,20 @@ describe('a phone\'s groups, one at a time', () => {
     expect([groupLine(), named('stop'), named('turn'), lines()[1]]).toEqual([GROUPS.boughtBy, ['data-centers', 'phones', 'cars'], ['needs', 'goesWith'], '11 things are tied to chips. Tap one to see how.']);
   });
 
+  it('under the map: the one before to the left, the next to the right, and a dot for each that is not shown; where there is none, the sign alone, faint, so that nothing moves', () => {
+    show('phone', { kept: at('chips') });
+    const row = () => {
+      const sides = [...part('group').parentElement.children];
+      const sign = (el) => `${el.tagName}${/l-/.test(el.querySelector('path').getAttribute('d')) ? ' <' : ' >'}`;
+      return [sides.length, sign(sides[0]), ...[...part('group').children].map((el) => el.textContent || (parseFloat(el.style.width) > 0 && parseFloat(el.style.height) > 0 ? '.' : 'nothing')), sign(sides[2])];
+    };
+    expect(row()).toEqual([3, 'SPAN <', GROUPS.needs, '.', '.', 'BUTTON >']);
+    tap('turn="boughtBy"');
+    expect(row()).toEqual([3, 'BUTTON <', '.', GROUPS.boughtBy, '.', 'BUTTON >']);
+    tap('turn="goesWith"');
+    expect(row()).toEqual([3, 'BUTTON <', '.', '.', GROUPS.goesWith, 'SPAN >']);
+  });
+
   it('an arrow that goes with its press hands the focus to the other one', () => {
     show('phone', { kept: at('chips') });
     pressOn('turn="boughtBy"');
@@ -335,6 +421,11 @@ describe('a phone\'s groups, one at a time', () => {
     swipe([[300, 200], [320, 260]], [[150, 200]]);
     expect(named('group')).toEqual(['needs']);
     expect(part('map').style.touchAction).toBe('pan-y pinch-zoom');
+    // Over the two pictures of an open stop there is nothing to turn: it closes into its own group.
+    tap('stop="design-software"');
+    swipe([[300, 200]], [[180, 210]]);
+    tap('back');
+    expect([named('group'), focused()]).toEqual([['needs'], 'stop=design-software']);
   });
 
   it('a stop from a group is closed into that group', () => {
@@ -346,6 +437,40 @@ describe('a phone\'s groups, one at a time', () => {
     expect(part('map').dataset.hubConnectionsMap).toBe('pair');
     tap('back');
     expect(named('group')).toEqual(['goesWith']);
+  });
+});
+
+it('whatever stands in the file\'s words, it is text', () => {
+  const marked = (words) => `<b>${words}</b>`;
+  const places = PLACES.map((place) => (place.id === 'chips' ? { ...place, name: marked(place.name), smaller: [{ name: marked('Allegro'), symbol: 'ALGM', does: marked('Sensor chips') }], big: [{ name: marked('Nvidia') }], needs: place.needs.map((row) => ({ ...row, say: marked(row.say), fact: marked(row.fact), source: marked(row.source) })) } : place));
+  show('beside', { places, kept: at('chips') });
+  const [{ say, fact, source }] = places[0].needs;
+  expect([part('middle').textContent, part('heading').textContent, part('company').textContent, lines().at(-2)]).toEqual(['<b>Chips</b>', '<b>Chips</b>', '<b>Allegro</b>ALGM<b>Sensor chips</b>', 'Big names: <b>Nvidia</b>']);
+  tap(`stop="${places[0].needs[0].to}"`);
+  expect([lines()[2], lines()[3].startsWith(`${fact} ${source}, `), all('b')]).toEqual([say, true, []]);
+});
+
+describe('the three forms', () => {
+  it('the map is drawn for the room that the box leaves it: beside it on the widest, over it otherwise', () => {
+    for (const [form, width] of Object.entries(WIDTHS)) {
+      show(form, { kept: at('chips') });
+      const { left, width: size } = part('middle').style;
+      const columns = part('box').parentElement.style.gridTemplateColumns;
+      expect([columns, parseFloat(left) + parseFloat(size) / 2], form).toEqual([form === 'beside' ? 'minmax(0, 1fr) 296px' : 'minmax(0, 1fr)', (width - 2 - (form === 'beside' ? 296 : 0)) / 2]);
+      expect(formOf(width).map, form).toBe(width - 2 - (form === 'beside' ? 296 : 0));
+    }
+  });
+
+  it('companies and buttons stand beside each other only where the box lies under a wide map; the buttons stand at the foot of the box, and the filled one\'s words are not its own color', () => {
+    const laid = (form) => { show(form, { kept: at('chips') }); tap('stop="testing-and-packaging"'); const acts = part('direction').parentElement; return [part('box').querySelector('ul').style.gridTemplateColumns, acts.style.gridTemplateColumns, acts.style.marginTop]; };
+    expect(['beside', 'under', 'phone'].map(laid)).toEqual([['minmax(0, 1fr)', 'minmax(0, 1fr)', 'auto'], ['repeat(auto-fit, minmax(200px, 1fr))', 'repeat(auto-fit, minmax(200px, 1fr))', 'auto'], ['minmax(0, 1fr)', 'minmax(0, 1fr)', 'auto']]);
+    const { background, color } = part('walk').style;
+    expect([background !== '', color !== '', background === color]).toEqual([true, true, false]);
+  });
+
+  it('a long walk slides inside its own row, and a picture is cut off by its round window, which shows the whole drawing', () => {
+    show('phone', { kept: at('chips', 'cooling') });
+    expect([part('way').style.overflowX, ...new Set(all('[data-hub-place-picture]').map((el) => `${el.style.overflow} ${el.style.borderRadius} ${el.firstElementChild.getAttribute('viewBox')}`))]).toEqual(['auto', 'hidden 50% -13 -178 226 226']);
   });
 });
 
@@ -396,7 +521,9 @@ describe('read aloud', () => {
 
   it('a picture, a line, a tick\'s sign and a walk\'s dashes say nothing of their own', () => {
     show('beside', { kept: at('chips', 'cooling') });
-    for (const el of all('svg, [data-hub-connections-tick]')) expect(el.closest('[aria-hidden="true"]'), el.outerHTML.slice(0, 90)).not.toBeNull();
+    const dashes = [...part('way').children].filter((el) => el.tagName !== 'BUTTON');
+    expect(dashes).toHaveLength(1);
+    for (const el of [...all('svg, [data-hub-connections-tick]'), ...dashes]) expect(el.closest('[aria-hidden="true"]'), el.outerHTML.slice(0, 90)).not.toBeNull();
   });
 
   it('the headings: the first screen\'s and a place\'s are the second level, the companies\' under it the third', () => {
@@ -419,6 +546,9 @@ describe('the room the box holds beside the map', () => {
       tap(`stop="${id}"`);
       expect(words(all('[data-hub-connections-holds]')[i + 1]), id).toBe([...part('box').firstElementChild.children].map(words).join(''));
     }
+    // All in one cell of the grid, the box itself too: the tallest gives the height, and none lies under another.
+    const cells = [...part('box').children].map((el) => el.style.gridArea);
+    expect([cells.length, new Set(cells).size, cells[0] !== '']).toEqual([13, 1, true]);
     for (const form of ['under', 'phone']) { show(form, { kept: at('chips') }); expect(part('holds')).toBeNull(); }
   });
 });
@@ -476,6 +606,17 @@ describe('motion', () => {
     expect(lights()).toEqual([]);
   });
 
+  it('no two lines\' lights set out together, and the lit one has two, by turns; in a map of another width each sets out anew, on the line as it is now', () => {
+    const delays = () => f.delays.slice(-lights().length);
+    show('beside', { kept: at('chips'), moves: true });
+    expect([lights().length, new Set(delays()).size]).toEqual([11, 11]);
+    const before = all('[data-hub-monitor-light]');
+    layout.resize({ connectionsWidth: 1000 });
+    expect([lights().length, all('[data-hub-monitor-light]').some((el) => before.includes(el))]).toEqual([11, false]);
+    tap('stop="cars"');
+    expect(delays()).toEqual([0, 0.95]);
+  });
+
   /** Where a browser would have the pictures: the pressed one 70 px wide with its middle at 258, 469, and the one in the middle 132 px at 334, 257. */
   const places = () => {
     const before = Element.prototype.getBoundingClientRect;
@@ -498,11 +639,20 @@ describe('motion', () => {
     expect([part('middle').style.transform, ...all('[data-hub-connections-stop]').map((el) => el.style.transform)].every((transform) => transform === 'none')).toBe(true);
   });
 
-  it('a stop that is opened or closed moves none of the others', () => {
+  it('they come out of the middle as the tab is opened too, and with a phone\'s other group; a stop that is opened or closed moves none of the others', () => {
+    const coming = () => all('[data-hub-connections-stop]').map((el) => el.style.transform.includes('scale(0.3)'));
     show('beside', { kept: at('chips'), moves: true });
     const before = all('[data-hub-connections-stop]');
+    expect(coming()).toEqual(Array.from({ length: 11 }, () => true));
     tap('stop="cars"');
     expect(all('[data-hub-connections-stop]').every((el, i) => el === before[i])).toBe(true);
+    show('phone', { kept: at('chips'), moves: true });
+    tap('turn="boughtBy"');
+    expect(coming()).toEqual([true, true, true]);
+    // On a phone the two others go as this one is opened and are drawn anew as it is closed: they stand where they stood.
+    tap('stop="cars"');
+    tap('back');
+    expect(coming().slice(0, 2)).toEqual([false, false]);
   });
 });
 

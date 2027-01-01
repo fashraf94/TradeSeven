@@ -71,10 +71,11 @@ function Way({ places, walk, form, bleed, above, width, onPlace, onAll }) {
   const side = bleed > 0 ? 12 : 0;
   // At its end after each step, and when the row has another width.
   const toEnd = useCallback((el) => { if (el) el.scrollLeft = el.scrollWidth; }, [walk.way.length, width]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A browser leaves a button that is partly in view where it is, and on a phone "All places" lies over the row's end. A finger's press slides nothing.
+  // A browser leaves a button that is partly in view where it is, were it by a few pixels. On a phone "All places" lies over the row's end and is always in
+  // view. A finger's press slides nothing.
   const onFocus = ({ currentTarget: row, target }) => {
     const all = row.lastElementChild;
-    if (target === all || !target.matches(':focus-visible')) return;
+    if ((isPhone && target === all) || !target.matches(':focus-visible')) return;
     const [its, left] = [target.getBoundingClientRect(), row.getBoundingClientRect().left + 4];
     const right = isPhone ? all.getBoundingClientRect().left : row.getBoundingClientRect().right - 4;
     if (its.left < left) row.scrollLeft -= left - its.left;

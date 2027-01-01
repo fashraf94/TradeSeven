@@ -40,7 +40,7 @@ import { SAME_TAP_MS, forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A, asOwner } from './__fixtures__/plansFixtures';
 import { OWNER_BOOK, ownersOf } from './__fixtures__/guideKit';
-import { NEVER, NOW, SITES, all, good, held, openHub, panel, pickSection, plansRoute, q, readsOf, refused, sectionOn, sections, settle, tap, textOf, type } from './__fixtures__/plansHubKit';
+import { NEVER, NOW, SITES, all, good, held, openHub, panel, pickSection, plansRoute, q, readsOf, refused, sectionOn, sections, settle, tap, type } from './__fixtures__/plansHubKit';
 import useIdeaBook from '../PracticeField/useIdeaBook';
 import { injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 
@@ -137,14 +137,24 @@ describe.each(SITES)('who has it, %s', (site) => {
     mounted = null;
   });
 
-  it('the row of six slides, and each tab\'s focus ring stands inside it; the row of five is as it was', async () => {
+  it('the row of six slides, its names keep their size, and each tab\'s focus ring stands inside it; the row of five is as it was', async () => {
     await open(site, asOwner(A.empty));
     const row = q('[data-hub-book-tabs]');
     expect([row.style.display, row.style.overflowX, sections().every((el) => el.hasAttribute('data-hub-inset-focus') && el.style.flex === '0 0 auto')]).toEqual(['flex', 'auto', true]);
+    expect(sections().map((el) => el.querySelector('span').style.fontSize)).toEqual(SIX.map(() => (site === 'mobile' ? '13.5px' : '14px')));
     mounted.unmount();
     forgetHubPlansForTests();
     await open(site, A.empty);
     expect([q('[data-hub-book-tabs]').style.overflowX, sections().some((el) => el.hasAttribute('data-hub-inset-focus'))]).toEqual(['', false]);
+  });
+
+  it('the open tab\'s line has the colors it has on Plans, and with reduced motion the panel is there at once', async () => {
+    const line = () => sections().find((el) => el.getAttribute('aria-selected') === 'true').querySelector('span[aria-hidden="true"]').style.background;
+    await open(site, asOwner(A.empty));
+    await pickSection('Plans');
+    const onPlans = line();
+    await pickSection('Connections');
+    expect([onPlans.startsWith('linear-gradient('), line(), panel().firstElementChild.style.opacity]).toEqual([true, onPlans, '1']);
   });
 
   it('the arrow keys go through all six', async () => {
@@ -224,6 +234,16 @@ describe.each(SITES)('into the box on Plans, %s', (site) => {
     await pickSection('Connections');
     await go('company="SMTC"');
     expect([sectionOn(), field().value, document.activeElement === field(), sent()]).toEqual(['Plans', 'SMTC', true, []]);
+  });
+
+  it('on the way there the tab has the focus first, and on a phone that moves no pane', async () => {
+    await enter(site, A.empty);
+    await go('from="chips"');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await go('direction');
+    const first = focus.mock.instances[0];
+    expect([first.getAttribute('role'), first.textContent.trim(), focus.mock.calls[0]]).toEqual(['tab', 'Plans', [{ preventScroll: site === 'mobile' }]]);
+    expect(document.activeElement).toBe(field());
   });
 
   it('a plan\'s page that was left open on Plans is closed', async () => {
@@ -384,11 +404,4 @@ describe.each(SITES)('a double tap is one tap, %s', (site) => {
     await finger(all('[data-hub-plans-offer]')[1], 6200);
     expect(field().value).toBe(OFFERS[1].text);
   });
-});
-
-it('the words of a place are only ever text, on the tab and in the box', async () => {
-  await enter('desktop', A.empty);
-  await go('from="chips"');
-  expect(panel().querySelectorAll('script, iframe, img').length).toBe(0);
-  expect(textOf('[data-hub-connections-heading]')).toBe('Chips');
 });

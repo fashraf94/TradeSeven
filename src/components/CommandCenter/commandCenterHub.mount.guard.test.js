@@ -1748,9 +1748,10 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
   });
 
   it('across every file of the directory, exactly these names and no others', () => {
-    const files = hubDirFiles();
+    // Each file is read once. Read anew for every name, the row took the five seconds it may take.
+    const code = hubDirFiles().map((rel) => stripComments(read(rel)));
     for (const [tail, expected] of Object.entries(NAMED)) {
-      const found = [...new Set(files.flatMap((rel) => importedNames(stripComments(read(rel)), tail)))].sort();
+      const found = [...new Set(code.flatMap((one) => importedNames(one, tail)))].sort();
       expect(found, tail).toEqual([...expected].sort());
     }
   });

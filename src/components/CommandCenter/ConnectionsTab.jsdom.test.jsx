@@ -62,6 +62,11 @@ describe('while the screens load', () => {
     expect([q('[data-screens]') !== null, load.mock.calls.length]).toEqual([true, 1]);
   });
 
+  it('the panel fades in, and stands there at once with reduced motion', () => {
+    const shown = (reducedMotion) => { view?.unmount(); show(async () => MODULE, { reducedMotion }); return panel().firstElementChild.style.opacity; };
+    expect([shown(false), shown(true)]).toEqual(['0', '1']);
+  });
+
   it('the screens are handed the ref that holds the walk, and how far they may reach on a phone; the panel is the tab\'s', async () => {
     show(async () => MODULE);
     await settle();
@@ -151,6 +156,20 @@ describe('when they did not come', () => {
     const asked = load.mock.calls.length;
     view = mount(<Panel plans={{ walk: WALK }} panelId="panel" tabId="tab" onSelectTab={() => {}} reducedMotion />);
     expect([q('[data-screens]') !== null, load.mock.calls.length]).toEqual([true, asked]);
+  });
+
+  it('what Try again brought stays too: the next visit has it at once and asks for nothing', async () => {
+    const load = vi.fn(async () => { if (load.mock.calls.length === 1) throw new Error('no'); return MODULE; });
+    const Panel = createConnectionsPanel(load);
+    const draw = () => { view = mount(<Panel plans={{ walk: WALK }} panelId="panel" tabId="tab" onSelectTab={() => {}} reducedMotion />); };
+    draw();
+    await settle();
+    click(again());
+    await settle();
+    expect(q('[data-screens]')).not.toBeNull();
+    view.unmount();
+    draw();
+    expect([q('[data-screens]') !== null, load.mock.calls.length]).toEqual([true, 2]);
   });
 
   it('screens that break as they are drawn say the same, and Try again draws them anew', async () => {

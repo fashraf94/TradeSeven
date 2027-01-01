@@ -4,6 +4,7 @@
 // player slides stays where they leave it. The row is a stand-in with the places a browser would give; how it looks was measured in one.
 
 import { describe, expect, it, vi } from 'vitest';
+import { C } from './hubStyle';
 import { bringOpenTab, slidingRowStyle, slidingTabStyle } from './slidingRow';
 
 const WIDTHS = [70, 90, 60, 100, 60, 90];
@@ -69,6 +70,7 @@ describe('the open tab is brought into view', () => {
 
 it('the row slides on every layout, each tab at its own width; on a phone it sticks to the top as the five\'s does', () => {
   for (const phone of [true, false]) expect(slidingRowStyle(phone)).toMatchObject({ display: 'flex', overflowX: 'auto', minWidth: 0 });
-  expect([slidingRowStyle(true).position, slidingRowStyle(false).position]).toEqual(['sticky', undefined]);
+  expect(slidingRowStyle(true)).toMatchObject({ position: 'sticky', top: 0, background: C.bg });
+  expect([slidingRowStyle(false).position, slidingRowStyle(false).background]).toEqual([undefined, undefined]);
   expect([[true, false], [false, true], [false, false]].map(([phone, compact]) => slidingTabStyle(phone, compact))).toEqual([{ flex: 'none', padding: '0 9px' }, { flex: 'none', padding: '0 12px' }, { flex: 'none', padding: '0 16px' }]);
 });
