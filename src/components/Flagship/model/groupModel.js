@@ -51,7 +51,7 @@ export function cupModel(facts) {
   const side = ({ team }) => ({ team, where: where(team), you: team === teams[you].name });
   return {
     name, starts: `Starts week ${week}`, matches: matches.map(({ match, a, b }) => ({ match, sides: [side(a), side(b)] })),
-    line: mine.through ? `You are ${PLACE[mine.place - 1]} in your group. The top two go through.` : `You are ${PLACE[mine.place - 1]}. The top two go through.`,
+    line: mine.through ? `You are ${PLACE[mine.place - 1]} in your group. Top two go through.` : `You are ${PLACE[mine.place - 1]}. The top two go through.`,
   };
 }
 

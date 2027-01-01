@@ -8,6 +8,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { C, TWO_LINES, digits, glide, soft, tint, type, wash } from './gameStyle';
+import ActionButton from './parts/ActionButton';
 import { CloseButton } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
 import { Figure } from './parts/Figure';
@@ -19,10 +20,6 @@ import ChartView from './page/ChartView';
 import { pageModel } from './model/pageModel';
 
 const VIEWS = [{ id: 'plan', text: 'Analysis', lit: C.teal }, { id: 'chart', text: 'Chart', lit: C.teal }, { id: 'bombs', text: '\ud83d\udca3', label: 'BaggerBomb', lit: C.amber }];
-const ACTIONS = {
-  primary: { background: C.teal, color: C.onTeal }, gold: { background: C.gold, color: C.onGold }, you: { background: C.you, color: C.onYou }, ghost: { borderColor: tint('white', 26) },
-  watching: { borderColor: tint('teal', 50), background: tint('teal', 14), color: C.teal }, off: { background: tint('white', 7), color: C.ink2, cursor: 'default' },
-};
 
 function Header({ page, direction, onClose }) {
   const { symbol, name, inDirection, price, change, clock } = page, ink = change?.up ? C.up : C.down;
@@ -38,12 +35,12 @@ function Header({ page, direction, onClose }) {
   );
 }
 
-/** The three views of the same plan. */
-const Views = ({ view, onView }) => (
-  <div role="group" aria-label="Views" style={{ flex: 'none', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, padding: '0 14px 12px', borderBottom: `1px solid ${C.line}` }}>
-    {VIEWS.map(({ id, text, label, lit }) => {
+/** The views of the same plan. On a wide screen the bombs have room for their name. */
+export const Views = ({ views = ['plan', 'chart', 'bombs'], named = false, view, onView, style }) => (
+  <div role="group" aria-label="Views" style={{ flex: 'none', display: 'grid', gridTemplateColumns: `repeat(${views.length}, minmax(0, 1fr))`, gap: 8, padding: '0 14px 12px', borderBottom: `1px solid ${C.line}`, ...style }}>
+    {VIEWS.filter(({ id }) => views.includes(id)).map(({ id, text, label, lit }) => {
       const on = view === id;
-      return <button key={id} type="button" onClick={() => onView(id)} aria-pressed={on} aria-label={label} style={{ height: 44, padding: 0, borderRadius: 22, border: `1px solid ${on ? 'transparent' : tint('white', 13)}`, background: on ? lit : 'transparent', color: on ? C.onInk : C.ink2, cursor: 'pointer', transition: glide('background', 0.2) }}><span style={type(14, 18, 700)}>{text}</span></button>;
+      return <button key={id} type="button" onClick={() => onView(id)} aria-pressed={on} aria-label={label} style={{ height: 44, padding: 0, borderRadius: 22, border: `1px solid ${on ? 'transparent' : tint('white', 13)}`, background: on ? lit : 'transparent', color: on ? C.onInk : C.ink2, cursor: 'pointer', transition: glide('background', 0.2) }}><span style={type(14, 18, 700)}>{text}{named && label ? ` ${label}` : ''}</span></button>;
     })}
   </div>
 );
@@ -60,10 +57,7 @@ const Waiting = ({ text, coach, onPress }) => (
 
 const Actions = ({ actions, onAct }) => (
   <div style={{ flex: 'none', display: 'grid', gridTemplateColumns: `repeat(${actions.length}, minmax(0, 1fr))`, gap: 8, padding: '10px 14px calc(16px + env(safe-area-inset-bottom, 0px))', borderTop: `1px solid ${C.line}`, background: C.card }}>
-    {actions.map(({ id, text, kind }) => (
-      <button key={id} type="button" onClick={() => onAct(id)} disabled={kind === 'off'} aria-pressed={id === 'watch' ? kind === 'watching' : undefined}
-        style={{ minWidth: 0, height: 50, padding: '0 6px', borderRadius: 12, border: '1.5px solid transparent', background: 'transparent', cursor: 'pointer', ...ACTIONS[kind] }}><span style={{ ...type(14.5, 18, 700, -0.01), whiteSpace: 'nowrap' }}>{text}</span></button>
-    ))}
+    {actions.map((action) => <ActionButton key={action.id} action={action} onAct={onAct} />)}
   </div>
 );
 

@@ -4,7 +4,7 @@
 // far along the fuse it is. Everything comes from the rules' own answer for the
 // day (src/flagship/plan.js playDay); nothing here works out a point.
 
-import { BOMBS, BUSTS, percent } from '../words';
+import { BOMBS, BUSTS, SETUPS, percent } from '../words';
 
 const EPS = 1e-9;
 /** The fuse is five normal days long: its middle is the plan's start, its ends are 2.5 days up and down. */
@@ -40,6 +40,9 @@ export function faceOf(facts, { symbol, place, mine = true, day = facts.day, ste
     style: now.style, aims: mine ? now.aims : null, // the player sees where their own plans bank and get out
   };
 }
+
+/** What stands under a fuse: how the day stands, and before the bell what the chart looks like. `is` says how to color it. */
+export const underFuse = (facts, { symbol, state, stands }) => (state === 'waiting' ? { is: 'chart', text: SETUPS[facts.stock(symbol).setup].line } : { is: stands.is, text: standsText(stands) });
 
 /** 'BaggerBomb +15', '1.2% to Double Bagger', 'Banked'. */
 export function standsText({ is, name, points, away }) {

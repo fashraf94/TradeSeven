@@ -10,18 +10,16 @@ import { matchModel } from './model/matchModel';
 import { resultOf, stageModel } from './model/stageModel';
 import { signed } from './words';
 
-/** The chance to win the week as one bar between the two. */
-export function ChanceBar({ facts, style }) {
-  const { share, theirShare } = stageModel(facts, true);
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, ...type(13, 17, 700), ...style }}>
-      <span style={{ color: C.teal }}>{resultOf(facts)}</span>
-      <span aria-hidden="true" style={{ flex: 1, height: 6, borderRadius: 3, background: C.theirsBar, overflow: 'hidden' }}>
-        <span style={{ display: 'block', width: `${share}%`, height: 6, background: C.teal, transition: glide('width', 0.6) }} />
-      </span>
-      <span style={{ color: C.rival }}>{theirShare}</span>
-    </div>
+/** The chance to win the week as one bar between the two: the words on its two ends, or over them where there is room. */
+export function ChanceBar({ facts, over = false, style }) {
+  const { share, theirShare } = stageModel(facts, true), tall = over ? 10 : 6, left = <span style={{ color: C.teal }}>{resultOf(facts)}</span>, right = <span style={{ color: C.rival }}>{theirShare}</span>;
+  const bar = (
+    <span aria-hidden="true" style={{ flex: over ? 'none' : 1, height: tall, borderRadius: tall / 2, background: C.theirsBar, overflow: 'hidden' }}>
+      <span style={{ display: 'block', width: `${share}%`, height: tall, background: C.teal, transition: glide('width', 0.6) }} />
+    </span>
   );
+  if (over) return <div style={{ display: 'flex', flexDirection: 'column', gap: 8, ...type(17, 22, 700), ...style }}><span style={{ display: 'flex', justifyContent: 'space-between' }}>{left}{right}</span>{bar}</div>;
+  return <div style={{ display: 'flex', alignItems: 'center', gap: 10, ...type(13, 17, 700), ...style }}>{left}{bar}{right}</div>;
 }
 
 /** The week by day, both sides. Today's column is lit. */
@@ -66,8 +64,8 @@ function Stock({ face, owner, role, on, onTap }) {
 
 const PLACE_INK = { Star: [C.gold, tint('gold', 50)], Core: [C.ink2, tint('white', 28)], Support: [C.ink3, tint('white', 16)] };
 /** What a place multiplies, in a small frame: gold for a Star. */
-export const PlaceTag = ({ name, times }) => (
-  <span style={{ width: 38, height: 22, borderRadius: 8, border: `1.5px solid ${PLACE_INK[name][1]}`, color: PLACE_INK[name][0], ...type(11.5, 19, 800), textAlign: 'center' }}>{times}</span>
+export const PlaceTag = ({ name, times, large = false }) => (
+  <span style={{ width: large ? 48 : 38, height: large ? 27 : 22, borderRadius: large ? 10 : 8, border: `1.5px solid ${PLACE_INK[name][1]}`, color: PLACE_INK[name][0], ...type(large ? 14 : 11.5, large ? 24 : 19, 800), textAlign: 'center' }}>{times}</span>
 );
 
 export default function MatchTab({ facts, tapped, onTap }) {

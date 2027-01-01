@@ -19,7 +19,7 @@ import { groupLine } from './model/groupModel';
 import { huddleLine } from './model/huddleLine';
 import { lineupDay } from './model/lineupModel';
 import { sheetModel } from './model/sheetModel';
-import { tappedNow } from './uiState';
+import { weekMoves } from './weekMoves';
 
 /** The room the Huddle's button takes at the foot of a tab. */
 const FOOT = 92;
@@ -37,59 +37,26 @@ function useSheetRoom(scroller, sheet, symbol, calm) {
   return room;
 }
 
-/**
- * @param {Object} o.ui where the player is, and `go` the moves from there (uiState.js)
- * @param {(what: 'coach'|'direction', when: 'now'|'next') => void} o.onEdit opens the loadout's sheets
- */
+/** @param {Function} onEdit opens the loadout's sheets (weekMoves.js) */
 export default function WeekFrame({ facts, act, ui, go, calm, onEdit }) {
-  const tapped = tappedNow(ui, facts), onSheet = tapped && tapped.side !== 'free' ? tapped : null; // a free agent opens on its own tab's card
+  const does = weekMoves({ facts, act, ui, go, onEdit }), { tapped } = does, onSheet = tapped && tapped.side !== 'free' ? tapped : null; // a free agent opens on its own tab's card
   const scroller = useRef(null), sheetBox = useRef(null), room = useSheetRoom(scroller, sheetBox, onSheet?.symbol, calm);
-  const { phase } = facts, { shown } = lineupDay(facts, ui), looked = ui.tab === 'lineup' ? shown : facts.day;
+  const { shown } = lineupDay(facts, ui), looked = ui.tab === 'lineup' ? shown : facts.day;
 
   // a new tab starts at its top
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [ui.tab]);
 
-  const onClock = () => {
-    if (phase === 'check') { go.openHuddle('now'); return; }
-    if (phase === 'over') go.restart(); else go.untap();
-    act.play?.();
-  };
-  const look = (symbol, side) => (tapped?.symbol === symbol ? go.untap() : go.tap({ symbol, side, phase, how: 'look' }));
-
-  /** The lineup's own taps: the first picks a stock up, the second trades the two places, or says why not. */
-  const onCard = ({ symbol }, canTrade) => {
-    const lifted = tapped?.how === 'lift' ? tapped.symbol : null;
-    if (!canTrade) look(symbol, 'mine');
-    else if (lifted === symbol) go.untap();
-    else if (!lifted) go.tap({ symbol, side: 'mine', phase, how: 'lift' });
-    else {
-      const answer = act.trade(lifted, symbol);
-      if (answer.ok) go.untap(); else go.tap({ symbol: answer.symbol, side: 'mine', phase, how: 'denied' });
-    }
-  };
-
-  const freeAgents = {
-    ask: (question) => { go.untap(); act.ask(question); }, look: (symbol) => go.tap({ symbol, side: 'free', phase, how: 'look' }), drop: go.setDrop, see: go.see,
-    write: act.writePlan, sign: (symbol, drop) => { act.sign(symbol, drop, facts.styleFor(symbol)); go.untap(); }, watch: act.watch, study: act.study, play: act.setStyle,
-  };
-  /** Everything the Huddle can do. A question the score asks goes to the free agents while there is a signing left, else to the seven plans. */
-  const toFree = (symbol) => go.go('free', symbol && { tapped: { symbol, side: 'free', phase, how: 'look' } }), huddle = {
-    close: go.closeHuddle, to: go.huddleTo, toNow: () => go.huddleTo('now'), toRecord: () => go.huddleTo('record'), toFree, see: go.see, ask: go.askHuddle,
-    side: act.answer, sign: (symbol, drop) => act.sign(symbol, drop, facts.styleFor(symbol)), pass: act.passOnSigning, study: act.study,
-    team: (question) => { if (facts.canSign) { toFree(); act.ask(question); } else go.huddleTo('plans'); },
-    every: act.setEveryStyle, play: act.setStyle, order: act.setOrder, edit: (what) => onEdit(what, 'next'),
-  };
   const sheet = onSheet && sheetModel(facts, onSheet, looked);
   const tab = {
-    match: () => <MatchTab facts={facts} tapped={tapped} onTap={look} />,
-    lineup: () => <LineupTab facts={facts} ui={ui} tapped={tapped} onTap={onCard} onUndo={() => { act.undoLineup(); go.untap(); }} onDay={(id) => go.showDay(id === 'next' ? facts.day : null)} />,
-    free: () => <FreeTab facts={facts} ui={ui} calm={calm} on={freeAgents} />,
+    match: () => <MatchTab facts={facts} tapped={tapped} onTap={does.look} />,
+    lineup: () => <LineupTab facts={facts} ui={ui} tapped={tapped} onTap={does.card} onUndo={does.undoLineup} onDay={does.day} />,
+    free: () => <FreeTab facts={facts} ui={ui} calm={calm} on={does.free} />,
     group: () => <GroupTab facts={facts} ui={ui} onPart={go.groupTo} />,
   }[ui.tab], line = () => huddleLine(facts, ui.tab, { free: ui.tab === 'free' ? freeLine(facts, ui) : null, group: groupLine(facts) });
 
   return (
     <div onKeyDown={(e) => { if (e.key === 'Escape' && tapped) go.untap(); }} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <Stage facts={facts} tab={ui.tab} folded={ui.huddle} calm={calm} hint={ui.hint && phase === 'before' && facts.day === 0 && ui.tab === 'match'} onGo={go.go} onClock={act.play ? onClock : null} />
+      <Stage facts={facts} tab={ui.tab} folded={ui.huddle} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
       <main style={{ position: 'relative', flex: 1, minHeight: 0 }}>
         {/* the tab stays as it was under the Huddle, out of sight and out of reach */}
         <div ref={scroller} data-scroll style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', visibility: ui.huddle ? 'hidden' : undefined }}>
@@ -102,7 +69,7 @@ export default function WeekFrame({ facts, act, ui, go, calm, onEdit }) {
           ? <StockSheet key={sheet.symbol} boxRef={sheetBox} sheet={sheet} coach={facts.coach.id} direction={facts.loadout.direction} onClose={go.untap} onSee={() => go.see(sheet.symbol)}
               onStyle={(style) => act.setStyle(sheet.symbol, style)} onAct={() => { act.study(sheet.symbol); go.untap(); }} />
           : <HuddleButton line={line()} coach={facts.coach.id} away={ui.huddle} onOpen={() => go.openHuddle(facts.over ? 'record' : 'now')} />}
-        {ui.huddle && <Huddle facts={facts} ui={ui} calm={calm} on={huddle} />}
+        {ui.huddle && <Huddle facts={facts} ui={ui} calm={calm} on={does.huddle} />}
       </main>
     </div>
   );

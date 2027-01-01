@@ -24,6 +24,8 @@ const say = (verdict, line) => ({ verdict, line });
 const GOOD_DAY = 40;
 /** The ring around the stock is full at the last bomb. */
 const FULL_RING = BOMBS[BOMBS.length - 1].at;
+/** How much of the ring is full, 0 to 1, for a stock so many normal days up. */
+export const fillOf = (days) => Math.max(0, Math.min(1, days / FULL_RING));
 
 /** The moment the team is in: 'tie', 'sign', 'over', 'called', 'study', 'after', 'before' or 'quiet'. */
 export function momentOf(facts) {
@@ -139,19 +141,20 @@ function sceneOf(facts, moment, symbol) {
   const face = started && place >= 0 ? faceOf(facts, { symbol, place }) : null, move = newcomer ? facts.moved(symbol) : face?.pct;
   return {
     symbol, move: move === undefined ? { text: `${facts.stock(symbol).normalDayPct.toFixed(1)}% a day`, way: 0 } : { text: percent(move), way: move >= 0 ? 1 : -1 },
-    fill: face && !newcomer ? Math.max(0, Math.min(1, face.x / FULL_RING)) : 0, tint: moment === 'tie' ? 'gold' : call ? 'you' : 'teal',
+    fill: face && !newcomer ? fillOf(face.x) : 0, tint: moment === 'tie' ? 'gold' : call ? 'you' : 'teal',
     /** Whose side the player took, and whether it was them who did. */
     side: call?.with ?? null, byYou: call?.by === 'you', calls: moment === 'tie' || moment === 'sign',
   };
 }
 
-export function huddleModel(facts, ui) {
+/** @param {number} [most] how many lines of what the team did */
+export function huddleModel(facts, ui, most) {
   const moment = momentOf(facts), tie = moment === 'tie' ? tieModel(facts) : null, gap = gapQuestion(facts), found = gap ? facts.answer().shadow : facts.freeOrder().shadow[0];
   const symbol = { tie: tie?.symbol, called: facts.state.calls[facts.day]?.symbol, sign: found, study: facts.signed?.symbol }[moment] ?? facts.lineup(facts.day)[0];
   const [title, line] = headOf(facts, moment, { tie, found }), calm = !['tie', 'sign', 'study', 'over'].includes(moment), asked = calm ? ASKS[ui.question] : null, { drop } = roomFor(facts, ui);
   const says = asked ? asked.answer(facts) : voicesAt(facts, moment, { tie, found });
   return {
-    moment, title, line, shadow: says.shadow, coach: says.coach, scene: sceneOf(facts, moment, symbol), log: teamLog(facts),
+    moment, title, line, shadow: says.shadow, coach: says.coach, scene: sceneOf(facts, moment, symbol), log: teamLog(facts, most),
     note: moment === 'tie' ? noteBeside(facts, tie.symbol, true) : asked ? null : openNote(facts),
     away: tie && `Say nothing and ${NAMES[facts.orders.away]} decides`,
     sign: moment !== 'sign' ? null : gap ? { ask: gap.id, text: gap.text } : canJoin(facts, found) ? { symbol: found, drop, text: `Sign ${found}, drop ${drop}` } : { ask: null, text: `Look at ${found}` },

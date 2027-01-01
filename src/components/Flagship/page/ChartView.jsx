@@ -9,30 +9,32 @@ import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { readToken } from '../../../theme/cssTokens';
 import { planRoomPx } from '../../Research/ChartRead/ruleMarksPrimitive.js';
 import { C, EYEBROW, MONO, digits, type } from '../gameStyle';
+import { useLowWindow, useMedia } from '../parts/useMedia';
 import { Heading } from '../parts/Voice';
 import { chartModel, levelsModel } from '../model/chartModel';
 import { Checks } from './AnalysisView';
 
 // the chart's library is large, and most visits never open this view
 const StockChart = lazy(() => import('../../Research/StockChart'));
-const HEIGHT = 340;
+/** How high the candles stand: on a wide screen they take what the window has left under the match. */
+const HEIGHT = 340, LOW = 280, TALL = 420;
 /** The room the chart keeps at the right for the plan's own words. */
 const PLAN_ROOM = planRoomPx(['Get out', 'Bank']);
 
-function Candles({ facts, page }) {
+function Candles({ facts, page, height }) {
   const [timeframe, setTimeframe] = useState('1D'), { bars, newestFirst, average, levels, marks, waitsFor } = useMemo(() => chartModel(facts, page, timeframe), [facts, page, timeframe]);
   const lines = useMemo(() => (waitsFor === null ? null : [{ id: 'starts', price: waitsFor, color: readToken('gold'), title: 'Starts', group: 'record' }]), [waitsFor]);
   return (
-    <Suspense fallback={<div role="status" style={{ height: HEIGHT + 50, display: 'flex', alignItems: 'center', justifyContent: 'center', ...type(14, 20), color: C.ink2 }}>Loading the chart</div>}>
-      <StockChart ohlcvData={bars} rawData={newestFirst} timeframe={timeframe} onTimeframeChange={setTimeframe} levels={levels} smaData={average} height={HEIGHT} readPath recentBars planRoom={marks ? PLAN_ROOM : undefined} ruleMarks={marks} priceLines={lines} />
+    <Suspense fallback={<div role="status" style={{ height: height + 50, display: 'flex', alignItems: 'center', justifyContent: 'center', ...type(14, 20), color: C.ink2 }}>Loading the chart</div>}>
+      <StockChart ohlcvData={bars} rawData={newestFirst} timeframe={timeframe} onTimeframeChange={setTimeframe} levels={levels} smaData={average} height={height} readPath recentBars planRoom={marks ? PLAN_ROOM : undefined} ruleMarks={marks} priceLines={lines} />
     </Suspense>
   );
 }
 
 const Level = ({ name, ink, value, line }) => <div><div style={{ ...EYEBROW, fontSize: 11, color: ink }}>{name}</div><div style={{ marginTop: 3, ...digits(18, 23, 700, -0.02) }}>{value}</div>{line && <div style={{ ...digits(11.5, 16, 500), color: C.ink2 }}>{line}</div>}</div>;
 
-function Levels({ levels }) {
-  if (!levels) return <><div style={type(15, 20, 700)}>No plan, so no prices yet</div><div style={{ marginTop: 3, ...type(13, 18), color: C.ink2 }}>Make a plan and its two prices show up here.</div></>;
+function Levels({ levels, empty }) {
+  if (!levels) return <><div style={type(15, 20, 700)}>{empty.title}</div><div style={{ marginTop: 3, ...type(13, 18), color: C.ink2 }}>{empty.line}</div></>;
   return (
     <>
       <Heading ink={C.ink2} side={levels.from}>The plan&apos;s levels</Heading>
@@ -43,8 +45,8 @@ function Levels({ levels }) {
   );
 }
 
-export default function ChartView({ facts, page }) {
-  const [card, setCard] = useState('levels'), { levels, note, checks, checkLine, found } = levelsModel(facts, page);
+export default function ChartView({ facts, page, wide = false }) {
+  const [card, setCard] = useState('levels'), { levels, empty, note, checks, checkLine, found } = levelsModel(facts, page), low = useLowWindow(), tall = useMedia('(min-height: 960px)'), height = !wide ? HEIGHT : low ? LOW : tall ? TALL : HEIGHT;
   const tab = (id, name, line) => (
     <button type="button" onClick={() => setCard(id)} aria-pressed={card === id} style={{ height: 54, padding: 0, border: 0, borderBottom: `2.5px solid ${card === id ? C.teal : 'transparent'}`, background: 'transparent', color: card === id ? C.ink : C.ink2, cursor: 'pointer' }}>
       <span style={{ display: 'block', ...type(14, 18, 700) }}>{name}</span><span style={{ display: 'block', ...digits(11, 14, 500) }}>{line}</span>
@@ -52,11 +54,11 @@ export default function ChartView({ facts, page }) {
   );
   return (
     <div>
-      <div style={{ padding: '4px 0 0' }}><Candles facts={facts} page={page} /></div>
+      <div style={{ padding: '4px 0 0' }}><Candles facts={facts} page={page} height={height} /></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', padding: '0 14px', borderTop: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>{tab('levels', 'Levels', note)}{tab('checks', 'Coach checks', found)}</div>
       <div style={{ padding: '12px 14px 18px' }}>
         <div style={{ padding: '13px 14px 14px', borderRadius: 12, background: C.card }}>
-          {card === 'levels' ? <Levels levels={levels} /> : <><Checks checks={checks} size={14} gap={9} /><div style={{ marginTop: 11, ...type(13, 18), color: C.ink2 }}>{checkLine}</div></>}
+          {card === 'levels' ? <Levels levels={levels} empty={empty} /> : <><Checks checks={checks} size={14} gap={9} /><div style={{ marginTop: 11, ...type(13, 18), color: C.ink2 }}>{checkLine}</div></>}
         </div>
       </div>
     </div>

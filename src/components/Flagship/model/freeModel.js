@@ -57,6 +57,9 @@ function onTheCard(facts, ui) {
   return facts.signed?.symbol ?? (tapped?.side === 'free' && facts.sideOf(tapped.symbol) === 'free' ? tapped.symbol : facts.answer().shadow);
 }
 
+/** The free agent the team puts before the player, while one can be signed and nobody is looking. */
+export const freeHero = (facts, ui) => (facts.canSign && !facts.state.looking ? onTheCard(facts, ui) : null);
+
 function cardModel(facts, symbol, room) {
   const { signed, canSign, state, joinDay, day, started, study } = facts, { shadow, coach } = facts.answer(), { name } = facts.stock(symbol);
   const making = state.writing?.symbol === symbol ? state.writing.by : null, has = !making && facts.hasPlan(symbol), wait = has && !signed ? facts.waits(symbol) : null;

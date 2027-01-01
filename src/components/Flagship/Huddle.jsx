@@ -4,25 +4,19 @@
 // tab the player is on, under the score, and closes back to it. Three parts:
 // what the team is about now, the plans and the orders, and the record.
 
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { C, LAYER, TOUCH, tint, type } from './gameStyle';
-import NowPart from './huddle/NowPart';
-import PlansPart from './huddle/PlansPart';
-import RecordPart from './huddle/RecordPart';
+import { BODY, PARTS } from './huddle/parts';
 import { Choices } from './parts/Buttons';
-import { useDialog } from './parts/useDialog';
+import { useDialog, useKeepFocus } from './parts/useDialog';
 import { momentOf } from './model/huddleModel';
-
-const PARTS = [{ id: 'now', label: 'Now' }, { id: 'plans', label: 'Plans' }, { id: 'record', label: 'Record' }];
-const BODY = { now: NowPart, plans: PlansPart, record: RecordPart };
 
 /** @param {Object} on close(), to(part), and what the three parts need (see each of them) */
 export default function Huddle({ facts, ui, calm, on }) {
-  const box = useRef(null), part = ui.huddlePart, Body = BODY[part], moment = momentOf(facts);
+  const box = useRef(null), part = ui.huddlePart, Body = BODY[part];
   useDialog(box, on.close, false);
-  // a button that answered the team is gone with its question: keep the keyboard in the Huddle
-  useEffect(() => { if (document.activeElement === document.body) box.current?.focus({ preventScroll: true }); }, [moment, part]);
+  useKeepFocus(box, `${momentOf(facts)}:${part}`);
   return (
     <section ref={box} aria-label="Huddle" tabIndex={-1} style={{ position: 'absolute', zIndex: LAYER.bar, inset: '8px 0 0', display: 'flex', flexDirection: 'column', borderRadius: '26px 26px 0 0', background: `linear-gradient(180deg, ${C.sheet} 0%, ${C.panel} 190px)`, boxShadow: `0 -1.5px 0 ${tint('white', 17)}, 0 -16px 44px ${C.drop}`, overflow: 'hidden', outline: 'none', animation: 'fg-sheet .26s ease-out both' }}>
       <div aria-hidden="true" style={{ position: 'absolute', left: '50%', top: 8, width: 40, height: 4, marginLeft: -20, borderRadius: 2, background: tint('white', 30) }} />

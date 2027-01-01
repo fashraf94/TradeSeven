@@ -15,8 +15,9 @@ const askedStart = () => {
   return STARTS.includes(at) ? at : STARTS[0];
 };
 
-export default function FlagshipPreview({ startAt }) {
+/** @param {boolean} [o.isDesktop] the app shows its sidebar, and no bar at the bottom */
+export default function FlagshipPreview({ startAt, isDesktop = false }) {
   const calm = !!useReducedMotion(), [game] = useState(() => createSampleGame({ startAt: startAt || askedStart(), calm }));
   useEffect(() => { game.setCalm(calm); }, [game, calm]);
-  return <FlagshipGame game={game} calm={calm} more="What's moving, Ranks, Smart Money and Sector follow here, as today." />;
+  return <FlagshipGame game={game} calm={calm} bar={!isDesktop} more="What's moving, Ranks, Smart Money and Sector follow here, as today." />;
 }

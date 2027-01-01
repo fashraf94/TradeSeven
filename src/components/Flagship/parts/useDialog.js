@@ -9,6 +9,19 @@ import { useEffect, useRef } from 'react';
 const STOPS = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
 
 /**
+ * A button that did its work may be gone with its question. If the keyboard was on it, it goes to the box it stood in.
+ * @param {string} topic what the box is about; only a new one counts
+ */
+export function useKeepFocus(box, topic) {
+  const was = useRef(topic);
+  useEffect(() => {
+    if (was.current === topic) return;
+    was.current = topic;
+    if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
+  }, [box, topic]);
+}
+
+/**
  * @param {{ current: HTMLElement|null }} box an element with tabIndex -1
  * @param {(() => void)|null} onClose what Escape does
  * @param {boolean} [modal] false for a sheet that leaves the rest of the screen in use: the Tab key may leave it

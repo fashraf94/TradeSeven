@@ -8,7 +8,7 @@ import { C, LAYER, ONE_LINE, tint, type } from './gameStyle';
 import { Button, CloseButton } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
 import { BothSay } from './parts/Figure';
-import { PlanLine, StylePicker } from './parts/PlanParts';
+import { PlanInPlay } from './parts/PlanParts';
 
 export default function StockSheet({ sheet, coach, direction, onClose, onSee, onStyle, onAct, boxRef }) {
   const { symbol, name, inDirection, plan, shadow, coach: gold, see, act } = sheet;
@@ -20,13 +20,7 @@ export default function StockSheet({ sheet, coach, direction, onClose, onSee, on
         {inDirection && <DirectionMark id={direction} size={18} label="Fits your direction" />}
         <CloseButton onPress={onClose} />
       </div>
-      {plan && (
-        <div style={{ margin: '0 8px 11px 0' }}>
-          {plan.when && <div style={{ marginBottom: 5, ...type(12.5, 16, 600), color: C.ink2 }}>{plan.when}</div>}
-          <PlanLine plan={plan} size={14} height={7} gap={11} />
-          {plan.canChange && <div style={{ marginTop: 11 }}><StylePicker value={plan.picked} onPick={onStyle} />{plan.from && <div style={{ marginTop: 6, ...type(12.5, 17), color: C.ink2 }}>{plan.from}</div>}</div>}
-        </div>
-      )}
+      {plan && <PlanInPlay plan={plan} onStyle={onStyle} style={{ margin: '0 8px 11px 0' }} />}
       <BothSay coach={coach} shadow={shadow} coachSays={gold} style={{ paddingRight: 8 }} />
       <div style={{ display: 'flex', gap: 8, margin: '12px 6px 0 0' }}>
         <Button kind="see" onPress={onSee} label={`${see}, ${symbol}`} style={{ width: 'auto', flex: '1 1 0' }}>{see}</Button>

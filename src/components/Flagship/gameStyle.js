@@ -69,6 +69,18 @@ export const LAYER = Object.freeze({ stage: 3, bar: 4, over: 1000 });
 /** The app's bottom bar on a phone. The game ends above it. */
 export const APP_BAR = 'calc(64px + env(safe-area-inset-bottom, 0px))';
 
+/**
+ * The game lays itself out by the room it has, in px (parts/useMedia.js
+ * useLayout): a phone's page, never wider than `phone`; from `docked` on the
+ * Huddle stands beside every screen; from `roomy` on what is left beside it
+ * takes two columns.
+ */
+export const ROOM = Object.freeze({ phone: 560, docked: 940, roomy: 1200 });
+/** How wide the docked Huddle is. Beside it a roomy screen keeps 820 px or more. */
+export const DOCK = 'clamp(380px, 31%, 440px)';
+/** The widest the screens beside it grow on a very wide window. */
+export const PAGE = 1180;
+
 const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 /** One movement for everything that glides: 'width', 'left, width'. The scoped rule below stops it for people who asked for less motion. */
 export const glide = (what, seconds = 0.4) => what.split(', ').map((prop) => `${prop} ${seconds}s ${EASE}`).join(', ');
@@ -86,6 +98,8 @@ ${ROOT} :focus-visible { outline: 2px solid var(--ft-ink); outline-offset: 2px; 
 ${ROOT} button:active:not(:disabled) { transform: scale(.985); }
 ${ROOT} [data-scroll] { scrollbar-width: none; }
 ${ROOT} [data-scroll]::-webkit-scrollbar { display: none; }
+${ROOT} [data-scroll="bar"] { scrollbar-width: thin; scrollbar-color: ${tint('white', 16)} transparent; }
+${ROOT} [data-scroll="bar"]::-webkit-scrollbar { display: block; }
 @keyframes fg-fade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes fg-sheet { from { transform: translateY(26px); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes fg-nudge { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(4px) } }

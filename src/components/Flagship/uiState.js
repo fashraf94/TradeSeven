@@ -64,7 +64,7 @@ const MOVES = {
   open: (s, opened) => ({ opened: s.opened === opened ? null : opened }),
   /** The draft's board: a row opens in place. Once a pick is in, whatever was open over the board or on it closes. */
   openRow: (s, row) => ({ row: s.row === row ? null : row }),
-  drafted: () => ({ row: null, page: null, opened: null }),
+  clearBoard: () => ({ row: null, page: null, opened: null }),
 
   /** The loadout's sheets. Nothing counts before the player says so. */
   edit: (s, what, loadout, when = 'now') => ({ edit: { what, when, loadout } }),

@@ -13,6 +13,7 @@ import { TABS } from './uiState';
 import { stageModel } from './model/stageModel';
 
 const TAB_ROW = 46;
+/** How long the stage takes to fold, in seconds. */
 const MOVE = 0.42;
 /** Where everything stands on the large stage and on the small one, in px. */
 const LARGE = { height: 176, radius: 24, mine: [128, 68, 47], theirs: [92, 88, 84], score: [43, 40], inset: 18, bottom: 8 };
@@ -50,15 +51,32 @@ export function Clock({ clock, onTap, height = 34, size = 13 }) {
   );
 }
 
-const Score = ({ side, name, value, at, ink, large }) => (
-  <div style={{ position: 'absolute', [side]: at.inset, bottom: at.bottom, textAlign: side, transition: glide(`${side}, bottom`, MOVE), pointerEvents: 'none' }}>
-    <div style={{ height: 16, ...type(13.5, 16, 600), color: ink, opacity: large ? 1 : 0, transition: glide('opacity', 0.3) }}>{name}</div>
-    <div style={{ ...DIGITS_TIGHT, fontSize: at.score[0], lineHeight: `${at.score[1]}px`, transition: glide('font-size, line-height', MOVE) }}>{value}</div>
+/** The two sides and the seam between them (model/stageModel.js splitAt). */
+export const Ground = ({ mineShape, seamShape, style }) => (
+  <div aria-hidden="true" style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: `linear-gradient(200deg, ${C.theirs} 0%, ${C.theirsMid} 42%, ${C.theirsDeep} 100%)`, ...style }}>
+    <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(160deg, ${C.mine} 0%, ${C.mineMid} 46%, ${C.mineDeep} 100%)`, clipPath: mineShape, transition: 'clip-path .55s ease-out' }} />
+    <div style={{ position: 'absolute', inset: 0, filter: `drop-shadow(0 0 7px ${tint('white', 65)})` }}>
+      <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, ${C.seamTop}, ${C.seamEnd})`, clipPath: seamShape, transition: 'clip-path .55s ease-out' }} />
+    </div>
   </div>
 );
 
+/** A side's name and its score. `at` says where it stands and how large it is. */
+export const Score = ({ side, name, value, at, ink, large }) => {
+  const [size, line] = at.name || [13.5, 16];
+  return (
+    <div style={{ position: 'absolute', [side]: at.inset, bottom: at.bottom, textAlign: side, transition: glide(`${side}, bottom`, MOVE), pointerEvents: 'none' }}>
+      <div style={{ height: line, ...type(size, line, 600), color: ink, opacity: large ? 1 : 0, transition: glide('opacity', 0.3) }}>{name}</div>
+      <div style={{ ...DIGITS_TIGHT, fontSize: at.score[0], lineHeight: `${at.score[1]}px`, transition: glide('font-size, line-height', MOVE) }}>{value}</div>
+    </div>
+  );
+};
+
+/** Darker corners behind the two names and scores, so the figures never cost them their contrast. */
+export const Corners = ({ shown, style }) => <div aria-hidden="true" style={{ position: 'absolute', inset: 0, ...style, background: `radial-gradient(58% 74% at 0% 100%, ${C.shade} 0%, transparent 100%), radial-gradient(58% 74% at 100% 100%, ${C.shade} 0%, transparent 100%)`, opacity: shown ? 1 : 0, transition: glide('opacity', 0.3), pointerEvents: 'none' }} />;
+
 /** A side's agent, drawn once at its large size and scaled, so it glides when the stage folds. */
-const Side = ({ side, place: [size, x, y], drawn, ...figure }) => (
+export const Side = ({ side, place: [size, x, y], drawn, ...figure }) => (
   <div style={{ position: 'absolute', [side]: x, top: y, width: drawn, height: drawn, transform: `scale(${size / drawn})`, transformOrigin: side === 'left' ? '0 0' : '100% 0', transition: glide(`${side}, top, transform`, MOVE), pointerEvents: 'none' }}>
     <Figure size={drawn} alive {...figure} />
   </div>
@@ -67,23 +85,17 @@ const Side = ({ side, place: [size, x, y], drawn, ...figure }) => (
 /** @param {boolean} [o.folded] small on Match too: something else has the screen */
 export default function Stage({ facts, tab, folded = false, calm, hint, onGo, onClock }) {
   const large = tab === 'match' && !folded, at = large ? LARGE : SMALL, { mine, theirs, result, mineShape, seamShape, clock } = stageModel(facts, large);
-  const { me, rival, coach, group } = facts, ground = { position: 'absolute', inset: `${TAB_ROW}px 0 0`, borderRadius: `0 0 ${at.radius}px ${at.radius}px` };
+  const { me, rival, coach, group } = facts, ground = { inset: `${TAB_ROW}px 0 0`, borderRadius: `0 0 ${at.radius}px ${at.radius}px` };
   const clockAt = large ? { height: 34, size: 13 } : { height: 28, size: 12.5 };
   const pill = onClock
     ? <button type="button" onClick={onClock} aria-label={`${clock.text}. ${clock.label}`} style={{ height: 44, padding: 0, border: 0, background: 'transparent', cursor: 'pointer' }}><Clock clock={clock} onTap={onClock} {...clockAt} /></button>
     : <Clock clock={clock} {...clockAt} />;
   return (
     <header style={{ position: 'relative', zIndex: LAYER.stage, flex: 'none', height: at.height, transition: glide('height', MOVE) }}>
-      <div aria-hidden="true" style={{ ...ground, overflow: 'hidden', background: `linear-gradient(200deg, ${C.theirs} 0%, ${C.theirsMid} 42%, ${C.theirsDeep} 100%)` }}>
-        <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(160deg, ${C.mine} 0%, ${C.mineMid} 46%, ${C.mineDeep} 100%)`, clipPath: mineShape, transition: 'clip-path .55s ease-out' }} />
-        <div style={{ position: 'absolute', inset: 0, filter: `drop-shadow(0 0 7px ${tint('white', 65)})` }}>
-          <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, ${C.seamTop}, ${C.seamEnd})`, clipPath: seamShape, transition: 'clip-path .55s ease-out' }} />
-        </div>
-      </div>
+      <Ground mineShape={mineShape} seamShape={seamShape} style={ground} />
       <Side side="right" place={at.theirs} drawn={LARGE.theirs[0]} coach={rival.coach} owner="rival" calm={calm} />
       <Side side="left" place={at.mine} drawn={LARGE.mine[0]} coach={coach.id} calm={calm} />
-      {/* darker corners behind the two names and scores, so the figures never cost them their contrast */}
-      <div aria-hidden="true" style={{ ...ground, background: `radial-gradient(58% 74% at 0% 100%, ${C.shade} 0%, transparent 100%), radial-gradient(58% 74% at 100% 100%, ${C.shade} 0%, transparent 100%)`, opacity: large ? 1 : 0, transition: glide('opacity', 0.3), pointerEvents: 'none' }} />
+      <Corners shown={large} style={ground} />
       <Tabs tab={tab} onGo={onGo} />
       {large ? (
         <>
