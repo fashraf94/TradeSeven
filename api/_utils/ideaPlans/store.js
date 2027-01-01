@@ -89,9 +89,11 @@ const listOrder = (a, b) => {
  * Follow a finished form (`sessionId`: the form session's id, which is the plan's id). Resolves `{ plan, replay }`;
  * refuses with session_not_found (a missing or a stranger's session, or one whose research record is not its own),
  * invalid_intent (not a form), plan_no_choice, plan_not_finished or plan_limit. `nowIso` is minted once by the caller,
- * so a retried transaction builds the same plan.
+ * so a retried transaction builds the same plan. `atFollow`: the caller's rule for what the plan keeps from this moment
+ * (model.js planOf), called with the plan and the form's session this transaction already read: it reads nothing, and a
+ * rule that throws leaves the field null and the follow as it is.
  */
-export async function savePlan(db, { uid, sessionId, nowIso, events = null }) {
+export async function savePlan(db, { uid, sessionId, nowIso, events = null, atFollow = null }) {
   if (!hasText(uid)) throw new TypeError('savePlan needs the signed-in player\'s id');
   if (!isHostId(sessionId)) throw refuse(400, 'invalid_request');
   const sessionRef = sessionRefOf(db, sessionId);
@@ -112,7 +114,7 @@ export async function savePlan(db, { uid, sessionId, nowIso, events = null }) {
     }
     if (shapeIn(session) !== FORM_SHAPE || session.form?.schema !== FORM_SCHEMA_ID) throw refuse(400, 'invalid_intent', { reason: 'shape' });
     if (!isOwnedRecord(record, uid) || record.researchWorkId !== recordId) throw refuse(404, 'session_not_found');
-    const built = planOf({ session, record, userId: uid, nowIso });
+    const built = planOf({ session, record, userId: uid, nowIso, atFollow });
     if (!built.ok) throw refuse(400, built.code);
     // the other plans the counter holds (an id already there, with no plan written, is never counted twice)
     const others = followingOf(index, uid).filter((id) => id !== sessionId);

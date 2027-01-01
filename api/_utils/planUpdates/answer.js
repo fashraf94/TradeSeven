@@ -29,8 +29,9 @@ import { askAgain, keepUpdate, markUpdate, stopFromPanel } from './store.js';
 
 // the Plans tab's rows take their "last check" state from the same rule as the panel (reader.js rowCheckOf), and the pattern's
 // replay takes the night a plan came in from the price line's own rule (startDayOf); both pass through here so the route
-// loads one file of this folder
-export { rowCheckOf, startDayOf } from './reader.js';
+// loads one file of this folder. So does the rule for what a plan keeps from the moment it is followed (atFollowOf: the
+// plan thread's page of 31 Dec 2026, part 2), which the route hands to the follow's own save
+export { atFollowOf, readRowPattern, rowCheckOf, startDayOf } from './reader.js';
 
 const doneOf = (op, over) => ({ op, saved: false, replay: false, request: null, allowedFrom: null, allowedFromWords: null, ...over });
 

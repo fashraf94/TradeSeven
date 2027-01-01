@@ -1,0 +1,179 @@
+// src/flagship/plan.js
+//
+// ONE STOCK, ONE DAY, PLAYED BY ITS PLAN.
+//
+// A plan starts at a price, banks its points at a higher one and gets out at a
+// lower one. It lasts one day. Everything counts from the plan's start: the
+// last close for a stock the team already had, the opening price on a stock's
+// first day on the team. (So nobody can sign a stock that jumped overnight and
+// be paid for the jump.)
+//
+// The day comes in as price bars, { at, open, high, low, close }, `at` being
+// the moment a bar starts in epoch ms. Only the bars between the opening bell
+// and the close count: a price feed that also holds the hours before and after
+// changes nothing. A bar does not say which of its prices came first, so where
+// it matters the rule takes the careful side: a bar that touches both of a
+// plan's prices got out.
+
+import { calculateAssetScoreV3 } from '../utils/baggerBombUtils.js';
+import { BAGGER_TIERS } from '../constants/baggerBombScoring.js';
+import { CHECK, DEFAULT_STYLE, STYLES } from './rules.js';
+
+const BOMBS = BAGGER_TIERS.map((tier) => tier.multiplier);
+
+const isPrice = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
+const isBar = (b) => !!b && Number.isFinite(b.at) && [b.open, b.high, b.low, b.close].every(isPrice)
+  && b.high >= Math.max(b.open, b.close) && b.low <= Math.min(b.open, b.close);
+
+// A move is kept to a millionth of a percent and a distance to a billionth of a
+// normal day, so a price that touches a level counts as touching it.
+const moveOf = (price, start) => Math.round((price / start - 1) * 1e8) / 1e6;
+const daysOf = (pct, normalDayPct) => Math.round((pct / normalDayPct) * 1e9) / 1e9;
+
+/** The app's own score for a stock that counts at `pct` and was as high as `hi` and as low as `lo`, in normal days. */
+const score = ({ symbol, role, normalDayPct }, pct, hi, lo) =>
+  calculateAssetScoreV3({ symbol, tier: role, baseATR: normalDayPct }, pct, { maxMultiplier: hi, minMultiplier: lo });
+
+/**
+ * A plan's prices, in whole cents: what the player reads is what decides. The
+ * bank price rounds up and the get-out price down, so a plan that reaches the
+ * price on the screen has always reached the bomb it was aimed at.
+ * @param {number|null} [raiseTo] the bomb a raised plan now aims at; null = none left, it runs to the close
+ */
+export function planPrices({ start, normalDayPct, style = DEFAULT_STYLE, raiseTo }) {
+  const s = STYLES[style], to = raiseTo === undefined ? s.bank : raiseTo;
+  const at = (days) => start * (1 + (days * normalDayPct) / 100) * 100;
+  return {
+    start,
+    bank: to === null ? null : Math.ceil(at(to) - 1e-6) / 100,
+    out: Math.floor(at(-s.out) + 1e-6) / 100,
+  };
+}
+
+/** What a plan is worth in a role, at the very prices it shows: its points if it works (null when it runs to the close), and if it fails. */
+export function planWorth({ symbol, role, normalDayPct, ...plan }) {
+  const { start, bank, out } = planPrices({ normalDayPct, ...plan });
+  const at = (price) => {
+    const pct = moveOf(price, start), x = daysOf(pct, normalDayPct);
+    return score({ symbol, role, normalDayPct }, pct, Math.max(0, x), Math.min(0, x)).totalPoints;
+  };
+  return { works: bank === null ? null : at(bank), fails: at(out) };
+}
+
+/** The last word on a plan's style at a moment. `styles` is [{ at, style }] in order; the first one stands from the bell. */
+const styleAt = (styles, at) => styles.reduce((now, s) => (s.at <= at ? s : now), { at: -Infinity, style: DEFAULT_STYLE });
+
+/**
+ * Play one stock through (part of) a day.
+ *
+ * @param {Object} day
+ * @param {string} day.symbol
+ * @param {string} day.role          star, core or support: its place in the lineup
+ * @param {number} day.normalDayPct  how far the stock moves on a normal day, in percent
+ * @param {number} day.lastClose     the last close, adjusted for a split
+ * @param {boolean} [day.firstDay]   the stock's first day on the team: it counts from the opening price
+ * @param {Array}  [day.styles]      [{ at, style }]: a change counts from the first bar that starts after it
+ * @param {Object} day.session       the trading day, { openMs, closeMs } (weekSessions)
+ * @param {Array}  day.bars          the day so far
+ * @param {number|null} [day.close]  the official close, once there is one: the day's last price
+ * @param {Object|null} [day.call]   what was decided about THIS stock at the check (settleCheck's answer);
+ *                                   null when replaying a moment before it
+ */
+export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = false, styles = [], session, bars, close = null, call = null }) {
+  const day = (bars || []).filter((b) => isBar(b) && b.at >= session.openMs && b.at < session.closeMs).sort((a, b) => a.at - b.at);
+  if (isPrice(close)) day.push({ at: session.closeMs, open: close, high: close, low: close, close });
+  const start = firstDay ? day[0]?.open : lastClose;
+  if (!day.length || !isPrice(start) || !isPrice(normalDayPct)) {
+    return { symbol, role, status: 'no_data', end: null, points: 0, bonus: 0, badges: [] };
+  }
+  const x = (price) => daysOf(moveOf(price, start), normalDayPct);
+  let hi = 0, lo = 0, end = null, raised = null, waiting = call;
+  const see = (price) => { hi = Math.max(hi, x(price)); lo = Math.min(lo, x(price)); };
+  const finish = (why, at, price) => { see(price); end = { why, at, price }; };
+
+  /** The decision takes effect at the first price there is after it. A plan that ended by itself before that stays ended. */
+  const decide = (price) => {
+    const { how, at, reached, raiseTo } = waiting;
+    waiting = null;
+    const held = reached && end?.why === 'bank'; // it had reached its price before the check: still ours to bank or raise
+    if (how === 'raise' && held) { end = null; raised = { at, to: raiseTo }; }
+    if (how === 'bank' && (!end || (held && price > end.price))) finish('call', at, price);
+  };
+
+  for (const bar of day) {
+    if (waiting && bar.at >= waiting.at) decide(bar.open);
+    if (end) continue;
+    // the newest word wins: a change of style after a raise puts the plan back on its style's own price
+    const now = styleAt(styles, bar.at);
+    const plan = planPrices({ start, normalDayPct, style: now.style, raiseTo: raised && raised.at >= now.at ? raised.to : undefined });
+    const bank = plan.bank ?? Infinity;
+    if (bar.open >= bank) finish('bank', bar.at, bar.open);
+    else if (bar.open <= plan.out) finish('out', bar.at, bar.open);
+    else if (bar.low <= plan.out) { see(bar.open); finish('out', bar.at, plan.out); }
+    else if (bar.high >= bank) { see(bar.open); finish('bank', bar.at, plan.bank); }
+    else { see(bar.high); see(bar.low); }
+  }
+  const last = day[day.length - 1].close;
+  if (waiting) decide(last); // no new price since the decision
+  if (!end) see(last);
+
+  const price = end ? end.price : last, pct = moveOf(price, start), s = score({ symbol, role, normalDayPct }, pct, hi, lo);
+  return { // x, hi and lo are distances from the start, in normal days
+    symbol, role, status: end ? 'ended' : 'open',
+    style: styleAt(styles, day[day.length - 1].at).style,
+    start, end, // how the plan ended, or null: { why: 'bank' | 'out' | 'call', at, price }
+    price, pct, x: x(price), // what counts for the player
+    now: { price: last, x: x(last) }, // where the stock itself is
+    hi, lo, points: s.totalPoints, bonus: s.bonusPoints, badges: s.badges,
+  };
+}
+
+/**
+ * The one plan the team talks about at the check: the stock furthest along
+ * whose plan is still open, or reached its bank price in the half hour before
+ * and is still at it or above. Null when there is none.
+ *
+ * @param {Array} seven the seven days as playDay takes them, in lineup order
+ * @returns {{ symbol, place, x, reached, raiseTo, choices }|null}
+ */
+export function planAtCheck(seven, checkMs) {
+  const found = seven.map((day, place) => {
+    const p = playDay({ ...day, call: null, close: null, bars: (day.bars || []).filter((b) => b?.at < checkMs) });
+    if (p.status === 'no_data') return null;
+    const reached = p.end?.why === 'bank' && p.end.at >= checkMs - CHECK.reachedWithinMs && p.now.price >= p.end.price;
+    if (p.end && !reached) return null;
+    return {
+      symbol: day.symbol, place, x: p.now.x, reached,
+      raiseTo: reached ? BOMBS.find((k) => k > p.now.x) ?? null : null,
+      choices: reached ? ['raise', 'bank'] : ['keep', 'bank'],
+    };
+  }).filter(Boolean);
+  return found.sort((a, b) => b.x - a.x || a.place - b.place)[0] || null;
+}
+
+/**
+ * What is decided about that plan. When the two agents say the same they act;
+ * when they split the player breaks the tie, and after fifteen minutes the one
+ * the player named for that decides. A standing order set ahead comes first,
+ * and "Bank early" only ever banks a gain. An agent that says nothing (its call
+ * failed) changes nothing: the plan goes on as it is written.
+ *
+ * @param {Object} o
+ * @param {Object} o.check    planAtCheck's answer
+ * @param {number} o.checkMs
+ * @param {number} o.now      the moment this is asked
+ * @param {{ shadow: string|null, coach: string|null }} o.views  each one of check.choices, or null
+ * @param {'ask'|'keep'|'bank'} [o.order]   "If they want to change a plan at 2:00"
+ * @param {'shadow'|'coach'} [o.away]       "If they split and I am away"
+ * @param {{ how: string, at: number }|null} [o.answer]
+ * @returns {{ symbol, how, at, by, reached, raiseTo }|null} null while the player still has time
+ */
+export function settleCheck({ check, checkMs, now, views, order = 'ask', away = 'coach', answer = null }) {
+  const as = (how, by, at) => ({ symbol: check.symbol, how, at, by, reached: check.reached, raiseTo: check.raiseTo });
+  const until = checkMs + CHECK.answerWithinMs;
+  if (order !== 'ask') return as(order === 'bank' && check.x > 0 ? 'bank' : 'keep', 'order', checkMs);
+  if (![views?.shadow, views?.coach].every((v) => check.choices.includes(v))) return as('keep', 'plan', checkMs);
+  if (views.shadow === views.coach) return as(views.shadow, 'both', checkMs);
+  if (answer && check.choices.includes(answer.how) && answer.at >= checkMs && answer.at < until) return as(answer.how, 'you', answer.at);
+  return now < until ? null : as(views[away], 'away', until);
+}

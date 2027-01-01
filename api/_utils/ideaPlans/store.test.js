@@ -517,3 +517,93 @@ describe('the races (Phase 0 Q5, Q6), on the barrier between a transaction\'s re
     expect(plan(db, A).research.fields.nextCheck.what).toBe('Whether the orders hold in March.');
   });
 });
+
+// ── what a plan keeps from its follow (the plan thread's page of 31 Dec 2026, part 2) ────────────────────────────────────
+
+describe('what a plan keeps from its follow: the caller\'s rule, inside the same transaction', () => {
+  const FACTS = { family: 'ct1', sectorFund: { fund: 'XLI', listVersion: 'b30e8feb106b' }, until: { day: '2027-03-11', from: 'three_months' } };
+  const SAVE_LOG = [
+    ['tx.get', `sharedResearchSessions/${A}`], ['tx.get', `researchWork/sr_${A}`], ['tx.get', `ideaPlans/${A}`], ['tx.get', `ideaPlanIndex/${UID}`],
+    ['tx.create', `ideaPlans/${A}`], ['tx.set', `ideaPlanIndex/${UID}`],
+  ];
+  it('the plan written holds the rule\'s answer, and the save reads and writes exactly what a save with no rule does: NO READ MORE', async () => {
+    const [plain, ruled] = [dbOf(formDocs({ sessionId: A })), dbOf(formDocs({ sessionId: A }))];
+    const [lp, lr] = [logged(plain), logged(ruled)];
+    const seen = [];
+    await savePlan(lp, { uid: UID, sessionId: A, nowIso: T1 });
+    const out = await savePlan(lr, { uid: UID, sessionId: A, nowIso: T1, atFollow: (p, s) => { seen.push([p, s]); return FACTS; } });
+    expect(lp.log).toEqual(SAVE_LOG);
+    expect(lr.log).toEqual(SAVE_LOG);
+    expect(plan(ruled, A)).toEqual({ ...plan(plain, A), atFollow: FACTS });
+    expect(out).toEqual({ plan: plan(ruled, A), replay: false });
+    // the rule is handed the plan made (no such field on it yet) and the session this transaction read
+    expect(seen).toHaveLength(1);
+    expect(seen[0][0]).toEqual(plan(plain, A));
+    expect(seen[0][1]).toEqual(ruled._get(`sharedResearchSessions/${A}`));
+    expect(counter(ruled)).toEqual(counter(plain));
+    expectCounterTrue(ruled);
+  });
+  it('A FOLLOW NEVER FAILS BECAUSE OF IT: a rule that throws leaves null, and the plan, the counter and the answer are a save\'s', async () => {
+    const [plain, failing] = [dbOf(formDocs({ sessionId: A })), dbOf(formDocs({ sessionId: A }))];
+    await savePlan(plain, { uid: UID, sessionId: A, nowIso: T1 });
+    const l = logged(failing);
+    const out = await savePlan(l, { uid: UID, sessionId: A, nowIso: T1, atFollow: () => { throw new Error('test: every lookup failed'); } });
+    expect(out.replay).toBe(false);
+    expect(l.log).toEqual(SAVE_LOG);
+    expect(plan(failing, A)).toEqual({ ...plan(plain, A), atFollow: null });
+    expect(counter(failing)).toEqual({ userId: UID, following: [A], updatedAt: T1 });
+    expectCounterTrue(failing);
+  });
+  it('the events\' builder is handed the plan as it is written, the field on it', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    const handed = [];
+    await savePlan(db, { uid: UID, sessionId: A, nowIso: T1, atFollow: () => FACTS, events: (p) => { handed.push(p); return []; } });
+    expect(handed).toHaveLength(1);
+    expect(handed[0]).toEqual(plan(db, A));
+    expect(handed[0].atFollow).toEqual(FACTS);
+  });
+  it('a repeat answers the stored plan: the rule is not called, and nothing is written', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    const first = await savePlan(db, { uid: UID, sessionId: A, nowIso: T1, atFollow: () => FACTS });
+    const before = snapshot(db);
+    let calls = 0;
+    const again = await savePlan(db, { uid: UID, sessionId: A, nowIso: T2, atFollow: () => { calls += 1; return { family: 'tf1' }; } });
+    expect(again).toEqual({ plan: first.plan, replay: true });
+    expect(calls).toBe(0);
+    expect(snapshot(db)).toBe(before);
+    expect(plan(db, A).atFollow).toEqual(FACTS);
+  });
+  it('an older plan is not filled in: a repeat on a plan saved with no rule leaves it with no such field', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    await savePlan(db, { uid: UID, sessionId: A, nowIso: T1 });
+    const before = snapshot(db);
+    expect((await savePlan(db, { uid: UID, sessionId: A, nowIso: T2, atFollow: () => FACTS })).replay).toBe(true);
+    expect(snapshot(db)).toBe(before);
+    expect(Object.hasOwn(plan(db, A), 'atFollow')).toBe(false);
+  });
+  it('a save the store retries builds the plan again from the session committed: the rule is asked again, the plan written once', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    const session = db._get(`sharedResearchSessions/${A}`);
+    const row = { schema: 'plan-row/v1', day: '2026-12-11', at: '2026-12-11T20:00:00.000Z', symbol: 'DE' };
+    db.setBarrier(async () => { await db.doc(`sharedResearchSessions/${A}`).set({ ...session, planRow: row }); });
+    const rows = [];
+    const out = await savePlan(db, { uid: UID, sessionId: A, nowIso: T1, atFollow: (_p, s) => { rows.push(s.planRow ?? null); return { ...FACTS, until: s.planRow ? { day: '2027-03-11', from: 'three_months' } : null }; } });
+    expect(rows).toEqual([null, row]);
+    expect(out.replay).toBe(false);
+    expect(plan(db, A).atFollow.until).toEqual({ day: '2027-03-11', from: 'three_months' });
+    expect(db._versionOf(`ideaPlans/${A}`)).toBe(1);
+  });
+  it('a stop keeps the field as the follow left it', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    await savePlan(db, { uid: UID, sessionId: A, nowIso: T1, atFollow: () => FACTS });
+    const stopped = await stopPlan(db, { uid: UID, planId: A, rev: 1, nowIso: T2 });
+    expect(stopped.plan.status).toBe('ended');
+    expect(plan(db, A).atFollow).toEqual(FACTS);
+  });
+  it('a refused save writes nothing, with a rule as without: at the limit, plan_limit', async () => {
+    const { db } = await following(PLAN_FOLLOW_MAX, formDocs({ sessionId: MISSING }));
+    const before = snapshot(db);
+    expect((await refusalOf(savePlan(db, { uid: UID, sessionId: MISSING, nowIso: T2, atFollow: () => FACTS }))).code).toBe('plan_limit');
+    expect(snapshot(db)).toBe(before);
+  });
+});

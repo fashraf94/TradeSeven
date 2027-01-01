@@ -64,12 +64,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ONBOARDING_GUIDE_ENABLED } from '../config/onboardingGuideFlags';
+import { PLAN_PATTERN_STATE_ENABLED } from '../config/planPatternStateFlags';
 import { useAuthIdentity } from '../services/authIdentity';
 import {
   acceptPlansNotice, advancePlansRun, answerPlanPanel, followPlan, newRequestId, readDirectionPlans, readFollowedPlan, readPatternReplay, readPlanChart, readPlanPanel, readPlansRun,
   readPlanToChoose, runOver, startPlansRun, stopFollowingPlan,
 } from '../services/directionPlansService';
 import { createRunLoop, forgetRunLoopForTests } from './hubPlansRun';
+
+/**
+ * THE PATTERN'S STATE ON A FOLLOWED ROW, THE SCREEN'S SIDE OF ITS SWITCH (the plan thread's page of Dec 31, 2026, part 1): the switch, read as
+ * each answer of the tab is taken, and only a literal true is on. Off, the server sends no piece. Were one sent all the same, it is dropped
+ * here, before anything of the hub holds the answer, so no screen is handed one to draw. An answer that holds no piece is handed on as the
+ * very object it is. The gate stands here and in no file under the hub's own directory, and not in the tab's client, which reads no switch.
+ */
+const patternIsOn = () => PLAN_PATTERN_STATE_ENABLED === true;
+const holdsPiece = (row) => row !== null && typeof row === 'object' && Object.hasOwn(row, 'pattern');
+const withoutPiece = (row) => { if (!holdsPiece(row)) return row; const { pattern: _pattern, ...rest } = row; return rest; };
+const patternGated = (out) => (patternIsOn() || out?.ok !== true || !Array.isArray(out.view?.rows) || !out.view.rows.some(holdsPiece)
+  ? out
+  : { ...out, view: { ...out.view, rows: out.view.rows.map(withoutPiece) } });
 
 /** A focus and a visibility change arrive together on a return: one read for both. */
 export const PLANS_REFOCUS_QUIET_MS = 2000;
@@ -340,7 +354,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     outRef.current = seq;
     const ids = finishedIn(loopRef.current?.held());
     askedRef.current = { ...NOT_ASKED, ids };
-    const out = await readDirectionPlans();
+    const out = patternGated(await readDirectionPlans());
     if (outRef.current === seq) outRef.current = 0;
     if (mine() && seq <= landedRef.current) return;
     if (out.off) NOT_ADMITTED.add(uid);

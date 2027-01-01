@@ -65,6 +65,22 @@ describe('a plan file as its page is sent it', () => {
       }
     }
   });
+  it('what the plan keeps from the moment it was followed is not sent either (the plan thread\'s page of 31 Dec 2026, part 2): the plan is sent as one without the field is', () => {
+    const facts = { family: 'tf1', sectorFund: { fund: 'XLI', listVersion: 'b30e8feb106b' }, until: { day: '2027-03-23', from: 'three_months' } };
+    for (const day of ['2026-12-21', TODAY, '2026-12-29']) {
+      for (const atFollow of [facts, { family: null, sectorFund: null, until: null }, null]) {
+        const stored = freeze({ ...planWith(day), atFollow });
+        const sent = pagePlanOf(stored, TODAY);
+        // byte for byte what a plan without the field is sent as
+        expect(JSON.stringify(sent), day).toBe(JSON.stringify(pagePlanOf(planWith(day), TODAY)));
+        expect([Object.hasOwn(sent, 'atFollow'), stored.atFollow]).toEqual([false, atFollow]);
+      }
+    }
+    // with the archetype beside it, neither is sent
+    const both = pagePlanOf(freeze({ ...planWith(TODAY), archetype: 'momentum_chaser', atFollow: facts }), TODAY);
+    expect(JSON.stringify(both)).toBe(JSON.stringify(planWith(TODAY)));
+    expect(JSON.stringify(both)).not.toMatch(/atFollow|tf1|listVersion|momentum_chaser/);
+  });
   it('nothing passed, or no plan at all: the same object', () => {
     for (const plan of [planWith(TODAY), planWith('2026-12-29'), null, undefined, {}, { planId: 'p' }, { nextCheck: null, research: null }]) expect(pagePlanOf(plan, TODAY)).toBe(plan);
   });

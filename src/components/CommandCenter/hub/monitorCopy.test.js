@@ -26,9 +26,18 @@ const M = watched(MONITOR_COPY);
 const [SHADOW, NOBODY] = [agentOf('Shadow'), agentOf(null)];
 const DAY = 'Wed Dec 30';
 const TF = 'Trend Follower';
-const { section, rows, head, mind, idea, answers, act, wrong, price, built, calendar, dig, notes, spoken, replay } = M;
+const { section, rows, pattern, head, mind, idea, answers, act, wrong, price, built, calendar, dig, notes, spoken, replay } = M;
 
 const APPROVED = [
+  // Dec 31, the plan thread's page ("A followed plan says what the archetype's pattern is doing"), section 10: lines A1 to A7, typed here from
+  // that page. On no card yet: they are drawn only while their switch is on, and the founder reads them on the screen before it is. A4 is the
+  // plan page's own line ("what the words lean on", below).
+  ['A1, the read says found', pattern.answers.found(TF, 'Mon Jan 11'), 'Trend Follower\'s pattern, Mon Jan 11: Found'],
+  ['A2, waiting', pattern.answers.waiting(TF, 'Mon Jan 11'), 'Trend Follower\'s pattern, Mon Jan 11: Waiting'],
+  ['A3, nothing yet', pattern.answers.nothing_yet(TF, 'Mon Jan 11'), 'Trend Follower\'s pattern, Mon Jan 11: Nothing yet'],
+  ['A5, no read for the stock', pattern.noRead(TF), 'Trend Follower\'s pattern: No read for this stock'],
+  ['A6, not judged', pattern.answers.not_judged(TF, 'Mon Jan 11'), 'Trend Follower\'s pattern, Mon Jan 11: Not judged'],
+  ['A7, the lead under the Overview\'s heading', pattern.lead, 'After each market day, your archetype looks for its pattern on the stock of each plan you follow.'],
   // Dec 24, the update panel
   ['O1', rows.count(3, 5), 'Following 3 of 5'],
   ['row, not checked yet', rows.firstCheck('Dec 30'), 'Not checked yet · first check Dec 30'],
@@ -313,6 +322,34 @@ describe('what the words lean on', () => {
 
   it('the levels are the server\'s words, by the code the panel sends', () => {
     expect(MONITOR_COPY.idea.levels).toEqual(ROW.evidence);
+  });
+
+  // Line A4 (the plan thread's page of Dec 31, 2026): "with today's approved words", the plan page's own line for an archetype with no pattern.
+  // It is read from the plan page's table and written nowhere in this one.
+  it('line A4 is the plan page\'s own line, letter for letter, and the monitoring table does not write it again', () => {
+    expect(PLANS_HUB_COPY.chart.none.archetype_has_no_family).toBe('Your agent\'s archetype has no pattern to show here yet.');
+    expect(JSON.stringify(MONITOR_COPY, (_key, value) => (typeof value === 'function' ? value('x', 'y', 'z') : value))).not.toContain('has no pattern to show');
+  });
+
+  // The longest of the row's lines is 49 characters with the longest name of an archetype that has a pattern (the page: "390 px, the longest
+  // line has 49 characters"), and the names with a pattern end the usual way.
+  it('the row\'s lines: the archetype\'s name takes its possessive ending, and the longest line is 49 characters', () => {
+    expect([possessiveOf('Trend Follower'), possessiveOf('Diversifier'), possessiveOf('Contrarian')]).toEqual(['Trend Follower\'s', 'Diversifier\'s', 'Contrarian\'s']);
+    const lines = ['Trend Follower', 'Diversifier', 'Contrarian'].flatMap((name) => [...Object.values(MONITOR_COPY.pattern.answers).map((line) => line(name, 'Mon Jan 11')), MONITOR_COPY.pattern.noRead(name)]);
+    expect(Math.max(...lines.map((line) => line.length))).toBe(49);
+    expect(lines.filter((line) => line.length === 49)).toEqual(['Trend Follower\'s pattern, Mon Jan 11: Nothing yet']);
+  });
+  // "The archetype's name goes through `possessiveOf`." The three names above end the same way with a plain 's, so a name that ends in "s"
+  // is put through every line: it takes the apostrophe alone, in the five lines as in the rule itself.
+  it('every one of the row\'s lines puts the name through the possessive rule: a name that ends in "s" takes the apostrophe alone', () => {
+    expect(possessiveOf('Chartists')).toBe('Chartists\'');
+    expect(Object.fromEntries(Object.entries(MONITOR_COPY.pattern.answers).map(([answer, line]) => [answer, line('Chartists', 'Mon Jan 11')]))).toEqual({
+      found: 'Chartists\' pattern, Mon Jan 11: Found',
+      waiting: 'Chartists\' pattern, Mon Jan 11: Waiting',
+      nothing_yet: 'Chartists\' pattern, Mon Jan 11: Nothing yet',
+      not_judged: 'Chartists\' pattern, Mon Jan 11: Not judged',
+    });
+    expect(MONITOR_COPY.pattern.noRead('Chartists')).toBe('Chartists\' pattern: No read for this stock');
   });
 
   it('a word main has is not written again', () => {

@@ -15,7 +15,7 @@ import { updateReadBlockOf } from '../planChecks/updates.js';
 import { calendarOf } from './calendar.js';
 import { notesOf } from './notes.js';
 import { ANSWERS, CHECK_RESULTS, CHECK_STATES, EARLIER_MAX, HEAD_CODES, KEEP_FIRST_STATES, PANEL_VERSION, WAKE_REASONS } from './model.js';
-import { PRICE_TEST_LINE_OF, actionsOf, checkStateOf, headCodeOf, isAnswerable, panelOf, partsOf, testOf } from './panel.js';
+import { PRICE_TEST_LINE_OF, actionsOf, checkStateOf, headCodeOf, isAnswerable, panelOf, partsOf, rowPatternOf, testOf } from './panel.js';
 
 const TODAY = '2026-12-22';
 const UID = 'player-one';
@@ -475,5 +475,24 @@ describe('the panel whole', () => {
     const out = playerAnswerOf({ panel: planted }).panel;
     expect(out).toEqual(FULL[0]);
     expect(JSON.stringify(out)).not.toMatch(/costUsd|checkId|wokenBy|calls|searches/);
+  });
+});
+
+// ── the pattern's state on a followed plan's short row: the rule's own rows ──
+// The review's one round of mends (finding PD-6). What the rule makes of each answer of the scan's door is held through
+// the door in reader.test.js. These are the answers the door does not give today: the rule says nothing of them.
+describe('rowPatternOf: what is no read of the scan at all is no piece', () => {
+  const TODAY = '2026-12-22';
+  const carried = { state: 'no_family', why: 'no_archetype', archetype: null };
+  const of = (got) => rowPatternOf({ got, symbol: 'AAPL', todayEt: TODAY });
+
+  it('THE CONTROL: the door\'s own answer for a player whose agent has no archetype is a piece that says so', () => {
+    expect(of({ ok: true, read: carried })).toEqual({ archetype: null, answer: null, night: null, nightWords: null, why: 'no_archetype' });
+  });
+  it('an answer that does not say it is good is never read, whatever it carries', () => {
+    for (const got of [{ ok: false, read: carried }, { ok: 'true', read: carried }, { ok: 1, read: carried }, { read: carried }, { ok: false }, {}, null, undefined]) expect(of(got), JSON.stringify(got)).toBeNull();
+  });
+  it('a state the rule does not know is no piece: it is never said as "no read for this stock"', () => {
+    for (const state of ['reading', 'READ', 'not_read', '', null, undefined]) expect(of({ ok: true, read: { state, archetype: 'momentum_chaser', why: null } }), String(state)).toBeNull();
   });
 });

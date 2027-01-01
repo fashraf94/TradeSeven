@@ -18,7 +18,7 @@ import { HubPlansContext } from '../hub/hubBookRead';
 import { C, HAIR, HAIR_2, tint } from '../hub/hubStyle';
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { formOf } from '../hub/monitorDrawings';
-import { followingLineOf, nextCheckOf, rowStateOf } from '../hub/monitorModel';
+import { followingLineOf, nextCheckOf, patternLineOf, rowStateOf } from '../hub/monitorModel';
 import { rowIdOf, stockOf, TEST_SHOWS, testLineOf, titledTestOf } from '../hub/planBoardModel';
 import { useHubWidth } from '../hub/useHubWidth';
 import { Icon } from '../HubParts';
@@ -67,6 +67,16 @@ export function RowState({ line, dot, isPhone }) {
   return <span data-hub-followed-state="" style={{ fontSize: isPhone ? 13 : undefined, lineHeight: 1.4, color: C.ink2 }}><StateDot state={dot} style={{ marginRight: 7, verticalAlign: 1 }} />{keepDots(line)}</span>;
 }
 
+/**
+ * What the archetype's pattern is doing on the row's stock, here and on an Overview: one line under the row's cells, on a grid row of its own.
+ * @param {string} p.line          the line, as hub/monitorModel.js patternLineOf made it
+ * @param {number|string} p.column the grid columns it lies over
+ * @param {number} p.row           its grid row
+ */
+export function RowPattern({ line, column, row }) {
+  return <div data-hub-followed-pattern="" style={{ minWidth: 0, gridColumn: column, gridRow: row, fontSize: 12.5, lineHeight: 1.4, color: C.ink3, overflowWrap: 'anywhere' }}>{line}</div>;
+}
+
 function WideCells({ row, check, state }) {
   const next = nextCheckOf(check);
   return (
@@ -88,22 +98,26 @@ function FollowedRow({ row, form, width, today, monitor, monitoring, onPress, ar
   const stock = stockOf(row);
   const { isPhone } = form;
   const state = <RowState {...rowStateOf(row, panel)} isPhone={isPhone} />;
+  // An open row on a phone says its last check in the head right under this line. One whose panel did not come still says it here.
+  const stateBelow = isPhone && !(isOpen && monitor.status !== 'error');
+  // The pattern's line, under the cells: null with its switch off and for a plan that has ended, and then every style below is as it was.
+  const pattern = patternLineOf(row, panel);
   return (
     // The arrow keys move the slides from anywhere in the open row, its own button too.
     <li onKeyDown={isOpen ? (event) => keys.current?.(event) : undefined} data-hub-followed-plan={rowIdOf(row)} style={{ listStyle: 'none', minWidth: 0 }}>
       <div
         data-hub-followed-row={isOpen ? 'open' : 'closed'}
         style={{
-          position: 'relative', display: 'grid', gridTemplateColumns: isPhone ? 'minmax(0, 1fr) 18px' : COLUMNS, gap: isPhone ? '2px 10px' : 14, alignItems: 'center', alignContent: 'center',
+          position: 'relative', display: 'grid', gridTemplateColumns: isPhone ? 'minmax(0, 1fr) 18px' : COLUMNS, gap: isPhone ? '2px 10px' : pattern === null ? 14 : '2px 14px', alignItems: 'center', alignContent: 'center',
           minHeight: isPhone ? (isOpen ? 46 : 58) : 56, padding: isPhone ? '9px 12px' : '11px 16px',
           borderStyle: 'solid', borderWidth: 1, borderColor: isOpen ? `${HAIR_2} ${HAIR_2} transparent` : `${HAIR} transparent transparent`, borderRadius: isOpen ? '18px 18px 0 0' : 0, background: isOpen ? C.raised : undefined,
         }}
       >
         <RowCompany row={row} />
         {isPhone ? null : <WideCells row={row} check={panel ? panel.check : row.check} state={state} />}
-        <motion.span aria-hidden="true" initial={false} animate={{ rotate: isOpen ? 180 : 0 }} transition={motionToken('snappy', { reducedMotion })} style={{ display: 'flex', color: C.ink3, gridColumn: isPhone ? 2 : undefined, gridRow: isPhone ? '1 / 3' : undefined }}><Icon name="chevD" size={18} /></motion.span>
-        {/* An open row on a phone says it in the head right under this line. One whose panel did not come still says it here. */}
-        {isPhone && !(isOpen && monitor.status !== 'error') ? <div style={{ minWidth: 0, gridColumn: 1, gridRow: 2 }}>{state}</div> : null}
+        <motion.span aria-hidden="true" initial={false} animate={{ rotate: isOpen ? 180 : 0 }} transition={motionToken('snappy', { reducedMotion })} style={{ display: 'flex', color: C.ink3, gridColumn: isPhone ? 2 : undefined, gridRow: isPhone ? (pattern !== null && stateBelow ? '1 / 4' : '1 / 3') : undefined }}><Icon name="chevD" size={18} /></motion.span>
+        {stateBelow ? <div style={{ minWidth: 0, gridColumn: 1, gridRow: 2 }}>{state}</div> : null}
+        {pattern === null ? null : <RowPattern line={pattern} column={isPhone ? 1 : '1 / 6'} row={stateBelow ? 3 : 2} />}
         <button
           ref={arriveRow} type="button" onClick={onPress} aria-expanded={isOpen} aria-controls={isOpen ? region : undefined} aria-label={isOpen ? M.spoken.close(stock) : M.spoken.open(stock)} data-hub-plan-row={rowIdOf(row)} data-hub-inset-focus=""
           style={{ appearance: 'none', font: 'inherit', position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, padding: 0, border: 'none', borderRadius: isOpen ? '17px 17px 0 0' : 6, background: 'transparent', cursor: 'pointer' }}

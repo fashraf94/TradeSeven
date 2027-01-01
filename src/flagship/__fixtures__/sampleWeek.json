@@ -1,0 +1,94 @@
+{
+  "about": "The sample week of the flagship game's mockup (Dec 31, 2026), as data. Every price and move is made up. A move is in percent from the last close, every 30 minutes from 9:30 AM to 4:00 PM ET. Lineups and orders are in order, best place first. The points are what the mockup scored; the one week that differs says why.",
+  "stocks": {
+    "AVGO": {"normalDayPct": 3.3, "lastClose": 361.4, "moves": [[0.2, 0.3, 0.4, 0.6, 0.5, 0, 0.4, 0.7, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8], [-0.2, -0.3, -0.7, -1, -1.1, -1.4, -0.9, -1.3, -1.1, -1, -0.7, -0.8, -0.8, -0.9], [0.2, 0.6, 0.9, 1.2, 1.1, 0.9, 1.6, 1.6, 1.4, 1.6, 2.1, 2.1, 2.3, 2.4], [0, -0.2, -0.5, -0.7, -0.7, -0.9, 0, 0.3, 0.6, 0.4, 0.5, 0.5, 0.3, 0.3], [0, 0, 0, 0.1, 0.2, 0.3, -0.2, -0.4, -0.1, -0.1, -0.4, -0.7, -0.8, -0.8]]},
+    "BA": {"normalDayPct": 2.4, "lastClose": 216.05, "moves": [[0, -0.2, -0.2, -0.5, -0.9, -1, -1.2, -0.9, -0.6, -0.6, -0.5, -0.7, -0.7, -0.7], [0, 0, -0.1, 0, 0.5, 0.4, 0.3, 0.7, 0.7, 0.7, 0.9, 0.9, 0.8, 0.9], [0, 0.1, 0.2, 0, 0.4, 0.2, 0.2, 0.1, 0, 0.2, 0.5, 0.5, 0.6, 0.6], [-0.2, -0.2, -0.5, -0.6, -0.4, -0.6, -0.8, -0.8, -0.7, -1, -1, -1.3, -1.3, -1.4], [0.2, 0.3, 0.5, 0.5, 0.6, 0.5, 1.1, 1.2, 1.2, 1.7, 2, 2.1, 2.4, 2.5]]},
+    "ETN": {"normalDayPct": 2.2, "lastClose": 371.25, "moves": [[0.2, 0.3, 0.4, 0.8, 0.6, 0.6, 0.9, 1, 1.2, 1.1, 1.2, 1.2, 1.1, 1.2], [-0.1, -0.3, -0.5, -0.6, -0.7, -0.7, -0.4, -0.8, -0.7, -0.6, -0.4, -0.5, -0.6, -0.6], [0.1, 0.3, 0.3, 0.7, 0.6, 0.4, 0.5, 0.9, 0.7, 0.8, 0.8, 0.8, 0.8, 0.8], [0.2, 0.2, 0, 0.1, 0.2, 0.2, 0.5, 0.6, 0.5, 0.8, 1.1, 1.1, 1.2, 1.3], [-0.2, -0.3, -0.5, -0.8, -0.8, -1, -1, -1, -1.2, -0.9, -0.8, -0.9, -0.8, -0.9]]},
+    "GEV": {"normalDayPct": 3.2, "lastClose": 598, "moves": [[0.6, 1.1, 1, 1.5, 1.9, 1.7, 2.1, 2.4, 2.6, 2.9, 3.3, 3.9, 4.6, 5], [0, -0.2, -0.5, -0.4, -0.8, -0.6, -0.8, -0.3, -0.3, -0.2, -0.7, -0.5, -0.7, -0.7], [0.1, 0.4, 0.8, 0.4, 1, 1.3, 1.3, 1.7, 1.6, 1.5, 1.2, 1.4, 1.3, 1.4], [0, 0.1, 0.1, 0.2, -0.2, 0.2, 0.3, 0.5, 0.2, 0.5, 0.5, 0.7, 0.8, 0.9], [0, 0.2, 0.4, 0.1, 0.1, 0.2, 0.9, 1.3, 1.2, 1.5, 1.5, 1.3, 1.1, 1.2]]},
+    "HOOD": {"normalDayPct": 4.6, "lastClose": 121.9, "moves": [[0.3, 0.9, 1.2, 1.7, 1.4, 1.8, 1.5, 2.1, 1.8, 1.4, 1.7, 1.8, 1.7, 1.8], [-0.1, 0, -0.5, -0.8, -0.9, -0.6, -1, -0.9, -0.5, -1, -0.9, -1.2, -1.1, -1.2], [0.3, 0.6, 0.9, 1.6, 1.7, 2.1, 1.5, 1.4, 1.3, 1.5, 2.2, 2.5, 2.7, 2.9], [-0.3, -0.7, -1.3, -1.5, -1.4, -1.2, -1.9, -1.1, -1.3, -1.5, -1.4, -1.4, -1.6, -1.7], [0.4, 0.9, 1.3, 1.8, 1.3, 2.2, 2.5, 2.1, 1.7, 2.4, 2, 2.2, 2.4, 2.6]]},
+    "INTC": {"normalDayPct": 3.4, "lastClose": 37.2, "moves": [[0.7, 1.2, 1.9, 2.2, 2.8, 3.1, 3.1, 2.8, 3.2, 3.8, 4, 4.1, 4.3, 4.6], [0.2, 0.3, 0.2, -0.1, 0.5, 0.7, 0.5, 0.9, 1.2, 1.4, 1.2, 1.1, 1, 1.1], [-0.1, -0.4, -0.3, -0.3, 0, -0.1, -0.7, -0.9, -1.3, -0.8, -1, -1, -1.2, -1.3], [0.2, 0.6, 0.6, 0.4, 1.1, 1.3, 0.9, 0.6, 1, 1, 1.4, 1.7, 2, 2.1], [0, 0.3, 0.5, 0.7, 1.3, 1.2, 1.7, 1.7, 1.7, 1.1, 1, 1.1, 1.1, 1.2]]},
+    "MU": {"normalDayPct": 3.9, "lastClose": 238.15, "moves": [[-0.1, 0.1, 0.1, 0.1, 0.2, -0.5, -0.2, -0.2, -0.4, -1, -1.6, -1.7, -2, -2.1], [0.4, 0.8, 0.8, 0.6, 1.3, 1.1, 1.8, 1.8, 1.5, 1.7, 1.7, 2, 2.3, 2.4], [0.5, 0.9, 1.4, 1.9, 2.6, 2.3, 2.8, 2.5, 2.7, 3, 3, 3.4, 3.7, 3.9], [0.1, 0, -0.2, -0.4, 0.4, 0, 0.4, 0.9, 1.1, 1, 0.6, 0.8, 0.8, 0.8], [-0.2, -0.5, -0.4, -0.1, -0.7, -1.1, -0.8, -0.6, -1, -0.5, -0.7, -0.6, -0.4, -0.4]]},
+    "NKE": {"normalDayPct": 2, "lastClose": 66.3, "moves": [[0.1, 0, 0.2, 0.1, 0, 0.1, 0.1, 0.5, 0.4, 0.4, 0.4, 0.7, 0.8, 0.9], [0.2, 0.5, 0.5, 0.8, 0.8, 0.9, 0.8, 1.1, 1.3, 1.4, 1.5, 1.7, 2, 2.1], [0, -0.1, 0, -0.3, -0.5, -0.5, -0.5, -0.5, -0.4, -0.2, -0.4, -0.5, -0.5, -0.5], [0.2, 0.3, 0.2, 0.5, 0.4, 0.5, 0.6, 0.5, 1, 0.9, 1, 1.2, 1.4, 1.5], [0, 0.1, 0.3, 0, -0.2, 0, 0.1, -0.1, 0.3, 0.4, 0.3, 0.3, 0.3, 0.3]]},
+    "NRG": {"normalDayPct": 3.6, "lastClose": 164.2, "moves": [[0.2, 0.1, 0, 0.4, 0.5, 0.2, 0.9, 1, 1.3, 1.1, 0.8, 0.9, 0.8, 0.9], [0.5, 0.7, 1.2, 1.1, 1.2, 1.1, 0.8, 0.7, 1.3, 1.6, 1.9, 2.2, 2.4, 2.6], [0.2, 0.6, 0.6, 1.1, 1.4, 1, 1.5, 1.1, 1.4, 1.8, 1.8, 2, 2.3, 2.4], [0.2, 0.5, 0.9, 0.7, 0.8, 0.4, 1, 0.8, 0.6, 0.8, 0.8, 0.9, 1.1, 1.2], [0.9, 1.4, 2.2, 2.6, 3.4, 3.8, 4.1, 4.9, 5.2, 5.6, 6.1, 6.7, 7.1, 7.4]]},
+    "PYPL": {"normalDayPct": 2.4, "lastClose": 61.85, "moves": [[-0.1, -0.1, -0.1, -0.3, -0.6, -0.9, -0.4, -0.7, -0.6, -0.8, -0.8, -0.7, -0.7, -0.7], [0.2, 0.5, 0.4, 0.7, 0.5, 0.3, 0.1, 0.5, 0.6, 0.6, 0.8, 1.1, 1.3, 1.4], [0, -0.1, -0.1, -0.2, -0.3, -0.6, -0.2, 0, -0.1, -0.1, -0.1, 0.1, 0.3, 0.3], [0.1, 0.1, -0.1, 0.2, 0, -0.3, 0.2, 0.5, 0.8, 0.5, 0.4, 0.4, 0.6, 0.6], [0, 0, -0.1, -0.3, -0.4, -0.2, -0.3, -0.2, -0.1, -0.5, -0.5, -0.8, -0.8, -0.9]]},
+    "RCL": {"normalDayPct": 2.8, "lastClose": 287.9, "moves": [[0.1, 0.1, 0.1, 0.4, 0.1, 0.3, 0, 0, 0.5, 0.9, 0.9, 1.2, 1.3, 1.4], [0.2, 0.4, 0.7, 0.6, 1.1, 1.2, 0.8, 0.9, 0.9, 1.3, 1.2, 1.4, 1.6, 1.7], [0, 0.1, -0.2, 0, -0.5, -0.7, -0.4, -0.5, -0.9, -0.6, -0.5, -0.8, -0.8, -0.9], [0.1, 0.1, 0.4, 0.4, 0.2, 0.4, 1.1, 1.5, 1.8, 2, 2.1, 2, 1.9, 2], [0, -0.1, -0.1, 0.2, 0.6, 0.8, 0.7, 0.7, 0.6, 0.8, 0.8, 0.9, 1, 1.1]]},
+    "SBUX": {"normalDayPct": 1.8, "lastClose": 85.75, "moves": [[0, -0.1, -0.1, 0.1, -0.2, 0, -0.3, -0.3, -0.5, -0.5, -0.4, -0.3, -0.3, -0.3], [0.2, 0.4, 0.7, 0.7, 0.5, 0.8, 0.5, 0.5, 0.6, 0.7, 0.8, 1, 1.1, 1.2], [0, 0.1, 0.1, 0.3, 0.6, 0.8, 0.6, 0.3, 0.3, 0.2, 0.3, 0.4, 0.4, 0.4], [0, 0.1, 0.3, 0.3, 0.7, 0.9, 0.6, 0.8, 0.9, 0.7, 0.7, 0.7, 0.8, 0.8], [0, 0, 0, -0.1, -0.1, 0.1, 0.4, 0.3, 0.3, 0.5, 0.5, 0.7, 0.8, 0.8]]},
+    "TSLA": {"normalDayPct": 3.7, "lastClose": 437.8, "moves": [[-0.3, -0.4, -0.5, -1, -0.5, -0.7, -1.4, -1.7, -1.6, -1.5, -1.3, -1.3, -1.5, -1.6], [0.5, 0.8, 0.7, 1.1, 1.9, 1.8, 2.6, 2.9, 3.1, 2.9, 3, 2.8, 2.9, 3.1], [0.2, 0.2, 0.4, 0.1, -0.3, -0.2, 0.6, 0.7, 0.4, 0.8, 1.1, 1.2, 1.2, 1.3], [0.3, 0.7, 0.5, 0.8, 0.4, 0.4, 1, 0.8, 1, 1.4, 1.6, 1.8, 1.8, 1.9], [0.4, 0.9, 1.3, 1.2, 1.1, 1.2, 1.9, 2.6, 3.1, 3.3, 3.5, 3.4, 3.7, 3.9]]},
+    "UNH": {"normalDayPct": 2.3, "lastClose": 331.6, "moves": [[0.3, 0.5, 0.9, 0.8, 0.8, 1, 1.3, 1.2, 1.7, 1.8, 1.8, 2.1, 2.3, 2.4], [0.1, 0.2, 0.2, 0.3, 0.1, 0.2, 0.4, 0.4, 0.4, 0.4, 0.3, 0.5, 0.6, 0.6], [0.3, 0.3, 0.6, 0.5, 0.5, 0.5, 0.6, 0.8, 0.9, 1.2, 1.4, 1.4, 1.5, 1.6], [-0.2, -0.4, -0.6, -0.5, -0.8, -0.9, -0.8, -0.6, -1, -0.9, -0.8, -1, -1, -1.1], [0.1, 0.3, 0.6, 0.4, 0.5, 0.4, 0.3, 0.7, 0.5, 0.8, 1.1, 1, 1.1, 1.2]]},
+    "VST": {"normalDayPct": 4.2, "lastClose": 186.4, "moves": [[0.4, 0.5, 1.2, 1.6, 1.8, 1.2, 0.8, 0.9, 1.2, 1.9, 2.3, 2.4, 2.4, 2.6], [-0.7, -1.2, -1.6, -2.2, -2.3, -3, -3.6, -3.3, -3.9, -3.6, -3.5, -3.9, -4.1, -4.3], [0.2, 0.6, 1.1, 1.6, 1.8, 2.4, 2.6, 2.4, 2.7, 2.7, 2.3, 1.9, 1.9, 2], [-0.1, 0.1, -0.1, -0.5, -0.4, -1.2, -0.5, -0.1, -0.2, -0.3, -0.6, -0.8, -1.2, -1.3], [0.2, 0.3, 0.9, 1.4, 2, 2.6, 2.6, 3.1, 2.9, 2.3, 2.5, 2.7, 2.7, 2.9]]}
+  },
+  "weeks": [
+    {"name": "The usual week: NRG signed on Wednesday with a Bold plan, both calls keep the plan", "signed": {"add": "NRG", "drop": "HOOD", "style": "bold", "from": 2}, "calls": {"0": {"symbol": "GEV", "how": "keep", "reached": false}, "4": {"symbol": "NRG", "how": "keep", "reached": false}}, "total": [709, 612], "days": [
+      {"mine": "GEV RCL VST MU HOOD ETN AVGO", "styles": "balanced", "theirs": "TSLA UNH INTC NKE BA SBUX PYPL", "points": [215, 112]},
+      {"mine": "GEV RCL VST ETN HOOD AVGO MU", "styles": "balanced", "theirs": "TSLA UNH NKE INTC BA SBUX PYPL", "points": [-43, 173]},
+      {"mine": "GEV RCL MU ETN AVGO NRG VST", "styles": "balanced balanced balanced balanced balanced bold balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [164, 50]},
+      {"mine": "NRG MU RCL GEV AVGO ETN VST", "styles": "bold balanced balanced balanced balanced balanced balanced", "theirs": "TSLA INTC UNH NKE BA SBUX PYPL", "points": [87, 87]},
+      {"mine": "NRG GEV MU RCL ETN VST AVGO", "styles": "bold balanced balanced balanced balanced balanced balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [286, 190]}
+    ]},
+    {"name": "NRG with a Balanced plan, raised on Friday", "signed": {"add": "NRG", "drop": "HOOD", "style": "balanced", "from": 2}, "calls": {"0": {"symbol": "GEV", "how": "keep", "reached": false}, "4": {"symbol": "NRG", "how": "raise", "reached": true}}, "total": [709, 612], "days": [
+      {"mine": "GEV RCL VST MU HOOD ETN AVGO", "styles": "balanced", "theirs": "TSLA UNH INTC NKE BA SBUX PYPL", "points": [215, 112]},
+      {"mine": "GEV RCL VST ETN HOOD AVGO MU", "styles": "balanced", "theirs": "TSLA UNH NKE INTC BA SBUX PYPL", "points": [-43, 173]},
+      {"mine": "GEV RCL MU ETN AVGO NRG VST", "styles": "balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [164, 50]},
+      {"mine": "NRG MU RCL GEV AVGO ETN VST", "styles": "balanced", "theirs": "TSLA INTC UNH NKE BA SBUX PYPL", "points": [87, 87]},
+      {"mine": "NRG GEV MU RCL ETN VST AVGO", "styles": "balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [286, 190]}
+    ]},
+    {"name": "NRG with a Bold plan, banked early on Friday", "signed": {"add": "NRG", "drop": "HOOD", "style": "bold", "from": 2}, "calls": {"0": {"symbol": "GEV", "how": "keep", "reached": false}, "4": {"symbol": "NRG", "how": "bank", "reached": false}}, "total": [627, 612], "days": [
+      {"mine": "GEV RCL VST MU HOOD ETN AVGO", "styles": "balanced", "theirs": "TSLA UNH INTC NKE BA SBUX PYPL", "points": [215, 112]},
+      {"mine": "GEV RCL VST ETN HOOD AVGO MU", "styles": "balanced", "theirs": "TSLA UNH NKE INTC BA SBUX PYPL", "points": [-43, 173]},
+      {"mine": "GEV RCL MU ETN AVGO NRG VST", "styles": "balanced balanced balanced balanced balanced bold balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [164, 50]},
+      {"mine": "NRG MU RCL GEV AVGO ETN VST", "styles": "bold balanced balanced balanced balanced balanced balanced", "theirs": "TSLA INTC UNH NKE BA SBUX PYPL", "points": [87, 87]},
+      {"mine": "NRG GEV MU RCL ETN VST AVGO", "styles": "bold balanced balanced balanced balanced balanced balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [204, 190]}
+    ]},
+    {"name": "GEV banked early on Monday", "signed": {"add": "NRG", "drop": "HOOD", "style": "bold", "from": 2}, "calls": {"0": {"symbol": "GEV", "how": "bank", "reached": false}, "4": {"symbol": "NRG", "how": "keep", "reached": false}}, "total": [626, 612], "days": [
+      {"mine": "GEV RCL VST MU HOOD ETN AVGO", "styles": "balanced", "theirs": "TSLA UNH INTC NKE BA SBUX PYPL", "points": [132, 112]},
+      {"mine": "GEV RCL VST ETN HOOD AVGO MU", "styles": "balanced", "theirs": "TSLA UNH NKE INTC BA SBUX PYPL", "points": [-43, 173]},
+      {"mine": "GEV RCL MU ETN AVGO NRG VST", "styles": "balanced balanced balanced balanced balanced bold balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [164, 50]},
+      {"mine": "NRG MU RCL GEV AVGO ETN VST", "styles": "bold balanced balanced balanced balanced balanced balanced", "theirs": "TSLA INTC UNH NKE BA SBUX PYPL", "points": [87, 87]},
+      {"mine": "NRG GEV MU RCL ETN VST AVGO", "styles": "bold balanced balanced balanced balanced balanced balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [286, 190]}
+    ]},
+    {"name": "Nobody signed", "calls": {"0": {"symbol": "GEV", "how": "keep", "reached": false}, "4": {"symbol": "VST", "how": "keep", "reached": false}}, "total": [467, 612], "days": [
+      {"mine": "GEV RCL VST MU HOOD ETN AVGO", "styles": "balanced", "theirs": "TSLA UNH INTC NKE BA SBUX PYPL", "points": [215, 112]},
+      {"mine": "GEV RCL VST ETN HOOD AVGO MU", "styles": "balanced", "theirs": "TSLA UNH NKE INTC BA SBUX PYPL", "points": [-43, 173]},
+      {"mine": "GEV RCL MU HOOD ETN AVGO VST", "styles": "balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [180, 50]},
+      {"mine": "MU RCL GEV HOOD AVGO ETN VST", "styles": "balanced", "theirs": "TSLA INTC UNH NKE BA SBUX PYPL", "points": [48, 87]},
+      {"mine": "GEV MU RCL ETN VST AVGO HOOD", "styles": "balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [67, 190]}
+    ]},
+    {"name": "Every plan Bold from Monday", "signed": {"add": "NRG", "drop": "HOOD", "style": "bold", "from": 2}, "calls": {"0": {"symbol": "GEV", "how": "keep", "reached": false}, "4": {"symbol": "NRG", "how": "keep", "reached": false}}, "total": [696, 612], "days": [
+      {"mine": "GEV RCL VST MU HOOD ETN AVGO", "styles": "bold", "theirs": "TSLA UNH INTC NKE BA SBUX PYPL", "points": [219, 112]},
+      {"mine": "GEV RCL VST ETN HOOD AVGO MU", "styles": "bold", "theirs": "TSLA UNH NKE INTC BA SBUX PYPL", "points": [-60, 173]},
+      {"mine": "GEV RCL MU ETN AVGO NRG VST", "styles": "bold", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [164, 50]},
+      {"mine": "NRG MU RCL GEV AVGO ETN VST", "styles": "bold", "theirs": "TSLA INTC UNH NKE BA SBUX PYPL", "points": [87, 87]},
+      {"mine": "NRG GEV MU RCL ETN VST AVGO", "styles": "bold", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [286, 190]}
+    ]},
+    {"name": "Every plan Safe from Monday", "signed": {"add": "NRG", "drop": "HOOD", "style": "bold", "from": 2}, "calls": {"0": {"symbol": "GEV", "how": "keep", "reached": false}, "4": {"symbol": "NRG", "how": "keep", "reached": false}}, "total": [672, 612], "mockup": "673 to 612: on Tuesday VST got out at the exact level (-31.5 points, shown as -31). These rules get out at a whole cent, $187.23, which is -32.", "days": [
+      {"mine": "GEV RCL VST MU HOOD ETN AVGO", "styles": "safe", "theirs": "TSLA UNH INTC NKE BA SBUX PYPL", "points": [155, 112]},
+      {"mine": "GEV RCL VST ETN HOOD AVGO MU", "styles": "safe", "theirs": "TSLA UNH NKE INTC BA SBUX PYPL", "points": [-18, 173]},
+      {"mine": "GEV RCL MU ETN AVGO NRG VST", "styles": "safe safe safe safe safe bold safe", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [164, 50]},
+      {"mine": "NRG MU RCL GEV AVGO ETN VST", "styles": "bold safe safe safe safe safe safe", "theirs": "TSLA INTC UNH NKE BA SBUX PYPL", "points": [87, 87]},
+      {"mine": "NRG GEV MU RCL ETN VST AVGO", "styles": "bold safe safe safe safe safe safe", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [284, 190]}
+    ]},
+    {"name": "NRG with a Balanced plan, banked at the check on Friday", "signed": {"add": "NRG", "drop": "HOOD", "style": "balanced", "from": 2}, "calls": {"0": {"symbol": "GEV", "how": "keep", "reached": false}, "4": {"symbol": "NRG", "how": "bank", "reached": true}}, "total": [627, 612], "days": [
+      {"mine": "GEV RCL VST MU HOOD ETN AVGO", "styles": "balanced", "theirs": "TSLA UNH INTC NKE BA SBUX PYPL", "points": [215, 112]},
+      {"mine": "GEV RCL VST ETN HOOD AVGO MU", "styles": "balanced", "theirs": "TSLA UNH NKE INTC BA SBUX PYPL", "points": [-43, 173]},
+      {"mine": "GEV RCL MU ETN AVGO NRG VST", "styles": "balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [164, 50]},
+      {"mine": "NRG MU RCL GEV AVGO ETN VST", "styles": "balanced", "theirs": "TSLA INTC UNH NKE BA SBUX PYPL", "points": [87, 87]},
+      {"mine": "NRG GEV MU RCL ETN VST AVGO", "styles": "balanced", "theirs": "TSLA UNH INTC BA NKE SBUX PYPL", "points": [204, 190]}
+    ]}
+  ],
+  "mornings": [
+    {"shadow": "GEV MU VST ETN AVGO RCL HOOD", "coach": "RCL GEV VST MU HOOD ETN AVGO", "studied": "GEV RCL MU VST ETN", "fell": ""},
+    {"shadow": "GEV VST ETN MU AVGO RCL HOOD", "coach": "GEV RCL VST ETN HOOD AVGO MU", "studied": "GEV RCL MU VST ETN", "fell": ""},
+    {"shadow": "GEV MU ETN VST NRG AVGO RCL", "coach": "GEV RCL MU ETN VST AVGO NRG", "studied": "GEV RCL MU VST ETN", "fell": "VST"},
+    {"shadow": "NRG MU GEV ETN VST AVGO RCL", "coach": "MU RCL GEV AVGO ETN VST NRG", "studied": "GEV RCL MU VST NRG ETN", "fell": ""},
+    {"shadow": "NRG GEV MU ETN VST AVGO RCL", "coach": "GEV MU RCL ETN VST AVGO NRG", "studied": "GEV RCL MU VST NRG ETN", "fell": ""}
+  ],
+  "draft": {"seat": 2, "picks": "TSLA NVDA GEV COST WMT RCL LLY UNH INTC JPM MU JNJ MCD VST AMZN NKE BA NFLX HOOD V KO ETN CAT SBUX PYPL XOM AVGO ISRG", "mine": [
+    {"pick": 2, "symbol": "GEV", "shadow": "GEV", "coach": "RCL"},
+    {"pick": 5, "symbol": "RCL", "shadow": "MU", "coach": "RCL"},
+    {"pick": 10, "symbol": "MU", "shadow": "MU", "coach": "VST"},
+    {"pick": 13, "symbol": "VST", "shadow": "VST", "coach": "VST"},
+    {"pick": 18, "symbol": "HOOD", "shadow": "ETN", "coach": "HOOD"},
+    {"pick": 21, "symbol": "ETN", "shadow": "ETN", "coach": "ETN"},
+    {"pick": 26, "symbol": "AVGO", "shadow": "AVGO", "coach": "AVGO"}
+  ]}
+}

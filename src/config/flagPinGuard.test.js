@@ -77,6 +77,8 @@ const FLAG_SOURCE_MODULES = [
   'src/config/directionPlansFlags.js',
   // The onboarding guide (Dec 24, 2026): its switch, a module of its own (its header says why).
   'src/config/onboardingGuideFlags.js',
+  // The pattern's state on a followed plan's short row (Dec 31, 2026): its switch, a module of its own (its header says why; both sides read it).
+  'src/config/planPatternStateFlags.js',
 ];
 
 // ── Deliberately-dark flags (founder ruling 2026-08-10: keep the loud tripwire) ─
@@ -567,6 +569,8 @@ const DARK_BY_DESIGN = {
     'The check on a followed plan (beta task 3.2, build record docs/audits/20261223_PLAN_CHECK_SESSION2_BUILD.md): with it off the nightly job answers skipped before it takes a Firestore handle or makes a request. A check sets a player\'s money aside, may make up to two paid model steps, and changes a plan; Gate B (the paid sitting, session 3) has not been read. It turns on in its own pull request, after the wake job is on, the rules are deployed and the founder says so. The flip sets the literal to true with its paragraph in planCheckFlags.js, moves planCheckFlags.test.js and plan-check.dark.test.js, and drops this entry, in ONE commit (BUILD_RULES §2).',
   DIRECTION_PLANS_JOB_ENABLED:
     'The job that finishes a run after the app closes (plans from a direction, session 3, build record docs/audits/20261223_DIRECTION_PLANS_SESSION3_BUILD.md): with it off the job answers skipped before it takes a Firestore handle, and every run answers finishesAlone false, so the Plans tab asks the player to stay. Its steps are paid research taken with nobody watching: the founder turns it on, in a pull request of its own, which drops this entry in the same commit.',
+  PLAN_PATTERN_STATE_ENABLED:
+    'The pattern\'s state on a followed plan\'s short row (the plan thread\'s page of 31 Dec 2026, part 1; build record docs/audits/20261231_PLAN_PATTERN_STATE_ON_THE_ROW.md): with it off the route hands the tab\'s read no pattern rule, so no pattern read begins, no timer is set, the tab\'s answer is byte for byte what it was, and the screens draw nothing new. The founder reads the lines on the screen before it turns on and may change a line then. It flips in its own pull request, never a build PR; the flip moves the pin in planPatternStateFlags.test.js and the dark rows that name the switch in the same commit (BUILD_RULES §2). Rollback: back to false with those rows.',
   // PLAIN_LINES_MODE intentionally ABSENT, and it must stay absent: the switch of
   // the plain warning sign and the plain question (plain plan ideas, Part B, build
   // record docs/audits/20261227_PLAIN_PLAN_LINES_BUILD.md) is a STRING TRI-STATE
