@@ -1904,6 +1904,14 @@ describe('the last step (the plan thread\'s page of 1 Jan 2027): a source\'s sho
     expect(rowOf(record, pair).source).toBe('Made Up Times');
     expect(notes).toEqual([unusedSourceLineOf({ run: 'dry-2', pair, held: 'dry-1' })]);
     expect(notes[0]).toContain('is not used: the file takes that pair from the run "dry-1"');
+    // a name the check would refuse, written to the spare: told once, as not used, and not as refused as well
+    const refusedToo = { rows: { 'dry-2': { source: { [pair]: 'Nowhere News' } } } };
+    notes.length = 0;
+    expect(recordOf({ readOn: TEST_TODAY, list, runs: [runWith(), second], decisions: refusedToo, onNote: (line) => notes.push(line) })).toEqual(record);
+    expect(notes).toEqual([unusedSourceLineOf({ run: 'dry-2', pair, held: 'dry-1' })]);
+    const overBoth = livingOver({ runs: [runWith(), second], decisions: refusedToo, list });
+    expect(overBoth.sourcesNotTaken).toEqual([]);
+    expect(overBoth.unusedSource).toEqual([{ run: 'dry-2', pair, held: 'dry-1' }]);
     // once the first run's row is out, the spare is the row, and its name is taken
     const after = recordOf({ readOn: TEST_TODAY, list, runs: [runWith(), second], decisions: { rows: { 'dry-1': { dropPairs: [pair] }, 'dry-2': { source: { [pair]: 'Made Up' } } } } });
     expect(rowOf(after, pair)).toMatchObject({ source: 'Made Up', url: 'https://made-up-times.example/deals/later' });
