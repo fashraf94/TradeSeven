@@ -290,7 +290,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   const firmsOverCode = placeRecords.flatMap((p) => p.companies.filter((c) => keptOverCode(p, c.symbol) && over.kept.includes(p.id) && !droppedAt(p.id).includes(c.symbol) && heldIn(p, c.symbol)).map((c) => keptOverCode(p, c.symbol)));
   // the lines the list got after this run that one fresh reader read, and the ones it passed
   const linesReadHere = checkHere?.linesRead ?? 0;
-  const linesWord = `${linesReadHere} ${linesReadHere === 1 ? 'line' : 'lines'}`;
+  const linesWord = `${linesReadHere} new ${linesReadHere === 1 ? 'line' : 'lines'} for companies of this run, and passed ${checkHere?.linesPassed ?? 0}`;
   const firmsNotHeld = firmsSecond.filter(({ entry, held }) => !held && (entry.keptBy !== undefined || entry.readAgain === true)).length;
   const companyRows = placeRecords.flatMap((p) => {
     const order = overOrders.get(p.id);
@@ -360,7 +360,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
   return [
     `# Connections: the sheet of run "${cell(summary.name)}"${dry ? ' (A DRY RUN: every row below is made up)' : ''}`,
     '',
-    `The run's day: ${cell(summary.today)}. ${score ? 'Two readers have read every row code let through.' : 'No reader has read these rows yet.'}${secondRows.length ? ` Two fresh readers have read ${secondRows.length} of the rows a second time.` : ''}${firmsReadAgain ? ` One fresh reader has read ${companiesReadHere} of the companies a second time.` : ''}${linesReadHere > 0 ? ` One more fresh reader has read ${linesWord} the list got after this run.` : ''} Nothing on this sheet is approved.`,
+    `The run's day: ${cell(summary.today)}. ${score ? 'Two readers have read every row code let through.' : 'No reader has read these rows yet.'}${secondRows.length ? ` Two fresh readers have read ${secondRows.length} of the rows a second time.` : ''}${firmsReadAgain ? ` One fresh reader has read ${companiesReadHere} of the companies a second time.` : ''}${linesReadHere > 0 ? ` One more fresh reader has read ${linesWord}.` : ''} Nothing on this sheet is approved.`,
     '',
     `- Pairs looked up: ${summary.pairs.run} of ${summary.pairs.asked}. Code's checks let ${passed.length} through, refused ${o.refused ?? 0}, and the model itself said no to ${o.not_shown ?? 0}.`,
     `- Rows that live${score ? ' after both readers' : ''}: ${living.length} pairs, on ${living.reduce((n, l) => n + l.claims.length, 0)} map rows of the list's ${list.places.reduce((n, p) => n + GROUPS.reduce((m, g) => m + p[g].length, 0), 0)}.`,
@@ -422,7 +422,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     'In each place the smaller ones stand first, the smallest first, then the big ones, the biggest first.',
     '',
     ...(firmsReadAgain ? ['One fresh reader read some of the companies a reader of this run took out once more, with the whole description, the list\'s own question for the place (c1) and the list\'s line (c2). Its cell stands in the last column; a company it did not read has "-" there. A company that both readers of an earlier run passed stays whatever the fresh reader said to c1: its answer to c2 decides only whose line the company keeps.', ''] : []),
-    ...(linesReadHere > 0 ? [`One more fresh reader read ${linesWord} the list got after this run, each alone against the company's whole description, with the readers' own question about a line. A line it passed stands after the line this run read. One it did not pass is not shown: the company keeps what it had without it.`, ''] : []),
+    ...(linesReadHere > 0 ? [`One more fresh reader read ${linesWord}: each alone against the company's whole description, with the readers' own question about a line. A line it passed is the list's line now, and stands after the line this run read. One it did not pass is not shown: the company keeps what it had without it.`, ''] : []),
     ...(companyRows.length ? table(['Place', 'Company', 'Line', 'Reader 1', 'Reader 2', ...(firmsReadAgain ? ['Fresh reader'] : [])], companyRows) : ['None.']),
     '',
     '## What fell out, and why',
@@ -481,7 +481,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
       `- The readers disagree on ${score.disagreement.differ} of ${score.disagreement.real} real rows${score.disagreement.over ? ': MORE than one in five' : ''}. Answers missing: ${score.notAnswered.length} (a missing answer counts as "no" for a real row, and is no refusal of a planted one).`,
       // a second reading whose fresh readers have not passed their own check is refused before any sheet is made (livingOver)
       ...(checkHere && checkHere.rowsRead > 0 ? [`- The second reading of rows: planted bad rows ${checkHere.rows.planted}. Reader A refused ${checkHere.rows.refused[0]}, reader B refused ${checkHere.rows.refused[1]}; ${checkHere.rows.passedBoth} passed both. The two fresh readers pass their own check; had they not, no sheet would be made from their reading. No planted row is on this sheet.`] : []),
-      ...(checkHere && checkHere.linesRead > 0 ? [`- The reading of lines the list got after this run: planted lines that are not true to their description ${checkHere.lines.planted}. The fresh reader refused ${checkHere.lines.refused} and passed ${checkHere.lines.passed}. It passes its own check; had it not, no sheet would be made from its reading. No planted line is on this sheet.`] : []),
+      ...(checkHere && checkHere.linesRead > 0 ? [`- The reading of new lines for companies of this run: planted lines that are not true to their description ${checkHere.lines.planted}. The fresh reader refused ${checkHere.lines.refused} and passed ${checkHere.lines.passed}. It passes its own check; had it not, no sheet would be made from its reading. No planted line is on this sheet.`] : []),
       ...(checkHere && checkHere.companiesRead > 0 ? [`- The second reading of companies: planted companies that do not belong ${checkHere.companies.planted}. The fresh reader refused ${checkHere.companies.refused} and passed ${checkHere.companies.passed}. It passes its own check; had it not, no sheet would be made from its reading. No planted company is on this sheet.`] : []),
       '',
     ] : []),

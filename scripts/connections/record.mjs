@@ -91,7 +91,8 @@
 // A LINE THE LIST GOT AFTER THE RUN (the page of 1 Jan 2027). A company a run read with another line than the list's
 // of today is taken from that run on ONE FRESH READER'S YES to the list's line of today, read against the whole
 // description as that run read it. The answer file brings it with the line that was read (`companyLines`), and a yes
-// counts only for the list's line of today. With it the company is read as the run and its readers left it, but for
+// counts only for the list's line of today. A line the reader REFUSED is brought too, so that the answer tells every
+// line that was read: it changes nothing, and the list does not get it. With a yes the company is read as the run and its readers left it, but for
 // the line: one that the run's readers passed stays with the new line; one that they took out and no earlier run's
 // readers both passed comes back on the yes of the second reading's reader to the place's question and this yes to the
 // line; one that an earlier run's two readers passed shows the list's line in place of the earlier run's.
@@ -369,7 +370,8 @@ export function seenOf(record, { source = record.row.source, url = record.row.ur
  *                  { 'run': { 'place-id': { 'SYM': { does: '...', reader: { c1: 'yes', c2: 'no' } } } } }
  *   companyLines   by the run's name and the place's id, a line the list got after that run, read by one fresh reader
  *                  against the whole description as that run read it, WITH THE LINE THAT WAS READ and the reader's one
- *                  answer: { 'run': { 'place-id': { 'SYM': { does: '...', reader: { c2: 'yes' } } } } }
+ *                  answer: { 'run': { 'place-id': { 'SYM': { does: '...', reader: { c2: 'yes' } } } } }. A "no" is
+ *                  brought the same way, with the line that was refused, and changes nothing
  *   againChecks    by the run's name, the fresh readers' own check of a second reading, and of the lines:
  *                  { 'run': { rows: { planted: 12, refused: [12, 11], passedBoth: 0 }, companies: { planted: 4, refused: 4, passed: 0 },
  *                             lines: { planted: 4, refused: 4, passed: 0 } } }
@@ -699,14 +701,15 @@ export function livingOver({ runs, decisions = {}, list }) {
         const entry = { ...c, side: listed ?? 'smaller' };
         const before = passedBefore.get(c.symbol);
         // a line the list got after this run: one fresh reader's answer for it, read against the whole description as
-        // this run read it. A yes counts only for the list's line of today
+        // this run read it. A yes counts only for the list's line of today; a "no" is to whatever line was read, and
+        // changes nothing
         const fresh = linesHere[c.symbol];
         if (fresh !== undefined) {
           const bad = (what) => new Error(`connections record: the line the answer brings for ${c.symbol} in ${place.id} under the run "${name}" ${what}`);
           if (listed === null) throw bad('is for a company the list does not name in that place');
           if (typeof c.shown !== 'string' || c.shown.trim() === '') throw bad('was read against no description: that run keeps none of that company');
-          if (evenShown(fresh.does) !== line) throw bad('is not the list\'s line of today; a yes counts only for the very line it was said to');
-          if (c.does === line) throw bad('is the line that run read the company with; what a run read is read again as a second reading (companiesAgain)');
+          if (fresh.reader.c2 === 'yes' && evenShown(fresh.does) !== line) throw bad('is not the list\'s line of today; a yes counts only for the very line it was said to');
+          if (evenShown(fresh.does) === c.does) throw bad('is the line that run read the company with; what a run read is read again as a second reading (companiesAgain)');
           usedLines.add(c.symbol);
         }
         const lineYes = fresh?.reader?.c2 === 'yes';
@@ -760,9 +763,11 @@ export function livingOver({ runs, decisions = {}, list }) {
   const secondChecks = answer.names.map((name) => {
     const rowsRead = againRead.filter((a) => a.run === name).length;
     const companiesRead = Object.values(answer.companiesAgainOf(name)).reduce((sum, firms) => sum + Object.keys(firms).length, 0);
-    const linesRead = Object.values(answer.companyLinesOf(name)).reduce((sum, firms) => sum + Object.keys(firms).length, 0);
+    const linesOf = Object.values(answer.companyLinesOf(name)).flatMap((firms) => Object.values(firms));
+    const linesRead = linesOf.length;
+    const linesPassed = linesOf.filter((l) => l.reader.c2 === 'yes').length;
     const check = answer.checksOf(name);
-    return { run: name, rowsRead, companiesRead, linesRead, rows: check.rows ?? null, companies: check.companies ?? null, lines: check.lines ?? null };
+    return { run: name, rowsRead, companiesRead, linesRead, linesPassed, rows: check.rows ?? null, companies: check.companies ?? null, lines: check.lines ?? null };
   }).filter((c) => c.rowsRead > 0 || c.companiesRead > 0 || c.linesRead > 0);
   return { pairs, outElsewhere, spares, unusedSay, unusedSource, sourcesNotTaken: namesRefused, notRead, linesNotRead, cut, companies, kept, dropCompanies: answer.dropCompanies, again: againRead, secondChecks };
 }

@@ -1588,15 +1588,19 @@ describe('the last step on the sheet (the plan thread\'s page of 1 Jan 2027)', (
     expect(cellsFor(text, 'MYRG')[2]).toBe(`${cell(OTHER_LINE)} In the file, the line the list got after this run, which one fresh reader passed: ${cell(lineFor('building-crews', 'MYRG'))}`);
     expect(countOf(text)).toBe(cellsLeft(text));
     expect(countOf(text)).toBe(countOf(plain) + 1);
-    expect(text).toContain('One more fresh reader has read 1 line the list got after this run. Nothing on this sheet is approved.');
-    expect(text).toContain('One more fresh reader read 1 line the list got after this run, each alone against the company\'s whole description');
-    expect(lineOf(text, '- The reading of lines')).toBe('- The reading of lines the list got after this run: planted lines that are not true to their description 4. The fresh reader refused 3 and passed 1. It passes its own check; had it not, no sheet would be made from its reading. No planted line is on this sheet.');
-    expect(plain).not.toContain('the list got after this run');
+    expect(text).toContain('One more fresh reader has read 1 new line for companies of this run, and passed 1. Nothing on this sheet is approved.');
+    expect(text).toContain('One more fresh reader read 1 new line for companies of this run, and passed 1: each alone against the company\'s whole description');
+    expect(lineOf(text, '- The reading of new lines')).toBe('- The reading of new lines for companies of this run: planted lines that are not true to their description 4. The fresh reader refused 3 and passed 1. It passes its own check; had it not, no sheet would be made from its reading. No planted line is on this sheet.');
+    expect(plain).not.toContain('new line');
+    // a second line, which the reader refused and the list did not get: counted as read, not as passed, and nothing else changes
+    const withRefused = make({ companyLines: { 'dry-1': { 'building-crews': { MYRG: { does: lineFor('building-crews', 'MYRG'), reader: { c2: 'yes' } }, PRIM: { does: 'Builds made-up lines a new way.', reader: { c2: 'no' } } } } }, againChecks: { 'dry-1': LINES_OK } });
+    expect(withRefused).toContain('One more fresh reader has read 2 new lines for companies of this run, and passed 1. Nothing on this sheet is approved.');
+    expect(withRefused.replaceAll('2 new lines', '1 new line')).toBe(text);
     // its "no": as without it, but for the words that a line was read
     const no = make(lines('no'));
     expect(cellsFor(no, 'MYRG')).toEqual(cellsFor(plain, 'MYRG'));
     expect(countOf(no)).toBe(countOf(plain));
-    expect(no).toContain('One more fresh reader has read 1 line the list got after this run.');
+    expect(no).toContain('One more fresh reader has read 1 new line for companies of this run, and passed 0.');
     // a check that is not passed, or none: no sheet
     expect(() => make(lines('yes', { lines: { planted: 4, refused: 2, passed: 2 } }))).toThrow(/have not passed their own check on what was planted/);
     expect(() => make(lines('yes', {}))).toThrow(/or the answer does not bring it/);

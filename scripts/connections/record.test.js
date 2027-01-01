@@ -1643,7 +1643,7 @@ describe('a second reading (the plan thread\'s page of 31 Dec 2026, 4:41 PM): ro
     expect(() => livingOver({ runs: [outByQ2], decisions: withSecond(again, {}, { companies: { planted: 4, refused: 4, passed: 0 } }), list })).toThrow(/have not passed their own check/);
     expect(rowsAgainCheckOk({ planted: 12, refused: [10, 10], passedBoth: 0 })).toBe(true);
     // a check that is passed is told as the answer brings it; one for a run of which nothing was read a second time is told nowhere
-    expect(livingOver({ runs: [outByQ2], decisions: withSecond(again), list }).secondChecks).toEqual([{ run: 'dry-1', rowsRead: 1, companiesRead: 0, linesRead: 0, rows: CHECK.rows, companies: null, lines: null }]);
+    expect(livingOver({ runs: [outByQ2], decisions: withSecond(again), list }).secondChecks).toEqual([{ run: 'dry-1', rowsRead: 1, companiesRead: 0, linesRead: 0, linesPassed: 0, rows: CHECK.rows, companies: null, lines: null }]);
     expect(livingOver({ runs: [outByQ2], decisions: { againChecks: { 'dry-1': CHECK } }, list }).secondChecks).toEqual([]);
     // counts that cannot stand together, or with something else beside them, are no check
     for (const rows of [{ planted: 12, refused: [99, 99], passedBoth: 0 }, { planted: 12, refused: [12, 12], passedBoth: 1 }, { planted: 12, refused: [12, 10], passedBoth: 3 }, { planted: 12, refused: [12, 10], passedBoth: 0, more: 1 }]) {
@@ -1954,7 +1954,15 @@ describe('the last step (the plan thread\'s page of 1 Jan 2027): the companies',
     expect(entryOf(makeWith(lines({ c2: 'no' }), [run]))).toBeUndefined();
     expect(livingOver({ runs: [run], decisions: lines({ c2: 'no' }), list }).companies.get(place).get(symbol)).toMatchObject({ outcome: 'left_out', why: 'read_with_another_line' });
     // the count of lines read, and the reader's own check, are told
-    expect(livingOver({ runs: [run], decisions: lines({ c2: 'yes' }), list }).secondChecks).toEqual([{ run: 'dry-1', rowsRead: 0, companiesRead: 0, linesRead: 1, rows: null, companies: null, lines: LINES_CHECK.lines }]);
+    expect(livingOver({ runs: [run], decisions: lines({ c2: 'yes' }), list }).secondChecks).toEqual([{ run: 'dry-1', rowsRead: 0, companiesRead: 0, linesRead: 1, linesPassed: 1, rows: null, companies: null, lines: LINES_CHECK.lines }]);
+    expect(livingOver({ runs: [run], decisions: lines({ c2: 'no' }), list }).secondChecks).toEqual([{ run: 'dry-1', rowsRead: 0, companiesRead: 0, linesRead: 1, linesPassed: 0, rows: null, companies: null, lines: LINES_CHECK.lines }]);
+    // a line the reader REFUSED is brought with the line that was read, which the list did not get: it changes nothing
+    const REFUSED_LINE = 'Builds made-up lines a new way.';
+    expect(makeWith(lines({ c2: 'no' }, REFUSED_LINE), [run])).toEqual(makeWith({}, [run]));
+    expect(makeWith(lines({ c2: 'no' }, REFUSED_LINE), [runWith()])).toEqual(make());
+    expect(livingOver({ runs: [runWith()], decisions: lines({ c2: 'no' }, REFUSED_LINE), list }).secondChecks).toEqual([{ run: 'dry-1', rowsRead: 0, companiesRead: 0, linesRead: 1, linesPassed: 0, rows: null, companies: null, lines: LINES_CHECK.lines }]);
+    // its check is asked for all the same: a reader that does not count has read nothing
+    expect(() => makeWith({ ...lines({ c2: 'no' }, REFUSED_LINE), againChecks: {} }, [runWith()])).toThrow(/have not passed their own check on what was planted, or the answer does not bring it/);
   });
 
   it('PLANTED: a company the run\'s readers took out comes back with a new line on the yes of the second reading to the place\'s question and the line reader\'s yes to the line', () => {
@@ -2060,10 +2068,14 @@ describe('the last step (the plan thread\'s page of 1 Jan 2027): the companies',
 
   it('PLANTED: an answer brings a line only for a company that run read with another line and keeps a description of, as the list\'s line of today, with the reader\'s own check passed', () => {
     const run = withCompany(runWith(), symbol, (c) => ({ ...c, does: OTHER_LINE }));
-    // a line that is not the list's of today
-    expect(() => makeWith(lines({ c2: 'yes' }, OTHER_LINE), [run])).toThrow(/is not the list's line of today; a yes counts only for the very line it was said to/);
-    // the run read that very line: it is read again as a second reading, not here
-    expect(() => makeWith(lines({ c2: 'yes' }), [runWith()])).toThrow(/is the line that run read the company with/);
+    // a yes to a line that is not the list's of today
+    expect(() => makeWith(lines({ c2: 'yes' }, 'Builds made-up lines a new way.'), [run])).toThrow(/is not the list's line of today; a yes counts only for the very line it was said to/);
+    // the run read that very line: it is read again as a second reading, not here, whatever the answer
+    for (const c2 of ['yes', 'no']) expect(() => makeWith(lines({ c2 }), [runWith()]), c2).toThrow(/is the line that run read the company with/);
+    // the run read another line than the list's, and the answer brings that very line: a "no" to it is refused as the
+    // run's own line, and a yes as not the list's
+    expect(() => makeWith(lines({ c2: 'no' }, OTHER_LINE), [run])).toThrow(/is the line that run read the company with/);
+    expect(() => makeWith(lines({ c2: 'yes' }, OTHER_LINE), [run])).toThrow(/is not the list's line of today/);
     // the run keeps no description of the company
     for (const shown of [undefined, '', '   ', 3]) expect(() => makeWith(lines({ c2: 'yes' }), [withCompany(run, symbol, (c) => ({ ...c, shown }))]), String(shown)).toThrow(/was read against no description/);
     // a company that run did not read for that place, or could not read
