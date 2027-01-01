@@ -1315,6 +1315,34 @@ describe('the first look', () => {
   });
 });
 
+describe('words longer than the sample’s', () => {
+  // What a record says can be 200 letters.
+  const LONG = 'The company said that orders for its largest machines rose for the second quarter in a row, and that its dealers had sold what they had left from last year. It expects to build more of them this year.';
+  const looks = (el) => [el.style.fontSize, el.style.webkitLineClamp ?? el.style.WebkitLineClamp].filter(Boolean);
+  /** The parts that measure themselves get this height; jsdom gives them none. */
+  const inside = (h) => { for (const [side, px] of [['clientWidth', 300], ['clientHeight', h]]) Object.defineProperty(Element.prototype, side, { configurable: true, get: () => px }); };
+  const only = (over) => ({ ...APPLE, notes: [{ ...APPLE.notes[0], proof: null, more: [], earlier: [], ...over }], unknown: null });
+  const asking = (question, act = null) => ({ ...APPLE, notes: [], unknown: { company: { question, how: 'Your plan asks this.', act }, habits: null, plays: null } });
+
+  it('a note told in words alone: a long one is set smaller, and each has the lines its card holds', () => {
+    show({ notebook: only({ line: LONG }) });
+    expect(looks(one('says'))).toEqual(['17.5px', '7']);
+    show({ notebook: only({ line: 'It pays a dividend.' }) });
+    expect(looks(one('says'))).toEqual(['21px', '6']);
+    act(() => root.render(null));
+    inside(100);
+    show({ notebook: only({ line: LONG }) });
+    expect(looks(one('says'))).toEqual(['17.5px', '4']);
+  });
+  it('an open question: a long one is set smaller and has the figure’s room, and the figure is there only where it fits', () => {
+    const figure = () => one('unknown').querySelector('[data-notebook-figure]') !== null;
+    const at = (h, notebook) => { act(() => root.render(null)); inside(h); show({ notebook, onDig: () => {} }); return [figure(), ...looks(one('asks'))]; };
+    expect([at(260, asking('How does it behave?')), at(260, asking('How does it behave?', 'dig'))]).toEqual([[true, '19px'], [true, '19px']]);
+    expect([at(200, asking('How does it behave?')), at(200, asking('How does it behave?', 'dig'))]).toEqual([[true, '19px'], [false, '19px']]);
+    expect([at(260, asking(LONG)), at(260, asking(LONG, 'dig')), at(180, asking(LONG))]).toEqual([[false, '16px', '8'], [false, '16px', '5'], [false, '16px', '4']]);
+  });
+});
+
 describe('the line under the picture', () => {
   it('says what the thick line is where there is one and no note yet, and nothing of one that the prices do not reach back to', () => {
     show({ notebook: { ...APPLE, notes: [] } });

@@ -15,6 +15,9 @@ const round = (v) => Math.round(v * 10) / 10;
 /** One letter of the pictures' numbers, wide. */
 const LETTER = 7;
 
+/** How many lines of words, each `leading` px, a room `h` px tall holds: one at the least, and no more than `most`. */
+export const linesIn = (h, leading, most) => clamp(Math.floor(h / leading), 1, most);
+
 /** An SVG path through the points. */
 export const pathOf = (points) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${round(x)} ${round(y)}`).join('');
 

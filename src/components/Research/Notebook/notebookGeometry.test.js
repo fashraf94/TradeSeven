@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { APPLE, FIRST_LOOK } from './__fixtures__/appleNotebook.js';
 import { NOTEBOOK_COPY as COPY } from './notebookCopy.js';
 import { MONTHS, dayText, notebookOn, placeOf, playPoints, shownPrices } from './notebookModel.js';
-import { MOST_VISITS, linesTo, monthTicks, moveColumns, pathOf, placeWords, playPicture, visitStrip, yearColumns, yearPicture } from './notebookGeometry.js';
+import { MOST_VISITS, linesIn, linesTo, monthTicks, moveColumns, pathOf, placeWords, playPicture, visitStrip, yearColumns, yearPicture } from './notebookGeometry.js';
 
 /** Numbers that look random and are the same on every run. */
 function dice(seed) {
@@ -285,6 +285,7 @@ describe('the year with its pins', () => {
   it('writes a path with one decimal', () => {
     expect(pathOf([[0, 1.26], [10.04, 2]])).toBe('M0 1.3L10 2');
     expect(pathOf([])).toBe('');
+    expect([174, 173, 48, 10, 900].map((h) => linesIn(h, 24, 8))).toEqual([7, 7, 2, 1, 8]);
   });
 });
 

@@ -11,6 +11,7 @@ import { motionToken } from '../../../theme/motion.js';
 import { NOTEBOOK_COPY as COPY } from './notebookCopy.js';
 import { arrive, useBox, useSaid } from './notebookHooks.js';
 import { ASK, SHELVES, chipOf, countOf, footOf, isDrawn, partsOf, rowEndOf, shelfNotes, sourceOf, storyDay, tallyOf, writerOf } from './notebookModel.js';
+import { linesIn } from './notebookGeometry.js';
 import { EYEBROW, MONO, NB, SHELF_LOOK, tint } from './notebookTheme.js';
 import { Figure, Icon, Shape } from './NotebookMarks.jsx';
 import { Proof } from './NotebookPictures.jsx';
@@ -18,6 +19,8 @@ import { Proof } from './NotebookPictures.jsx';
 const clip = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 const clamped = (rows) => ({ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: rows, overflow: 'hidden' });
 const heavy = { fontWeight: 800, letterSpacing: '-0.02em', textWrap: 'balance' };
+/** The letters past which the words on a card are set smaller. What a record says can be 200 of them. */
+const LONG = { question: 80, line: 110 };
 
 /* ---- buttons and tabs ---- */
 
@@ -190,14 +193,19 @@ function Foot({ said, whole = false, ...rest }) {
 
 const proofLook = (note, ring) => ({ ring, now: note.state === 'stopped' ? NB.stopped : NB.gold });
 
-/** What nobody has found yet on this shelf, and what can find it. */
+/** What nobody has found yet on this shelf, and what can find it. On a card the figure stands over it where there is room; a long question is set smaller and takes that room too. */
 export function Unknown({ ask, shelf, act, figures, big = false }) {
+  const [ref, room] = useBox({ w: 306, h: 250 });
   const by = { company: 'research', habits: 'archetype', plays: 'filmRoom' }[shelf];
+  const long = !big && ask.question.length > LONG.question;
+  // What stands over and under a question takes 90 px, and a button 58 more; the figure over one of two lines fits from 168 px, and from 226 with a button.
+  const figure = big || (!long && room.h >= (act ? 226 : 168));
+  const its = big ? { fontSize: 21, lineHeight: '27px' } : long ? { fontSize: 16, lineHeight: '21px', textWrap: 'pretty', ...clamped(linesIn(room.h - (act ? 148 : 90), 21, 9)) } : { fontSize: 19, lineHeight: '25px' };
   return (
-    <div data-notebook-unknown={shelf} style={{ flex: 1, minHeight: 0, padding: big ? '24px 40px' : '6px 20px', borderRadius: 14, border: `1.6px dashed ${tint(NB.ink2, 50)}`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
-      <Figure by={by} size={big ? 60 : 46} figures={figures} />
-      <div style={{ ...EYEBROW, marginTop: big ? 16 : 11, color: NB.soft }}>{COPY.unknown}</div>
-      <div style={{ marginTop: 8, fontSize: big ? 21 : 19, lineHeight: big ? '27px' : '25px', ...heavy }}>{ask.question}</div>
+    <div ref={ref} data-notebook-unknown={shelf} style={{ flex: 1, minHeight: 0, padding: big ? '24px 40px' : '6px 20px', borderRadius: 14, border: `1.6px dashed ${tint(NB.ink2, 50)}`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+      {figure ? <Figure by={by} size={big ? 60 : 46} figures={figures} /> : null}
+      <div style={{ ...EYEBROW, flex: 'none', marginTop: big ? 16 : figure ? 11 : 0, color: NB.soft }}>{COPY.unknown}</div>
+      <div data-notebook-asks="" style={{ flex: 'none', marginTop: 8, ...heavy, ...its }}>{ask.question}</div>
       <div style={{ marginTop: 7, fontSize: big ? 14.5 : 14, lineHeight: '20px', color: NB.soft, textWrap: 'balance' }}>{ask.how}</div>
       {act ? <Action ink={SHELF_LOOK[shelf].ink} onClick={act} data-notebook-act={ask.act} style={{ marginTop: 14, padding: '0 20px' }}>{COPY.act[ask.act]}</Action> : null}
     </div>
@@ -222,6 +230,17 @@ function Places({ places, at, ink }) {
   );
 }
 
+/** A note told in words alone: as many lines of them as the room holds, and a long one set smaller. */
+function InWords({ ink, children }) {
+  const [ref, room] = useBox({ w: 326, h: 174 });
+  const [size, leading] = children.length > LONG.line ? [17.5, 24] : [21, 29];
+  return (
+    <div ref={ref} style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center' }}>
+      <p data-notebook-says="" style={{ margin: 0, paddingLeft: 14, borderLeft: `3px solid ${ink}`, fontSize: size, lineHeight: `${leading}px`, fontWeight: 700, letterSpacing: '-0.016em', textWrap: 'pretty', ...clamped(linesIn(room.h, leading, 8)) }}>{children}</p>
+    </div>
+  );
+}
+
 /** One note on its card. What a part of its picture said goes with it. */
 function CardNote({ note, notebook, shelf, figures, tall }) {
   const [said, say] = useSaid(note);
@@ -234,9 +253,7 @@ function CardNote({ note, notebook, shelf, figures, tall }) {
           <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', overflow: isDrawn(note.proof) ? 'visible' : 'hidden' }}><Proof proof={note.proof} notebook={notebook} onSay={say} rows={tall ? 3 : 2} {...proofLook(note, NB.card)} /></div>
         </>
       ) : (
-        <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center' }}>
-          <p data-notebook-says="" style={{ margin: 0, paddingLeft: 14, borderLeft: `3px solid ${SHELF_LOOK[shelf].ink}`, fontSize: 21, lineHeight: '29px', fontWeight: 700, letterSpacing: '-0.016em', textWrap: 'pretty', ...clamped(6) }}>{note.line}</p>
-        </div>
+        <InWords ink={SHELF_LOOK[shelf].ink}>{note.line}</InWords>
       )}
       <Foot said={said ?? footOf(note, notebook.today)} />
     </>
