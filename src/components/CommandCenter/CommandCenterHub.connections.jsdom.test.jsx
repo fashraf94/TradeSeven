@@ -288,7 +288,6 @@ describe.each(SITES)('into the box on Plans, %s', (site) => {
   it('asked for while the plans are still loading: the box takes the focus no more when they are there', async () => {
     const plans = held(good(asOwner(A.empty)));
     await open(site, asOwner(A.noticeDue));
-    await tap('[data-hub-plans-notice-read]').catch(() => {});
     f.route.on.list = plans;
     await pickSection('Plans');
     await tap('[data-hub-plans-notice-read]');

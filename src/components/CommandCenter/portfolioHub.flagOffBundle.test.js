@@ -666,7 +666,7 @@ const CONNECTIONS_NAMES = /CONNECTIONS_|hasConnections|ConnectionsPanel|bringOpe
 const CONNECTIONS_SITES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the sites it holds]
   ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 4],
-  ['src/components/CommandCenter/hub/plansTabs.js', ['MONITORING_TAB', 'NOTICE_STATES', 'PLANS_SHEETS', 'PLANS_TAB', 'PLANS_TAB_ORDER', 'STRIP_STAYS', 'hubTabOrderOf', 'isPlansSection', 'noticeStateOf', 'openingTabOf', 'plansAnyYet', 'plansCountOf', 'plansLoaded', 'plansNoneYet', 'plansSheetLapsed', 'shownTabOf', 'stripAsideCss'], 2],
+  ['src/components/CommandCenter/hub/plansTabs.js', ['MONITORING_TAB', 'NOTICE_STATES', 'PLANS_SHEETS', 'PLANS_TAB', 'PLANS_TAB_ORDER', 'STRIP_STAYS', 'followedRowsOf', 'hubTabOrderOf', 'isPlansSection', 'noticeStateOf', 'openingTabOf', 'plansAnyYet', 'plansCountOf', 'plansLoaded', 'plansNoneYet', 'plansSheetLapsed', 'shownTabOf', 'stripAsideCss'], 2],
   ['src/components/CommandCenter/sections/PlansTab.jsx', ['default', 'SectionName'], 2],
 ]);
 const CONNECTIONS_MODULES = Object.freeze(['hub/connectionsCopy.js', 'hub/connectionsModel.js', 'hub/connectionsSlots.js', 'hub/loadConnections.js', 'hub/slidingRow.js',

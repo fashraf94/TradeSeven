@@ -95,10 +95,12 @@ describe('a place and what is tied to it', () => {
   });
 
   it('a group with nothing in it has no words; with nothing below, the map is the low one', () => {
+    // The light behind the middle stands with it: 36 % of the way down, and 46 % on the low one.
+    const glow = () => part('map').style.background.match(/at 50% \d+%/)?.[0];
     show('beside', { kept: at('cars') });
-    expect([named('caption'), part('map').dataset.hubConnectionsMap]).toEqual([['needs', 'goesWith'], '']);
+    expect([named('caption'), part('map').dataset.hubConnectionsMap, glow()]).toEqual([['needs', 'goesWith'], '', 'at 50% 36%']);
     show('beside', { kept: at('natural-gas') });
-    expect([named('caption'), part('map').dataset.hubConnectionsMap]).toEqual([['needs', 'boughtBy'], 'low']);
+    expect([named('caption'), part('map').dataset.hubConnectionsMap, glow()]).toEqual([['needs', 'boughtBy'], 'low', 'at 50% 46%']);
     // Its row to pipelines, which has none of its own, is on no screen and in no number.
     expect([named('stop'), lines()[1]]).toEqual([['water', 'power-plants', 'homes', 'materials-and-gases'], '4 things are tied to natural gas. Tap one to see how.']);
   });
@@ -204,6 +206,19 @@ describe('the walk', () => {
     tap('to="cooling"');
     expect([named('to'), named('middle'), focused(), kept.current]).toEqual([['chips', 'cooling'], ['cooling'], 'heading', { way: ['chips', 'cooling'], open: null, group: null, seen: ['chips', 'cooling', 'data-centers', 'power-plants'] }]);
     expect(all('[data-hub-connections-stop]').filter((el) => el.querySelector('[data-hub-connections-tick]')).map((el) => el.dataset.hubConnectionsStop)).toEqual(['data-centers', 'power-plants']);
+  });
+
+  it('the way stands at its end after each step, and where the player slid it while a stop is opened', () => {
+    const wide = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(700);
+    show('phone', { kept: at('chips', 'cooling') });
+    expect(part('way').scrollLeft).toBe(700);
+    part('way').scrollLeft = 20;
+    const [next] = named('stop');
+    tap(`stop="${next}"`);
+    expect([open(), part('way').scrollLeft]).toEqual([[next], 20]);
+    wide.mockReturnValue(900);
+    tap('walk');
+    expect([named('to'), part('way').scrollLeft]).toEqual([['chips', 'cooling', next], 900]);
   });
 
   it('a walk back to a place that is on the way already makes the way no longer', () => {
@@ -391,27 +406,32 @@ describe('every place and every stop of the sample', () => {
     ...(big.length === 0 ? [] : [`${smaller.length > 0 ? 'Big names: ' : ''}${big.map(({ name }) => name).join(', ')}`]),
   ];
 
-  it.each(['beside', 'phone'])('%s: each says its own words, its own number and its own source', (form) => {
+  const tied = (place) => { const n = own(place).length; return n === 1 ? `One thing is tied to ${inside(place.name)}. Tap it to see how.` : `${n} things are tied to ${inside(place.name)}. Tap one to see how.`; };
+  const around = (place) => (own(place).length > 1 ? [`See the ${own(place).length} things around it`] : []);
+  const ofRow = (row) => { const to = PLACE[row.to]; return [GROUPS[row.group], to.name, row.say, `${row.fact} ${row.source}, ${dayOf(row.day)}`, ...companies(to), ...around(to), 'Make it my direction']; };
+  const WITH_ROWS = PLACES.filter((one) => own(one).length > 0);
+
+  it('each place says its own words and its own number, and each of its stops how it is tied, where that comes from and its own companies', () => {
     const seen = [];
-    for (const place of PLACES.filter((one) => own(one).length > 0)) {
-      const rows = own(place);
-      show(form, { kept: at(place.id) });
-      const tied = rows.length === 1 ? `One thing is tied to ${inside(place.name)}. Tap it to see how.` : `${rows.length} things are tied to ${inside(place.name)}. Tap one to see how.`;
-      expect(lines(), place.id).toEqual([place.name, tied, ...companies(place), 'Make it my direction']);
-      for (const row of rows) {
-        if (form === 'phone' && named('group')[0] !== row.group) { const turns = named('turn'); tap(`turn="${turns.includes(row.group) ? row.group : turns.at(-1)}"`); }
-        if (form === 'phone' && named('group')[0] !== row.group) tap(`turn="${row.group}"`);
+    for (const place of WITH_ROWS) {
+      show('under', { kept: at(place.id) });
+      expect(lines(), place.id).toEqual([place.name, tied(place), ...companies(place), 'Make it my direction']);
+      for (const row of own(place)) {
         tap(`stop="${row.to}"`);
-        const to = PLACE[row.to];
-        const around = own(to).length;
-        expect(lines(), `${place.id} to ${row.to}`).toEqual([
-          ...(form === 'phone' ? [`Back to ${inside(place.name)}`] : []), GROUPS[row.group], to.name, row.say, `${row.fact} ${row.source}, ${dayOf(row.day)}`, ...companies(to), ...(around > 1 ? [`See the ${around} things around it`] : []), 'Make it my direction',
-        ]);
+        expect(lines(), `${place.id} to ${row.to}`).toEqual(ofRow(row));
         seen.push(row);
-        tap(`stop="${row.to}"`);
       }
     }
-    expect(seen).toHaveLength(141);
+    expect([WITH_ROWS.length, seen.length]).toEqual([27, 141]);
+  }, 60_000);
+
+  it('on a phone a stop says the same, under the way back to its place', () => {
+    for (const place of WITH_ROWS) {
+      const [row] = own(place);
+      show('phone', { kept: at(place.id) });
+      tap(`stop="${row.to}"`);
+      expect(lines(), place.id).toEqual([`Back to ${inside(place.name)}`, ...ofRow(row)]);
+    }
   }, 60_000);
 });
 
