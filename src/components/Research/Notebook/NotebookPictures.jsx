@@ -86,7 +86,7 @@ function Year({ notebook: { since, today, plans, notes }, prices: { dates, close
           <span style={{ ...halo(NB.bg), position: 'absolute', left: picture.cap.left, top: picture.cap.top, fontSize: 12, lineHeight: '15px', fontWeight: 700, color: NB.ink, whiteSpace: 'nowrap' }}>{picture.cap.text}</span>
         </>
       ) : null}
-      {/* As long as we own it the day it is has the color of that line, which is no longer than this dot at first. */}
+      {/* On a day we owned it this dot has the color of that line, which is no longer than the dot at first. */}
       <Dot x={lines.at[0]} y={lines.at[1]} ink={lines.owned ? NB.violet : NB.ink} glow />
       {pins.map((pin) => {
         const note = noteOf(pin.id);

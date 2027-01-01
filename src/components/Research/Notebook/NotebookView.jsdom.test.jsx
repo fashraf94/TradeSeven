@@ -1375,7 +1375,7 @@ describe('the desktop: two pages', () => {
     room = [900, 700];
     const onTake = vi.fn();
     const mouse = (kind, el, after) => send(el, new MouseEvent(kind, { bubbles: true, cancelable: true, detail: 1 }), after);
-    for (const at of ['story', 'proof']) {
+    for (const [at, held] of [['story', 90], ['proof', 450]]) {
       const clock = clockOf();
       act(() => root.render(null));
       show({ reducedMotion: false, clock, onTake });
@@ -1387,9 +1387,9 @@ describe('the desktop: two pages', () => {
       act(() => tab.focus());
       clock.toEnd();
       expect([one('fill').textContent, one('note').dataset.notebookNote]).toEqual(['Watch it fill', 'average']);
-      mouse('click', tab, 90);
+      mouse('click', tab, held);
       expect(tab.getAttribute('aria-selected'), at).toBe('true');
-      // "I doubt it" has come as the year ended.
+      // "I doubt it" has come as the year ended. The rest goes on from the click, however long the button was down.
       const [doubt] = all('take');
       mouse('mousedown', doubt, 90);
       mouse('click', doubt, 300);
@@ -1405,6 +1405,24 @@ describe('the desktop: two pages', () => {
         expect([clock.asked, one('fill').textContent]).toEqual([false, 'Watch it fill']);
       }
       onTake.mockClear();
+    }
+  });
+  it('a press on “Stop” under which the year ends by itself does not begin it again', () => {
+    for (const size of [null, [900, 700]]) {
+      room = size;
+      const clock = clockOf();
+      act(() => root.render(null));
+      show({ reducedMotion: false, clock });
+      press(one('fill'));
+      const mouse = (kind, after) => send(one('fill'), new MouseEvent(kind, { bubbles: true, cancelable: true, detail: 1 }), after);
+      mouse('mousedown', 12000);
+      clock.toEnd();
+      mouse('click', 160);
+      expect([clock.asked, one('fill').textContent], `${size}`).toEqual([false, 'Watch it fill']);
+      // The next one does.
+      mouse('mousedown', 500);
+      mouse('click', 90);
+      expect([clock.asked, one('fill').textContent]).toEqual([true, 'Stop']);
     }
   });
   it('the second tap of a double one is not for the row that has come to stand there as the year stopped', () => {

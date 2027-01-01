@@ -91,23 +91,29 @@ export function useKeptFocus(layered, rest) {
 const SETTLE_MS = 400;
 
 /**
- * The second tap of a double one lands on what has just come, or on what was under it, and nobody meant that: `settle` takes no press for a moment
- * after the last one. `still` hears every press, and says whether it held it: from its start, or it would take the focus from the box that has
- * just opened. A press is held or taken as a whole: its click goes the way of its start. The click of a key or a screen reader has none.
+ * The second tap of a double one lands on what has just come, or on what was under it, and nobody meant that. So when something came or went
+ * (`settle`), no press is taken for a moment after the last one. `still` hears every press, and says whether it held it: from its start, or it
+ * would take the focus from the box that has just opened. A press is held or taken as a whole: its click goes the way of its start. The click of
+ * a key or a screen reader has none. `came`: something came or went while this press was down, so what it was for may be gone.
  */
 export function useSettle() {
-  const pressed = useRef(-Infinity);
-  const until = useRef(-Infinity);
-  const began = useRef(null);
+  const last = useRef(-Infinity);        // the last press that was taken
+  const turned = useRef(false);          // whether something came or went since it began
+  const down = useRef(null);             // whether the press that is down was taken
   const still = (event) => {
-    const taken = event.type === 'click' && event.detail > 0 && began.current !== null ? began.current : event.timeStamp >= until.current;
-    began.current = event.type === 'mousedown' ? taken : null;
-    if (taken) { pressed.current = event.timeStamp; return false; }
+    const start = event.type === 'click' && event.detail > 0 ? down.current : null;
+    const taken = start ?? !(turned.current && event.timeStamp < last.current + SETTLE_MS);
+    down.current = event.type === 'mousedown' ? taken : null;
+    if (taken) {
+      if (start === null) turned.current = false;
+      last.current = event.timeStamp;
+      return false;
+    }
     event.preventDefault();
     event.stopPropagation();
     return true;
   };
-  return { settle: () => { until.current = pressed.current + SETTLE_MS; }, still };
+  return { settle: () => { turned.current = true; }, still, came: () => turned.current };
 }
 
 /* ---- the clock ---- */

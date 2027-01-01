@@ -43,7 +43,7 @@ const away = (box, [x, y]) => Math.hypot(Math.max(box.left - x, 0, x - box.right
 /** Over and under its point first, then with a corner at it, then clear of it to a side: [across, down]. */
 const SIDES = [[0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [-2, 0], [2, 0], [-2, -1], [2, -1], [-2, 1], [2, 1]];
 const NOT_FREE = 10000;        // more than everything else a place can cost
-const MISREAD = 1000;          // more than any line under a word
+const MISREAD = 5000;          // more than any line under a word
 
 /**
  * A place for each word by a point it names (`at`: the first is the one it wants most). It never leaves the box. It takes a place that is free of
