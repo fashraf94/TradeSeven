@@ -16,6 +16,7 @@ export const signed = (pct, decimals = 1) => `${{ 1: '+', [-1]: '−', 0: '' }[s
 
 export const NOTEBOOK_COPY = Object.freeze({
   title: (name) => `Your ${name} notebook`,
+  titleShort: 'Your notebook',
   counts: (notes, plans, since) => `${count(notes, 'note', 'notes')}${plans ? ` and ${count(plans, 'plan', 'plans')}` : ''} since ${since}`,
   foundToday: (notes) => `${count(notes, 'note', 'notes')}, found today`,
   firstLook: (day) => `Your first look, ${day}`,
@@ -25,10 +26,12 @@ export const NOTEBOOK_COPY = Object.freeze({
   picture: (name, from, notes) => `${name}’s price since ${from}, with ${count(notes, 'note pinned to its day', 'notes pinned to their days')}`,
   keyPins: 'Each pin is a note, on the day it was found.',
   keyPlans: 'Pins are notes. The thick line is when we owned it.',
+  keyOwned: 'The thick line is when we owned it. No notes yet.',
   keyNone: (name) => `${name} before your first look. No notes yet.`,
   keyWaiting: 'A note gets its pin on the day it is found.',
   keyNoPrice: 'We do not have its price right now.',
   capFirst: 'Your first look',
+  planCame: (day, result) => `Our plan of ${day}: ${result}`,
   fill: 'Watch it fill',
   fillStop: 'Stop',
   fillNext: 'Next note',
@@ -48,7 +51,7 @@ export const NOTEBOOK_COPY = Object.freeze({
   you: 'You',
   archetype: 'Your archetype',
   research: 'Your research agent',
-  together: 'You and the Film Room',
+  together: 'Film Room and you',
   source: Object.freeze({
     chart: 'Found in the chart',
     dig: 'Found by Dig Deeper',
@@ -107,5 +110,4 @@ export const NOTEBOOK_COPY = Object.freeze({
   ownSaving: 'Adding it',
   ownFailed: 'It was not saved. Your words are still here. Try again.',
   close: 'Close',
-  closeUnsaved: 'Close without saving',
 });

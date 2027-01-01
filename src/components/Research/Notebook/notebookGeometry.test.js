@@ -59,6 +59,19 @@ describe('placing words', () => {
     // Too low for a word at all.
     expect(placeWords([word('a', 50, 5)], { w: 100, bottom: 10 })[0]).toMatchObject({ left: 20, top: 0 });
   });
+  it('a free place is taken however many lines run through it, before one that covers a hair of another word', () => {
+    // A thin post stands over and under the point; each place beside it is crossed by a line that goes up and down through all of it.
+    const taken = [{ left: 99, top: 0, right: 101, bottom: 120 }];
+    const thick = (from) => Array.from({ length: 24 }, (_, i) => [from + 4 * i, i % 2 ? 0 : 120]);
+    const [free] = placeWords([word('a', 100, 60)], { w: 200, bottom: 120, taken, lines: [thick(0), thick(106)] });
+    expect([free.clash, free.left + 60 <= 99 || free.left >= 101]).toEqual([false, true]);
+  });
+  it('a word that finds no free place takes none from the next one', () => {
+    // The left half is taken, and there is one row: the wide word has no room in the right half, the narrow one behind it has.
+    const taken = [{ left: 0, top: 0, right: 50, bottom: 40 }];
+    const [wide, narrow] = placeWords([word('a', 75, 30, 60), word('b', 75, 30, 40)], { w: 100, bottom: 25, taken });
+    expect([wide.clash, narrow.clash, narrow.left >= 50]).toEqual([true, false, true]);
+  });
 });
 
 describe('the months under a picture', () => {
@@ -71,9 +84,12 @@ describe('the months under a picture', () => {
     expect(monthTicks(DAYS.slice(DAYS.indexOf('2024-12-27'), DAYS.indexOf('2025-01-20')), x, 600, 44)[0].text).toBe('2025');
     expect(monthTicks(DAYS.slice(300, 340), x, 900, 20).every((tick) => MONTHS.includes(tick.text))).toBe(true);
   });
-  it('leave out a month whose name would not fit at the right, and survive a picture with none', () => {
-    expect(monthTicks(['2026-01-30', '2026-02-02'], (i) => i * 90, 100, 44)).toEqual([]);
-    expect(monthTicks(['2026-01-30'], (i) => i, 100, 44)).toEqual([]);
+  it('leave out a month whose name would not fit at the right', () => {
+    expect(monthTicks(['2026-01-30', '2026-02-02', '2026-03-02'], (i) => 5 + i * 45, 100, 44)).toEqual([{ x: 50, text: 'Feb' }]);
+  });
+  it('where none begins that has room, the one it starts in says when it was', () => {
+    expect(monthTicks(['2026-01-30', '2026-02-02'], (i) => 5 + i * 90, 100, 44)).toEqual([{ x: 5, text: 'Jan' }]);
+    expect(monthTicks(['2026-06-02', '2026-06-03'], (i) => 5 + i * 45, 100, 44)).toEqual([{ x: 5, text: 'Jun' }]);
     expect(monthTicks([], (i) => i, 100, 44)).toEqual([]);
   });
 });
@@ -123,16 +139,19 @@ describe('the year with its pins', () => {
     const boxes = [...results.map((result) => boxOf(result, 46, 16)), ...pins.map((pin) => ({ left: pin.x - r, right: pin.x + r, top: pin.head - r, bottom: pin.head + r }))];
     boxes.slice(0, results.length).forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
   });
-  it('a note that comes in later moves none of the others, wherever it stands in the list', () => {
+  it('a note that comes in later moves none of the others: of a later day wherever it stands in the list, of the same day behind them', () => {
     for (const seed of seeds(60)) {
       const roll = dice(seed);
       const prices = pricesOf(roll, roll.int(20, 120));
       const n = prices.dates.length;
       const notes = Array.from({ length: roll.int(1, 11) }, (_, i) => ({ id: `n${i}`, day: prices.dates[roll.int(0, n - 2)] }));
       const places = (list) => Object.fromEntries(yearPicture({ ...prices, since: prices.dates[0], plans: [], notes: list, w: 358, h: 176 }).pins.map((pin) => [pin.id, pin.head]));
-      const { late, ...others } = places([{ id: 'late', day: prices.dates.at(-1) }, ...notes]);
-      expect(late).toBeGreaterThan(0);
-      expect(others, `seed ${seed}`).toEqual(places(notes));
+      const last = notes.map((note) => note.day).sort().at(-1);
+      for (const list of [[{ id: 'late', day: prices.dates.at(-1) }, ...notes], [...notes, { id: 'late', day: last }]]) {
+        const { late, ...others } = places(list);
+        expect(late).toBeGreaterThan(0);
+        expect(others, `seed ${seed}`).toEqual(places(notes));
+      }
     }
   });
   it('draws smaller pins for a full notebook', () => {
@@ -148,6 +167,16 @@ describe('the year with its pins', () => {
     const running = draw({ ...APPLE, plans: [{ ...APPLE.plans[2], to: null, exit: null, movePct: null }] }, { w: 708, h: 242, big: true });
     expect(running.results).toEqual([]);
     expect(running.spans[0].b).toBe(running.last);
+    // One that came to nothing, and is over, has its number as the others do.
+    expect(draw({ ...APPLE, plans: [{ ...APPLE.plans[2], movePct: 0 }] }, { w: 708, h: 242, big: true }).results.map((result) => result.pct)).toEqual([0]);
+  });
+  it('what a long plan came to goes along its line to a free place, where the middle of it is full of pins', () => {
+    const dates = DAYS.slice(0, 120);
+    const closes = dates.map((_, i) => 100 + 3 * Math.sin(i / 2));
+    const notes = Array.from({ length: 26 }, (_, i) => ({ id: `n${i}`, day: dates[47 + i] }));
+    const { results: [result], pins } = yearPicture({ dates, closes, since: dates[0], plans: [{ id: 'p', from: dates[5], to: dates[115], movePct: 12.4 }], notes, w: 708, h: 242, big: true });
+    const [left, right] = [Math.min(...pins.map((pin) => pin.x)), Math.max(...pins.map((pin) => pin.x))];
+    expect(result.left > right || result.left + 46 < left).toBe(true);
   });
   it('names the first look only while nothing is pinned, and at its own day', () => {
     expect(apple.cap).toBeNull();
@@ -163,11 +192,27 @@ describe('the year with its pins', () => {
     expect(later.cap.left).toBeLessThan(later.cap.x + 10);
     expect(later.cap.left + 15 * 6.3).toBeLessThan(later.line[later.last][0] - 100);
   });
-  it('a plan that was over before the picture begins has no place in it', () => {
-    const { dates } = shownPrices(APPLE);
+  it('what a plan came to and the words at the first look stand clear of each other', () => {
+    // A first look on March 23, a plan from the day after it, and no note yet: both want the place over the same days.
+    const until = placeOf(APPLE.prices.dates, '2026-05-11') + 1;
+    const young = { ...APPLE, since: '2026-03-23', today: '2026-05-11', prices: { dates: APPLE.prices.dates.slice(0, until), closes: APPLE.prices.closes.slice(0, until) }, notes: [], plans: [{ id: 'p', from: '2026-03-24', to: '2026-03-27', movePct: -1.1 }] };
+    const pictures = [['young', draw(young, { w: 729, h: 342, big: true })]];
+    for (const seed of seeds(80)) {
+      const roll = dice(seed);
+      const prices = pricesOf(roll);
+      const day = () => prices.dates[roll.int(0, prices.dates.length - 1)];
+      const plans = Array.from({ length: roll.int(1, 5) }, (_, i) => { const [from, to] = [day(), day()].sort(); return { id: `p${i}`, from, to, movePct: roll.int(-90, 90) / 10 }; });
+      pictures.push([`seed ${seed}`, yearPicture({ ...prices, since: day(), plans, notes: [], w: 560 + 10 * (seed % 30), h: 150 + 10 * (seed % 15), big: true, cap: 'Your first look' })]);
+    }
+    for (const [which, { cap, results }] of pictures) for (const result of results) expect(apart(boxOf(cap, 15 * 6.3, 15), boxOf(result, 46, 16)), which).toBe(true);
+    expect(pictures[0][1].results).toHaveLength(1);
+  });
+  it('a plan that was over before the prices begin has no place in the picture', () => {
+    const prices = shownPrices(APPLE);
+    const { dates } = prices;
     const long = { id: 'long', from: '2025-12-01', to: dates[5], movePct: 4 };
     const old = { id: 'old', from: '2025-12-01', to: '2026-01-15', movePct: 9 };
-    const big = draw({ ...APPLE, plans: [old, long, ...APPLE.plans] }, { w: 708, h: 242, big: true });
+    const big = draw({ ...APPLE, prices, since: '2025-12-01', plans: [old, long, ...APPLE.plans] }, { w: 708, h: 242, big: true });
     expect(big.spans.map((span) => [span.id, span.a, span.b]).slice(0, 2)).toEqual([['long', 0, 5], ['first', placeOf(dates, '2026-03-23'), placeOf(dates, '2026-04-28')]]);
     expect(big.results.map((result) => result.pct)).not.toContain(9);
   });
@@ -186,16 +231,19 @@ describe('the year with its pins', () => {
       }
       const words = picture.results.map((result) => boxOf(result, 46, 16));
       words.forEach((a, i) => {
-        expect(a.left >= 0 && a.right <= w + 0.1 && a.top >= 0 && a.bottom <= h, `seed ${seed}: a number outside`).toBe(true);
+        // The months’ names are the lowest 14 pixels.
+        expect(a.left >= 0 && a.right <= w + 0.1 && a.top >= 0 && a.bottom <= h - 14, `seed ${seed}: a number outside`).toBe(true);
         words.slice(i + 1).forEach((b) => expect(apart(a, b), `seed ${seed}: a number on another`).toBe(true));
       });
       for (const month of picture.months) expect(month.x >= 0 && month.x <= w - 26).toBe(true);
-      if (picture.cap) expect(picture.cap.left + 15 * 6.3 <= w + 0.1).toBe(true);
+      if (picture.cap) expect(picture.cap.left + 15 * 6.3 <= w + 0.1 && picture.cap.top + 15 <= h - 14, `seed ${seed}: the first look’s words`).toBe(true);
     }
   });
   it('draws the line up to a day and no further', () => {
-    const at = placeOf(shownPrices(APPLE).dates, '2026-04-10');
-    const lines = linesTo(apple, at + 0.9);
+    const { dates } = shownPrices(APPLE);
+    const at = placeOf(dates, '2026-04-10');
+    const on = (picture, i) => linesTo(picture, i, dates[i]);
+    const lines = linesTo(apple, at + 0.9, dates[at]);
     expect(pointsOf(lines.before)).toHaveLength(apple.first + 1);
     expect(pointsOf(lines.since)).toHaveLength(at - apple.first + 1);
     // Into the first plan, and not into the ones after it.
@@ -203,13 +251,21 @@ describe('the year with its pins', () => {
     expect(inside).toHaveLength(at - apple.spans[0].a + 1);
     expect(inside.at(-1)[0]).toBeCloseTo(apple.line[at][0], 0);
     expect(lines.at).toEqual(apple.line[at]);
-    expect(linesTo(apple, apple.first)).toMatchObject({ since: '', inside: '' });
+    expect(on(apple, apple.first)).toMatchObject({ since: '', inside: '' });
     // The day we came in, and a plan of one day, are a dot of that line: two points on one place.
     const [x, y] = apple.line[apple.spans[0].a].map((v) => expect.closeTo(v, 0));
-    expect(pointsOf(linesTo(apple, apple.spans[0].a).inside)).toEqual([[x, y], [x, y]]);
+    expect(pointsOf(on(apple, apple.spans[0].a).inside)).toEqual([[x, y], [x, y]]);
     const day = draw({ ...APPLE, plans: [{ ...APPLE.plans[0], to: APPLE.plans[0].from }] });
-    expect(pointsOf(linesTo(day, day.last).inside)).toEqual([[x, y], [x, y]]);
-    expect(pointsOf(linesTo(apple, apple.last).inside)).toHaveLength(apple.spans.reduce((sum, span) => sum + span.b - span.a + 1, 0));
+    expect(pointsOf(on(day, day.last).inside)).toEqual([[x, y], [x, y]]);
+    expect(pointsOf(on(apple, apple.last).inside)).toHaveLength(apple.spans.reduce((sum, span) => sum + span.b - span.a + 1, 0));
+  });
+  it('a plan is there from the day it began, also where that day has no price', () => {
+    // Followed on a Saturday: its place is Friday's, and on Friday it had not begun.
+    const { dates } = shownPrices(APPLE);
+    const [friday, saturday] = ['2026-04-10', '2026-04-11'];
+    const at = placeOf(dates, friday);
+    const picture = draw({ ...APPLE, plans: [{ ...APPLE.plans[0], from: saturday }] });
+    expect([friday, saturday].map((day) => pointsOf(linesTo(picture, at, day).inside).length)).toEqual([0, 2]);
   });
   it('writes a path with one decimal', () => {
     expect(pathOf([[0, 1.26], [10.04, 2]])).toBe('M0 1.3L10 2');
@@ -257,9 +313,15 @@ describe('a habit’s own pictures', () => {
     expect(columns[2].bar.tall / columns[1].bar.tall).toBeCloseTo(7.4 / 3.2, 0);
     expect(columns.map((column) => column.month)).toEqual(['Jan', 'May', 'Jul', 'Jan']);
     expect(years.map((year) => year.text)).toEqual(['2025', '2026']);
-    // One that prints as 0.0% is neither: a thin mark under the line.
+    // One that prints as 0.0% is neither: a thin mark under the line, also where no move is larger.
     const [still] = moveColumns([{ day: '2025-01-30', pct: 0.04 }, { day: '2025-05-01', pct: 3 }], 326, 150).columns;
     expect([still.up, still.bar.tall]).toEqual([false, 2]);
+    const small = moveColumns([0, 0.04, -0.04, 0].map((pct, i) => ({ day: DAYS[20 * i], pct })), 326, 150).columns;
+    expect(small.map((column) => [column.up, column.bar.tall, column.number])).toEqual(Array(4).fill([false, 2, null]));
+  });
+  it('one number each way, on the last of two moves that are as large', () => {
+    const numbered = (...pcts) => moveColumns(pcts.map((pct, i) => ({ day: DAYS[20 * i], pct })), 300, 150).columns.map((column) => column.number !== null);
+    expect(numbered(4.2, 4.2, 1, -3.1, -0.5, -3.1)).toEqual([false, true, false, false, false, true]);
   });
   it('a bar keeps its width where its column is narrow', () => {
     const moves = (n) => Array.from({ length: n }, (_, i) => ({ day: DAYS[i * 15], pct: 1 }));
@@ -292,6 +354,19 @@ describe('a habit’s own pictures', () => {
     for (const column of columns) expect(column.bar.tall).toBeCloseTo(unit * column.value, 0);
     expect(bottom - even).toBeCloseTo(unit * 50, 0);
     expect(columns.map((column) => column.last)).toEqual([false, false, false, false, false, true]);
+  });
+  it('a year’s number stands over its column, or over the line of a coin flip where that one would run through it', () => {
+    const { columns, even } = yearColumns([30, 44, 45, 49, 51, 62].map((value, i) => ({ year: 2021 + i, value })), 50, 326, 150);
+    const over = columns.map(({ bar, number }) => bar.top - number);
+    expect([over[0], over[4], over[5]]).toEqual([18, 18, 18]);
+    for (const { value, number } of columns) expect(number + 15 <= even || number >= even + 1.5, `${value}: from ${number}, and the line at ${even}`).toBe(true);
+    for (const { number } of columns.slice(1, 3)) expect(number).toBeCloseTo(even - 18, 0);
+  });
+  it('a year has two digits where its column has no room for four', () => {
+    const names = (count, w) => yearColumns(Array.from({ length: count }, (_, i) => ({ year: 2015 + i, value: 60 })), 50, w, 150).columns.map((column) => column.name);
+    expect(names(6, 326)).toEqual(['2015', '2016', '2017', '2018', '2019', '2020']);
+    expect(names(12, 326).slice(0, 2)).toEqual(['’15', '’16']);
+    expect([names(10, 310)[0], names(10, 300)[0]]).toEqual(['2015', '’15']);
   });
 });
 
@@ -331,6 +406,18 @@ describe('the picture of one plan', () => {
     const { dates } = APPLE.prices;
     const today = draw(APPLE.prices, { ...planOf('third'), from: dates.at(-4), to: '2026-12-31', exit: 350 }, {});
     expect(pointsOf(today.inside)).toHaveLength(6);
+  });
+  it('no close from before we came in is ours, also while the day we came in has none', () => {
+    // In today at $345, and the last price there is, $339.98, is yesterday's. Then in and out today: one stroke between our two prices.
+    const now = (more) => draw(APPLE.prices, { id: 'p', from: '2026-12-31', to: null, entry: 345, exit: null, ...more }, {});
+    for (const { inside, dots } of [now({}), now({ to: '2026-12-31', exit: 347 })]) expect(pointsOf(inside)).toEqual(dots.map(({ x, y }) => [x, y]));
+    // In on a Saturday: Friday's close was not ours, Monday's was.
+    const weekend = draw(APPLE.prices, { id: 'p', from: '2026-04-11', to: '2026-04-14', entry: 262, exit: 259 }, {});
+    expect(pointsOf(weekend.inside)).toHaveLength(3);
+  });
+  it('leaves out no word that has a free place', () => {
+    const plan = { id: 'p', from: '2026-07-02', to: '2026-07-31', entry: 308.63, exit: 308.91 };
+    expect(draw(APPLE.prices, plan, { later: '2026-08-28' }, 326, 180).words.map((word) => word.text)).toEqual(['In $308.63', 'Out $308.91', '$319.70 on Aug 28']);
   });
   it('no word stands on the price or on the dotted line of a report, where there is room beside them', () => {
     const clear = (picture) => {
@@ -380,13 +467,18 @@ describe('the picture of one plan', () => {
       const a = roll.int(0, n - 1);
       const b = Math.min(n - 1, a + roll.int(0, 60));
       const runs = roll.next() < 0.2;
-      const any = () => prices.dates[roll.int(0, n - 1)];
-      const some = (key) => (roll.next() < 0.5 ? { [key]: any() } : {});
+      // A day it speaks of may be one that has not come.
+      const any = (most) => DAYS[roll.int(0, most)];
+      const some = (key, most = n + 30) => (roll.next() < 0.5 ? { [key]: any(most) } : {});
       // At the close on some days, and up to a tenth from it on others.
       const near = (close) => Math.round(100 * close * (roll.next() < 0.5 ? 1 : 0.9 + roll.next() * 0.2)) / 100;
       const plan = { id: 'p', from: prices.dates[a], to: runs ? null : prices.dates[b], entry: near(prices.closes[a]), exit: runs ? null : near(prices.closes[b]) };
       const [w, h] = [[250, 80], [326, 156], [326, 190], [460, 190]][seed % 4];
-      const picture = draw(prices, plan, { kind: 'plan', ...some('since'), ...some('report'), ...some('later') }, w, h);
+      const proof = { kind: 'plan', ...some('since', n - 1), ...some('report'), ...some('later') };
+      const picture = draw(prices, plan, proof, w, h);
+      const came = (day) => Boolean(day) && day <= prices.dates.at(-1);
+      expect(picture.report !== null, `seed ${seed}: its report on ${proof.report}`).toBe(came(proof.report));
+      expect(picture.dots, `seed ${seed}: a later day, ${proof.later}`).toHaveLength(1 + Number(!runs) + Number(came(proof.later) && (runs || proof.later > plan.to)));
       const boxes = picture.words.map((word) => boxOf(word, word.text.length * 7 + 2, 15));
       if (picture.report) boxes.push({ left: picture.report.left, top: 0, right: picture.report.left + 68, bottom: 15 });
       boxes.forEach((one, i) => {

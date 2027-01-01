@@ -5,12 +5,13 @@
 //
 // A NOTEBOOK
 //   symbol, name       'AAPL', 'Apple'
-//   since, today       the day of the first look, and the day it is. `prices` can end before it: on a weekend, or in the morning
+//   since, today       the day of the first look, which no note and no plan is older than, and the day it is. `prices` can end before today: on a
+//                      weekend, or in the morning
 //   agents             { research: 'Shadow', archetype: 'Trend Follower' }, as the player has named them, or null
 //   prices             { dates: ['2026-03-20', …], closes: [247.99, …] }, oldest first, with LEAST.firstDay closes before `since` where they exist
 //   plans              [{ id, from, to, entry, exit, movePct }], oldest first, when we were in. `entry` and `exit` are our own prices, which need
 //                      not be a close; `to`, `exit` and `movePct` are null while we still are
-//   notes              [Note]
+//   notes              [Note], those of one day in the order they were found
 //   unknown            { company, habits, plays }: each { question, how, act: 'dig' | 'chart' | null }, or null
 //
 // A NOTE
@@ -74,7 +75,10 @@ export function storyDay({ day, night = false }, today) {
   return dayText(day, today);
 }
 
-/** The place of a day in a list of market days. A day without a market stands on the last one before it: the next one had not come. */
+/**
+ * The place of a day in a list of market days. A day without a market stands on the last one before it: the next one had not come. One from before
+ * them all, or after them, stands at that end, so what asks whether a day has come compares days and not places.
+ */
 export function placeOf(dates, day) {
   let [lo, hi] = [0, dates.length - 1];
   while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (dates[mid] <= day) lo = mid; else hi = mid - 1; }
@@ -94,7 +98,7 @@ export function countOf(proof) {
 /** Whether a proof fills the room it is given; the others are as tall as their words. */
 export const isDrawn = (proof) => ['visits', 'moves', 'years', 'plan'].includes(proof?.kind);
 
-/* Whether there is anything to draw a proof from: a list with something in it, a plan whose days are among the prices. */
+/* Whether there is anything to draw a proof from: a list with something in it, a plan that did not begin before the prices do. */
 const CAN_DRAW = Object.freeze({
   visits: (proof) => proof.visits.length > 0,
   moves: (proof) => proof.moves.length > 0,
@@ -117,8 +121,8 @@ export function readable(notebook) {
   };
 }
 
-/** What the plan it looks back on came to, in percent; null while that plan runs, and for a note that looks back on none. */
-const resultOf = (note, plans) => plans.find((plan) => plan.id === note.planId)?.movePct ?? null;
+/** What the plan a review looks back on came to, in percent; null while that plan runs, and for any other note. */
+const resultOf = (note, plans) => (note.state === 'played' ? plans.find((plan) => plan.id === note.planId)?.movePct ?? null : null);
 
 /** The few letters beside a note: what its plan came to, its proof's own number, or what it was given. */
 export function tallyOf(note, plans) {
@@ -139,7 +143,7 @@ export const footOf = ({ foot }, today) => (foot ? [foot.label, foot.day ? COPY.
 
 /**
  * What the picture of a plan tells, in the order it happened: where we came in and where we left, at our own prices; a report; the price on a
- * day after it. What had not come by the last price there is, is not in it.
+ * day after it. A report, or that day, is in it once there is a price of that day.
  */
 export function playPoints({ planId, report, later }, { plans, prices: { dates, closes } }) {
   const plan = plans.find((one) => one.id === planId);
@@ -173,7 +177,7 @@ const isStopped = (note) => note.state === 'stopped';
 /** The word beside a note: that it is new, what its plan came to, or how it stands. `tone` names a color. Null with nothing to say. */
 export function chipOf(note, plans) {
   if (note.isNew && !isStopped(note)) return { text: COPY.fresh, tone: 'new' };
-  const result = note.state === 'played' ? resultOf(note, plans) : null;
+  const result = resultOf(note, plans);
   if (result !== null) return { text: signed(result), tone: { 1: 'up', [-1]: 'down', 0: 'flat' }[signOf(result)] };
   return COPY.state[note.state] ? { text: COPY.state[note.state], tone: TONE[note.state] } : null;
 }
@@ -229,11 +233,16 @@ export function subtitlesOf({ notes, plans, since, today }) {
   return [COPY.counts(notes.length, plans.length, dayText(since, today)), COPY.counts(notes.length, 0, dayText(since, today))];
 }
 
-/** The line under the picture. */
-export function keyOf({ name, notes, plans, prices, since, today }) {
-  if (!prices.dates.length) return COPY.keyNoPrice;
-  if (!notes.length) return since === today ? COPY.keyNone(name) : COPY.keyWaiting;
-  return plans.length ? COPY.keyPlans : COPY.keyPins;
+/** The plans that have a place among these days: one that was over before the first of them has none. */
+export const plansIn = (plans, dates) => plans.filter((plan) => !plan.to || plan.to >= dates[0]);
+
+/** The line under the picture: what its pins and its thick line are, where it has them. `dates` are the days it shows. */
+export function keyOf(notebook, dates) {
+  const { notes, plans, since, today } = notebook;
+  if (!dates.length) return COPY.keyNoPrice;
+  const owned = plansIn(plans, dates).length > 0;
+  if (notes.length) return owned ? COPY.keyPlans : COPY.keyPins;
+  return owned ? COPY.keyOwned : since === today ? COPY.keyNone(titleName(notebook)) : COPY.keyWaiting;
 }
 
 /** The part of the closes the picture shows: from LEAD before the first look, or LEAST in all when that is further back. */
@@ -253,7 +262,7 @@ function noteOn(note, day) {
 
 /**
  * The notebook as it stood on `day`: what had been found, in its words of that day, our plans as far as they had come, and no later price. So
- * nothing that is drawn from it can tell what came after.
+ * nothing that is drawn from it can tell what came after. What was unknown then is not kept, and today's questions are not that day's.
  */
 export function notebookOn(notebook, day) {
   const { dates, closes } = notebook.prices;
@@ -263,6 +272,7 @@ export function notebookOn(notebook, day) {
     notes: notebook.notes.filter((note) => note.day <= day).map((note) => noteOn(note, day)),
     plans: notebook.plans.filter((plan) => plan.from <= day).map((plan) => (plan.to > day ? { ...plan, to: null, exit: null, movePct: null } : plan)),
     prices: { dates: dates.slice(0, n), closes: closes.slice(0, n) },
+    unknown: null,
   });
 }
 
@@ -273,15 +283,14 @@ const DAY_MS = 12;             // a market day passing
 const DAYS_MS = 4000;          // all of them together, at the most
 
 /**
- * The notebook filling up, as one line of time: it rests on every note on the day it was found, and on a habit again on the day it stopped.
- * Between two rests no note comes in and none stops. Null when there is nothing to play. `at` is a place in `dates`.
+ * The notebook filling up, as one line of time: it rests on every note on the day it was found, and on a habit again on each day it stopped or held
+ * again. Between two rests no note comes in, stops or holds again. Null when there is nothing to play. `at` is a place in `dates`.
  */
 export function fillOf({ notes }, dates) {
   const stops = notes.flatMap((note) => {
     const words = [...(note.earlier ?? []).map((then) => ({ ...note, ...then })), note];
-    const stopped = words.findIndex((now, i) => i > 0 && isStopped(now) && !isStopped(words[i - 1]));
-    const until = stopped > 0 ? words[stopped - 1].until : null;
-    return [{ id: note.id, day: note.day }, ...(until > note.day ? [{ id: note.id, day: until }] : [])];
+    const turns = words.slice(0, -1).filter((then, i) => isStopped(then) !== isStopped(words[i + 1]) && then.until > note.day);
+    return [note.day, ...turns.map((then) => then.until)].map((day) => ({ id: note.id, day }));
   }).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)).map((stop) => ({ ...stop, at: placeOf(dates, stop.day) }));
   const last = dates.length - 1;
   if (stops.length < 2 || stops[0].at >= last) return null;
@@ -299,11 +308,11 @@ export function fillOf({ notes }, dates) {
 
 /**
  * What the play shows at `t`: the note it is on, the day the notebook stands as of (`stood`), and how far the line has come, a place in
- * `dates`, between two while it moves. `day` is the day it is there: a note of a weekend has its own, though the line waits on Friday.
+ * `dates`, between two while it moves. `day` is the day it is there: the note's own, until the line has gone on to another.
  */
 export function fillAt({ steps, pace, dates }, t) {
   const step = steps[Math.max(0, steps.findLastIndex((one) => one.starts <= t))];
   const at = step.at + Math.max(0, t - step.moves) / pace;
-  const reached = dates[Math.floor(at)];
-  return { id: step.id, stood: step.day, at, day: reached > step.day ? reached : step.day };
+  const n = Math.floor(at);
+  return { id: step.id, stood: step.day, at, day: n > step.at ? dates[n] : step.day };
 }

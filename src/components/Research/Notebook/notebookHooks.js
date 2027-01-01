@@ -1,9 +1,9 @@
 // src/components/Research/Notebook/notebookHooks.js
 //
-// What the notebook's screens hold beside their drawing: the size of a picture's room, what a part of a picture said, where the focus goes back
-// to, the moment after a layer opens, and the one clock.
+// What the notebook's screens hold beside their drawing: the size of a picture's room, whether there is to be less motion, what a part of a picture
+// said, where the focus goes when what held it is gone, the moment after something opens, and the one clock.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { fillAt } from './notebookModel.js';
 
 /** The size of what `ref` is on; `usual` until that is known, and where there is no layout to measure. */
@@ -26,6 +26,15 @@ export function useBox(usual) {
   return [ref, box];
 }
 
+const asksForLess = () => (typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null);
+const onAsked = (tell) => {
+  const asked = asksForLess();
+  asked?.addEventListener('change', tell);
+  return () => asked?.removeEventListener('change', tell);
+};
+/** Whether the device asks for less motion, and again when that changes: Framer's own hook keeps the answer it got first. Without a browser nothing moves. */
+export const useLessMotion = () => useSyncExternalStore(onAsked, () => Boolean(asksForLess()?.matches), () => true);
+
 /** What a part of a note's picture said. It is gone as soon as another note stands there, or the same one as it read on another day. */
 export function useSaid(note) {
   const [kept, setKept] = useState({ note, says: null });
@@ -43,32 +52,45 @@ export const arrive = (el) => {
 };
 
 /**
- * Hands the focus back once a layer is gone: to what opened it, or to `home` when that is gone as well. The opener is told here at the press,
- * because Safari does not focus it.
+ * The focus stays in the notebook when what held it goes: a layer hands it back to what opened it, and everything else, or a layer whose opener is
+ * gone too, to `rest()`. It is taken from nobody: what has it elsewhere on the page keeps it, and so does a page that nothing had it on.
+ *   - Safari gives a button that is pressed no focus. So `from` is told of the opener at its press, and `hold` at the press that shuts a layer: that
+ *     one was made in here. No other press counts, or each of them would take a reader's place on the page to the top of the notebook.
+ *   - React hears no blur from what it takes away itself, so `held` still says that the focus was in here.
  */
-export function useReturn(open, home) {
-  const from = useRef(null);
+export function useKeptFocus(layered, rest) {
+  const held = useRef(false);
+  const opener = useRef(null);
   const was = useRef(false);
+  const hold = () => { held.current = true; };
   useLayoutEffect(() => {
-    if (was.current && !open) {
-      (from.current?.isConnected ? from.current : home.current)?.focus({ preventScroll: true });
-      from.current = null;
-    }
-    was.current = open;
-  }, [open, home]);
-  return (event) => { from.current = event.currentTarget; };
+    const back = was.current && !layered && opener.current?.isConnected ? opener.current : null;
+    was.current = layered;
+    if (held.current && document.activeElement === document.body) (back ?? rest())?.focus({ preventScroll: true });
+  });
+  return {
+    from: (event) => { opener.current = event.currentTarget; },
+    hold,
+    // A window that is left keeps its focus where it was, though that is a blur too.
+    keep: { onFocus: hold, onBlur: (event) => { held.current = event.currentTarget.contains(document.activeElement); } },
+  };
 }
 
 const SETTLE_MS = 400;
 
 /**
  * The second tap of a double one lands on what has just come, or on what was under it, and nobody meant that: for a moment no press is taken.
- * It is held from its start, or it would take the focus from the box that has just opened.
+ * It is held from its start, or it would take the focus from the box that has just opened. `still` says whether it held one.
  */
 export function useSettle() {
   const until = useRef(-Infinity);
-  const hold = (event) => { if (event.timeStamp < until.current) { event.preventDefault(); event.stopPropagation(); } };
-  return { settle: (event) => { until.current = event.timeStamp + SETTLE_MS; }, still: { onMouseDownCapture: hold, onClickCapture: hold } };
+  const still = (event) => {
+    if (event.timeStamp >= until.current) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  };
+  return { settle: (event) => { until.current = event.timeStamp + SETTLE_MS; }, still };
 }
 
 /* ---- the clock ---- */
@@ -81,7 +103,7 @@ const FRAMES = Object.freeze({ next: (run) => requestAnimationFrame(run), cancel
  * frame at a time, and for none while nothing plays.
  *   - A frame moves the year on by at most MOST_MS, so a tab that was away goes on from where it was, never to the end.
  *   - With reduced motion no frame is asked for: each press goes on by one note, and the one after the last ends it. Turned on in the middle, it
- *     stops the frames where they are.
+ *     stops the frames where they are; turned off, they go on from there.
  *   - Another notebook ends it.
  *   - Tests hand in a clock and step it themselves (`clock`).
  * @param {object|null} fill   fillOf(notebook, dates); the same object as long as it is the same notebook
@@ -99,10 +121,9 @@ export function useYearPlay(fill, { reducedMotion = false, onRest = null, clock 
     if (kept.fill !== fill && kept.t !== null) rest(kept.fill, kept.t);
     return halt;
   }, [fill]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (reducedMotion) halt(); }, [reducedMotion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const run = () => {
-    let [at, was] = [0, null];
+  const run = (from) => {
+    let [at, was] = [from, null];
     const tick = (stamp) => {
       at += was === null ? 0 : Math.min(MOST_MS, stamp - was);
       was = stamp;
@@ -111,16 +132,17 @@ export function useYearPlay(fill, { reducedMotion = false, onRest = null, clock 
       frame.current = clock.next(tick);
     };
     halt();
-    setKept({ fill, t: 0 });
+    setKept({ fill, t: from });
     frame.current = clock.next(tick);
   };
+  useEffect(() => { if (reducedMotion) halt(); else if (t !== null) run(t); }, [reducedMotion]); // eslint-disable-line react-hooks/exhaustive-deps
   const after = t === null ? fill?.steps[0] : fill.steps.find((one) => one.starts > t);
   const next = () => { if (after) setKept({ fill, t: after.starts }); else rest(fill, fill.end); };
 
   return {
     t,
     last: t !== null && !after,
-    press: () => { if (!fill) return; if (reducedMotion) next(); else if (t === null) run(); else rest(fill, t); },
+    press: () => { if (!fill) return; if (reducedMotion) next(); else if (t === null) run(0); else rest(fill, t); },
     stop: () => { if (t !== null) rest(fill, t); },
   };
 }

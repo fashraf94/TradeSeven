@@ -50,11 +50,11 @@ const Square = ({ label, onClick, children, style = null, ...rest }) => (
   <Press aria-label={label} onClick={onClick} {...rest} style={{ flex: 'none', width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', color: NB.soft, ...style }}>{children}</Press>
 );
 
-/** A row of tabs. The arrow keys move along it, and the Tab key stops once, on the one that is chosen. */
+/** A row of tabs. The arrow keys move along it, and the Tab key stops once, on the one that is chosen. With another key held they are the browser's. */
 function Tabs({ label, keys, chosen, onChoose, style, children }) {
   const onKeyDown = (event) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-    if (!step) return;
+    if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     const next = (keys.indexOf(chosen) + step + keys.length) % keys.length;
     onChoose(keys[next]);
@@ -72,13 +72,13 @@ function Tabs({ label, keys, chosen, onChoose, style, children }) {
 /** The first of `texts` that fits the room, at `letter` pixels a letter; the last one when none does. */
 const fitting = (texts, letter, room) => texts.find((text) => text.length * letter <= room) ?? texts.at(-1);
 
-/** The title and the line under it keep to one line each: `names` and `lines` hold a shorter one for where the first does not fit. */
+/** The title and the line under it keep to one line each: `names` and `lines` hold a shorter one for where the first does not fit. Where no name does, the title has none. */
 export function Head({ names, lines, big = false, children }) {
   const [ref, room] = useBox({ w: 268, h: 42 });
   return (
     <header style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8, height: big ? 46 : 44 }}>
       <div ref={ref} style={{ flex: 1, minWidth: 0 }}>
-        <h3 style={{ margin: 0, fontSize: big ? 22 : 20, lineHeight: big ? '27px' : '24px', ...heavy, ...clip }}>{fitting(names.map(COPY.title), big ? 11.8 : 10.7, room.w)}</h3>
+        <h3 style={{ margin: 0, fontSize: big ? 22 : 20, lineHeight: big ? '27px' : '24px', ...heavy, ...clip }}>{fitting([...names.map(COPY.title), COPY.titleShort], big ? 11.8 : 10.7, room.w)}</h3>
         <p data-notebook-line="" style={{ margin: '1px 0 0', fontSize: big ? 13.5 : 13, lineHeight: '17px', color: NB.soft, ...clip }}>{fitting(lines, big ? 6.8 : 6.5, room.w)}</p>
       </div>
       {children}
@@ -106,7 +106,7 @@ export function AddButton({ onPress, failed = false, bare = false }) {
 export function Key({ line, day, tall, children = null }) {
   return (
     <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, height: tall ? 44 : 18 }}>
-      <p data-notebook-key="" style={{ flex: 1, minWidth: 0, margin: 0, color: day ? NB.ink : NB.soft, ...(day ? { fontFamily: MONO, fontSize: tall ? 17 : 14, lineHeight: '18px', fontWeight: 700 } : { fontSize: 12.5, lineHeight: '16px', textWrap: 'balance', ...(tall ? {} : clip) }) }}>{day ?? line}</p>
+      <p data-notebook-key="" style={{ flex: 1, minWidth: 0, margin: 0, color: day ? NB.ink : NB.soft, ...(day ? { fontFamily: MONO, fontSize: tall ? 17 : 14, lineHeight: '18px', fontWeight: 700 } : { fontSize: 'clamp(12px, 3.75vw, 12.5px)', lineHeight: '16px', textWrap: 'balance', ...(tall ? {} : clip) }) }}>{day ?? line}</p>
       {children}
     </div>
   );
@@ -270,7 +270,7 @@ export function NoteCard({ note, notebook, shelf, places, at, onStep, onOpen, ac
       onPointerCancel={() => setFrom(null)}
       style={{ position: 'relative', zIndex: 1, flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', boxSizing: 'border-box', padding: tall ? '14px 15px 4px' : '11px 15px 2px', border: `1px solid ${NB.line}`, borderRadius: '0 0 18px 18px', background: NB.card, touchAction: 'pan-y pinch-zoom' }}
     >
-      <motion.div key={place} initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={motionToken('fade', { reducedMotion })} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <motion.div key={`${shelf} ${place}`} initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={motionToken('fade', { reducedMotion })} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {note ? <CardNote note={note} notebook={notebook} shelf={shelf} figures={figures} tall={tall} />
           : ask ? <Unknown ask={ask} shelf={shelf} act={act} figures={figures} /> : <p style={{ margin: 'auto', fontSize: 14, lineHeight: '20px', color: NB.soft }}>{COPY.nothing}</p>}
       </motion.div>
@@ -327,7 +327,7 @@ export function ShelfColumns({ notes, plans, unknown, agents, shelf: open, chose
     <div style={{ flex: '0 1 auto', minHeight: 160, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 14 }}>
       {SHELVES.map((shelf) => (
         <section key={shelf} aria-label={COPY.shelf[shelf]} data-notebook-shelf={shelf} style={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ flex: 'none', display: 'flex', alignItems: 'baseline', gap: 8, padding: '0 2px 6px', borderBottom: `2px solid ${SHELF_LOOK[shelf].ink}` }}>
+          <div style={{ flex: 'none', display: 'flex', alignItems: 'baseline', gap: 6, paddingBottom: 6, borderBottom: `2px solid ${SHELF_LOOK[shelf].ink}` }}>
             <h4 style={{ margin: 0, fontSize: 14.5, lineHeight: '19px', fontWeight: 800, whiteSpace: 'nowrap' }}>{COPY.shelf[shelf]}</h4>
             <span style={{ marginLeft: 'auto', minWidth: 0, fontSize: 12, lineHeight: '16px', color: NB.soft, ...clip }}>{who[shelf]}</span>
           </div>
@@ -417,18 +417,17 @@ function Shown({ note, part: { proof, line, foot, how }, notebook, short }) {
     <>
       {line ? <h4 style={{ ...title, marginBottom: 14 }}>{line}</h4> : null}
       {proof ? <div style={{ flex: 'none', height: drawn ? TALL[proof.kind] - (short ? 36 : 0) : undefined }}><Proof proof={proof} notebook={notebook} probe onSay={say} {...proofLook(note, NB.bg)} /></div> : null}
-      {under ? <div style={{ marginTop: proof ? 12 : 0 }}><Foot whole aria-live="polite" said={said ?? foot} /></div> : null}
-      {how ? <p style={{ ...plain, ...(proof || under ? ruled : null) }}>{how}</p> : null}
+      {under ? <div style={{ marginTop: proof ? 12 : 0 }}><Foot whole said={said ?? foot} /></div> : null}
+      {how ? <div style={proof || under ? ruled : null}><p style={plain}>{how}</p></div> : null}
     </>
   );
 }
 
 const TAKES = Object.freeze(['trust', 'doubt']);
 
-/** One note, whole. A habit's parts come one at a time, and the chosen one is known by its title; any other note is one page. */
-export function NotePage({ note, notebook, figures, onTake, short = false }) {
+/** One note, whole. A habit's parts come one at a time, and the `chosen` one is known by its title; any other note is one page. */
+export function NotePage({ note, notebook, figures, onTake, chosen, onChoose, short = false }) {
   const parts = partsOf(note);
-  const [chosen, setChosen] = useState(null);
   const part = parts.find((one) => one.title === chosen) ?? parts[0] ?? null;
   const whole = { proof: note.proof, foot: footOf(note, notebook.today), how: note.how };
   return (
@@ -436,7 +435,7 @@ export function NotePage({ note, notebook, figures, onTake, short = false }) {
       <Byline note={note} notebook={notebook} figures={figures} size={40} />
       <p data-notebook-says="" style={{ flex: 'none', margin: '14px 0 0', fontSize: short ? 21 : 23, lineHeight: short ? '27px' : '29px', ...heavy }}>{note.line}</p>
       {parts.length ? (
-        <Tabs label={COPY.partsLabel} keys={parts.map((one) => one.title)} chosen={part.title} onChoose={setChosen} style={{ flex: 'none', display: 'flex', gap: 22, marginTop: 10, borderBottom: `1px solid ${tint(NB.ink, 12)}` }}>
+        <Tabs label={COPY.partsLabel} keys={parts.map((one) => one.title)} chosen={part.title} onChoose={onChoose} style={{ flex: 'none', display: 'flex', flexWrap: 'wrap', columnGap: 22, marginTop: 10, borderBottom: `1px solid ${tint(NB.ink, 12)}` }}>
           {(name, tab) => (
             <Press key={name} {...tab} data-notebook-part-tab={parts.find((one) => one.title === name).kind} style={{ height: 44, marginBottom: -1, borderStyle: 'solid', borderWidth: '0 0 2px', borderColor: name === part.title ? SHELF_LOOK[note.shelf].ink : 'transparent', color: name === part.title ? NB.ink : NB.soft, whiteSpace: 'nowrap' }}>
               <span style={{ fontSize: 14.5, lineHeight: '18px', fontWeight: 700 }}>{name}</span>
@@ -471,10 +470,11 @@ const OWN_LETTERS = 140;
 /**
  * A few words of the player's own. It is there while its form is closed, so the words are not lost with it: they go once they are saved. A save
  * goes on without its form, and what comes back later moves nobody: only a form that is still open is done with it (`onKept`).
- * @param {(words: string) => Promise<string>} p.onSave   answers with the note's id
- * @param {(failed: boolean) => void} p.onFailed          whether words of theirs wait here that could not be saved
+ * @param {((words: string) => Promise<string>) | null} p.onSave   answers with the note's id. Without it a save fails: the page took it away
+ * @param {(event: object) => void} p.onSend                       a save begins
+ * @param {(failed: boolean) => void} p.onFailed                   whether words of theirs wait here that could not be saved
  */
-export function OwnNote({ open, name, onSave, onKept, onFailed, onClose, big = false, reducedMotion = false }) {
+export function OwnNote({ open, name, onSave, onSend, onKept, onFailed, onClose, big = false, reducedMotion = false }) {
   const [words, setWords] = useState('');
   const [state, setState] = useState('still');            // 'still' | 'saving' | 'failed'
   const there = useRef(open);
@@ -486,6 +486,7 @@ export function OwnNote({ open, name, onSave, onKept, onFailed, onClose, big = f
     event.preventDefault();
     const text = words.trim();
     if (!text || state === 'saving') return;
+    onSend(event);
     turn('saving');
     let note;
     try { note = await onSave(text); } catch { turn('failed'); return; }
@@ -498,7 +499,7 @@ export function OwnNote({ open, name, onSave, onKept, onFailed, onClose, big = f
   const ready = words.trim() && !saving;
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 9, display: 'flex', alignItems: big ? 'center' : 'flex-end', justifyContent: 'center' }}>
-      <Press aria-label={COPY.closeUnsaved} tabIndex={-1} onClick={onClose} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: tint(NB.bg, 78), cursor: 'default' }}>{null}</Press>
+      <Press aria-label={COPY.close} tabIndex={-1} onClick={onClose} data-notebook-beside="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: tint(NB.bg, 78), cursor: 'default' }}>{null}</Press>
       <motion.form
         role="dialog"
         aria-label={COPY.ownTitle(name)}

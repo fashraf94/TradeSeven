@@ -6,6 +6,7 @@
 
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NotebookView from './NotebookView.jsx';
 import { APPLE, FIRST_LOOK, FIRST_NOTES } from './__fixtures__/appleNotebook.js';
@@ -38,6 +39,7 @@ afterEach(() => {
   // React says here when a style, a key or a prop is wrong.
   const said = warned.mock.calls.map(([line]) => line);
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   expect(said).toEqual([]);
 });
 
@@ -57,26 +59,54 @@ function clockOf() {
   };
 }
 
+/** A room that changes under the notebook. */
+function roomOf() {
+  const watching = new Set();
+  vi.stubGlobal('ResizeObserver', class { constructor(run) { this.run = run; } observe() { watching.add(this.run); } disconnect() { watching.delete(this.run); } });
+  return { watching, resize: (...size) => { room = size; act(() => { for (const run of watching) run(); }); } };
+}
+
+/** A device whose wish for less motion the test can change. */
+function deviceOf() {
+  const told = new Set();
+  const wish = { matches: false, addEventListener: (_, run) => told.add(run), removeEventListener: (_, run) => told.delete(run) };
+  vi.stubGlobal('matchMedia', (query) => (query === '(prefers-reduced-motion: reduce)' ? wish : { matches: false, addEventListener() {}, removeEventListener() {} }));
+  return { told, turn: (matches) => { wish.matches = matches; act(() => { for (const run of told) run(); }); } };
+}
+
 const show = (props = {}) => act(() => root.render(<NotebookView notebook={APPLE} reducedMotion {...props} />));
 const asked = (mark) => (mark.includes('[') ? mark : `[data-notebook-${mark}]`);
 const one = (mark) => host.querySelector(asked(mark));
 const all = (mark) => [...host.querySelectorAll(asked(mark))];
 const text = (mark) => one(mark)?.textContent.replace(/\u00a0/g, ' ') ?? null;
 const send = (el, event, after = 1000) => { time += after; Object.defineProperty(event, 'timeStamp', { value: time }); act(() => { el.dispatchEvent(event); }); };
+/** A finger, or another pointer, on the card. */
+const point = (name, x, y, its = {}) => {
+  const event = new MouseEvent(name, { bubbles: true, clientX: x, clientY: y });
+  for (const [what, value] of Object.entries({ pointerType: 'touch', isPrimary: true, ...its })) Object.defineProperty(event, what, { value });
+  act(() => { one('card').dispatchEvent(event); });
+};
+const drag = (dx, dy = 0, pointerType = 'touch') => { point('pointerdown', 200, 300, { pointerType }); point('pointerup', 200 + dx, 300 + dy, { pointerType }); };
 /** A press, a second after whatever came before it; `soon`, the second tap of a double one. */
 const press = (el, { soon = false, ...at } = {}) => send(el, new MouseEvent('click', { bubbles: true, cancelable: true, ...at }), soon ? 150 : 1000);
-const key = (name, el = document.activeElement) => send(el, new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+const key = (name, el = document.activeElement, its = {}) => send(el, new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...its }));
 const pin = (id) => one(`[data-notebook-pin="${id}"]`);
 const shelf = (id) => one(`button[data-notebook-shelf="${id}"]`);
 const step = (by) => one(`[data-notebook-step="${by}"]`);
 const pinned = () => all('pin').map((el) => el.dataset.notebookPin);
 const card = () => one('card').dataset.notebookCard;
+const without = (...ids) => ({ ...APPLE, notes: APPLE.notes.filter((note) => !ids.includes(note.id)) });
+const close = () => one('own').querySelector('[aria-label="Close"]');
 const write = (words) => act(() => {
   const box = host.querySelector('textarea');
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, words);
   box.dispatchEvent(new Event('input', { bubbles: true }));
 });
-const submit = async () => { await act(async () => { host.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }); };
+const submit = async () => {
+  const event = new Event('submit', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'timeStamp', { value: time += 1000 });
+  await act(async () => { host.querySelector('form').dispatchEvent(event); });
+};
 
 describe('the phone: one note at a time', () => {
   it('opens on its first habit, with every note pinned to the year', () => {
@@ -98,6 +128,10 @@ describe('the phone: one note at a time', () => {
     show({ notebook: { ...APPLE, symbol: 'BMY', name: 'Bristol Myers' } });
     expect(host.querySelector('h3').textContent).toBe('Your BMY notebook');
   });
+  it('a symbol too long for it as well leaves the title without one', () => {
+    show({ notebook: { ...APPLE, name: 'International Business Machines', symbol: 'LONGEST-SYMBOL-X' } });
+    expect(one('[data-notebook] h3').textContent).toBe('Your notebook');
+  });
   it('steps through a shelf and on to what is still unknown, around in both directions', () => {
     show();
     press(step(1));
@@ -114,12 +148,6 @@ describe('the phone: one note at a time', () => {
   });
   it('a swipe goes on to the next one; a drag down, a short one, a mouse and a pinch do not', () => {
     show();
-    const point = (name, x, y, its = {}) => {
-      const event = new MouseEvent(name, { bubbles: true, clientX: x, clientY: y });
-      for (const [what, value] of Object.entries({ pointerType: 'touch', isPrimary: true, ...its })) Object.defineProperty(event, what, { value });
-      act(() => { one('card').dispatchEvent(event); });
-    };
-    const drag = (dx, dy, pointerType = 'touch') => { point('pointerdown', 200, 300, { pointerType }); point('pointerup', 200 + dx, 300 + dy, { pointerType }); };
     drag(-80, 10);
     expect(card()).toBe('reports');
     for (const none of [[-30, 0], [-60, 60], [-80, 0, 'mouse']]) drag(...none);
@@ -268,7 +296,9 @@ describe('the phone: one note at a time', () => {
     expect(text('aloud')).toBe('');
     press(one('fill'));
     expect(text('aloud')).toBe('It held its 200-day average 7 of the 11 times it came back.');
-    expect(all('[aria-live]')).toHaveLength(1);
+    // The only other line that is said aloud is about a note of their own that was not saved.
+    expect(all('[aria-live]')).toEqual([one('aloud'), one('unsaved')]);
+    expect(text('unsaved')).toBe('');
     // Note by note it is the player who goes on, so each one is said, with its day.
     show({ clock });
     press(one('fill'));
@@ -284,6 +314,94 @@ describe('the phone: one note at a time', () => {
       const scrolls = all('[tabindex="-1"]').filter((el) => el.style.overflowY === 'auto');
       expect(scrolls).toHaveLength(size ? 2 : 1);
     }
+  });
+});
+
+describe('where the keys are', () => {
+  it('the focus stays in the notebook when what held it goes: with the next note on two pages, and on the opened page', () => {
+    room = [900, 700];
+    show();
+    press(pin('reports'));
+    press(one('[data-notebook-part-tab="story"]'));
+    act(() => one('[data-notebook-part-tab="story"]').focus());
+    show({ notebook: without('reports') });
+    expect([one('note').dataset.notebookNote, document.activeElement]).toEqual(['average', one('right')]);
+    // It has a story as well, and opens at its first part all the same.
+    expect(one('note').querySelector('[aria-selected=true]').dataset.notebookPartTab).toBe('proof');
+    // On the phone: a part of the opened note goes, with the focus on its tab.
+    room = null;
+    act(() => root.render(null));
+    show();
+    press(pin('reports'));
+    press(one('open'));
+    act(() => one('[data-notebook-part-tab="moves"]').focus());
+    show({ notebook: { ...APPLE, notes: APPLE.notes.map((note) => (note.id === 'reports' ? { ...note, more: [] } : note)) } });
+    expect(document.activeElement).toBe(one('page'));
+    key('Escape');
+    expect([one('page'), document.activeElement]).toEqual([null, one('open')]);
+    // And a button of the card itself.
+    act(() => step(1).focus());
+    show({ notebook: { ...without('reports', 'microsoft'), unknown: null } });
+    expect([step(1), document.activeElement]).toEqual([null, one('[data-shell-scroll]')]);
+  });
+  it('it stays where it is while the year goes on from shelf to shelf', () => {
+    const clock = clockOf();
+    show({ reducedMotion: false, clock });
+    press(one('fill'));
+    clock.frame();
+    act(() => one('open').focus());
+    for (const id of ['phone', 'microsoft', 'sold']) {
+      clock.until(() => card() === id);
+      expect(document.activeElement).toBe(one('open'));
+    }
+  });
+  it('it is taken from nobody who is somewhere else when a form or a note closes by itself', async () => {
+    const box = document.body.appendChild(document.createElement('input'));
+    for (const at of [box, document.body]) {
+      let done;
+      act(() => root.render(null));
+      show({ onAddNote: () => new Promise((resolve) => { done = resolve; }) });
+      press(one('add'));
+      write('Wait a week.');
+      await submit();
+      act(() => { document.activeElement.blur(); if (at === box) box.focus(); });
+      await act(async () => done('mine'));
+      expect([one('own'), document.activeElement]).toEqual([null, at]);
+    }
+    act(() => box.focus());
+    show({ notebook: without('average') });
+    expect(document.activeElement).toBe(box);
+    box.remove();
+  });
+  it('a window that is left and comes back finds it where it was', () => {
+    show();
+    press(pin('reports'));
+    act(() => step(1).focus());
+    // The window goes: a blur, though the button is still the one that is active.
+    act(() => { step(1).dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+    show({ notebook: { ...without('average', 'microsoft'), unknown: null } });
+    expect(document.activeElement).toBe(one('[data-shell-scroll]'));
+  });
+  it('in Safari, which gives a button that is pressed no focus, a note that is shut hands it back, and no other press moves it', () => {
+    show();
+    press(step(1));
+    expect(document.activeElement).toBe(document.body);
+    press(one('open'));
+    act(() => document.activeElement.blur());
+    press(one('[data-notebook-part-tab="story"]'));
+    expect(document.activeElement).toBe(document.body);
+    press(one('back'));
+    expect(document.activeElement).toBe(one('open'));
+  });
+  it('an arrow key with another key held is the browser’s', () => {
+    show();
+    for (const its of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+      const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true, ...its });
+      send(shelf('habits'), event);
+      expect([event.defaultPrevented, card()]).toEqual([false, 'average']);
+    }
+    key('ArrowRight', shelf('habits'));
+    expect(card()).toBe('sold');
   });
 });
 
@@ -325,13 +443,13 @@ describe('a note, opened', () => {
     press(one('open'), { soon: true });
     expect(one('page')).toBeNull();
     press(one('add'));
-    const beside = host.querySelector('[aria-label="Close without saving"]');
+    const beside = one('beside');
     const start = (after) => { const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); send(beside, event, after); return event.defaultPrevented; };
     expect(start(150)).toBe(true);
     press(beside, { soon: true });
     expect(one('own')).not.toBeNull();
     expect(start(1000)).toBe(false);
-    press(host.querySelector('[aria-label="Close"]'));
+    press(close());
     press(one('open'), { soon: true });
     expect([one('own'), one('page')]).toEqual([null, null]);
   });
@@ -420,6 +538,30 @@ describe('a note, opened', () => {
     expect(one('page').textContent).toContain('A month later it was higher');
     given([{ ...reports.more[0], title: 'A week later', line: 'A week later it was higher 5 of the 8 times.' }, ...reports.more]);
     expect([one('page').textContent.includes('A month later it was higher'), one('page').querySelector('[aria-selected=true]').textContent]).toEqual([true, 'A month later']);
+    // Four parts do not fit a narrow phone side by side: the last ones go on to a second row.
+    expect([one('page').querySelectorAll('[role=tab]').length, one('page').querySelector('[role=tablist]').style.flexWrap]).toEqual([4, 'wrap']);
+  });
+  it('the part that is open stays open when the phone is turned, and a note that is opened again starts at its first', () => {
+    const { resize } = roomOf();
+    const part = () => host.querySelector('[data-notebook-note] [aria-selected=true]').textContent;
+    show();
+    open('average');
+    press(one('[data-notebook-part-tab="compared"]'));
+    resize(900, 700);
+    expect([one('page'), part()]).toEqual([null, 'Compared']);
+    press(one('[data-notebook-part-tab="story"]'));
+    resize(390, 700);
+    expect([one('page') !== null, part()]).toEqual([true, 'Its story']);
+    press(one('back'));
+    press(one('open'));
+    expect(part()).toBe('The count');
+    // On two pages as well: another note, and back.
+    press(one('[data-notebook-part-tab="story"]'));
+    resize(900, 700);
+    press(pin('reports'));
+    expect(part()).toBe('The next day');
+    press(pin('average'));
+    expect(part()).toBe('The count');
   });
   it('words alone keep what stands under a picture', () => {
     show({ notebook: { ...APPLE, notes: [{ ...APPLE.notes.find((note) => note.id === 'chips'), proof: null }] } });
@@ -441,10 +583,29 @@ describe('a note, opened', () => {
       expect(one('proof').getAttribute('aria-label')).toBe('Days out of 100, the same way. 2021: 78 of 100; 2022: 81 of 100; 2023: 74 of 100; 2024: 64 of 100; 2025: 62 of 100; 2026: 56 of 100; a coin flip: 50 of 100');
     }
   });
+  it('what a picture is of comes first in its spoken words', () => {
+    const words = () => one('proof').getAttribute('aria-label').split('. ')[0];
+    show();
+    press(pin('reports'));
+    expect(words()).toBe('The next day');
+    press(one('open'));
+    press(one('[data-notebook-part-tab="moves"]'));
+    expect(one('page').querySelector('[data-notebook-proof]').getAttribute('aria-label')).toMatch(/^A month later\. Jan 30, 2025: \+1\.8%; /);
+  });
+  it('the prices of a plan have the decimals of the stock’s own last price, whatever each of them is', () => {
+    const sold = APPLE.notes.find((note) => note.id === 'sold');
+    const look = (last) => {
+      const closes = APPLE.prices.closes.map(() => last);
+      show({ notebook: { ...APPLE, prices: { ...APPLE.prices, closes }, plans: [{ ...APPLE.plans[0], entry: 0.9812, exit: 1.05 }], notes: [{ ...sold, proof: { kind: 'plan', planId: 'first' } }] } });
+      return [[...one('proof').querySelectorAll('span')].map((word) => word.textContent).filter((word) => word.includes('$')), one('proof').getAttribute('aria-label')];
+    };
+    expect(look(0.97)).toEqual([['In $0.9812', 'Out $1.0500'], 'The plan. Mar 23: In $0.9812; Apr 28: Out $1.0500']);
+    expect(look(1.2)).toEqual([['In $0.98', 'Out $1.05'], 'The plan. Mar 23: In $0.98; Apr 28: Out $1.05']);
+  });
   it('a report that is still to come is not in the picture of a plan; a day of another year has its year in words, and none in the picture', () => {
     const sold = APPLE.notes.find((note) => note.id === 'sold');
     show({ notebook: { ...APPLE, notes: [{ ...sold, proof: { ...sold.proof, report: '2027-01-28' } }] } });
-    expect([one('proof').getAttribute('aria-label'), one('proof').textContent.includes('Its report')]).toEqual(['Mar 23: In $251.49; Apr 28: Out $270.71; May 28: $312.51', false]);
+    expect([one('proof').getAttribute('aria-label'), one('proof').textContent.includes('Its report')]).toEqual(['The plan. Mar 23: In $251.49; Apr 28: Out $270.71; May 28: $312.51', false]);
     show({ notebook: { ...APPLE, today: '2027-01-04', notes: [sold] } });
     expect(all('proof').map((proof) => [...proof.querySelectorAll('span')].map((word) => word.textContent).filter((word) => word.includes('$')))).toEqual([['In $251.49', 'Out $270.71', '$312.51 on May 28']]);
     expect([one('proof').getAttribute('aria-label').endsWith('; May 28, 2026: $312.51'), pin('sold').title]).toEqual([true, 'May 28, 2026: We sold two days before its report']);
@@ -453,7 +614,7 @@ describe('a note, opened', () => {
     const sold = APPLE.notes.find((note) => note.id === 'sold');
     const plans = [{ ...APPLE.plans[0], to: '2026-03-23', entry: 250, exit: 250, movePct: 0 }];
     show({ notebook: { ...APPLE, plans, notes: [{ ...sold, proof: { kind: 'plan', planId: 'first' } }] } });
-    expect(one('proof').getAttribute('aria-label')).toBe('Mar 23: In $250.00; Mar 23: Out $250.00');
+    expect(one('proof').getAttribute('aria-label')).toBe('The plan. Mar 23: In $250.00; Mar 23: Out $250.00');
     expect(text('chip')).toBe('0.0%');
   });
   it('a day it came back beside a plan has a shape of its own in the story, on every shelf', () => {
@@ -477,6 +638,14 @@ describe('a note, opened', () => {
     press(one('page').querySelector('[data-notebook-part-tab="proof"]'));
     expect(one('page').querySelector('[data-notebook-foot]').textContent).not.toContain('−5.8%');
   });
+  it('a year has two digits where its column has no room for four, and all of them in words', () => {
+    const years = Array.from({ length: 12 }, (_, i) => ({ year: 2015 + i, value: 44 + i }));
+    show({ notebook: { ...APPLE, notes: APPLE.notes.map((note) => (note.id === 'microsoft' ? { ...note, proof: { ...note.proof, years } } : note)) } });
+    press(pin('microsoft'));
+    expect(one('proof').textContent).toContain('’15');
+    expect(one('proof').textContent).not.toContain('2015');
+    expect(one('proof').getAttribute('aria-label')).toContain('2015: 44 of 100; 2016: 45 of 100');
+  });
   it('a day the price did not move is neither up nor down', () => {
     const still = { ...APPLE.notes.find((note) => note.id === 'reports') };
     still.proof = { ...still.proof, moves: [{ day: '2026-01-29', pct: 1 }, { day: '2026-04-30', pct: 0 }, { day: '2026-07-30', pct: -1 }] };
@@ -489,7 +658,7 @@ describe('a note, opened', () => {
     open('sold');
     const page = one('page');
     expect(page.querySelectorAll('[role=tab]')).toHaveLength(0);
-    expect(page.querySelector('[data-notebook-proof="plan"]').getAttribute('aria-label')).toBe('Mar 23: In $251.49; Apr 28: Out $270.71; Apr 30: Its report; May 28: $312.51');
+    expect(page.querySelector('[data-notebook-proof="plan"]').getAttribute('aria-label')).toBe('The plan. Mar 23: In $251.49; Apr 28: Out $270.71; Apr 30: Its report; May 28: $312.51');
     expect(page.querySelectorAll('li')).toHaveLength(5);
   });
   it('two things on one day are two lines of its story', () => {
@@ -502,6 +671,15 @@ describe('a note, opened', () => {
     const parts = (name) => { const [phone] = APPLE.notes; show({ notebook: { ...APPLE, notes: [{ ...phone, proof: { ...phone.proof, parts: [{ name, pct: 53, own: true }, { name: 'The rest', pct: 47 }] } }] } }); return one('card').textContent; };
     expect(parts('iPhone')).toContain('$53$47iPhoneThe rest');
     expect(parts('Phones, tablets and watches')).toContain('$53$47Phones, tablets and watches $53The rest $47');
+  });
+  it('a share whose number has no room on its part has it beside its name, and is never cut to another number', () => {
+    const [phone] = APPLE.notes;
+    const look = (...pcts) => { show({ notebook: { ...APPLE, notes: [{ ...phone, proof: { ...phone.proof, parts: pcts.map((pct, i) => ({ name: ['iPhone', 'Mac', 'Else'][i], pct, own: !i })) } }] } }); return all('share').map((part) => part.textContent); };
+    expect(look(50.4, 15.5, 34.1)).toEqual(['$50.4', '', '$34.1']);
+    expect(one('card').textContent).toContain('iPhone $50.4Mac $15.5Else $34.1');
+    // Two digits have room where two and a decimal have none.
+    expect(look(50, 16, 34)).toEqual(['$50', '$16', '$34']);
+    expect(one('card').textContent).toContain('iPhoneMacElse');
   });
   it('a part of its sales is as wide as its share, however small', () => {
     const [phone] = APPLE.notes;
@@ -586,6 +764,43 @@ describe('the year, played again', () => {
     press(pin('average'));
     expect([clock.asked, card()]).toEqual([false, 'average']);
   });
+  it('the second tap of a double one neither stops it as it starts nor starts it again as it stops', () => {
+    const clock = clockOf();
+    show({ reducedMotion: false, clock });
+    press(one('fill'));
+    press(one('fill'), { soon: true });
+    expect([clock.asked, one('fill').textContent]).toEqual([true, 'Stop']);
+    clock.until(() => card() === 'phone');
+    press(one('fill'));
+    press(one('fill'), { soon: true });
+    expect([clock.asked, one('fill').textContent, card()]).toEqual([false, 'Watch it fill', 'phone']);
+    // Note by note each press counts, but for the one behind the first and the one behind the last.
+    show({ clock });
+    press(one('fill'));
+    press(one('fill'), { soon: true });
+    expect(card()).toBe('average');
+    press(one('fill'));
+    press(one('fill'), { soon: true });
+    expect(card()).toBe('microsoft');
+    while (one('fill').textContent === 'Next note') press(one('fill'));
+    press(one('fill'));
+    press(one('fill'), { soon: true });
+    expect([one('fill').textContent, card()]).toEqual(['Watch it fill', 'chips']);
+  });
+  it('asks nothing while it is played: what was unknown on those days is not kept', () => {
+    for (const size of [null, [900, 700], [1240, 700]]) {
+      room = size;
+      act(() => root.render(null));
+      show();
+      // A hollow shape on its tab, and on two pages a row under its notes.
+      const asks = () => all('[data-notebook-shape="dot hollow"]').length + all('[data-notebook-row="ask"]').length;
+      const before = asks();
+      press(one('fill'));
+      expect([before > 0, asks(), one('unknown')], `${size}`).toEqual([true, 0, null]);
+      // The one note of that day is the only place on its shelf, so there is nowhere to go on to.
+      expect(step(1)).toBeNull();
+    }
+  });
   it('goes on from where it was after the tab was away, and asks for nothing once the page is gone', () => {
     const clock = clockOf();
     show({ reducedMotion: false, clock });
@@ -618,11 +833,18 @@ describe('the year, played again', () => {
     clock.until(() => card() === 'sold');
     show({ reducedMotion: false, clock, notebook: { ...APPLE, notes: APPLE.notes.slice(1) } });
     expect([clock.asked, one('fill').textContent, card(), shelf('plays').getAttribute('aria-selected')]).toEqual([false, 'Watch it fill', 'sold', 'true']);
-    // And where that very note is gone, on the first one of its shelf.
+    // And where that very note is gone, on the one the player was on before.
+    press(pin('held'));
     press(one('fill'));
     clock.until(() => card() === 'sold');
-    show({ reducedMotion: false, clock, notebook: { ...APPLE, notes: APPLE.notes.filter((note) => note.id !== 'sold') } });
-    expect([clock.asked, one('fill').textContent]).toEqual([false, 'Watch it fill']);
+    show({ reducedMotion: false, clock, notebook: without('sold') });
+    expect([clock.asked, one('fill').textContent, card()]).toEqual([false, 'Watch it fill', 'held']);
+    // Where that one is gone, and not the one the year is on, it ends there all the same.
+    show({ reducedMotion: false, clock });
+    press(one('fill'));
+    clock.until(() => card() === 'own');
+    show({ reducedMotion: false, clock, notebook: without('held') });
+    expect([clock.asked, card()]).toEqual([false, 'own']);
     // Or where nothing is left to play at all.
     press(one('fill'));
     clock.until(() => card() === 'climb');
@@ -638,6 +860,28 @@ describe('the year, played again', () => {
     expect([clock.asked, card(), one('fill').textContent]).toEqual([false, 'sold', 'Next note']);
     press(one('fill'));
     expect([clock.asked, card()]).toEqual([false, 'climb']);
+    // And no longer: it runs on from there.
+    show({ reducedMotion: false, clock });
+    expect([clock.asked, one('fill').textContent]).toEqual([true, 'Stop']);
+    clock.frame();
+    expect(card()).toBe('climb');
+    clock.until(() => card() === 'own');
+  });
+  it('without the page’s own answer it follows the device, also when that changes while the year is played', () => {
+    const [clock, device] = [clockOf(), deviceOf()];
+    show({ reducedMotion: undefined, clock });
+    press(one('fill'));
+    clock.until(() => card() === 'sold');
+    device.turn(true);
+    expect([clock.asked, card(), one('fill').textContent]).toEqual([false, 'sold', 'Next note']);
+    device.turn(false);
+    expect([clock.asked, one('fill').textContent]).toEqual([true, 'Stop']);
+    // The page's own answer goes before it.
+    show({ reducedMotion: false, clock });
+    device.turn(true);
+    expect([clock.asked, one('fill').textContent]).toEqual([true, 'Stop']);
+    act(() => root.render(null));
+    expect(device.told.size).toBe(0);
   });
   it('a plan that had not ended yet has no end: not beside its note, not in its picture, not in words', () => {
     const early = { ...APPLE.notes.find((note) => note.id === 'climb'), day: '2026-06-04' };
@@ -645,9 +889,9 @@ describe('the year, played again', () => {
     show({ notebook: { ...APPLE, notes } });
     press(one('fill'));
     press(one('fill'));
-    expect([card(), text('key'), text('chip'), one('proof').getAttribute('aria-label'), one('proof').textContent.includes('Out')]).toEqual(['climb', 'Jun 4', null, 'Jun 2: In $315.20', false]);
+    expect([card(), text('key'), text('chip'), one('proof').getAttribute('aria-label'), one('proof').textContent.includes('Out')]).toEqual(['climb', 'Jun 4', null, 'The plan. Jun 2: In $315.20', false]);
     press(shelf('plays'));
-    expect([text('chip'), one('proof').getAttribute('aria-label')]).toEqual(['−7.8%', 'Jun 2: In $315.20; Jun 9: Out $290.55']);
+    expect([text('chip'), one('proof').getAttribute('aria-label')]).toEqual(['−7.8%', 'The plan. Jun 2: In $315.20; Jun 9: Out $290.55']);
     // Nor at the end of its row, on either wide form.
     for (const size of [[900, 700], [1240, 700]]) {
       room = size;
@@ -720,7 +964,8 @@ describe('a note of the player’s own', () => {
   it('whoever goes somewhere else before a saved note has come in stays there', async () => {
     const mine = { ...APPLE.notes.find((note) => note.id === 'own'), id: 'mine' };
     const onAddNote = vi.fn(async () => 'mine');
-    for (const [goes, stays] of [[() => press(step(1)), 'climb'], [() => press(shelf('company')), 'phone'], [() => press(pin('held')), 'held']]) {
+    // A swipe makes no click.
+    for (const [goes, stays] of [[() => press(step(1)), 'climb'], [() => drag(-80), 'climb'], [() => press(shelf('company')), 'phone'], [() => press(pin('held')), 'held']]) {
       act(() => root.render(null));
       start(onAddNote);
       write('Wait a week.');
@@ -730,6 +975,63 @@ describe('a note of the player’s own', () => {
       show({ onAddNote, notebook: { ...APPLE, notes: [...APPLE.notes, mine] } });
       expect(card()).toBe(stays);
     }
+  });
+  it('whoever presses anything before a saved note has come in has gone on: it shuts no page and takes nobody away', async () => {
+    const mine = { ...APPLE.notes.find((note) => note.id === 'own'), id: 'mine' };
+    const onAddNote = vi.fn(async () => 'mine');
+    const comes = () => show({ onAddNote, notebook: { ...APPLE, notes: [...APPLE.notes, mine] } });
+    const save = async () => { act(() => root.render(null)); start(onAddNote); write('Wait a week.'); await submit(); };
+    await save();
+    press(one('open'));
+    comes();
+    expect(one('page').getAttribute('aria-label')).toBe('We sold two days before its report');
+    press(one('back'));
+    expect(card()).toBe('sold');
+    // On two pages: the page that is read stays, after a press on it or a key.
+    room = [900, 700];
+    for (const [reads, stays] of [[() => press(one('note')), 'sold'], [() => key('ArrowDown', one('right')), 'sold'], [() => {}, 'mine']]) {
+      await save();
+      expect(one('note').dataset.notebookNote).toBe('sold');
+      reads();
+      comes();
+      expect(one('note').dataset.notebookNote).toBe(stays);
+    }
+  });
+  it('the second tap on “Add it” opens nothing under the form that has closed', async () => {
+    start(vi.fn(async () => 'mine'));
+    write('Wait a week.');
+    await submit();
+    press(one('open'), { soon: true });
+    expect([one('own'), one('page')]).toEqual([null, null]);
+    press(one('open'));
+    expect(one('page')).not.toBeNull();
+  });
+  it('and it is no sign that the player has gone on: the saved note still shows as it comes', async () => {
+    const onAddNote = vi.fn(async () => 'mine');
+    start(onAddNote);
+    write('Wait a week.');
+    await submit();
+    press(one('open'), { soon: true });
+    show({ onAddNote, notebook: { ...APPLE, notes: [...APPLE.notes, { ...APPLE.notes.find((note) => note.id === 'own'), id: 'mine' }] } });
+    expect(card()).toBe('mine');
+  });
+  it('stays when the page takes away what saves it: the notebook is not left asleep under nothing, and the words are kept', async () => {
+    const onAddNote = vi.fn(async () => 'mine');
+    start(onAddNote);
+    write('Wait a week.');
+    show();
+    expect(host.querySelector('textarea').value).toBe('Wait a week.');
+    await submit();
+    expect([one('own').textContent.includes('It was not saved.'), onAddNote.mock.calls.length]).toEqual([true, 0]);
+    key('Escape');
+    expect([one('own'), one('add'), host.querySelector('[inert]'), text('unsaved')]).toEqual([null, null, null, '']);
+    press(shelf('company'));
+    expect(card()).toBe('phone');
+    show({ onAddNote });
+    expect(one('add').textContent).toBe('Not saved');
+    press(one('add'));
+    await submit();
+    expect(onAddNote).toHaveBeenCalledWith('Wait a week.');
   });
   it('a save that fails keeps the words and says so, and the next try goes through', async () => {
     const onAddNote = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('mine');
@@ -763,7 +1065,7 @@ describe('a note of the player’s own', () => {
     start(onAddNote);
     write('Wait a week.');
     await submit();
-    press(host.querySelector('[aria-label="Close"]'));
+    press(close());
     press(shelf('company'));
     await act(async () => done('climb'));
     expect([one('own'), card(), one('add').textContent]).toEqual([null, 'phone', 'Note']);
@@ -783,10 +1085,13 @@ describe('a note of the player’s own', () => {
     press(one('add'));
     expect([host.querySelector('textarea').value, host.querySelector('textarea').readOnly]).toEqual(['Wait a week.', true]);
     key('Escape');
+    expect(text('unsaved')).toBe('');
     await act(async () => fail(new Error('offline')));
     expect([one('own'), one('add').textContent, one('add').getAttribute('aria-label')]).toEqual([null, 'Not saved', 'Your own note was not saved. Open it again']);
+    // A reader hears it too; while the form is open, that says it.
+    expect([one('unsaved').getAttribute('aria-live'), text('unsaved')]).toEqual(['polite', 'Your own note was not saved. Open it again']);
     press(one('add'));
-    expect([host.querySelector('textarea').value, one('own').textContent.includes('It was not saved.')]).toEqual(['Wait a week.', true]);
+    expect([host.querySelector('textarea').value, one('own').textContent.includes('It was not saved.'), text('unsaved')]).toEqual(['Wait a week.', true, '']);
     onAddNote.mockResolvedValueOnce('mine');
     await submit();
     expect([one('own'), one('add').textContent]).toEqual([null, 'Note']);
@@ -803,7 +1108,7 @@ describe('a note of the player’s own', () => {
   it('words that were not sent are there when it opens again, with the cursor behind them', () => {
     start(vi.fn());
     write('I buy it when');
-    press(host.querySelector('[aria-label="Close without saving"]'));
+    press(one('beside'));
     press(one('add'));
     const box = host.querySelector('textarea');
     expect([box.value, document.activeElement === box, box.selectionStart]).toEqual(['I buy it when', true, 13]);
@@ -812,10 +1117,11 @@ describe('a note of the player’s own', () => {
   it('closes without saving, on its button, beside it and on Escape', () => {
     const onAddNote = vi.fn();
     start(onAddNote);
-    press(host.querySelector('[aria-label="Close"]'));
+    press(close());
     expect([one('own'), document.activeElement]).toEqual([null, one('add')]);
     press(one('add'));
-    press(host.querySelector('[aria-label="Close without saving"]'));
+    expect(one('beside').getAttribute('aria-label')).toBe('Close');
+    press(one('beside'));
     expect(one('own')).toBeNull();
     press(one('add'));
     key('Escape');
@@ -840,7 +1146,10 @@ describe('the first look', () => {
     expect(one('unknown').textContent).toContain('How does Apple behave?');
     press(one('act'));
     expect(onChart).toHaveBeenCalledTimes(1);
+    const was = one('unknown');
     press(shelf('company'));
+    // Another question comes in as a note does, and is not the last one with other words.
+    expect(one('unknown') === was).toBe(false);
     press(one('act'));
     expect(onDig).toHaveBeenCalledTimes(1);
     press(shelf('plays'));
@@ -867,6 +1176,19 @@ describe('the first look', () => {
     press(shelf('plays'));
     expect(one('card').textContent).toBe('Nothing here yet.');
     expect(step(1)).toBeNull();
+  });
+});
+
+describe('the line under the picture', () => {
+  it('says what the thick line is where there is one and no note yet, and nothing of one that the prices do not reach back to', () => {
+    show({ notebook: { ...APPLE, notes: [] } });
+    expect(text('key')).toBe('The thick line is when we owned it. No notes yet.');
+    const n = APPLE.prices.dates.indexOf('2026-04-29');
+    show({ notebook: { ...APPLE, plans: [APPLE.plans[0]], prices: { dates: APPLE.prices.dates.slice(n), closes: APPLE.prices.closes.slice(n) } } });
+    expect(text('key')).toBe('Each pin is a note, on the day it was found.');
+    // Nor of one that was over before the part of them it shows.
+    show({ notebook: { ...APPLE, plans: [{ ...APPLE.plans[0], from: '2025-12-01', to: '2025-12-19' }] } });
+    expect(text('key')).toBe('Each pin is a note, on the day it was found.');
   });
 });
 
@@ -906,6 +1228,74 @@ describe('the desktop: two pages', () => {
     expect(all('take')).toHaveLength(0);
     press(one('[data-notebook-part-tab="story"]'));
     expect([clock.asked, one('fill').textContent, one('note').dataset.notebookNote, one('note').querySelector('[aria-selected=true]').textContent, all('take').length]).toEqual([false, 'Watch it fill', 'reports', 'Its story', 2]);
+    // The verdict has just come: the second tap of a double one is not for it.
+    press(all('take')[0], { soon: true });
+    expect(onTake).not.toHaveBeenCalled();
+    press(all('take')[0]);
+    expect(onTake).toHaveBeenCalledWith('reports', 'trust');
+    // Played again, the year comes to that note as to any other one: at its first part.
+    press(one('fill'));
+    clock.until(() => one('note').dataset.notebookNote === 'reports');
+    expect(one('note').querySelector('[aria-selected=true]').dataset.notebookPartTab).toBe('proof');
+    // While nothing is played each press on that page counts, however soon it comes.
+    press(one('fill'));
+    press(one('[data-notebook-part-tab="story"]'));
+    press(one('[data-notebook-part-tab="proof"]'), { soon: true });
+    expect(one('note').querySelector('[aria-selected=true]').dataset.notebookPartTab).toBe('proof');
+  });
+  it('a key on that page stops the year on it as well', () => {
+    room = [900, 700];
+    const clock = clockOf();
+    show({ reducedMotion: false, clock });
+    press(one('fill'));
+    clock.until(() => one('note').dataset.notebookNote === 'reports');
+    const tab = one('note').querySelector('[aria-selected=true]');
+    act(() => tab.focus());
+    key('ArrowRight', tab);
+    const on = one('note').querySelector('[aria-selected=true]');
+    expect([clock.asked, one('note').dataset.notebookNote, on.textContent, document.activeElement]).toEqual([false, 'reports', 'A month later', on]);
+    // The press that Enter makes of itself, right behind the key, is not the second one of a double tap.
+    press(one('fill'));
+    clock.until(() => one('note').dataset.notebookNote === 'reports');
+    const story = one('[data-notebook-part-tab="story"]');
+    key('Enter', story);
+    press(story, { soon: true });
+    expect([clock.asked, story.getAttribute('aria-selected')]).toEqual([false, 'true']);
+  });
+  it('a plan that ended today has its result today, and not on the last day that has a price', () => {
+    room = [900, 700];
+    const plans = [{ id: 'last', from: '2026-12-15', to: '2026-12-31', entry: 332.67, exit: 350, movePct: 5.2 }];
+    const notes = ['2026-12-01', '2026-12-30'].map((day, i) => ({ ...APPLE.notes.find((note) => note.id === 'chips'), id: `n${i}`, day }));
+    show({ notebook: { ...APPLE, today: '2026-12-31', plans, notes } });
+    const came = () => one('[data-notebook-came="last"]');
+    expect([came().textContent, came().getAttribute('role'), came().getAttribute('aria-label')]).toEqual(['+5.2%', 'img', 'Our plan of Dec 15: +5.2%']);
+    press(one('fill'));
+    press(one('fill'));
+    expect([text('key'), came()]).toEqual(['Dec 30', null]);
+    press(one('fill'));
+    expect(came()).not.toBeNull();
+    // One of another year has its year.
+    show({ notebook: { ...APPLE, since: '2025-12-01', plans: [{ id: 'last', from: '2025-12-01', to: '2026-03-02', entry: 283.1, exit: 294.42, movePct: 4 }] } });
+    expect(came().getAttribute('aria-label')).toBe('Our plan of Dec 1, 2025: +4.0%');
+  });
+  it('a plan that began today is in the picture today, and not on the last day that has a price', () => {
+    const plans = [{ id: 'new', from: '2026-12-31', to: null, entry: 341, exit: null, movePct: null }];
+    const notes = ['2026-12-01', '2026-12-30', '2026-12-31'].map((day, i) => ({ ...APPLE.notes.find((note) => note.id === 'chips'), id: `n${i}`, day }));
+    show({ notebook: { ...APPLE, today: '2026-12-31', plans, notes } });
+    const owned = () => one('year').querySelector('path[stroke-width="4"]') !== null;
+    expect(owned()).toBe(true);
+    press(one('fill'));
+    press(one('fill'));
+    expect([text('key'), owned()]).toEqual(['Dec 30', false]);
+    press(one('fill'));
+    expect([text('key'), owned()]).toEqual(['Dec 31', true]);
+  });
+  it('words that lose their picture on an earlier day are drawn without a word from React', () => {
+    room = [900, 700];
+    const average = { ...APPLE.notes.find((note) => note.id === 'average'), proof: null, more: null, earlier: null };
+    show({ notebook: { ...APPLE, notes: [average, APPLE.notes.find((note) => note.id === 'chips')] } });
+    press(one('fill'));
+    expect(one('note').textContent).toContain('The 200-day average is the average price');
   });
   it('a plan’s result stands in the picture from the day it ended', () => {
     room = [900, 700];
@@ -946,9 +1336,7 @@ describe('the desktop: two pages', () => {
     expect(all('row').filter((row) => row.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
   });
   it('a note opened on the phone is the right page when the room gets wider, and the notebook is awake', () => {
-    const watching = new Set();
-    vi.stubGlobal('ResizeObserver', class { constructor(run) { this.run = run; } observe() { watching.add(this.run); } disconnect() { watching.delete(this.run); } });
-    const resize = (...size) => { room = size; act(() => { for (const run of watching) run(); }); };
+    const { watching, resize } = roomOf();
     show();
     press(pin('sold'));
     press(one('open'));
@@ -966,7 +1354,30 @@ describe('the desktop: two pages', () => {
     expect([one('page'), card()]).toEqual([null, 'held']);
     act(() => root.render(null));
     expect(watching.size).toBe(0);
-    vi.unstubAllGlobals();
+  });
+  it('and it does not open again under a form or a year that was begun on the wide one', () => {
+    const { resize } = roomOf();
+    const onAddNote = vi.fn();
+    for (const [begins, there] of [[() => press(one('add')), 'own'], [() => press(one('fill')), 'fill']]) {
+      act(() => root.render(null));
+      resize(390, 700);
+      show({ onAddNote });
+      press(one('open'));
+      resize(900, 700);
+      begins();
+      resize(390, 700);
+      expect([one('page'), one(there) !== null], there).toEqual([null, true]);
+    }
+  });
+});
+
+describe('without a browser', () => {
+  it('draws itself whole, as the app’s own tests draw a page', () => {
+    const page = renderToStaticMarkup(<NotebookView notebook={APPLE} />);
+    expect(page).toContain('Your Apple notebook');
+    expect(page).toContain('It held its 200-day average 7 of the 11 times it came back.');
+    // Nothing in it waits for a motion that never comes.
+    expect(page).not.toMatch(/[^-]opacity:0[;"]/);
   });
 });
 

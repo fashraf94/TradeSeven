@@ -177,12 +177,16 @@ const HABITS = [
     more: [aMonthLater(2, '6 of the 8', 60)],
     earlier: [
       { until: '2026-07-31', line: 'It fell the day after 5 of its last 8 reports.', proof: afterReports(0, 'fell', 1), more: [aMonthLater(0, '7 of the 8', 59)], foot: { label: 'Next report', text: 'In three days' } },
-      { until: '2026-11-03', proof: afterReports(1, 'fell', 1), more: [aMonthLater(0, '7 of the 8', 60)], foot: { label: 'Next report', text: 'Expected in early November' } },
+      { until: '2026-08-27', proof: afterReports(1, 'fell', 1), more: [aMonthLater(0, '7 of the 8', 60)], foot: { label: 'Next report', text: 'Expected in early November' } },
+      { until: '2026-11-03', proof: afterReports(1, 'fell', 1), more: [aMonthLater(1, '6 of the 8', 59)], foot: { label: 'Next report', text: 'Expected in early November' } },
+      { until: '2026-12-01', more: [aMonthLater(1, '6 of the 8', 60)], foot: { label: 'Next report', text: 'Expected in late January' } },
     ],
     story: [
       { day: '2026-07-27', text: 'Found by a nightly check, three days before a report. It was 5 of 8.' },
       { day: '2026-07-31', text: 'It fell again, 7%. Now 6 of 8.' },
+      { day: '2026-08-27', text: 'A month after that report it was 6% lower.' },
       { day: '2026-11-03', text: 'It fell 2%. Still 6 of 8.' },
+      { day: '2026-12-01', text: 'A month after that report it was 4% higher.' },
       { day: '2026-12-30', text: 'Came back beside a new plan.', cameBack: true },
     ],
   },

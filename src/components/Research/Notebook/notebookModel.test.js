@@ -59,6 +59,8 @@ describe('what stands beside a note', () => {
     // A plan that still runs has come to nothing yet.
     const running = APPLE.plans.map((plan) => (plan.id === 'third' ? { ...plan, to: null, exit: null, movePct: null } : plan));
     expect(tallyOf(noteOf('held'), running)).toBe('');
+    // One that is over and came to nothing says so.
+    expect(tallyOf(noteOf('held'), [{ ...APPLE.plans[2], movePct: 0 }])).toBe('0.0%');
   });
   it('the chip says new first, then what its plan came to, then how it stands', () => {
     const chip = (note) => chipOf(note, APPLE.plans);
@@ -86,6 +88,7 @@ describe('what stands beside a note', () => {
   it('the player’s own words about a plan do not wear that plan’s result', () => {
     const own = withNote('own', { planId: 'second' });
     expect(chipOf(own, APPLE.plans)).toEqual({ text: 'Your words', tone: 'own' });
+    expect(rowEndOf(own, APPLE.plans)).toEqual({ text: '', tone: null });
   });
   it('the line under a picture has its day after its words', () => {
     expect(footOf(noteOf('sales'), '2026-12-30')).toEqual(['Source', 'Apple’s yearly results, Nov 2']);
@@ -196,12 +199,22 @@ describe('the top of the notebook', () => {
     expect(subtitlesOf({ ...FIRST_LOOK, notes: [FIRST_NOTES.phone] })).toEqual(['1 note, found today']);
   });
   it('says what the pins and the thick line are, where there are any', () => {
-    expect(keyOf(FIRST_LOOK)).toBe('Apple before your first look. No notes yet.');
-    // From the second day on the picture shows more than what was before it.
-    expect(keyOf({ ...APPLE, notes: [] })).toBe('A note gets its pin on the day it is found.');
-    expect(keyOf({ ...APPLE, plans: [] })).toBe('Each pin is a note, on the day it was found.');
-    expect(keyOf(APPLE)).toBe('Pins are notes. The thick line is when we owned it.');
-    expect(keyOf({ ...APPLE, prices: { dates: [], closes: [] } })).toBe('We do not have its price right now.');
+    const says = (notebook) => keyOf(notebook, shownPrices(notebook).dates);
+    expect(says(APPLE)).toBe('Pins are notes. The thick line is when we owned it.');
+    expect(says({ ...APPLE, plans: [] })).toBe('Each pin is a note, on the day it was found.');
+    expect([says({ ...APPLE, notes: [] }), says({ ...FIRST_LOOK, plans: [{ ...APPLE.plans[0], from: '2026-03-20', to: null }] })]).toEqual(Array(2).fill('The thick line is when we owned it. No notes yet.'));
+    // From the second day on the picture shows more than what was before the first look.
+    expect(says({ ...APPLE, notes: [], plans: [] })).toBe('A note gets its pin on the day it is found.');
+    expect(says(FIRST_LOOK)).toBe('Apple before your first look. No notes yet.');
+    expect(says({ ...FIRST_LOOK, name: 'Bank of America', symbol: 'BAC' })).toBe('BAC before your first look. No notes yet.');
+    expect(says({ ...APPLE, prices: { dates: [], closes: [] } })).toBe('We do not have its price right now.');
+  });
+  it('speaks of no thick line where the only plan was over before the prices begin', () => {
+    const from = (day) => { const n = placeOf(APPLE.prices.dates, day); return { dates: APPLE.prices.dates.slice(n), closes: APPLE.prices.closes.slice(n) }; };
+    const says = (day, notes) => { const notebook = { ...APPLE, prices: from(day), plans: [APPLE.plans[0]], notes }; return keyOf(notebook, shownPrices(notebook).dates); };
+    // It ended on April 28.
+    expect([says('2026-04-29', APPLE.notes), says('2026-04-29', [])]).toEqual(['Each pin is a note, on the day it was found.', 'A note gets its pin on the day it is found.']);
+    expect(says('2026-04-28', APPLE.notes)).toBe('Pins are notes. The thick line is when we owned it.');
   });
   it('shows half a year on the first day, and after it a month before the first look or nine weeks in all', () => {
     const shown = (notebook) => shownPrices(notebook).dates;
@@ -257,6 +270,10 @@ describe('the notebook as it stood on an earlier day', () => {
     expect(tallyOf(early, on('2026-06-08').plans)).toBe('');
     expect(tallyOf(early, on('2026-06-09').plans)).toBe('−7.8%');
   });
+  it('asks nothing: what was unknown that day is not kept, and today’s questions are not that day’s', () => {
+    expect(placesOn(on('2026-04-08').notes, 'company', on('2026-04-08').unknown)).toEqual(['phone']);
+    expect(on(APPLE.today).unknown).toBeNull();
+  });
   it('has no price of a later day', () => {
     expect(on('2026-04-08').prices.dates.at(-1)).toBe('2026-04-08');
     expect(on('2026-04-11').prices.dates.at(-1)).toBe('2026-04-10');
@@ -273,11 +290,14 @@ describe('the notebook as it stood on an earlier day', () => {
 describe('the year, played again', () => {
   const prices = shownPrices(APPLE);
   const fill = fillOf(APPLE, prices.dates);
+  /** A habit that stopped on May 13, held again on June 9, said it in other words from July 1, and stopped again on August 28. */
+  const turning = { ...APPLE, notes: [noteOf('average'), withNote('microsoft', { earlier: [['2026-05-13', 'holds'], ['2026-06-09', 'stopped'], ['2026-07-01', 'holds'], ['2026-08-28', 'holds']].map(([until, state]) => ({ until, state })) })] };
 
-  it('rests on every note on the day it was found, and on a habit again on the day it stopped', () => {
+  it('rests on every note on the day it was found, and on a habit again on each day it stopped or held again', () => {
     expect(fill.steps.map((step) => `${step.id} ${step.day}`)).toEqual([
       'average 2026-03-20', 'phone 2026-03-23', 'microsoft 2026-04-08', 'microsoft 2026-05-13', 'sold 2026-05-28', 'climb 2026-06-10', 'own 2026-06-10', 'reports 2026-07-27', 'held 2026-08-05', 'sales 2026-11-03', 'chips 2026-11-04',
     ]);
+    expect(fillOf(turning, prices.dates).steps.map((step) => `${step.id} ${step.day}`)).toEqual(['average 2026-03-20', 'microsoft 2026-04-08', 'microsoft 2026-05-13', 'microsoft 2026-06-09', 'microsoft 2026-08-28']);
   });
   it('a habit that changed its words without stopping gets one rest, and one that was found stopped as well', () => {
     const days = (note) => fillOf({ ...APPLE, notes: [note, noteOf('chips')] }, prices.dates).steps.map((step) => step.day);
@@ -328,12 +348,23 @@ describe('the year, played again', () => {
     const at = (days) => { const { id, day, stood, at: place } = fillAt(weekend, own.moves + days * weekend.pace); return [id, day, stood, prices.dates[Math.floor(place)]]; };
     expect([at(-1), at(0.5), at(1.5)]).toEqual([['own', '2026-04-11', '2026-04-11', '2026-04-10'], ['own', '2026-04-11', '2026-04-11', '2026-04-10'], ['own', '2026-04-13', '2026-04-11', '2026-04-13']]);
   });
-  it('between two rests no note comes in and none stops', () => {
-    fill.steps.forEach((step, i) => {
-      const next = fill.steps[i + 1]?.day ?? '9999';
-      const standing = (day) => notebookOn(APPLE, day).notes.map((note) => `${note.id} ${note.state === 'stopped'}`);
-      for (const day of prices.dates.filter((one) => one > step.day && one < next)) expect(standing(day), day).toEqual(standing(step.day));
-    });
+  it('notes from before the first price stand on their own days, and no day goes by between them', () => {
+    const late = { dates: prices.dates.filter((day) => day >= '2026-04-01') };
+    const days = ['2026-03-20', '2026-03-30', '2026-04-01', '2026-05-04'];
+    const early = fillOf({ ...APPLE, notes: days.map((day, i) => withNote('sales', { id: `n${i}`, day })) }, late.dates);
+    expect(early.steps.map((step) => fillAt(early, step.starts).day)).toEqual(days);
+    expect(early.steps.map((step) => step.at)).toEqual([0, 0, 0, placeOf(late.dates, '2026-05-04')]);
+    expect(fillAt(early, early.steps[2].moves + 1.5 * early.pace).day).toBe('2026-04-02');
+  });
+  it('between two rests no note comes in, none stops and none holds again', () => {
+    for (const notebook of [APPLE, turning]) {
+      const { steps } = fillOf(notebook, prices.dates);
+      steps.forEach((step, i) => {
+        const next = steps[i + 1]?.day ?? '9999';
+        const standing = (day) => notebookOn(notebook, day).notes.map((note) => `${note.id} ${note.state === 'stopped'}`);
+        for (const day of prices.dates.filter((one) => one > step.day && one < next)) expect(standing(day), day).toEqual(standing(step.day));
+      });
+    }
   });
   it('has nothing to play with one note, or with all of them on the last day', () => {
     expect(fillOf({ ...APPLE, notes: [noteOf('average')] }, prices.dates)).toBeNull();

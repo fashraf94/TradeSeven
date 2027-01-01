@@ -28,8 +28,9 @@ const NAMED = '(?<![\\w.-])(?:dark|light|medium|pale|deep|hot|dim)?(?:white|blac
 const RULES = {
   hex: /#[0-9a-fA-F]{3,8}\b/,
   function: /\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(/,
-  named: new RegExp(`\\b${STYLE}\\s*[:=]\\s*[^,;\\n]*['"\`][^'"\`\\n]*${NAMED}`),
-  'a transition that is not a motion token': /\btransition=\{(?!motionToken\()|\btransition\s*:\s*['"`]/,
+  // In a style, or as a whole text by itself wherever that stands; a token's own name is not one.
+  named: new RegExp(`\\b${STYLE}\\s*[:=]\\s*[^,;\\n]*['"\`][^'"\`\\n]*${NAMED}|(?<!cssVar\\()(['"\`])${NAMED}\\1`),
+  'a transition that is not a motion token': /\btransition(?:=\{|\s*:)(?!\s*motionToken\()/,
 };
 /** What a file hands to Framer to move: the whole of each such prop, whatever stands in it. */
 function moved(source) {
@@ -63,11 +64,13 @@ describe('the folder', () => {
     ['hex', "color: '#0a0e14'"], ['hex', "border: '1px solid #fff'"], ['hex', 'background: `linear-gradient(90deg, #0d0e12 0, transparent 26px)`'],
     ['function', "background: 'rgba(0,0,0,.2)'"], ['function', "fill: 'oklch(0.5 0.1 20)'"],
     ['named', "color: 'white'"], ['named', "background: on ? 'black' : NB.bg"], ['named', "border: '1px solid darkred'"], ['named', '<path stroke="gold" />'], ['named', "<path fill={on ? 'red' : 'none'} />"],
+    ['named', "up: 'green',"], ['named', '<Dot ink="red" />'],
     ['a transition that is not a motion token', '<motion.i transition={{ duration: 1 }} />'], ['a transition that is not a motion token', '<motion.i transition={SPRING} />'], ['a transition that is not a motion token', "style={{ transition: 'opacity .2s' }}"],
+    ['a transition that is not a motion token', '<motion.i animate={{ scale: 1, transition: { duration: 1 } }} />'],
     ['a token in motion', "<motion.i animate={{ color: 'var(--ft-gold)' }} />"], ['a token in motion', '<motion.i initial={on ? false : { background: NB.gold }} />'], ['a token in motion', '<motion.i animate={{ x: 1, style: { color: tint(NB.ink, 9) } }} />'],
     ['a token in motion', '<motion.i animate={look} />'], ['a token in motion', '<motion.i whileTap={{ borderColor: ink }} />'],
   ])('that row finds %s: %s', (name, line) => expect(broken(line)).toEqual([name]));
-  it.each(["color: NB.gold", "border: `1px solid ${NB.line}`", "fill={filled ? 'currentColor' : 'none'}", "background: 'transparent'", "fill: `url(#nb-${id})`", '<motion.i initial={on ? false : { scale: 0.2 }} animate={{ scale: 1 }} transition={motionToken(\'fade\', { reducedMotion })} />'])(
+  it.each(["color: NB.gold", "border: `1px solid ${NB.line}`", "fill={filled ? 'currentColor' : 'none'}", "background: 'transparent'", "fill: `url(#nb-${id})`", "violet: mix(ST.purple, 58, cssVar('white'))", "gold: ST.gold, tone: 'up'", "<motion.i animate={{ scale: 1, transition: motionToken('fade', { reducedMotion }) }} />", '<motion.i initial={on ? false : { scale: 0.2 }} animate={{ scale: 1 }} transition={motionToken(\'fade\', { reducedMotion })} />'])(
     'and lets this one be: %s', (line) => expect(broken(line)).toEqual([]),
   );
   it('is imported by nothing yet', () => {
@@ -94,7 +97,7 @@ describe('the folder', () => {
 });
 
 /** Every text in a value, and what a line made by a function says for a few numbers and names. */
-const MADE_WITH = { title: ['Apple'], counts: [2, 3, 'Mar 20'], foundToday: [1], firstLook: ['Mar 20'], noNotes: ['Mar 20'], countsBy: [2, 'Mar 20'], picture: ['Apple', 'Mar 20', 2], keyNone: ['Apple'], told: ['Mar 20', 'It held its 50-day average'], shelfCount: ['Its habits', 3, 1], more: [4], reviewed: [3], on: ['Found in the chart', 'Mar 20'], place: [1, 3], back: ['Apple'], isItALot: ['7 of 11'], ofTotal: [654, 1495], visit: ['held', 3.1], lastVisits: [16, 30], outOf: [7, 11], bought: ['$251.49'], sold: ['$270.71'], later: ['$312.51', 'May 28'], ownTitle: ['Apple'], ownAsk: ['Apple'] };
+const MADE_WITH = { title: ['Apple'], counts: [2, 3, 'Mar 20'], foundToday: [1], firstLook: ['Mar 20'], noNotes: ['Mar 20'], countsBy: [2, 'Mar 20'], picture: ['Apple', 'Mar 20', 2], keyNone: ['Apple'], planCame: ['Mar 23', '+7.6%'], told: ['Mar 20', 'It held its 50-day average'], shelfCount: ['Its habits', 3, 1], more: [4], reviewed: [3], on: ['Found in the chart', 'Mar 20'], place: [1, 3], back: ['Apple'], isItALot: ['7 of 11'], ofTotal: [654, 1495], visit: ['held', 3.1], lastVisits: [16, 30], outOf: [7, 11], bought: ['$251.49'], sold: ['$270.71'], later: ['$312.51', 'May 28'], ownTitle: ['Apple'], ownAsk: ['Apple'] };
 const textsOf = (value, name = '') => {
   if (typeof value === 'string') return [value];
   if (typeof value === 'function') return [value(...MADE_WITH[name])];
@@ -129,7 +132,7 @@ describe('the sample', () => {
 
   it('a habit’s own line says what its picture counts, in every version of it', () => {
     const counted = all.flatMap((note) => [note, ...(note.more ?? []).map((part) => ({ line: part.line, proof: part }))]).filter((one) => one.line && ['visits', 'moves'].includes(one.proof?.kind));
-    expect(counted).toHaveLength(9);
+    expect(counted).toHaveLength(13);
     for (const { line, proof } of counted) {
       const { n, of } = countOf(proof);
       expect(line.replace('200-day', '').match(/\d+/g).map(Number), line).toEqual([n, of]);
@@ -167,8 +170,25 @@ describe('the sample', () => {
     const last = closes.slice(-200);
     expect(Math.round(100 * (closes.at(-1) / (last.reduce((sum, one) => sum + one, 0) / 200) - 1))).toBe(8);
   });
+  it('no version of a habit knows a day that had not come when it was written', () => {
+    // How many market days each thing took to be known: a move after a report one, a month later twenty, and a visit until it was settled.
+    const took = (proof) => (proof.kind === 'visits' ? proof.visits.map((visit) => [visit.day, visit.path.length - 7]) : (proof.moves ?? []).map((move) => [move.day, proof.title === 'A month later' ? 20 : 1]));
+    let asked = 0;
+    for (const note of APPLE.notes) {
+      const words = [...(note.earlier ?? []), { until: null }].map((then) => ({ ...note, ...then }));
+      words.forEach((one, i) => {
+        const from = i ? words[i - 1].until : note.day;
+        for (const proof of [one.proof, ...(one.more ?? [])].filter(Boolean)) for (const [day, after] of took(proof).filter(([when]) => when >= dates[0])) {
+          asked += 1;
+          expect(dates[placeOf(dates, day) + after] <= from, `${note.id} from ${from}: ${day} and ${after} days`).toBe(true);
+        }
+      });
+    }
+    expect(asked).toBeGreaterThan(20);
+  });
   it('is whole: every day in order, and none after the day it stands for', () => {
     expect(dates).toHaveLength(closes.length);
+    expect(dates).toEqual([...new Set(dates)].sort());
     for (const note of APPLE.notes) {
       expect(SHELVES).toContain(note.shelf);
       const told = note.story.map((line) => line.day).filter(Boolean);

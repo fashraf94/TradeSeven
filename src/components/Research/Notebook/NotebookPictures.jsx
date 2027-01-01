@@ -9,7 +9,7 @@
 import React, { memo, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { motionToken } from '../../../theme/motion.js';
-import { priceText } from '../priceFormat.js';
+import { priceDecimals, priceText } from '../priceFormat.js';
 import { NOTEBOOK_COPY as COPY, signOf, signed } from './notebookCopy.js';
 import { useBox } from './notebookHooks.js';
 import { dayText, playPoints } from './notebookModel.js';
@@ -44,7 +44,8 @@ const Years = ({ years }) => years.map((year) => (
  * @param {object} p.notebook     today's: every place in the picture hangs on it, so nothing moves while the year is played
  * @param {object} p.prices       the closes it shows (notebookModel.js shownPrices)
  * @param {object[]} p.found      the notes that are there at this moment, as they read
- * @param {number} p.end          how far the year has come, a place in `prices.dates`
+ * @param {string} p.day          the day it is in the picture, and
+ * @param {number} p.end          how far its line has come, a place in `prices.dates`
  * @param {string|null} p.chosen  the note whose pin is lit
  */
 export const YearPicture = memo(function YearPicture({ notebook, prices, found, big = false, ...rest }) {
@@ -55,10 +56,9 @@ export const YearPicture = memo(function YearPicture({ notebook, prices, found, 
   );
 });
 
-function Year({ notebook: { since, today, plans, notes }, prices: { dates, closes }, found, end, chosen, onPick, big, playing = false, reducedMotion = false, w, h }) {
+function Year({ notebook: { since, today, plans, notes }, prices: { dates, closes }, found, day, end, chosen, onPick, big, playing = false, reducedMotion = false, w, h }) {
   const picture = useMemo(() => yearPicture({ dates, closes, since, plans, notes, w, h, big, cap: COPY.capFirst }), [dates, closes, since, plans, notes, w, h, big]);
-  const lines = linesTo(picture, end);
-  const n = Math.floor(end);
+  const lines = linesTo(picture, end, day);
   const noteOf = (id) => found.find((note) => note.id === id);
   const size = picture.r * 2;
   const pins = picture.pins.filter((pin) => noteOf(pin.id));
@@ -77,8 +77,8 @@ function Year({ notebook: { since, today, plans, notes }, prices: { dates, close
         <Line d={lines.inside} ink={NB.violet} width={4} />
       </Lines>
       <Months months={picture.months} />
-      {picture.results.filter((result) => result.b <= n).map((result) => (
-        <span key={result.id} style={{ ...number, ...halo(NB.bg), fontSize: 12.5, left: result.left, top: result.top, color: signOf(result.pct) < 0 ? NB.downWords : inkOf(result.pct) }}>{signed(result.pct)}</span>
+      {picture.results.filter((result) => result.to <= day).map(({ id, from, pct, left, top }) => (
+        <span key={id} role="img" aria-label={COPY.planCame(dayText(from, today), signed(pct))} data-notebook-came={id} style={{ ...number, ...halo(NB.bg), fontSize: 12.5, left, top, color: signOf(pct) < 0 ? NB.downWords : inkOf(pct) }}>{signed(pct)}</span>
       ))}
       <Dot x={lines.at[0]} y={lines.at[1]} ink={NB.ink} glow />
       {picture.cap ? (
@@ -195,7 +195,7 @@ function YearColumns({ proof, now, probe, onSay, w, h }) {
         <Part key={column.year} probe={probe} says={yearSays(column)} onSay={onSay} style={{ left: column.left, width: column.wide }}>
           <Bar bar={column.bar} ink={column.last ? now : tint(NB.ink2, 62)} />
           <span aria-hidden="true" style={{ ...number, ...across, top: column.number, fontSize: 12, color: column.last ? NB.ink : NB.soft }}>{column.value}</span>
-          <span aria-hidden="true" style={{ ...small, ...across, top: picture.bottom + 4, fontFamily: MONO, fontSize: 10.5 }}>{column.year}</span>
+          <span aria-hidden="true" style={{ ...small, ...across, top: picture.bottom + 4, fontFamily: MONO, fontSize: 10.5 }}>{column.name}</span>
         </Part>
       ))}
       <span aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: picture.even, height: 0, borderTop: `1.5px dashed ${NB.soft}`, pointerEvents: 'none' }} />
@@ -207,12 +207,16 @@ function YearColumns({ proof, now, probe, onSay, w, h }) {
   );
 }
 
-/** What a point of a plan's picture says beside its day. */
-const pointSays = ({ kind, price }) => (kind === 'report' ? COPY.report : { bought: COPY.bought, sold: COPY.sold, later: (text) => text }[kind](`$${priceText(price)}`));
+/** What a point of a plan's picture says beside its day. Its prices have the decimals of the last one there is, as all of a stock's have (priceFormat.js). */
+function pointSays({ kind, price }, { prices: { closes } }) {
+  if (kind === 'report') return COPY.report;
+  const money = `$${priceText(price, priceDecimals(closes.at(-1)))}`;
+  return kind === 'later' ? money : COPY[kind](money);
+}
 
 function Plan({ proof, notebook, ring, w, h }) {
   // Without its year: the months under it say where it is, and the note says when.
-  const say = (point) => (point.kind === 'later' ? COPY.later(pointSays(point), dayText(point.day)) : pointSays(point));
+  const say = (point) => (point.kind === 'later' ? COPY.later(pointSays(point, notebook), dayText(point.day)) : pointSays(point, notebook));
   const picture = playPicture({ prices: notebook.prices, points: playPoints(proof, notebook), since: proof.since, w, h, say, reportWord: COPY.report });
   return (
     <>
@@ -240,7 +244,8 @@ function Share({ proof }) {
   const whole = proof.parts.reduce((sum, part) => sum + part.pct, 0);
   const room = w - 2 * (proof.parts.length - 1);
   const parts = proof.parts.map((part) => ({ ...part, wide: (room * part.pct) / whole, ground: part.own ? NB.teal : tint(NB.ink2, 34) }));
-  const under = parts.every((part) => part.wide >= Math.max(46, part.name.length * 6.8 + 2));
+  const numbered = ({ pct, wide }) => wide >= 12 + `$${pct}`.length * 11.4;
+  const under = parts.every((part) => numbered(part) && part.wide >= part.name.length * 6.8 + 2);
   // A part is as wide as its share. Its number stands over it, so that it takes no room of its own.
   const column = (part) => ({ flex: 'none', position: 'relative', width: part.wide, overflow: 'hidden' });
   return (
@@ -248,7 +253,7 @@ function Share({ proof }) {
       <div style={{ display: 'flex', gap: 2, height: 52 }}>
         {parts.map((part) => (
           <div key={part.name} data-notebook-share={part.name} style={{ ...column(part), borderRadius: Math.min(5, part.wide / 2), background: part.ground, color: part.own ? NB.bg : NB.ink }}>
-            {part.wide >= 46 ? <span style={{ position: 'absolute', left: 10, top: 14, fontSize: 20, lineHeight: '24px', fontWeight: 800, letterSpacing: '-0.02em' }}>{`$${part.pct}`}</span> : null}
+            {numbered(part) ? <span style={{ position: 'absolute', left: 10, top: 14, fontSize: 20, lineHeight: '24px', fontWeight: 800, letterSpacing: '-0.02em' }}>{`$${part.pct}`}</span> : null}
           </div>
         ))}
       </div>
@@ -299,11 +304,12 @@ const LAID = Object.freeze({ share: Share, pair: Pair, quote: Quote });
 /** A drawn proof in words: what the picture is of, and then every part of it, each with its day. */
 function wordsOf(proof, notebook) {
   const { today } = notebook;
+  const title = proof.title ?? COPY.part[proof.kind];
   const [of, parts] = {
     visits: () => [[proof.line, proof.visits.length > MOST_VISITS && COPY.lastVisits(MOST_VISITS, proof.visits.length)], proof.visits.slice(-MOST_VISITS).map((visit) => visitSays(visit, today))],
-    moves: () => [[], proof.moves.map((move) => moveSays(move, today))],
+    moves: () => [[title], proof.moves.map((move) => moveSays(move, today))],
     years: () => [[proof.caption], [...proof.years.map(yearSays), [proof.even.label, COPY.outOf(proof.even.value, 100)]]],
-    plan: () => [[], playPoints(proof, notebook).map((point) => [dayText(point.day, today), pointSays(point)])],
+    plan: () => [[title], playPoints(proof, notebook).map((point) => [dayText(point.day, today), pointSays(point, notebook)])],
   }[proof.kind]();
   return [...of.filter(Boolean).map((text) => text.replace(/\.?$/, '.')), parts.map((says) => says.join(': ')).join('; ')].join(' ');
 }
