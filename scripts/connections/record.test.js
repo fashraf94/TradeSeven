@@ -21,6 +21,8 @@ import {
 import { TEST_TODAY, TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 import { AGAIN_COMPANIES_MAX_PASSED, AGAIN_COMPANIES_PLANTED, AGAIN_NEEDS, AGAIN_ROWS_MIN_REFUSED, AGAIN_ROWS_PLANTED, companiesAgainCheckOk, rowsAgainCheckOk } from './record.mjs';
 import { COMPANY_PLANTS, COMPANY_PLANT_MAX_PASSED, PLANT_EACH, PLANT_KINDS, PLANT_MIN_REFUSED } from './readers.mjs';
+import { AGAIN_LINES_MIN_REFUSED, AGAIN_LINES_PLANTED, linesAgainCheckOk, sourceNotTakenLineOf, unusedSourceLineOf } from './record.mjs';
+import { LINE_PLANTS, LINE_PLANT_MIN_REFUSED } from './readers.mjs';
 
 // The rows that run a whole dry run take about a second alone, too near the default 5 on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -293,7 +295,14 @@ describe('the record made from a run', () => {
     expect(after.connections.find((c) => idOf(c) === pair)).toMatchObject({ say: items[0].say, url: 'https://made-up-times.example/deals/later' });
     const entry = record.companies.find((c) => c.place === 'building-crews');
     expect(entry.smaller[0]).toEqual({ symbol: 'XTRA', name: 'Extra Co', does: 'Made-up extra lines' }); // the smallest first
-    expect([...entry.smaller, ...entry.big].map((c) => c.symbol)).not.toContain(dropped);
+    // the later run's code left out a company that both readers of the first run passed: it stays (the plan thread's ruling of 1 Jan 2027)
+    expect([...entry.smaller, ...entry.big].map((c) => c.symbol)).toContain(dropped);
+    // one the first run's readers did not both pass is read as the last run read it: out
+    const unscored = { ...first, score: { ...first.score, companies: first.score.companies.filter((c) => !(c.place === 'building-crews' && c.symbol === dropped)) } };
+    expect(unscored.score.companies.length).toBe(first.score.companies.length - 1);
+    const lastDecides = recordOf({ readOn: '2027-01-02', list, runs: [unscored, second] }).companies.find((c) => c.place === 'building-crews');
+    expect([...lastDecides.smaller, ...lastDecides.big].map((c) => c.symbol)).not.toContain(dropped);
+    expect(lastDecides.smaller[0].symbol).toBe('XTRA');
     expect(record.companies.map((c) => c.place)).toEqual(['chips', 'building-crews', 'water']); // the first run's other places stay
     expect(failsOf(record)).toEqual([]);
   });
@@ -474,8 +483,8 @@ describe('mended after the first review: the record', () => {
   const rowOf = (record, pair) => record.connections.find((c) => idOf(c) === pair);
 
   it('PLANTED (review F-3): an answer that names something that is not there is refused whole, so a misspelt name leaves no row in', () => {
-    expect(DECISION_KEYS).toEqual(['rows', 'dropCompanies', 'dropPlaces', 'companiesAgain', 'againChecks']);
-    expect(ROW_DECISION_KEYS).toEqual(['dropPairs', 'dropMaps', 'say', 'maps', 'link', 'again']);
+    expect(DECISION_KEYS).toEqual(['rows', 'dropCompanies', 'dropPlaces', 'companiesAgain', 'companyLines', 'againChecks']);
+    expect(ROW_DECISION_KEYS).toEqual(['dropPairs', 'dropMaps', 'say', 'maps', 'link', 'source', 'again']);
     const two = items.find((i) => i.claims.length === 2);
     const map = { place: two.claims[0].place, group: two.claims[0].group };
     const forRun = (answer) => () => makeWith({ rows: { 'dry-1': answer } });
@@ -570,13 +579,18 @@ describe('mended after the first review: the record', () => {
       expect(makeWith({}, [runWith(), second]).companies.find((c) => c.place === 'building-crews'), why).toEqual(before);
     }
     expect(NOT_READ).toEqual(['read_failed', 'not_sent', 'model_failed', 'not_answered', 'answered_twice']);
-    // the control: a later run that DID read a company, and left it out, takes it out
+    // the control: a later run that DID read a company, and left it out, takes it out, where the earlier run's two
+    // readers had not both passed it (here: its score has no word on that company)
     const crews = structuredClone(world.run.placeRecords.find((p) => p.id === 'building-crews'));
     const gone = crews.companies[0].symbol;
     crews.companies[0] = { ...crews.companies[0], outcome: 'left_out', why: 'not_belonging', does: null };
-    const after = makeWith({}, [runWith(), { name: 'dry-2', pairRecords: [], placeRecords: [crews], score: okScore([]) }]).companies.find((c) => c.place === 'building-crews');
+    const laterRun = { name: 'dry-2', pairRecords: [], placeRecords: [crews], score: okScore([]) };
+    const unscored = runWith({ ...scoreWith(), companies: scoreWith().companies.filter((c) => !(c.place === 'building-crews' && c.symbol === gone)) });
+    const after = makeWith({}, [unscored, laterRun]).companies.find((c) => c.place === 'building-crews');
     expect([...after.smaller, ...after.big].map((c) => c.symbol)).not.toContain(gone);
     expect([...before.smaller, ...before.big].map((c) => c.symbol)).toContain(gone);
+    // where both readers of the earlier run did pass it, the later run's code does not take it out (the plan thread's ruling of 1 Jan 2027)
+    expect(makeWith({}, [runWith(), laterRun]).companies.find((c) => c.place === 'building-crews')).toEqual(before);
     // a run that could not read a company no run read before leaves it out, as before
     const only = makeWith({}, [{ ...runWith(), placeRecords: [{ ...crews, companies: crews.companies.map((c) => ({ ...c, outcome: 'left_out', why: 'read_failed', does: null })) }] }]);
     expect(only.companies.some((c) => c.place === 'building-crews')).toBe(false);
@@ -1629,7 +1643,7 @@ describe('a second reading (the plan thread\'s page of 31 Dec 2026, 4:41 PM): ro
     expect(() => livingOver({ runs: [outByQ2], decisions: withSecond(again, {}, { companies: { planted: 4, refused: 4, passed: 0 } }), list })).toThrow(/have not passed their own check/);
     expect(rowsAgainCheckOk({ planted: 12, refused: [10, 10], passedBoth: 0 })).toBe(true);
     // a check that is passed is told as the answer brings it; one for a run of which nothing was read a second time is told nowhere
-    expect(livingOver({ runs: [outByQ2], decisions: withSecond(again), list }).secondChecks).toEqual([{ run: 'dry-1', rowsRead: 1, companiesRead: 0, rows: CHECK.rows, companies: null }]);
+    expect(livingOver({ runs: [outByQ2], decisions: withSecond(again), list }).secondChecks).toEqual([{ run: 'dry-1', rowsRead: 1, companiesRead: 0, linesRead: 0, rows: CHECK.rows, companies: null, lines: null }]);
     expect(livingOver({ runs: [outByQ2], decisions: { againChecks: { 'dry-1': CHECK } }, list }).secondChecks).toEqual([]);
     // counts that cannot stand together, or with something else beside them, are no check
     for (const rows of [{ planted: 12, refused: [99, 99], passedBoth: 0 }, { planted: 12, refused: [12, 12], passedBoth: 1 }, { planted: 12, refused: [12, 10], passedBoth: 3 }, { planted: 12, refused: [12, 10], passedBoth: 0, more: 1 }]) {
@@ -1687,9 +1701,10 @@ describe('a second reading (the plan thread\'s page of 31 Dec 2026, 4:41 PM): co
     const others = (record) => record.companies.map((c) => ({ ...c, smaller: c.smaller.filter((x) => x.symbol !== symbol) }));
     expect(others(kept)).toEqual(others(makeWith({}, [earlier, runWith()])));
     expect(kept.connections).toEqual(makeWith({}, [earlier, runWith()]).connections);
-    // a company a later run's CODE left out is read as that run read it, whoever passed it before
-    const leftOut = { ...refusedHere, placeRecords: refusedHere.placeRecords.map((p) => (p.id !== place ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== symbol ? c : { ...c, outcome: 'left_out', why: 'not_belonging' })) })) };
-    expect(entryOf(makeWith({}, [earlier, leftOut]))).toBeUndefined();
+    // a company a later run's CODE left out stays too, on both readers' yes of the earlier run, with that run's line
+    // (the plan thread's ruling of 1 Jan 2027; the other rows stand under "the last step" below)
+    const leftOut = { ...refusedHere, placeRecords: refusedHere.placeRecords.map((p) => (p.id !== place ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== symbol ? c : { ...c, outcome: 'left_out', why: 'not_belonging', does: null })) })) };
+    expect(entryOf(makeWith({}, [earlier, leftOut]))).toEqual({ symbol, name: expect.any(String), does: EARLIER_LINE, lineFrom: 'dry-0' });
     // nor has an earlier run whose own CODE left the company out passed it, even where its readers' score names it as passed
     const codeLeftOutBefore = { ...earlier, placeRecords: earlier.placeRecords.map((p) => (p.id !== place ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== symbol ? c : { ...c, outcome: 'left_out', why: 'not_belonging' })) })) };
     expect(codeLeftOutBefore.score.companies.find((c) => c.place === place && c.symbol === symbol)).toMatchObject({ out: false });
@@ -1793,5 +1808,290 @@ describe('a second reading (the plan thread\'s page of 31 Dec 2026, 4:41 PM): co
     // a big company has no line, and no run named for one
     const big = { ...kept, companies: kept.companies.map((c) => (c.place !== place ? c : { ...c, big: c.big.map((x, n) => (n === 0 ? { ...x, lineFrom: 'dry-0' } : x)) })) };
     expect(failsOf(big)).toEqual([`big_company_with_a_line:${kept.companies.find((c) => c.place === place).big[0].symbol}:${place}`]);
+  });
+});
+
+describe('the last step (the plan thread\'s page of 1 Jan 2027): a source\'s short name', () => {
+  const okScore = (pairs) => ({ planted: { ok: true }, rows: pairs.map((pair) => ({ pair, out: false, claimsOut: [] })), companies: [] });
+  const named = (source, more = {}) => ({ rows: { 'dry-1': { source, ...more } } });
+  const rowOf = (record, pair) => record.connections.find((c) => idOf(c) === pair);
+
+  it('PLANTED: a changed short name is taken when the run\'s own check of a source\'s name passes it, and only the name changes', () => {
+    const pair = items[0].pair;
+    const before = rowOf(make(), pair);
+    expect(before.source).toBe('Made Up Times');
+    // "Made Up" stands in the page's title: the check passes it
+    const after = makeWith(named({ [pair]: 'Made Up' }));
+    expect(rowOf(after, pair)).toEqual({ ...before, source: 'Made Up' });
+    expect(failsOf(after)).toEqual([]);
+    // every other row and every company is as without it
+    expect(after.connections.filter((c) => idOf(c) !== pair)).toEqual(make().connections.filter((c) => idOf(c) !== pair));
+    expect(after.companies).toEqual(make().companies);
+    // what lives over the runs holds the name the record will hold
+    expect(livingOver({ runs: [runWith()], decisions: named({ [pair]: 'Made Up' }), list }).pairs.get(pair).source).toBe('Made Up');
+    expect(livingOver({ runs: [runWith()], decisions: {}, list }).pairs.get(pair).source).toBe('Made Up Times');
+    // the name the row has already is no change, and nothing is told
+    const notes = [];
+    expect(recordOf({ readOn: TEST_TODAY, list, runs: [runWith()], decisions: named({ [pair]: 'Made Up Times' }), onNote: (line) => notes.push(line) })).toEqual(make());
+    expect(notes).toEqual([]);
+  });
+
+  it('PLANTED: a name that stands in an extract alone is taken, and the record keeps that word so that its own check passes', () => {
+    const pair = items[0].pair;
+    // "Sample Corp" stands in the page's extract, and neither in its title nor in the site's name
+    const after = makeWith(named({ [pair]: 'Sample Corp' }));
+    expect(rowOf(after, pair).source).toBe('Sample Corp');
+    expect(rowOf(after, pair).seen).toEqual(expect.arrayContaining(['Sample', 'Corp']));
+    expect(failsOf(after)).toEqual([]);
+    // without the words the run saw, the record's own check would refuse the name
+    const bare = { ...after, connections: after.connections.map((c) => (idOf(c) !== pair ? c : Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'seen')))) };
+    expect(failsOf(bare)).toEqual(expect.arrayContaining([`source_word_nowhere:Sample:${pair}`]));
+    // the names are looked for with the name and the link the record holds
+    const record = runWith().pairRecords.find((r) => r.id === pair);
+    expect(seenOf(record, { source: 'Sample Corp' })).toEqual(expect.arrayContaining(['Sample', 'Corp']));
+    expect(seenOf(record)).not.toEqual(expect.arrayContaining(['Corp']));
+  });
+
+  it('PLANTED: a name the check refuses is not taken: the old name stays, and it is told which', () => {
+    const pair = items[0].pair;
+    const notes = [];
+    for (const [name, fail] of [['Nowhere News', 'source_word_nowhere:Nowhere'], ['made up', 'source_has_no_name'], ['Made Up Times And Many More Words Of It', 'source_too_long']]) {
+      notes.length = 0;
+      const record = recordOf({ readOn: TEST_TODAY, list, runs: [runWith()], decisions: named({ [pair]: name }), onNote: (line) => notes.push(line) });
+      expect(record, name).toEqual(make());
+      const over = livingOver({ runs: [runWith()], decisions: named({ [pair]: name }), list });
+      expect(over.sourcesNotTaken, name).toEqual([{ run: 'dry-1', pair, fails: expect.arrayContaining([fail]) }]);
+      expect(notes, name).toEqual([sourceNotTakenLineOf(over.sourcesNotTaken[0])]);
+      expect(notes[0]).toContain(`the short name the answer brings under the run "dry-1" for the source of ${pair} is not taken, and the old name stays`);
+    }
+    // one taken and one refused in the same answer: each for itself
+    const other = items[1].pair;
+    const both = makeWith(named({ [pair]: 'Made Up', [other]: 'Nowhere News' }));
+    expect(rowOf(both, pair).source).toBe('Made Up');
+    expect(rowOf(both, other).source).toBe('Made Up Times');
+  });
+
+  it('PLANTED: the check reads the link the row has in the record: a name that stood in the old site\'s address alone is refused once the link changes', () => {
+    const pair = items[0].pair;
+    // the site's own name, which stands in the run's link: taken with that link
+    const record = runWith().pairRecords.find((r) => r.id === pair);
+    const inHostOnly = structuredClone(record);
+    inHostOnly.row.title = 'A page with another title';
+    const run = { ...runWith(), pairRecords: runWith().pairRecords.map((r) => (r.id === pair ? inHostOnly : r)) };
+    // "Times" now stands in the site's address alone ("made-up-times.example"): taken with the run's link
+    expect(rowOf(makeWith({}, [run]), pair).source).toBe('Made Up Times');
+    expect(rowOf(makeWith(named({ [pair]: 'Times' }), [run]), pair).source).toBe('Times');
+    // with the link changed to another site, the new name stands nowhere: it is not taken
+    const moved = named({ [pair]: 'Times' }, { link: { [pair]: 'https://filings.example/the-page' } });
+    const over = livingOver({ runs: [run], decisions: moved, list });
+    expect(over.sourcesNotTaken).toEqual([{ run: 'dry-1', pair, fails: ['source_word_nowhere:Times'] }]);
+    expect(over.pairs.get(pair)).toMatchObject({ source: 'Made Up Times', url: 'https://filings.example/the-page' });
+  });
+
+  it('PLANTED: a name is written to one run\'s row: a pair with no living row there, a name that is no text, and a pair the list does not hold are refused; a spare\'s name is told as not used', () => {
+    const pair = items[0].pair;
+    const out = runWith(scoreWith({ no1: (key) => ({ [idOfPair(key, pair)]: ['q1'] }) }));
+    expect(() => makeWith(named({ [pair]: 'Made Up' }), [out])).toThrow(/has no living row in that run/);
+    for (const name of ['', ' Made Up', 'Made  Up', 3, null, ['Made Up']]) expect(() => makeWith(named({ [pair]: name })), JSON.stringify(name)).toThrow(/is no text as a row keeps it/);
+    expect(() => makeWith(named({ 'no-such__pair': 'Made Up' }))).toThrow(/is no pair of the list/);
+    expect(() => makeWith({ rows: { 'dry-1': { source: ['Made Up'] } } })).toThrow(/parts of the wrong form/);
+    // the same pair in a later run, from another link: a spare. A name written to the spare is not used, and that is told
+    const later = structuredClone(world.run.pairRecords.find((r) => r.id === pair));
+    later.row.url = 'https://made-up-times.example/deals/later';
+    const second = { name: 'dry-2', pairRecords: [later], placeRecords: [], score: okScore([pair]) };
+    const notes = [];
+    const record = recordOf({ readOn: TEST_TODAY, list, runs: [runWith(), second], decisions: { rows: { 'dry-2': { source: { [pair]: 'Made Up' } } } }, onNote: (line) => notes.push(line) });
+    expect(rowOf(record, pair).source).toBe('Made Up Times');
+    expect(notes).toEqual([unusedSourceLineOf({ run: 'dry-2', pair, held: 'dry-1' })]);
+    expect(notes[0]).toContain('is not used: the file takes that pair from the run "dry-1"');
+    // once the first run's row is out, the spare is the row, and its name is taken
+    const after = recordOf({ readOn: TEST_TODAY, list, runs: [runWith(), second], decisions: { rows: { 'dry-1': { dropPairs: [pair] }, 'dry-2': { source: { [pair]: 'Made Up' } } } } });
+    expect(rowOf(after, pair)).toMatchObject({ source: 'Made Up', url: 'https://made-up-times.example/deals/later' });
+  });
+});
+
+describe('the last step (the plan thread\'s page of 1 Jan 2027): the companies', () => {
+  const place = 'building-crews';
+  const OTHER_LINE = 'Builds made-up lines the earlier way.';
+  const LINES_CHECK = { lines: { planted: 4, refused: 3, passed: 1 } };
+  const FIRMS_CHECK = { companies: { planted: 4, refused: 4, passed: 0 } };
+  let symbol; // a smaller company of the place that the record holds when nobody says no
+  let big; // a big company of the place that the record holds
+  let line; // the list's line for the smaller one
+  beforeAll(() => {
+    const entry = make().companies.find((c) => c.place === place);
+    symbol = entry.smaller[0].symbol;
+    big = entry.big[0].symbol;
+    line = evenShown(placeOfList(place).does[symbol]);
+  });
+  const withCompany = (run, sym, change) => ({ ...run, placeRecords: run.placeRecords.map((p) => (p.id !== place ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== sym ? c : change(c))) })) });
+  const entryOf = (record, sym = symbol) => { const c = record.companies.find((x) => x.place === place); return [...c.smaller, ...c.big].find((x) => x.symbol === sym); };
+  const noTo = (sym, questions) => scoreWith({ no1: (key) => ({ [idOfCompany(key, place, sym)]: questions }) });
+  const lines = (reader, does = line, name = 'dry-1', check = LINES_CHECK) => ({ companyLines: { [name]: { [place]: { [symbol]: { does, reader } } } }, againChecks: { [name]: check } });
+
+  it('holds the numbers of the line reader\'s check like the readers\' tool', () => {
+    expect(AGAIN_LINES_PLANTED).toBe(LINE_PLANTS);
+    expect(AGAIN_LINES_MIN_REFUSED).toBe(LINE_PLANT_MIN_REFUSED);
+    expect([AGAIN_LINES_PLANTED, AGAIN_LINES_MIN_REFUSED]).toEqual([4, 3]);
+    for (const check of [{ planted: 4, refused: 4, passed: 0 }, { planted: 4, refused: 3, passed: 1 }, { planted: 4, refused: 3, passed: 0 }]) expect(linesAgainCheckOk(check), JSON.stringify(check)).toBe(true);
+    for (const check of [{ planted: 4, refused: 2, passed: 2 }, { planted: 4, refused: 2, passed: 0 }, { planted: 3, refused: 3, passed: 0 }, { planted: 5, refused: 5, passed: 0 }, undefined, null]) expect(linesAgainCheckOk(check), JSON.stringify(check)).toBe(false);
+  });
+
+  it('PLANTED: a company a run read with another line than the list\'s is taken on one fresh reader\'s yes to the list\'s line, and on nothing less', () => {
+    // the run read the company with another line than the list has today: alone, it is not taken
+    const run = withCompany(runWith(), symbol, (c) => ({ ...c, does: OTHER_LINE }));
+    expect(entryOf(makeWith({}, [run]))).toBeUndefined();
+    // one fresh reader's yes to the list's line: taken, with the list's line
+    const taken = makeWith(lines({ c2: 'yes' }), [run]);
+    expect(entryOf(taken)).toEqual({ symbol, name: expect.any(String), does: line });
+    expect(failsOf(taken)).toEqual([]);
+    expect(livingOver({ runs: [run], decisions: lines({ c2: 'yes' }), list }).companies.get(place).get(symbol)).toMatchObject({ outcome: 'belongs', does: line, lineRead: true });
+    // every other company and every row is as without it
+    const others = (record) => record.companies.map((c) => ({ ...c, smaller: c.smaller.filter((x) => x.symbol !== symbol) }));
+    expect(others(taken)).toEqual(others(makeWith({}, [run])));
+    expect(taken.connections).toEqual(make().connections);
+    // its "no": not taken
+    expect(entryOf(makeWith(lines({ c2: 'no' }), [run]))).toBeUndefined();
+    expect(livingOver({ runs: [run], decisions: lines({ c2: 'no' }), list }).companies.get(place).get(symbol)).toMatchObject({ outcome: 'left_out', why: 'read_with_another_line' });
+    // the count of lines read, and the reader's own check, are told
+    expect(livingOver({ runs: [run], decisions: lines({ c2: 'yes' }), list }).secondChecks).toEqual([{ run: 'dry-1', rowsRead: 0, companiesRead: 0, linesRead: 1, rows: null, companies: null, lines: LINES_CHECK.lines }]);
+  });
+
+  it('PLANTED: a company the run\'s readers took out comes back with a new line on the yes of the second reading to the place\'s question and the line reader\'s yes to the line', () => {
+    // the run read it with the line of its day; a reader said no; the second reading was of that line
+    const run = withCompany(runWith(noTo(symbol, ['c2'])), symbol, (c) => ({ ...c, does: OTHER_LINE }));
+    const second = (reader) => ({ companiesAgain: { 'dry-1': { [place]: { [symbol]: { does: OTHER_LINE, reader } } } } });
+    const both = (reader, lineReader) => ({ ...second(reader), ...lines(lineReader, line, 'dry-1', { ...FIRMS_CHECK, ...LINES_CHECK }) });
+    const back = makeWith(both({ c1: 'yes', c2: 'no' }, { c2: 'yes' }), [run]);
+    expect(entryOf(back)).toEqual({ symbol, name: expect.any(String), does: line });
+    expect(failsOf(back)).toEqual([]);
+    expect(livingOver({ runs: [run], decisions: both({ c1: 'yes', c2: 'no' }, { c2: 'yes' }), list }).companies.get(place).get(symbol)).toMatchObject({ outcome: 'belongs', readAgain: true, lineRead: true, secondNo: ['c2'], does: line });
+    // the second reading's "no" to the place's question keeps it out, whatever the line's reader said
+    expect(entryOf(makeWith(both({ c1: 'no', c2: 'no' }, { c2: 'yes' }), [run]))).toBeUndefined();
+    expect(entryOf(makeWith(both({ c1: 'no', c2: 'yes' }, { c2: 'yes' }), [run]))).toBeUndefined();
+    // no second reading at all: the readers' "no" stands, whatever the line's reader said
+    expect(entryOf(makeWith(lines({ c2: 'yes' }), [run]))).toBeUndefined();
+    // the second reading's yes to the OLD line is no yes to the list's: without the line's reader the run's line is another line
+    expect(() => makeWith({ ...second({ c1: 'yes', c2: 'yes' }), againChecks: { 'dry-1': FIRMS_CHECK } }, [run])).toThrow(/that run's readers did not take that company out of that place as read with the list's line/);
+    // and with the line reader's "no", the second reading's yes to the old line does not bring it back
+    expect(() => makeWith(both({ c1: 'yes', c2: 'yes' }, { c2: 'no' }), [run])).toThrow(/that run's readers did not take that company out of that place as read with the list's line/);
+    // a second reading of another line than the run read is refused
+    expect(() => makeWith({ ...both({ c1: 'yes', c2: 'no' }, { c2: 'yes' }), companiesAgain: { 'dry-1': { [place]: { [symbol]: { does: line, reader: { c1: 'yes', c2: 'no' } } } } } }, [run])).toThrow(/was of a line that is not the line that run read the company with/);
+  });
+
+  it('PLANTED: a company kept on an earlier run\'s two readers\' yes shows the list\'s new line on the line reader\'s yes, and the earlier run\'s line where not', () => {
+    const earlier = { ...withCompany(runWith(), symbol, (c) => ({ ...c, does: OTHER_LINE })), name: 'dry-0' };
+    // the later run read it with a third line, and a reader said no
+    const THIRD = 'Builds made-up lines a third way.';
+    const later = withCompany(runWith(noTo(symbol, ['c2'])), symbol, (c) => ({ ...c, does: THIRD }));
+    // with no line reader the later run read another line than the list's: as before, the company is not taken from it
+    expect(entryOf(makeWith({}, [earlier, later]))).toBeUndefined();
+    const yes = makeWith(lines({ c2: 'yes' }), [earlier, later]);
+    expect(entryOf(yes)).toEqual({ symbol, name: expect.any(String), does: line });
+    expect(failsOf(yes)).toEqual([]);
+    expect(livingOver({ runs: [earlier, later], decisions: lines({ c2: 'yes' }), list }).companies.get(place).get(symbol)).toMatchObject({ keptBy: 'dry-0', lineRead: true, does: line });
+    expect(livingOver({ runs: [earlier, later], decisions: lines({ c2: 'yes' }), list }).companies.get(place).get(symbol).lineFrom).toBeUndefined();
+  });
+
+  it('PLANTED: a company a later run\'s CODE left out stays on both readers\' yes of an earlier run, in the later run\'s order, with the earlier run\'s line unless a fresh reader passed the list\'s', () => {
+    const earlier = { ...withCompany(runWith(), symbol, (c) => ({ ...c, does: OTHER_LINE })), name: 'dry-0' };
+    for (const why of ['not_belonging', 'refused']) {
+      const later = withCompany(runWith(), symbol, (c) => ({ ...c, outcome: 'left_out', why, fails: why === 'refused' ? ['words_not_in_description'] : [], does: null }));
+      // alone, the later run leaves it out
+      expect(entryOf(makeWith({}, [later])), why).toBeUndefined();
+      const kept = makeWith({}, [earlier, later]);
+      expect(entryOf(kept), why).toEqual({ symbol, name: expect.any(String), does: OTHER_LINE, lineFrom: 'dry-0' });
+      expect(failsOf(kept)).toEqual([]);
+      expect(livingOver({ runs: [earlier, later], decisions: {}, list }).companies.get(place).get(symbol)).toMatchObject({ outcome: 'belongs', codeLeftOut: true, keptBy: 'dry-0', lineFrom: 'dry-0', does: OTHER_LINE });
+      // one fresh reader's yes to the list's line, read against the description the later run keeps: the list's line
+      const withList = makeWith(lines({ c2: 'yes' }), [earlier, later]);
+      expect(entryOf(withList), why).toEqual({ symbol, name: expect.any(String), does: line });
+      expect(failsOf(withList)).toEqual([]);
+      // its "no": the earlier run's line
+      expect(entryOf(makeWith(lines({ c2: 'no' }), [earlier, later])), why).toEqual({ symbol, name: expect.any(String), does: OTHER_LINE, lineFrom: 'dry-0' });
+      // the design thread's "no" takes it out all the same
+      expect(entryOf(makeWith({ dropCompanies: { [place]: [symbol] } }, [earlier, later])), why).toBeUndefined();
+    }
+    // where the earlier run's readers read the list's own line, the company stays with it, and no run is named beside it
+    const sameLine = { ...runWith(), name: 'dry-0' };
+    const later = withCompany(runWith(), symbol, (c) => ({ ...c, outcome: 'left_out', why: 'not_belonging', does: null }));
+    expect(entryOf(makeWith({}, [sameLine, later]))).toEqual({ symbol, name: expect.any(String), does: line });
+    // an earlier run in which a reader said no has not passed it: the later run's code decides
+    const refusedBefore = { ...withCompany(runWith(noTo(symbol, ['c1'])), symbol, (c) => c), name: 'dry-0' };
+    expect(entryOf(makeWith({}, [refusedBefore, later]))).toBeUndefined();
+  });
+
+  it('PLANTED: a company kept over a later run\'s code stands in that run\'s order where it read a market value, in the earlier run\'s where not, and is left out with no value at all', () => {
+    const earlier = { ...runWith(), name: 'dry-0' };
+    const orderOfPlace = (record) => record.companies.find((c) => c.place === place).smaller.map((c) => c.symbol);
+    const before = orderOfPlace(make());
+    expect(before[0]).toBe(symbol); // the smallest of its side
+    expect(before.length).toBeGreaterThan(1);
+    const leftOutWith = (value) => withCompany(runWith(), symbol, (c) => ({ ...c, outcome: 'left_out', why: 'not_belonging', does: null, value }));
+    // the later run read a bigger value for it: it stands later on its side (or beyond it), by the later run's value
+    const huge = world.run.placeRecords.find((p) => p.id === place).companies.filter((c) => before.includes(c.symbol)).reduce((max, c) => Math.max(max, c.value), 0) + 1;
+    const moved = orderOfPlace(makeWith({}, [earlier, leftOutWith(huge)]));
+    expect(moved[0]).not.toBe(symbol);
+    // the later run read no value: the earlier run's value orders it, as before
+    expect(orderOfPlace(makeWith({}, [earlier, leftOutWith(null)]))).toEqual(before);
+    // no value in either run: it cannot be put in order, and stays out as the later run left it
+    const noValueBefore = { ...withCompany(runWith(), symbol, (c) => ({ ...c, value: null })), name: 'dry-0' };
+    const over = livingOver({ runs: [noValueBefore, leftOutWith(null)], decisions: {}, list }).companies.get(place).get(symbol);
+    expect(over).toMatchObject({ outcome: 'left_out', why: 'not_belonging' });
+    expect(over.keptBy).toBeUndefined();
+  });
+
+  it('PLANTED: a big company shows no line: it comes back on the fresh reader\'s yes to the place\'s question alone; a smaller one needs the yes to its line too', () => {
+    const second = (sym, reader) => ({ companiesAgain: { 'dry-1': { [place]: { [sym]: { does: evenShown(placeOfList(place).does[sym]), reader } } } }, againChecks: { 'dry-1': FIRMS_CHECK } });
+    const bigOut = runWith(noTo(big, ['c2']));
+    expect(entryOf(makeWith({}, [bigOut]), big)).toBeUndefined();
+    const back = makeWith(second(big, { c1: 'yes', c2: 'no' }), [bigOut]);
+    expect(entryOf(back, big)).toEqual({ symbol: big, name: expect.any(String) });
+    expect(failsOf(back)).toEqual([]);
+    expect(back.companies).toEqual(make().companies);
+    expect(livingOver({ runs: [bigOut], decisions: second(big, { c1: 'yes', c2: 'no' }), list }).companies.get(place).get(big)).toMatchObject({ outcome: 'belongs', readAgain: true, secondNo: ['c2'], side: 'big' });
+    // its "no" to the place's question keeps a big company out
+    for (const reader of [{ c1: 'no', c2: 'yes' }, { c1: 'no', c2: 'no' }]) expect(entryOf(makeWith(second(big, reader), [bigOut]), big), JSON.stringify(reader)).toBeUndefined();
+    // a smaller company with the same two answers stays out: it shows its line
+    const smallOut = runWith(noTo(symbol, ['c2']));
+    expect(entryOf(makeWith(second(symbol, { c1: 'yes', c2: 'no' }), [smallOut]))).toBeUndefined();
+    expect(entryOf(makeWith(second(symbol, { c1: 'yes', c2: 'yes' }), [smallOut]))).toEqual({ symbol, name: expect.any(String), does: line });
+  });
+
+  it('PLANTED: an answer brings a line only for a company that run read with another line and keeps a description of, as the list\'s line of today, with the reader\'s own check passed', () => {
+    const run = withCompany(runWith(), symbol, (c) => ({ ...c, does: OTHER_LINE }));
+    // a line that is not the list's of today
+    expect(() => makeWith(lines({ c2: 'yes' }, OTHER_LINE), [run])).toThrow(/is not the list's line of today; a yes counts only for the very line it was said to/);
+    // the run read that very line: it is read again as a second reading, not here
+    expect(() => makeWith(lines({ c2: 'yes' }), [runWith()])).toThrow(/is the line that run read the company with/);
+    // the run keeps no description of the company
+    for (const shown of [undefined, '', '   ', 3]) expect(() => makeWith(lines({ c2: 'yes' }), [withCompany(run, symbol, (c) => ({ ...c, shown }))]), String(shown)).toThrow(/was read against no description/);
+    // a company that run did not read for that place, or could not read
+    expect(() => makeWith({ companyLines: { 'dry-1': { [place]: { ZZZZ: { does: line, reader: { c2: 'yes' } } } } }, againChecks: { 'dry-1': LINES_CHECK } }, [run])).toThrow(/that run did not read that company for that place/);
+    const earlier = { ...runWith(), name: 'dry-0' };
+    const notRead = withCompany(runWith(), symbol, (c) => ({ ...c, outcome: 'left_out', why: 'read_failed', does: null }));
+    expect(() => makeWith(lines({ c2: 'yes' }), [earlier, notRead])).toThrow(/that run did not read that company for that place/);
+    // a form that does not carry the line and the one answer, written out
+    for (const entry of [{ reader: { c2: 'yes' } }, { does: line }, { does: line, reader: {} }, { does: line, reader: { c2: 'maybe' } }, { does: line, reader: { c1: 'yes', c2: 'yes' } }, { does: line, reader: { c2: 'yes' }, more: 1 }, { does: 3, reader: { c2: 'yes' } }]) {
+      expect(() => makeWith({ companyLines: { 'dry-1': { [place]: { [symbol]: entry } } }, againChecks: { 'dry-1': LINES_CHECK } }, [run]), JSON.stringify(entry)).toThrow(/does not carry the line that was read \(does\) and one fresh reader's written "yes" or "no" to the line's question/);
+    }
+    expect(() => makeWith({ companyLines: { 'dry-9': {} } }, [run])).toThrow(/names the run "dry-9", which is none of the runs given/);
+    expect(() => makeWith({ companyLines: { 'dry-1': { 'no-such-place': {} } } }, [run])).toThrow(/which is no place of the list/);
+    expect(() => makeWith({ companyLines: { 'dry-1': [] } }, [run])).toThrow(/are not given by the place's id/);
+    expect(() => makeWith({ companyLines: { 'dry-1': { [place]: [] } } }, [run])).toThrow(/are not given by the companies' tickers/);
+    expect(() => makeWith({ companyLines: [] }, [run])).toThrow(/parts have the wrong form/);
+    // the reader's own check: four planted lines, three or more refused with a "no" it wrote
+    expect(() => makeWith({ ...lines({ c2: 'yes' }), againChecks: {} }, [run])).toThrow(/have not passed their own check on what was planted, or the answer does not bring it/);
+    for (const check of [{ planted: 4, refused: 2, passed: 2 }, { planted: 4, refused: 2, passed: 0 }, { planted: 3, refused: 3, passed: 0 }]) {
+      expect(() => makeWith(lines({ c2: 'yes' }, line, 'dry-1', { lines: check }), [run]), JSON.stringify(check)).toThrow(/have not passed their own check/);
+      expect(() => livingOver({ runs: [run], decisions: lines({ c2: 'yes' }, line, 'dry-1', { lines: check }), list }), JSON.stringify(check)).toThrow(/a reader that does not pass does not count, and nothing of that reading is taken/);
+    }
+    // the check of the companies' reader does not stand in for the line reader's
+    expect(() => makeWith(lines({ c2: 'yes' }, line, 'dry-1', FIRMS_CHECK), [run])).toThrow(/have not passed their own check/);
+    // counts that cannot stand together, or with something else beside them, are no check
+    for (const check of [{ planted: 4, refused: 4, passed: 1 }, { planted: 4, refused: 4, passed: 0, more: 1 }, { planted: 4, refused: '4', passed: 0 }]) {
+      expect(() => makeWith(lines({ c2: 'yes' }, line, 'dry-1', { lines: check }), [run]), JSON.stringify(check)).toThrow(/has the wrong form/);
+    }
+    expect(() => makeWith({ ...lines({ c2: 'yes' }), againChecks: { 'dry-1': { ...LINES_CHECK, more: {} } } }, [run])).toThrow(/has the wrong form/);
   });
 });
