@@ -9,11 +9,11 @@ import { C, EYEBROW, META, digits, type } from '../gameStyle';
 import { Figure, YouMark } from './Figure';
 
 /** The small capitals over a part of a page, with a few words at the end of the line. */
-export function Heading({ children, ink = C.ink3, side, sideInk, size, style }) {
+export function Heading({ children, ink = C.ink3, side }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, ...style }}>
-      <span style={{ ...EYEBROW, ...(size ? { fontSize: size } : null), color: ink }}>{children}</span>
-      {side && <span style={{ ...META, ...(sideInk ? { color: sideInk } : null) }}>{side}</span>}
+    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
+      <span style={{ ...EYEBROW, color: ink }}>{children}</span>
+      {side && <span style={META}>{side}</span>}
     </div>
   );
 }

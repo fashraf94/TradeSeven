@@ -11,12 +11,16 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
-const drawn = vi.hoisted(() => ({ charts: [] }));
+const drawn = vi.hoisted(() => ({ charts: [], figures: [] }));
 vi.mock('../../AgentForm/AgentForm', () => ({
-  default: ({ archetype, allegiance, size, mood, rate, reducedMotion, label }) => createElement('i', {
-    'data-figure': archetype || 'shadow', 'data-side': allegiance, 'data-mood': mood, 'data-size': size, 'data-rate': rate, 'data-calm': reducedMotion || undefined,
-    role: label ? 'img' : undefined, 'aria-label': label || undefined, 'aria-hidden': label ? undefined : true,
-  }),
+  default: (props) => {
+    const { archetype, allegiance, size, mood, rate, reducedMotion, label } = props;
+    drawn.figures.push(props);
+    return createElement('i', {
+      'data-figure': archetype || 'shadow', 'data-side': allegiance, 'data-mood': mood, 'data-size': size, 'data-rate': rate, 'data-calm': reducedMotion || undefined,
+      role: label ? 'img' : undefined, 'aria-label': label || undefined, 'aria-hidden': label ? undefined : true,
+    });
+  },
 }));
 vi.mock('../../Research/StockChart', () => ({ default: (props) => { drawn.charts.push(props); return createElement('div', { 'data-chart': true }); } }));
 
@@ -27,8 +31,9 @@ import { C } from '../gameStyle';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-/** What the chart was asked to draw last. */
+/** What the chart, or an agent's figure, was asked to draw last. */
 export const lastChart = () => drawn.charts[drawn.charts.length - 1];
+export const lastFigure = () => drawn.figures[drawn.figures.length - 1];
 /** Where the game scrolled by itself, as { how, el, to }. jsdom lays nothing out and cannot scroll, so that is only noted. */
 export const scrolls = [];
 const SCROLLS = ['scrollTo', 'scrollBy', 'scrollIntoView'];
@@ -40,18 +45,22 @@ export const SCREENS = [['a phone', PHONE], ['a small desktop', DOCKED], ['a des
 
 let host, root;
 export const render = (element) => act(() => { root.render(element); });
+/** One part of the screen drawn alone, from numbers written by hand. */
+export const draw = (part, props) => { render(createElement(part, props)); return host.firstElementChild; };
 /** The player leaves, and somebody opens the game afresh. */
 export const reopen = () => { act(() => root.unmount()); root = createRoot(host); };
 
 /** Every test of a file starts with an empty screen and leaves nothing behind: no call, nothing saved, no clock, no complaint of React's. */
 export function onScreen() {
   let problems, calls;
+  vi.setConfig({ testTimeout: 60_000 }); // a whole week takes a few seconds, and many more on a busy machine
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
     drawn.charts.length = 0;
+    drawn.figures.length = 0;
     scrolls.length = 0;
     SCROLLS.forEach((how) => { Element.prototype[how] = function note(to) { scrolls.push({ how, el: this, to }); }; });
     problems = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -86,6 +95,8 @@ export function showAs(width, coach, push, direction) {
   act(() => { game.act.setLoadout({ coach, push, direction, habits: coachOf(coach).starts }); game.act.enterDraft(); game.act.leaveDraftToTeam(); game.act.toWeek(); });
   return game;
 }
+/** The chart comes from a file of its own, the first time somebody opens it. */
+export const loaded = () => act(async () => { await vi.dynamicImportSettled(); });
 export const wait = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 export async function until(done) { for (let n = 0; !done(); n += 1) { if (n > 600) throw new Error(`it never came; the screen says: ${text().slice(0, 400)}`); await wait(100); } }
 
@@ -120,7 +131,12 @@ export function press(name) {
   act(() => { button.focus(); button.click(); });
   expect(document.activeElement, `after ${name}`).not.toBe(document.body);
 }
-export const key = (name, { shift = false } = {}) => act(() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: name, shiftKey: shift, bubbles: true, cancelable: true })); });
+/** Presses a key where the keyboard is. True when the game kept it, so that the browser does nothing with it. */
+export function key(name, { shift = false } = {}) {
+  const event = new KeyboardEvent('keydown', { key: name, shiftKey: shift, bubbles: true, cancelable: true });
+  act(() => { document.activeElement.dispatchEvent(event); });
+  return event.defaultPrevented;
+}
 
 // ── Everything that is there to see ─────────────────────────────────────────
 

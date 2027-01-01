@@ -9,11 +9,12 @@ import { ChevronUp } from 'lucide-react';
 import { AWAY, C, LAYER, TWO_LINES, inkOf, tint, type } from './gameStyle';
 import { Figure } from './parts/Figure';
 
+/** How large the mark is, in px. */
+const MARK = 74, part = (share) => Math.round(MARK * share);
 /** Shadow and the coach together in one round frame. */
-function TeamMark({ coach, split = false, size = 74, needs = false, style }) {
-  const part = (share) => Math.round(size * share);
+function TeamMark({ coach, split = false, needs = false, style }) {
   return (
-    <span aria-hidden="true" style={{ position: 'relative', flex: 'none', display: 'block', width: size, height: size, ...style }}>
+    <span aria-hidden="true" style={{ position: 'relative', flex: 'none', display: 'block', width: MARK, height: MARK, ...style }}>
       <span style={{ position: 'absolute', inset: 0, borderRadius: '50%', border: `2.5px solid ${split ? C.gold : tint('teal', 60)}`, background: `linear-gradient(100deg, ${C.shadowSide} 0%, ${C.panel} 48%, ${C.coachSide} 100%)`, boxShadow: split ? `0 0 26px ${tint('gold', 70)}` : `0 0 20px ${tint('teal', 30)}`, overflow: 'hidden' }}>
         <Figure size={part(0.76)} style={{ position: 'absolute', left: -part(0.1), top: part(0.09) }} />
         <Figure coach={coach} size={part(0.68)} style={{ position: 'absolute', right: -part(0.07), top: part(0.13) }} />

@@ -125,9 +125,9 @@ function BothTeams({ facts, team, calm }) {
  */
 export default function Draft({ facts, ui, calm, roomy, on, onPage, more }) {
   const { full, mine, count, slots, round, wants, rows, team, finish } = draftModel(facts, ui, BOARD), talk = draftTalk(facts, ui), { about, title, line: words, ink, scene, moods, symbol } = talk;
-  const coach = facts.coach.id, { page } = ui, looks = about === 'stock', board = useRef(null), turn = useRef(mine);
+  const coach = facts.coach.id, { page } = ui, looks = about === 'stock', board = useRef(null), turn = mine && facts.state.picks.length, seen = useRef(turn);
   // when the turn changes the best of what is left stands on top again
-  useEffect(() => { if (turn.current !== mine) { turn.current = mine; board.current?.querySelector('[data-scroll]')?.scrollTo?.({ top: 0, behavior: calm ? 'auto' : 'smooth' }); } }, [mine, calm]);
+  useEffect(() => { if (seen.current !== turn) { seen.current = turn; board.current?.querySelector('[data-scroll]')?.scrollTo?.({ top: 0, behavior: calm ? 'auto' : 'smooth' }); } }, [turn, calm]);
 
   const foot = full ? <Button onPress={on.done}>Go to your match</Button> : <Button kind="plain" onPress={on.finish} disabled={finish.off}>{finish.text}</Button>;
   return (

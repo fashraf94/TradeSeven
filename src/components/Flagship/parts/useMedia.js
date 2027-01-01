@@ -19,7 +19,7 @@ export const useLowScreen = () => useMedia('(max-height: 740px)');
 /** A computer's window with little height left under the browser's own bars. */
 export const useLowWindow = () => useMedia('(max-height: 799px)');
 
-export const layoutFor = (width) => (width >= ROOM.roomy ? 'roomy' : width >= ROOM.docked ? 'docked' : 'phone');
+const layoutFor = (width) => (width >= ROOM.roomy ? 'roomy' : width >= ROOM.docked ? 'docked' : 'phone');
 
 /**
  * Something that follows from how large a box is: a layout, the size of a

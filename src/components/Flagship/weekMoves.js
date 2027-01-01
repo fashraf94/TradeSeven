@@ -23,8 +23,8 @@ export function weekMoves({ facts, act, ui, go, onEdit, docked = false }) {
 
   return {
     tapped, look, see,
-    /** The first line of help stands until the player has done anything at all. */
-    hint: ui.hint && phase === 'before' && facts.day === 0 && ui.tab === 'match',
+    /** The first line of help, about the clock, stands until the player has done anything at all. */
+    hint: !!act.play && ui.hint && phase === 'before' && facts.day === 0 && ui.tab === 'match',
 
     /** The clock plays the sample week. While the team waits for an answer it leads to them instead. */
     clock: act.play && (() => {

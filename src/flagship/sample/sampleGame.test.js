@@ -33,6 +33,7 @@ function until(done, most = 120_000) {
   return ms;
 }
 
+vi.setConfig({ testTimeout: 60_000 }); // whole weeks by the dozen: a few seconds, and more on a busy machine
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 

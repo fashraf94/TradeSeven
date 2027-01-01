@@ -31,7 +31,6 @@ export function useKeepPlace(game) {
   useEffect(() => {
     const [last, ...before] = places.current;
     if (!last || document.activeElement !== document.body || isThere(last.el)) return;
-    places.current = before;
     [last.part, ...before.map(({ el }) => el), game.current].find(isThere)?.focus({ preventScroll: true });
   });
 }

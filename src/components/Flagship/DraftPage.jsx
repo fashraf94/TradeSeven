@@ -108,9 +108,9 @@ function Team({ team, coach, calm, onDone }) {
 
 /** @param {Object} on what the player can do here: draft, open, see, write, finish, done */
 export default function DraftPage({ facts, ui, calm = false, on }) {
-  const model = draftModel(facts, ui), { full, mine, seconds, head, slots, round, wants, rows, team, finish } = model, coach = facts.coach.id, scroller = useRef(null), turn = useRef(mine);
+  const model = draftModel(facts, ui), { full, mine, seconds, head, slots, round, wants, rows, team, finish } = model, coach = facts.coach.id, scroller = useRef(null), turn = mine && facts.state.picks.length, seen = useRef(turn);
   // when the turn changes, back to the top: that is where the next thing happens
-  useEffect(() => { if (turn.current !== mine) { turn.current = mine; scroller.current?.scrollTo?.({ top: 0, behavior: calm ? 'auto' : 'smooth' }); } }, [mine, calm]);
+  useEffect(() => { if (seen.current !== turn) { seen.current = turn; scroller.current?.scrollTo?.({ top: 0, behavior: calm ? 'auto' : 'smooth' }); } }, [turn, calm]);
   return (
     <Over label="The draft" calm={calm} background={C.ground}>
       <span role="status" style={HIDDEN}>{mine || full ? `${head.title}. ${head.line}` : ''}</span>

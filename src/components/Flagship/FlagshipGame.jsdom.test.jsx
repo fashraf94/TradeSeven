@@ -9,11 +9,12 @@
 // a stock's own page, the lineup, the Huddle, the loadout, the draft and the
 // preview. What every single press does stands in presses.jsdom.test.jsx.
 
-import React, { act } from 'react';
+import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, key, lastChart, onScreen, press, render, reopen, said, seen, show, sound, text, until, wait } from './__fixtures__/onScreen.js';
+import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, isOn, key, lastChart, loaded, onScreen, press, render, reopen, said, seen, show, sound, text, until, wait } from './__fixtures__/onScreen.js';
 import { fingerprint } from '../../flagship/__fixtures__/weeks.js';
 import FlagshipPreview from './FlagshipPreview';
+import { matchModel } from './model/matchModel';
 import { pageModel } from './model/pageModel';
 import { START } from './uiState';
 
@@ -79,6 +80,10 @@ describe('the whole week, pressed through', () => {
     for (const part of ['Plans', 'Record', 'Now']) { press(part); stop(`they split, ${part}`); }
     press(/^Side with Coach/);
     stop('the player\'s word');
+    if (phone) { huddle(false); press('Match'); }
+    await until(() => matchModel(facts()).rows.some((row) => row.mine.grew > 0));
+    stop('a bomb goes off');
+    if (phone) { press('Lineup'); huddle(); }
     await phase('after');
     stop('Monday\'s close');
     expect(facts().week).toEqual({ mine: 215, theirs: 112 });
@@ -123,6 +128,9 @@ describe('the whole week, pressed through', () => {
     for (const words of ['709', '612', 'You won']) expect(text()).toContain(words);
     huddle(false);
     for (const tab of ['Lineup', 'Free agents', 'Group', 'Match']) { press(tab); stop(`the end, ${tab}`); }
+    huddle();
+    if (phone) expect(isOn('Record')).toBe(true); // a week that is over opens on what each of them added
+    huddle(false);
 
     press(/Final/); // and again from the start
     expect(facts().stage).toBe('loadout');
@@ -146,6 +154,7 @@ describe('the whole week, pressed through', () => {
         "Monday's close, Lineup": "f1320130, 7c4588f7, f20748c9",
         "Monday's close, Match": "24543c97, ff723763, 964021fb",
         "Wednesday morning": "7219b990, 9f4f5a0b, 885f2e4b",
+        "a bomb goes off": "81bc36f6, 0aa7672f, d8c97848",
         "a plan in the draft": "1c8f6452, d7383bd0, 08a9d1d8",
         "a question to both": "50be0f9a, 5fc55db1, 7b3f7498",
         "a stock nobody studied": "6d00c75f, 5091c7b6, 0aa0542c",
@@ -244,7 +253,7 @@ describe('a stock\'s own page', () => {
     press(/^Bold: /);
     expect(game.snapshot().styleAt('GEV')).toBe('bold');
     press('Chart');
-    await act(async () => { await vi.dynamicImportSettled(); });
+    await loaded();
     expect(document.querySelector('[data-chart]')).not.toBeNull();
     const { ruleMarks } = lastChart();
     expect(ruleMarks.plan).toMatchObject({ target: gev().bank, stop: gev().out });

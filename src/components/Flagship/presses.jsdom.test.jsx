@@ -9,8 +9,8 @@
 // what the game does by itself, in screens.jsdom.test.jsx.
 
 import { act } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, isOn, key, lastChart, onScreen, press, reopen, said, scrolls, show, showAs, sound, text, until, wait } from './__fixtures__/onScreen.js';
+import { describe, expect, it } from 'vitest';
+import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, isOn, key, lastChart, loaded, onScreen, press, reopen, said, scrolls, show, showAs, sound, text, until, wait } from './__fixtures__/onScreen.js';
 import { coachOf } from '../../flagship/coaches.js';
 import { LOADOUT } from '../../flagship/sample/people.js';
 
@@ -435,6 +435,12 @@ describe('the Huddle', () => {
     expect(game.snapshot().study).toHaveProperty('NRG');
     press('How can we catch up?');
     expect(isOn('Plans')).toBe(true);
+    const inHuddle = (name) => buttons(name).pop(), bolder = buttons(/^Make it bold: /).slice(-2).map((b) => said(b).split(': ')[1]); // on a desktop the tab beside it asks the same
+    expect([text().includes('They would go bolder on two.'), bolder.map((s) => game.snapshot().styleAt(s))]).toEqual([true, ['balanced', 'balanced']]);
+    press(inHuddle(`Make it bold: ${bolder[0]}`));
+    expect(bolder.map((s) => game.snapshot().styleAt(s))).toEqual(['bold', 'balanced']);
+    press(inHuddle(new RegExp(`would play ${bolder[1]}, .*See the plan$`)));
+    expect(opened()).toMatch(new RegExp(`^${bolder[1]}, `));
     return game;
   });
 
@@ -568,7 +574,7 @@ describe('a stock\'s own page', () => {
 
   on(ALL, 'shows the same plan on the chart, by the day or by the week', async (width) => {
     const game = go(width, 'monday', 'GEV, your Star', 'See the plan, GEV', 'Chart');
-    await act(async () => { await vi.dynamicImportSettled(); });
+    await loaded();
     const byDay = lastChart();
     expect(byDay).toMatchObject({ timeframe: '1D', ruleMarks: { plan: expect.anything() }, planRoom: expect.any(Number), priceLines: null });
     act(() => byDay.onTimeframeChange('1W'));

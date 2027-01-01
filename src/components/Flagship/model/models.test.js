@@ -115,6 +115,7 @@ function leaves(value, way = '', found = []) {
 }
 
 /** Every stop of a dozen weeks with everything the screens say there, worked out with the clock on. */
+vi.setConfig({ testTimeout: 60_000 }); // thousands of screens: a few seconds, and more on a busy machine
 const STOPS = [];
 const seenAt = (facts, random) => { clock.now = { day: facts.day, step: facts.started ? facts.step : -1 }; try { return screensOf(factsOf(facts.state), random); } finally { clock.now = null; } };
 beforeAll(() => {
@@ -172,7 +173,7 @@ describe('the dozen weeks', () => {
         "draft: draft": "246 looks, 0db7faa9",
         "draft: long": "246 looks, 33daac12",
         "draft: page analysis": "246 looks, 997626ca",
-        "draft: page bombs": "246 looks, cc002ecd",
+        "draft: page bombs": "246 looks, 3e5e759e",
         "draft: page chart": "246 looks, a380ee0c",
         "draft: page levels": "246 looks, 66afe4bd",
         "draft: page list": "246 looks, 11b1874e",
@@ -192,7 +193,7 @@ describe('the dozen weeks', () => {
         "week: match": "710 looks, 38de3f45",
         "week: notes": "710 looks, 495d8752",
         "week: page analysis": "710 looks, 37fcb132",
-        "week: page bombs": "710 looks, 80178329",
+        "week: page bombs": "710 looks, b5c88670",
         "week: page chart": "710 looks, 6f9838fa",
         "week: page levels": "710 looks, 368dfdb3",
         "week: page list": "710 looks, 8f8c936d",

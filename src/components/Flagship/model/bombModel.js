@@ -87,7 +87,8 @@ export function bombModel(facts, page) {
   const firstDay = signed?.symbol === symbol && signed.from === day;
   return {
     title: `${DAYS[day]} \u00b7 30-minute closes`, ticks: ticksOf(y, lying), started, rival: side === 'rival', levels, zero: y(0), lyingZero: lying(0), start: money(base),
-    // the day as a line, half hour by half hour: how far along the day and where on the scale, both in percent of the plot
+    // the day as a line, half hour by half hour, `last` being the one of the close: how far along the day and where on the scale, both in percent of the plot
+    last: closeStep,
     line: track.map((point, k) => ({ ...point, left: (k / closeStep) * 100, y: y(xs[k]) })), ...pathsOf(xs, stop, closeStep, y),
     check: started && facts.session.checkMs && step >= facts.checkStep ? { left: (facts.checkStep / closeStep) * 100, y: y(xs[facts.checkStep]), time: marketTime(facts.session.checkMs).replace(/ .*/, '') } : null,
     bead: started ? { y: y(live), lying: lying(live), down: live < 0, price: money(end ? end.price : facts.price(symbol)), spot: (spot.at / PLOT) * 100, move: move(live), text: end ? { bank: 'Banked', out: 'Got out', call: 'Banked' }[end.why] : `${move(live)} \u00b7 ${open ? 'now' : 'close'}`, ended: end?.why || null } : null,
