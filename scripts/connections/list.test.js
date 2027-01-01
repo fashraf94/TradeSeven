@@ -32,11 +32,13 @@ describe('the list, as the design thread gave it on 31 Dec 2026', () => {
     // the list the plan thread's page of 31 Dec 2026, 12:03 PM names (73,972 bytes, hash 9bac1729...), with the eighteen
     // sentences of the design thread's file of that day, 4:41 PM, set in letter for letter and no other byte changed:
     // seventeen cut to what their source shows, and the sentence of heavy-machines__copper as run 1b's readers read it
-    // (line ends read as one kind). A change to any id, sentence, question, group, company or line is a change to this
+    // (line ends read as one kind). Since 1 Jan 2027 it also holds the 11 company lines of the design thread's file of
+    // that day that one fresh reader passed, set in letter for letter and no other byte changed (the plan thread's page
+    // of 1 Jan 2027, section 3). A change to any id, sentence, question, group, company or line is a change to this
     // number, and is the design thread's to make
     const text = lf(LIST_FILE);
-    expect(Buffer.byteLength(text, 'utf8')).toBe(74021);
-    expect(sha(text)).toBe('c90b317246d0c076eb0be7f178065dac8107d31861ebea4d56c4808b12463f33');
+    expect(Buffer.byteLength(text, 'utf8')).toBe(74011);
+    expect(sha(text)).toBe('30e4f410f90202f04113ef2ee5a20167250ab0400ad360d94ab57d7f70efc644');
   });
 
   it('PLANTED: the eighteen sentences of the design thread\'s file of 31 Dec 2026, 4:41 PM stand under their own pairs, letter for letter', () => {
@@ -52,6 +54,34 @@ describe('the list, as the design thread gave it on 31 Dec 2026', () => {
     expect(new Set(SET_IN).size).toBe(18);
     const sayOf = new Map(pairs.map((p) => [p.id, p.say]));
     expect(sha(JSON.stringify(SET_IN.map((id) => [id, sayOf.get(id)])))).toBe('7773ad9405550b713dbb651a29cae48cd2e650d9dcb34de0881959b1387f8a0b');
+  });
+
+  it('PLANTED: the company lines of the design thread\'s file of 1 Jan 2027 that one fresh reader passed stand under their own place and ticker, letter for letter; one it did not pass is not set in', () => {
+    // the 11 of that file's twelve new lines that the reader said yes to, in the file's order. The hash was taken from
+    // THE DESIGN THREAD'S FILE (each place and ticker with its line, as JSON), not from this list: a line under another
+    // company, or with one letter changed, makes another hash
+    const SET_IN = [
+      ['chips', 'RMBS'],
+      ['natural-gas', 'RRC'],
+      ['natural-gas', 'AR'],
+      ['materials-and-gases', 'AXTI'],
+      ['heavy-machines', 'OSK'],
+      ['memory', 'RMBS'],
+      ['cooling', 'SPXC'],
+      ['factory-robots', 'SYM'],
+      ['design-software', 'PDFS'],
+      ['fast-links', 'MTSI'],
+      ['home-internet', 'TDS'],
+    ];
+    expect(SET_IN).toHaveLength(11);
+    const doesOf = (place, symbol) => places.find((p) => p.id === place).does[symbol];
+    expect(sha(JSON.stringify(SET_IN.map(([place, symbol]) => [place, symbol, doesOf(place, symbol)])))).toBe('9d247cc9f44179a05de666dc6d997ab28abdc6d346b00e55ab76e9a3f6f4df0a');
+    // the reader said no to the others: each keeps the line the list had
+    const NOT_SET_IN = [
+      ['fast-links', 'CRDO', 'Fast cables and the chips inside them'],
+    ];
+    expect(SET_IN.length + NOT_SET_IN.length).toBe(12);
+    for (const [place, symbol, line] of NOT_SET_IN) expect(doesOf(place, symbol), `${place} ${symbol}`).toBe(line);
   });
 
   it('holds 28 places, 99 pairs with a row on both their places\' maps, 7 pairs left out and 148 companies', () => {

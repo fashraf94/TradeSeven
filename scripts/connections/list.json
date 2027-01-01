@@ -2127,7 +2127,7 @@
     "AMD"
    ],
    "does": {
-    "RMBS": "Chips that help memory run faster",
+    "RMBS": "Chips that work with memory",
     "SMTC": "Chips that send data over cables",
     "MXL": "Chips that send data through networks",
     "NVDA": "Chips that run AI",
@@ -2235,7 +2235,7 @@
     "Q"
    ],
    "does": {
-    "AXTI": "Special wafers that chips are built on",
+    "AXTI": "Base wafers and raw materials for chips",
     "PLAB": "Masks used to print chips",
     "ENTG": "Pure chemicals and filters for chips",
     "LIN": "Industrial gases such as oxygen",
@@ -2263,7 +2263,7 @@
     "CDNS"
    ],
    "does": {
-    "PDFS": "Software that helps make better chips",
+    "PDFS": "Software for chip makers",
     "SNPS": "Software for designing chips",
     "CDNS": "Software for designing chips"
    }
@@ -2296,7 +2296,7 @@
    ],
    "does": {
     "SIMO": "Chips that control flash memory",
-    "RMBS": "Chips that help memory run faster",
+    "RMBS": "Chips that work with memory",
     "PENG": "Memory modules for computers",
     "MU": "Memory chips for computers and phones",
     "SKHY": "Memory chips, also for AI",
@@ -2330,7 +2330,7 @@
    ],
    "does": {
     "SMTC": "Chips that send data over cables",
-    "MTSI": "Chips for fast fiber links",
+    "MTSI": "Chips for telecom and data centers",
     "CRDO": "Fast cables and the chips inside them",
     "AVGO": "Chips for data center networks",
     "GLW": "Glass fiber and cable",
@@ -2367,7 +2367,7 @@
    "does": {
     "AAON": "Cooling and heating units for buildings",
     "MOD": "Cooling units for data centers",
-    "SPXC": "Cooling towers and heating units",
+    "SPXC": "Cooling and heating equipment",
     "VRT": "Cooling and power for data centers",
     "TT": "Cooling and heating for buildings",
     "CARR": "Air conditioners and cooling systems"
@@ -2714,7 +2714,7 @@
    ],
    "does": {
     "TEX": "Rock crushers and lifts",
-    "OSK": "Lifts and work trucks",
+    "OSK": "Lifts, work trucks and fire trucks",
     "CAT": "Diggers, mining trucks and engines",
     "DE": "Tractors, diggers and loaders"
    }
@@ -2804,8 +2804,8 @@
     "EXE"
    ],
    "does": {
-    "RRC": "Drills for gas in Pennsylvania",
-    "AR": "Drills for gas in Appalachia",
+    "RRC": "Natural gas and oil producer",
+    "AR": "Natural gas and oil producer",
     "EQT": "Drills for gas in Appalachia",
     "EXE": "Drills for natural gas"
    }
@@ -2897,7 +2897,7 @@
    ],
    "does": {
     "CGNX": "Cameras that guide machines",
-    "SYM": "Robots that run warehouses",
+    "SYM": "Automation systems for warehouses",
     "ATS": "Builds automated factory lines",
     "ROK": "Controls and software for factories",
     "TER": "Robot arms, and chip testers"
@@ -3021,7 +3021,7 @@
     "CMCSA"
    ],
    "does": {
-    "TDS": "Phone and internet in smaller towns",
+    "TDS": "Phone and internet service",
     "LILA": "Phone and internet in Latin America",
     "T": "Phone and home internet service",
     "VZ": "Phone and home internet service",
