@@ -8,7 +8,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { offeredTextOf } from '../../../../api/_utils/offeredDirections/catalogue.js';
 import { IDEA_PICTURES, PLACE_PICTURES } from '../../../data/ideaPictures';
 import * as sample from '../__fixtures__/connectionsSample';
 import { formatHubMarketDate } from './activityDates';
@@ -19,6 +18,13 @@ const FILES = [['the sample', sample], ...REAL.map((file) => ['the real file', f
 
 /** The longest texts the screens were measured with in a browser. A file that says more has to be looked at again. */
 const MOST = { rowsOfAGroup: 4, sayWords: 13, factWords: 14, sourceLetters: 30, doesLetters: 40, smaller: 3, big: 4 };
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+/**
+ * The server's offered directions, their words by their ids, read from their file AS TEXT: their folder names each file that may import it,
+ * and no file under src/ is one, a test included (offeredDirectionsImportGuard.test.js). A list that is not found leaves every id without words.
+ */
+const OFFERED = new Map([...readFileSync(path.join(SRC, '..', 'api', '_utils', 'offeredDirections', 'lines.js'), 'utf8')
+  .matchAll(/^ {2}\['([a-z-]+)', '([^']+)'(?:, '[A-Z]+')+\],$/gm)].map(([, id, text]) => [id, text]));
 const words = (text) => text.trim().split(/\s+/).length;
 const isText = (value) => typeof value === 'string' && value.trim() === value && value !== '';
 
@@ -44,7 +50,7 @@ describe.each(FILES)('the form of %s', (_name, { PLACES, ...rest }) => {
   it('an offered direction a place names is one the server has, with the same text', () => {
     const named = PLACES.filter(({ offeredId }) => offeredId !== null);
     expect(named).toHaveLength(14);
-    expect(named.map(({ offeredId }) => offeredTextOf(offeredId))).toEqual(named.map(({ direction }) => direction));
+    expect(named.map(({ offeredId }) => OFFERED.get(offeredId))).toEqual(named.map(({ direction }) => direction));
   });
 
   it('a row leads to another place of the file, no place stands twice on one map, and each row has its sentence and its source', () => {
@@ -105,7 +111,6 @@ describe('the sample holds every case of "All places"', () => {
 });
 
 describe('where the tab\'s data comes from', () => {
-  const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
   const shipped = readdirSync(SRC, { recursive: true }).map((name) => name.split(path.sep).join('/'))
     .filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$/.test(name) && !/(?:^|\/)__\w+__\//.test(name));
   const takers = (file) => shipped.filter((name) => new RegExp(`(?:from|import\\()\\s*['"][^'"]*/${file}(?:\\.js)?['"]`).test(readFileSync(path.join(SRC, name), 'utf8')));
