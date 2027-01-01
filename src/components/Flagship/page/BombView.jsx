@@ -61,7 +61,7 @@ function Plot({ model, ink }) {
         );
       })}
       <Across y={zero}><div style={{ height: 1, background: C.ink2 }} /><div style={{ position: 'absolute', left: 0, top: -16, ...TINY, ...LOUD, fontWeight: 500, color: C.ink2 }}>Start {start}</div></Across>
-      <Lines style={{ color: ink }}>{after && <path d={after} {...STROKE} strokeWidth="1.6" strokeDasharray="2 5" opacity="0.5" />}{played && <path d={played} {...STROKE} strokeWidth="2.2" />}</Lines>
+      <Lines style={{ color: ink, clipPath: 'inset(0 -4px)' }}>{after && <path d={after} {...STROKE} strokeWidth="1.6" strokeDasharray="2 5" opacity="0.5" />}{played && <path d={played} {...STROKE} strokeWidth="2.2" />}</Lines>
       {plan && <PlanMark mark={plan.out} ink={C.out} ground={wash('neg', 14)} />}{plan?.bank && <PlanMark mark={plan.bank} ink={C.bank} ground={wash('pos', 14)} above />}
       {check && <div style={{ position: 'absolute', left: `${check.left}%`, top: `${check.y}%`, width: 9, height: 9, margin: '-4.5px 0 0 -4.5px', borderRadius: '50%', border: `2px solid ${C.gold}`, background: C.panel }} />}
       {point && <Tip point={point} />}

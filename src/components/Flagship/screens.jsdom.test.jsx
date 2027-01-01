@@ -11,6 +11,7 @@
 // presses.jsdom.test.jsx.
 
 import React, { act, useRef } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DOCKED, PHONE, ROOMY, SCREENS, all, breakChart, buttons, caught, dialog, draw, has, isOn, key, lastChart, lastFigure, loaded, onScreen, press, render, reopen, said, scrolls, show, showAs, sound, text, until, wait } from './__fixtures__/onScreen.js';
 import { DRAFT } from '../../flagship/rules.js';
@@ -25,9 +26,11 @@ import { groupModel } from './model/groupModel';
 import { matchModel } from './model/matchModel';
 import { pageModel } from './model/pageModel';
 import { stageModel } from './model/stageModel';
-import { C, ROOM, tint } from './gameStyle';
+import { C, ONE_LINE, ROOM, fits, symbolFits, tint } from './gameStyle';
 import Wants from './draft/Wants';
+import { Picks } from './FreeTab';
 import LoadoutPage from './LoadoutPage';
+import LineupTab from './LineupTab';
 import PlansPart from './huddle/PlansPart';
 import Scene from './huddle/Scene';
 import ChartView from './page/ChartView';
@@ -292,7 +295,8 @@ describe('the marks of the week', () => {
     const facts = later(width).snapshot(), [{ mine, theirs }] = matchModel(facts).rows;
     if (width === PHONE) press('Close the Huddle');
     // the words of a side in the order they are seen, from the left
-    const line = (symbol) => { const button = document.querySelector(`[data-symbol="${symbol}"]`), row = width === ROOMY ? button : button.firstElementChild, words = [...row.children].map((el) => el.textContent); return row.style.flexDirection === 'row-reverse' ? words.reverse() : words; };
+    const words = (row) => { const parts = [...row.children].map((el) => (el.style.flexWrap ? words(el) : [el.textContent])); return (row.style.flexDirection === 'row-reverse' ? parts.reverse() : parts).flat(); };
+    const line = (symbol) => { const button = document.querySelector(`[data-symbol="${symbol}"]`); return words(width === ROOMY ? button : button.firstElementChild); };
     expect(line(mine.symbol)[0]).toMatch(new RegExp(`^${mine.symbol}`));
     expect(line(theirs.symbol).pop()).toMatch(new RegExp(`^${theirs.symbol}`));
     expect(line(theirs.symbol)).toHaveLength(3);
@@ -325,11 +329,15 @@ describe('the marks of the week', () => {
     const sizes = scored(1234, -1187);
     expect(sizes('1,234', '\u22121,187')).toEqual(['43px', '43px']);
     press('Lineup'); // the match folds to one line
-    expect(sizes('1,234', '\u22121,187')).toEqual(['20px', '17px']);
+    expect(sizes('1,234', '\u22121,187')).toEqual(['18px', '15px']);
     reopen();
     const usual = scored(172, 85);
     press('Lineup');
     expect(usual('172', '85')).toEqual(['27px', '27px']);
+    reopen();
+    const lost = scored(-312, 85);
+    press('Lineup');
+    expect(lost('\u2212312', '85')).toEqual(['23px', '27px']);
   });
 
   it('a week on the road breaks its line between its words, and never in a score', () => {
@@ -359,6 +367,15 @@ describe('the marks of the week', () => {
     press('Draft GEV');
     press(/^MU, /);
     expect(clocks()).toEqual([]); // the others pick
+  });
+
+  it('the seconds of a pick also run over a stock that another team just took, on a phone', async () => {
+    show(PHONE, { startAt: 'draft' });
+    [/^GEV, /, 'Draft GEV', /^WMT, /, 'Make a plan for WMT'].forEach((name) => press(name));
+    await until(() => /took it/.test(text()) && all('[role="timer"]').length > 0);
+    expect(said(inside(dialog(), 'header')[0])).toMatch(/^WMT Walmart .* \d+ seconds left Close$/);
+    await wait(2000);
+    expect(said(dialog())).toMatch(/The house team took it/);
   });
 
   it.each([['a phone', PHONE], ['a desktop', ROOMY]])('the table shows who goes through, and the player in it, on %s', (_, width) => {
@@ -407,14 +424,14 @@ describe('the marks of the week', () => {
 // ── The window ──────────────────────────────────────────────────────────────
 
 /** A window so many px tall. It can become lower or taller, and says how many parts of the game still listen to it. */
-function windowOf(height) {
+function windowOf(height, width = PHONE) {
   const lists = new Set();
-  let now = height;
+  let now = { height, width };
   vi.stubGlobal('matchMedia', (query) => {
-    const [, kind, px] = /\((min|max)-height: (\d+)px\)/.exec(query) ?? [];
-    return { get matches() { return kind === 'max' ? now <= px : kind === 'min' && now >= px; }, addEventListener: (_, tell) => lists.add(tell), removeEventListener: (_, tell) => lists.delete(tell) };
+    const [, kind, side, px] = /\((min|max)-(height|width): (\d+)px\)/.exec(query) ?? [];
+    return { get matches() { return kind === 'max' ? now[side] <= px : kind === 'min' && now[side] >= px; }, addEventListener: (_, tell) => lists.add(tell), removeEventListener: (_, tell) => lists.delete(tell) };
   });
-  return { resize: (to) => act(() => { now = to; [...lists].forEach((tell) => tell()); }), listening: () => lists.size };
+  return { resize: (tall, wide = now.width) => act(() => { now = { height: tall, width: wide }; [...lists].forEach((tell) => tell()); }), listening: () => lists.size };
 }
 /** What tells the game that one of its boxes has another size. */
 function boxes() {
@@ -473,6 +490,43 @@ describe('the room the game has', () => {
     expect(sheet).toContain('max-height: max(100% - 118px, min(100% - 16px, 300px))');
   });
 
+  it('leaves half the tab in sight when a stock was picked up, so that it can trade places with one it does not cover', () => {
+    const most = (symbol) => document.querySelector(`section[aria-label="${symbol}"]`).style.maxHeight;
+    show(PHONE, { startAt: 'monday' });
+    press('Lineup');
+    press(/^GEV, Star/);
+    expect(most('GEV')).toBe('max(100% - 118px, 50%)');
+    press(/^MU, .*trade places with it/);
+    expect(said(all('[data-symbol]')[0])).toMatch(/^MU, Star/);
+    reopen();
+    show(PHONE, { startAt: 'check' }); // the lineup is locked: a tap only looks
+    press('Lineup');
+    press(/^GEV, Star/);
+    expect(most('GEV')).toBe('max(100% - 118px, min(100% - 16px, 300px))');
+  });
+
+  it('puts the first help under the clock, which is in the middle where the match is one line', () => {
+    const { resize } = windowOf(481), help = () => { const box = inside(document.querySelector('header'), 'div').find((el) => el.textContent === 'Tap the clock to play the day'), { left, right, margin } = box.style; return [left, right, margin, box.firstElementChild.style.right]; };
+    show(PHONE, { startAt: 'monday' });
+    expect(help()).toEqual(['', '14px', '', '26px']);
+    resize(480);
+    expect(help()).toEqual(['0px', '0px', '0px auto', 'calc(50% - 6px)']);
+  });
+
+  it('leaves the two figures out beside the small score on the narrowest phones, and a long score keeps its size there', () => {
+    const { resize } = windowOf(800, 360), head = () => document.querySelector('header'), stands = () => inside(head(), 'div').filter((el) => el.children.length === 2 && /^(Gap & Go|Dip Society)/.test(el.textContent)).map((el) => [el.style.left || el.style.right, el.lastElementChild.style.fontSize]);
+    const real = createSampleGame({ startAt: 'monday' });
+    let of, told;
+    window.innerWidth = PHONE;
+    render(<FlagshipGame game={{ ...real, snapshot: () => { const facts = real.snapshot(); if (facts !== of) { of = facts; told = { ...facts, week: { ...facts.week, mine: 1234, theirs: 1187 } }; } return told; } }} />);
+    press('Lineup');
+    expect([inside(head(), '[data-figure]').length, stands()]).toEqual([2, [['62px', '18px'], ['62px', '18px']]]);
+    resize(800, 359);
+    expect([inside(head(), '[data-figure]').length, stands()]).toEqual([0, [['18px', '27px'], ['18px', '27px']]]);
+    press('Match');
+    expect(inside(head(), '[data-figure]')).toHaveLength(2); // the large stage has room for them
+  });
+
   it('says in one line what the board opens with where a low window has no room for three cards', () => {
     const { resize } = windowOf(800), opens = () => said(all('[role="status"]').pop());
     show(ROOMY);
@@ -494,6 +548,89 @@ describe('the room the game has', () => {
       expect(heights).toEqual(width === PHONE ? [340, 340, 340, 340] : [420, 340, 340, 280]);
       reopen();
     }
+  });
+});
+
+describe('long words on a narrow phone', () => {
+  /** What a size in vw and px is on a phone so wide. */
+  const sized = (css, width) => { const [, size, from, less, letters] = /^min\((\d[\d.]*)px, \((\d[\d.]*)vw - (\d[\d.]*)px\) \/ (\d[\d.]*)\)$/.exec(css).map(Number); return Math.round(Math.min(size, ((from * width) / 100 - less) / letters) * 10) / 10; };
+
+  it('a size shrinks with the phone it is meant for, and is never larger than it says', () => {
+    expect([fits(13), fits(17, 360)]).toEqual(['min(13px, 3.33vw)', 'min(17px, 4.72vw)']);
+    expect([390, 360, 320].map((width) => ['MU', 'AVGO', 'GOOGL'].map((symbol) => sized(symbolFits(18, symbol, '33.33vw - 60px'), width)))).toEqual([[18, 18, 18], [18, 18, 16], [18, 15.6, 12.4]]);
+  });
+
+  it('a symbol on a card of the lineup leaves room for what its place multiplies', () => {
+    const facts = createSampleGame({ startAt: 'wednesday' }).snapshot(), page = new DOMParser().parseFromString(renderToStaticMarkup(<LineupTab facts={facts} ui={START} tapped={null} onTap={() => {}} onUndo={() => {}} onDay={() => {}} />), 'text/html');
+    const sizes = [...page.querySelectorAll('[data-symbol]')].map((card) => { const { symbol } = card.dataset, css = /font-size:(min\(\d.*?\) \/ [\d.]+\))/.exec(card.innerHTML)[1]; return [symbol, ...[390, 360, 320].map((width) => sized(css, width))]; });
+    expect(sizes).toEqual([['GEV', 33, 33, 33], ['RCL', 33, 33, 33], ['MU', 23, 23, 23], ['HOOD', 23, 23, 23], ['ETN', 18, 18, 18], ['AVGO', 18, 18, 15.6], ['VST', 18, 18, 18]]);
+  });
+
+  it('what each agent found: a symbol of five letters takes the room of the figures, and the narrowest phones have none for them', () => {
+    const size = { height: 44, radius: 15, out: 4, name: [13, 17], symbol: [16.5, 20], both: [14.5, 20], shadow: 40, coach: 35, below: 12, tight: { name: [12, 16], symbol: [15, 19], shadow: 27, coach: 24 } }, { resize } = windowOf(800, 360);
+    const look = (shadow, coach, set = size) => { const box = draw(Picks, { picks: { shadow: { symbol: shadow, on: true }, coach: { symbol: coach, on: false } }, coach: 'trend_follower', size: set, onPick: () => {} }); return [inside(box, '[data-figure]').map((el) => Number(el.dataset.size)), inside(box, 'button > span:last-child').map((el) => el.style.fontSize)]; };
+    expect(look('NRG', 'SHOP')).toEqual([[40, 35], ['16.5px', '16.5px']]);
+    expect(look('GOOGL', 'SHOP')).toEqual([[27, 24], ['15px', '15px']]);
+    expect(look(null, 'CMCSA')[0]).toEqual([27, 24]); // one that has no answer yet
+    resize(800, 359);
+    expect(look('NRG', 'SHOP')).toEqual([[], ['15px', '15px']]);
+    expect(look('GOOGL', 'SHOP', { ...size, tight: undefined })).toEqual([[40, 35], ['16.5px', '16.5px']]); // a wide screen has room for everything
+  });
+
+  it('a button that says who comes and who goes breaks after the comma, and nowhere else', async () => {
+    const parts = (button) => inside(button, 'span').filter((el) => el.style.display === 'inline-block').map((el) => el.textContent), line = (button) => inside(button, 'span').find((el) => el.style.fontWeight).style.whiteSpace;
+    show(PHONE, { startAt: 'wednesday' });
+    press('Free agents');
+    const [sign] = buttons(/^Sign NRG, drop HOOD/);
+    expect([parts(sign), line(sign), said(sign)]).toEqual([['Sign NRG,', 'drop HOOD'], 'normal', 'Sign NRG, drop HOOD']);
+    press('See the plan for NRG');
+    await loaded();
+    const [same] = buttons(/^Sign NRG, drop HOOD/);
+    expect([parts(same), line(same), said(same)]).toEqual([['Sign NRG,', 'drop HOOD'], '', 'Sign NRG, drop HOOD']);
+  });
+
+  it('the three small questions are never narrower than their words', () => {
+    show(PHONE, { startAt: 'wednesday' });
+    press('Free agents');
+    expect(buttons('Who fits us?')[0].parentElement.style.gridTemplateColumns).toBe('repeat(3, minmax(max-content, 1fr))');
+  });
+
+  it('what stands at the end of a heading goes under it where a line has no room for both', () => {
+    const { style, children } = inside(draw(Voice, { who: 'shadow', title: 'Shadow \u00b7 why now', side: '3 nights of study', words: 'So far.' }), 'div')[1];
+    expect([style.flexWrap, children[1].textContent, children[1].style.marginLeft]).toEqual(['wrap', '3 nights of study', 'auto']);
+  });
+
+  it('on Match the move gives way to a long symbol and its points', () => {
+    show(PHONE, { startAt: 'check' });
+    for (const name of [/^GEV, your Star/, /^TSLA, Maya's Star/]) {
+      const [line] = buttons(name)[0].children, [words, points] = line.children;
+      expect([words.style.flexWrap, words.style.height, words.style.overflow, words.children.length, /%$/.test(words.textContent), /%/.test(points.textContent)]).toEqual(['wrap', '22px', 'hidden', 2, true, false]);
+    }
+  });
+
+  it.each(SCREENS)('in Group a name never touches the points beside it, and no number breaks, on %s', (_, width) => {
+    show(width, { startAt: 'wednesday' });
+    press('Group');
+    const [table] = inside(document.body, 'table'), matches = inside(document.body, 'div').filter((el) => /^minmax\(0, 1fr\) \d+px \d+px \d+px minmax\(0, 1fr\)$/.test(el.style.gridTemplateColumns));
+    expect(inside(table, 'thead tr, td').map((el) => el.style.whiteSpace)).toEqual(Array(9).fill('nowrap')); // the head, and two numbers of each team
+    expect(matches.length).toBeGreaterThan(1);
+    expect(matches.filter((el) => !(parseFloat(el.style.columnGap) >= 4))).toEqual([]);
+  });
+
+  it.each(SCREENS)('a name of twenty letters ends in dots wherever it has one line, on %s', (_, width) => {
+    const ours = 'Golden Parachute 401', theirs = 'Wednesday Dip Buyers', manager = 'AlexandraTheGreat', real = createSampleGame({ startAt: 'wednesday' }), swap = (text) => text.replaceAll('Gap & Go', ours).replaceAll('Dip Society', theirs).replaceAll('Maya', manager);
+    /** The facts with other names, wherever one stands in them. */
+    const renamed = (x) => (typeof x === 'string' ? swap(x) : Array.isArray(x) ? x.map(renamed) : x && Object.getPrototypeOf(x) === Object.prototype ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, renamed(v)])) : x);
+    let of, told;
+    window.innerWidth = width;
+    render(<FlagshipGame game={{ ...real, snapshot: () => { const facts = real.snapshot(); if (facts !== of) { of = facts; told = { ...facts, me: renamed(facts.me), rival: renamed(facts.rival), group: renamed(facts.group), teams: renamed(facts.teams) }; } return told; } }} />);
+    const whole = (el) => { const { whiteSpace, overflow, textOverflow } = el.style; return whiteSpace === ONE_LINE.whiteSpace && overflow === ONE_LINE.overflow && textOverflow === ONE_LINE.textOverflow; }, seen = [], bad = [];
+    for (const tab of ['Match', 'Lineup', 'Group', 'Cup'].filter((name) => name !== 'Cup' || width !== ROOMY)) { // a desktop shows both at once
+      press(tab);
+      for (const el of inside(document.body)) if (el.children.length === 0 && [ours, theirs, manager].includes(el.textContent) && el.style.visibility !== 'hidden') { seen.push(el.textContent); if (!whole(el)) bad.push(`${tab}: ${el.textContent}, ${el.outerHTML.slice(0, 160)}`); }
+    }
+    expect(seen.length).toBeGreaterThan(8);
+    expect(bad).toEqual([]);
   });
 });
 
@@ -580,8 +717,11 @@ describe('what scrolls so that the player sees it', () => {
       expect(ways()).toEqual([['scrollBy', 240, behavior]]);
       const room = document.querySelector('main [data-scroll]').lastElementChild;
       expect(room.style.height).toBe('232px'); // what the sheet takes, less what the Huddle's button took before
+      const clear = () => document.querySelector('main [data-scroll]').style.scrollPaddingBottom; // what the keyboard goes to comes up over both
+      expect(clear()).toBe('324px');
       press('Close');
       expect(room.style.height).toBe('0px');
+      expect(clear()).toBe('92px');
       scrolls.length = 0;
       reopen();
     }
@@ -847,6 +987,14 @@ describe('the place of the keyboard', () => {
     expect(at()).toBe('first');
   });
 
+  it('also after a walk through seventy buttons of that part, one after the other', () => {
+    const Long = ({ page = true }) => { const box = useRef(null); useKeepPlace(box); return <div ref={box} tabIndex={-1} data-flagship data-at="game"><button type="button" data-at="first">first</button>{page && <div tabIndex={-1} data-at="page">{Array.from({ length: 70 }, (_, n) => <button key={n} type="button" data-at={`n${n}`}>{n}</button>)}</div>}</div>; };
+    draw(Long);
+    go('first', ...Array.from({ length: 70 }, (_, n) => `n${n}`));
+    draw(Long, { page: false });
+    expect(at()).toBe('first');
+  });
+
   it('passes over what is out of sight or switched off, and has the game itself when nothing else is left', () => {
     for (const second of [{ style: { visibility: 'hidden' } }, { disabled: true }]) { reopen(); draw(Small); go('first', 'second', 'two'); draw(Small, { page: false, second }); expect(at()).toBe('first'); }
     reopen();
@@ -873,6 +1021,26 @@ describe('the place of the keyboard', () => {
     render(null);
     expect(notes(on)).toHaveLength(1);
     expect(notes(off)).toEqual(notes(on));
+  });
+});
+
+describe('what scrolls', () => {
+  it.each(SCREENS)('can be read to its end with the keyboard, also where there is nothing to press, on %s', (_, width) => {
+    show(width, { startAt: 'wednesday' });
+    const box = () => { const el = document.querySelector('main [data-scroll]'); return [el.tabIndex, el.getAttribute('role'), el.getAttribute('aria-label')]; };
+    for (const tab of ['Match', 'Lineup', 'Free agents']) { press(tab); expect([tab, box()]).toEqual([tab, [-1, null, null]]); }
+    press('Group');
+    expect(box()).toEqual([0, 'region', 'Group']);
+  });
+
+  it.each(SCREENS)('holds what is placed inside it, so that no hidden word makes the game longer than the window, on %s', async (_, width) => {
+    const loose = () => all('[data-scroll]').filter((el) => !/relative|absolute/.test(getComputedStyle(el).position)).length, at = (startAt, ...names) => { show(width, { startAt }); const found = [[startAt, loose()]]; for (const name of names) { press(name); found.push([String(name), loose()]); } reopen(); return found; };
+    const found = [...at('loadout', /^Coach: .*Change it$/), ...at('loadout', /^Direction: .*Change it$/), ...at('draft', /^MU, /), ...at('wednesday', 'Lineup', 'Free agents', 'Group', ...(width === PHONE ? [/^Huddle/] : []), 'Plans', 'Record')];
+    show(width, { startAt: 'wednesday' });
+    press(/^GEV, your Star/);
+    press(/^See the plan/);
+    await loaded();
+    expect([...found, ['page', loose()]].filter(([, n]) => n > 0)).toEqual([]);
   });
 });
 

@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { C, tint, type } from '../gameStyle';
+import { AtComma } from './Buttons';
 
 const edge = (color) => `1.5px solid ${color}`;
 const KINDS = {
@@ -17,6 +18,6 @@ const KINDS = {
 export default function ActionButton({ action: { id, text, kind }, onAct, style }) {
   return (
     <button type="button" onClick={() => onAct(id)} disabled={kind === 'off'} aria-pressed={id === 'watch' ? kind === 'watching' : undefined}
-      style={{ minWidth: 0, height: 50, padding: '0 6px', borderRadius: 12, border: edge('transparent'), background: 'transparent', cursor: 'pointer', ...KINDS[kind], ...style }}><span style={{ ...type(14.5, 18, 700, -0.01), whiteSpace: 'nowrap' }}>{text}</span></button>
+      style={{ minWidth: 0, height: 50, padding: '0 6px', borderRadius: 12, border: edge('transparent'), background: 'transparent', cursor: 'pointer', ...KINDS[kind], ...style }}><span style={{ display: 'block', ...type(14.5, 18, 700, -0.01) }}><AtComma>{text}</AtComma></span></button>
   );
 }

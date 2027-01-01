@@ -10,11 +10,11 @@ import FreeTab from '../FreeTab';
 import GroupTab from '../GroupTab';
 import LineupTab from '../LineupTab';
 import MatchTab from '../MatchTab';
-import Spoken from '../Spoken';
 import { BODY, PARTS } from '../huddle/parts';
 import { aboutModel, aboutWhom } from '../model/aboutModel';
 import { momentOf } from '../model/huddleModel';
 import { Choices } from '../parts/Buttons';
+import { asPart } from '../parts/frame';
 import { weekMoves } from '../weekMoves';
 import Dock from './Dock';
 import Match from './Match';
@@ -48,12 +48,11 @@ export default function Week({ facts, act, ui, go, calm, roomy, onEdit, onPage, 
 
   return (
     <div onKeyDown={(e) => { if (e.key === 'Escape' && tapped && !page) go.untap(); }} style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-      <Spoken facts={facts} ui={ui} tapped={tapped} />
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Stage facts={facts} tab={ui.tab} folded={!!page} roomy={roomy} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
         <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
           {/* the tab stays as it was under a stock's page, out of sight and out of reach */}
-          <div ref={scroller} tabIndex={-1} data-scroll="bar" style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', ...(page && AWAY) }}>
+          <div ref={scroller} {...asPart(ui.tab)} data-scroll="bar" style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', outlineOffset: -2, ...(page && AWAY) }}>
             <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', minHeight: '100%', maxWidth: PAGE, margin: '0 auto' }}>{tab()}</div>
           </div>
           {page && <Page facts={facts} ui={ui} on={onPage} roomy={roomy} more={more} />}

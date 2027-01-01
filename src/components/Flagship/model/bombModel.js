@@ -10,8 +10,8 @@ import { endedAs, ownPlan } from './planModel';
 const EPS = 1e-9;
 /** How tall the plot is, in px: the price of the moment has to find a place between the others. */
 export const PLOT = 386;
-/** The scale runs a little past the last bomb and the last bust, and further when the stock did. */
-const TOP = 2.24, BOTTOM = -2.22, AIR = 0.2;
+/** The scale runs a little past the last bomb and the last bust, and further when the stock did, up to MOST: with more on it the bombs' own numbers would lie on each other. What goes beyond that leaves the plot, and its bead waits at the edge. */
+const TOP = 2.24, BOTTOM = -2.22, AIR = 0.2, MOST = 4.2;
 /** The scale lying down ends here on both sides. */
 const LYING = 2.2;
 const LEVELS = [...BOMBS.slice().reverse().map((b) => ({ ...b, up: true })), ...BUSTS.map((b) => ({ ...b, at: -b.at, up: false }))];
@@ -50,14 +50,20 @@ function ticksOf(y, lying) {
   return { up: rows(at.filter((v) => v > 0)), down: rows(at.filter((v) => v < 0)), lying: at.map((v) => `M${lying(v).toFixed(2)} 0V100`).join('') };
 }
 
-/** Where the price of the moment is written, in px from the top: beside its bead, or in the nearest gap between the bombs' own prices, with the one it covers left out. */
+/** Is there room under each level's points for its price: 17 px for the one and 12 for the other, on half a normal day. */
+const hasPrices = (y) => ((y(1.5) - y(2)) * PLOT) / 100 >= 29;
+
+/**
+ * Where the price of the moment is written, in px from the top: beside its bead, or in the nearest room between the numbers of the levels. Between two
+ * bombs it takes the place of the price it covers (`hides`). Within one normal day it stays there, so it never stands over a bomb that is still to come.
+ */
 function spotFor(x, y) {
-  const px = (v) => y(v) * PLOT / 100, beside = px(x) - 14;
-  if (Math.abs(x) < 1) return { at: Math.max(px(1) + 24, Math.min(px(-1) - 39, beside)), hides: null };
-  const gaps = [[2, 1.5], [1.5, 1], [-1, -1.5], [-1.5, -2]].map(([a, b]) => ({ at: (px(a) + 8 + px(b) - 9) / 2 - 13, hides: a }));
-  if (px(2) >= 37) gaps.push({ at: px(2) - 38, hides: null });
-  if (PLOT - px(-2) >= 52) gaps.push({ at: px(-2) + 23, hides: null });
-  return gaps.reduce((a, b) => (Math.abs(b.at - beside) < Math.abs(a.at - beside) ? b : a));
+  const px = (v) => (y(v) * PLOT) / 100, beside = px(x) - 14, under = hasPrices(y) ? 24 : 12, within = { from: px(1) + under, to: px(-1) - 39 };
+  const between = [[2, 1.5], [1.5, 1], [-1, -1.5], [-1.5, -2]].map(([a, b]) => ({ from: px(a) + 8, to: px(b) - 35, hides: a }));
+  const rooms = Math.abs(x) < 1 ? [within] : [...between, { from: 0, to: px(2) - 38 }, { from: px(-2) + under, to: PLOT - 29 }, within];
+  // two lines of text have a little air of their own, so a room may be 4 px too low for them
+  const spots = rooms.filter(({ from, to }) => to > from - 4).map(({ from, to, hides = null }) => ({ at: to < from ? (from + to) / 2 : Math.max(from, Math.min(to, beside)), hides }));
+  return spots.reduce((a, b) => (Math.abs(b.at - beside) < Math.abs(a.at - beside) ? b : a));
 }
 
 /** Does the stock leave the team after today: then no day of its own follows. */
@@ -105,15 +111,15 @@ function marksOf(plan, why, at) {
 
 export function bombModel(facts, page) {
   const { symbol, side, place } = page, { day, step, closeStep, session } = facts, { normalDayPct } = facts.stock(symbol), now = dayOf(facts, page), { base, track, xs, played, plan } = now, started = !!played;
-  const top = Math.max(TOP, ...xs.map((x) => x + AIR)), bottom = Math.min(BOTTOM, ...xs.map((x) => x - AIR)), y = (v) => ((top - v) / (top - bottom)) * 100, lying = (v) => ((Math.max(-LYING, Math.min(LYING, v)) + LYING) / (2 * LYING)) * 100;
+  const top = Math.min(MOST, Math.max(TOP, ...xs.map((x) => x + AIR))), bottom = Math.max(-MOST, Math.min(BOTTOM, ...xs.map((x) => x - AIR))), on = (v) => Math.max(bottom + AIR, Math.min(top - AIR, v)), y = (v) => ((top - v) / (top - bottom)) * 100, lying = (v) => ((Math.max(-LYING, Math.min(LYING, v)) + LYING) / (2 * LYING)) * 100;
   const live = played ? played.x : 0, { hi, lo } = played || { hi: 0, lo: 0 }, end = played?.end || null, ended = started ? endedAs(played) : null, open = started && !end && step < closeStep;
   const priced = Number.isFinite(base), price = (v) => money(!priced || v === 0 ? base : facts.levelAt(symbol, base, v)), move = (v) => percent(v * normalDayPct), atPrice = (p) => { const v = ((p / base - 1) * 100) / normalDayPct; return { y: y(v), lying: lying(v) }; };
   const reached = (at) => started && (at > 0 ? hi >= at - EPS : lo <= at + EPS), up = open ? BOMBS.find((b) => !reached(b.at)) : null, down = open ? BUSTS.find((b) => !reached(-b.at)) : null;
-  const spot = started ? spotFor(live, y) : null, stop = started ? endsAt(now, session) : 0, banked = end?.why === 'bank';
+  const spot = started ? spotFor(on(live), y) : null, stop = started ? endsAt(now, session) : 0, banked = end?.why === 'bank';
   const levels = LEVELS.map((level) => {
     const hit = reached(level.at), next = level.at === up?.at || level.at === -down?.at, banks = !!plan && level.name === plan.bankName && (banked || (!plan.done && plan.atOnce !== 'out'));
     return {
-      ...level, y: y(level.at), lying: lying(level.at), price: price(level.at), move: move(level.at), text: points(level.points), hit, next, faint: started && !hit && !next, hidden: spot?.hides === level.at,
+      ...level, y: y(level.at), lying: lying(level.at), price: price(level.at), move: move(level.at), text: points(level.points), hit, next, faint: started && !hit && !next, hidden: !hasPrices(y) || spot?.hides === level.at,
       tag: banks ? `the plan ${banked ? 'banked' : 'banks'} here` : hit ? (level.up ? 'got it' : 'hit') : next ? 'next' : '', good: banks || (hit && level.up),
     };
   });
@@ -122,9 +128,9 @@ export function bombModel(facts, page) {
     title: `${dayName(facts, day)} \u00b7 30-minute closes`, ticks: ticksOf(y, lying), started, rival: side === 'rival', levels, zero: y(0), lyingZero: lying(0), start: money(base),
     // the day as a line, half hour by half hour, `last` being the one of the close: how far along the day and where on the scale, both in percent of the plot
     last: closeStep,
-    line: track.map((point, k) => ({ ...point, left: (k / closeStep) * 100, y: y(xs[k]) })), ...pathsOf(xs, stop, closeStep, y),
-    check: checked ? { left: (facts.checkStep / closeStep) * 100, y: y(xs[facts.checkStep]), time: marketTime(session.checkMs).replace(/ .*/, '') } : null,
-    bead: started ? { y: y(live), lying: lying(live), down: live < 0, price: money(end ? end.price : facts.price(symbol)), spot: (spot.at / PLOT) * 100, move: move(live), text: { bank: 'Banked', out: 'Got out' }[ended] || `${move(live)} \u00b7 ${open ? 'now' : 'close'}`, ended, when: ended ? 'Done at' : open ? 'Now' : 'Closed at' } : null,
+    line: track.map((point, k) => ({ ...point, left: (k / closeStep) * 100, y: y(on(xs[k])) })), ...pathsOf(xs, stop, closeStep, y),
+    check: checked ? { left: (facts.checkStep / closeStep) * 100, y: y(on(xs[facts.checkStep])), time: marketTime(session.checkMs).replace(/ .*/, '') } : null,
+    bead: started ? { y: y(on(live)), lying: lying(live), down: live < 0, price: money(end ? end.price : facts.price(symbol)), spot: (spot.at / PLOT) * 100, move: move(live), text: { bank: 'Banked', out: 'Got out' }[ended] || `${move(live)} \u00b7 ${open ? 'now' : 'close'}`, ended, when: ended ? 'Done at' : open ? 'Now' : 'Closed at' } : null,
     plan: plan && marksOf(plan, end?.why, atPrice),
     from: priced ? `${started ? 'Start' : 'From'} ${money(base)} \u00b7 ${firstDay ? 'the opening price' : 'the last close'}` : 'No price yet',
     toGo: open ? toGoOf(live, normalDayPct, up, down) : null,

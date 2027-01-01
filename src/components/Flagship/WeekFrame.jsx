@@ -12,7 +12,6 @@ import Huddle from './Huddle';
 import HuddleButton from './HuddleButton';
 import LineupTab from './LineupTab';
 import MatchTab from './MatchTab';
-import Spoken from './Spoken';
 import Stage from './Stage';
 import StockSheet from './StockSheet';
 import { freeLine } from './model/freeModel';
@@ -20,6 +19,7 @@ import { groupLine } from './model/groupModel';
 import { huddleLine } from './model/huddleLine';
 import { lineupDay } from './model/lineupModel';
 import { sheetModel } from './model/sheetModel';
+import { asPart } from './parts/frame';
 import { useShortScreen } from './parts/useMedia';
 import { weekMoves } from './weekMoves';
 
@@ -58,18 +58,17 @@ export default function WeekFrame({ facts, act, ui, go, calm, onEdit }) {
 
   return (
     <div onKeyDown={(e) => { if (e.key === 'Escape' && tapped) go.untap(); }} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      {!ui.page && <Spoken facts={facts} ui={ui} tapped={tapped} />}
       <Stage facts={facts} tab={ui.tab} folded={ui.huddle || short} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
       <main style={{ position: 'relative', flex: 1, minHeight: 0 }}>
-        {/* the tab stays as it was under the Huddle, out of sight and out of reach */}
-        <div ref={scroller} tabIndex={-1} data-scroll style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', ...(ui.huddle && AWAY) }}>
+        {/* the tab stays as it was under the Huddle, out of sight and out of reach; what the keyboard goes to comes up clear of the sheet or the button over its foot */}
+        <div ref={scroller} {...asPart(ui.tab)} data-scroll style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', outlineOffset: -2, scrollPaddingBottom: sheet ? room + 24 : FOOT, ...(ui.huddle && AWAY) }}>
           <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', paddingBottom: FOOT }}>{tab()}</div>
           {/* room to scroll the tapped card clear of the sheet: there at once when it opens, gone gently when it closes */}
           <div aria-hidden="true" style={{ height: sheet ? Math.max(0, room + 24 - FOOT) : 0, transition: sheet ? 'none' : glide('height', 0.3) }} />
         </div>
         {!sheet && !ui.huddle && <div aria-hidden="true" style={{ position: 'absolute', inset: 'auto 0 0', height: 112, background: `linear-gradient(180deg, transparent 0%, ${C.ground} 62%)`, opacity: 0.94, pointerEvents: 'none' }} />}
         {sheet
-          ? <StockSheet key={sheet.symbol} boxRef={sheetBox} sheet={sheet} coach={facts.coach.id} direction={facts.loadout.direction} onClose={go.untap} onSee={() => go.see(sheet.symbol)}
+          ? <StockSheet key={sheet.symbol} boxRef={sheetBox} sheet={sheet} lifted={onSheet.how === 'lift'} coach={facts.coach.id} direction={facts.loadout.direction} onClose={go.untap} onSee={() => go.see(sheet.symbol)}
               onStyle={(style) => act.setStyle(sheet.symbol, style)} onAct={() => { act.study(sheet.symbol); go.untap(); }} />
           : <HuddleButton line={line()} coach={facts.coach.id} away={ui.huddle} onOpen={() => go.openHuddle(facts.over ? 'record' : 'now')} />}
         {ui.huddle && <Huddle facts={facts} ui={ui} calm={calm} on={does.huddle} />}

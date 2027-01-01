@@ -19,7 +19,7 @@ export function weekMoves({ facts, act, ui, go, onEdit, docked = false }) {
   const see = (symbol) => { first(); go.see(symbol); };
   const look = (symbol, side) => (tapped?.symbol === symbol ? go.untap() : tap(symbol, side));
   const sign = (symbol, drop) => act.sign(symbol, drop, facts.styleFor(symbol));
-  const toFree = (symbol) => { first(); go.go('free', symbol && { tapped: { symbol, side: 'free', phase, how: 'look' } }); };
+  const toFree = (symbol) => { first(); go.go('free', symbol && { tapped: { symbol, side: 'free', phase, how: 'look' }, card: symbol }); };
 
   return {
     tapped, look, see,
@@ -29,7 +29,7 @@ export function weekMoves({ facts, act, ui, go, onEdit, docked = false }) {
     /** The clock plays the sample week, and does nothing while a day runs (Stage.jsx ClockButton). While the team waits for an answer it leads to them instead. */
     clock: act.play && (() => {
       if (phase === 'check') { if (docked) { go.go(ui.tab); first(); } else go.openHuddle('now'); return; }
-      if (phase === 'over') go.restart(); else go.untap();
+      if (phase === 'over') go.restart(); else go.moveOn();
       act.play();
     }),
 

@@ -75,15 +75,16 @@ const Actions = ({ actions, onAct }) => (
 /**
  * @param {Object} o
  * @param {Object} o.ui   where the player is (uiState.js); ui.page is { symbol, tab }
+ * @param {string} [o.said] what a screen reader says by itself
  * @param {Object} o.on   what can be done here: act, see, view, close, and what the Analysis view asks for
  * @param {React.ReactNode} [o.more]  what follows at the end of Analysis
  */
-export default function StockPage({ facts, ui, on, calm = false, more = null }) {
+export default function StockPage({ facts, ui, said = '', on, calm = false, more = null }) {
   const scroller = useRef(null), { symbol, tab } = ui.page, page = pageModel(facts, symbol, ui), { alert, actions } = page;
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [symbol, tab]);
   return (
     <Over label={page.name ? `${symbol}, ${page.name}` : symbol} onClose={on.close} calm={calm}>
-      <Spoken facts={facts} ui={ui} />
+      <Spoken text={said} />
       <Header page={page} direction={facts.loadout.direction} onClose={on.close} />
       <Views view={tab} onView={on.view} />
       <ViewPart view={tab} box={scroller} bar={false} style={{ flex: 1 }}>

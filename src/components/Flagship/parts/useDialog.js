@@ -20,10 +20,10 @@ const isThere = (el) => !!el?.isConnected && !el.disabled && getComputedStyle(el
  * @param {{ current: HTMLElement|null }} game the game's own box, for when nothing else is left
  */
 export function useKeepPlace(game) {
-  /** Where the keyboard has been, newest first: { el, part }. */
+  /** Where the keyboard has been, newest first: { el, part }. What is gone from the screen makes room, so a long walk through a page does not push out the place it was opened from. */
   const places = useRef([]);
   useEffect(() => {
-    const note = ({ target }) => { if (target.closest('[data-flagship]')) places.current = [{ el: target, part: target.closest(PART) }, ...places.current.filter(({ el }) => el !== target)].slice(0, 20); };
+    const note = ({ target }) => { if (target.closest('[data-flagship]')) places.current = [{ el: target, part: target.closest(PART) }, ...places.current.filter(({ el }) => el !== target && el.isConnected)]; };
     document.addEventListener('focusin', note);
     return () => document.removeEventListener('focusin', note);
   }, []);

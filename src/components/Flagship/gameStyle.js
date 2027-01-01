@@ -47,9 +47,11 @@ export const FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 export const MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 /** size, line, weight and letter spacing as one style. */
 export const type = (size, line, weight = 500, spacing) => ({ fontSize: size, lineHeight: `${line}px`, fontWeight: weight, ...(spacing ? { letterSpacing: `${spacing}em` } : null) });
-/** A size for words that must stay whole on their line: it shrinks with a phone narrower than the one the game is drawn for. */
+/** A size for words that must stay whole on their line: it shrinks with a phone narrower than `from`, which is the one the game is drawn for if nothing else is said. */
 const PHONE = 390;
-export const fits = (size) => `min(${size}px, ${((size / PHONE) * 100).toFixed(2)}vw)`;
+export const fits = (size, from = PHONE) => `min(${size}px, ${((size / from) * 100).toFixed(2)}vw)`;
+/** The size of a stock's symbol with others beside it: full as long as it has the room, a length in vw and px. Its capitals are three quarters as wide as they are high. */
+export const symbolFits = (size, symbol, room) => `min(${size}px, (${room}) / ${symbol.length * 0.75})`;
 /** A number: monospaced, or in the text font with digits of one width. */
 export const digits = (size, line, weight = 700, spacing = 0) => ({ ...type(size, line, weight, spacing), fontFamily: MONO });
 export const figures = { fontVariantNumeric: 'tabular-nums' };
@@ -105,7 +107,7 @@ ${ROOT} button { font-family: inherit; color: inherit; -webkit-tap-highlight-col
 ${ROOT} :focus-visible { outline: 2px solid var(--ft-ink); outline-offset: 2px; }
 ${ROOT}[tabindex="-1"]:focus, ${ROOT} [tabindex="-1"]:focus { outline: none; }
 ${ROOT} button:active:not(:disabled, [aria-disabled]) { transform: scale(.985); }
-${ROOT} [data-scroll] { scrollbar-width: none; }
+${ROOT} [data-scroll] { position: relative; scrollbar-width: none; }
 ${ROOT} [data-scroll]::-webkit-scrollbar { display: none; }
 ${ROOT} [data-scroll="bar"] { scrollbar-width: thin; scrollbar-color: ${tint('white', 16)} transparent; }
 ${ROOT} [data-scroll="bar"]::-webkit-scrollbar { display: block; }

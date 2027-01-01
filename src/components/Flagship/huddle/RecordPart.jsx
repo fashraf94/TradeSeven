@@ -49,7 +49,7 @@ export default function RecordPart({ facts, on }) {
         <div style={{ marginTop: 8 }}>
           {splits.rows.map((x) => (
             <button key={`${x.when} ${x.text}`} type="button" onClick={() => on.see(x.symbol)} style={{ display: 'flex', alignItems: 'center', width: '100%', minHeight: 44, padding: '0 2px', border: 0, borderBottom: `1px solid ${tint('white', 7)}`, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
-              <span style={{ flex: 'none', width: 46, ...digits(12, 16, 500), color: C.ink3 }}>{x.when}</span><span style={{ flex: 1, minWidth: 0, padding: '5px 0', ...type(13.5, 18) }}>{x.text}</span><span style={{ ...type(14.5, 20, 700), color: PAID[x.way] }}>{x.worth}</span>
+              <span style={{ flex: 'none', width: 46, ...digits(12, 16, 500), color: C.ink3 }}>{x.when}</span><span style={{ flex: 1, minWidth: 0, padding: '5px 8px 5px 0', ...type(13.5, 18) }}>{x.text}</span><span style={{ ...type(14.5, 20, 700), color: PAID[x.way] }}>{x.worth}</span>
             </button>
           ))}
         </div>

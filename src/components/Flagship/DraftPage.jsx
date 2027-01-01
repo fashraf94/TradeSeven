@@ -48,7 +48,7 @@ const Round = ({ round }) => (
   <div style={{ flex: 'none', display: 'grid', gridTemplateColumns: `repeat(${round.length}, minmax(0, 1fr))`, gap: 5, padding: '12px 16px 0' }}>
     {round.map(({ pick, who, ink, symbol, now }) => (
       <div key={pick} style={{ minWidth: 0, height: 40, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', borderRadius: 12, border: `1.5px solid ${now ? inkOf(ink) : tint('white', 9)}`, background: now ? tint('white', 7) : 'transparent', transition: glide('border-color', 0.25) }}>
-        <div style={{ ...type(11.5, 14, 600), color: inkOf(ink), whiteSpace: 'nowrap' }}>{who}</div><div style={{ height: 14, ...digits(11.5, 14) }}>{symbol}</div>
+        <div style={{ maxWidth: '100%', ...type(11.5, 14, 600), color: inkOf(ink), ...ONE_LINE }}>{who}</div><div style={{ height: 14, ...digits(11.5, 14) }}>{symbol}</div>
       </div>
     ))}
   </div>

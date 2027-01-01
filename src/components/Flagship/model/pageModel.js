@@ -57,7 +57,14 @@ function statusOf(facts, s) {
     const as = endedAs(today);
     return say(as ? endedText(facts, today) : closed ? 'It ran to the close' : 'In play', as ? { bank: 'up', out: 'down' }[as] : closed ? null : 'teal', move, role, fact(inPoints(today.points), 'ink'));
   }
-  if (side === 'rival') return say(theirPlace(facts, place), 'rival', ...(!started ? [usual] : today?.status === 'no_data' ? [fact(closed ? 'it did not trade today' : 'no price yet')] : [move, ...(today ? [fact(`${inPoints(today.points)} for them`, 'ink')] : [])]));
+  if (side === 'rival') {
+    const whose = theirPlace(facts, place);
+    if (!started) return say(whose, 'rival', usual);
+    if (!today) return say(whose, 'rival', move);
+    if (today.status === 'no_data') return say(whose, 'rival', fact(closed ? 'it did not trade today' : 'no price yet'));
+    // the price on top of the page goes on after their plan ended, so the move they are paid for says that it did
+    return say(whose, 'rival', today.end ? moved(pct, `${endedAs(today) === 'out' ? 'got out' : 'banked'} at ${percent(pct)}`) : move, fact(`${inPoints(today.points)} for them`, 'ink'));
+  }
   if (!free) return say('On another team', null, started || day > 0 ? ran : usual);
   if (over) return say('Nobody has it', null, ran);
   return say(!has ? 'A free agent, no plan yet' : wait ? 'The plan is waiting' : 'A free agent with a plan', !has ? null : wait ? 'gold' : 'teal', ran, usual);

@@ -16,6 +16,7 @@ import { APP_BAR, AWAY, C, GAME_CSS, LAYER, ROOM } from './gameStyle';
 import DraftPage from './DraftPage';
 import LoadoutPage from './LoadoutPage';
 import LoadoutSheet from './LoadoutSheet';
+import Spoken from './Spoken';
 import StockPage from './StockPage';
 import WeekFrame from './WeekFrame';
 import { roomFor } from './model/freeModel';
@@ -25,6 +26,7 @@ import { Covered } from './parts/frame';
 import { useKeepPlace } from './parts/useDialog';
 import { useLayout } from './parts/useMedia';
 import { useOnePress } from './parts/useOnePress';
+import { useSpoken } from './parts/useSpoken';
 import { useGameUi } from './uiState';
 import WideDraft from './wide/Draft';
 import WideLoadout from './wide/Loadout';
@@ -42,10 +44,11 @@ export default function FlagshipGame({ game, calm = false, bar = true, more = nu
   const box = useRef(null), layout = useLayout(box), wide = layout === 'docked' || layout === 'roomy', roomy = layout === 'roomy';
   const facts = useSyncExternalStore(game.subscribe, game.snapshot), { act } = game, { stage, phase } = facts, { late } = facts.state.draft;
   useKeepPlace(box);
-  const [ui, go] = useGameUi(), once = useOnePress(), openSheet = (what, when = 'now') => go.edit(what, loadoutFor(facts, when), when), { edit } = ui;
+  useOnePress();
+  const [ui, go] = useGameUi(), openSheet = (what, when = 'now') => go.edit(what, loadoutFor(facts, when), when), { edit } = ui, said = useSpoken(facts, ui, wide);
 
   // the week has moved on, so what was tapped before that counts no more
-  useEffect(() => { go.untap(); }, [facts.day, phase, go]);
+  useEffect(() => { go.moveOn(); }, [facts.day, phase, go]);
 
   // the clock ran out while the player was reading: show what the team took for them
   useEffect(() => { if (late) go.clearBoard(); }, [late, go]);
@@ -70,8 +73,8 @@ export default function FlagshipGame({ game, calm = false, bar = true, more = nu
         {stage === 'draft' && <DraftPage facts={facts} ui={ui} calm={calm} on={onDraft} />}
         {stage === 'week' && <WeekFrame facts={facts} act={act} ui={ui} go={go} calm={calm} onEdit={openSheet} />}
       </Covered.Provider>
-      {edit && <LoadoutSheet facts={facts} edit={edit} calm={calm} on={onSheet} />}
-      {ui.page && <StockPage facts={facts} ui={ui} on={onPage} calm={calm} more={more} />}
+      {edit && <LoadoutSheet facts={facts} edit={edit} said={said} calm={calm} on={onSheet} />}
+      {ui.page && <StockPage facts={facts} ui={ui} said={said} on={onPage} calm={calm} more={more} />}
     </div>
   );
   const wideScreens = () => (
@@ -89,9 +92,10 @@ export default function FlagshipGame({ game, calm = false, bar = true, more = nu
   );
 
   return (
-    <div ref={box} onClickCapture={once} tabIndex={-1} data-flagship data-layout={layout || undefined} data-calm={calm || undefined} style={{ position: 'relative', zIndex: bar ? LAYER.game : undefined, height: '100dvh', display: 'flex', flexDirection: 'column', paddingBottom: bar ? APP_BAR : 0, background: C.ground, overflow: 'hidden' }}>
+    <div ref={box} tabIndex={-1} data-flagship data-layout={layout || undefined} data-calm={calm || undefined} style={{ position: 'relative', zIndex: bar ? LAYER.game : undefined, height: '100dvh', display: 'flex', flexDirection: 'column', paddingBottom: bar ? APP_BAR : 0, background: C.ground, overflow: 'hidden' }}>
       <style>{GAME_CSS}</style>
       <NoticeLine />
+      {stage === 'week' && (wide || !(edit || ui.page)) && <Spoken text={said} />}{/* a page over everything says it itself */}
       {layout && <div style={{ ...FILL, position: 'relative' }}>{wide ? wideScreens() : phoneScreens()}</div>}
     </div>
   );

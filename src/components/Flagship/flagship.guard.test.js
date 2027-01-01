@@ -3,8 +3,9 @@
 // WHAT KEEPS THE GAME APART from the rest of the app until it is a live one:
 //   the boundary  the two folders of the game take only the modules named here from the app, and nothing in the app
 //                 takes anything from them but the League screen, and that only when it is asked for
-//   the quiet     no call to a server, nothing saved, nothing written to the console
-//   the look      every color is a token the app defines (BUILD_RULES §10), and no motion of its own (§11)
+//   the quiet     no call to a server, nothing saved, nothing written to the console, and no way around that
+//   the look      every color is a token the app defines (BUILD_RULES §10), no motion of its own (§11), and no style that
+//                 reaches the rest of the app
 // It reads the files as text, in Node, so it sees what is written plainly. What a color comes to only when it is
 // drawn is looked at on every screen the other tests visit (__fixtures__/onScreen.js sound).
 
@@ -14,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { stripComments } from '../SharedResearch/__fixtures__/sourceText';
 import { TOKENS, strangeColors } from './__fixtures__/colors.js';
-import { GAME_CSS } from './gameStyle.js';
+import { C, GAME_CSS } from './gameStyle.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '..', '..', '..');
 const rel = (file) => path.relative(REPO, file).split(path.sep).join('/');
@@ -71,9 +72,38 @@ describe('the quiet', () => {
     const loud = game.filter(({ code }) => /\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\bnew Image\b|\baxios\b|localStorage|sessionStorage|indexedDB|\bcaches\b|document\.cookie|firebase|firestore|\bconsole\b|\bdebugger\b/i.test(code));
     expect(loud.map((f) => f.name)).toEqual([]);
   });
+
+  /** What the words above would not see: files taken by a pattern, a second program, another page, something the browser fetches by itself, a part of the page named by a string, and the app's own style classes. Reading what the address asks for is no way around. */
+  const around = (code) => [...code.matchAll(/\bimport\.meta\b|\bclassName\b|\bWorker\b|\bwindow\s*\.\s*open\b|(?<!new URLSearchParams\(window\.)\blocation\b|\b(?:window|document|globalThis|navigator)\s*\[|\bdangerouslySetInnerHTML\b|\beval\s*\(|<(?:img|image|iframe|link|script|video|audio|object|embed|source)\b/g)].map((m) => m[0]);
+
+  it('goes no way around it either', () => {
+    expect(game.flatMap(({ name, code }) => around(code).map((way) => `${name}: ${way}`))).toEqual([]);
+    const ways = ["import.meta.glob('../../services/*.js', { eager: true })", '<div className="bg-red-500" />', "new Worker(new URL('./x.js'))", "window.open('/')", "window.location.href = '/'", "document['cookie']", '<img src="/api/x" />', '<iframe src="/" />', '<link rel="stylesheet" href="x" />'];
+    expect(ways.filter((code) => around(code).length !== 1)).toEqual([]); // it does see them
+  });
 });
 
 describe('the look', () => {
+  /** What the rules of a style sheet are for, without its moves and the sizes of a screen around them. */
+  const reaches = (css) => css.replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '').replace(/@media[^{]*\{/g, '').match(/[^{}]+(?=\{)/g).flatMap((rule) => rule.split(/,(?![^(]*\))/)).map((part) => part.trim()).filter(Boolean);
+
+  it('reaches nothing outside the game with a style, but the one button the preview puts away', () => {
+    const sheets = game.flatMap(({ name, code }) => [...code.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => `${name.split('/').pop()}: ${m[1]}`));
+    expect(sheets.sort()).toEqual(['FlagshipGame.jsx: {GAME_CSS}', 'FlagshipPreview.jsx: {NO_BUG_BUTTON}']);
+    expect(reaches(GAME_CSS).length).toBeGreaterThan(10);
+    expect(reaches(GAME_CSS).filter((rule) => !rule.startsWith('[data-flagship]'))).toEqual([]);
+    expect([...GAME_CSS.matchAll(/@keyframes\s+(\S+)/g)].map((m) => m[1]).filter((name) => !name.startsWith('fg-'))).toEqual([]); // the name of a move counts for the whole page too
+    const [, hides] = /NO_BUG_BUTTON = '([^']*)'/.exec(game.find(({ name }) => name === `${SCREENS}/FlagshipPreview.jsx`).code);
+    expect(reaches(hides)).toEqual(['button[aria-label="Report a bug"]']);
+    expect(reaches('[data-flagship] a, body { margin: 0 } @media (max-width: 9px) { p { color: inherit } }')).toEqual(['[data-flagship] a', 'body', 'p']); // it does see them
+  });
+
+  it('asks gameStyle.js for no color it does not have, which would be drawn as none', () => {
+    const asked = game.flatMap(({ name, code }) => [...code.matchAll(/\bC\.(\w+)/g)].map((m) => [name, m[1]]));
+    expect(asked.length).toBeGreaterThan(300);
+    expect(asked.filter(([, color]) => !Object.hasOwn(C, color)).map(([name, color]) => `${name}: C.${color}`)).toEqual([]);
+  });
+
   it('names no color itself: each one is a token the app defines, or a mix of them', () => {
     expect(TOKENS.size).toBeGreaterThan(30);
     const raw = game.flatMap(({ name, code }) => [...code.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\((?!var\(--ft-)[^)]*\)?/g)].map((m) => `${name}: ${m[0]}`));

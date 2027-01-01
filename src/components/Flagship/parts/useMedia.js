@@ -14,6 +14,8 @@ export function useMedia(query) {
   return useSyncExternalStore(listen, () => !!ask(query)?.matches, () => false);
 }
 
+/** The narrowest phones, or another one with everything on it made larger. */
+export const useNarrowScreen = () => useMedia('(max-width: 359px)');
 /** A phone with its browser's bars showing, or a small one. */
 export const useLowScreen = () => useMedia('(max-height: 740px)');
 /** A phone on its side. */

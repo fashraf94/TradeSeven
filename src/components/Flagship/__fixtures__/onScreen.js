@@ -139,16 +139,17 @@ export function press(name) {
   act(() => { button.focus(); button.click(); });
   expect(document.activeElement, `after ${name}`).not.toBe(document.body);
 }
-/** A finger or a mouse, at a place and a moment (px and ms). To the game a press by name is a key's, which has neither. */
-export function touch(name, { at, x = 200, y = 600 }) {
-  const el = name instanceof Element ? name : buttons(name)[0], click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y });
+/** A finger or a mouse, at a place and a moment (px and ms): a click, or the `mousedown` before it, with which a button takes the keyboard. To the game a press by name is a key's, which has neither. True when the game kept it. */
+export function touch(name, { at, x = 200, y = 600, type = 'click' }) {
+  const el = name instanceof Element ? name : buttons(name)[0], event = new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y });
   if (!el) throw new Error(`there is no button ${name}, only: ${buttons().map(said).join(' | ')}`);
-  Object.defineProperty(click, 'timeStamp', { value: at });
-  act(() => { el.dispatchEvent(click); });
+  Object.defineProperty(event, 'timeStamp', { value: at });
+  act(() => { el.dispatchEvent(event); });
+  return event.defaultPrevented;
 }
-/** Presses a key where the keyboard is. True when the game kept it, so that the browser does nothing with it. */
-export function key(name, { shift = false } = {}) {
-  const event = new KeyboardEvent('keydown', { key: name, shiftKey: shift, bubbles: true, cancelable: true });
+/** Presses a key where the keyboard is, or holds it down, which the browser tells as the same press again and again. True when the game kept it, so that the browser does nothing with it. */
+export function key(name, { shift = false, repeat = false } = {}) {
+  const event = new KeyboardEvent('keydown', { key: name, shiftKey: shift, repeat, bubbles: true, cancelable: true });
   act(() => { document.activeElement.dispatchEvent(event); });
   return event.defaultPrevented;
 }

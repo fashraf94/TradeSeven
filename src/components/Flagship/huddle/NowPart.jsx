@@ -6,7 +6,7 @@
 // it can also be about the stock on the screen beside it (`about`).
 
 import React from 'react';
-import { C, HIDDEN, digits, soft, tint, type } from '../gameStyle';
+import { C, HIDDEN, digits, fits, soft, tint, type } from '../gameStyle';
 import { Button, CloseButton } from '../parts/Buttons';
 import { Figure, YouMark } from '../parts/Figure';
 import { PlanInPlay } from '../parts/PlanParts';
@@ -41,7 +41,7 @@ function Log({ log, coach }) {
 }
 
 const Row = ({ columns, gap = 8, style, children }) => <div style={{ display: 'grid', gridTemplateColumns: columns, gap, ...style }}>{children}</div>;
-const WORDS = { padding: '0 4px', height: 46 };
+const WORDS = { padding: '0 4px', height: 46 }, MARK = 'min(126px, 35vw)', SMALL = { fontSize: fits(14, 360) };
 /** How the figures feel about it. */
 const MOODS = { study: { shadow: 'researching' }, won: { shadow: 'celebrating', coach: 'celebrating' } };
 
@@ -52,7 +52,7 @@ const MOODS = { study: { shadow: 'researching' }, won: { shadow: 'celebrating', 
  */
 export default function NowPart({ facts, ui, calm, on, docked = false, about = null }) {
   const { moment, away, log, ...team } = huddleModel(facts, ui, docked ? 5 : undefined), { title, line, shadow, coach, scene, note, plan } = about || team, { sign, asks } = about ? {} : team, { symbol } = scene, tie = !about && moment === 'tie', see = () => on.see(symbol);
-  const mark = <Button kind="see" onPress={see} label={`See the plan for ${symbol}`}>See the plan</Button>, open = ui.page?.symbol === symbol;
+  const mark = <Button kind="see" onPress={see} label={`See the plan for ${symbol}`} text={{ fontSize: fits(14.5, 360) }}>See the plan</Button>, open = ui.page?.symbol === symbol;
   return (
     <>
       <Scene scene={scene} coach={facts.coach.id} moods={about ? undefined : moment === 'over' && facts.lead > 0 ? MOODS.won : MOODS[moment]} calm={calm} docked={docked} onSee={see} />
@@ -62,11 +62,11 @@ export default function NowPart({ facts, ui, calm, on, docked = false, about = n
       {plan && <PlanInPlay plan={plan} size={15} gap={12} onStyle={(style) => on.play(symbol, style)} style={{ margin: '13px 4px 0' }} />}
       {note && <NoteRow note={note} onSee={() => on.see(note.symbol)} />}
       {about && <AboutActions about={about} on={on} />}
-      {tie && <Row columns={open ? '1fr' : '126px minmax(0, 1fr)'} style={{ marginTop: 10 }}>{!open && mark}<Button kind="plain" onPress={() => on.side('away')} style={WORDS} text={{ whiteSpace: 'normal', lineHeight: '18px' }}>{away}</Button></Row>}
+      {tie && <Row columns={open ? '1fr' : `${MARK} minmax(0, 1fr)`} style={{ marginTop: 10 }}>{!open && mark}<Button kind="plain" onPress={() => on.side('away')} style={WORDS} text={{ whiteSpace: 'normal', lineHeight: '18px' }}>{away}</Button></Row>}
       {sign && (
         <div style={{ marginTop: 12 }}>
           <Button onPress={() => (sign.symbol ? on.sign(sign.symbol, sign.drop) : sign.ask ? on.team(sign.ask) : on.toFree(symbol))}>{sign.text}</Button>
-          <Row columns="126px repeat(2, minmax(0, 1fr))" gap={4} style={{ marginTop: 8 }}>{mark}<Button kind="plain" onPress={() => on.toFree()} style={WORDS}>Who else?</Button><Button kind="plain" onPress={on.pass} style={WORDS}>Keep my seven</Button></Row>
+          <Row columns={`${MARK} repeat(2, minmax(max-content, 1fr))`} gap={4} style={{ marginTop: 8 }}>{mark}<Button kind="plain" onPress={() => on.toFree()} style={WORDS} text={SMALL}>Who else?</Button><Button kind="plain" onPress={on.pass} style={WORDS} text={SMALL}>Keep my seven</Button></Row>
         </div>
       )}
       {!about && moment === 'study' && <Button onPress={() => on.study(symbol)} style={{ marginTop: 12 }}>Dig deeper on {symbol}</Button>}

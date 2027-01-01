@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { C, tint, type, wash } from './gameStyle';
+import Spoken from './Spoken';
 import { CoachDetails, Done } from './loadout/Parts';
 import { CloseButton } from './parts/Buttons';
 import { DirectionMark, Picked, Studied, Tile } from './parts/Direction';
@@ -88,11 +89,15 @@ const GROUNDS = {
   direction: `linear-gradient(168deg, ${wash('purple', 34)} 0%, ${wash('purple', 16)} 20%, ${C.ground} 42%)`,
 };
 
-/** @param {{ tune: Function, habit: Function, close: Function, done: Function }} on */
-export default function LoadoutSheet({ facts, edit, calm = false, on }) {
+/**
+ * @param {{ tune: Function, habit: Function, close: Function, done: Function }} on
+ * @param {string} [said] what a screen reader says by itself: the week goes on under the sheet
+ */
+export default function LoadoutSheet({ facts, edit, said = '', calm = false, on }) {
   const coach = edit.what === 'coach';
   return (
     <Over label={coach ? 'Your coach' : 'Your direction'} onClose={on.close} calm={calm} background={GROUNDS[edit.what]}>
+      <Spoken text={said} />
       {coach ? <Coach sheet={coachSheet(facts, edit)} calm={calm} on={on} /> : <Direction sheet={directionSheet(facts, edit)} on={on} />}
     </Over>
   );

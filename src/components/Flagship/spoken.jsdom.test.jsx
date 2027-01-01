@@ -113,6 +113,114 @@ describe('a stock\'s page', () => {
   });
 });
 
+describe('each thing once, whatever else is open', () => {
+  const START = 'Nothing needs you. They check the plans at 2:00 PM.', YES = 'You and Coach: keep the plan. Shadow is in. One team.', EVENING = 'Monday is yours. 215 to 112. The call on GEV was worth 83.', MONDAY = [START, SPLIT, YES, EVENING];
+  const ANSWER = /^(Side with Coach|Keep the plan)/, MU = 'Now pick who trades places with MU.', CHANGED = 'You changed it. It counts from the bell.', TEAMS = 'Each agent names one Star. Pick two to trade places.';
+  const PWR = 'Your new signing: Quanta Services. Joins Tuesday. HOOD leaves at the bell. Shadow: Give me one night with PWR.', NIGHT = 'Quanta Services. Shadow studies it tonight. It can be a Star from Tuesday.';
+
+  /** From here to the evening of Monday: everything that is said, with the tie answered where `answer` says. */
+  async function toEvening(game, fresh, answer = () => press(ANSWER)) {
+    const heard = [], until = async (phase) => { for (let n = 0; game.snapshot().phase !== phase; n += 1) { if (n > 900) throw new Error('it never came'); await wait(50); heard.push(...fresh()); } };
+    await until('check');
+    answer();
+    heard.push(...fresh());
+    await until('after');
+    await wait(3000);
+    return [...heard, ...fresh()];
+  }
+  const inHuddle = (width, ...names) => () => { if (width === PHONE) press(HUDDLE); names.forEach((name) => press(name)); if (width === PHONE) press('Close the Huddle'); };
+
+  it.each(SCREENS)('a day is told while the free agents are open, and their card is not read out again, on %s', async (_, width) => {
+    const game = show(width, { startAt: 'monday' });
+    press('Free agents');
+    const fresh = listen();
+    press(/Start Monday$/);
+    expect([...fresh(), ...await toEvening(game, fresh, inHuddle(width, ANSWER))]).toEqual(MONDAY);
+  });
+
+  it.each(SCREENS)('a day is told after its next lineup was changed, and the change only once, on %s', async (_, width) => {
+    const game = show(width, { startAt: 'monday' });
+    ['Lineup', /Start Monday$/, 'Tue'].forEach((name) => press(name));
+    const fresh = listen(), say = (...names) => { names.forEach((name) => press(name)); return fresh(); };
+    expect([say(/^MU, /), say(/^ETN, /)]).toEqual([[MU], [CHANGED]]);
+    expect([say('Match'), say('Lineup', 'Tue'), say(/^MU, /), say(/^MU, /)]).toEqual([[], [], [MU], []]); // gone and back, picked up and put down
+    expect([say('Undo'), say(/^MU, /), say(/^ETN, /)]).toEqual([[TEAMS], [MU], [CHANGED]]);
+    expect(await toEvening(game, fresh, inHuddle(width, ANSWER))).toEqual(MONDAY.slice(1));
+  });
+
+  it.each(SCREENS)('a day is told over a question that is still open, on %s', async (_, width) => {
+    const game = show(width, { startAt: 'monday' }), ask = () => { if (width === PHONE) press(HUDDLE); press(/^Can we win/); };
+    ask();
+    if (width === PHONE) press('Close the Huddle');
+    const fresh = listen();
+    press(/Start Monday$/);
+    const heard = fresh();
+    if (width === PHONE) { ask(); fresh(); }
+    expect([...heard, ...await toEvening(game, fresh)]).toEqual(MONDAY);
+  });
+
+  it.each(SCREENS)('a day is told over a stock\'s page, the answer given there too, and the way back says nothing, on %s', async (_, width) => {
+    const game = show(width, { startAt: 'monday' });
+    [/Start Monday$/, 'GEV, your Star', /^See the plan/].forEach((name) => press(name));
+    expect(now()).toEqual([]); // the page says its own name, and what was said before it is over
+    const fresh = listen();
+    expect(await toEvening(game, fresh)).toEqual(['They split on GEV. You decide.', YES, EVENING]);
+    press(/^Close/);
+    expect(now()).toEqual([]);
+  });
+
+  it.each(SCREENS)('a day is told under the sheet that changes next week\'s coach, on %s', async (_, width) => {
+    const game = show(width, { startAt: 'monday' });
+    press(/Start Monday$/);
+    if (width === PHONE) press(HUDDLE);
+    ['Plans', /^Coach for next week/].forEach((name) => press(name));
+    const heard = [], fresh = listen();
+    for (let n = 0; game.snapshot().phase !== 'check'; n += 1) { if (n > 900) throw new Error('it never came'); await wait(50); heard.push(...fresh()); }
+    expect(heard).toEqual([SPLIT]);
+  });
+
+  it.each(SCREENS)('the tie is not told again after a look at a stock, and its own stock has a sheet only on a phone, on %s', (_, width) => {
+    show(width, { startAt: 'check' });
+    const fresh = listen(), say = (...names) => { names.forEach((name) => press(name)); return fresh(); };
+    expect([now(), say('MU, your Core'), say('MU, your Core'), say('Group'), say('Match')]).toEqual([[SPLIT], [expect.stringMatching(/^Micron\. Shadow: Star for me\. /)], [], [], []]);
+    expect(say('GEV, your Star')).toEqual(width === PHONE ? [GEV] : []); // on a desktop the Huddle goes on about the tie
+  });
+
+  it.each(SCREENS)('a signing and the night it gets are told once, on %s', async (_, width) => {
+    const game = show(width, { startAt: 'monday' });
+    press('Free agents');
+    const fresh = listen(), say = (...names) => { names.forEach((name) => press(name)); return fresh(); };
+    press(/Start Monday$/);
+    await toEvening(game, fresh, inHuddle(width, ANSWER));
+    expect([say(/^Sign PWR/), say('Match'), say('Free agents')]).toEqual([[PWR], [], []]);
+    expect([say(/^Dig deeper on PWR/), say('Group'), say('Free agents')]).toEqual([[NIGHT], [], []]);
+  });
+
+  it.each(SCREENS)('a day goes on while a new stock still waits for its night, on %s', async (_, width) => {
+    const game = show(width, { startAt: 'wednesday' });
+    press('Free agents');
+    const fresh = listen(), heard = [];
+    press(/^Sign NRG/);
+    expect(fresh()).toEqual(['Your new signing: NRG Energy. Joins today. HOOD leaves at the bell. Shadow: Give me one night with NRG.']);
+    press(/Start Wednesday$/);
+    for (let n = 0; game.snapshot().phase !== 'check'; n += 1) { if (n > 2000) throw new Error('it never came'); await wait(50); heard.push(...fresh()); }
+    expect(heard).toEqual(['Nothing needs you. The plans are doing the work.', START, 'They split on NRG. You break the tie. 15 minutes left.']); // nobody is needed before Friday
+  });
+});
+
+describe('whose words they are', () => {
+  it.each(SCREENS)('a rival\'s stock has its place on a phone\'s sheet, and on a desktop the Huddle\'s own words, on %s', (_, width) => {
+    show(width, { startAt: 'monday' });
+    const fresh = listen();
+    press(/^INTC, /);
+    const [words, more] = fresh(), line = 'Still rebuilding its chip business.';
+    expect(more).toBeUndefined();
+    expect(words).toContain(width === PHONE ? `Intel. Shadow: Maya's Core. ${line} Coach: ` : `Intel. Shadow: It can swing. ${line} Coach: `);
+    const [shadow, coach] = words.replace('Intel. Shadow: ', '').split(' Coach: ');
+    for (const sentence of [shadow, coach].flatMap((said) => said.match(/[^.]+/g)).map((s) => s.trim()).filter(Boolean)) expect(text()).toContain(sentence); // and they stand on the screen
+  });
+});
+
 describe('the draft', () => {
   it('says on a wide screen that a plan is being written', async () => {
     const game = show(ROOMY, { startAt: 'draft' }), symbol = game.snapshot().draftBoard().board.find((s) => !game.snapshot().hasPlan(s));

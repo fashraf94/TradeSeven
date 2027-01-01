@@ -195,7 +195,7 @@ describe('the dozen weeks', () => {
         "week: match": "718 looks, 7a188411",
         "week: notes": "718 looks, 75e759a5",
         "week: page analysis": "718 looks, 05cbfc3f",
-        "week: page bombs": "718 looks, c8a13505",
+        "week: page bombs": "718 looks, 784eeef0",
         "week: page chart": "718 looks, 4d52b9ef",
         "week: page levels": "718 looks, c542214b",
         "week: page list": "718 looks, 8d729030",

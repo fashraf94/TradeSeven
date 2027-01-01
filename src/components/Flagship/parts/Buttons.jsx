@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { ChevronRight, X } from 'lucide-react';
-import { C, TOUCH, tint, type } from '../gameStyle';
+import { C, ONE_LINE, TOUCH, tint, type } from '../gameStyle';
 
 const KINDS = {
   primary: { box: { height: 52, borderRadius: 16, border: 0, background: C.teal, color: C.onTeal }, text: type(16, 20, 700) },
@@ -18,12 +18,15 @@ export function Button({ kind = 'primary', children, onPress, label, disabled = 
   const { box, text: own } = KINDS[kind];
   return (
     <button type="button" onClick={onPress} aria-label={label} aria-pressed={pressed} disabled={disabled}
-      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, width: wide ? '100%' : undefined, minWidth: 0, padding: '0 12px', cursor: disabled ? 'default' : 'pointer', ...box, ...style }}>
-      <span style={{ ...own, whiteSpace: 'nowrap', ...text }}>{children}</span>
+      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, width: wide ? '100%' : undefined, minWidth: 0, padding: '0 5px', cursor: disabled ? 'default' : 'pointer', ...box, ...style }}>
+      <span style={{ ...own, ...ONE_LINE, ...text }}>{children}</span>
       {arrow && <ChevronRight aria-hidden="true" size={15} strokeWidth={2.6} style={{ flex: 'none', marginRight: -4 }} />}
     </button>
   );
 }
+
+/** Words that break after their comma, and only there, where a phone has no room for them on one line: "Sign NRG, drop HOOD". */
+export const AtComma = ({ children }) => children.split(', ').map((part, n, { length }) => <React.Fragment key={part}>{n > 0 && ' '}<span style={{ display: 'inline-block' }}>{n < length - 1 ? `${part},` : part}</span></React.Fragment>);
 
 /** A word you can press inside a line of text: Undo, See them. Its hit area is as big as a thumb. */
 export function Link({ children, onPress, size = 13.5, style }) {

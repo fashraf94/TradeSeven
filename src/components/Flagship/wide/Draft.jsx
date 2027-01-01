@@ -38,7 +38,7 @@ const Head = ({ title, count, round }) => (
       <ol aria-label="This round" style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: `repeat(${round.length}, minmax(0, 112px))`, justifyContent: 'end', gap: 6, margin: 0, padding: 0, listStyle: 'none' }}>
         {round.map(({ pick, who, ink, symbol, now }) => (
           <li key={pick} style={{ minWidth: 0, height: 50, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', borderRadius: 15, border: `1.5px solid ${now ? inkOf(ink) : tint('white', 9)}`, background: now ? tint('white', 7) : 'transparent', transition: glide('border-color', 0.25) }}>
-            <span style={{ ...type(13, 17, 600), color: inkOf(ink), whiteSpace: 'nowrap' }}>{who}</span><span style={{ height: 16, ...digits(13, 16) }}>{symbol}</span>
+            <span style={{ maxWidth: '100%', ...type(13, 17, 600), color: inkOf(ink), ...ONE_LINE }}>{who}</span><span style={{ height: 16, ...digits(13, 16) }}>{symbol}</span>
           </li>
         ))}
       </ol>

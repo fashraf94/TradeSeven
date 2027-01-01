@@ -26,6 +26,7 @@ import { pageModel } from './pageModel';
 import { recordModel } from './recordModel';
 import { sevenModel } from './sevenModel';
 import { teamLog } from './teamLog';
+import { money, percent } from '../words';
 
 const ui = (...moves) => moves.reduce(uiReducer, START);
 /** The sample week in jumps, up to a moment. */
@@ -261,9 +262,55 @@ describe('the group and the fuse', () => {
     expect(groupModel(third).road.map((w) => `${w.title}: ${w.text} ${w.foe}`)).toEqual(['Week 1: Won 634\u2013521 Steady Hands', 'Week 2: Lost 498\u2013612 Dip Society', 'Week 3: This week Late Tape', 'Cup: Eight teams ']);
   });
 
+  it('a stock of theirs whose plan is over says so on its page: its price goes on, and they are paid for the move it ended with', () => {
+    const facts = week('check', answer('coach')), at = (day, step, symbol) => pageOf({ ...during(facts, step, { day }), rivalLineup: () => [symbol, 'UNH'], sideOf: () => 'rival' }, symbol).page;
+    const told = ({ change, status }) => [change.text, status.text, ...status.facts.map((f) => `${f.ink} ${f.text}`)];
+    expect(told(at(0, 13, 'GEV'))).toEqual(['5.0%', "Maya's Star", 'up banked at +4.8%', 'ink +141 points for them']);
+    expect(told(at(1, 13, 'VST'))).toEqual(['4.3%', "Maya's Star", 'down got out at \u22123.8%', 'ink \u221276 points for them']);
+    expect(told(at(1, 13, 'NKE'))).toEqual(['2.1%', "Maya's Star", 'up +2.1%', 'ink +57 points for them']);
+  });
+
   it('a day past the last bomb, or past the last bust, stays on the fuse', () => {
     expect([onFuse(0), onFuse(1), onFuse(-1)]).toEqual([50, 70, 30]);
     expect([onFuse(2.4), onFuse(-2.4)]).toEqual([98, 2]);
     expect([onFuse(9), onFuse(-9)]).toEqual([98, 2]);
+  });
+});
+
+describe('a day that goes far past the last bomb or the last bust, on the upright scale', () => {
+  const PLOT = 386, px = (y) => (y * PLOT) / 100, facts = week('check'), { day } = facts, symbol = 'CEG', base = facts.closeBefore(symbol, day), { normalDayPct } = facts.stock(symbol), usual = facts.track(symbol);
+  const priceAt = (x) => base * (1 + (x * normalDayPct) / 100);
+  /** A free agent's page when its day went like this, in normal days and evenly spread over the half hours so far. */
+  function dayLike(days) {
+    const x = usual.map((_, k) => { const at = (k / (usual.length - 1)) * (days.length - 1), a = Math.min(days.length - 2, Math.floor(at)); return days[a] + (days[a + 1] - days[a]) * (at - a); }), own = (mine, theirs) => (s, ...rest) => (s === symbol ? mine : theirs(s, ...rest)), last = days[days.length - 1];
+    const told = { ...facts, track: own(usual.map((t, k) => ({ ...t, price: priceAt(x[k]) })), facts.track), price: own(priceAt(last), facts.price), moveOn: own(last * normalDayPct, facts.moveOn) };
+    return { ...bombModel(told, pageModel(told, symbol, ui(['see', symbol]))), last };
+  }
+  /** Every text on the scale as the letters themselves stand, without the air of their lines: what it says, from and to in px from the top. */
+  const texts = ({ levels, bead }) => [
+    ...levels.flatMap((l) => [{ text: l.text, from: px(l.y) - 6, to: px(l.y) + 5 }, ...(l.hidden ? [] : [{ text: l.price, from: px(l.y) + 10, to: px(l.y) + 18 }])]),
+    { text: bead.price, from: px(bead.spot) + 2, to: px(bead.spot) + 12 }, { text: bead.text, from: px(bead.spot) + 16, to: px(bead.spot) + 24 },
+  ].sort((a, b) => a.from - b.from);
+  const each = Array.from({ length: 101 }, (_, n) => (n - 50) / 10), FAR = [5, 12.5, 25];
+
+  it.each([
+    ['up and up', [0, ...FAR], ...FAR.map((x) => [0, x])], ['down and down', ...FAR.map((x) => [0, -x])], ['back from far above', ...each.map((x) => [0, 5, x])], ['back from far below', ...each.map((x) => [0, -5, x])], ['both, and back', ...each.map((x) => [0, 5, -5, x])], ['a usual day', ...each.filter((x) => Math.abs(x) <= 2).map((x) => [0, x])],
+  ])('no two numbers lie on each other, and everything stays in the plot: %s', (_, ...ways) => {
+    for (const days of ways) {
+      const model = dayLike(days), list = texts(model), said = `after ${days.join(', ')} normal days`;
+      list.slice(1).forEach((t, k) => expect(t.from, `${said}: ${list[k].text} over ${t.text}`).toBeGreaterThanOrEqual(list[k].to));
+      expect(Math.min(...list.map((t) => t.from)), said).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...list.map((t) => t.to)), said).toBeLessThanOrEqual(PLOT + 8); // under the last bust its price may stand beside the line of time
+      [model.bead, model.check, ...model.line].forEach(({ y }) => { expect(y, said).toBeGreaterThan(0); expect(y, said).toBeLessThan(100); });
+      expect([model.bead.price, model.bead.move], said).toEqual([money(priceAt(model.last)), percent(model.last * normalDayPct)]); // wherever it stands, it says how far the stock really went
+    }
+  });
+
+  it('a level keeps its price as long as there is room for it, and the names of two bombs never touch', () => {
+    const hidden = (...days) => dayLike(days).levels.filter((l) => l.hidden).map((l) => l.at);
+    expect([hidden(0, 0.4), hidden(0, 5), hidden(0, -5)]).toEqual([[], [], []]);
+    expect([hidden(0, 1.7), hidden(0, -1.7)]).toEqual([[2], [-1.5]]); // the price of the moment stands there
+    expect(hidden(0, 5, -5, 0.3)).toEqual([2, 1.5, 1, -1, -1.5, -2]);
+    for (const days of [[0, 5], [0, 25], [0, 5, -5], [0, 25, -25]]) { const { levels } = dayLike(days); expect(px(levels[1].y) - px(levels[0].y)).toBeGreaterThan(22); }
   });
 });

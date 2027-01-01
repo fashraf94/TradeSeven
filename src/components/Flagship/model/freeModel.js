@@ -6,7 +6,6 @@
 // part of the answer, played bolder or safer.
 
 import { chartWords, dayName, inPoints, money, nameOf, percent, placeName, score, sentences, shortDay, wayOf } from '../words';
-import { tappedNow } from '../uiState';
 import { canStudy, foundBy } from './huddleLine';
 import { drawPlan, endsLabel, ownPlan } from './planModel';
 import { coachOn, likedBy, voicesOf } from './voicesModel';
@@ -49,17 +48,20 @@ export function roomFor(facts, ui, symbol) {
   return { drop, choices: choices.map((symbol) => ({ symbol, on: symbol === drop, by: by(symbol) })) };
 }
 
-/** The stock on the card: the one just signed, the one the player tapped, else the one the team puts forward. Null when nobody named one. */
-function onTheCard(facts, ui) {
-  const tapped = tappedNow(ui, facts);
-  return facts.signed?.symbol ?? (tapped?.side === 'free' && facts.sideOf(tapped.symbol) === 'free' ? tapped.symbol : foundBy(facts).symbol);
-}
+/** The stock on the card: the one just signed, the one the player put there as long as it is free, else the one the team puts forward. Null when nobody named one. */
+const onTheCard = (facts, { card }) => facts.signed?.symbol ?? (card && facts.sideOf(card) === 'free' ? card : foundBy(facts).symbol);
 
 /** The free agent the team puts before the player, while one can be signed and nobody is looking. */
 export const freeHero = (facts, ui) => (facts.canSign && !facts.state.looking ? onTheCard(facts, ui) : null);
 
+/** What a night with a stock is good for, once the player asked for one. */
+export function nightLine(facts, symbol) {
+  const from = facts.study[symbol];
+  return from == null ? '' : from <= facts.day ? 'Shadow studied it. It can be a Star.' : `Shadow studies it tonight. It can be a Star ${from < facts.days.length ? `from ${dayName(facts, from)}` : 'next week'}.`;
+}
+
 function cardModel(facts, symbol, room) {
-  const { signed, canSign, state, joinDay, day, step, started, study } = facts, { shadow, coach } = facts.answer(), { drop } = signed || room;
+  const { signed, canSign, state, joinDay, day, step, started } = facts, { shadow, coach } = facts.answer(), { drop } = signed || room;
   const making = state.writing[symbol] || null, has = !making && facts.hasPlan(symbol), wait = has && !signed ? facts.waits(symbol, room.drop) : null;
   const place = signed ? Math.max(0, facts.lineup(joinDay).indexOf(symbol)) : facts.joinPlace(symbol, drop), says = voicesOf(facts, { symbol, side: 'free', drop }), quiet = ({ line }) => ({ line });
   // the day somebody new would join is on already only on the last one
@@ -78,7 +80,7 @@ function cardModel(facts, symbol, room) {
     joined: signed && {
       line: joins ? `Joins ${signed.from === day ? 'today' : dayName(facts, signed.from)}. ${signed.drop} leaves at the bell.` : sentences(`On your team. ${signed.drop} left.`, made !== null && `It made you ${inPoints(made)}.`),
       study: canStudy(facts, symbol),
-      studied: study[symbol] == null ? '' : study[symbol] <= day ? 'Shadow studied it. It can be a Star.' : `Shadow studies it tonight. It can be a Star ${study[symbol] < facts.days.length ? `from ${dayName(facts, study[symbol])}` : 'next week'}.`,
+      studied: nightLine(facts, symbol),
     },
   };
 }

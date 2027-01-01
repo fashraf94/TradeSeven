@@ -37,6 +37,12 @@ export function momentOf(facts) {
   return need || (phase === 'open' ? 'quiet' : phase);
 }
 
+/** The moment the week itself is in. A new stock that waits for its night is no part of that: the day goes on all the same. */
+export function weekMoment(facts) {
+  const moment = momentOf(facts);
+  return moment !== 'study' ? moment : facts.phase === 'open' ? 'quiet' : facts.phase;
+}
+
 /** What the day's call turned out to be worth, as a sentence. A plan that went on because one of them had no answer was nobody's call. */
 function worthLine(facts, what) {
   const call = facts.callWorth(facts.day);
@@ -69,6 +75,12 @@ function headOf(facts, moment, { tie, who, found }) {
     default: return ['Nothing needs you', step >= facts.closeStep ? 'That was the closing bell.' : !running(facts).length ? 'Every plan has ended for today.'
       : !facts.checkOf(day) ? 'The plans are doing the work.' : step < facts.checkStep ? `They check the plans at ${marketTime(facts.checkOf(day))}.` : 'The plans run to the close.'];
   }
+}
+
+/** Where the week stands, as a headline and a line. */
+export function weekHead(facts) {
+  const { who, symbol: found } = foundBy(facts), [title, line] = headOf(facts, weekMoment(facts), { tie: tieModel(facts), who, found });
+  return { title, line };
 }
 
 /** The first Star's day so far, in a few words. */

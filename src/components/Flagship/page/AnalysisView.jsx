@@ -41,7 +41,7 @@ function Plan({ plan }) {
   const { title, meta, startWord, startAt, waits, now, ends, bankShown } = plan;
   return (
     <section aria-label={title} style={{ marginTop: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px' }}>
         <span style={{ ...EYEBROW, color: C.teal }}>{title}</span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...type(13, 16, 700) }}><Boldness level={plan.bold} />{plan.label}</span>
         <span style={{ ...META, marginLeft: 'auto', color: INKS[meta.ink] || C.ink3 }}>{meta.text}</span>

@@ -7,22 +7,24 @@
 
 import React from 'react';
 import { FastForward, RotateCcw } from 'lucide-react';
-import { C, DIGITS_TIGHT, LAYER, digits, glide, tint, type } from './gameStyle';
+import { C, DIGITS_TIGHT, LAYER, ONE_LINE, digits, glide, tint, type } from './gameStyle';
 import { Figure } from './parts/Figure';
+import { useNarrowScreen } from './parts/useMedia';
 import { TABS } from './uiState';
 import { stageModel } from './model/stageModel';
 
 const TAB_ROW = 46;
 /** How long the stage takes to fold, in seconds. */
 const MOVE = 0.42;
-/** Where everything stands on the large stage and on the small one, in px. On the small one a score of more than three digits is set smaller, or it runs into the clock: its third number says how many characters have room. */
+/** Where everything stands on the large stage and on the small one, in px. On the small one a long score is set smaller, or it runs into the clock: its third number says how many characters have room. The narrowest phones have none for the two figures as well. */
 const LARGE = { height: 176, radius: 24, mine: [128, 68, 47], theirs: [92, 88, 84], score: [43, 40], inset: 18, bottom: 8 };
-const SMALL = { height: 106, radius: 20, mine: [54, 4, 49], theirs: [47, 9, 53], score: [27, 30, 3.75], inset: 62, bottom: 15 };
+const SMALL = { height: 106, radius: 20, mine: [54, 4, 49], theirs: [47, 9, 53], score: [27, 30, 3.4], inset: 62, bottom: 15 };
+const NARROW = { ...SMALL, score: [27, 30, 5], inset: 18 };
 
 /** The game's sections: the same row, height and lit line as the app's own phone tabs. */
 export function Tabs({ tab, onGo }) {
   return (
-    <nav aria-label="Your game" style={{ position: 'absolute', inset: '0 0 auto', height: TAB_ROW, display: 'grid', gridTemplateColumns: '82px 88px minmax(0, 1fr) 82px', padding: '0 8px', background: C.ground, borderBottom: `1px solid ${tint('white', 9)}` }}>
+    <nav aria-label="Your game" style={{ position: 'absolute', inset: '0 0 auto', height: TAB_ROW, display: 'grid', gridTemplateColumns: 'minmax(0, 82px) minmax(0, 88px) minmax(84px, 1fr) minmax(0, 82px)', padding: '0 8px', background: C.ground, borderBottom: `1px solid ${tint('white', 9)}` }}>
       {TABS.map(({ id, label }) => {
         const on = id === tab;
         return (
@@ -67,12 +69,12 @@ export const Ground = ({ mineShape, seamShape, style }) => (
   </div>
 );
 
-/** A side's name and its score. `at` says where it stands and how large it is. */
+/** A side's name and its score. `at` says where it stands and how large it is. A long name takes no more than its own half. */
 export const Score = ({ side, name, value, at, ink, large }) => {
   const [size, line] = at.name || [13.5, 16], [digit, high, room = Infinity] = at.score;
   return (
-    <div style={{ position: 'absolute', [side]: at.inset, bottom: at.bottom, textAlign: side, transition: glide(`${side}, bottom`, MOVE), pointerEvents: 'none' }}>
-      <div style={{ height: line, ...type(size, line, 600), color: ink, opacity: large ? 1 : 0, transition: glide('opacity', 0.3) }}>{name}</div>
+    <div style={{ position: 'absolute', [side]: at.inset, bottom: at.bottom, maxWidth: `calc(50% - ${at.inset + 5}px)`, textAlign: side, transition: glide(`${side}, bottom`, MOVE), pointerEvents: 'none' }}>
+      <div style={{ height: line, ...type(size, line, 600), color: ink, opacity: large ? 1 : 0, transition: glide('opacity', 0.3), ...ONE_LINE }}>{name}</div>
       <div style={{ ...DIGITS_TIGHT, fontSize: Math.round(digit * Math.min(1, room / value.length)), lineHeight: `${high}px`, transition: glide('font-size, line-height', MOVE) }}>{value}</div>
     </div>
   );
@@ -90,7 +92,7 @@ export const Side = ({ side, place: [size, x, y], drawn, ...figure }) => (
 
 /** @param {boolean} [o.folded] small on Match too: something else has the screen */
 export default function Stage({ facts, tab, folded = false, calm, hint, onGo, onClock }) {
-  const large = tab === 'match' && !folded, at = large ? LARGE : SMALL, { mine, theirs, result, mineShape, seamShape, clock } = stageModel(facts, large);
+  const narrow = useNarrowScreen(), large = tab === 'match' && !folded, at = large ? LARGE : narrow ? NARROW : SMALL, { mine, theirs, result, mineShape, seamShape, clock } = stageModel(facts, large);
   const { me, rival, coach, group } = facts, ground = { inset: `${TAB_ROW}px 0 0`, borderRadius: `0 0 ${at.radius}px ${at.radius}px` };
   const clockAt = large ? { height: 34, size: 13 } : { height: 28, size: 12.5 };
   const pill = onClock
@@ -99,8 +101,7 @@ export default function Stage({ facts, tab, folded = false, calm, hint, onGo, on
   return (
     <header style={{ position: 'relative', zIndex: LAYER.stage, flex: 'none', height: at.height, transition: glide('height', MOVE) }}>
       <Ground mineShape={mineShape} seamShape={seamShape} style={ground} />
-      <Side side="right" place={at.theirs} drawn={LARGE.theirs[0]} coach={rival.coach} owner="rival" calm={calm} />
-      <Side side="left" place={at.mine} drawn={LARGE.mine[0]} coach={coach.id} calm={calm} />
+      {at !== NARROW && <><Side side="right" place={at.theirs} drawn={LARGE.theirs[0]} coach={rival.coach} owner="rival" calm={calm} /><Side side="left" place={at.mine} drawn={LARGE.mine[0]} coach={coach.id} calm={calm} /></>}
       <Corners shown={large} style={ground} />
       <Tabs tab={tab} onGo={onGo} />
       {large ? (
@@ -117,9 +118,9 @@ export default function Stage({ facts, tab, folded = false, calm, hint, onGo, on
           <span style={{ height: 18, marginTop: onClock ? -5 : 3, padding: '0 9px', borderRadius: 9, background: tint('bg-dashboard', 92), ...type(12, 18, 700), pointerEvents: 'none' }}>{result}</span>
         </div>
       )}
-      {hint && (
-        <div style={{ position: 'absolute', zIndex: 2, right: 14, top: 99, padding: '8px 12px', borderRadius: 12, background: C.ink, color: C.onInk, ...type(13, 17, 600), boxShadow: `0 10px 30px ${C.drop}`, animation: 'fg-nudge 1.8s ease-in-out infinite', pointerEvents: 'none' }}>
-          <span aria-hidden="true" style={{ position: 'absolute', right: 26, top: -5, width: 12, height: 12, background: C.ink, transform: 'rotate(45deg)', borderRadius: 2 }} />
+      {hint && ( // under the clock, which is at the right of the large stage and in the middle of the small one
+        <div style={{ position: 'absolute', zIndex: 2, ...(large ? { right: 14 } : { left: 0, right: 0, width: 'fit-content', margin: '0 auto' }), top: 99, padding: '8px 12px', borderRadius: 12, background: C.ink, color: C.onInk, ...type(13, 17, 600), boxShadow: `0 10px 30px ${C.drop}`, animation: 'fg-nudge 1.8s ease-in-out infinite', pointerEvents: 'none' }}>
+          <span aria-hidden="true" style={{ position: 'absolute', right: large ? 26 : 'calc(50% - 6px)', top: -5, width: 12, height: 12, background: C.ink, transform: 'rotate(45deg)', borderRadius: 2 }} />
           Tap the clock to play the day
         </div>
       )}

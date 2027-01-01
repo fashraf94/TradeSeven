@@ -4,7 +4,7 @@
 // on the right, and each stock's day as a fuse that burns toward the middle.
 
 import React from 'react';
-import { C, MONO, WAY, digits, figures, glide, tint, type } from './gameStyle';
+import { C, MONO, ONE_LINE, WAY, digits, figures, glide, tint, type } from './gameStyle';
 import Fuse from './parts/Fuse';
 import { faceLabel } from './model/faceModel';
 import { matchModel } from './model/matchModel';
@@ -28,7 +28,7 @@ export function DayTable({ days, rival, size = 12.5, line = 18, head = 17 }) {
   const lit = (d, radius) => ({ padding: 0, color: d.today ? C.ink : C.ink3, background: d.today ? tint('white', 7) : 'transparent', borderRadius: radius });
   const side = (name, key, ink, radius) => (
     <tr>
-      <th scope="row" style={{ padding: 0, textAlign: 'left', color: ink, fontFamily: 'inherit', ...type(size, line, 600) }}>{name}</th>
+      <th scope="row" style={{ padding: 0, textAlign: 'left', color: ink, fontFamily: 'inherit', ...type(size, line, 600), ...ONE_LINE }}>{name}</th>
       {days.map((d) => <td key={d.name} style={{ ...lit(d, radius), fontFamily: MONO, fontWeight: 700 }}>{d[key]}</td>)}
     </tr>
   );
@@ -45,18 +45,20 @@ export function DayTable({ days, rival, size = 12.5, line = 18, head = 17 }) {
   );
 }
 
-/** One stock of a side: its name, its move, its points and its fuse. The rival's reads from the middle out. */
+/** One stock of a side: its name, its move, its points and its fuse. The rival's reads from the middle out. Where a long symbol and its points fill the line, the move falls out of sight under it. */
 function Stock({ facts, face, whose, on, onTap }) {
   const { symbol, mine, state, points, pct, word, grew } = face, idle = state === 'waiting', turn = mine ? 'row' : 'row-reverse';
   return (
     <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={on} aria-label={faceLabel(facts, face, whose)}
       style={{ minWidth: 0, height: 48, padding: '3px 8px 0', border: 0, borderRadius: 12, background: on ? tint('white', 9) : 'transparent', cursor: 'pointer' }}>
       <span style={{ display: 'flex', flexDirection: turn, alignItems: 'baseline', gap: 6, height: 22 }}>
-        <span style={type(16, 22, 700)}>{symbol}</span>
-        {grew > 0
-          ? <span style={{ height: 18, padding: '0 6px', borderRadius: 9, background: C.gold, color: C.onGold, ...type(12, 18, 800), animation: 'fg-fade .3s ease-out both' }}>+{grew}</span>
-          : <span style={{ ...digits(11.5, 22, 500), color: WAY[wayOf(pct)], whiteSpace: 'nowrap' }}>{word}</span>}
-        <span style={{ [mine ? 'marginLeft' : 'marginRight']: 'auto', ...type(18, 22, 800, -0.02), ...figures, color: points < 0 ? C.down : C.ink }}>{idle ? '' : signed(points)}</span>
+        <span style={{ flex: 1, minWidth: 0, height: 22, display: 'flex', flexDirection: turn, flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6, overflow: 'hidden' }}>
+          <span style={type(16, 22, 700)}>{symbol}</span>
+          {grew > 0
+            ? <span style={{ height: 18, padding: '0 6px', borderRadius: 9, background: C.gold, color: C.onGold, ...type(12, 18, 800), animation: 'fg-fade .3s ease-out both' }}>+{grew}</span>
+            : <span style={{ ...digits(11.5, 22, 500), color: WAY[wayOf(pct)], whiteSpace: 'nowrap' }}>{word}</span>}
+        </span>
+        <span style={{ ...type(18, 22, 800, -0.02), ...figures, color: points < 0 ? C.down : C.ink }}>{idle ? '' : signed(points)}</span>
       </span>
       <Fuse face={face} />
     </button>

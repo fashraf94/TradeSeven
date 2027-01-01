@@ -2,6 +2,8 @@
 //
 // TAP ANY STOCK and this comes up from the bottom, always in the same place:
 // its plan on one line, what both agents say, and the way to its own page.
+// On a phone on its side it takes nearly the whole tab, unless the stock was
+// picked up: then the cards it can trade places with have to stay in sight.
 
 import React from 'react';
 import { C, LAYER, ONE_LINE, tint, type } from './gameStyle';
@@ -10,10 +12,10 @@ import { DirectionMark } from './parts/Direction';
 import { BothSay } from './parts/Figure';
 import { PlanInPlay } from './parts/PlanParts';
 
-export default function StockSheet({ sheet, coach, direction, onClose, onSee, onStyle, onAct, boxRef }) {
+export default function StockSheet({ sheet, lifted = false, coach, direction, onClose, onSee, onStyle, onAct, boxRef }) {
   const { symbol, name, inDirection, plan, shadow, coach: gold, see, act } = sheet;
   return (
-    <section ref={boxRef} tabIndex={-1} aria-label={symbol} style={{ position: 'absolute', zIndex: LAYER.bar, left: 10, right: 10, bottom: 8, maxHeight: 'max(100% - 118px, min(100% - 16px, 300px))', overflowY: 'auto', borderRadius: 22, border: `1.5px solid ${tint('white', 20)}`, background: C.sheet, boxShadow: `0 -10px 44px ${C.shade}`, padding: '10px 8px 14px 14px', animation: 'fg-sheet .24s ease-out both' }}>
+    <section ref={boxRef} tabIndex={-1} aria-label={symbol} style={{ position: 'absolute', zIndex: LAYER.bar, left: 10, right: 10, bottom: 8, maxHeight: `max(100% - 118px, ${lifted ? '50%' : 'min(100% - 16px, 300px)'})`, overflowY: 'auto', borderRadius: 22, border: `1.5px solid ${tint('white', 20)}`, background: C.sheet, boxShadow: `0 -10px 44px ${C.shade}`, padding: '10px 8px 14px 14px', animation: 'fg-sheet .24s ease-out both' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={type(21, 25, 800, -0.02)}>{symbol}</span>
         <span style={{ flex: 1, minWidth: 0, ...type(13, 17), color: C.ink3, ...ONE_LINE }}>{name}</span>

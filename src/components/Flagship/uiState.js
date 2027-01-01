@@ -12,8 +12,8 @@ export const TABS = Object.freeze([
   { id: 'match', label: 'Match' }, { id: 'lineup', label: 'Lineup' }, { id: 'free', label: 'Free agents' }, { id: 'group', label: 'Group' },
 ]);
 
-/** Nothing tapped, nothing open: what every change of place starts from. */
-const CLEAR = Object.freeze({ huddle: false, page: null, tapped: null, question: null, opened: null });
+/** Nothing tapped, nothing open: what every change of place starts from. `card` is the free agent the player put on that tab's card, null for the one the team puts there. */
+const CLEAR = Object.freeze({ huddle: false, page: null, tapped: null, card: null, question: null, opened: null });
 
 export const START = Object.freeze({
   ...CLEAR,
@@ -36,7 +36,7 @@ const MOVES = {
   /** To a tab. It closes whatever was open over the old one. */
   go: (s, tab, more) => ({ ...CLEAR, hint: false, tab, ...more }),
   /** The Huddle opens over the tab the player is on, and closes back to it. `question` is what the player asked both agents there. */
-  openHuddle: (s, huddlePart = 'now') => ({ ...CLEAR, hint: false, huddle: true, huddlePart }),
+  openHuddle: (s, huddlePart = 'now') => ({ ...CLEAR, card: s.card, hint: false, huddle: true, huddlePart }),
   closeHuddle: () => ({ huddle: false, question: null }),
   huddleTo: (s, huddlePart) => ({ huddlePart, question: null }),
   askHuddle: (s, question) => ({ question: s.question === question ? null : question }),
@@ -47,9 +47,12 @@ const MOVES = {
    * the player asks about, 'lift' for one picked up to trade places, 'denied'
    * for one that may not be a Star yet. `phase` is the week's phase it was
    * tapped in; once the week moves on, the tap no longer counts (tappedNow).
+   * But a free agent stays on the card, over the button that signs it, until
+   * the player puts it back, asks something else or leaves the tab.
    */
-  tap: (s, tapped) => ({ tapped, hint: false }),
-  untap: () => ({ tapped: null }),
+  tap: (s, tapped) => ({ tapped, hint: false, ...(tapped.side === 'free' && { card: tapped.symbol }) }),
+  untap: () => ({ tapped: null, card: null }),
+  moveOn: () => ({ tapped: null }),
   showDay: (s, tomorrowOf) => ({ tomorrowOf, tapped: null }),
   setDrop: (s, drop) => ({ drop }),
 

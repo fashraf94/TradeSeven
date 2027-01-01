@@ -9,24 +9,24 @@
 import React, { useRef } from 'react';
 import { Shield, TrendingUp } from 'lucide-react';
 import { BOTH, C, HIDDEN, ONE_LINE, WAY, fits, glide, inkOf, soft, tint, type, wash } from './gameStyle';
-import { Button } from './parts/Buttons';
+import { AtComma, Button } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
 import { BothSay, Figure } from './parts/Figure';
 import { Likes, LikesHead, PlanEnds } from './parts/ListParts';
 import OurPlay from './parts/OurPlay';
 import { Boldness, EmptyPlan, PlanCard } from './parts/PlanParts';
-import { useLowWindow } from './parts/useMedia';
+import { useLowWindow, useNarrowScreen } from './parts/useMedia';
 import { freeModel } from './model/freeModel';
 import { likedText } from './words';
 
 /** How everything is set on a phone, and where there is more room. Text is size and line; the rest is px. */
 const SIZE = {
   phone: {
-    ask: { height: 68, gap: 8, text: [17, 20], small: { height: 38, text: [12.5, 16] } }, say: [14.5, 19], h2: [16.5, 21],
+    ask: { height: 68, gap: 8, text: [fits(17, 360), 20], small: { height: 38, text: [fits(12.5, 360), 16] } }, say: [14.5, 19], h2: [16.5, 21],
     card: { radius: 22, pad: '12px 14px 14px', head: [12.5, 16], symbol: [31, 34], mark: 19, name: [13, 17], plan: [15, 20], bars: 13, ends: { size: 23, height: 10, bomb: 15 }, none: [14, 19], under: 13 },
-    picks: { height: 44, radius: 15, out: 4, name: [13, 17], symbol: [16.5, 20], both: [14.5, 20], shadow: 40, coach: 35, below: 12 },
+    picks: { height: 44, radius: 15, out: 4, name: [13, 17], symbol: [16.5, 20], both: [14.5, 20], shadow: 40, coach: 35, below: 12, tight: { name: [12, 16], symbol: [15, 19], shadow: 27, coach: 24 } },
     room: { label: [12.5, 16], height: 46, radius: 14, gap: 6, symbol: [15, 18], by: [fits(11.5), 14] },
-    act: { height: 48, see: 'min(124px, 31vw)', text: fits(15), line: [14, 19], small: [13, 18] },
+    act: { height: 48, see: 'clamp(112px, 31vw, 124px)', text: fits(15), line: [14, 19], small: [13, 18] },
     row: { height: 46, name: 54, symbol: [16, 21], read: [13, 16] },
     looking: { height: 330, figure: 136, line: 10, title: [18, 23], text: [14, 19] },
   },
@@ -63,7 +63,7 @@ const Big = ({ big, size: { gap, height, text: words }, onAsk }) => (
 );
 /** The three that are always there. */
 const Small = ({ small, size: { height, text: words }, wide, onAsk }) => (
-  <div style={wide ? { flex: 'none', display: 'flex', gap: 8 } : { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, marginTop: 8 }}>
+  <div style={wide ? { flex: 'none', display: 'flex', gap: 8 } : { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(max-content, 1fr))', gap: 6, marginTop: 8 }}>
     {small.map(({ id, text, on }) => (
       <button key={id} type="button" onClick={() => onAsk(id)} aria-pressed={on} style={{ minWidth: 0, height, padding: wide ? '0 16px' : '0 2px', borderRadius: height / 2, ...asked(on) }}><span style={{ ...type(...words, 600, -0.01), whiteSpace: 'nowrap' }}>{text}</span></button>
     ))}
@@ -83,9 +83,10 @@ function Looking({ title, line, coach, calm, size, style }) {
   );
 }
 
-/** What each agent brought back: two halves to switch between, or one when they agree. */
-function Picks({ picks, coach, size, onPick }) {
-  const { height, radius, out, name: words, symbol: large, shadow, coach: gold, below } = size;
+/** What each agent brought back: two halves to switch between, or one when they agree. On a phone a long symbol gets its room from the figures, and the narrowest have none for them. */
+export function Picks({ picks, coach, size, onPick }) {
+  const narrow = useNarrowScreen() && !!size.tight, tight = narrow || [picks.shadow, picks.coach].some((pick) => pick?.symbol?.length > 4);
+  const { height, radius, out, name: words, symbol: large, shadow, coach: gold, below } = { ...size, ...(tight && size.tight) };
   if (picks.both) {
     const { symbol, on } = picks.both;
     return (
@@ -95,7 +96,7 @@ function Picks({ picks, coach, size, onPick }) {
     );
   }
   const half = (who, name, figure) => {
-    const { symbol, on } = picks[who], ink = inkOf(who), box = { minWidth: 0, height, padding: '0 10px 0 4px', borderRadius: radius, border: `1.5px solid ${on ? ink : tint('white', 13)}`, background: on ? soft(ink, 15) : 'transparent', color: on ? C.ink : C.ink2, display: 'flex', alignItems: 'center', gap: 5, textAlign: 'left' };
+    const { symbol, on } = picks[who], ink = inkOf(who), box = { minWidth: 0, height, padding: narrow ? '0 10px' : '0 10px 0 4px', borderRadius: radius, border: `1.5px solid ${on ? ink : tint('white', 13)}`, background: on ? soft(ink, 15) : 'transparent', color: on ? C.ink : C.ink2, display: 'flex', alignItems: 'center', gap: tight ? 3 : 5, textAlign: 'left' };
     if (!symbol) return <div style={box}>{figure}<span style={{ ...type(...words, 600), color: C.ink2 }}><span style={HIDDEN}>{name}: </span>Still looking</span></div>; // it has no answer yet
     return (
       <button type="button" onClick={() => onPick(symbol)} aria-pressed={on} aria-label={`${name} says ${symbol}`} style={{ ...box, cursor: 'pointer' }}>
@@ -105,7 +106,7 @@ function Picks({ picks, coach, size, onPick }) {
   };
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, margin: `-2px -${out}px ${below}px` }}>
-      {half('shadow', 'Shadow', <Figure size={shadow} style={{ margin: '-4px 0 -4px -2px' }} />)}{half('coach', 'Coach', <Figure coach={coach} size={gold} style={{ margin: '-2px 1px -2px 0' }} />)}
+      {half('shadow', 'Shadow', !narrow && <Figure size={shadow} style={{ margin: '-4px 0 -4px -2px' }} />)}{half('coach', 'Coach', !narrow && <Figure coach={coach} size={gold} style={{ margin: '-2px 1px -2px 0' }} />)}
     </div>
   );
 }
@@ -133,7 +134,7 @@ function CardActions({ card, room, left, size: { act, room: roomSize }, on }) {
   const makesRoom = <Room room={room} left={left} size={roomSize} onDrop={on.drop} />; // the page offers to sign a stock that waits too, so who leaves for it is asked here as well
   if (can === 'write') return <Button onPress={() => on.write(symbol)} style={{ height, marginTop: 13, background: C.you, color: C.onYou }} text={words}>Make a plan</Button>;
   if (can === 'see') return see({ height, marginTop: 12 });
-  if (can === 'sign') return <>{makesRoom}{two(<Button onPress={() => on.sign(symbol, room.drop)} style={{ height }} text={words}>{sign}</Button>)}</>;
+  if (can === 'sign') return <>{makesRoom}{two(<Button onPress={() => on.sign(symbol, room.drop)} style={{ height }} text={{ ...words, lineHeight: '18px', whiteSpace: 'normal' }}><AtComma>{sign}</AtComma></Button>)}</>;
   if (can === 'watch') return <>{makesRoom}{two(<Button onPress={() => on.watch(symbol)} pressed={watching} text={words} style={{ height, border: `1.5px solid ${watching ? tint('teal', 50) : 'transparent'}`, ...(watching ? { background: tint('teal', 14), color: C.teal } : null) }}>{watching ? 'Watching it' : 'Tell me when it starts'}</Button>)}</>;
   if (can !== 'signed') return null;
   return (

@@ -16,15 +16,15 @@ const PARTS = [{ id: 'group', label: 'Group' }, { id: 'cup', label: 'Cup' }];
 const SIZE = {
   phone: {
     title: { text: [21, 25], margin: '11px 4px 5px' }, h2: [16, 21], aside: [13, 17], line: [13.5, 18],
-    table: { height: 46, figure: 38, head: [12, 16], name: [15, 19], who: [fits(12), 15], number: 14 },
-    match: { height: 36, columns: '46px 14px 46px', text: [14.5, 18], points: 15, above: 12 },
+    table: { height: 46, figure: 38, head: [fits(12), 16], name: [15, 19], who: [fits(12), 15], number: 14 },
+    match: { height: 36, columns: '46px 6px 46px', gap: 4, text: [14.5, 18], points: 15, above: 12 },
     road: { above: '10px 4px 9px', dot: 18, line: 8, below: 7, title: [13.5, 17], text: [fits(12), 16] },
     cup: { above: 16, least: 164, card: 70, gap: 26, between: 32, side: 34, team: [fits(13), 17], place: [fits(11.5), 15], semi: 50, next: [12.5, 17], final: 88, mark: 32, last: [13, 16] },
   },
   wide: {
     title: { text: [28, 33], margin: '4px 4px 6px' }, h2: [18, 23], aside: [14.5, 19], line: [14.5, 20],
     table: { height: 'clamp(52px, 6.4vh, 66px)', figure: 46, head: [13, 17], name: [17, 21], who: [13.5, 17], number: 16 },
-    match: { height: 46, columns: '54px 18px 54px', text: [16, 20], points: 17, above: 20 },
+    match: { height: 46, columns: '54px 8px 54px', gap: 5, text: [16, 20], points: 17, above: 20 },
     road: { above: '0 4px 14px', dot: 21, line: 9, below: 8, title: [16, 20], text: [14, 19] },
     cup: { above: 22, least: 184, card: 78, gap: 30, between: 36, side: 38, team: [14.5, 19], place: [13, 17], semi: 56, next: [14, 18], final: 98, mark: 36, last: [14.5, 18] },
   },
@@ -40,10 +40,10 @@ function Table({ rows, cutAfter, size: { height, figure, head: small, name, who,
   const head = (text, width, align, padding) => <th scope="col" style={{ width, padding, textAlign: align, fontWeight: 600 }}>{text}</th>;
   return (
     <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
-      <thead><tr style={{ ...type(...small), color: C.ink3 }}>{head('Team', '69%', 'left', '0 0 5px 4px')}{head('Record', '13%', 'right', '0 0 5px')}{head('Points', '18%', 'right', '0 12px 5px 0')}</tr></thead>
+      <thead><tr style={{ ...type(...small), color: C.ink3, whiteSpace: 'nowrap' }}>{head('Team', '66%', 'left', '0 0 5px 4px')}{head('Record', '14%', 'right', '0 0 5px')}{head('Points', '20%', 'right', '0 12px 5px 0')}</tr></thead>
       <tbody>
         {rows.map((row, k) => {
-          const me = row.side === 'you', cell = { height, borderTop: edge(k, me), background: me ? tint('teal', 12) : 'transparent' }, number = { ...cell, padding: 0, textAlign: 'right', fontFamily: MONO, fontSize: digit, fontWeight: 700 };
+          const me = row.side === 'you', cell = { height, borderTop: edge(k, me), background: me ? tint('teal', 12) : 'transparent' }, number = { ...cell, padding: 0, textAlign: 'right', fontFamily: MONO, fontSize: digit, fontWeight: 700, whiteSpace: 'nowrap' };
           return (
             <tr key={row.seat}>
               <th scope="row" style={{ ...cell, padding: '0 0 0 4px', textAlign: 'left', borderRadius: me ? '14px 0 0 14px' : 0 }}>
@@ -61,8 +61,8 @@ function Table({ rows, cutAfter, size: { height, figure, head: small, name, who,
   );
 }
 
-const Match = ({ m, last, size: { height, columns, text, points } }) => (
-  <div style={{ display: 'grid', gridTemplateColumns: `minmax(0, 1fr) ${columns} minmax(0, 1fr)`, alignItems: 'center', height, padding: '0 4px', borderBottom: last ? 0 : `1px solid ${tint('white', 8)}`, ...type(...text, 700) }}>
+const Match = ({ m, last, size: { height, columns, gap, text, points } }) => (
+  <div style={{ display: 'grid', gridTemplateColumns: `minmax(0, 1fr) ${columns} minmax(0, 1fr)`, columnGap: gap, alignItems: 'center', height, padding: '0 4px', borderBottom: last ? 0 : `1px solid ${tint('white', 8)}`, ...type(...text, 700) }}>
     <span style={{ color: m.mine ? C.teal : C.ink, ...ONE_LINE }}>{m.left}</span><span style={{ ...digits(points, text[1]), textAlign: 'right', color: m.behind ? C.ink3 : C.ink }}>{m.own}</span>
     <span style={{ textAlign: 'center', color: C.ink3 }}>{'\u2013'}</span><span style={{ ...digits(points, text[1]), color: m.ahead ? C.ink3 : C.ink }}>{m.theirs}</span><span style={{ textAlign: 'right', ...ONE_LINE }}>{m.right}</span>
   </div>

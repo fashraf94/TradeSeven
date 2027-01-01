@@ -10,7 +10,7 @@
 
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, isOn, key, lastChart, loaded, onScreen, press, reopen, said, scrolls, seen, show, showAs, sound, text, touch, until, wait } from './__fixtures__/onScreen.js';
+import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, isOn, key, lastChart, loaded, onScreen, over, press, render, reopen, said, scrolls, seen, show, showAs, sound, text, touch, until, wait } from './__fixtures__/onScreen.js';
 import { coachOf } from '../../flagship/coaches.js';
 import { LOADOUT } from '../../flagship/sample/people.js';
 
@@ -302,6 +302,38 @@ describe('the free agents', () => {
     await wait(1400);
     expect(isOn('How can we protect our lead?')).toBe(true);
     expect(text()).not.toContain('Looking at');
+    return game;
+  });
+
+  on(ALL, 'the stock the player put on the card stays there, whatever they open over it and however the days go, until they sign it', async (width) => {
+    const game = go(width, 'monday', 'Free agents', /^CEG, /), shown = [], huddle = width === PHONE ? [HUDDLE, 'Close the Huddle'] : ['Plans', 'Now'];
+    const look = (...names) => { names.forEach((name) => press(name)); shown.push(card()); }, at = async (day, phase) => { await until(() => game.snapshot().day === day && game.snapshot().phase === phase); look(); };
+    look('See the plan for CEG', /^Close/); // its own page, and back
+    look(/^HOOD, Ours/, /^Close/); // the page of one of ours
+    look(...huddle);
+    look(/Start Monday$/);
+    await at(0, 'check');
+    look(...(width === PHONE ? [HUDDLE, /^Side with Coach/, 'Close the Huddle'] : [/^Side with Coach/]));
+    await at(0, 'after');
+    look(/Go to Wednesday$/);
+    await at(2, 'before');
+    expect(shown).toEqual(Array(9).fill('CEG, Constellation Energy'));
+    press(/^Sign CEG, drop/);
+    expect(game.snapshot().signed.symbol).toBe('CEG');
+    return game;
+  });
+
+  on(ALL, 'the player\'s own stock gives the card back to the team\'s once they ask something, leave the tab or put it back', (width) => {
+    const game = go(width, 'monday', 'Free agents'), team = card(), mine = () => { press(/^CEG, /); expect(card()).toBe('CEG, Constellation Energy'); };
+    mine();
+    press('Who beats ours?');
+    expect(card()).toBe(team);
+    mine();
+    ['Group', 'Free agents'].forEach((name) => press(name));
+    expect(card()).toBe(team);
+    mine();
+    key('Escape');
+    expect(card()).toBe(team);
     return game;
   });
 
@@ -697,6 +729,56 @@ describe('the second half of a double tap', () => {
     touch('Draft GEV with this plan', { at: 2000 });
     expect([dialog().getAttribute('aria-label'), game.snapshot().state.picks.length]).toEqual(['The draft', length + 1]);
     again(game, 2200);
+  });
+
+  /** What the app has beside the game: its bar at the foot of a phone, one button and the strip over it, both as it builds them. */
+  function appBar() {
+    const bar = document.body.appendChild(document.createElement('nav')), pressed = [];
+    bar.innerHTML = '<button type="button"><span>News</span></button><div><span>Season</span></div>';
+    const [button, strip] = bar.children;
+    button.addEventListener('click', () => pressed.push('News'));
+    strip.addEventListener('click', () => pressed.push('Season'));
+    return { bar, button, strip, word: button.firstChild, pressed };
+  }
+
+  it.each([['the draft\'s last button', 'draft', /^Let the team finish/, 'Go to your match'], ['a stock\'s page', 'monday', /^GEV, your Star/, /^See the plan/, /^Move it in Monday's lineup/], ['a loadout sheet', 'loadout', /^Coach: /, 'Speculator', 'Use this coach']])('does not reach the app\'s own bar, which comes up once %s is gone', async (_, start, ...names) => {
+    const game = go(PHONE, start), last = names.pop(), app = appBar();
+    for (const name of names) press(name);
+    await until(() => has(last));
+    expect(over()).toBeDefined();
+    touch(last, { at: 1000, y: 820 });
+    expect(over()).toBeUndefined();
+    const before = game.snapshot();
+    for (const [el, at] of [[app.word, 1180], [app.strip, 1390], [app.button, 1700]]) { // each one soon after the one before it
+      expect(touch(el, { at, y: 826, type: 'mousedown' })).toBe(true); // nor does the keyboard go there
+      expect(touch(el, { at, y: 826 })).toBe(true);
+    }
+    expect([app.pressed, game.snapshot() === before]).toEqual([[], true]);
+    touch(app.strip, { at: 1800, x: 240, y: 826 }); // beside it
+    expect([touch(app.button, { at: 2201, y: 826, type: 'mousedown' }), touch(app.button, { at: 2201, y: 826 })]).toEqual([false, false]); // and later
+    expect(app.pressed).toEqual(['Season', 'News']);
+    app.bar.remove();
+  });
+
+  it('is not heard any more once the player has left the game', () => {
+    const app = appBar();
+    go(PHONE, 'monday');
+    touch('Lineup', { at: 1000, y: 826 });
+    render(null);
+    touch(app.button, { at: 1100, y: 826 });
+    expect(app.pressed).toEqual(['News']);
+    app.bar.remove();
+  });
+
+  it('is not what a held key does: Enter presses a button once, and goes on everywhere else', () => {
+    const app = appBar();
+    go(PHONE, 'loadout');
+    act(() => buttons('Enter the draft')[0].focus());
+    expect([key('Enter'), key('Enter', { repeat: true }), key('Enter', { repeat: true }), key('Enter')]).toEqual([false, true, true, false]);
+    expect(key('ArrowDown', { repeat: true })).toBe(false); // a held arrow scrolls
+    app.button.focus();
+    expect(key('Enter', { repeat: true })).toBe(false); // the app's own button
+    app.bar.remove();
   });
 
   it('is only what comes at once and in the same place: a press beside it, a key and a press after a miss all count', () => {
