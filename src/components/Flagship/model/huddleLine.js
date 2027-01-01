@@ -5,14 +5,15 @@
 // button says so and shows a 1.
 
 import { STARS } from '../../../flagship/rules.js';
-import { BOMBS, DAYS, marketTime, signed } from '../words';
+import { BOMBS, dayName, marketTime, signed } from '../words';
 import { matchModel } from './matchModel';
 
-/** The morning the two bring the free agents to the player: Wednesday. */
+/** The morning the two bring the free agents to the player: the week's third. */
 export const SIGNING_DAY = 2;
 
 const say = (who, text) => ({ who, text });
 const WHO = Object.freeze({ shadow: 'Shadow', coach: 'Coach', both: 'Both' });
+const QUIET = say('coach', 'Quiet so far. I am changing nothing.');
 
 /** While the day is on: the stock nearest to its next bomb, else the one that has the most of them. */
 function watching(facts) {
@@ -21,23 +22,31 @@ function watching(facts) {
   if (near) return say('coach', `${near.symbol} is ${Math.max(0.1, to(near) * facts.stock(near.symbol).normalDayPct).toFixed(1)}% from a ${BOMBS[near.hits].name}.`);
   const best = faces.filter((f) => f.hits && f.state !== 'out').sort((a, b) => b.hits - a.hits)[0];
   if (best) return say('coach', best.state === 'banked' ? `${best.symbol} is banked at ${signed(best.points)}.` : `${best.symbol} has its ${BOMBS[best.hits - 1].name}. Holding.`);
-  return say('coach', 'Quiet so far. I am changing nothing.');
+  return QUIET;
+}
+
+const COUNT = ['No wins', 'One win', 'Two wins', 'Three wins'];
+/** The player's wins in the group with the week that just ended: 'Two wins'. */
+export function winsText(facts) {
+  const wins = facts.recordOf(facts.seats.you).wins + (facts.lead > 0 ? 1 : 0);
+  return COUNT[wins] ?? `${wins} wins`;
 }
 
 /** What the match is about at this moment. */
 function onMatch(facts) {
-  const { phase, day, lead, signed: signing, today } = facts;
-  if (phase === 'over') return say('coach', lead > 0 ? 'Two wins. See what each of us added.' : lead < 0 ? 'We lost this one. Let us see why.' : 'A tie. See what each of us added.');
-  if (phase === 'after') return say('shadow', `${today.mine >= today.theirs ? 'Good' : 'Rough'} ${DAYS[day]}. ${DAYS[day + 1]} is next.`);
+  const { phase, day, lead, signed: signing, today: { mine, theirs } } = facts;
+  if (phase === 'over') return say('coach', lead > 0 ? `${winsText(facts)}. See what each of us added.` : lead < 0 ? 'We lost this one. Let us see why.' : 'A tie. See what each of us added.');
+  if (phase === 'after') return say('shadow', `${mine > theirs ? 'Good' : mine < theirs ? 'Rough' : 'An even'} ${dayName(facts, day)}. ${dayName(facts, day + 1)} is next.`);
   if (phase === 'open') return watching(facts);
   if (day === 0) {
-    const mine = facts.planned(0)[1], kept = facts.lineup(0).indexOf(mine) < STARS;
-    return say('coach', kept ? `${mine} is my Star. The bell is at ${marketTime(facts.bellOf(0))}.` : 'You changed my Star. I am with you.');
+    const star = facts.planned(0)[1], kept = facts.lineup(0).indexOf(star) < STARS;
+    return say('coach', kept ? `${star} is my Star. The bell is at ${marketTime(facts.bellOf(0))}.` : 'You changed my Star. I am with you.');
   }
   if (signing) return say('shadow', `${signing.symbol} is in. I am watching it closely.`);
   if (facts.behind) return say('both', `We trail by ${-lead}. We can catch up.`);
   if (facts.ahead) return say('both', `We lead by ${lead}. We can protect it.`);
-  return say('shadow', `I found one nobody drafted: ${facts.freeOrder().shadow[0]}.`);
+  const { shadow } = facts.answer();
+  return shadow ? say('shadow', `I found one nobody drafted: ${shadow}.`) : QUIET;
 }
 
 /**
@@ -56,8 +65,8 @@ export function huddleLine(facts, tab, { free, group } = {}) {
 export function needOf(facts) {
   const { phase, day, signed: signing, state } = facts;
   if (phase === 'check') return 'tie';
-  if (phase === 'before' && day === SIGNING_DAY && !signing && !state.passed) return 'sign';
-  return signing && day < DAYS.length - 1 && canStudy(facts, signing.symbol) ? 'study' : null; // one night, so not on the last day
+  if (phase === 'before' && day === SIGNING_DAY && !signing && !state.passed && facts.answer().shadow) return 'sign';
+  return signing && day < facts.days.length - 1 && canStudy(facts, signing.symbol) ? 'study' : null; // one night, so not on the last day
 }
 
 /** A stock nobody has studied, and nobody was asked to. */

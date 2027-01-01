@@ -16,7 +16,8 @@ import { AboutActions, Bubbles, Headline, NoteRow } from './Talk';
 
 const COLUMN = { flex: 'none', width: 28, display: 'flex', justifyContent: 'center' };
 const Did = ({ on, ink }) => <span style={COLUMN}><span style={{ width: 10, height: 10, borderRadius: '50%', background: on ? ink : tint('white', 13) }} /></span>;
-const didBy = ({ shadow, coach, you }) => [shadow && 'Shadow', coach && 'Coach', you && 'you'].filter(Boolean).join(', ');
+/** The same in words, for somebody who cannot see the dots. Nothing when nobody had a hand in it. */
+const didBy = ({ shadow, coach, you }) => { const who = [shadow && 'Shadow', coach && 'Coach', you && 'you'].filter(Boolean).join(', '); return who && ` (${who})`; };
 
 /** What the team did, newest first, with a dot for everybody who had a hand in it. */
 function Log({ log, coach }) {
@@ -30,7 +31,7 @@ function Log({ log, coach }) {
         {log.map((x) => (
           <li key={x.key} style={{ display: 'flex', alignItems: 'center', minHeight: 38, padding: '0 2px', borderTop: `1px solid ${tint('white', 7)}` }}>
             <span style={{ flex: 'none', width: 78, ...digits(12, 16, 500), color: C.ink3 }}>{x.when}</span>
-            <span style={{ flex: 1, minWidth: 0, padding: '5px 6px 5px 0', ...type(13.5, 18) }}>{x.text}<span style={HIDDEN}> ({didBy(x)})</span></span>
+            <span style={{ flex: 1, minWidth: 0, padding: '5px 6px 5px 0', ...type(13.5, 18) }}>{x.text}<span style={HIDDEN}>{didBy(x)}</span></span>
             <Did on={x.shadow} ink={C.shadow} /><Did on={x.coach} ink={C.coach} /><Did on={x.you} ink={C.you} />
           </li>
         ))}

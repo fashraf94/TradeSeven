@@ -8,7 +8,7 @@
 // clock instead of a stock.
 
 import React from 'react';
-import { C, glide, soft, tint, digits, type } from '../gameStyle';
+import { C, WAY, glide, soft, tint, digits, type } from '../gameStyle';
 import { Figure, YouMark } from '../parts/Figure';
 import { useLowScreen } from '../parts/useMedia';
 
@@ -36,7 +36,7 @@ function Line({ who, scene: { side, calls }, at }) {
 const ROUND = 2 * Math.PI * 46;
 /** The ring opens the plan of the stock in it. Without one, or beside its open page, it only shows. In the draft it counts the seconds of the player's pick. */
 function Ring({ scene, at, onSee, children }) {
-  const { symbol, move, fill, tint: name, seconds } = scene, color = TINTS[name], Box = onSee ? 'button' : 'div', press = onSee ? { type: 'button', onClick: onSee, 'aria-label': `See the plan for ${symbol}, ${move.text}` } : seconds !== undefined ? { role: 'timer', 'aria-label': `${seconds} seconds left` } : null;
+  const { symbol, move, fill, tint: name, seconds, see = 'See the plan for' } = scene, color = TINTS[name], Box = onSee ? 'button' : 'div', press = onSee ? { type: 'button', onClick: onSee, 'aria-label': `${see} ${symbol}, ${move.text}` } : seconds !== undefined ? { role: 'timer', 'aria-label': `${seconds} seconds left` } : null;
   return (
     <Box {...press} style={{ position: 'absolute', left: '50%', top: at.top, width: at.ring, height: at.ring, marginLeft: -at.ring / 2, padding: 0, border: 0, borderRadius: '50%', background: `radial-gradient(circle at 50% 38%, ${C.card} 0%, ${C.panel} 72%)`, boxShadow: `0 0 44px ${soft(color, FAINT.includes(name) ? 16 : 38)}`, cursor: onSee ? 'pointer' : undefined, transition: glide('box-shadow') }}>
       <svg aria-hidden="true" viewBox="0 0 106 106" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', transform: 'rotate(-90deg)', color }}>
@@ -44,7 +44,7 @@ function Ring({ scene, at, onSee, children }) {
         {fill > 0 && <circle cx="53" cy="53" r="46" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray={ROUND} style={{ strokeDashoffset: ROUND * (1 - fill), transition: glide('stroke-dashoffset', 0.6) }} />}
       </svg>
       <span style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-        {children || <><span style={type(at.ring > 110 ? 28 : 25, at.ring > 110 ? 30 : 27, 800, -0.03)}>{symbol}</span><span style={{ ...digits(13, 17), color: move.way > 0 ? C.up : move.way < 0 ? C.down : C.ink2 }}>{move.text}</span></>}
+        {children || <><span style={type(at.ring > 110 ? 28 : 25, at.ring > 110 ? 30 : 27, 800, -0.03)}>{symbol}</span><span style={{ ...digits(13, 17), color: WAY[move.way] }}>{move.text}</span></>}
       </span>
     </Box>
   );
@@ -52,7 +52,7 @@ function Ring({ scene, at, onSee, children }) {
 
 /**
  * @param {Object} o
- * @param {Object} o.scene { symbol, move: { text, way }, fill 0 to 1, tint, side, byYou, calls } (model/huddleModel.js), and in the draft { turn, away, seconds } (model/draftModel.js): `calls` = they ask for the player, `turn` = the player's own pick, `away` = nothing here waits for them
+ * @param {Object} o.scene { symbol, move: { text, way }, fill 0 to 1, tint, side, byYou, calls, see } (model/huddleModel.js), and in the draft { turn, away, seconds } (model/draftModel.js): `calls` = they ask for the player, `see` = what a tap on the stock does when it has no plan to show, `turn` = the player's own pick, `away` = nothing here waits for them
  * @param {boolean} [o.docked] the larger one of a wide screen
  * @param {(() => void)|null} [o.onSee] opens the plan of the stock in the ring
  * @param {React.ReactNode} [o.children] what the ring holds instead of a stock

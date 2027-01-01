@@ -7,7 +7,7 @@
 
 import React, { useLayoutEffect, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { C, TWO_LINES, digits, glide, soft, tint, type, wash } from './gameStyle';
+import { C, TWO_LINES, WAY, digits, glide, soft, tint, type, wash } from './gameStyle';
 import ActionButton from './parts/ActionButton';
 import { CloseButton } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
@@ -21,14 +21,19 @@ import { pageModel } from './model/pageModel';
 
 const VIEWS = [{ id: 'plan', text: 'Analysis', lit: C.teal }, { id: 'chart', text: 'Chart', lit: C.teal }, { id: 'bombs', text: '\ud83d\udca3', label: 'BaggerBomb', lit: C.amber }];
 
+/** What the stock did today. A move that reads 0.0% has no arrow and no color. */
+export const Change = ({ change: { text, way }, height = 26, pad = 9, size = 11.5 }) => (
+  <span style={{ flex: 'none', height, padding: `0 ${pad}px`, borderRadius: height / 2, background: soft(WAY[way], 14), color: WAY[way], ...digits(size, height) }}>{way !== 0 && <span role="img" aria-label={way > 0 ? 'up' : 'down'}>{way > 0 ? '\u25b2' : '\u25bc'}</span>}{way !== 0 && ' '}{text}</span>
+);
+
 function Header({ page, direction, onClose }) {
-  const { symbol, name, inDirection, price, change, clock } = page, ink = change?.up ? C.up : C.down;
+  const { symbol, name, inDirection, price, change, clock } = page;
   return (
     <header style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8, height: 54, padding: '0 4px 0 16px' }}>
       <h1 style={{ margin: 0, ...type(18, 24, 800, -0.01) }}>{symbol}</h1>
       <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ minWidth: 0, ...type(14, 16), color: C.ink2, ...TWO_LINES }}>{name}</span>{inDirection && <DirectionMark id={direction} size={15} label="Fits your direction" />}</span>
       <span style={{ flex: 'none', ...digits(14, 20, 700, -0.02) }}>{price}</span>
-      {change && <span style={{ flex: 'none', height: 26, padding: '0 9px', borderRadius: 13, background: soft(ink, 14), color: ink, ...digits(11.5, 26) }}><span role="img" aria-label={change.up ? 'up' : 'down'}>{change.up ? '\u25b2' : '\u25bc'}</span> {change.text}</span>}
+      {change && <Change change={change} />}
       {clock !== null && <PickClock seconds={clock} size={38} style={{ marginLeft: 4 }} />}
       <CloseButton onPress={onClose} />
     </header>

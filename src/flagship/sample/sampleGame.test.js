@@ -11,13 +11,14 @@
 // what three of them had run into.) A change anywhere in the sample moves one.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STARS } from '../rules.js';
+import { CHECK as CHECK_RULE, STARS } from '../rules.js';
 import { PICKS, byPlayer, seatOf } from '../draft.js';
 import { COACHES } from '../coaches.js';
 import { USUAL, dice, playAtRandom } from '../__fixtures__/weeks.js';
+import { factsOf } from './facts.js';
 import { STARTS, createSampleGame } from './sampleGame.js';
 import { SLATE } from './slate.js';
-import { CHECK, CLOSE, timeOf } from './market.js';
+import { CHECK, CLOSE, HALF_HOUR, WEEK, timeOf } from './market.js';
 import { LOADOUT, TEAMS, YOU } from './people.js';
 import { coachOf } from '../coaches.js';
 
@@ -609,6 +610,11 @@ describe('the 2:00 PM check', () => {
   it('goes to the one the player named when the player says nothing', () => {
     expect(answered('away').state.calls[0]).toMatchObject({ how: 'keep', by: 'away', with: 'coach' });
     expect(answered('away', { away: 'shadow' }).state.calls[0]).toMatchObject({ how: 'bank', by: 'away', with: 'shadow' });
+  });
+
+  it('is settled a quarter of an hour later when nobody answers, and the clock never runs behind that', () => {
+    const late = (who, step) => factsOf({ ...answered(who).state, phase: 'open', step }).now - WEEK[0].checkMs;
+    expect([late('coach', CHECK), late('away', CHECK), late('away', CHECK + 1)]).toEqual([0, CHECK_RULE.answerWithinMs, HALF_HOUR]);
   });
 
   it('follows the player, not an order the player gave while the week waited: that one counts from the next check', () => {

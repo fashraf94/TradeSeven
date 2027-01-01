@@ -41,6 +41,7 @@ import { STYLES } from '../../../flagship/rules.js';
 import { SLATE } from '../../../flagship/sample/slate.js';
 import { dice, anyLoadout, fingerprint, playAtRandom } from '../../../flagship/__fixtures__/weeks.js';
 import { START, TABS, tappedNow, uiReducer } from '../uiState';
+import { inPoints } from '../words';
 import { aboutModel, aboutWhom } from './aboutModel';
 import { analysisModel } from './analysisModel';
 import { PLOT, bombModel, levelList } from './bombModel';
@@ -56,6 +57,7 @@ import { coachSheet, directionSheet, firstPage } from './loadoutModel';
 import { matchModel } from './matchModel';
 import { notesOn } from './notesModel';
 import { pageModel } from './pageModel';
+import { endedAs } from './planModel';
 import { recordModel } from './recordModel';
 import { sevenModel } from './sevenModel';
 import { sheetModel } from './sheetModel';
@@ -170,38 +172,38 @@ describe('the dozen weeks', () => {
     }
     expect(Object.fromEntries(Object.entries(said).map(([model, all]) => [model, `${all.length} looks, ${fingerprint(all)}`]))).toMatchInlineSnapshot(`
       {
-        "draft: draft": "246 looks, 0db7faa9",
-        "draft: long": "246 looks, 33daac12",
-        "draft: page analysis": "246 looks, 997626ca",
-        "draft: page bombs": "246 looks, 3e5e759e",
+        "draft: draft": "246 looks, 3b1903e7",
+        "draft: long": "246 looks, 2e572d89",
+        "draft: page analysis": "246 looks, 0bb9af4b",
+        "draft: page bombs": "246 looks, ff06bd00",
         "draft: page chart": "246 looks, a380ee0c",
-        "draft: page levels": "246 looks, 66afe4bd",
-        "draft: page list": "246 looks, 11b1874e",
-        "draft: page page": "246 looks, 41f38991",
-        "draft: talk": "246 looks, 7514deeb",
-        "loadout: coach": "12 looks, 2ef45438",
+        "draft: page levels": "246 looks, 87af63d0",
+        "draft: page list": "246 looks, a5b80406",
+        "draft: page page": "246 looks, faceb448",
+        "draft: talk": "246 looks, 4f9e383b",
+        "loadout: coach": "12 looks, 5c3532d4",
         "loadout: direction": "12 looks, d6456dfb",
         "loadout: first": "12 looks, 4cdae9e0",
-        "loadout: half": "12 looks, 4a50ccf3",
-        "week: about": "710 looks, 16bc11db",
-        "week: cup": "710 looks, b7759922",
-        "week: free": "710 looks, 34c1ebf9",
-        "week: group": "710 looks, 33e3eb53",
-        "week: huddle": "710 looks, f020ea2c",
-        "week: line": "710 looks, e72096a7",
-        "week: lineup": "710 looks, e8bf1141",
-        "week: match": "710 looks, 38de3f45",
-        "week: notes": "710 looks, 495d8752",
-        "week: page analysis": "710 looks, 37fcb132",
-        "week: page bombs": "710 looks, b5c88670",
-        "week: page chart": "710 looks, 6f9838fa",
-        "week: page levels": "710 looks, 368dfdb3",
-        "week: page list": "710 looks, 8f8c936d",
-        "week: page page": "710 looks, 95dea187",
-        "week: record": "710 looks, 7f8c2497",
-        "week: seven": "710 looks, 1f7e7de4",
-        "week: sheet": "710 looks, 5ad2299d",
-        "week: stage": "710 looks, 9ee5ea0a",
+        "loadout: half": "12 looks, 9b44d4f1",
+        "week: about": "702 looks, 73bc4392",
+        "week: cup": "702 looks, f5da802d",
+        "week: free": "702 looks, 057e6a90",
+        "week: group": "702 looks, adf1ae13",
+        "week: huddle": "702 looks, f2e9c4ef",
+        "week: line": "702 looks, 0685bc66",
+        "week: lineup": "702 looks, bda5386b",
+        "week: match": "702 looks, 9a7ef4ea",
+        "week: notes": "702 looks, 1e2c25e9",
+        "week: page analysis": "702 looks, f441519c",
+        "week: page bombs": "702 looks, 65593f25",
+        "week: page chart": "702 looks, 8a3c40d8",
+        "week: page levels": "702 looks, 34047619",
+        "week: page list": "702 looks, 2a60cfd3",
+        "week: page page": "702 looks, 93238048",
+        "week: record": "702 looks, 94342c88",
+        "week: seven": "702 looks, 6811c6dd",
+        "week: sheet": "702 looks, c03953b7",
+        "week: stage": "702 looks, 6b383306",
       }
     `);
   });
@@ -241,9 +243,9 @@ describe('a number that stands in two places is the same number', () => {
       // a stock's page says what its row says
       const { page: p, analysis, bombs } = page, row = match.rows.map((r) => r.mine).find((f) => f.symbol === p.symbol);
       if (today && row && p.place >= 0) {
-        expect(p.status.facts.some((f) => f.text === `${analysisPoints(row.points)} points`) || !!p.tie, `${at} ${p.symbol} ${JSON.stringify(p.status)}`).toBe(true);
+        expect(p.status.facts.some((f) => f.text === inPoints(row.points)) || !!p.tie, `${at} ${p.symbol} ${JSON.stringify(p.status)}`).toBe(true);
         if (p.live && analysis.plan.now) expect(read(analysis.plan.now.text.split(' ')[0]), at).toBe(row.points);
-        expect(bombs.bead.ended, at).toBe(row.end?.why ?? null);
+        expect(bombs.bead.ended, at).toBe(endedAs(row));
       }
     });
   });
@@ -262,7 +264,7 @@ describe('a number that stands in two places is the same number', () => {
       if (bank !== null) expect(bank, where).toBeGreaterThan(start);
       const on = analysis.say?.cards.find((c) => c.on);
       if (on && !p.live) expect([on.win, on.lose], where).toEqual([p.plan.win, p.plan.lose]);
-      if (bombs.plan?.bank && p.planDay === facts.day) expect(bombs.plan.bank.text, where).toBe(`Plan banks ${p.plan.win}`);
+      if (bombs.plan?.bank && p.planDay === facts.day) expect(bombs.plan.bank.text, where).toBe(!p.plan.done ? `Plan banks ${p.plan.win}` : p.plan.off.win ? 'Bank price' : `Plan banked ${p.plan.win}`);
       // the picture stands where the numbers say: out at the left end, the start between, the bank at the right
       expect(p.plan.zero, where).toBeGreaterThan(0);
       expect(p.plan.zero, where).toBeLessThan(100);
@@ -293,8 +295,6 @@ describe('a number that stands in two places is the same number', () => {
   });
 });
 
-const analysisPoints = (n) => `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${Math.abs(n).toLocaleString('en-US')}`;
-
 describe('a button offers only what the rules allow', () => {
   it('on the free agents, a stock\'s page and the lineup', () => {
     const offered = new Set();
@@ -302,7 +302,7 @@ describe('a button offers only what the rules allow', () => {
       const { free, page: { page }, huddle: [huddle], lineup, sheet } = screens;
       for (const { card, room } of free) {
         offered.add(`card ${card.can}`);
-        if (card.can === 'sign') { expect([facts.canSign, facts.sideOf(card.symbol), facts.roster(facts.joinDay).includes(room.drop)], at).toEqual([true, 'free', true]); expect(facts.waits(card.symbol), at).toBeNull(); }
+        if (card.can === 'sign') { expect([facts.canSign, facts.sideOf(card.symbol), facts.roster(facts.joinDay).includes(room.drop)], at).toEqual([true, 'free', true]); expect(facts.waits(card.symbol, room.drop), at).toBeNull(); }
         if (card.can === 'write') expect(facts.hasPlan(card.symbol), at).toBe(false);
         if (card.can === 'signed') expect(facts.signed.symbol, at).toBe(card.symbol);
       }
@@ -315,7 +315,7 @@ describe('a button offers only what the rules allow', () => {
       offered.add(`moment ${huddle.moment}`);
       expect(huddle.moment, at).toBe(momentOf(facts));
       if (huddle.moment === 'tie') expect(huddle.scene.symbol, at).toBe(facts.check(facts.day).symbol);
-      if (huddle.sign?.symbol) expect([facts.canSign, facts.hasPlan(huddle.sign.symbol), facts.waits(huddle.sign.symbol)], at).toEqual([true, true, null]);
+      if (huddle.sign?.symbol) expect([facts.canSign, facts.hasPlan(huddle.sign.symbol), facts.waits(huddle.sign.symbol, huddle.sign.drop)], at).toEqual([true, true, null]);
       expect(lineup[0].canTrade, at).toBe(!facts.started);
       if (sheet?.plan && facts.over) expect(sheet.plan.canChange, at).toBe(false);
     });
@@ -345,14 +345,14 @@ describe('a plan that has ended', () => {
 });
 
 describe('the top of the screen', () => {
-  const at = (lead) => { const [x] = stageModel({ week: { mine: lead, theirs: 0 }, lead, chance: 50, over: false, rival: { manager: 'Maya' }, phase: 'before', day: 0, now: 0 }, true).seamShape.match(/[\d.]+/); return Number(x); };
+  const at = (lead) => { const [x] = stageModel({ week: { mine: lead, theirs: 0 }, lead, chance: 50, over: false, rival: { manager: 'Maya' }, phase: 'before', day: 0, now: 0, dateOf: () => '2027-02-01' }, true).seamShape.match(/[\d.]+/); return Number(x); };
   it('leans toward whoever is behind', () => {
     expect(at(100)).toBeGreaterThan(at(0));
     expect(at(-100)).toBeLessThan(at(0));
     expect(at(5000)).toBe(at(200)); // and never pushes a side off the screen
   });
   it('says who won, or that nobody did', () => {
-    const over = (lead) => stageModel({ week: { mine: 500 + lead, theirs: 500 }, lead, chance: lead >= 0 ? 100 : 0, over: true, rival: { manager: 'Maya' }, phase: 'over', day: 4, now: 0 }, true);
+    const over = (lead) => stageModel({ week: { mine: 500 + lead, theirs: 500 }, lead, chance: lead >= 0 ? 100 : 0, over: true, rival: { manager: 'Maya' }, phase: 'over', day: 4, now: 0, dateOf: () => '2027-02-05' }, true);
     expect([over(3).result, over(-3).result, over(0).result]).toEqual(['You won', 'Maya won', 'A tie']);
     expect([over(0).share, over(0).theirShare]).toEqual([50, 'A tie']);
   });

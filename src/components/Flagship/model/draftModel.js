@@ -8,7 +8,7 @@
 
 import { PICKS, byPlayer, roundOf, seatOf } from '../../../flagship/draft.js';
 import { DRAFT } from '../../../flagship/rules.js';
-import { SETUPS, likedText } from '../words';
+import { SETUPS, likedText, nameOf } from '../words';
 import { drawPlan } from './planModel';
 
 /** How many stocks the board shows, best first. */
@@ -54,14 +54,14 @@ export function headOf(facts, turn) {
 
 /** What each agent wants now, and what its card says while they talk it over. */
 function wantsOf(facts, turn) {
-  const left = facts.draftBoard(), { talk } = facts.state.draft, decided = talk?.said === 'who';
+  const left = facts.draftBoard(), { talk } = facts.state.draft, decided = talk?.said === 'who', another = ownPicks(facts.seats.you).some((p) => p > turn.pick && !byPlayer(p));
   const card = (who) => {
-    const symbol = left[who][0], { name, fact, normalDayPct } = facts.stock(symbol), takes = decided && (talk.by === who || talk.by === 'both'), waits = decided && !takes;
+    const symbol = left[who][0], { fact, normalDayPct } = facts.stock(symbol), takes = decided && (talk.by === who || talk.by === 'both'), waits = decided && !takes;
     return {
-      who, symbol, name: name === symbol ? '' : name, plan: starPlan(facts, symbol),
+      who, symbol, name: nameOf(facts.stock(symbol)), plan: starPlan(facts, symbol),
       line: who === 'shadow' ? fact : facts.coachLine(symbol), more: who === 'shadow' ? facts.studyLine(symbol) : `${normalDayPct.toFixed(1)}% on a normal day`,
       state: turn.mine ? 'yours' : takes ? 'takes' : waits ? 'waits' : talk ? 'wants' : 'quiet',
-      text: turn.mine ? `Draft ${symbol}` : takes ? `Takes ${symbol}` : waits ? 'Next one is mine' : `Wants ${symbol}`,
+      text: turn.mine ? `Draft ${symbol}` : takes ? `Takes ${symbol}` : waits ? (another ? 'Next one is mine' : 'Fine with me') : `Wants ${symbol}`,
     };
   };
   const [shadow, coach] = AGENTS.map(card);
@@ -79,10 +79,10 @@ export function afterIt(facts, turn, symbol) {
 
 function rowsOf(facts, turn, open, most) {
   return facts.draftBoard().board.slice(0, most).map((symbol) => {
-    const { name, fact, setup, normalDayPct } = facts.stock(symbol), plan = facts.hasPlan(symbol) ? starPlan(facts, symbol) : null, likes = facts.wantedBy(symbol), inDirection = facts.fitsDirection(symbol);
+    const { fact, setup, normalDayPct } = facts.stock(symbol), name = nameOf(facts.stock(symbol)), plan = facts.hasPlan(symbol) ? starPlan(facts, symbol) : null, likes = facts.wantedBy(symbol), inDirection = facts.fitsDirection(symbol);
     const row = {
       symbol, name, inDirection, plan, likes, open: symbol === open, read: SETUPS[setup].line, usual: `${normalDayPct.toFixed(1)}%`,
-      label: `${symbol}, ${name}${plan ? `, ${plan.win} if it works, ${plan.lose} if it fails` : ', no plan yet'}${inDirection ? ', fits your direction' : ''}${likedText(likes)}`,
+      label: `${[symbol, name].filter(Boolean).join(', ')}${plan ? `, ${plan.win} if it works, ${plan.lose} if it fails` : ', no plan yet'}${inDirection ? ', fits your direction' : ''}${likedText(likes)}`,
     };
     if (!row.open) return row;
     return { ...row, shadow: `${fact} ${facts.studyLine(symbol)}`, coach: facts.coachLine(symbol), draft: turn.mine ? `Draft ${symbol}` : 'Wait for your pick', after: afterIt(facts, turn, symbol) };
@@ -100,11 +100,11 @@ export function draftModel(facts, ui, most = BOARD) {
     full, mine, seconds: turn.seconds, head: headOf(facts, turn), count: full ? `${PICKS} of ${PICKS + facts.draftBoard().board.length} stocks are gone` : `Round ${roundOf(pick) + 1} of ${DRAFT.rounds}`,
     slots: ownPicks(seats.you).map((p, k) => {
       const symbol = picks[p] ?? null, hand = byHand(p), now = !full && ours && p === pick;
-      return { round: k + 1, symbol, now, ink: hand ? 'you' : 'shadow', who: hand ? 'You' : 'Team', name: symbol ? facts.stock(symbol).name : now ? (hand ? 'Your pick' : 'Choosing') : '' };
+      return { round: k + 1, symbol, now, ink: hand ? 'you' : 'shadow', who: hand ? 'You' : 'Team', name: symbol ? nameOf(facts.stock(symbol)) : now ? (hand ? 'Your pick' : 'Choosing') : '' };
     }),
     round: Array.from({ length: DRAFT.teams }, (_, k) => roundOf(pick) * DRAFT.teams + k).map((p) => ({ pick: p, who: who(p), ink: inkOf(p), symbol: picks[p] ?? '', now: !full && p === pick })),
     wants: full ? null : wantsOf(facts, turn), rows,
-    team: drafted.map(({ symbol, pick: p, byYou }) => ({ symbol, name: facts.stock(symbol).name, byYou, who: byYou ? 'Your pick' : byPlayer(p) ? 'Picked for you' : 'Team pick' })),
+    team: drafted.map(({ symbol, pick: p, byYou }) => ({ symbol, name: nameOf(facts.stock(symbol)), byYou, who: byYou ? 'Your pick' : byPlayer(p) ? 'Picked for you' : 'Team pick' })),
     finish: draft.running ? { text: 'Drafting...', off: true } : { text: 'Let the team finish my draft', off: false },
   };
 }

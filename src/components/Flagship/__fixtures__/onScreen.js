@@ -112,8 +112,10 @@ export function said(el) {
 export const over = () => [...document.querySelectorAll('[aria-modal="true"]')].pop();
 const scope = () => over() || document.body;
 export const all = (selector) => [...scope().querySelectorAll(selector)].filter((el) => !unseen(el));
+/** One of the fourteen stocks on Match, by whose it is: "GEV, your Star". What it says after that changes with the day. */
+const FACE = /^[A-Z]+, .+ (Star|Core|Support)$/;
 /** The buttons of a name; some are found by a word of it. */
-export const buttons = (name) => all('button').filter((b) => name === undefined || (typeof name === 'string' ? said(b) === name : name.test(said(b))));
+export const buttons = (name) => all('button').filter((b) => name === undefined || (typeof name === 'string' ? said(b) === name || (FACE.test(name) && said(b).startsWith(`${name}, `)) : name.test(said(b))));
 export const has = (name) => buttons(name).length > 0;
 export const text = () => said(scope());
 export const dialog = () => over() || all('[role="dialog"]').pop();
@@ -166,17 +168,24 @@ export function seen(el = scope(), found = []) {
 
 const points = (n) => `${n < 0 ? '\u2212' : ''}${Math.abs(n).toLocaleString('en-US')}`;
 
-/** What has to be true of every screen: each button has a name, nothing is broken, no gain is written in red, and the score is the week's own. */
+/** The points, moves and prices on a button that its name leaves out. The one that went quiet, the end a plan did not get to, may stay out. */
+function unsaid(button) {
+  const words = [...button.querySelectorAll('*')].filter((el) => inkOf(el) !== C.ink3).flatMap((el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data)).join(' ');
+  return (words.match(/[+\u2212]\d[\d,]*(\.\d+)?%?|\d+\.\d%|\$[\d,]+(\.\d+)?/g) || []).filter((number) => !said(button).includes(number));
+}
+
+/** What has to be true of every screen: each button has a name that says every number on it, nothing is broken, no gain is written in red, and the score is the week's own. */
 export function sound(game) {
   const facts = game.snapshot();
   for (const b of all('button')) {
     expect(said(b), b.outerHTML.slice(0, 200)).not.toBe('');
+    expect(unsaid(b), said(b)).toEqual([]);
     expect(b.parentElement.closest('button')).toBeNull();
     expect(b.getAttribute('type')).toBe('button');
   }
   const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(text()).not.toMatch(/undefined|NaN|\[object|null/);
+  expect(text()).not.toMatch(/undefined|NaN|\[object|null|\( *\)/);
   const wrong = [], look = (el) => el.childNodes.forEach((node) => { if (node.nodeType === 1) look(node); else if (node.nodeType === 3) { const n = signed(node); if (n && (n.up ? n.loss : n.gain)) wrong.push(n.words); } });
   look(scope());
   expect(wrong).toEqual([]);

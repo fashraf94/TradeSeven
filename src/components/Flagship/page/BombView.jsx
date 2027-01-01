@@ -71,7 +71,7 @@ function Plot({ model, ink }) {
 
 /** The upright scale: every level with its points and price, and the stock on it. */
 function Scale({ model, ink }) {
-  const { levels, zero, bead } = model, top = levels[0].y, bottom = levels[levels.length - 1].y, fill = bead?.down ? C.out : ink, says = { bank: C.bank, call: C.bank, out: C.out }[bead?.ended] || ink;
+  const { levels, zero, bead } = model, top = levels[0].y, bottom = levels[levels.length - 1].y, fill = bead?.down ? C.out : ink, says = { bank: C.bank, out: C.out }[bead?.ended] || ink;
   return (
     <div style={{ position: 'relative', minHeight: 0 }}>
       <div style={{ position: 'absolute', left: 6, top: `calc(${top}% - 6px)`, height: `calc(${bottom - top}% + 12px)`, width: 10, borderRadius: 5, border: `1px solid ${tint('white', 20)}`, background: C.panel }} />
@@ -117,6 +117,8 @@ function Lying({ model, ink }) {
   );
 }
 
+/** A sign for the eye alone: a screen reader goes by the words. */
+const Arrow = ({ children }) => <span aria-hidden="true">{children} </span>;
 const LINE = { borderBottom: `1px solid ${tint('white', 8)}` };
 const Name = ({ children, line }) => <div style={{ flex: 1, minWidth: 0 }}><div style={type(13.5, 18, 700)}>{children}</div><div style={{ ...digits(11, 15, 500), color: C.ink3 }}>{line}</div></div>;
 function Row({ row }) {
@@ -128,7 +130,7 @@ function Row({ row }) {
       </div>
     );
   }
-  if (row.kind === 'out') return <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 -10px', padding: '8px 10px', borderRadius: 10, background: tint('neg', 11) }}><Name line={`${row.move} \u00b7 ${row.price}`}>The plan gets out</Name><div style={{ ...digits(14.5, 18), color: C.out }}>{row.points}</div></div>;
+  if (row.kind === 'out') return <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 -10px', padding: '8px 10px', borderRadius: 10, background: tint('neg', 11) }}><Name line={`${row.move} \u00b7 ${row.price}`}>{row.name}</Name><div style={{ ...digits(14.5, 18), color: C.out }}>{row.points}</div></div>;
   return <div style={{ padding: '8px 0', ...LINE, ...digits(12.5, 17, row.kind === 'now' ? 700 : 500), color: row.kind === 'now' ? C.teal : C.ink2 }}>{row.text}</div>;
 }
 
@@ -142,7 +144,7 @@ export default function BombView({ facts, page }) {
         <div style={AXIS}><span style={{ position: 'absolute', left: 0 }}>9:30</span>{check && <span style={{ position: 'absolute', left: `${check.left}%`, transform: 'translateX(-50%)', color: C.gold }}>{check.time}</span>}<span style={{ position: 'absolute', right: EDGE }}>{marketTime(facts.session.closeMs)}</span></div>
       </div>
       <div style={{ marginTop: 12, ...digits(12, 17, 500), color: C.ink2 }}>{model.from}</div>
-      {toGo && <div style={{ marginTop: 4, ...digits(12, 17), color: C.gold }}>{toGo.up}<span style={{ marginLeft: 14, fontWeight: 500, color: C.ink3 }}>{toGo.down}</span></div>}
+      {toGo && <div style={{ marginTop: 4, ...digits(12, 17), color: C.gold }}><Arrow>{'\u2191'}</Arrow>{toGo.up}{toGo.down && <span style={{ marginLeft: 14, fontWeight: 500, color: C.ink3 }}><Arrow>{'\u2193'}</Arrow>{toGo.down}</span>}</div>}
       <Lying model={model} ink={ink} />
       <div style={{ ...EYEBROW, margin: '14px 0 4px', color: C.ink3 }}>{started && !toGo ? 'What happened' : 'What has to happen'}</div><div style={type(14, 20)}>{model.story}</div>
       <div style={{ ...EYEBROW, marginTop: 20, color: C.ink3 }}>All levels</div>

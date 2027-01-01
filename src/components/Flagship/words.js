@@ -6,26 +6,44 @@
 import { BAGGER_TIERS, BUST_TIERS, CONVICTION_MULTIPLIERS } from '../../constants/baggerBombScoring';
 import { PLACES } from '../../flagship/rules.js';
 
-export const DAYS = Object.freeze(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
-export const SHORT = Object.freeze(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/**
+ * A day of the week by its number in it: 'Monday'. It goes by the day's own date, because a week with a holiday does not
+ * start on a Monday, or misses a day. Empty for a day the week does not have.
+ */
+export const dayName = (facts, d) => { const date = facts.dateOf(d); return date ? WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()] : ''; };
+/** The same in three letters: 'Mon'. */
+export const shortDay = (facts, d) => dayName(facts, d).slice(0, 3);
+const DAY_MS = 86_400_000;
+/** When the market is open again after a day: 'tomorrow', or 'on Friday' when a day without trading lies between. Empty after the last day of the week. */
+export const whenNext = (facts, d) => { const next = facts.dateOf(d + 1); return !next ? '' : Date.parse(next) - Date.parse(facts.dateOf(d)) === DAY_MS ? 'tomorrow' : `on ${dayName(facts, d + 1)}`; };
 
-const MINUS = '\u2212';
+const MINUS = '\u2212', NONE = '\u2013';
 /** Points somebody made or lost: +58, −30, 0. */
 export const signed = (n) => `${n > 0 ? '+' : n < 0 ? MINUS : ''}${Math.abs(n).toLocaleString('en-US')}`;
+/** The same in a sentence: +58 points, −1 point. */
+export const inPoints = (n) => `${signed(n)} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
 /** A score: 124, −8. */
 export const score = (n) => `${n < 0 ? MINUS : ''}${Math.abs(n).toLocaleString('en-US')}`;
-/** A move, one decimal: +2.9%, −0.5%, 0.0%. */
-export const percent = (n) => { const tenths = Math.round((n + Math.sign(n) * 1e-9) * 10) / 10; return `${tenths > 0 ? '+' : tenths < 0 ? MINUS : ''}${Math.abs(tenths).toFixed(1)}%`; };
+const tenthsOf = (n) => Math.round((n + Math.sign(n) * 1e-9) * 10) / 10;
+/** A move, one decimal: +2.9%, −0.5%, 0.0%. A dash when there is none. */
+export const percent = (n) => { const t = Number.isFinite(n) ? tenthsOf(n) : null; return t === null ? NONE : `${t > 0 ? '+' : t < 0 ? MINUS : ''}${Math.abs(t).toFixed(1)}%`; };
+/** Which way a move goes, as it is written: 1, -1, or 0 for one that reads 0.0% or is not there. What a screen colors goes by this. */
+export const wayOf = (n) => (Number.isFinite(n) ? Math.sign(tenthsOf(n)) || 0 : 0);
 /** One for all: making a new one for every price took longer than everything else a screen works out. */
 const CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const money = (n) => `$${CENTS.format(n)}`;
+/** A price, and a dash when there is none yet. */
+export const money = (n) => (Number.isFinite(n) ? `$${CENTS.format(n)}` : NONE);
 
 const NEW_YORK = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
 /** A moment in the market's own time: 2:00 PM. */
 export const marketTime = (ms) => NEW_YORK.format(ms).replace(/\u202f/g, ' ');
 
-/** The same without AM or PM, where the day and its hours are plain: Mon 2:00. */
+/** The same without AM or PM, where the day and its hours are plain: 2:00. */
 export const shortTime = (ms) => marketTime(ms).replace(/ [AP]M$/, '');
+const DAY_IN_NEW_YORK = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
+/** A moment with its day: Mon 2:00. */
+export const dayAndTime = (ms) => `${DAY_IN_NEW_YORK.format(ms)} ${shortTime(ms)}`;
 
 /** A place in the lineup by number: Star, Core, Support. */
 export const placeName = (place) => `${PLACES[place][0].toUpperCase()}${PLACES[place].slice(1)}`;
@@ -45,6 +63,9 @@ export const SETUPS = Object.freeze({
   sideways: { line: 'Going sideways', short: 'Sideways' },
   falling: { line: 'Still falling', short: 'Falling' },
 });
+
+/** A company's name; nothing when it has none of its own, or the same as its symbol. */
+export const nameOf = ({ symbol, name }) => (name && name !== symbol ? name : '');
 
 /** Who likes a stock, for a screen reader: the lists show it as two dots. */
 export const likedText = ({ shadow, coach }) => (shadow && coach ? ', both like it' : shadow ? ', Shadow likes it' : coach ? ', Coach likes it' : '');

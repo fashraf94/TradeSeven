@@ -4,11 +4,12 @@
 // on the right, and each stock's day as a fuse that burns toward the middle.
 
 import React from 'react';
-import { C, MONO, digits, figures, glide, tint, type } from './gameStyle';
+import { C, MONO, WAY, digits, figures, glide, tint, type } from './gameStyle';
 import Fuse from './parts/Fuse';
+import { faceLabel } from './model/faceModel';
 import { matchModel } from './model/matchModel';
 import { resultOf, stageModel } from './model/stageModel';
-import { signed } from './words';
+import { signed, wayOf } from './words';
 
 /** The chance to win the week as one bar between the two: the words on its two ends, or over them where there is room. */
 export function ChanceBar({ facts, over = false, style }) {
@@ -45,16 +46,16 @@ export function DayTable({ days, rival, size = 12.5, line = 18, head = 17 }) {
 }
 
 /** One stock of a side: its name, its move, its points and its fuse. The rival's reads from the middle out. */
-function Stock({ face, owner, role, on, onTap }) {
+function Stock({ facts, face, whose, on, onTap }) {
   const { symbol, mine, state, points, pct, word, grew } = face, idle = state === 'waiting', turn = mine ? 'row' : 'row-reverse';
   return (
-    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={on} aria-label={`${symbol}, ${owner} ${role}${idle ? '' : `, ${signed(points)} points`}`}
+    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={on} aria-label={faceLabel(facts, face, whose)}
       style={{ minWidth: 0, height: 48, padding: '3px 8px 0', border: 0, borderRadius: 12, background: on ? tint('white', 9) : 'transparent', cursor: 'pointer' }}>
       <span style={{ display: 'flex', flexDirection: turn, alignItems: 'baseline', gap: 6, height: 22 }}>
         <span style={type(16, 22, 700)}>{symbol}</span>
         {grew > 0
           ? <span style={{ height: 18, padding: '0 6px', borderRadius: 9, background: C.gold, color: C.onGold, ...type(12, 18, 800), animation: 'fg-fade .3s ease-out both' }}>+{grew}</span>
-          : <span style={{ ...digits(11.5, 22, 500), color: pct >= 0 ? C.up : C.down, whiteSpace: 'nowrap' }}>{word}</span>}
+          : <span style={{ ...digits(11.5, 22, 500), color: WAY[wayOf(pct)], whiteSpace: 'nowrap' }}>{word}</span>}
         <span style={{ [mine ? 'marginLeft' : 'marginRight']: 'auto', ...type(18, 22, 800, -0.02), ...figures, color: points < 0 ? C.down : C.ink }}>{idle ? '' : signed(points)}</span>
       </span>
       <Fuse face={face} />
@@ -77,9 +78,9 @@ export default function MatchTab({ facts, tapped, onTap }) {
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', marginTop: 4, padding: '0 8px' }}>
         {rows.map(({ place, name, times, mine, theirs }) => (
           <div key={place} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 40px minmax(0, 1fr)', alignItems: 'center', justifyItems: 'stretch', minHeight: 48 }}>
-            <Stock face={mine} owner="your" role={name} on={tapped?.symbol === mine.symbol} onTap={() => onTap(mine.symbol, 'mine')} />
+            <Stock facts={facts} face={mine} whose={`your ${name}`} on={tapped?.symbol === mine.symbol} onTap={() => onTap(mine.symbol, 'mine')} />
             <span style={{ display: 'flex', justifyContent: 'center' }}><PlaceTag name={name} times={times} /></span>
-            <Stock face={theirs} owner={`${rival.manager}'s`} role={name} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} />
+            <Stock facts={facts} face={theirs} whose={`${rival.manager}'s ${name}`} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} />
           </div>
         ))}
       </div>

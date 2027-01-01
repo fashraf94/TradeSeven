@@ -78,7 +78,7 @@ function Board({ rows, coach, direction, roomy, onOpen }) {
       <ul tabIndex={-1} data-scroll="bar" style={{ flex: 1, minHeight: 0, margin: 0, padding: '0 0 18px', overflowY: 'auto', overflowX: 'hidden', listStyle: 'none' }}>
         {rows.map(({ symbol, name, label, read, usual, inDirection, plan, likes, open }) => (
           <li key={symbol}>
-            <button type="button" onClick={() => onOpen(symbol)} aria-pressed={open} aria-label={label} style={{ ...line(roomy), width: '100%', minHeight: 46, border: 0, borderTop: `1px solid ${tint('white', 7)}`, background: open ? soft(C.you, 16) : 'transparent', textAlign: 'left', cursor: 'pointer' }}>
+            <button type="button" onClick={() => onOpen(symbol)} aria-pressed={open} aria-label={roomy ? `${label}, ${read}, ${usual} on a normal day` : label} style={{ ...line(roomy), width: '100%', minHeight: 46, border: 0, borderTop: `1px solid ${tint('white', 7)}`, background: open ? soft(C.you, 16) : 'transparent', textAlign: 'left', cursor: 'pointer' }}>
               <span style={type(18, 23, 700)}>{symbol}</span><span style={{ minWidth: 0, ...type(14.5, 19), color: C.ink2, ...ONE_LINE }}>{name}</span>
               {roomy && <><span style={{ ...type(14.5, 19), color: C.ink2, whiteSpace: 'nowrap' }}>{read}</span><span style={{ ...digits(14, 19, 500), ...RIGHT, color: C.ink2 }}>{usual}</span></>}
               <span style={{ display: 'flex', justifyContent: 'center' }}>{inDirection && <DirectionMark id={direction} size={18} />}</span>

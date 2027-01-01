@@ -5,24 +5,24 @@
 // it. The rival's half is the same line turned around.
 
 import React from 'react';
-import { C, digits, figures, tint, type } from '../gameStyle';
+import { C, WAY, digits, figures, tint, type } from '../gameStyle';
 import { ChanceBar, DayTable, PlaceTag } from '../MatchTab';
 import Fuse from '../parts/Fuse';
-import { underFuse } from '../model/faceModel';
+import { faceLabel, underFuse } from '../model/faceModel';
 import { matchModel } from '../model/matchModel';
-import { percent, signed } from '../words';
+import { percent, signed, wayOf } from '../words';
 
 const UNDER = { banked: C.bank, out: C.out, bomb: C.gold, bust: C.out };
 /** A line on a low window, on a usual one and on a tall one. */
 const TALL = 'clamp(44px, 6.3vh, 62px)';
 
-function Stock({ facts, face, owner, role, on, onTap }) {
+function Stock({ facts, face, whose, on, onTap }) {
   const { symbol, mine, state, points, pct, grew } = face, idle = state === 'waiting', { is, text } = underFuse(facts, face), toward = mine ? 'right' : 'left';
   const name = (
     <span key="name" style={{ textAlign: mine ? 'left' : 'right' }}>
       <span style={{ display: 'block', ...type(20, 23, 800, -0.02) }}>{symbol}</span>
       {grew > 0 ? <span style={{ display: 'inline-block', height: 17, padding: '0 8px', borderRadius: 9, background: C.gold, color: C.onGold, ...type(13, 17, 800), animation: 'fg-fade .3s ease-out both' }}>+{grew}</span>
-        : !idle && <span style={{ display: 'block', ...digits(13, 17, 500), color: pct >= 0 ? C.up : C.down }}>{percent(pct)}</span>}
+        : !idle && <span style={{ display: 'block', ...digits(13, 17, 500), color: WAY[wayOf(pct)] }}>{percent(pct)}</span>}
     </span>
   );
   const day = (
@@ -33,7 +33,7 @@ function Stock({ facts, face, owner, role, on, onTap }) {
   );
   const made = <span key="made" style={{ ...type(27, 30, 800, -0.03), ...figures, textAlign: toward, color: points < 0 ? C.down : C.ink }}>{idle ? '' : signed(points)}</span>;
   return (
-    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={on} aria-label={`${symbol}, ${owner} ${role}${idle ? '' : `, ${signed(points)} points`}`}
+    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={on} aria-label={faceLabel(facts, face, whose)}
       style={{ minWidth: 0, height: TALL, display: 'grid', gridTemplateColumns: mine ? '78px minmax(0, 1fr) 72px' : '72px minmax(0, 1fr) 78px', alignItems: 'center', gap: 14, padding: '0 16px', border: 0, borderRadius: 16, background: on ? tint('white', 9) : 'transparent', cursor: 'pointer' }}>
       {mine ? [name, day, made] : [made, day, name]}
     </button>
@@ -48,9 +48,9 @@ export default function Match({ facts, tapped, onTap }) {
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', padding: '6px 14px 10px' }}>
         {rows.map(({ place, name, times, mine, theirs }) => (
           <div key={place} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 60px minmax(0, 1fr)', alignItems: 'center' }}>
-            <Stock facts={facts} face={mine} owner="your" role={name} on={tapped?.symbol === mine.symbol} onTap={() => onTap(mine.symbol, 'mine')} />
+            <Stock facts={facts} face={mine} whose={`your ${name}`} on={tapped?.symbol === mine.symbol} onTap={() => onTap(mine.symbol, 'mine')} />
             <span style={{ display: 'flex', justifyContent: 'center' }}><PlaceTag name={name} times={times} large /></span>
-            <Stock facts={facts} face={theirs} owner={`${rival.manager}'s`} role={name} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} />
+            <Stock facts={facts} face={theirs} whose={`${rival.manager}'s ${name}`} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} />
           </div>
         ))}
       </div>

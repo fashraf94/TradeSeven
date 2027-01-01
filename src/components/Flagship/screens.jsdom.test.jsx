@@ -12,11 +12,12 @@
 
 import React, { act, useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, draw, has, isOn, key, lastChart, lastFigure, loaded, onScreen, press, render, reopen, said, scrolls, show, showAs, sound, text } from './__fixtures__/onScreen.js';
+import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, draw, has, isOn, key, lastChart, lastFigure, loaded, onScreen, press, render, reopen, said, scrolls, show, showAs, sound, text, until } from './__fixtures__/onScreen.js';
 import { DRAFT } from '../../flagship/rules.js';
 import { createSampleGame } from '../../flagship/sample/sampleGame.js';
 import FlagshipGame from './FlagshipGame';
 import FlagshipPreview from './FlagshipPreview';
+import { Change } from './StockPage';
 import { bombModel } from './model/bombModel';
 import { chartModel } from './model/chartModel';
 import { tieModel } from './model/checkModel';
@@ -82,7 +83,7 @@ describe('a stock\'s day as a fuse', () => {
 });
 
 describe('a plan drawn small', () => {
-  const plan = { lose: '\u221220', win: '+45', zero: 40, bead: null, rising: true, bold: 1, label: 'Balanced', out: '$95.00', bank: '$110.00', bombs: [{ left: 62, lit: true }, { left: 81, lit: false }] };
+  const plan = { lose: '\u221220', win: '+45', off: { lose: false, win: false }, zero: 40, bead: null, rising: true, bold: 1, label: 'Balanced', out: '$95.00', bank: '$110.00', bombs: [{ left: 62, lit: true }, { left: 81, lit: false }] };
 
   it('has as many bars lit as it is bold', () => {
     expect([0, 1, 2].map((level) => [...draw(Boldness, { level }).children].map((bar) => bar.style.background === C.ink))).toEqual([[true, false, false], [true, true, false], [true, true, true]]);
@@ -93,6 +94,16 @@ describe('a plan drawn small', () => {
     expect(line()).toEqual([['\u221220', C.out], [['40%', C.ink]], ['+45', C.bank]]);
     expect(line({ bead: 70 })[1]).toEqual([['40%', C.ink], ['70%', C.teal]]);
     expect(line({ bead: 15, rising: false })[1]).toEqual([['40%', C.ink], ['15%', C.out]]);
+  });
+
+  it('dims the end it did not get to, once it is over', () => {
+    const ends = (part, off) => { const el = draw(part, { plan: { ...plan, off } }); return ['\u221220', '+45'].map((points) => inside(el, 'span').find((s) => s.textContent === points).style.color); };
+    for (const part of [PlanLine, PlanCard]) {
+      expect(ends(part, { lose: false, win: false })).toEqual([C.out, C.bank]);
+      expect(ends(part, { lose: true, win: false })).toEqual([C.ink3, C.bank]);
+      expect(ends(part, { lose: false, win: true })).toEqual([C.out, C.ink3]);
+      expect(ends(part, { lose: true, win: true })).toEqual([C.ink3, C.ink3]);
+    }
   });
 
   it('fills its bar from the start to where the stock is, with a bomb at the end only when it banks there', () => {
@@ -223,10 +234,15 @@ describe('the team around one stock', () => {
     look();
     expect([buttons().length, all('[role="timer"]').length]).toEqual([0, 0]);
   });
+
+  it('says what a tap does for a stock that has no plan to show', () => {
+    look({ see: 'Look closer at' }, { onSee: vi.fn() });
+    expect(buttons().map(said)).toEqual(['Look closer at GEV, +2.0%']);
+  });
 });
 
 describe('what each agent wants in the draft', () => {
-  const plan = { lose: '\u221220', win: '+60', zero: 30, bead: null, rising: true };
+  const plan = { lose: '\u221220', win: '+60', off: { lose: false, win: false }, zero: 30, bead: null, rising: true };
   const want = (who, symbol, state, more) => ({ who, symbol, name: `The ${symbol} company`, line: `${who} on ${symbol}`, more: '', plan, state, text: `${state} ${symbol}`, ...more });
   const on = { draft: vi.fn(), see: vi.fn() };
   const look = (shadow, coach, props) => {
@@ -279,6 +295,13 @@ describe('the marks of the week', () => {
     expect(line(mine.symbol)[0]).toMatch(new RegExp(`^${mine.symbol}`));
     expect(line(theirs.symbol).pop()).toMatch(new RegExp(`^${theirs.symbol}`));
     expect(line(theirs.symbol)).toHaveLength(3);
+  });
+
+  it.each(SCREENS)('a move has its color by its way, and one that reads 0.0%% has neither, on %s', async (_, width) => {
+    const game = show(width, { startAt: 'monday' }), faces = () => matchModel(game.snapshot()).rows.flatMap((row) => [row.mine, row.theirs]);
+    press(/^Mon 9:10 AM/);
+    await until(() => faces().some((face) => face.word === '0.0%'));
+    for (const { symbol, word } of faces()) expect([symbol, word, inside(document.querySelector(`[data-symbol="${symbol}"]`), 'span').find((el) => el.textContent === word).style.color]).toEqual([symbol, word, word === '0.0%' ? C.ink2 : word.startsWith('+') ? C.up : C.down]);
   });
 
   it.each(SCREENS)('the seam leans toward whoever trails, on %s', (_, width) => {
@@ -596,6 +619,11 @@ describe('the chart', () => {
 // ── A stock's page ──────────────────────────────────────────────────────────
 
 describe('a stock\'s page', () => {
+  it('shows a move of 0.0% without an arrow and without a color', () => {
+    const look = (way, words) => { const el = draw(Change, { change: { text: words, way } }); return [said(el), el.style.color]; };
+    expect([look(1, '2.0%'), look(-1, '2.0%'), look(0, '0.0%')]).toEqual([['up 2.0%', C.up], ['down 2.0%', C.down], ['0.0%', C.ink2]]);
+  });
+
   const open = (symbol) => { press(new RegExp(`^${symbol}, your `)); press(new RegExp(`^See .*${symbol}|^See (the|how|its)`)); };
   const views = () => inside(all('[aria-label="Views"]')[0], 'button').map((b) => `${said(b)}${b.getAttribute('aria-pressed') === 'true' ? ', on' : ''}`);
 
@@ -622,14 +650,14 @@ describe('a stock\'s page', () => {
       open(symbol);
       await loaded();
       const { change, inDirection } = pageModel(game.snapshot(), symbol, START);
-      expect([symbol, way()]).toEqual([symbol, [change.up ? ['up', '\u25b2', C.up] : ['down', '\u25bc', C.down]]]);
+      expect([symbol, way()]).toEqual([symbol, [change.way > 0 ? ['up', '\u25b2', C.up] : ['down', '\u25bc', C.down]]]);
       expect([symbol, /your direction/.test(said(top()))]).toEqual([symbol, inDirection]);
       key('Escape');
       if (width !== PHONE) continue;
       key('Escape'); // the stock's sheet, still open under its page
       expect(has('Close')).toBe(false);
     }
-    expect(['GEV', 'MU', 'HOOD'].map((s) => pageModel(game.snapshot(), s, START)).map((p) => [p.change.up, p.inDirection])).toEqual([[true, true], [false, true], [true, false]]);
+    expect(['GEV', 'MU', 'HOOD'].map((s) => pageModel(game.snapshot(), s, START)).map((p) => [p.change.way, p.inDirection])).toEqual([[1, true], [-1, true], [1, false]]);
   });
 });
 

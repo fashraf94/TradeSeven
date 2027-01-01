@@ -11,6 +11,7 @@ import { DirectionMark, Tile } from '../parts/Direction';
 import { Figure } from '../parts/Figure';
 import OurPlay from '../parts/OurPlay';
 import { Boldness, PlanLine, StylePicker } from '../parts/PlanParts';
+import { endsLabel } from '../model/planModel';
 import { sevenModel } from '../model/sevenModel';
 
 const H2 = { margin: 0, ...type(16, 21, 700, -0.01) };
@@ -31,7 +32,7 @@ const Totals = ({ totals }) => (
 function PlanRow({ row, onSee }) {
   const { symbol, place, times, plan, done, made, out, text } = row;
   return (
-    <button type="button" onClick={onSee} aria-label={`${symbol}, ${times}, ${plan.label}: ${done ? text : `${plan.win} if it works, ${plan.lose} if it fails`}. See the plan`}
+    <button type="button" onClick={onSee} aria-label={`${symbol}, ${times}, ${plan.label}: ${done ? text : endsLabel(plan)}. See the plan`}
       style={{ display: 'grid', gridTemplateColumns: '56px minmax(0, 1fr) 15px 12px', alignItems: 'center', gap: 12, width: '100%', minHeight: 48, padding: '0 2px', border: 0, borderTop: `1px solid ${tint('white', 7)}`, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
       <span><span style={{ display: 'block', ...type(16, 19, 700) }}>{symbol}</span><span style={{ display: 'block', ...type(11.5, 14, 700), color: TIMES(place) }}>{times}</span></span>
       {done ? <span style={{ ...type(14, 18, 700), color: out || made < 0 ? C.out : C.bank }}>{text}</span> : <PlanLine plan={plan} size={12.5} height={6} gap={9} />}

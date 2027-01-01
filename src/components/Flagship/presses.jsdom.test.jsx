@@ -368,6 +368,17 @@ describe('the free agents', () => {
     return game;
   });
 
+  on(ALL, 'a stock that waits for its price can be signed as well, for the one the player picked on its card', (width) => {
+    const game = go(width, ['contrarian', 'measured', 'power'], 'Free agents'), room = () => buttons().filter((b) => b.closest('[role="group"]')?.getAttribute('aria-labelledby') === 'fg-room');
+    expect([has('Tell me when it starts'), text().includes('Who makes room?'), room().map((b) => b.getAttribute('aria-pressed'))]).toEqual([true, true, ['true', 'false', 'false']]);
+    press(room()[2]);
+    const [leaves] = said(room()[2]).split(' ');
+    press('See the plan for NRG');
+    press(`Sign now, drop ${leaves}`);
+    expect(game.snapshot().signed).toMatchObject({ symbol: 'NRG', drop: leaves });
+    return game;
+  });
+
   on(ALL, 'one of ours is played the way the team would, and taken back', (width) => {
     const game = go(width, 'wednesday', 'Free agents'), gev = () => game.snapshot().styleAt('GEV', 2, 0);
     press('Make it bold: GEV');

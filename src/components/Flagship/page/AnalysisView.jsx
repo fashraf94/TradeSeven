@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { Check, ChevronRight, Lightbulb, Plus, X } from 'lucide-react';
-import { C, DIGITS_TIGHT, EYEBROW, META, digits, fits, glide, inkOf, soft, tint, type } from '../gameStyle';
+import { C, DIGITS_TIGHT, EYEBROW, META, WAY, digits, fits, glide, inkOf, soft, tint, type } from '../gameStyle';
 import { Link } from '../parts/Buttons';
 import { Tile } from '../parts/Direction';
 import { Figure } from '../parts/Figure';
@@ -105,7 +105,7 @@ const Small = ({ name, ink, children }) => <div style={{ marginTop: 5, ...type(1
 
 function Note({ note, onKeep }) {
   return (
-    <Voice who="you" title={note.label} words={note.text} worth={note.worthText} worthInk={note.way < 0 ? C.down : C.up}>
+    <Voice who="you" title={note.label} words={note.text} worth={note.worthText} worthInk={WAY[note.way]}>
       {note.ask && (
         <>
           <div style={{ marginTop: 7, ...type(14, 19, 700) }}>What do we do next time?</div>
@@ -133,7 +133,7 @@ export function Checks({ checks, size = 13.5, gap = 7 }) {
 
 function WeekSoFar({ week }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 4 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${week.length}, minmax(0, 1fr))`, gap: 4 }}>
       {week.map(({ name, today, text, how, way }) => (
         <div key={name} style={{ minWidth: 0, padding: '6px 0 7px', borderRadius: 10, background: today ? tint('white', 7) : 'transparent', textAlign: 'center' }}>
           <div style={{ ...type(12, 15, 600), color: C.ink3 }}>{name}</div><div style={{ ...digits(14, 19, 700, -0.03), color: INKS[way] || C.ink3, whiteSpace: 'nowrap' }}>{text}</div><div style={{ height: 14, ...type(11.5, 14), color: C.ink2, whiteSpace: 'nowrap' }}>{how}</div>

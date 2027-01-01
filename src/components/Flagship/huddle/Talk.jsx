@@ -5,7 +5,7 @@
 // what can be done about the stock.
 
 import React from 'react';
-import { C, HIDDEN, digits, glide, soft, type, wash } from '../gameStyle';
+import { C, HIDDEN, WAY, digits, glide, soft, type, wash } from '../gameStyle';
 import ActionButton from '../parts/ActionButton';
 import { Button } from '../parts/Buttons';
 import { YouMark } from '../parts/Figure';
@@ -52,7 +52,7 @@ export function NoteRow({ note, onSee }) {
     <button type="button" onClick={onSee} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 50, marginTop: 8, padding: '6px 12px 6px 8px', borderRadius: 18, border: `1.5px solid ${soft(C.you, 42)}`, background: wash('purple', 19), textAlign: 'left', cursor: 'pointer' }}>
       <YouMark size={34} />
       <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', ...type(12.5, 16, 700), color: C.you }}>{note.label}</span><span style={{ display: 'block', ...type(13.5, 17) }}>{note.text}</span></span>
-      <span style={{ flex: 'none', ...type(17, 22, 800, -0.02), color: note.way < 0 ? C.down : C.up }}>{note.worthText}</span>
+      <span style={{ flex: 'none', ...type(17, 22, 800, -0.02), color: WAY[note.way] }}>{note.worthText}</span>
     </button>
   );
 }

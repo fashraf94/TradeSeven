@@ -30,6 +30,10 @@ export const C = Object.freeze({
   // shadows: behind the scores, and under what floats
   shade: 'color-mix(in srgb, rgb(var(--ft-shadow-rgb)) 86%, transparent)', drop: 'rgba(var(--ft-shadow-rgb), 0.45)',
 });
+/** The color of a move or of points by their way, 1, 0 or -1 (words.js wayOf): a move that reads 0.0% is neither green nor red. */
+export const WAY = Object.freeze({ 1: C.up, 0: C.ink2, [-1]: C.down });
+/** The same where the game counts points that are in: banked, or lost. */
+export const PAID = Object.freeze({ 1: C.bank, 0: C.ink2, [-1]: C.out });
 /** Any of the colors above at part strength. */
 export const soft = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
 /** The color of a side by name: 'shadow', 'coach', 'you', 'rival', 'pewter' for the other teams, and plain ink for both agents together. */

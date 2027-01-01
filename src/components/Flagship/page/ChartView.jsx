@@ -21,11 +21,16 @@ const HEIGHT = 340, LOW = 280, TALL = 420;
 /** The room the chart keeps at the right for the plan's own words. */
 const PLAN_ROOM = planRoomPx(['Get out', 'Bank']);
 
+/** What stands in the chart's place while there is none. */
+const NoChart = ({ height, children }) => <div role="status" style={{ height: height + 50, display: 'flex', alignItems: 'center', justifyContent: 'center', ...type(14, 20), color: C.ink2 }}>{children}</div>;
+
 function Candles({ facts, page, height }) {
-  const [timeframe, setTimeframe] = useState('1D'), { bars, newestFirst, average, levels, marks, waitsFor } = useMemo(() => chartModel(facts, page, timeframe), [facts, page, timeframe]);
+  const [timeframe, setTimeframe] = useState('1D'), chart = useMemo(() => chartModel(facts, page, timeframe), [facts, page, timeframe]), waitsFor = chart?.waitsFor ?? null;
   const lines = useMemo(() => (waitsFor === null ? null : [{ id: 'starts', price: waitsFor, color: readToken('gold'), title: 'Starts', group: 'record', emphasis: true }]), [waitsFor]);
+  if (!chart) return <NoChart height={height}>No candles yet</NoChart>;
+  const { bars, newestFirst, average, levels, marks } = chart;
   return (
-    <Suspense fallback={<div role="status" style={{ height: height + 50, display: 'flex', alignItems: 'center', justifyContent: 'center', ...type(14, 20), color: C.ink2 }}>Loading the chart</div>}>
+    <Suspense fallback={<NoChart height={height}>Loading the chart</NoChart>}>
       <StockChart ohlcvData={bars} rawData={newestFirst} timeframe={timeframe} onTimeframeChange={setTimeframe} levels={levels} smaData={average} height={height} readPath recentBars planRoom={marks ? PLAN_ROOM : undefined} ruleMarks={marks} priceLines={lines} />
     </Suspense>
   );

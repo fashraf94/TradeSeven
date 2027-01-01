@@ -8,6 +8,7 @@ import { coachOf } from '../../../flagship/coaches.js';
 import { GROUP_MATCHES } from '../../../flagship/cup.js';
 import { GROUP } from '../../../flagship/rules.js';
 import { marketTime, score } from '../words';
+import { winsText } from './huddleLine';
 
 const PLACE = ['1st', '2nd', '3rd', '4th'];
 const RESULT = { 1: 'Won', 0: 'Tied', [-1]: 'Lost' };
@@ -55,8 +56,10 @@ export function cupModel(facts) {
   };
 }
 
-/** What the coach says on this tab, in the Huddle's button. */
-export function groupLine({ over, lead }) {
-  const text = !over ? 'Win this week and the cup is close.' : lead > 0 ? 'Two wins. One more to go.' : lead < 0 ? 'We need next week now.' : 'A tie. Next week decides it.';
+const MORE = { 1: 'One more to go.', 2: 'Two more to go.' };
+/** What the coach says on this tab, in the Huddle's button. Once the week is over it goes by the player's wins and the weeks the group still has. */
+export function groupLine(facts) {
+  const { over, lead, group } = facts, left = GROUP.weeks - group.week, done = (text) => `${text} ${left ? '' : 'That was the last week.'}`.trim();
+  const text = !over ? 'Win this week and the cup is close.' : lead > 0 ? `${winsText(facts)}. ${MORE[left] || done('')}` : lead < 0 ? (left ? 'We need next week now.' : done('We lost this one.')) : left ? 'A tie. Next week decides it.' : done('A tie.');
   return { who: 'coach', text };
 }

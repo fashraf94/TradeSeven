@@ -4,8 +4,8 @@
 // scale counted in its normal days, with the prices of the plan that plays that
 // day. A plan for another day is not drawn on it: its prices are other ones.
 
-import { BOMBS, BUSTS, DAYS, marketTime, money, percent, signed as points } from '../words';
-import { drawPlan } from './planModel';
+import { BOMBS, BUSTS, dayName, marketTime, money, percent, signed as points, whenNext } from '../words';
+import { endedAs, ownPlan } from './planModel';
 
 const EPS = 1e-9;
 /** How tall the plot is, in px: the price of the moment has to find a place between the others. */
@@ -16,13 +16,13 @@ const TOP = 2.24, BOTTOM = -2.22, AIR = 0.2;
 const LYING = 2.2;
 const LEVELS = [...BOMBS.slice().reverse().map((b) => ({ ...b, up: true })), ...BUSTS.map((b) => ({ ...b, at: -b.at, up: false }))];
 
-/** The day on the page, and the plan that plays it. */
-function dayOf(facts, { symbol, side, mine, place, today, plan, wait, planDay, start }) {
+/** The day on the page, half hour by half hour from what it counts from, and the plan that plays it. `played` is null as long as the stock has no price of the day. */
+function dayOf(facts, { symbol, mine, place, today, plan, wait, planDay, start }) {
   const { started, day, step } = facts, { normalDayPct } = facts.stock(symbol);
-  if (!started) return { base: wait ? facts.price(symbol) : start, xs: [], played: null, plan: !wait && planDay === day ? plan : null };
-  const base = facts.closeBefore(symbol, day), played = today || { x: facts.moveOn(symbol, day, step) / normalDayPct, end: null };
-  const xs = facts.track(symbol).map((t) => t.pct / normalDayPct), own = mine && today;
-  return { base, xs, played: { hi: Math.max(0, ...xs), lo: Math.min(0, ...xs), ...played }, plan: own ? drawPlan(facts, { symbol, style: today.style, place, day, start: base, raiseTo: today.aims.bank }) : null, side };
+  if (!started) return { base: wait ? facts.price(symbol) : start, track: [], xs: [], played: null, plan: !wait && planDay === day ? plan : null };
+  const base = today?.start ?? facts.closeBefore(symbol, day), track = facts.track(symbol).map((t) => ({ ...t, pct: (t.price / base - 1) * 100 })), xs = track.map((t) => t.pct / normalDayPct);
+  const played = !xs.length ? null : { hi: Math.max(0, ...xs), lo: Math.min(0, ...xs), ...(today || { x: facts.moveOn(symbol, day, step) / normalDayPct, end: null }) };
+  return { base, track, xs, played, plan: mine && today ? ownPlan(facts, { symbol, place, day, live: today }) : null };
 }
 
 /** Where the line of the day stops counting: a whole number of half hours, or the moment between two at which it crossed the plan's price. */
@@ -59,42 +59,68 @@ function spotFor(x, y) {
   return gaps.reduce((a, b) => (Math.abs(b.at - beside) < Math.abs(a.at - beside) ? b : a));
 }
 
+/** Does the stock leave the team after today: then no day of its own follows. */
+const leavesAfter = ({ signed, day }, symbol) => signed?.drop === symbol && signed.from > day;
+
 /** What has to happen for the plan, or what did, in one or two sentences. */
 function storyOf(facts, page, { played, plan }) {
-  const { symbol, side, has, wait, planDay, nextWeek } = page, { day, started, step, closeStep, state } = facts, usual = `A normal day for ${symbol} is ${facts.stock(symbol).normalDayPct.toFixed(1)}%.`;
+  const { symbol, side, has, wait, planDay, nextWeek } = page, { day, step, closeStep, state } = facts, usual = `A normal day for ${symbol} is ${facts.stock(symbol).normalDayPct.toFixed(1)}%.`;
   if (side === 'rival') return `${usual} Each bomb pays them on top of the move.`;
-  if (!has) return `${usual}${side === 'free' || side === 'board' ? ' There is no plan for it yet.' : ''}`;
-  if (!plan) return `${usual} Its plan ${nextWeek ? 'is for next week' : !wait ? `starts on ${DAYS[planDay]}` : wait.price === null ? `waits until ${wait.why || 'another one'} leaves` : `starts ${wait.above ? 'above' : 'below'} ${money(wait.price)}`}.`;
-  const end = played?.end, next = day < DAYS.length - 1 ? ' New prices tomorrow at 8:00 AM.' : '';
+  if (!plan && !has) return `${usual}${side === 'free' || side === 'board' ? ' There is no plan for it yet.' : ''}`;
+  if (!plan) return `${usual} Its plan ${nextWeek ? 'is for next week' : !wait ? `starts on ${dayName(facts, planDay)}` : wait.price === null ? `waits until ${wait.why || 'another one'} leaves` : `starts ${wait.above ? 'above' : 'below'} ${money(wait.price)}`}.`;
+  const end = played?.end, when = whenNext(facts, day), next = when && !leavesAfter(facts, symbol) ? ` New prices ${when} at 8:00 AM.` : '';
   if (end) {
-    const did = { bank: `It reached ${money(end.price)}, so the plan banked ${points(played.points)}.`, out: `It fell to ${money(end.price)}, so the plan got out.`, call: `${state.calls[day]?.by === 'you' ? 'You banked it' : 'It was banked'} before the plan did.` }[end.why];
-    return `${did}${next}`;
+    const at = money(end.price), { by, reached } = state.calls[day] || {}, who = by === 'you' ? 'You' : 'We';
+    const called = endedAs(played) === 'out' ? `${who} got out at ${at}, before the plan did.` : reached ? `It had reached its price. ${who} banked it at ${at}.` : `${who} banked it at ${at}, before the plan did.`;
+    return `${{ bank: `It reached ${at}, so the plan banked ${points(played.points)}.`, out: `It fell to ${at}, so the plan got out.`, call: called }[end.why]}${next}`;
   }
-  if (started && step >= closeStep) return `It ran to the close and made ${points(played.points)}.${next}`;
+  if (played && step >= closeStep) return `It ran to the close and made ${points(played.points)}.${next}`;
   return `${plan.bank === null ? 'It runs to the close.' : `Needs ${plan.bank} for the plan to bank ${plan.win}.`} It gets out at ${plan.out}.`;
 }
 
-export function bombModel(facts, page) {
-  const { symbol, side } = page, { started, day, step, signed, closeStep } = facts, track = facts.track(symbol), { normalDayPct } = facts.stock(symbol), now = dayOf(facts, page), { base, xs, played, plan } = now;
-  const top = Math.max(TOP, ...xs.map((x) => x + AIR)), bottom = Math.min(BOTTOM, ...xs.map((x) => x - AIR)), y = (v) => ((top - v) / (top - bottom)) * 100, lying = (v) => ((Math.max(-LYING, Math.min(LYING, v)) + LYING) / (2 * LYING)) * 100;
-  const live = played ? played.x : 0, { hi, lo } = played || { hi: 0, lo: 0 }, end = played?.end || null, open = started && !end && step < closeStep, price = (v) => money(v === 0 ? base : facts.levelAt(symbol, base, v)), move = (v) => percent(v * normalDayPct);
-  const reached = (at) => started && (at > 0 ? hi >= at - EPS : lo <= at + EPS), up = open ? BOMBS.find((b) => !reached(b.at)) : null, down = open ? BUSTS.find((b) => !reached(-b.at)) : null;
-  const spot = started ? spotFor(live, y) : null, stop = started ? endsAt(now, facts.session) : 0, bank = plan && plan.bank !== null ? plan.prices.bank : null, at = (p) => ((p / base - 1) * 100) / normalDayPct;
-  const levels = LEVELS.map((level) => {
-    const hit = reached(level.at), next = level.at === up?.at || level.at === -down?.at, banks = bank !== null && level.name === plan.bankName;
-    return { ...level, y: y(level.at), lying: lying(level.at), price: price(level.at), move: move(level.at), text: points(level.points), hit, next, faint: started && !hit && !next, hidden: spot?.hides === level.at, tag: banks ? 'the plan banks here' : hit ? (level.up ? 'got it' : 'hit') : next ? 'next' : '', good: banks || (hit && level.up) };
-  });
-  const firstDay = signed?.symbol === symbol && signed.from === day;
+/** What a stock still has to go to the next bomb up and the next bust down. */
+function toGoOf(live, normalDayPct, up, down) {
+  const away = (days) => `${Math.max(0, days * normalDayPct).toFixed(1)}%`;
+  return { up: up ? `${away(up.at - live)} to ${points(up.points)}` : 'every bomb is in', down: down ? `${away(down.at + live)} to ${down.name} ${points(down.points)}` : '' };
+}
+
+/** The plan's two prices on the scale. What they pay stands beside them while it runs; once it is over only the one it reached still says so. */
+function marksOf(plan, why, at) {
+  const { prices, win, lose, done } = plan;
   return {
-    title: `${DAYS[day]} \u00b7 30-minute closes`, ticks: ticksOf(y, lying), started, rival: side === 'rival', levels, zero: y(0), lyingZero: lying(0), start: money(base),
+    bank: prices.bank === null ? null : { ...at(prices.bank), text: why === 'bank' ? `Plan banked ${win}` : done ? 'Bank price' : `Plan banks ${win}` },
+    out: {
+      ...at(prices.out), price: plan.out, move: plan.outMove, points: done && why !== 'out' ? '' : lose,
+      text: why === 'out' ? `Plan got out ${lose}` : done ? 'Get-out price' : `Plan gets out ${lose}`, name: why === 'out' ? 'The plan got out' : done ? 'Its get-out price' : 'The plan gets out',
+    },
+  };
+}
+
+export function bombModel(facts, page) {
+  const { symbol, side, place } = page, { day, step, closeStep, session } = facts, { normalDayPct } = facts.stock(symbol), now = dayOf(facts, page), { base, track, xs, played, plan } = now, started = !!played;
+  const top = Math.max(TOP, ...xs.map((x) => x + AIR)), bottom = Math.min(BOTTOM, ...xs.map((x) => x - AIR)), y = (v) => ((top - v) / (top - bottom)) * 100, lying = (v) => ((Math.max(-LYING, Math.min(LYING, v)) + LYING) / (2 * LYING)) * 100;
+  const live = played ? played.x : 0, { hi, lo } = played || { hi: 0, lo: 0 }, end = played?.end || null, ended = started ? endedAs(played) : null, open = started && !end && step < closeStep;
+  const price = (v) => money(v === 0 ? base : facts.levelAt(symbol, base, v)), move = (v) => percent(v * normalDayPct), atPrice = (p) => { const v = ((p / base - 1) * 100) / normalDayPct; return { y: y(v), lying: lying(v) }; };
+  const reached = (at) => started && (at > 0 ? hi >= at - EPS : lo <= at + EPS), up = open ? BOMBS.find((b) => !reached(b.at)) : null, down = open ? BUSTS.find((b) => !reached(-b.at)) : null;
+  const spot = started ? spotFor(live, y) : null, stop = started ? endsAt(now, session) : 0, banked = end?.why === 'bank';
+  const levels = LEVELS.map((level) => {
+    const hit = reached(level.at), next = level.at === up?.at || level.at === -down?.at, banks = !!plan && level.name === plan.bankName && (banked || !plan.done);
+    return {
+      ...level, y: y(level.at), lying: lying(level.at), price: price(level.at), move: move(level.at), text: points(level.points), hit, next, faint: started && !hit && !next, hidden: spot?.hides === level.at,
+      tag: banks ? `the plan ${banked ? 'banked' : 'banks'} here` : hit ? (level.up ? 'got it' : 'hit') : next ? 'next' : '', good: banks || (hit && level.up),
+    };
+  });
+  const firstDay = started && place >= 0 && facts.isFirst(symbol, day), checked = started && session.checkMs && step >= facts.checkStep && xs.length > facts.checkStep;
+  return {
+    title: `${dayName(facts, day)} \u00b7 30-minute closes`, ticks: ticksOf(y, lying), started, rival: side === 'rival', levels, zero: y(0), lyingZero: lying(0), start: money(base),
     // the day as a line, half hour by half hour, `last` being the one of the close: how far along the day and where on the scale, both in percent of the plot
     last: closeStep,
     line: track.map((point, k) => ({ ...point, left: (k / closeStep) * 100, y: y(xs[k]) })), ...pathsOf(xs, stop, closeStep, y),
-    check: started && facts.session.checkMs && step >= facts.checkStep ? { left: (facts.checkStep / closeStep) * 100, y: y(xs[facts.checkStep]), time: marketTime(facts.session.checkMs).replace(/ .*/, '') } : null,
-    bead: started ? { y: y(live), lying: lying(live), down: live < 0, price: money(end ? end.price : facts.price(symbol)), spot: (spot.at / PLOT) * 100, move: move(live), text: end ? { bank: 'Banked', out: 'Got out', call: 'Banked' }[end.why] : `${move(live)} \u00b7 ${open ? 'now' : 'close'}`, ended: end?.why || null } : null,
-    plan: plan && { bank: bank === null ? null : { y: y(at(bank)), lying: lying(at(bank)), text: `Plan banks ${plan.win}` }, out: { y: y(at(plan.prices.out)), lying: lying(at(plan.prices.out)), price: plan.out, move: plan.outMove, points: plan.lose, text: `Plan gets out ${plan.lose}` } },
+    check: checked ? { left: (facts.checkStep / closeStep) * 100, y: y(xs[facts.checkStep]), time: marketTime(session.checkMs).replace(/ .*/, '') } : null,
+    bead: started ? { y: y(live), lying: lying(live), down: live < 0, price: money(end ? end.price : facts.price(symbol)), spot: (spot.at / PLOT) * 100, move: move(live), text: { bank: 'Banked', out: 'Got out' }[ended] || `${move(live)} \u00b7 ${open ? 'now' : 'close'}`, ended, when: ended ? 'Done at' : open ? 'Now' : 'Closed at' } : null,
+    plan: plan && marksOf(plan, end?.why, atPrice),
     from: `${started ? 'Start' : 'From'} ${money(base)} \u00b7 ${firstDay ? 'the opening price' : 'the last close'}`,
-    toGo: open ? { up: up ? `\u2191 ${Math.max(0, up.at * normalDayPct - live * normalDayPct).toFixed(1)}% to ${points(up.points)}` : '\u2191 every bomb is in', down: down ? `\u2193 ${Math.max(0, down.at * normalDayPct + live * normalDayPct).toFixed(1)}% to ${down.name} ${points(down.points)}` : '' } : null,
+    toGo: open ? toGoOf(live, normalDayPct, up, down) : null,
     story: storyOf(facts, page, now),
   };
 }
@@ -104,7 +130,7 @@ export function levelList(model) {
   const rows = [
     ...model.levels.map((l) => ({ kind: 'level', y: l.y, ...l })), { kind: 'start', y: model.zero, text: model.from },
     ...(model.plan ? [{ kind: 'out', ...model.plan.out }] : []),
-    ...(model.bead ? [{ kind: 'now', y: model.bead.y, text: `${model.bead.ended ? 'Done at' : 'Now'} ${model.bead.price} \u00b7 ${model.bead.move}` }] : []),
+    ...(model.bead ? [{ kind: 'now', y: model.bead.y, text: `${model.bead.when} ${model.bead.price} \u00b7 ${model.bead.move}` }] : []),
   ];
   return rows.sort((a, b) => a.y - b.y || (a.kind === 'now' ? -1 : 1));
 }

@@ -4,7 +4,7 @@
 // the two sides leans toward whoever trails, so the lead is seen before it is
 // read.
 
-import { DAYS, SHORT, marketTime, score } from '../words';
+import { dayName, marketTime, score, shortDay } from '../words';
 
 const clamp = (v, far) => Math.max(-far, Math.min(far, v));
 const shape = (points) => `polygon(${points.map(([x, y]) => `${x.toFixed(2)}% ${y}%`).join(', ')})`;
@@ -32,14 +32,16 @@ export function stageModel(facts, large, screen = 'phone') {
   };
 }
 
+/** The day the sample week stops at after its first one (src/flagship/sample/sampleGame.js). */
+const NEXT_STOP = 2;
 /** The clock, and what a tap on it does: the sample week is played by its own clock. */
-function clockModel({ phase, day, now }) {
-  const plays = {
-    before: { icon: 'play', label: `Start ${DAYS[day]}` },
+function clockModel(facts) {
+  const { phase, day, now } = facts, plays = {
+    before: { icon: 'play', label: `Start ${dayName(facts, day)}` },
     open: { icon: 'live', label: 'The clock' },
     check: { icon: null, label: 'Open the Huddle' },
-    after: { icon: 'play', label: 'Go to Wednesday' },
+    after: { icon: 'play', label: `Go to ${dayName(facts, NEXT_STOP)}` },
     over: { icon: 'again', label: 'Play the week again' },
   }[phase];
-  return { ...plays, phase, text: `${SHORT[day]} ${phase === 'over' ? 'Final' : marketTime(now)}` };
+  return { ...plays, phase, text: `${shortDay(facts, day)} ${phase === 'over' ? 'Final' : marketTime(now)}` };
 }

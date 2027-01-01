@@ -8,7 +8,7 @@
 
 import React, { useRef } from 'react';
 import { Shield, TrendingUp } from 'lucide-react';
-import { BOTH, C, ONE_LINE, fits, glide, inkOf, soft, tint, type, wash } from './gameStyle';
+import { BOTH, C, ONE_LINE, WAY, fits, glide, inkOf, soft, tint, type, wash } from './gameStyle';
 import { Button } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
 import { BothSay, Figure } from './parts/Figure';
@@ -109,8 +109,6 @@ function Picks({ picks, coach, size, onPick }) {
   );
 }
 
-const WAY = { 1: C.up, 0: C.ink2, [-1]: C.down };
-
 /** Who leaves for the new one: three of ours, each with whose idea it is. */
 function Room({ room, left, size, onDrop }) {
   return (
@@ -130,13 +128,12 @@ function Room({ room, left, size, onDrop }) {
 /** What the player can do with the stock on the card. `left` says how many signings there are, unless the page says so already. */
 function CardActions({ card, room, left, size: { act, room: roomSize }, on }) {
   const { symbol, can, sign, watching, joined } = card, { height } = act, see = (style) => <Button kind="see" onPress={() => on.see(symbol)} label={`See the plan for ${symbol}`} style={style}>See the plan</Button>;
-  const two = (button) => <div style={{ display: 'grid', gridTemplateColumns: `${act.see} minmax(0, 1fr)`, gap: 8 }}>{see({ height, padding: 0 })}{button}</div>, words = type(act.text, 20, 700);
+  const two = (button) => <div style={{ display: 'grid', gridTemplateColumns: `${act.see} minmax(0, 1fr)`, gap: 8, marginTop: 9 }}>{see({ height, padding: 0 })}{button}</div>, words = type(act.text, 20, 700);
+  const makesRoom = <Room room={room} left={left} size={roomSize} onDrop={on.drop} />; // the page offers to sign a stock that waits too, so who leaves for it is asked here as well
   if (can === 'write') return <Button onPress={() => on.write(symbol)} style={{ height, marginTop: 13, background: C.you, color: C.onYou }} text={words}>Make a plan</Button>;
   if (can === 'see') return see({ height, marginTop: 12 });
-  if (can === 'sign') return <><Room room={room} left={left} size={roomSize} onDrop={on.drop} /><div style={{ marginTop: 9 }}>{two(<Button onPress={() => on.sign(symbol, room.drop)} style={{ height }} text={words}>{sign}</Button>)}</div></>;
-  if (can === 'watch') {
-    return <div style={{ marginTop: 14 }}>{two(<Button onPress={() => on.watch(symbol)} pressed={watching} text={words} style={{ height, border: `1.5px solid ${watching ? tint('teal', 50) : 'transparent'}`, ...(watching ? { background: tint('teal', 14), color: C.teal } : null) }}>{watching ? 'Watching it' : 'Tell me when it starts'}</Button>)}</div>;
-  }
+  if (can === 'sign') return <>{makesRoom}{two(<Button onPress={() => on.sign(symbol, room.drop)} style={{ height }} text={words}>{sign}</Button>)}</>;
+  if (can === 'watch') return <>{makesRoom}{two(<Button onPress={() => on.watch(symbol)} pressed={watching} text={words} style={{ height, border: `1.5px solid ${watching ? tint('teal', 50) : 'transparent'}`, ...(watching ? { background: tint('teal', 14), color: C.teal } : null) }}>{watching ? 'Watching it' : 'Tell me when it starts'}</Button>)}</>;
   if (can !== 'signed') return null;
   return (
     <div style={{ marginTop: 12 }}>

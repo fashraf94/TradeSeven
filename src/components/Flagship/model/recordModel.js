@@ -5,8 +5,10 @@
 // it is one the stocks made; the four parts always add up to the score.
 
 import { STARS } from '../../../flagship/rules.js';
-import { SHORT, listOf, score, signed as points } from '../words';
+import { listOf, score, shortDay, signed as points } from '../words';
+import { DID, TO_DO, decisionOn, wentOn } from './checkModel';
 import { canStudy } from './huddleLine';
+import { endedAs } from './planModel';
 
 /** The bars are drawn against this many points at least, so a small lead does not look like a big one. */
 const FULL_BAR = 60;
@@ -23,28 +25,31 @@ const isYours = ({ by }) => by === 'you' || by === 'order';
  * Whose points they are. A Star belongs to who named it: each agent for its own, the player for one they put there. What a
  * call of the player's changed moves from that Star to the player. Shadow also gets the other places of a stock it found.
  */
+const starOf = (facts, symbol, d) => { const [one, two] = facts.planned(d); return symbol === one ? 'shadow' : symbol === two ? 'coach' : 'you'; };
 function shares(facts, calls) {
-  const made = { shadow: 0, coach: 0, you: 0 }, { signed } = facts, starOf = (symbol, d) => { const [one, two] = facts.planned(d); return symbol === one ? 'shadow' : symbol === two ? 'coach' : 'you'; };
+  const made = { shadow: 0, coach: 0, you: 0 }, { signed } = facts;
   for (const { d, now } of daysIn(facts)) {
     facts.lineup(d).forEach((symbol, place) => {
-      const who = place < STARS ? starOf(symbol, d) : symbol === signed?.symbol ? 'shadow' : null;
+      const who = place < STARS ? starOf(facts, symbol, d) : symbol === signed?.symbol ? 'shadow' : null;
       if (who) made[who] += facts.stockDay(symbol, d, now, place).points;
     });
   }
   for (const call of calls.filter(isYours)) {
-    const from = call.place < STARS ? starOf(call.symbol, call.day) : call.symbol === signed?.symbol ? 'shadow' : null;
+    const from = call.place < STARS ? starOf(facts, call.symbol, call.day) : call.symbol === signed?.symbol ? 'shadow' : null;
     if (from) made[from] -= call.worth;
     made.you += call.worth;
   }
   return made;
 }
 
-const DID = Object.freeze({ bank: 'banked', raise: 'raised the price on', keep: 'kept the plan on' });
-/** What the player did at 2:00 PM, in one line: 'You kept the plan on GEV and NRG'. */
+const once = (list) => [...new Set(list)];
+/** What the player's points come from, in one line: the plans they decided on at 2:00 PM and the Stars they named. 'You kept the plan on GEV and NRG'. */
 function yourPart(facts, calls) {
-  const own = calls.filter(isYours).reverse(), today = facts.state.calls[facts.day], open = today && isYours(today) && !own.some((c) => c.day === facts.day);
-  if (!own.length) return open ? `Your call on ${today.symbol} counts at the close` : calls.some((c) => c.by === 'away') ? 'You were away for the ties' : 'No ties to break yet';
-  return `You ${listOf([...new Set(own.map((c) => c.how))].map((how) => `${DID[how]} ${listOf(own.filter((c) => c.how === how).map((c) => c.symbol))}`))}`;
+  const own = calls.filter(isYours).reverse().map((c) => ({ ...c, did: decisionOn(facts, c.day) })), today = facts.state.calls[facts.day], open = today && isYours(today) && !own.some((c) => c.day === facts.day);
+  const stars = once(daysIn(facts).flatMap(({ d }) => facts.lineup(d).slice(0, STARS).filter((symbol) => starOf(facts, symbol, d) === 'you')));
+  const parts = [...once(own.map((c) => c.did)).map((did) => DID[did](listOf(own.filter((c) => c.did === did).map((c) => c.symbol)))), ...(stars.length ? [`made ${listOf(stars)} ${stars.length > 1 ? 'Stars' : 'a Star'}`] : [])];
+  if (parts.length) return `You ${listOf(parts)}`;
+  return open ? `Your call on ${today.symbol} counts at the close` : calls.some((c) => c.by === 'away') ? 'You were away for the ties' : 'No ties to break yet';
 }
 
 /** How the plans ended so far, and what that was worth. One that is still running does not count yet. */
@@ -52,28 +57,28 @@ function plansDid(facts) {
   const did = { bank: [0, 0], out: [0, 0], close: [0, 0] };
   for (const { d, now } of daysIn(facts)) {
     facts.lineup(d).forEach((symbol, place) => {
-      const { end, points: made } = facts.stockDay(symbol, d, now, place), how = end ? (end.why === 'out' ? 'out' : 'bank') : now >= facts.closeStep ? 'close' : null;
-      if (how) { did[how][0] += 1; did[how][1] += made; }
+      const played = facts.stockDay(symbol, d, now, place), how = played.status === 'no_data' ? null : endedAs(played) ?? (now >= facts.closeStep ? 'close' : null);
+      if (how) { did[how][0] += 1; did[how][1] += played.points; }
     });
   }
   const box = (id, name, ink) => ({ id, name, ink, count: did[id][0], points: did[id][0] ? points(did[id][1]) : '\u00b7', lost: did[id][1] < 0 });
   return Object.values(did).some(([count]) => count) ? [box('bank', 'Banked', 'bank'), box('out', 'Got out', 'out'), box('close', 'Ran to the close', 'ink2')] : null;
 }
 
-/** 'You sided with Coach: keep the plan on GEV' */
-function callText({ symbol, how, by, with: side, reached }) {
-  const who = by === 'you' ? `You sided with ${NAMES[side]}` : by === 'away' ? `You were away, so ${NAMES[side]}` : by === 'order' ? 'You called ahead' : 'They agreed';
-  return `${who}: ${how === 'bank' ? `bank ${symbol}` : how === 'raise' ? `raise ${symbol}` : reached ? `leave ${symbol} banked` : `keep ${symbol}'s plan`}`;
+/** 'You sided with Coach: keep GEV's plan'. Without an answer from both nobody decided anything, and the plan went on. */
+function callText(facts, { symbol, day, by, with: side }) {
+  const did = decisionOn(facts, day), who = { you: `You sided with ${NAMES[side]}`, away: `You were away, so ${NAMES[side]}`, order: 'You called ahead', both: 'They agreed' }[by];
+  return who ? `${who}: ${TO_DO[did](symbol)}` : `One had no answer, so ${wentOn(did, symbol)}`;
 }
 
 /** Who was right when they split: last week's three splits and this week's. */
 function splits(facts, calls) {
   const past = facts.pastSplits, split = calls.filter((c) => c.right), own = calls.filter(isYours);
   const agent = (who) => ({ who, name: NAMES[who], right: past.filter((p) => p.right === who).length + split.filter((c) => c.right === who).length, of: past.length + split.length });
-  const row = (symbol, when, text, worth) => ({ symbol, when, text, worth: points(worth), way: worth >= 0 ? 1 : -1 });
+  const row = (symbol, when, text, worth) => ({ symbol, when, text, worth: points(worth), way: Math.sign(worth) });
   return {
     counts: [agent('shadow'), agent('coach'), { who: 'you', name: 'You', right: past.filter((p) => p.worth >= 0).length + own.filter((c) => c.worth >= 0).length, of: past.length + own.length }],
-    rows: [...calls.map((c) => row(c.symbol, SHORT[c.day], callText(c), c.worth)), ...past.map((p) => row(p.symbol, p.week.replace('week', 'Wk'), p.did, p.worth))],
+    rows: [...calls.map((c) => row(c.symbol, shortDay(facts, c.day), callText(facts, c), c.worth)), ...past.map((p) => row(p.symbol, p.week.replace('week', 'Wk'), p.did, p.worth))],
   };
 }
 

@@ -23,18 +23,20 @@ export function Boldness({ level, color = C.ink, height = 11 }) {
 /** The ground of a plan's line: red up to its start, green after it. */
 const ground = (zero, [a, b, c, d]) => `linear-gradient(90deg, ${tint('neg', a)} 0%, ${tint('neg', b)} ${zero}%, ${tint('pos', c)} ${zero}%, ${tint('pos', d)} 100%)`;
 const liveInk = (plan) => (plan.rising ? C.teal : C.out);
+/** The points at a plan's two ends. Once it is over the one it did not reach goes quiet. */
+const endInk = ({ off }) => ({ lose: off.lose ? C.ink3 : C.out, win: off.win ? C.ink3 : C.bank });
 
 /** A plan on one line: what it costs if it fails, what it pays if it works, and where the stock is between the two. */
 export function PlanLine({ plan, size = 12, height = 6, gap = 8 }) {
-  const bead = height + 4;
+  const bead = height + 4, ink = endInk(plan);
   return (
     <span style={{ display: 'flex', alignItems: 'center', gap, width: '100%', ...digits(size, size + 4, 700, -0.03), whiteSpace: 'nowrap' }}>
-      <span style={{ flex: 'none', color: C.out }}>{plan.lose}</span>
+      <span style={{ flex: 'none', color: ink.lose }}>{plan.lose}</span>
       <span aria-hidden="true" style={{ position: 'relative', flex: 1, minWidth: 0, height, borderRadius: height / 2, background: ground(plan.zero, [55, 30, 24, 55]) }}>
         <span style={{ position: 'absolute', left: `${plan.zero}%`, top: -height / 2, width: 2, height: height * 2, marginLeft: -1, borderRadius: 1, background: C.ink }} />
         {plan.bead !== null && <span style={{ position: 'absolute', left: `${plan.bead}%`, top: '50%', width: bead, height: bead, margin: `${-bead / 2}px 0 0 ${-bead / 2}px`, borderRadius: '50%', background: liveInk(plan), boxShadow: `0 0 0 2px ${C.panel}`, transition: glide('left', 0.5) }} />}
       </span>
-      <span style={{ flex: 'none', color: C.bank }}>{plan.win}</span>
+      <span style={{ flex: 'none', color: ink.win }}>{plan.win}</span>
     </span>
   );
 }
@@ -66,11 +68,11 @@ export function PlanInPlay({ plan, size = 14, gap = 11, onStyle, style }) {
 
 /** A plan on a card: its points at both ends, the way between them, and the two prices under it. */
 export function PlanCard({ plan, size = 23, height = 10, bomb = 15 }) {
-  const end = (points, ink) => <span style={{ ...type(size, size + 3, 800, -0.035), ...figures, color: ink }}>{points}</span>;
+  const ink = endInk(plan), end = (points, color) => <span style={{ ...type(size, size + 3, 800, -0.035), ...figures, color }}>{points}</span>;
   const price = (words, value) => <span>{words} <span style={{ fontFamily: MONO, fontWeight: 600, letterSpacing: '-0.02em' }}>{value}</span></span>;
   return (
     <div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', alignItems: 'center', gap: 14 }}>{end(plan.lose, C.out)}<PlanBar plan={plan} height={height} bomb={bomb} />{end(plan.win, C.bank)}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', alignItems: 'center', gap: 14 }}>{end(plan.lose, ink.lose)}<PlanBar plan={plan} height={height} bomb={bomb} />{end(plan.win, ink.win)}</div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3, ...type(12.5, 16), color: C.ink2 }}>{price('Out at', plan.out)}{plan.bank !== null && price('Bank at', plan.bank)}</div>
     </div>
   );

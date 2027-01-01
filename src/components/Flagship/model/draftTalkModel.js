@@ -5,14 +5,15 @@
 // that came out of it. Its scene is the one of huddleModel.js.
 
 import { DRAFT } from '../../../flagship/rules.js';
-import { SETUPS } from '../words';
+import { SETUPS, nameOf } from '../words';
 import { afterIt, headOf, nextPick, starPlan, turnOf, whoTook } from './draftModel';
+import { usualMove } from './huddleModel';
 import { starsSay } from './lineupModel';
 import { noteBeside } from './notesModel';
 import { pageModel } from './pageModel';
 import { voicesOf } from './voicesModel';
 
-const usual = (facts, symbol) => `${facts.stock(symbol).normalDayPct.toFixed(1)}% a day`;
+const usual = (facts, symbol) => usualMove(facts, symbol).text;
 /** The ring with a word or a stock in it, and a few words under that. */
 const ring = (symbol, text, tint, more) => ({ symbol, move: { text, way: 0 }, fill: 1, tint, side: null, byYou: false, calls: false, ...more });
 
@@ -20,9 +21,9 @@ const ring = (symbol, text, tint, more) => ({ symbol, move: { text, way: 0 }, fi
 function lookedAt(facts, ui, turn) {
   const symbol = ui.page?.symbol ?? ui.row;
   if (!symbol) return null;
-  const { name, setup } = facts.stock(symbol), { side, has, actions } = pageModel(facts, symbol, ui), shown = has && !ui.page;
+  const { setup } = facts.stock(symbol), { side, has, actions } = pageModel(facts, symbol, ui), shown = has && !ui.page;
   return {
-    about: 'stock', symbol, title: name, line: side === 'gone' ? `${whoTook(facts, symbol)} took it.` : `${SETUPS[setup].line}.`, ink: 'ink', scene: ring(symbol, usual(facts, symbol), 'you'), moods: {},
+    about: 'stock', symbol, title: nameOf(facts.stock(symbol)) || symbol, line: side === 'gone' ? `${whoTook(facts, symbol)} took it.` : `${SETUPS[setup].line}.`, ink: 'ink', scene: ring(symbol, usual(facts, symbol), 'you'), moods: {},
     ...voicesOf(facts, { symbol, side }), plan: shown ? starPlan(facts, symbol) : null, note: noteBeside(facts, symbol), after: side === 'gone' ? '' : afterIt(facts, turn, symbol),
     see: shown ? 'See the plan' : null, actions: actions.map((a) => (a.id === 'draft' ? { ...a, text: `Draft ${symbol}` } : a)),
   };

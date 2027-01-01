@@ -50,10 +50,10 @@ export function scout({ question, free, likes, fits, pace }) {
  * @param {Object} o
  * @param {string} o.question 'up' or 'safe'; the others have no such answer
  * @param {string[]} o.lineup the next lineup that can still change
- * @param {(symbol: string, place: number, style?: string) => { works: number, fails: number }} o.worth  what its plan pays; without a style, the one the coach starts with
+ * @param {(symbol: string, place: number, style?: string) => { works: number, fails: number }} o.worth  what its plan pays; without a style, as bold as it came
  * @param {(symbol: string) => boolean} o.studied
  * @param {(symbol: string) => boolean} o.likes
- * @param {(symbol: string, place: number) => boolean} [o.runs]  can its plan still change
+ * @param {(symbol: string, place: number) => boolean} [o.runs]  can its plan still change, and would that be a change
  * @returns {Array<{ symbol: string, by: 'shadow'|'coach', style: string }>}
  */
 export function playOurs({ question, lineup, worth, studied, likes, runs = () => true }) {

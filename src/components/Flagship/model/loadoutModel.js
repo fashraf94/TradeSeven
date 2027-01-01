@@ -6,10 +6,10 @@
 
 import { COACHES, HABITS_AT_ONCE, PUSHES, coachOf } from '../../../flagship/coaches.js';
 import { GROUP, STYLES, STYLE_BY_PUSH } from '../../../flagship/rules.js';
-import { listOf } from '../words';
+import { listOf, nameOf } from '../words';
 
 /** The three stocks the draft would open with, and their names. */
-const boardOf = (facts, loadout) => facts.opensWith(loadout).map((symbol) => ({ symbol, name: facts.stock(symbol).name }));
+const boardOf = (facts, loadout) => facts.opensWith(loadout).map((symbol) => ({ symbol, name: nameOf(facts.stock(symbol)) }));
 
 const sameHabits = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
 const sameLoadout = (a, b) => a.coach === b.coach && a.push === b.push && a.direction === b.direction && sameHabits(a.habits, b.habits);

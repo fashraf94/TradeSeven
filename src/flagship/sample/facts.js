@@ -283,12 +283,12 @@ export function factsOf(state) {
   /** How fast a stock moves, by the days that have closed. Before the first one has, its chart has to say it. */
   const pace = (symbol) => (closed === 0 ? { breakout: 3, up: 2, turning: 1, sideways: 0, falling: -1 }[stockOf(symbol).setup] : Math.round(lastDays(symbol, closed) * 10) / 10);
   const answer = remember(() => scout({ question: canSign ? question : null, free: free(), likes, fits: (s) => fitsDirection(s, loadout), pace }));
-  /** Can a plan of the day somebody new would join still change: not once it has ended, which only happens on Friday. */
-  const runs = (symbol, place) => joinDay > day || !started || !stockDay(symbol, day, step, place).end;
-  /** Two of our own that would play bolder or safer (scouting.js playOurs); none when every plan starts that way. */
-  const ours = remember((asked) => (over || startStyle === styleAsked(asked) ? [] : playOurs({
-    question: asked, lineup: lineup(joinDay), studied: (s) => studied(s, joinDay), likes, runs,
-    worth: (symbol, place, style = startStyle) => planOf(symbol, { style, place, start: startOn(symbol, joinDay) }),
+  /** Can a plan of the day somebody new would join still change: not while the two argue about it, and not once it has ended, which only happens on Friday. */
+  const runs = (symbol, place) => !(phase === 'check' && check(day)?.symbol === symbol) && (joinDay > day || !started || !stockDay(symbol, day, step, place).end);
+  /** Two of our own that would play bolder or safer (scouting.js playOurs), among those that did not come that way. */
+  const ours = remember((asked) => (over ? [] : playOurs({
+    question: asked, lineup: lineup(joinDay), studied: (s) => studied(s, joinDay), likes, runs: (symbol, place) => runs(symbol, place) && cameAs(symbol) !== styleAsked(asked),
+    worth: (symbol, place, style = cameAs(symbol)) => planOf(symbol, { style, place, start: startOn(symbol, joinDay) }),
   })));
   /** Who would leave for somebody new: the stock each agent rates lowest, and up to three to choose from. */
   const makesRoom = remember(() => {
@@ -328,8 +328,8 @@ export function factsOf(state) {
     /** A team's wins and losses before this week, by seat. */
     recordOf: (seat) => standings(SEATS_OF, GROUP.played).find((row) => row.team === seat),
     table, matches, cup,
-    /** What time it is, in epoch ms. Before the bell the player looks in on Monday at 9:10 AM ET, on other days at 8:30. */
-    now: started ? timeOf(day, step) : WEEK[day].openMs - (day === 0 ? 20 : 60) * 60_000,
+    /** What time it is, in epoch ms. Before the bell the player looks in on Monday at 9:10 AM ET, on other days at 8:30. A tie that nobody broke is settled a little after 2:00 PM. */
+    now: started ? Math.max(timeOf(day, step), calls[day]?.at ?? 0) : WEEK[day].openMs - (day === 0 ? 20 : 60) * 60_000,
     stock: stockOf, closeBefore, drafted, roster, studied, planned, placeFor, lineup, rivalLineup, openDay, sideOf,
     startStyle, styleAt, cameAs, styleBefore, isFirst, stockDay, rivalDay, planOf, levelAt,
     today, week, lead, chance,
