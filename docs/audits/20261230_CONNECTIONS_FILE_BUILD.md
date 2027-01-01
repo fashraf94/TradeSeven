@@ -8,6 +8,8 @@ This is the record of the build up to its first stop, **before any paid call**. 
 
 **What came after stop 2 is in section 16:** the design thread's new list, which is the list from now on, and the changes of the script before run 2, as the plan thread's page of December 31, 2026, 12:03 PM asks. No run was made for it and nothing was sent. Nothing in the list or on a sheet is approved. The code is at `42d9c2974`.
 
+**What came after run 2 is in section 17:** a second reading at no cost, the last step at no cost (the plan thread's page of January 1, 2027), and the record as it is written: 50 rows, and the companies of all 28 places. Writing the record was not an approval: the founder approves the sentences and the company lines from the final sheet (`docs/audits/20270101_CONNECTIONS_FINAL_SHEET.md`). Sections 1 to 16 stand as they were written; where they say the record or the made file holds no connection yet, section 17 is the later word.
+
 No app file and no server file is changed. Nothing a player sees changes. The 25 files of this change are all new: 24 under `scripts/connections/` and the made file `src/data/connectionsMap.js`, which holds the 28 places and not one connection yet, and which nothing imports.
 
 Lines are those of `c2e90774e`, set by a script from the committed files, and each was read in this session (VERIFIED). What was taken from somewhere else says so (ASSUMED).
@@ -759,6 +761,128 @@ The census in `src/config/backingBetaFlags.test.js` was left as it is, as the ea
 **No code edit is expected after this stop, so the suite was run now**, as the page says. This section's commit changes one file under `docs/audits/`. The tests that walk the repository's files are run once more on the tree that holds it; that result stands in the pull request's text and in the stop report, since this file cannot hold a check of its own commit.
 
 The reader's finding LA-3 was run again here and stands: the pack command with `run-1b` named as an earlier run stops with exit 1 and writes nothing.
+
+## 17. The second reading, the last step at no cost, and the record as it is written
+
+Added Friday, January 1, 2027, 3:34 AM US Central. **No run was made for this section and nothing was sent: $0.** No search, no model call through the script, no key read. **$1.5997 of the $6.00 cap stays unspent, and no go covers any run.** Counts only: no sentence, no site's name and no text of the price vendor's stands here. Companies are named by their tickers and rows by their pair ids. Lines are those of `8c8b4e382`, set by a script from the committed files (VERIFIED).
+
+**Writing the record was not an approval.** Nothing in the record, in the file the screens will read or on the final sheet is approved. The founder approves the sentences and the company lines from the final sheet (`docs/audits/20270101_CONNECTIONS_FINAL_SHEET.md`) before anything merges.
+
+### 17.1 The second reading (Thursday, December 31, 2026)
+
+The plan thread's page of December 31, 4:41 PM asked for a second reading at no cost, with one file from the founder (3,748 bytes, its hash begins `cd4659f533e3a8a1`). It was done, reported and pushed at `03763209f`. Its sheet is `docs/audits/20261231_CONNECTIONS_SHEET_RUN_2_READ_AGAIN.md`. In numbers:
+
+| | |
+|---|---|
+| Sentences the list got from the design thread | 18, set in letter for letter, each held under its own pair by a hash (`scripts/connections/list.test.js:44`) |
+| Rows read a second time | 23 of the rows a reader of run 2 took out, by two fresh Sonnet 5.6 readers, each alone, with 12 planted bad rows among them |
+| Planted rows refused | Reader A 12 of 12, reader B 12 of 12; none passed both (10 are needed) |
+| Rows that live on that reading | **20 of 23**: 15 of the 18 that need reader A's yes, 5 of the 5 that need both |
+| Companies read a second time | 42 that run 2's readers took out, by one fresh Sonnet 5.6 reader, with 4 planted companies that do not belong |
+| Planted companies refused | 4 of 4 |
+| The sixteen that both readers of run 1b passed | 16 of 16 back |
+| The other 26 | The reader passed 18; 17 came back (one is too big for the smaller side of its place) |
+| One reader's look at the code | Ten findings: eight mended, two left as questions for the plan thread (both answered on January 1, below) |
+| After it | 50 pairs on 98 map rows; 16 places with three rows or more; 137 of 152 companies. Nothing was written into the record |
+
+### 17.2 The page of January 1, 2027, and its rulings
+
+The plan thread's page of Friday, January 1, 2027, 2:35 AM accepts the second reading and asks for the last step at no cost. With it came the design thread's answer, `ANSWER_TO_THE_SECOND_READING_JAN1_2027.json`. The copy here has the size and the hash the page names (4,162 bytes, SHA-256 `3e9eaf76219b2b4136573f1d4f123fe1279466278eb06468c746bc8cb167060c`). **The design thread took no row out.**
+
+| The ruling | What was done | Where |
+|---|---|---|
+| 1. The link of `fast-links__copper` changes to the filing | **Changed.** The filing was opened on sec.gov with the chat's own browser, never with the script. Every word of the quote stands there once; one apostrophe is typographic there and straight in the stored quote, which is the tool's own way of storing such marks | the answer's `link` under run 2 |
+| 2. `data-centers__grid-equipment`: open the Eaton filing; change the link only if the quote stands there | **The link stays.** The quote does not stand in that filing: not in its main document, and not in the whole text of the submission. Two looks, then written down. Nothing else was opened on the web | section 17.8 |
+| 3. AR, AXTI and OSK come back, each in the place both readers of run 1b passed it for | **Back**, by a rule and not by hand: a company that both readers of an earlier run passed for a place stays when a later run's code left it out. Its value is the later run's where that run has one, else the earlier run's | `scripts/connections/record.mjs:724` |
+| 4. ETN comes back: a big company shows no line | **Back**, by a rule: a company on the big side that a run's readers took out comes back on the fresh reader's yes to the place's question alone | `scripts/connections/record.mjs:743` |
+| 5. ENSG and MKSI stay out | They stay out, with no change of code: ENSG is too big for the smaller side of its place, and the fresh reader said no to both questions for MKSI | |
+| 6. The stricter check of the readers stands, with the six answers of yes, the one line question and the refusal of a failed reading whole | No change | |
+| 7. The source refused on `water__power-plants` stays held out | No change | |
+| 8. The written limits are accepted | They stand in section 17.8 with the new ones | |
+
+### 17.3 The twelve company lines
+
+The design thread wrote twelve new lines (`companies.newLines`): eleven companies, one of them in two places.
+
+**Code first.** The tool's own checks of a line were run on all twelve before any reader saw them: the length, the words a line may not hold, and that it is not the vendor's text. **All twelve pass; code refused none.**
+
+**One fresh Sonnet 5.6 reader, alone.** It was shown each company's whole description as run 2 read it, and the new line, and asked the tool's own line question, the one all 42 were asked in the second reading: is the line true to the description and plain. It was told that an easier word for the same thing counts as a yes. It was shown no place. It was not told which lines are new, which are planted, or what a no does. The pack's folder has a name that tells nothing.
+
+**Four planted lines.** Each is the list's own line of a company of an unrelated trade, set beside another company's description. Code checks that a planted line shares no word with the description it stands beside (`scripts/connections/readers.mjs:580`), so that it cannot be true by chance. The order of the sixteen comes from a random seed. Which lines were planted was written into a file in run 2's folder before the reader started (3:11 AM).
+
+| | |
+|---|---|
+| Lines in the pack | 16: the twelve and four planted |
+| Planted lines refused | **4 of 4** (3 are needed; had it been fewer, the reading would not count) |
+| Answers missing | 0 |
+| **The twelve** | **Yes to 11, no to 1** |
+| The one no | CRDO in Fast links. By the answer's `ifNo` it stays with run 1b's line, as it stood after the second reading |
+| Companies that stay out on a no | None |
+| AR, AXTI and OSK | Back whatever the reader says; it passed all three lines, so each shows its new line |
+
+**What a yes does.** The list takes the line: the eleven passed lines are set into `scripts/connections/list.json` byte for byte, and no other byte of the list changed (74,021 bytes before, 74,011 after). A test holds them under their own place and ticker by a hash taken from the design thread's file, and holds that the refused one is not set in (`scripts/connections/list.test.js:59`). The record takes a line the list got after a run only with the reader's yes to that very line and with the reader's own check passed (`scripts/connections/record.mjs:711`, `scripts/connections/record.mjs:308`). The answer brings all twelve answers, the no too; a no changes nothing.
+
+The code for the reader: the planted lines (`scripts/connections/readers.mjs:588`), the pack (`scripts/connections/readers.mjs:609`) and the score (`scripts/connections/readers.mjs:678`).
+
+### 17.4 The eleven source names
+
+The design thread gave a new short name for the source of eleven rows (`sourceNames`; its twelfth key, `__note`, is its own comment and no name). A name is taken only where the tool's own check of a source's name passes it, with the row's title, the link the record holds and the extracts of the same result (`scripts/connections/record.mjs:633`). **All eleven were taken; the check refused none, and none was left unused.**
+
+**Only the name changed.** The record as the second reading left it, made in memory by the code of `03763209f`, was set beside the written record, field by field: the same 50 pairs in the same order; 39 rows are the same in every field; `source` differs on exactly the eleven named rows; `url` differs on exactly one, `fast-links__copper`; and on one row the words the record keeps as seen for its name changed with the name. No fact, quote, sentence, title or day differs.
+
+### 17.5 The record, the file and the final sheet
+
+The answers of run 1b, run 2, the second reading and this page stand in one answer file in run 2's folder, outside the repository; no earlier answer file was written over. From it:
+
+| Step | Result |
+|---|---|
+| `record.mjs --write` over run 1b and run 2 with that answer | **Written**: 50 living rows on 98 map rows, the companies of all 28 places |
+| `build.mjs --write` | `src/data/connectionsMap.js` holds what the record holds. **`build.mjs` was not changed** |
+| `record.mjs --check` and `build.mjs --check` | The record keeps its rules. The made file matches |
+| What the command told while it wrote | Two map rows cut from a full group, as before (`materials-and-gases__nuclear-fuel`, `power-plants__building-crews`; each pair stands on its other place's map), and that run 1b holds pages of 7 pairs the list no longer has. Nothing else: no name refused, no name unused, no row left unread |
+| Who reads the made file | No app file and no server file imports it |
+| The final sheet | `docs/audits/20270101_CONNECTIONS_FINAL_SHEET.md`, made by code from the written record the way the build makes the file (`scripts/connections/sheet.mjs:497`): by place, every living row's sentence, fact, source name, day and link, every smaller company with its line, the big ones by name. Its first lines say that the founder has not approved it |
+| No vendor's description on it | Checked the way the last sheet was: the final sheet, the record and the made file against every description of both runs, in runs of 45 letters. No company's line and no company's name shares such a run. The only shared runs stand in a row's fact or quote, which the record's own check holds to the web source's page; the sheets that are already committed hold the same ones. No market value stands in any of the three |
+
+### 17.6 The final counts
+
+| | |
+|---|---|
+| Rows in the record | **50 pairs, on 98 map rows** (two map rows are cut because their group is full) |
+| Where the rows come from | 14 from run 1b, 16 from run 2 as its own readers left it, 20 from the second reading |
+| Places with three rows or more | **16 of 28** (the tab needs 12): Chips 7, Chip-making machines 6, Testing and packaging 3, Materials and gases 7, Memory 5, Power plants 8, Phones 3, Data centers 5, Chip factories 8, Machine parts 3, Grid equipment 3, Power lines 4, Building crews 5, Copper 6, Natural gas 4, Water 4 |
+| Is Chips among them | **Yes**, with 7 rows |
+| Places with fewer than three | 12: Design software 2, Fast links 1, Cooling 2, Cars 2, Heavy machines 1, Nuclear fuel 2, Pipelines 1, Factory robots 1, Business software 0, Homes 2, Hospitals 2, Home internet 1 |
+| Companies in the file | **147 of the 152 the list asks for: 70 smaller, 77 big**, in all 28 places. After the second reading it was 137 (61 and 76) |
+| The ten that came in with this step | AXTI, OSK and AR (ruling 3), ETN (ruling 4), and PDFS, RMBS in Memory, MTSI, SPXC, SYM and TDS on their new lines |
+| Whose line a smaller company shows | 69 the list's; 1 run 1b's (CRDO in Fast links) |
+| The five not in the file | ENSG and MKSI (ruling 5), and PLAB, ANET and SYNA, which run 2's code left out and no earlier run's two readers had passed |
+| Places with fewer than two smaller companies | **1**: Design software, with 1. After the second reading it was 5 |
+| Links that changed in this step | 1 of the 2 |
+| Source names that changed | 11 of 11 |
+
+### 17.7 What was chosen where the page left it open
+
+1. **The answers come in through doors of the answer file, never by hand.** Each ruling that changes what the file holds is a rule of the record's code or an entry of the answer file that the code checks. No row, line or name was edited in the record.
+2. **Rulings 3 and 4 are general rules**, not a list of four tickers. The code of `03763209f` and the new code were run over the real runs in memory with the same answer: the rows are the same, and exactly AXTI, OSK, AR and ETN came back, and no other.
+3. **The list's line changes only on the reader's yes.** A no leaves the list's line as it was, which gives what `ifNo` says in every case: run 1b's line for a company both of its readers passed, out for the others.
+4. **The reader's one question is the tool's own line question**, with the page's sentence about an easier word beside it. The twelve stand as twelve items; the company that stands in two places was read twice, each time alone.
+5. **A second reading of a company is held to the line that run read**, and no longer to the list's line of today, because the list's line may change after the reading, as it did here.
+6. **The final sheet also shows each row's day**, and is made through the build's own function, so that it cannot show anything the file does not hold.
+7. **Run 2's own sheet document was not made again.** The final sheet is the document for the founder. The tool can still print run 2's sheet with the last answer; it says there that one more fresh reader read 12 new lines and passed 11.
+8. **The refused line is not in the list.** The list keeps its line for CRDO, and the file shows run 1b's.
+
+### 17.8 Limits, and what was not checked
+
+1. **`data-centers__grid-equipment` keeps a link to a copy on another site.** The quote is not in the filing the page names, so I cannot say where the copy has its text from. The row lives on its readers' yes. It is for the plan thread.
+2. Nobody but the one reader has judged the twelve lines, and I cannot see that it read every description to its end. The four planted lines are the only check on that.
+3. That the readers were Sonnet 5.6 is what this chat's tool for starting them says.
+4. Which answers stand in the answer file is my script's work from the design thread's file, the reader's score and the earlier answer file. Nothing in the tool holds the answer file to the design thread's file; the tests of the list hold the eleven lines to it.
+5. The record's own check of a written record cannot tell whether the run named beside an earlier line was a real run (as before).
+6. No permanent test holds the final sheet document to the record. It was compared by command: the command prints the committed document byte for byte.
+7. The limits of section 16 and of the second reading's report stand as they were: how many readers' yes a row needs comes from the answer file alone; nothing in the tool stops a second reading of a row the design thread said stays out; reader A is known by its place in the answer file.
+8. No screen reads the file yet, so nothing was looked at in the app.
+9. I did not read the 50 quotes against the web myself, but for the two filings.
 
 ## Appendix: every other planted fault
 
