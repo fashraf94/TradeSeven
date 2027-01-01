@@ -76,6 +76,7 @@ describe('the setup scan\'s boundary', () => {
       // Pilot build S3 (the plan page's picture): its reader calls the read door, its one door for the pure files takes the
       // scan's own functions for the drawn lines, and its fixture makes rows and cases with them. Nothing in the app imports it.
       'api/_utils/planPicture/__fixtures__/worlds.js', 'api/_utils/planPicture/reader.js', 'api/_utils/planPicture/source.js',
+      'api/_utils/planUpdates/source.js', // the update panel's one door takes LIST_VERSION from this folder's door, as it is exported today, for what a plan keeps at its follow (the exam owner's one line of 31 Dec 2026; the plan thread's ruling 2, its second way)
       // Beta task 6.2 (sizing a paper trade; the plan thread's go of 23 Dec 2026, P3): the rule judges a setup at a price with
       // the scan's own exact check and stop band (levels.js), and its fixture makes its setups with the scan's own levels.
       // Pure files. Nothing the app runs imports them.

@@ -182,6 +182,9 @@ const TAB_ROW = Object.freeze({
   ended: P,
   // the row's "last check" state (beta task 3.3, the update panel; planUpdates/panel.js checkStateOf)
   check: CHECK_STATE,
+  // the pattern's state on a followed row, with that switch on (planUpdates/panel.js rowPatternOf): the read's answer, the
+  // night it is for, why there is none, and the id of the archetype the read was made by, which the screen names
+  pattern: { archetype: P, answer: P, night: P, nightWords: P, why: P },
 });
 
 /** One item of an update (planUpdates/panel.js itemViewOf): a report, a price move, or a headline or found page. No item's id. */

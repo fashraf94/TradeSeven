@@ -8,6 +8,7 @@
 //     the focus (MonitoringSection.jsx). A plan that is open there already stays as it is, and is not read again.
 //   - What a row says of the last check comes from the open plan's panel once that was read, as the list's own rows do (FollowedRows.jsx): the
 //     Overview and Monitoring never say two checks of one plan.
+//   - Under those, while its switch is on, one line of what the archetype's pattern is doing on the plan's stock, as the list's own rows say it.
 //   - The whole row is pressed, by one button laid over it. So its words are still read aloud one by one, and the button has a short name.
 // No effect, timer, listener or observer: the width comes from the hub's own measuring part (hub/useHubWidth.js).
 
@@ -17,12 +18,12 @@ import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, tint } from '../hub/hubStyle';
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { formOf } from '../hub/monitorDrawings';
-import { followingLineOf, nextCheckOf, rowStateOf } from '../hub/monitorModel';
+import { followingLineOf, nextCheckOf, patternLineOf, rowStateOf } from '../hub/monitorModel';
 import { rowIdOf, stockOf } from '../hub/planBoardModel';
 import { followedRowsOf } from '../hub/plansTabs';
 import { useHubWidth } from '../hub/useHubWidth';
 import { HubButton, Icon, useHubComposition } from '../HubParts';
-import { RowCompany, RowState } from './FollowedRows';
+import { RowCompany, RowPattern, RowState } from './FollowedRows';
 
 /** "Open Monitoring", with its arrow. */
 function OpenMonitoring({ onPress }) {
@@ -50,19 +51,22 @@ function ShortRow({ row, panel, isPhone, isFirst, onPress }) {
   const { next } = (panel ? panel.check : row.check) ?? {};
   const said = nextCheckOf({ next });
   const cell = { minWidth: 0, fontSize: 13.5, lineHeight: 1.4, color: C.ink2, overflowWrap: 'anywhere' };
+  // The pattern's line, under the cells: null with its switch off and for a plan that has ended, and then every style below is as it was.
+  const pattern = patternLineOf(row, panel);
   return (
     <li style={{ listStyle: 'none', minWidth: 0 }}>
       <div
         data-hub-short-row=""
         style={{
-          position: 'relative', display: 'grid', gridTemplateColumns: isPhone ? 'minmax(0, 1fr) 18px' : WIDE, gap: isPhone ? '1px 10px' : 14, alignItems: 'center', alignContent: 'center',
+          position: 'relative', display: 'grid', gridTemplateColumns: isPhone ? 'minmax(0, 1fr) 18px' : WIDE, gap: isPhone ? '1px 10px' : pattern === null ? 14 : '2px 14px', alignItems: 'center', alignContent: 'center',
           minHeight: isPhone ? 58 : 52, padding: isPhone ? '9px 8px' : '9px 14px', borderTop: isFirst ? 'none' : `1px solid ${HAIR}`,
         }}
       >
         <RowCompany row={row} />
         <div style={{ ...cell, gridColumn: isPhone ? 1 : undefined, gridRow: isPhone ? 2 : undefined }}><RowState {...rowStateOf(row, panel)} isPhone={isPhone} /></div>
         {isPhone ? null : <div style={cell}>{said ? <span data-hub-short-next="">{next.day ? M.head.next(said) : said}</span> : null}</div>}
-        <span aria-hidden="true" style={{ display: 'flex', color: C.ink3, gridColumn: isPhone ? 2 : undefined, gridRow: isPhone ? '1 / 3' : undefined }}><Icon name="chevR" size={18} /></span>
+        <span aria-hidden="true" style={{ display: 'flex', color: C.ink3, gridColumn: isPhone ? 2 : undefined, gridRow: isPhone ? (pattern === null ? '1 / 3' : '1 / 4') : undefined }}><Icon name="chevR" size={18} /></span>
+        {pattern === null ? null : <RowPattern line={pattern} column={isPhone ? 1 : '1 / 4'} row={isPhone ? 3 : 2} />}
         <button
           type="button" onClick={onPress} aria-label={M.spoken.open(stockOf(row))} data-hub-short={rowIdOf(row)} data-hub-inset-focus=""
           style={{ appearance: 'none', font: 'inherit', position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, padding: 0, border: 'none', borderRadius: 8, background: 'transparent', cursor: 'pointer' }}

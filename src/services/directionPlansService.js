@@ -167,6 +167,22 @@ function pathOf(v) {
   return v.every((n) => number(n) !== null && n > 0) && v[0] === 100 ? [...v] : null;
 }
 
+/** The read's answers, and the reasons there is none (api/_utils/planUpdates/panel.js ROW_PATTERN_ANSWERS and ROW_PATTERN_WHY). */
+const PATTERN_ANSWERS = ['found', 'waiting', 'nothing_yet', 'not_judged'];
+const PATTERN_WHYS = ['no_archetype', 'no_pattern', 'no_read'];
+/**
+ * What the archetype's pattern is doing on a followed plan's stock (the server sends it only while its switch is on): the id of the archetype the
+ * read was made by, and either the read's answer with the night it is for, or why there is no answer. Exactly one of the two: anything else is
+ * no piece at all, and the row is drawn as a row that was sent none.
+ */
+function patternOf(v) {
+  if (!isObject(v)) return null;
+  const answer = oneOf(PATTERN_ANSWERS, v.answer);
+  const why = oneOf(PATTERN_WHYS, v.why);
+  if ((answer === null) === (why === null)) return null;
+  return { archetype: text(v.archetype), answer, night: answer === null ? null : dayOf(v.night), nightWords: answer === null ? null : text(v.nightWords), why };
+}
+
 /** One board row, or null for a row that cannot be opened (no id for its kind) or named (no symbol). */
 function rowOf(v) {
   if (!isObject(v) || !text(v.symbol)) return null;
@@ -174,6 +190,7 @@ function rowOf(v) {
   const followed = v.kind === 'followed' && text(v.planId) !== null && whole(v.rev) !== null;
   if (!choose && !followed) return null;
   const plainTest = plainTestOf(v.plainTest);
+  const pattern = followed ? patternOf(v.pattern) : null;
   return {
     kind: v.kind,
     ...(choose ? { sessionId: v.sessionId } : { planId: v.planId, rev: v.rev }),
@@ -204,6 +221,8 @@ function rowOf(v) {
     lastLine: followed ? lastLineOf(v.lastLine) : null,
     check: followed ? checkOf(v.check) : null,
     ended: text(v.ended),
+    // The pattern's state, only on a followed row that was sent one: a row without it is today's row, key for key.
+    ...(pattern ? { pattern } : {}),
   };
 }
 
