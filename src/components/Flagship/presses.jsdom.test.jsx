@@ -141,8 +141,9 @@ describe('the draft', () => {
     return game;
   });
 
-  on(WIDE, 'a page opens over the board, and Escape closes the page before it puts the stock back', (width) => {
+  on(WIDE, 'a page opens over the board, and Escape closes the page before it puts the stock back', async (width) => {
     const game = go(width, 'draft', /^VST, /, 'See the plan, VST');
+    await loaded();
     expect(opened()).toBe('VST, Vistra');
     expect(has(/^MU, Micron/)).toBe(false);
     key('Escape');
@@ -150,6 +151,9 @@ describe('the draft', () => {
     expect(openRows()).toEqual(['VST']);
     press(/^See the plan for VST/); // the ring in the Huddle opens it too
     expect(opened()).toBe('VST, Vistra');
+    act(() => buttons('Back to what they want')[0].focus()); // Escape is the page's as long as one is open: in the Huddle beside it, it puts nothing back
+    key('Escape');
+    expect([opened(), has('Back to what they want')]).toEqual(['VST, Vistra', true]);
     return game;
   });
 
@@ -161,6 +165,17 @@ describe('the draft', () => {
     expect(game.snapshot().hasPlan('COST')).toBe(true);
     press(/^Draft COST/);
     expect(game.snapshot().state.picks[2]).toBe('COST');
+    return game;
+  });
+
+  on(ALL, 'a plan of the board is played bolder before its stock is drafted, and taken back', async (width) => {
+    const game = go(width, 'draft', /^VST, /, /^See the plan(,| for) VST/), plan = () => [game.snapshot().styleAt('VST'), has('Undo'), text().includes('Changed by you')];
+    await loaded();
+    expect(plan()).toEqual(['balanced', false, false]);
+    press(/^Bold: /);
+    expect(plan()).toEqual(['bold', true, true]);
+    press('Undo');
+    expect(plan()).toEqual(['balanced', false, false]);
     return game;
   });
 
@@ -194,6 +209,16 @@ describe('a stock on Match', () => {
       expect(isOn('GEV, your Star')).toBe(false);
       expect(has('See the plan, GEV')).toBe(false);
     }
+    return game;
+  });
+
+  on(WIDE, 'stays in the Huddle when Escape is pressed there beside its open page', async (width) => {
+    const game = go(width, 'monday', 'GEV, your Star', 'See the plan, GEV');
+    await loaded();
+    expect(opened()).toMatch(/^GEV, /);
+    act(() => buttons('Stop looking at GEV')[0].focus());
+    key('Escape');
+    expect([!!opened(), has('Stop looking at GEV')]).toEqual([true, true]);
     return game;
   });
 
@@ -440,6 +465,26 @@ describe('the Huddle', () => {
     return game;
   });
 
+  on(ALL, 'a question that leads to the free agents is no switch, and the others are', (width) => {
+    const game = go(width, 'wednesday', HUDDLE, 'Keep my seven'), pressed = (name) => buttons(name).pop().getAttribute('aria-pressed');
+    expect([pressed('How can we catch up?'), pressed('Can we win?')]).toEqual([null, 'false']);
+    return game;
+  });
+
+  on(ALL, 'once the week is over what each of them added is one press away, unless the player looks at a stock', (width) => {
+    const game = go(width, { startAt: 'monday', calm: true }, /9:10 AM/, HUDDLE, /^Side with Coach/, /4:00 PM/, /8:30 AM/, /^Side with Shadow/), leads = () => has('See what each of you added');
+    expect(game.snapshot().phase).toBe('over');
+    expect(leads()).toBe(true);
+    if (width !== PHONE) {
+      press('GEV, your Star');
+      expect(leads()).toBe(false);
+      key('Escape');
+    }
+    press('See what each of you added');
+    expect(isOn('Record')).toBe(true);
+    return game;
+  });
+
   on(ALL, 'a tie is broken for the one the player sides with, or by the one they named', (width) => {
     let game = null;
     for (const [name, call] of [[/^Side with Shadow/, { by: 'you', with: 'shadow' }], [/^Side with Coach/, { by: 'you', with: 'coach' }], ['Say nothing and Coach decides', { by: 'away', with: 'coach' }]]) {
@@ -447,6 +492,17 @@ describe('the Huddle', () => {
       game = go(width, 'check', HUDDLE, name);
       expect(game.snapshot().state.calls[0]).toMatchObject(call);
     }
+    return game;
+  });
+
+  on(WIDE, 'leads to the plan they split on, and not once more while that page stands beside it', async (width) => {
+    const game = go(width, 'check'), leads = () => has('See the plan for GEV');
+    expect(leads()).toBe(true);
+    press('See the plan for GEV');
+    await loaded();
+    expect([opened(), leads()]).toEqual(['GEV, GE Vernova', false]);
+    press(/^Close/);
+    expect([dialog(), leads()]).toEqual([undefined, true]);
     return game;
   });
 

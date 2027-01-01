@@ -15,6 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DOCKED, PHONE, ROOMY, SCREENS, all, breakChart, buttons, caught, dialog, draw, has, isOn, key, lastChart, lastFigure, loaded, onScreen, press, render, reopen, said, scrolls, show, showAs, sound, text, until, wait } from './__fixtures__/onScreen.js';
 import { DRAFT } from '../../flagship/rules.js';
+import { factsOf } from '../../flagship/sample/facts.js';
 import { createSampleGame } from '../../flagship/sample/sampleGame.js';
 import FlagshipGame from './FlagshipGame';
 import FlagshipPreview from './FlagshipPreview';
@@ -22,6 +23,7 @@ import { Change } from './StockPage';
 import { bombModel } from './model/bombModel';
 import { chartModel } from './model/chartModel';
 import { tieModel } from './model/checkModel';
+import { underFuse } from './model/faceModel';
 import { groupModel } from './model/groupModel';
 import { matchModel } from './model/matchModel';
 import { pageModel } from './model/pageModel';
@@ -33,6 +35,7 @@ import LoadoutPage from './LoadoutPage';
 import LineupTab from './LineupTab';
 import PlansPart from './huddle/PlansPart';
 import Scene from './huddle/Scene';
+import { Checks } from './page/AnalysisView';
 import ChartView from './page/ChartView';
 import { DirectionMark, Picked } from './parts/Direction';
 import { Figure } from './parts/Figure';
@@ -282,6 +285,15 @@ describe('what each agent wants in the draft', () => {
 
 describe('the marks of the week', () => {
   const later = (width) => { const game = show(width, { startAt: 'monday', calm: true }); press(/9:10 AM/); if (width === PHONE) press(/^Huddle\. /); press(/^Side with Coach/); return game; };
+  /** The same week with something in it changed, for what the sample never comes to and a live week will. Gives back what the screens are told. */
+  function changed(width, startAt, change) {
+    const game = createSampleGame({ startAt });
+    let of = null, told = null;
+    const snapshot = () => { const facts = game.snapshot(); if (facts !== of) { of = facts; told = { ...facts, ...change(facts) }; } return told; };
+    window.innerWidth = width;
+    render(<FlagshipGame game={{ ...game, snapshot }} />);
+    return snapshot;
+  }
 
   it.each(SCREENS)('the chance fills its bar from the player\'s side, and today\'s column is lit, on %s', (_, width) => {
     const facts = show(width, { startAt: 'wednesday' }).snapshot(), bar = inside(document.body, 'span').find((el) => el.style.background === C.theirsBar), days = inside(document.querySelector('thead'), 'th').slice(1);
@@ -309,20 +321,34 @@ describe('the marks of the week', () => {
     for (const { symbol, word } of faces()) expect([symbol, word, inside(document.querySelector(`[data-symbol="${symbol}"]`), 'span').find((el) => el.textContent === word).style.color]).toEqual([symbol, word, word === '0.0%' ? C.ink2 : word.startsWith('+') ? C.up : C.down]);
   });
 
+  it('the words under a fuse have the color of what they tell, on a desktop', () => {
+    const inks = { banked: C.bank, out: C.out, bomb: C.gold, bust: C.out }, told = new Set();
+    const look = (facts) => matchModel(facts).rows.flatMap((row) => [row.mine, row.theirs]).forEach((face) => {
+      const { is, text: words } = underFuse(facts, face);
+      told.add(is);
+      expect([face.symbol, inside(document.querySelector(`[data-symbol="${face.symbol}"]`), 'span').find((el) => !el.children.length && el.textContent === words).style.color]).toEqual([face.symbol, inks[is] ?? C.ink3]);
+    });
+    const game = show(ROOMY, { startAt: 'monday', calm: true });
+    act(() => game.act.setEveryStyle('safe'));
+    press(/^Mon 9:10 AM/);
+    look(game.snapshot());
+    press(/^Side with Shadow/);
+    look(game.snapshot());
+    look(changed(ROOMY, 'check', (facts) => ({ stockDay: (symbol, ...asked) => ({ ...facts.stockDay(symbol, ...asked), ...(symbol === 'MU' && { end: null, lo: -1.1 }) }) }))()); // a bold plan holds through a Bust
+    expect(Object.keys(inks).filter((is) => !told.has(is))).toEqual([]);
+  });
+
   it.each(SCREENS)('the seam leans toward whoever trails, on %s', (_, width) => {
-    const edge = () => parseFloat(inside(document.body, 'div').find((el) => el.style.clipPath).style.clipPath.split(',')[1]); // the player's side ends here
-    show(width, { startAt: 'monday' });
-    const even = edge();
+    const shapes = () => inside(document.body, 'div').map((el) => el.style.clipPath).filter(Boolean), edge = () => parseFloat(shapes()[0].split(',')[1]); // the player's side ends here
+    const { mineShape, seamShape } = stageModel(show(width, { startAt: 'monday' }).snapshot(), true, width === PHONE ? 'phone' : 'wide'), even = edge();
+    expect(shapes()).toEqual([mineShape, seamShape]); // the one fills the left side, the other is the line beside it
     show(width, { startAt: 'wednesday' }); // 113 behind
     expect(even - edge()).toBeGreaterThan(5);
   });
 
-  /** The same week with other scores: the sample never gets to a thousand, and a live week will. */
+  /** The same week with other scores. */
   function scored(mine, theirs) {
-    const game = createSampleGame({ startAt: 'wednesday' });
-    let of = null, told = null;
-    window.innerWidth = PHONE;
-    render(<FlagshipGame game={{ ...game, snapshot: () => { const facts = game.snapshot(); if (facts !== of) { of = facts; told = { ...facts, week: { ...facts.week, mine, theirs } }; } return told; } }} />);
+    changed(PHONE, 'wednesday', (facts) => ({ week: { ...facts.week, mine, theirs } }));
     return (...scores) => scores.map((score) => inside(document.querySelector('header'), 'div').find((el) => el.children.length === 0 && el.textContent === score).style.fontSize);
   }
   it('a long score is set smaller where it would run into the clock, and only there', () => {
@@ -379,19 +405,28 @@ describe('the marks of the week', () => {
   });
 
   it.each([['a phone', PHONE], ['a desktop', ROOMY]])('the table shows who goes through, and the player in it, on %s', (_, width) => {
-    const facts = show(width, { startAt: 'wednesday' }).snapshot(), { rows, matches } = groupModel(facts);
+    const facts = show(width, { startAt: 'wednesday' }).snapshot(), { rows } = groupModel(facts);
     press('Group');
     const lines = inside(document.body, 'tbody tr');
     expect(lines.map((tr) => inside(tr, 'th, td').map((cell) => cell.style.borderTop.includes('dashed')))).toEqual(rows.map((row, k) => [k === 2, k === 2, k === 2]));
     expect(lines.map((tr) => inside(tr, 'span').some((el) => el.style.color === C.teal))).toEqual(rows.map((row) => row.side === 'you'));
     expect(lines.map((tr) => tr.querySelector('[data-figure]').dataset.side).filter((side) => side === 'player')).toHaveLength(1);
-    // the side that is behind is written fainter
-    const numbers = inside(document.body, 'span').filter((el) => el.style.fontFamily.includes('Mono') && /^[\d,]+$/.test(el.textContent)).map((el) => [el.textContent, el.style.color === C.ink3]);
-    expect(numbers).toEqual(matches.flatMap((m) => [[m.own, m.behind], [m.theirs, m.ahead]]));
-    expect(matches[0]).toMatchObject({ mine: true, behind: true });
     // a full dot is a week that has begun
     const dots = inside(document.body, 'ol > li > span[aria-hidden="true"]').filter((el) => el.style.borderRadius === '50%');
     expect(dots.map((dot) => dot.style.background)).toEqual([C.teal, C.gold, C.ground, C.ground]);
+  });
+
+  it.each([['a phone', PHONE], ['a desktop', ROOMY]])('the side of a match that is behind is written fainter, on %s', (_, width) => {
+    const ours = [];
+    for (const startAt of ['wednesday', 'check']) {
+      const { matches } = groupModel(show(width, { startAt }).snapshot());
+      press('Group');
+      const numbers = inside(document.body, 'main span').filter((el) => el.style.fontFamily.includes('Mono') && /^[\d,]+$/.test(el.textContent)).map((el) => [el.textContent, el.style.color === C.ink3]);
+      expect(numbers).toEqual(matches.flatMap((m) => [[m.own, m.behind], [m.theirs, m.ahead]]));
+      ours.push([matches[0].mine, matches[0].behind, matches[0].ahead]);
+      reopen();
+    }
+    expect(ours).toEqual([[true, true, false], [true, false, true]]);
   });
 
   it.each([['a phone', PHONE], ['a desktop', ROOMY]])('the player\'s team is marked in the cup, on %s', (_, width) => {
@@ -411,13 +446,35 @@ describe('the marks of the week', () => {
     expect([beats(), button.style.visibility]).toEqual([false, 'hidden']);
   });
 
-  it.each([['a phone', PHONE], ['a desktop', ROOMY]])('the record measures what each of the three added against the largest, on %s', (_, width) => {
-    later(width);
+  it.each([['a phone', PHONE], ['a desktop', ROOMY]])('the record measures what each of the three added against the largest, and writes what was lost in red, on %s', (_, width) => {
+    const red = [];
+    for (const moment of [() => later(width), () => { show(width, { startAt: 'wednesday' }); if (width === PHONE) press(/^Huddle\. /); }]) {
+      moment();
+      press('Record');
+      const list = all('ul')[0], parts = inside(list, 'li').map((li) => { const bar = inside(li, '[aria-hidden="true"] > span').find((el) => el.style.width.endsWith('%')), points = li.lastElementChild; return [points.textContent, bar.style.width, points.style.color === C.out]; });
+      const made = parts.map(([points]) => Number(points.replace('\u2212', '-'))), most = Math.max(...made.map(Math.abs));
+      expect(parts.length).toBeGreaterThan(2);
+      parts.forEach(([, width_, lost], k) => { expect(parseFloat(width_)).toBeCloseTo((Math.abs(made[k]) / most) * 100, 0); expect(lost).toBe(made[k] < 0); });
+      const plans = inside(document.querySelector('[aria-label="How the plans did"]'), 'div').filter((el) => !el.children.length && /^[+\u2212]\d+$/.test(el.textContent)).map((el) => [el.textContent, el.style.color === C.out]);
+      expect(plans).toEqual(plans.map(([points]) => [points, points.startsWith('\u2212')]));
+      red.push([parts.filter(([, , lost]) => lost).length, plans.filter(([, lost]) => lost).length]);
+      reopen();
+    }
+    expect(red).toEqual([[0, 0], [1, 1]]);
+  });
+});
+
+describe('what the player\'s call was worth', () => {
+  it.each([['Coach', '+83', [C.up, C.bank]], ['Shadow', '\u221283', [C.down, C.out]]])('has its color wherever it is told, after siding with %s', (who, worth, [told, paid]) => {
+    const inks = (name) => buttons(name).flatMap((b) => inside(b, 'span')).filter((el) => !el.children.length && el.textContent === worth).map((el) => el.style.color);
+    show(PHONE, { startAt: 'check', calm: true });
+    [/^Huddle/, new RegExp(`^Side with ${who}`), 'Close the Huddle', /Go to Wednesday$/, /^Huddle/].forEach((name) => press(name));
+    expect(inks(/^Your call on GEV, Monday/)).toEqual([told]);
     press('Record');
-    const list = all('ul')[0], parts = inside(list, 'li').map((li) => { const bar = inside(li, '[aria-hidden="true"] > span').find((el) => el.style.width.endsWith('%')), points = li.lastElementChild; return [points.textContent, bar.style.width, points.style.color === C.out]; });
-    const made = parts.map(([points]) => Number(points.replace('\u2212', '-'))), most = Math.max(...made.map(Math.abs));
-    expect(parts.length).toBeGreaterThan(2);
-    parts.forEach(([, width_, lost], k) => { expect(parseFloat(width_)).toBeCloseTo((Math.abs(made[k]) / most) * 100, 0); expect(lost).toBe(made[k] < 0); });
+    expect(inks(/^Mon You /)).toEqual([paid]);
+    press('Now');
+    press(/^Your call on GEV, Monday/);
+    expect(inside(dialog(), 'span').filter((el) => !el.children.length && el.textContent === worth).map((el) => el.style.color)).toEqual([told]);
   });
 });
 
@@ -503,6 +560,27 @@ describe('the room the game has', () => {
     press('Lineup');
     press(/^GEV, Star/);
     expect(most('GEV')).toBe('max(100% - 118px, min(100% - 16px, 300px))');
+  });
+
+  it.each(SCREENS.slice(1))('folds the match to one line while a stock\'s page is open under it, on %s', async (_, width) => {
+    show(width, { startAt: 'monday' });
+    const tall = () => parseFloat(document.querySelector('main > header').style.height), open = tall();
+    press('GEV, your Star');
+    expect(tall()).toBe(open);
+    press('See the plan, GEV');
+    await loaded();
+    expect(tall()).toBeLessThan(open / 2);
+    key('Escape');
+    expect(tall()).toBe(open);
+  });
+
+  it('folds it as well while the Huddle is open over it on a phone', () => {
+    show(PHONE, { startAt: 'monday' });
+    const tall = () => parseFloat(document.querySelector('header').style.height), open = tall();
+    press(/^Huddle/);
+    expect(tall()).toBeLessThan(open);
+    press('Close the Huddle');
+    expect(tall()).toBe(open);
   });
 
   it('puts the first help under the clock, which is in the middle where the match is one line', () => {
@@ -675,6 +753,9 @@ describe('what starts at its top', () => {
     expect(fromTheTop(huddle, () => press(/^Side with Coach/))).toBe(true); // another moment of the week
     expect(game.snapshot().state.calls[0]).toBeDefined();
     expect(fromTheTop(huddle, () => press('Lineup'))).toBe(false);
+    press(/^MU, Core/);
+    press('Plans');
+    expect(fromTheTop(huddle, () => key('Escape'))).toBe(false); // that part does not talk about the stock
   });
 });
 
@@ -683,8 +764,9 @@ describe('what scrolls so that the player sees it', () => {
 
   it.each([['a phone', PHONE], ['a desktop', ROOMY]])('the draft goes back up when the turn changes, on %s', (_, width) => {
     for (const calm of [false, true]) {
-      show(width, { startAt: 'draft', calm });
       scrolls.length = 0;
+      show(width, { startAt: 'draft', calm });
+      expect(ways()).toEqual([]); // it opens at the top, and nothing moves by itself
       press('Draft GEV');
       expect(ways()).toEqual([['scrollTo', 0, calm ? 'auto' : 'smooth']]);
       reopen();
@@ -775,6 +857,28 @@ describe('the bombs of one day', () => {
     expect([mark.style.left, mark.style.top]).toEqual([`${model.check.left}%`, `${model.check.y}%`]);
   });
 
+  it('the plan\'s two prices stand at their own height, each in its color', () => {
+    const model = open(show(PHONE, { startAt: 'check' }), 'GEV'), pill = ({ text: words }) => { const el = inside(plot(), 'div').find((x) => !x.children.length && x.textContent === words); return [el.parentElement.style.top, el.style.color]; };
+    expect([pill(model.plan.bank), pill(model.plan.out)]).toEqual([[`${model.plan.bank.y}%`, C.bank], [`${model.plan.out.y}%`, C.out]]);
+    expect(model.plan.bank.y).toBeLessThan(model.plan.out.y);
+  });
+
+  it('are drawn in the color of whose stock it is, and a level whose price has no room shows none', () => {
+    const ink = () => inside(plot(), 'path')[0].closest('svg').style.color, prices = () => inside(scale(), 'span').filter((el) => /^\$[\d.,]+$/.test(el.textContent)).map((el) => el.textContent);
+    const game = show(PHONE, { startAt: 'check', calm: true });
+    press(/^TSLA, Maya's Star/);
+    press(/^Look closer/);
+    press('BaggerBomb');
+    expect(ink()).toBe(C.rival);
+    key('Escape');
+    key('Escape');
+    [/^Huddle/, /^Side with Coach/, 'Close the Huddle'].forEach((name) => press(name));
+    const { levels } = open(game, 'GEV');
+    expect(ink()).toBe(C.teal);
+    expect(levels.filter((l) => l.hidden).length).toBeGreaterThan(0);
+    expect(prices()).toEqual(levels.filter((l) => !l.hidden).map((l) => l.price));
+  });
+
   it('fall in red, and after the plan got out the day runs on as a faint line', () => {
     const game = show(PHONE, { startAt: 'monday', calm: true });
     ['Huddle', 'Plans', 'Safe', 'Close the Huddle', /Start Monday$/, /Open the Huddle$/, /^Side with Coach/, 'Close the Huddle'].forEach((name) => press(name === 'Huddle' ? /^Huddle/ : name));
@@ -800,6 +904,18 @@ describe('the chart', () => {
     ['Close', 'Match', /^TSLA, /, /^Look closer/, 'Chart'].forEach((name) => press(name));
     expect(lastChart()).toMatchObject({ priceLines: null, ruleMarks: null, planRoom: undefined });
     expect(lastChart().ohlcvData).toEqual(chartModel(game.snapshot(), page(game, 'TSLA'), '1D').bars);
+  });
+
+  it('a plan that runs to the close has no reward to measure', async () => {
+    const { act: play, snapshot } = createSampleGame({ startAt: 'check', calm: true });
+    play.answer('coach');
+    play.play();
+    play.play();
+    play.answer('shadow');
+    const { state } = snapshot(), { symbol } = state.calls[4], levels = (calls) => { const facts = factsOf({ ...state, phase: 'open', step: 10, calls: { ...state.calls, ...calls } }); draw(ChartView, { facts, page: pageModel(facts, symbol, START) }); return [/reward/.test(text()), /The close/.test(text())]; };
+    expect(levels({})).toEqual([true, false]);
+    expect(levels({ 4: { ...state.calls[4], how: 'raise', raiseTo: null } })).toEqual([false, true]);
+    await loaded();
   });
 
   it('draws days or weeks, and has two cards under it', async () => {
@@ -894,6 +1010,40 @@ describe('a stock\'s page', () => {
     const views = () => inside(dialog(), '[role="region"]').map((el) => [el.getAttribute('aria-label'), el.tabIndex, 'scroll' in el.dataset, el.contains(inside(el, 'button, [data-chart], [role="img"]')[0])]), part = (name) => [name, 0, true, true];
     expect(views()).toEqual(['Analysis', 'Chart'].slice(0, parts).map(part));
     for (const name of ['BaggerBomb', 'Chart']) { press(name); await loaded(); expect(views()).toEqual(['Analysis', name].slice(-parts).map(part)); }
+  });
+
+  it('each thing the coach checks has its yes or its no', () => {
+    expect(said(draw(Checks, { checks: [{ text: 'Closed above its average', ok: true }, { text: 'Closed near its high', ok: false }] }))).toBe('Yes: Closed above its average No: Closed near its high');
+  });
+
+  it('says by itself that the two are writing a plan, and not where nobody does', () => {
+    const plan = () => inside(dialog(), '[aria-label="The plan"]').map((el) => el.getAttribute('role'));
+    show(PHONE, { startAt: 'draft' });
+    press(/^COST, /);
+    press('Make a plan for COST');
+    expect(plan()).toEqual(['status']);
+    reopen();
+    show(PHONE, { startAt: 'wednesday' });
+    press('Free agents');
+    press(/^Sign NRG/);
+    press(/^AMD, /);
+    expect(plan()).toEqual([null]);
+  });
+
+  it.each(SCREENS)('of a rival\'s stock it tells what each bomb would pay them, on %s', async (_, width) => {
+    show(width, { startAt: 'wednesday' });
+    press(/^TSLA, Maya's Star/);
+    press(/^Look closer/);
+    await loaded();
+    expect(inside(dialog(), '[aria-label="Maya\'s plan"]').map(said)).toEqual(['Maya\'s plan: Maya\'s plan We cannot see their plan. This is what it can do to us. BaggerBomb +89 Double Bagger +156 TenBagger +243']);
+  });
+
+  it.each(SCREENS)('keeps the Tab key to itself only where it covers everything, on %s', async (_, width) => {
+    show(width, { startAt: 'monday' });
+    open('GEV');
+    await loaded();
+    act(() => inside(dialog(), 'button').pop().focus());
+    expect(key('Tab')).toBe(width === PHONE);
   });
 
   it.each(SCREENS)('says at its top which way the stock went, and whether it fits the direction, on %s', async (_, width) => {
@@ -1084,6 +1234,16 @@ describe('what the Huddle says about the week', () => {
     expect(dots()).toEqual([true, true, false]);
   });
 
+  it.each(SCREENS)('each line of the log has a dot for everybody who had a hand in it, on %s', (_, width) => {
+    show(width, { startAt: 'wednesday' });
+    if (width === PHONE) press(/^Huddle\. /);
+    const inks = [['Shadow', C.shadow], ['Coach', C.coach], ['you', C.you]], lines = inside(document.querySelector('[aria-label="What the team did"]'), 'li');
+    const dots = lines.map((li) => inside(li, 'span').filter((el) => el.style.width === '10px' && el.style.borderRadius === '50%').map((el, k) => el.style.background === inks[k][1]));
+    const names = lines.map((li) => /\(([^)]*)\)$/.exec(li.textContent)?.[1].split(', ') ?? []);
+    expect(dots).toEqual(names.map((of) => inks.map(([name]) => of.includes(name))));
+    expect(new Set(names.map((of) => of.join())).size).toBeGreaterThan(1);
+  });
+
   it('one dial for all seven counts from tomorrow once today\'s plans are done', () => {
     const game = createSampleGame({ startAt: 'check' });
     game.act.answer('shadow'); // he banks GEV
@@ -1221,5 +1381,14 @@ describe('the preview of the sample week', () => {
     window.innerWidth = PHONE;
     render(<FlagshipPreview startAt="wednesday" />);
     expect(has(/^Wed 8:30 AM/)).toBe(true);
+  });
+
+  it('names at the foot of a stock\'s page what stands there in the app, and a game of its own does not', () => {
+    const foot = () => { press(/^GEV, your Star/); press(/^See the/); return text().includes('What\'s moving, Ranks, Smart Money and Sector follow here, as today.'); };
+    window.innerWidth = PHONE;
+    render(<FlagshipPreview startAt="monday" />);
+    expect(foot()).toBe(true);
+    show(PHONE, { startAt: 'monday' });
+    expect(foot()).toBe(false);
   });
 });

@@ -74,7 +74,7 @@ export default function NowPart({ facts, ui, calm, on, docked = false, about = n
       {asks && (
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 7, marginTop: 12 }}>
           {asks.map((x) => (
-            <button key={x.id} type="button" onClick={() => (x.gap ? on.team(x.id) : on.ask(x.id))} aria-pressed={x.gap ? undefined : x.on}
+            <button key={x.id} type="button" onClick={() => (x.gap ? on.team(x.id) : on.ask(x.id))} aria-pressed={x.on}
               style={{ height: 44, padding: '0 12px', borderRadius: 22, border: `1.5px solid ${x.on ? C.you : x.gap ? soft(C.you, 70) : tint('white', 16)}`, background: x.on ? soft(C.you, 16) : x.gap ? soft(C.you, 13) : 'transparent', cursor: 'pointer' }}><span style={type(13, 18, 600)}>{x.text}</span></button>
           ))}
         </div>

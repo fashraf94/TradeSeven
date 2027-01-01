@@ -269,6 +269,8 @@ describe('a plan', () => {
     const price = () => day(facts(), 'NRG', FRIDAY, facts().step);
     act.setStyle('NRG', 'bold');
     expect(price()).toMatchObject({ style: 'bold', aims: { bank: 2, out: 1.4 }, end: null });
+    act.setStyle('NRG', 'safe');
+    expect(price()).toMatchObject({ style: 'safe', aims: { bank: 1, out: 0.5 }, end: null });
     act.setStyle('NRG', 'balanced'); // the step back is a step back: the raise is there again, and nothing was banked by it
     expect(price()).toMatchObject({ style: 'balanced', aims: { bank: 2, out: 0.9 }, end: null });
     while (!facts().over) vi.advanceTimersByTime(100);

@@ -66,8 +66,8 @@ function spotFor(x, y) {
   return spots.reduce((a, b) => (Math.abs(b.at - beside) < Math.abs(a.at - beside) ? b : a));
 }
 
-/** Does the stock leave the team after today: then no day of its own follows. */
-const leavesAfter = ({ signed, day }, symbol) => signed?.drop === symbol && signed.from > day;
+/** Is it one of ours that leaves for the signing: then no day of its own follows. */
+const isLeaving = ({ signed }, symbol) => signed?.drop === symbol;
 
 /** What the story is about, for the words over it. */
 const ABOUT = Object.freeze({ usual: 'Its normal day', next: 'What has to happen', past: 'What happened' });
@@ -80,7 +80,7 @@ function storyOf(facts, page, { base, played, plan }) {
   if (side === 'rival') return usual('Each bomb pays them on top of the move.');
   if (!plan && !has) return usual((side === 'free' || side === 'board') && 'There is no plan for it yet.');
   if (!plan) return usual(`Its plan ${nextWeek ? 'is for next week' : !wait ? `starts on ${dayName(facts, planDay)}` : wait.price === null ? `waits until ${wait.why || 'another one'} leaves` : `starts ${wait.above ? 'above' : 'below'} ${money(wait.price)}`}.`);
-  const end = played?.end, when = whenNext(facts, day), after = when && !leavesAfter(facts, symbol) ? ` New prices ${when} at 8:00 AM.` : '', { bank, out, win, lose, atOnce, soon } = plan;
+  const end = played?.end, when = whenNext(facts, day), after = when && !isLeaving(facts, symbol) ? ` New prices ${when} at 8:00 AM.` : '', { bank, out, win, lose, atOnce, soon } = plan;
   if (end) {
     const at = money(end.price), { by, reached } = state.calls[day] || {}, who = by === 'you' ? 'You' : 'We';
     const called = endedAs(played) === 'out' ? `${who} got out at ${at}, before the plan did.` : reached ? `It had reached its price. ${who} banked it at ${at}.` : `${who} banked it at ${at}, before the plan did.`;

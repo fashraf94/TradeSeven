@@ -276,6 +276,8 @@ describe('the draft', () => {
     act.leaveDraftToTeam();
     until(() => state().picks.length === PICKS);
     const picks = state().picks;
+    act.draft(SYMBOLS.find((symbol) => !picks.includes(symbol))); // every team has its seven
+    expect(state().picks).toBe(picks);
     act.toWeek();
     expect(facts()).toMatchObject({ stage: 'week', day: 0, phase: 'before' });
     expect(state().picks).toEqual(picks);

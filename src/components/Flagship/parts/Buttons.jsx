@@ -55,7 +55,7 @@ export function Choices({ options, value, onPick, label, height = 38, size = 13,
       {options.map((o) => {
         const lit = o.id === value, ink = lit ? o.onColor || onInk : C.ink2;
         return (
-          <button key={o.id} type="button" onClick={() => onPick(o.id)} aria-pressed={lit} disabled={o.off}
+          <button key={o.id} type="button" onClick={() => onPick(o.id)} aria-pressed={lit}
             style={{ minWidth: 0, height, padding: '0 6px', border: 0, borderRadius: radius - 3, background: lit ? o.color || on : 'transparent', color: ink, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, cursor: 'pointer' }}>
             {o.before?.(ink)}<span style={{ ...type(size, 18, 700), whiteSpace: 'nowrap' }}>{o.label}</span>
           </button>

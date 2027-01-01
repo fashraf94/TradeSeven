@@ -56,7 +56,7 @@ export function teamLog(facts, most = 4) {
     seven.forEach((symbol, place) => {
       const played = facts.stockDay(symbol, d, now, place), { end } = played;
       // the line about the decision says it already: also when the price came first, before the answer did
-      if (!end || end.why === 'call' || (symbol === call?.symbol && (did === 'bank' || did === 'out') && end.at >= facts.checkOf(d))) return;
+      if (!end || (symbol === call?.symbol && (did === 'bank' || did === 'out') && end.at >= facts.checkOf(d))) return;
       add(d, end.seen, `${symbol} ${endedAs(played) === 'bank' ? 'reached its price: banked' : 'fell to its exit:'} ${points(played.points)}`, 'coach', wasYours(facts, symbol, played.style) && 'you');
     });
   }

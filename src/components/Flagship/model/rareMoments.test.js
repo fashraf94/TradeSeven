@@ -15,12 +15,12 @@ import { analysisModel } from './analysisModel';
 import { bombModel } from './bombModel';
 import { levelsModel } from './chartModel';
 import { tieModel } from './checkModel';
-import { onFuse } from './faceModel';
-import { freeLine, freeModel, roomFor } from './freeModel';
+import { faceLabel, faceOf, onFuse, standsText } from './faceModel';
+import { freeHero, freeLine, freeModel, roomFor } from './freeModel';
 import { groupModel } from './groupModel';
 import { huddleLine } from './huddleLine';
 import { huddleModel, momentOf } from './huddleModel';
-import { lineupDay } from './lineupModel';
+import { lineupDay, lineupModel } from './lineupModel';
 import { notesOn } from './notesModel';
 import { pageModel } from './pageModel';
 import { recordModel } from './recordModel';
@@ -64,6 +64,13 @@ describe('at 2:00 PM', () => {
 
   /** A Friday on which NRG, signed with a Balanced plan, gets to its price just before the check: Shadow would raise it, Coach would bank it. */
   const gotThere = (...moves) => week('wednesday', (act) => act.sign('NRG', 'HOOD', 'balanced'), play, ...moves);
+
+  it('while the two argue about a plan that got there it has not ended: every screen says that this is the player\'s call', () => {
+    const facts = gotThere(), { page, analysis, bombs } = pageOf(facts, 'NRG');
+    expect([facts.phase, tieModel(facts).symbol, page.plan.win, page.plan.lose, page.plan.done]).toEqual(['check', 'NRG', '+101', 'your call', false]);
+    expect(analysis.plan.ends).toEqual({ win: { points: '+101', line: 'your call', off: false }, lose: { points: '\u2013', line: 'can no longer come', off: true } });
+    expect([bombs.story, bombs.plan.bank.text]).toEqual(['It reached $185.67, its bank price. What happens next is your call.', 'Plan banks +101, your call']);
+  });
 
   it('a plan that got there can be raised: from then on every screen goes by its new price', () => {
     const raised = gotThere(answer('shadow')), { page, analysis, bombs, levels } = pageOf(halfPastTwo(raised), 'NRG'), lit = analysis.say.cards.find((c) => c.on);
@@ -142,6 +149,16 @@ describe('at 2:00 PM', () => {
     expect([you('coach'), you('shadow')]).toEqual(['You banked COST twice', 'You kept the plan on COST twice']);
   });
 
+  it('a price that came while the two still waited for an answer is the same news: the log tells it once', () => {
+    const facts = weekAs('contrarian', 'measured', 'power', play, answer('away')), { end } = facts.stockDay('GEV', 0, facts.closeStep, facts.lineup(0).indexOf('GEV'));
+    expect([end.why, end.at - facts.checkOf(0), facts.state.calls[0].at - facts.checkOf(0)]).toEqual(['bank', 0, 15 * 60_000]);
+    const about = (view, symbol) => teamLog(view, 99).map((x) => x.text).filter((text) => text.includes(symbol) && !text.includes('Stars'));
+    expect(about(facts, 'GEV')).toEqual(['Banked GEV, you were away']);
+    // a price that came before the two spoke at all is news of its own: here it was lower again when the answer came, so the plan's own price is what counts
+    const late = gotThere(answer('away')), day = (...asked) => { const played = late.stockDay(...asked); return asked[0] === 'NRG' && played.end ? { ...played, end: { ...played.end, why: 'bank', at: late.checkOf(asked[1]) - 30 * 60_000, seen: late.checkOf(asked[1]) } } : played; };
+    expect(about({ ...late, stockDay: day }, 'NRG').slice(0, 2)).toEqual(['Banked NRG, you were away', expect.stringMatching(/^NRG reached its price: banked \+\d+$/)]);
+  });
+
   it('a call the player was away for is not one of "our own points"', () => {
     const won = (monday, friday) => huddleModel(week('check', answer(monday), play, USUAL.wednesday, play, answer(friday)), START).coach;
     expect(won('coach', 'shadow')).toEqual({ verdict: 'Good week', line: 'We made our own points on the close calls.' });
@@ -179,6 +196,23 @@ describe('between the days', () => {
     expect(bombModel(friday, pageModel(friday, 'GEV', ui(['see', 'GEV']))).story).not.toMatch(/New prices/);
   });
 
+  it('one of ours that leaves for a signing in the evening gets no new prices in the morning', () => {
+    const story = (...moves) => { const facts = week('check', answer('coach'), ...moves); return ['HOOD', 'GEV'].map((symbol) => / New prices tomorrow at 8:00 AM\.$/.test(pageOf(facts, symbol).bombs.story)); };
+    expect([story(), story((act) => act.sign('NRG', 'HOOD', 'balanced'))]).toEqual([[true, true], [false, true]]);
+  });
+
+  it('a card tells a stock nobody has read from one that is being read', () => {
+    const note = (...moves) => lineupModel(week('wednesday', ...moves), START).cards.find((c) => c.symbol === 'HOOD').note;
+    expect([note(), note((act) => act.study('HOOD'))]).toEqual(['Not studied', 'Being studied']);
+  });
+
+  it('a day on which both sides made the same is nobody\'s', () => {
+    const facts = week('check', answer('coach')), evening = (mine, theirs) => { const day = { ...facts, today: { mine, theirs } }, { title, line } = huddleModel(day, START); return [title, line.split('.')[0], huddleLine(day, 'match').text]; };
+    expect(evening(96, 96)).toEqual(['Monday is a tie', '96 to 96', 'An even Monday. Tuesday is next.']);
+    expect(evening(97, 96)).toEqual(['Monday is yours', '97 to 96', 'Good Monday. Tuesday is next.']);
+    expect(evening(95, 96)).toEqual(['Monday goes to Maya', '95 to 96', 'Rough Monday. Tuesday is next.']);
+  });
+
   it('tomorrow\'s lineup belongs to the day the player asked on; a day later the tab shows today again', () => {
     const facts = week('check'), asked = ui(['showDay', 0]);
     expect(lineupDay(facts, asked)).toEqual({ shown: 1, next: true, canTrade: true });
@@ -192,6 +226,11 @@ describe('the free agents', () => {
     expect(room(choices[2]).drop).toBe(choices[2]);
     expect(room(choices[2]).choices.filter((c) => c.on).map((c) => c.symbol)).toEqual([choices[2]]);
     for (const gone of ['TSLA', null]) expect(room(gone).drop).toBe(choices[0]);
+  });
+
+  it('the stock the player put on the card stays there only as long as it is free', () => {
+    const facts = week('monday'), put = ui(['tap', { symbol: 'CEG', side: 'free', phase: 'before', how: 'look' }]), on = (view) => [freeModel(view, put).card.symbol, freeHero(view, put)];
+    expect([on(facts), on({ ...facts, sideOf: (symbol) => (symbol === 'CEG' ? 'theirs' : facts.sideOf(symbol)) })]).toEqual([['CEG', 'CEG'], ['NRG', 'NRG']]);
   });
 
   it('a find whose plan waits for a price is looked at, not signed', () => {
@@ -268,6 +307,12 @@ describe('the group and the fuse', () => {
     expect(told(at(0, 13, 'GEV'))).toEqual(['5.0%', "Maya's Star", 'up banked at +4.8%', 'ink +141 points for them']);
     expect(told(at(1, 13, 'VST'))).toEqual(['4.3%', "Maya's Star", 'down got out at \u22123.8%', 'ink \u221276 points for them']);
     expect(told(at(1, 13, 'NKE'))).toEqual(['2.1%', "Maya's Star", 'up +2.1%', 'ink +57 points for them']);
+  });
+
+  it('a stock that had a bomb and a bust on one day shows both, and its button says both', () => {
+    const facts = week('check', answer('coach')), symbol = facts.lineup(0)[0], faceAt = (hi, lo) => faceOf({ ...facts, stockDay: (...asked) => ({ ...facts.stockDay(...asked), hi, lo, end: null }) }, { symbol, place: 0 });
+    const said = (hi, lo) => [standsText(faceAt(hi, lo).stands), faceLabel(facts, faceAt(hi, lo), 'your Star').split('%, ')[1]];
+    expect([said(1.2, -0.4), said(1.2, -1.1), said(1.6, -2.3)]).toEqual(['BaggerBomb +15', 'BaggerBomb +15, Bust \u221210', 'Double Bagger +30, Meltdown \u221235'].map((text) => [text, text]));
   });
 
   it('a day past the last bomb, or past the last bust, stays on the fuse', () => {
