@@ -20,6 +20,7 @@ vi.mock('../../AgentForm/AgentForm', () => ({
 }));
 vi.mock('../../Research/StockChart', () => ({ default: (props) => { drawn.charts.push(props); return createElement('div', { 'data-chart': true }); } }));
 
+import { coachOf } from '../../../flagship/coaches.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import FlagshipGame from '../FlagshipGame';
 import { C } from '../gameStyle';
@@ -28,6 +29,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 /** What the chart was asked to draw last. */
 export const lastChart = () => drawn.charts[drawn.charts.length - 1];
+/** Where the game scrolled by itself, as { how, el, to }. jsdom lays nothing out and cannot scroll, so that is only noted. */
+export const scrolls = [];
+const SCROLLS = ['scrollTo', 'scrollBy', 'scrollIntoView'];
 
 // ── The three screens ───────────────────────────────────────────────────────
 
@@ -48,6 +52,8 @@ export function onScreen() {
     document.body.append(host);
     root = createRoot(host);
     drawn.charts.length = 0;
+    scrolls.length = 0;
+    SCROLLS.forEach((how) => { Element.prototype[how] = function note(to) { scrolls.push({ how, el: this, to }); }; });
     problems = vi.spyOn(console, 'error').mockImplementation(() => {});
     calls = vi.fn(() => Promise.reject(new Error('the game asks nobody')));
     vi.stubGlobal('fetch', calls);
@@ -56,14 +62,14 @@ export function onScreen() {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
-    expect(problems.mock.calls).toEqual([]);
-    expect(calls).not.toHaveBeenCalled();
-    expect(Storage.prototype.setItem).not.toHaveBeenCalled();
     vi.advanceTimersByTime(0); // jsdom tells about a new focus a moment later
-    expect(vi.getTimerCount()).toBe(0);
+    const left = { complaints: problems.mock.calls, calls: calls.mock.calls, saved: Storage.prototype.setItem.mock.calls, clocks: vi.getTimerCount() };
+    SCROLLS.forEach((how) => { delete Element.prototype[how]; });
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.clearAllTimers();
     vi.useRealTimers();
+    expect(left).toEqual({ complaints: [], calls: [], saved: [], clocks: 0 });
   });
 }
 
@@ -72,6 +78,12 @@ export function show(width, { startAt = 'loadout', calm = false, ...props } = {}
   window.innerWidth = width;
   const game = createSampleGame({ startAt, calm });
   render(createElement(FlagshipGame, { game, calm, ...props }));
+  return game;
+}
+/** The same on Monday morning with another loadout, its draft left to that team. Nothing ticks. */
+export function showAs(width, coach, push, direction) {
+  const game = show(width, { calm: true });
+  act(() => { game.act.setLoadout({ coach, push, direction, habits: coachOf(coach).starts }); game.act.enterDraft(); game.act.leaveDraftToTeam(); game.act.toWeek(); });
   return game;
 }
 export const wait = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });

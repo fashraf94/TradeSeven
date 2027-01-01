@@ -1,0 +1,605 @@
+// @vitest-environment jsdom
+//
+// src/components/Flagship/presses.jsdom.test.jsx
+//
+// EVERY PRESS DOES WHAT IT SAYS. One test for each kind of button in the game:
+// it is pressed by its name, on a phone and on a desktop, and what is different
+// afterwards is read from the week itself or from the screen. The way through a
+// whole week stands in FlagshipGame.jsdom.test.jsx; what the marks mean, and
+// what the game does by itself, in screens.jsdom.test.jsx.
+
+import { act } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, isOn, key, lastChart, onScreen, press, reopen, said, scrolls, show, showAs, sound, text, until, wait } from './__fixtures__/onScreen.js';
+import { coachOf } from '../../flagship/coaches.js';
+import { LOADOUT } from '../../flagship/sample/people.js';
+
+onScreen();
+
+const ALL = [PHONE, DOCKED, ROOMY], WIDE = [DOCKED, ROOMY];
+/** Only a phone has to open it; on a desktop it stands beside everything. */
+const HUDDLE = /^Huddle\. /;
+
+/** One kind of press on some of the three screens. Whatever it did, the screen still has to hold together. */
+const on = (widths, what, run) => it.each(SCREENS.filter(([, width]) => widths.includes(width)))(`${what}, on %s`, async (_, width) => { sound(await run(width)); });
+
+/** Opens the game where a test begins and presses the way there. A start of three words is another team's: its coach, its push and its direction. */
+function go(width, start, ...names) {
+  const game = Array.isArray(start) ? showAs(width, ...start) : show(width, typeof start === 'string' ? { startAt: start } : start);
+  names.forEach((name) => { if (name !== HUDDLE || width === PHONE) press(name); });
+  return game;
+}
+/** Whose page or sheet is open. */
+const opened = () => dialog()?.getAttribute('aria-label');
+/** The words of the buttons that are on in a named group. */
+const onIn = (group) => buttons().filter((b) => b.closest('[role="group"]')?.getAttribute('aria-label') === group && b.getAttribute('aria-pressed') === 'true').map(said);
+
+describe('what the player brings', () => {
+  on([PHONE, ROOMY], 'a coach comes with its own two habits, and counts once it is used', (width) => {
+    const game = go(width, 'loadout', /^Coach: /, 'Speculator'), { starts, habits } = coachOf('degen');
+    expect(onIn('Two habits')).toEqual(habits.filter((h) => starts.includes(h.id)).map((h) => `${h.name} ${h.line}`));
+    press('Use this coach');
+    expect(dialog()).toBeUndefined();
+    expect(game.snapshot().loadout).toEqual({ ...LOADOUT, coach: 'degen', habits: [...starts] });
+    expect(has(/^Coach: Speculator/)).toBe(true);
+    return game;
+  });
+
+  on([PHONE, ROOMY], 'how hard it pushes and its habits are the player\'s, and one habit too few waits', (width) => {
+    const game = go(width, 'loadout', /^Coach: /);
+    expect(has('Keep this coach')).toBe(true);
+    press('Aggressive');
+    expect(onIn('How hard it pushes')).toEqual(['Aggressive']);
+    expect(has('Use this coach')).toBe(true);
+    press(/^Confirm First/);
+    expect(isOn(/^Confirm First/)).toBe(false);
+    expect(buttons('Pick one more habit')[0].disabled).toBe(true);
+    press(/^Strongest Sectors/);
+    expect(isOn(/^Strongest Sectors/)).toBe(true);
+    press('Use this coach');
+    expect(game.snapshot().loadout).toEqual({ ...LOADOUT, push: 'aggressive', habits: ['TF-04', 'TF-03'] });
+    return game;
+  });
+
+  on([PHONE, ROOMY], 'another direction is equipped', (width) => {
+    const game = go(width, 'loadout', /^Direction: /);
+    expect(opened()).toBe('Your direction');
+    expect(onIn('Your directions')).toEqual([expect.stringMatching(/^Data center power/)]);
+    press(/^Shoppers/);
+    expect(onIn('Your directions')).toEqual([expect.stringMatching(/^Shoppers/)]);
+    press('Equip Shoppers');
+    expect(dialog()).toBeUndefined();
+    expect(game.snapshot().loadout).toEqual({ ...LOADOUT, direction: 'shop' });
+    return game;
+  });
+
+  on([PHONE, ROOMY], 'Escape puts a sheet away, and nothing has changed', (width) => {
+    const game = go(width, 'loadout');
+    for (const [sheet, name, pick] of [[/^Coach: /, 'Your coach', 'Contrarian'], [/^Direction: /, 'Your direction', /^Steady/]]) {
+      press(sheet);
+      expect(opened()).toBe(name);
+      press(pick);
+      key('Escape');
+      expect(dialog()).toBeUndefined();
+    }
+    expect(game.snapshot().loadout).toEqual(LOADOUT);
+    return game;
+  });
+
+  on([PHONE, ROOMY], 'next week\'s loadout opens the way it was left, and this week keeps its own', (width) => {
+    const game = go(width, 'monday', HUDDLE, 'Plans', /^Coach for next week/, 'Contrarian', 'Use this coach', /^Direction for next week/, /^Shoppers/, 'Equip Shoppers');
+    expect(game.snapshot().state.nextLoadout).toMatchObject({ coach: 'contrarian', direction: 'shop' });
+    expect(game.snapshot().loadout).toEqual(LOADOUT);
+    press(/^Coach for next week: Contrarian/);
+    expect(onIn('Which coach')).toEqual(['Contrarian']);
+    expect(has('Keep this coach')).toBe(true);
+    press('Close');
+    press(/^Direction for next week: Shoppers/);
+    expect(onIn('Your directions')).toEqual([expect.stringMatching(/^Shoppers/)]);
+    press('Close');
+    return game;
+  });
+});
+
+describe('the draft', () => {
+  const openRows = () => buttons().filter((b) => b.closest('li') && (b.getAttribute('aria-expanded') ?? b.getAttribute('aria-pressed')) === 'true').map((b) => said(b).split(',')[0]);
+
+  on(ALL, 'a stock is drafted from its card, from the board or from its own page, and whatever was open closes', (width) => {
+    let game = null;
+    for (const [symbol, ...way] of [['GEV', 'Draft GEV'], ['VST', /^VST, /, 'Draft VST'], ['GEV', 'See the plan for GEV', /^Draft GEV/]]) {
+      if (game) reopen();
+      game = go(width, 'draft', ...way);
+      expect(game.snapshot().state).toMatchObject({ chosen: [2] });
+      expect(game.snapshot().state.picks[2]).toBe(symbol);
+      expect(openRows()).toEqual([]);
+      expect(opened()).toBe(width === PHONE ? 'The draft' : undefined);
+    }
+    return game;
+  });
+
+  on(ALL, 'a row of the board opens, and a second press closes it', (width) => {
+    const game = go(width, 'draft', /^VST, /);
+    expect(openRows()).toEqual(['VST']);
+    press(/^MU, /);
+    expect(openRows()).toEqual(['MU']);
+    press(/^MU, /);
+    expect(openRows()).toEqual([]);
+    return game;
+  });
+
+  on(WIDE, 'the Huddle talks about a stock of the board until the player goes back to what the two want', (width) => {
+    const game = go(width, 'draft');
+    expect(has('Back to what they want')).toBe(false);
+    for (const back of [() => press('Back to what they want'), () => key('Escape')]) {
+      press(/^VST, /);
+      expect([has('Draft VST'), has('Draft GEV')]).toEqual([true, false]);
+      back();
+      expect([has('Draft VST'), has('Draft GEV')]).toEqual([false, true]);
+    }
+    return game;
+  });
+
+  on(WIDE, 'a page opens over the board, and Escape closes the page before it puts the stock back', (width) => {
+    const game = go(width, 'draft', /^VST, /, 'See the plan, VST');
+    expect(opened()).toBe('VST, Vistra');
+    expect(has(/^MU, Micron/)).toBe(false);
+    key('Escape');
+    expect(dialog()).toBeUndefined();
+    expect(openRows()).toEqual(['VST']);
+    press(/^See the plan for VST/); // the ring in the Huddle opens it too
+    expect(opened()).toBe('VST, Vistra');
+    return game;
+  });
+
+  on(ALL, 'the two write a plan for a stock of the board that has none', async (width) => {
+    const game = go(width, 'draft', /^COST, /, width === PHONE ? 'Make a plan for COST' : 'Make a plan');
+    expect(opened()).toBe(width === PHONE ? 'COST, Costco' : undefined);
+    expect(game.snapshot().hasPlan('COST')).toBe(false);
+    await wait(2200);
+    expect(game.snapshot().hasPlan('COST')).toBe(true);
+    press(/^Draft COST/);
+    expect(game.snapshot().state.picks[2]).toBe('COST');
+    return game;
+  });
+
+  on(ALL, 'while the others pick nobody can draft', (width) => {
+    const game = go(width, 'draft', 'Draft GEV', /^VST, /);
+    for (const name of [/^(Draft|Wants|Wait)/, 'Drafting...']) expect(buttons(name).map((b) => b.disabled)).toEqual(buttons(name).map(() => true));
+    expect(buttons(/^(Draft|Wants|Wait)/).length).toBeGreaterThan(1);
+    return game;
+  });
+
+  on(ALL, 'the team finishes the draft when the player leaves it to them, and the match follows with the first line of help', async (width) => {
+    const game = go(width, 'draft', /^VST, /, 'Let the team finish my draft');
+    expect(openRows()).toEqual([]);
+    await until(() => has('Go to your match'));
+    expect(game.snapshot().state).toMatchObject({ chosen: [], stage: 'draft' });
+    press('Go to your match');
+    expect(game.snapshot().stage).toBe('week');
+    expect(text()).toContain('the clock to play the day');
+    return game;
+  });
+});
+
+describe('a stock on Match', () => {
+  on(ALL, 'is put back by a second press, by its cross or by Escape', (width) => {
+    const game = go(width, 'monday');
+    for (const back of [() => press('GEV, your Star'), () => press(width === PHONE ? 'Close' : 'Stop looking at GEV'), () => key('Escape')]) {
+      press('GEV, your Star');
+      expect(isOn('GEV, your Star')).toBe(true);
+      expect(has('See the plan, GEV')).toBe(true);
+      back();
+      expect(isOn('GEV, your Star')).toBe(false);
+      expect(has('See the plan, GEV')).toBe(false);
+    }
+    return game;
+  });
+
+  on(ALL, 'says whose it is', (width) => {
+    const game = go(width, 'monday', 'TSLA, Maya\'s Star');
+    expect(isOn('TSLA, Maya\'s Star')).toBe(true);
+    expect(has('Bold')).toBe(false); // their plan is not ours to change
+    press('Look closer, TSLA');
+    expect(opened()).toBe('TSLA, Tesla');
+    return game;
+  });
+
+  on(ALL, 'is played bolder from where it was pressed', (width) => {
+    const game = go(width, 'monday', 'MU, your Core');
+    expect(onIn('How bold the plan is')).toEqual(['Balanced']);
+    press('Bold');
+    expect(game.snapshot().styleAt('MU')).toBe('bold');
+    expect(onIn('How bold the plan is')).toEqual(['Bold']);
+    return game;
+  });
+
+  on(ALL, 'is no longer picked once the week has moved on', async (width) => {
+    const game = go(width, 'monday', /9:10 AM/);
+    await until(() => game.snapshot().started);
+    press(/^MU, your Core/);
+    expect(isOn(/^MU, your Core/)).toBe(true);
+    await until(() => game.snapshot().phase === 'check');
+    expect(isOn(/^MU, your Core/)).toBe(false);
+    return game;
+  });
+});
+
+describe('the lineup', () => {
+  on(ALL, 'two stocks trade places, and back', (width) => {
+    const game = go(width, 'monday', 'Lineup', /^GEV, Star/, /^MU, Core.*trade places with it/), stars = () => game.snapshot().lineup(0).slice(0, 2);
+    expect(stars()).toEqual(['MU', 'RCL']);
+    press('Undo');
+    expect(stars()).toEqual(['GEV', 'RCL']);
+    press(/^GEV, Star/);
+    press(/^GEV, Star.*picked up/); // a second press puts it down
+    expect(has(/picked up/)).toBe(false);
+    return game;
+  });
+
+  on(ALL, 'a stock nobody studied cannot be a Star, and Shadow reads up on it', (width) => {
+    const game = go(width, 'monday', 'Lineup', /^GEV, Star/, /^HOOD, Support/);
+    expect(game.snapshot().lineup(0).slice(0, 2)).toEqual(['GEV', 'RCL']);
+    press('Dig deeper on HOOD');
+    expect(game.snapshot().study).toHaveProperty('HOOD');
+    expect(has('Dig deeper on HOOD')).toBe(false);
+    expect(has('See the plan, HOOD')).toBe(false); // the stock is put back with it
+    return game;
+  });
+
+  on(ALL, 'a stock whose day has started is looked at, not picked up', (width) => {
+    const game = go(width, 'check', 'Lineup', /^MU, Core/);
+    expect(has(/picked up/)).toBe(false);
+    expect(has('See the plan, MU')).toBe(true);
+    press(/^MU, Core/);
+    expect(has('See the plan, MU')).toBe(false);
+    return game;
+  });
+
+  on(ALL, 'today or tomorrow is the player\'s to pick, and tomorrow\'s places can still change', (width) => {
+    const game = go(width, 'check', 'Lineup');
+    expect(onIn('Which day')).toEqual(['Mon']);
+    press('Tue');
+    expect(onIn('Which day')).toEqual(['Tue']);
+    press(/^GEV, Star/);
+    press(/^MU, Core/);
+    expect(game.snapshot().lineup(1).slice(0, 2)).toEqual(['MU', 'RCL']);
+    press(/^MU, Star/); // picked up, and its plan is tomorrow's
+    expect(has('See the plan, MU')).toBe(true);
+    expect(text()).toContain('Tuesday');
+    press('Mon');
+    expect(onIn('Which day')).toEqual(['Mon']);
+    expect(has(/^GEV, Star/)).toBe(true);
+    return game;
+  });
+
+  on(ALL, 'a page leads to it with its stock picked up, for the next day once today\'s places are locked', (width) => {
+    let game = go(width, 'monday', 'MU, your Core', 'See the plan, MU', 'Move it in Monday\'s lineup');
+    expect(dialog()).toBeUndefined();
+    expect(has(/^MU, Core.*picked up/)).toBe(true);
+    press(/^GEV, Star/);
+    expect(game.snapshot().lineup(0)[0]).toBe('MU');
+    reopen();
+    game = go(width, { startAt: 'check', calm: true }, HUDDLE, /^Side with Coach/, ...(width === PHONE ? ['Close the Huddle'] : []), /^MU, your Core/, /^See .*, MU$/, 'Move it in Tuesday\'s lineup');
+    expect(onIn('Which day')).toEqual(['Tue']);
+    expect(has(/^MU, Support.*picked up/)).toBe(true); // it fell hard on Monday
+    return game;
+  });
+});
+
+describe('the free agents', () => {
+  /** The stock on the card. */
+  const card = () => all('section[tabindex="-1"]')[0].getAttribute('aria-label');
+
+  on(ALL, 'a question brings other stocks, and two of them make both agents look first', async (width) => {
+    const game = go(width, 'monday', 'Free agents', /^CEG, /);
+    expect(card()).toBe('CEG, Constellation Energy');
+    press('Who is moving?');
+    expect(isOn('Who is moving?')).toBe(true);
+    expect(card()).not.toBe('CEG, Constellation Energy'); // the stock that was looked up gives way to the answer
+    press('How can we protect our lead?');
+    expect(text()).toContain('Looking at');
+    expect(has(/^Sign /)).toBe(false);
+    await wait(1400);
+    expect(isOn('How can we protect our lead?')).toBe(true);
+    expect(text()).not.toContain('Looking at');
+    return game;
+  });
+
+  on(ALL, 'the other agent\'s stock, and who makes room for it, are one press away', (width) => {
+    const game = go(width, 'monday', 'Free agents', 'Coach says PWR');
+    expect([isOn('Coach says PWR'), isOn('Shadow says NRG')]).toEqual([true, false]);
+    press('Shadow says NRG');
+    press('RCL Another option');
+    expect([isOn('RCL Another option'), isOn('HOOD Shadow\'s choice')]).toEqual([true, false]);
+    press('Sign NRG, drop RCL');
+    expect(game.snapshot().signed).toMatchObject({ symbol: 'NRG', drop: 'RCL' });
+    return game;
+  });
+
+  on(ALL, 'a stock joins as bold as its plan was made, from its own page or from the card', (width) => {
+    let game = null;
+    for (const way of [[], [/^Close/]]) {
+      if (game) reopen();
+      game = go(width, 'monday', 'Free agents', 'See the plan for NRG', /^Bold: /, ...way, 'Sign NRG, drop HOOD');
+      expect(game.snapshot().signed).toMatchObject({ symbol: 'NRG', drop: 'HOOD' });
+      expect(game.snapshot().styleAt('NRG')).toBe('bold');
+    }
+    return game;
+  });
+
+  on(ALL, 'a stock of the list goes up to the card, and so does the player; one of ours opens its own page', (width) => {
+    const game = go(width, 'monday', 'Free agents');
+    scrolls.length = 0;
+    press(/^CEG, /);
+    expect(document.activeElement.getAttribute('aria-label')).toBe('CEG, Constellation Energy');
+    expect(scrolls.map(({ how, el, to }) => [how, el.hasAttribute('data-scroll'), to.behavior])).toEqual([['scrollTo', true, 'smooth']]);
+    press(/^HOOD, Ours/);
+    expect(opened()).toBe('HOOD, Robinhood');
+    return game;
+  });
+
+  on(ALL, 'once the week\'s signing is made, every stock of the list opens its own page', (width) => {
+    const game = go(width, 'monday', 'Free agents', 'Sign NRG, drop HOOD', /^CEG, /);
+    expect(opened()).toBe('CEG, Constellation Energy');
+    expect(text()).toContain('Your one signing is used');
+    return game;
+  });
+
+  on(ALL, 'the two write a plan for a stock that has none', async (width) => {
+    const game = go(width, 'wednesday', 'Free agents', /^AMD, /, 'Make a plan');
+    expect(dialog()).toBeUndefined();
+    await wait(2200);
+    expect(game.snapshot().hasPlan('AMD')).toBe(true);
+    expect(card()).toMatch(/^AMD/);
+    return game;
+  });
+
+  on(ALL, 'a plan that waits for its price can be watched, and let go again', (width) => {
+    const game = go(width, ['contrarian', 'measured', 'power'], 'Free agents');
+    for (const way of [[], ['See the plan for NRG']]) {
+      way.forEach(press);
+      press('Tell me when it starts');
+      expect(game.snapshot().state.watching.NRG).toBe(true);
+      expect(isOn('Watching it')).toBe(true);
+      press('Watching it');
+      expect(game.snapshot().state.watching.NRG).toBe(false);
+      expect(isOn('Tell me when it starts')).toBe(false);
+    }
+    return game;
+  });
+
+  on(ALL, 'one of ours is played the way the team would, and taken back', (width) => {
+    const game = go(width, 'wednesday', 'Free agents'), gev = () => game.snapshot().styleAt('GEV', 2, 0);
+    press('Make it bold: GEV');
+    expect(gev()).toBe('bold');
+    expect(isOn('Undo: GEV')).toBe(true);
+    press('Undo: GEV');
+    expect(gev()).toBe('balanced');
+    press(/^Shadow would play GEV, Star/);
+    expect(opened()).toBe('GEV, GE Vernova');
+    return game;
+  });
+});
+
+describe('the Huddle', () => {
+  on(ALL, 'a question to both is asked, and put away by a second press or by leaving', (width) => {
+    const game = go(width, 'monday', HUDDLE, 'Who worries you?');
+    expect(isOn('Who worries you?')).toBe(true);
+    press('Who worries you?');
+    expect(isOn('Who worries you?')).toBe(false);
+    for (const way of [['Plans', 'Now'], width === PHONE ? ['Close the Huddle', HUDDLE] : ['GEV, your Star', 'GEV, your Star']]) {
+      press('Can we win?');
+      way.forEach(press);
+      expect(isOn('Can we win?')).toBe(false);
+    }
+    return game;
+  });
+
+  on(ALL, 'a tie is broken for the one the player sides with, or by the one they named', (width) => {
+    let game = null;
+    for (const [name, call] of [[/^Side with Shadow/, { by: 'you', with: 'shadow' }], [/^Side with Coach/, { by: 'you', with: 'coach' }], ['Say nothing and Coach decides', { by: 'away', with: 'coach' }]]) {
+      if (game) reopen();
+      game = go(width, 'check', HUDDLE, name);
+      expect(game.snapshot().state.calls[0]).toMatchObject(call);
+    }
+    return game;
+  });
+
+  on(ALL, 'leads to the free agents, or keeps the seven', (width) => {
+    let game = go(width, 'wednesday', HUDDLE, 'Who else?');
+    expect(isOn('Shadow says NRG')).toBe(true);
+    expect(has('Close the Huddle')).toBe(false);
+    reopen();
+    game = go(width, 'wednesday', HUDDLE, 'How can we catch up?');
+    expect(game.snapshot().state).toMatchObject({ question: 'up', looking: true });
+    reopen();
+    game = go(width, 'wednesday', HUDDLE, 'Keep my seven');
+    expect(game.snapshot().state.passed).toBe(true);
+    expect(has('Keep my seven')).toBe(false);
+    return game;
+  });
+
+  on(ALL, 'signs the one the two agree on, or leads to one that still waits for its price', (width) => {
+    const monday = [/9:10 AM/, HUDDLE, 'Say nothing and Coach decides', /4:00 PM/];
+    let game = go(width, ['momentum_chaser', 'standard', 'shop'], ...monday, 'Sign NRG, drop VST');
+    expect(game.snapshot().signed).toMatchObject({ symbol: 'NRG', drop: 'VST' });
+    reopen();
+    game = go(width, ['contrarian', 'aggressive', 'shop'], ...monday, 'Look at GEV');
+    expect(isOn('Shadow says GEV')).toBe(true);
+    return game;
+  });
+
+  on(ALL, 'once the signing is made, catching up is about the seven plans', (width) => {
+    const game = go(width, 'wednesday', 'Free agents', 'Sign NRG, drop HOOD', HUDDLE);
+    press(buttons('Dig deeper on NRG').pop());
+    expect(game.snapshot().study).toHaveProperty('NRG');
+    press('How can we catch up?');
+    expect(isOn('Plans')).toBe(true);
+    return game;
+  });
+
+  on(ALL, 'Shadow reads up on the stock the record names', (width) => {
+    const game = go(width, 'wednesday', HUDDLE, 'Record', /^Dig deeper on /), [symbol] = Object.keys(game.snapshot().study);
+    expect(symbol).toBe('HOOD');
+    expect(has('Dig deeper on HOOD')).toBe(false);
+    return game;
+  });
+
+  on(ALL, 'all seven plans change at once', (width) => {
+    const game = go(width, 'monday', HUDDLE, 'Plans', 'Safe');
+    expect(new Set(game.snapshot().roster(0).map((s) => game.snapshot().styleAt(s)))).toEqual(new Set(['safe']));
+    expect(onIn('How bold all seven plans are')).toEqual(['Safe']);
+    return game;
+  });
+
+  on(ALL, 'a standing order is what the player said last', (width) => {
+    const game = go(width, 'monday', HUDDLE, 'Plans', 'Bank early', 'Leave it', 'Shadow decides');
+    expect(game.snapshot().state.orders).toEqual({ check: 'bank', fell: 'leave', away: 'shadow' });
+    for (const name of ['Bank early', 'Leave it', 'Shadow decides']) expect(isOn(name)).toBe(true);
+    for (const name of ['Ask me', 'Move it to Support', 'Coach decides']) expect(isOn(name)).toBe(false);
+    return game;
+  });
+
+  on(ALL, 'the plans, the record and the ring open a stock\'s own page, and the Huddle stays where it was', (width) => {
+    const game = go(width, 'monday', HUDDLE, 'Plans');
+    for (const [part, row, name] of [['Plans', /^ETN, 1x/, 'ETN, Eaton'], ['Record', /^Wk 1 You sided with Coach: keep VST/, 'VST, Vistra'], ['Now', /^See the plan for GEV, /, 'GEV, GE Vernova']]) {
+      press(part);
+      press(row);
+      expect(opened()).toBe(name);
+      key('Escape');
+      expect(isOn(part)).toBe(true);
+    }
+    return game;
+  });
+
+  on(ALL, 'a stock is talked about without losing the tie', (width) => {
+    const game = go(width, 'check', HUDDLE, 'Plans', 'Break the tie');
+    expect(has(/^Side with Shadow/)).toBe(true);
+    if (width === PHONE) return game;
+    for (const way of [[/^MU, your Core/], [/^MU, your Core/, 'See the plan, MU']]) {
+      way.forEach(press);
+      expect(has(/^Side with Shadow/)).toBe(false);
+      press('Back to the tie on GEV');
+      expect(has(/^Side with Shadow/)).toBe(true);
+      expect(dialog()).toBeUndefined();
+    }
+    return game;
+  });
+
+  on(WIDE, 'turns back to now when the two split, wherever it was', async (width) => {
+    const game = go(width, 'monday', 'Record', /9:10 AM/);
+    await until(() => game.snapshot().phase === 'check');
+    expect(isOn('Now')).toBe(true);
+    expect(has(/^Side with Shadow/)).toBe(true);
+    return game;
+  });
+});
+
+describe('a stock\'s own page', () => {
+  on([PHONE], 'breaks the tie on its plan', (width) => {
+    let game = null;
+    for (const [name, how] of [['Bank it now', 'bank'], ['Keep the plan', 'keep']]) {
+      if (game) reopen();
+      game = go(width, 'check', /^GEV, your Star/, 'See the plan, GEV', name);
+      expect(game.snapshot().state.calls[0]).toMatchObject({ by: 'you', how });
+    }
+    return game;
+  });
+
+  on([PHONE], 'leads to the stock the two split on', (width) => {
+    const game = go(width, 'check', /^MU, your Core/, 'See the plan, MU', 'They split on GEV. You decide.');
+    expect(opened()).toBe('GEV, GE Vernova');
+    return game;
+  });
+
+  on(ALL, 'plays its plan bolder, and takes it back', (width) => {
+    const game = go(width, 'monday', 'GEV, your Star', 'See the plan, GEV');
+    expect(has('Undo')).toBe(false);
+    press(/^Bold: /);
+    expect(game.snapshot().styleAt('GEV')).toBe('bold');
+    expect(isOn(/^Bold: /)).toBe(true);
+    press('Undo');
+    expect(game.snapshot().styleAt('GEV')).toBe('balanced');
+    expect(isOn(/^Balanced: /)).toBe(true);
+    return game;
+  });
+
+  on(ALL, 'keeps what to do next time in the player\'s own words, and asks no more', (width) => {
+    const game = go(width, 'wednesday', HUDDLE, /^Your call on GEV, Monday What do we do next time\?/, 'Keep the plan again');
+    expect(Object.values(game.snapshot().state.notes)).toHaveLength(1);
+    expect(has('Keep the plan again')).toBe(false);
+    expect(text()).toContain(Object.values(game.snapshot().state.notes)[0]);
+    press(/^Close/);
+    expect(isOn('Now')).toBe(true);
+    expect(has(/What do we do next time/)).toBe(false);
+    return game;
+  });
+
+  on(ALL, 'carries a plan on in Ideas, or not', (width) => {
+    const game = go(width, 'monday', 'MU, your Core', 'See the plan, MU', /^Carry this plan on in Ideas/);
+    expect(game.snapshot().state.carried.MU).toBe(true);
+    const row = () => buttons().find((b) => /Ideas/.test(said(b)));
+    expect(row().getAttribute('aria-pressed')).toBe('true');
+    press(row());
+    expect(game.snapshot().state.carried.MU).toBe(false);
+    expect(row().getAttribute('aria-pressed')).toBe('false');
+    return game;
+  });
+
+  on(ALL, 'opens one question at a time', (width) => {
+    const game = go(width, 'monday', 'GEV, your Star', 'See the plan, GEV'), answers = () => buttons(/\?/).filter((b) => b.closest('section')?.getAttribute('aria-label') === 'Ask about GEV').map((b) => b.getAttribute('aria-expanded'));
+    expect(answers()).toEqual(['false', 'false']);
+    press('How big is this for GE Vernova?');
+    expect(answers()).toEqual(['true', 'false']);
+    press(/^What does Coach check\?/);
+    expect(answers()).toEqual(['false', 'true']);
+    press(/^What does Coach check\?/);
+    expect(answers()).toEqual(['false', 'false']);
+    return game;
+  });
+
+  on(ALL, 'asks Shadow to read up on a stock nobody studied', (width) => {
+    const game = go(width, 'monday', 'HOOD, your Support', 'See the plan, HOOD');
+    press('Dig deeper on HOOD');
+    expect(game.snapshot().study).toHaveProperty('HOOD');
+    expect(has('Dig deeper on HOOD')).toBe(false);
+    return game;
+  });
+
+  on(ALL, 'shows the same plan on the chart, by the day or by the week', async (width) => {
+    const game = go(width, 'monday', 'GEV, your Star', 'See the plan, GEV', 'Chart');
+    await act(async () => { await vi.dynamicImportSettled(); });
+    const byDay = lastChart();
+    expect(byDay).toMatchObject({ timeframe: '1D', ruleMarks: { plan: expect.anything() }, planRoom: expect.any(Number), priceLines: null });
+    act(() => byDay.onTimeframeChange('1W'));
+    expect(lastChart().timeframe).toBe('1W');
+    expect(lastChart().ohlcvData.length).toBeLessThan(byDay.ohlcvData.length);
+    expect([isOn(/^Levels/), isOn(/^Coach checks/)]).toEqual([true, false]);
+    press(/^Coach checks/);
+    expect([isOn(/^Levels/), isOn(/^Coach checks/)]).toEqual([false, true]);
+    expect(text()).not.toContain('This is the plan itself');
+    return game;
+  });
+});
+
+describe('the clock', () => {
+  on(ALL, 'leads to the two agents while they wait for an answer', (width) => {
+    const game = go(width, 'check', ...(width === PHONE ? ['Lineup'] : [/^MU, your Core/, 'See the plan, MU', 'Plans']), /2:00 PM/);
+    expect(dialog()).toBeUndefined();
+    expect(isOn('Now')).toBe(true);
+    expect(has(/^Side with Shadow/)).toBe(true);
+    expect(game.snapshot().phase).toBe('check');
+    return game;
+  });
+
+  on(ALL, 'plays the week again from its first page once it is over', (width) => {
+    const game = go(width, { startAt: 'monday', calm: true }, /9:10 AM/, HUDDLE, /^Side with Coach/, /4:00 PM/, /8:30 AM/, /^Side with Shadow/);
+    expect(game.snapshot().phase).toBe('over');
+    press('Group');
+    press(/Final/);
+    expect(game.snapshot()).toMatchObject({ stage: 'week', day: 0, phase: 'before' });
+    expect(all('[aria-current="page"]').map(said)).toEqual(['Match']);
+    expect(text()).toContain('the clock to play the day');
+    return game;
+  });
+});

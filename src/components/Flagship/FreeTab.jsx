@@ -184,12 +184,12 @@ const READ = { up: C.up, down: C.down, wait: C.gold };
 
 /** One stock of the list. The one of ours that would go is dashed, so what stands above it beats ours. */
 function Row({ row, size, wide, onPress }) {
-  const { symbol, ours, read, ink, has, win, lose, likes } = row, liked = likes ? likedText(likes) : '';
+  const { symbol, ours, read, ink, has, win, lose, likes } = row, liked = likes ? likedText(likes) : '', dashes = `1.5px dashed ${soft(C.you, 75)}`;
   return (
     <button type="button" onClick={onPress} aria-label={`${symbol}, ${read}${has ? `, ${win} if it works, ${lose} if it fails` : ', no plan yet'}${liked}`}
-      style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: size.height, textAlign: 'left', cursor: 'pointer', background: 'transparent', ...(ours
-        ? { width: 'calc(100% + 16px)', margin: '-1px -8px 0', padding: '0 12px', border: `1.5px dashed ${soft(C.you, 75)}`, borderWidth: '1.5px 0', background: soft(C.you, 9) }
-        : { width: '100%', padding: '0 4px', border: 0, borderBottom: `1px solid ${tint('white', 7)}` }) }}>
+      style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: size.height, border: 0, textAlign: 'left', cursor: 'pointer', ...(ours
+        ? { width: 'calc(100% + 16px)', margin: '-1px -8px 0', padding: '0 12px', borderTop: dashes, borderBottom: dashes, background: soft(C.you, 9) }
+        : { width: '100%', margin: 0, padding: '0 4px', borderTop: 0, borderBottom: `1px solid ${tint('white', 7)}`, background: 'transparent' }) }}>
       <span style={{ flex: 'none', width: size.name, ...type(...size.symbol, 700) }}>{symbol}</span>
       <span style={{ flex: 1, minWidth: 0, ...type(...size.read, ours ? 600 : 500), color: ours ? C.ink : READ[ink] || C.ink2, ...(wide ? ONE_LINE : null) }}>{read}</span>
       <PlanEnds plan={has ? { win, lose } : null} large={wide} />
