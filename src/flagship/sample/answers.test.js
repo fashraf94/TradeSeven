@@ -116,18 +116,22 @@ describe('among the free agents', () => {
     }
   });
 
-  it('whoever is asked names a stock that answers the question, and the coach one it likes when there is one', () => {
+  it('whoever is asked names a stock that answers the question and has a plan, and the coach one it likes when there is one', () => {
+    let further = 0;
     for (const { id } of COACHES) for (const push of PUSHES) for (const moves of [() => {}, toWednesday]) {
       const { act, facts } = week(withCoach(id, { push: push.id }), moves);
       for (const question of ['beat', 'fit', 'up', 'safe', 'move']) {
         act.ask(question);
-        const { answer, roster, day, loadout } = facts(), { pool, shadow, coach } = answer(), fits = ['beat', 'fit'].includes(question) ? pool : pool.slice(0, 4), likes = (s) => coachMood(s, loadout, roster(day)) > 0;
+        const { answer, roster, day, loadout, hasPlan } = facts(), { pool, shadow, coach } = answer(), fits = ['beat', 'fit'].includes(question) ? pool : pool.slice(0, 4), likes = (s) => coachMood(s, loadout, roster(day)) > 0;
         const at = `${id}, ${push.id}, day ${day}, ${question}`;
         expect(fits, at).toContain(shadow);
         expect(fits, at).toContain(coach);
         expect(likes(coach) || !fits.some(likes), `${at}: ${coach}`).toBe(true);
+        expect([hasPlan(shadow), hasPlan(coach)], at).toEqual([true, true]);
+        if (![shadow, coach].every((s) => pool.slice(0, 4).includes(s))) further += 1; // the first four have a plan anyway
       }
     }
+    expect(further).toBeGreaterThan(10);
   });
 
   it('before a day has closed "who is moving" goes by the charts: a breakout first, a falling stock last', () => {
@@ -153,6 +157,11 @@ describe('among the free agents', () => {
 });
 
 describe('in the week', () => {
+  it('while the two argue about a plan nobody offers to play it another way, though they would a moment before', () => {
+    const arguing = open('check').facts(), before = factsOf({ ...arguing.state, phase: 'open', step: CHECK - 1 }), offered = (facts) => ['up', 'safe'].map((question) => facts.ours(question).map((o) => o.symbol));
+    expect([arguing.check(MONDAY).symbol, offered(before), offered(arguing)]).toEqual(['GEV', [['GEV', 'VST'], ['GEV', 'VST']], [['VST', 'MU'], ['VST', 'MU']]]);
+  });
+
   it('a stock has made nothing yet until it has played, which is not the same as no points', () => {
     const { act, facts } = open('wednesday'), made = (...symbols) => symbols.map((s) => facts().made(s));
     act.sign('NRG', 'HOOD', 'bold');

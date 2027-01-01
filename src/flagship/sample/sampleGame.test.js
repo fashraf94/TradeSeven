@@ -281,6 +281,8 @@ describe('the draft', () => {
     expect(state().picks[10]).toBe(late);
     expect(state().chosen).toEqual([2]);
     expect(would.team).toEqual([]);
+    until(() => !state().draft.running);
+    expect([state().picks.length, state().draft.clock]).toEqual([18, 45]); // one pick is gone, not the ones after it: here the player's own turn comes again
   });
 
   it('starts the clock on the first pick when the player gets there, however long they looked at the loadout, and only one', () => {
@@ -315,8 +317,8 @@ describe('the draft', () => {
     act.draft('GEV');
     until(() => !state().draft.running);
     act.leaveDraftToTeam();
-    until(() => state().picks.length === PICKS);
-    const picks = state().picks;
+    const talks = [], took = until(() => { if (state().draft.talk) talks.push(state().draft.talk); return state().picks.length === PICKS; }), { picks } = state();
+    expect([talks, took]).toEqual([[], 18 * 90]); // eighteen picks in a row, and the two do not stop to talk before the team's own
     act.draft(SYMBOLS.find((symbol) => !picks.includes(symbol))); // every team has its seven
     expect(state().picks).toBe(picks);
     act.toWeek();
