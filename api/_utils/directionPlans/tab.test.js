@@ -22,6 +22,14 @@ import { makeSrFirestore } from '../sharedResearch/__fixtures__/srFirestore.js';
 import { makeMaskedDb } from './__fixtures__/maskedFirestore.js';
 import { FORM_PER_DAY, FORM_GIVE_BACK_MAX, FORM_STEP_CALLS_PER_DAY, GLOBAL_STEP_CALLS_FACTOR } from '../../../src/constants/sharedResearch.js';
 
+// THE PLAIN LINES' SWITCH, read when it is asked: the file's own value in every row of this file but the one row below that
+// reads the tab with plain tests on (what the pattern's rule is then handed).
+const sw = vi.hoisted(() => ({ plain: 'shipped' }));
+vi.mock('../../../src/config/plainLinesFlags.js', async (original) => {
+  const shipped = await original();
+  return { ...shipped, get PLAIN_LINES_MODE() { return sw.plain === 'shipped' ? shipped.PLAIN_LINES_MODE : sw.plain; } };
+});
+
 const NOW_MS = Date.parse('2026-12-23T15:00:00.000Z');
 const TODAY = '2026-12-23';
 
@@ -468,6 +476,80 @@ describe('the pattern\'s state on the followed rows: the rule the route hands, w
     expect(more.rows.filter((r) => r.kind === 'followed').map((r) => [r.planId, Object.hasOwn(r, 'pattern')])).toEqual([['p5', true], ['p4', true], ['p3', true], ['p2', true], ['p1', true], ['p0', false]]);
   });
 
+  // The review's one round of mends (finding PD-3). The plans query answers by the player's id alone. A stored plan that is
+  // not a plan of the player's by the store's own rule (ideaPlans/store.js isOwnedPlan: another schema here) is no row of
+  // the tab, so it is never read and it takes none of the five reads from a plan that is shown.
+  it('a stored plan that is no plan of the player\'s by the store\'s own rule is never read, and takes no read from the five that are shown', async () => {
+    const odd = { 'ideaPlans/odd': planOf('odd', 'MMM', { schema: 'some.other/1', createdAt: '2026-12-20T15:00:00.000Z' }) };
+    const masked = storeOf(5, odd);
+    const asked = [];
+    const out = await tabOf(masked, (plan) => { asked.push(plan.planId); return pieceOf(plan); });
+    // the query did bring it: it is the newest of the six, and would be the first read
+    expect(masked.costs.find((c) => c.path === 'ideaPlans').docs).toBe(6);
+    expect(asked).toEqual(['p4', 'p3', 'p2', 'p1', 'p0']);
+    expect(Object.keys(pieces(out)).sort()).toEqual(['p0', 'p1', 'p2', 'p3', 'p4']);
+    expect(out.rows.map((r) => r.planId)).not.toContain('odd');
+    // THE CONTROL: the same document as a plan of the player's is read first, and the oldest of the six gets no read
+    const six = storeOf(5, { 'ideaPlans/odd': { ...odd['ideaPlans/odd'], schema: 'fantasytrades.plan/1' }, 'sharedResearchSessions/odd': sessionOf('odd', 'MMM') });
+    const then = [];
+    await tabOf(six, (plan) => { then.push(plan.planId); return pieceOf(plan); });
+    expect(then).toEqual(['odd', 'p4', 'p3', 'p2', 'p1']);
+  });
+
+  // The review's one round of mends (finding PD-4). With the plain lines' tests on, the tab asks the store for two fields more
+  // of a plan (its copy of the two lines, and the stored test in its research). The pattern's rule is handed neither: the
+  // plan as the light read has always given it, so nothing of a plan's research can reach the scan's read through the tab.
+  it('with the plain lines\' tests on, the rule is handed the plan as the light read has always given it: no plain lines and nothing of its research', async () => {
+    const heavy = (i, symbol) => planOf(`p${i}`, symbol, {
+      createdAt: `2026-12-1${i}T15:00:00.000Z`, plainLines: { version: 'x', lines: { test: 'a line' } },
+      research: { candidates: [{ symbol: 'KO' }], fields: { wrongIf: { state: 'filled', value: 'a stored test' }, peers: { items: [{ symbol: 'MSFT' }] }, heavy: 'x'.repeat(50) } },
+    });
+    const store = () => storeOf(2, { 'ideaPlans/p0': heavy(0, 'ETN'), 'ideaPlans/p1': heavy(1, 'DE') });
+    const seen = { off: [], on: [] };
+    const fieldsAsked = {};
+    try {
+      for (const [mode, key] of [['shipped', 'off'], ['both', 'on']]) {
+        sw.plain = mode;
+        const masked = store();
+        const out = await tabOf(masked, (plan, o) => { seen[key].push([plan, o]); return pieceOf(plan); });
+        expect(pieces(out), key).toEqual({ p0: 'p0', p1: 'p1' });
+        fieldsAsked[key] = masked.costs.find((c) => c.path === 'ideaPlans').fields;
+      }
+    } finally {
+      sw.plain = 'shipped';
+    }
+    // THE CONTROL: with plain tests on the store IS asked for the two fields more, so the plan the tab holds carries them
+    expect(fieldsAsked.off).toEqual([...PLAN_FIELDS]);
+    expect(fieldsAsked.on).toEqual([...PLAN_FIELDS, 'plainLines', 'research.fields.wrongIf']);
+    expect(seen.on).toEqual(seen.off);
+    expect(seen.on.map(([plan]) => plan.planId)).toEqual(['p1', 'p0']);
+    for (const [plan] of seen.on) {
+      expect(Object.keys(plan).sort()).toEqual([...PLAN_FIELDS].sort());
+      for (const never of ['plainLines', 'research', 'known']) expect(Object.hasOwn(plan, never), never).toBe(false);
+    }
+  });
+
+  // The review's one round of mends (finding PD-7: "awaited last" was held by a row over the source's text alone). A followed
+  // plan whose stored row the first query did not bring is read by id AFTER the tab's first reads: that later read is made
+  // while the pattern reads are still out, so the tab does not wait for them before it.
+  it('the tab\'s later reads are made while the pattern reads are still out: a followed plan\'s stored row, read by id after the first reads, does not wait for them', async () => {
+    const old = sessionOf('p1', 'DE');
+    const masked = storeOf(2, { 'sharedResearchSessions/p1': { ...old, planRow: { ...old.planRow, day: '2026-11-02' } } });
+    const reads = { p0: held(), p1: held() };
+    let answered = false;
+    const pending = tabOf(masked, (plan) => reads[plan.planId].promise).then((out) => { answered = true; return out; });
+    await turn();
+    expect(masked.costs.filter((c) => c.kind === 'getAll').map((c) => c.path)).toEqual(['sharedResearchSessions/p1']);
+    expect(answered).toBe(false);
+    for (const [id, read] of Object.entries(reads)) read.answer(pieceOf({ planId: id }));
+    const out = await pending;
+    expect(pieces(out)).toEqual({ p0: 'p0', p1: 'p1' });
+    // THE CONTROL: with every stored row brought by the first query there is no such later read
+    const plain = storeOf(2);
+    await tabOf(plain, (plan) => pieceOf(plan));
+    expect(plain.costs.filter((c) => c.kind === 'getAll')).toEqual([]);
+  });
+
   // "They begin as early as they can. With the switch on, the reads for every shown followed plan begin together, at the
   // moment the plans query has answered. They are awaited last, so they run beside the tab's remaining reads."
   it('the reads begin when the plans query has answered, before the tab\'s first reads are all back; the tab goes on with its own reads while they are out, and waits for them last', async () => {
@@ -600,6 +682,75 @@ describe('the pattern\'s state on the followed rows: the rule the route hands, w
       } finally {
         process.off('unhandledRejection', onUnhandled);
       }
+    });
+
+    // The review's one round of mends (findings PC-1 and PA-1): a tab that fails on its own account sends no row, so its pattern reads are
+    // closed at that moment. The failure is handed on as it was; no read begins from then on, the timer is cleared, and the log says nothing
+    // of rows "sent without it".
+    it('the tab fails on its own account after the reads began: the failure is the store\'s own error, the timer is cleared at once, no line follows, and a read that answers later changes nothing', async () => {
+      const masked = storeOf(3);
+      // the run's first lookup is held, then fails: the plans query has answered and the pattern reads are out by then
+      const gate = held();
+      masked.before.set('run.open', () => gate.promise);
+      const reads = { p0: held(), p1: held(), p2: held() };
+      const asked = [];
+      const pending = tabOf(masked, (plan) => { asked.push(plan.planId); return reads[plan.planId].promise; });
+      expect(await settledNow(pending)).toBe('pending');
+      expect(asked).toEqual(['p2', 'p1', 'p0']);
+      // the deadline's timer is the one timer there is
+      expect(vi.getTimerCount()).toBe(1);
+      const down = new Error('test: the sessions are down');
+      const unhandled = [];
+      const onUnhandled = (err) => unhandled.push(err);
+      process.on('unhandledRejection', onUnhandled);
+      try {
+        gate.fail(down);
+        await expect(pending).rejects.toBe(down);
+        expect(vi.getTimerCount()).toBe(0);
+        reads.p0.answer(pieceOf({ planId: 'p0' }));
+        reads.p1.fail(new Error('test: late, and failing'));
+        await vi.advanceTimersByTimeAsync(PLAN_PATTERN_DEADLINE_MS * 2);
+        expect(lines()).toEqual([]);
+        expect(vi.getTimerCount()).toBe(0);
+        vi.useRealTimers();
+        await turn();
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+      }
+    });
+
+    it('the tab has failed before the plans query answers: when it does, no pattern read is begun, no timer is set and no line is written', async () => {
+      const masked = storeOf(3);
+      // every query by the player's id is held (the plans query among them); the sessions' reads fail at once, before they are held
+      const gate = held();
+      masked.before.set('userId', () => gate.promise);
+      const down = new Error('test: the sessions are down');
+      masked.fails.set('sharedResearchSessions', down);
+      const rule = vi.fn(pieceOf);
+      await expect(tabOf(masked, rule)).rejects.toBe(down);
+      expect(masked.costs.some((c) => c.path === 'ideaPlans')).toBe(false);
+      // the plans query answers only now, to a tab that has already failed
+      gate.answer();
+      for (let i = 0; i < 5; i += 1) await vi.advanceTimersByTimeAsync(0);
+      expect(masked.costs.some((c) => c.path === 'ideaPlans')).toBe(true);
+      expect(rule).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(PLAN_PATTERN_DEADLINE_MS * 2);
+      expect(lines()).toEqual([]);
+    });
+
+    it('without the rule a failing tab fails as it always did: the same error, and nothing of the pattern is set up around the read', async () => {
+      const masked = storeOf(2);
+      const down = new Error('test: the sessions are down');
+      masked.fails.set('sharedResearchSessions', down);
+      const made = vi.spyOn(globalThis, 'AbortController');
+      await expect(readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS })).rejects.toBe(down);
+      await expect(readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS, patternOf: null })).rejects.toBe(down);
+      expect(made).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      // and a read that is handed no options at all fails as a read that cannot start, as before
+      await expect(readPlansTab(masked.db)).rejects.toBeInstanceOf(TypeError);
     });
   });
 

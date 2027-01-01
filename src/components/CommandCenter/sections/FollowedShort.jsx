@@ -51,8 +51,8 @@ function ShortRow({ row, panel, isPhone, isFirst, onPress }) {
   const { next } = (panel ? panel.check : row.check) ?? {};
   const said = nextCheckOf({ next });
   const cell = { minWidth: 0, fontSize: 13.5, lineHeight: 1.4, color: C.ink2, overflowWrap: 'anywhere' };
-  // The pattern's line, under the cells: null with its switch off, and then every style below is as it was.
-  const pattern = patternLineOf(row);
+  // The pattern's line, under the cells: null with its switch off and for a plan that has ended, and then every style below is as it was.
+  const pattern = patternLineOf(row, panel);
   return (
     <li style={{ listStyle: 'none', minWidth: 0 }}>
       <div

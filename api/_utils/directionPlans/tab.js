@@ -193,7 +193,23 @@ export async function readTabDay(db, { uid, nowMs }) {
  * failed holds no such field, and neither does an ended plan's row. Without the rule no row has it, no read more is
  * made and no timer is set (rowPatterns.js).
  */
-export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf = null }) {
+export async function readPlansTab(db, asked) {
+  // without the pattern's rule this is the read it has always been, and nothing is set up around it
+  if (typeof asked?.patternOf !== 'function') return readTab(db, asked, null);
+  // with it: should the tab fail on its own account, its pattern reads are closed at that moment (rowPatterns.js `gone`).
+  // None begins from then on, their timer is cleared, and no log line says that rows were sent without a piece: none is sent.
+  // The failure itself is handed on as it was.
+  const gone = new AbortController();
+  try {
+    return await readTab(db, asked, gone.signal);
+  } catch (err) {
+    gone.abort();
+    throw err;
+  }
+}
+
+/** The tab's read itself. `gone`: the signal the pattern reads close on when this read fails; null without the pattern's rule. */
+async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf = null }, gone) {
   const nowIso = new Date(nowMs).toISOString();
   const todayEt = etDateOf(nowIso);
   const days = daysBack(todayEt, TAB_DAYS);
@@ -220,6 +236,7 @@ export async function readPlansTab(db, { uid, nowMs, checkOf = null, offers = []
         plans: snap.docs.map((d) => d.data()).filter((p) => isOwnedPlan(p, uid) && p.status === 'following').sort(planOrder).slice(0, PLAN_FOLLOW_MAX)
           .map((p) => (plainOn ? lightOf(p) : p)),
         patternOf: (plan) => patternOf(plan, { todayEt }),
+        gone,
       }))
       // the plans query failed (the tab then fails on its own account, as it always did): no piece
       .catch(() => new Map());

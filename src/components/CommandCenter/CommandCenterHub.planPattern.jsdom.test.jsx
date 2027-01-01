@@ -45,7 +45,8 @@ import useIdeaBook from '../PracticeField/useIdeaBook';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { sceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenes.js';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P, asOwner } from './__fixtures__/plansFixtures';
-import { NOW, SITES, all, good, openHub, plansRoute, q, settle, tap } from './__fixtures__/plansHubKit';
+import { C } from './hub/hubStyle';
+import { NOW, SITES, all, good, openHub, panelOf, plansRoute, q, refused, settle, tap } from './__fixtures__/plansHubKit';
 import { injectTokens, installFakeLayout, mount, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -169,6 +170,40 @@ const partsAt = (a, b) => {
   return { at: i, one: a.slice(Math.max(0, i - 160), i + 160), other: b.slice(Math.max(0, i - 160), i + 160) };
 };
 
+/** An element's own styles as the page holds them, by their CSS names. */
+const cssOf = (el) => Object.fromEntries((el.getAttribute('style') ?? '').split(';').map((part) => part.trim()).filter(Boolean).map((part) => { const at = part.indexOf(':'); return [part.slice(0, at).trim(), part.slice(at + 1).trim()]; }));
+/** One row's grid: its gap, the grid rows its arrow lies over (null on a wide screen, where it is a cell like the others), and the pattern line's columns and row (null for a row with no line). */
+const gridOf = (row) => {
+  const arrows = [...row.children].filter((el) => el.getAttribute('aria-hidden') === 'true');
+  expect(arrows).toHaveLength(1);
+  const line = [...row.children].find((el) => el.hasAttribute('data-hub-followed-pattern')) ?? null;
+  return { gap: cssOf(row).gap, arrow: cssOf(arrows[0])['grid-row'] ?? null, line: line === null ? null : [cssOf(line)['grid-column'], cssOf(line)['grid-row']] };
+};
+/** Every followed row's grid on the page by its plan: Monitoring's list rows, and an Overview's short rows. */
+const grids = () => ({
+  list: Object.fromEntries(all('[data-hub-followed-row]').map((row) => [row.querySelector('[data-hub-plan-row]').dataset.hubPlanRow, gridOf(row)])),
+  short: Object.fromEntries(all('[data-hub-short-row]').map((row) => [row.querySelector('[data-hub-short]').dataset.hubShort, gridOf(row)])),
+});
+/**
+ * A ROW'S GRID AS IT IS ON MAIN, typed out from the two row files as they stood before this build: on a phone the list row's gap is 2px 10px and
+ * the short row's 1px 10px, and the arrow lies over grid rows 1 and 2; on a wide screen the gap is 14px and the arrow is a cell like the others.
+ * A row with no pattern line (the switch off, a late read, an archetype with no pattern, a plan that ended) is this, to the letter.
+ */
+const ON_MAIN = {
+  mobile: { list: { gap: '2px 10px', arrow: '1 / 3', line: null }, short: { gap: '1px 10px', arrow: '1 / 3', line: null } },
+  desktop: { list: { gap: '14px', arrow: null, line: null }, short: { gap: '14px', arrow: null, line: null } },
+};
+/**
+ * A ROW WITH ITS LINE. On a phone the line is a third grid row under the company and the row's state, in the first column, and the arrow lies
+ * over all three. On a wide screen it is a second grid row over every column of the row (five on Monitoring's list, four on a short row).
+ */
+const WITH_LINE = {
+  mobile: { list: { gap: '2px 10px', arrow: '1 / 4', line: ['1', '3'] }, short: { gap: '1px 10px', arrow: '1 / 4', line: ['1', '3'] } },
+  desktop: { list: { gap: '2px 14px', arrow: null, line: ['1 / 6', '2'] }, short: { gap: '2px 14px', arrow: null, line: ['1 / 4', '2'] } },
+};
+/** Which of the two kinds of row a screen draws. */
+const kindOf = () => (all('[data-hub-followed-row]').length > 0 ? 'list' : 'short');
+
 describe.each(SITES)('the pattern\'s state on a followed plan\'s row, switch on, %s', (site) => {
   describe.each(SCREENS)('%s', (_, enter) => {
     // "A row for every line id of Part A, wide and on a phone, switch on"
@@ -261,6 +296,58 @@ describe.each(SITES)('the pattern\'s state on a followed plan\'s row, switch on,
     });
   });
 
+  // The review's one round of mends (finding PC-2). "An ended plan has none." The server sends an ended plan's row no piece. But a row that was
+  // read before its plan ended still holds the one it was sent until the tab is read again, while its open panel already says how it ended:
+  // the row then says "Ended ..." and no pattern line stands under it, in Monitoring's list and on the Overview's short row alike.
+  describe('a plan whose open panel says it has ended, while its row still holds a piece', () => {
+    /** The panel of each plan by its row, as the kit serves it, but for one plan: the player stopped it a moment ago. */
+    const stopped = (view, planId) => (_, { url }) => {
+      const asked = new URLSearchParams(url.split('?')[1]).get('panel');
+      return good({ panel: panelOf(view.rows.find((row) => row.planId === asked), asked === planId ? 'ended_player' : 'before_on') });
+    };
+    const shortRow = (planId) => q(`[data-hub-short="${planId}"]`).closest('[data-hub-short-row]');
+    const { [TWO]: _stopped, ...REST } = LINES;
+
+    it('Monitoring\'s list: that row draws no line and the other rows keep theirs; the Overview\'s short row says it ended and draws none either, and the lead stays for the plans still followed', async () => {
+      f.route.on.readPanel = stopped(EVERY, TWO);
+      await MONITORING[0][1](site, EVERY);
+      expect(drawn()).toEqual(LINES);
+      await tap(q(`[data-hub-plan-row="${TWO}"]`));
+      expect([opened(), drawn()]).toEqual([[TWO], REST]);
+      await pick('Overview');
+      expect(text(shortRow(TWO))).toContain('Ended Dec 31');
+      expect(drawn()).toEqual(REST);
+      expect(lead()).toEqual([['looks', A7]]);
+    });
+    it('the one followed plan: no line, and no lead under the heading, which stands as it is today; a plan still followed keeps both', async () => {
+      const ONLY = { ...EVERY, rows: EVERY.rows.filter((row) => row.kind !== 'followed' || row.planId === ONE), counts: { ...EVERY.counts, following: 1 } };
+      f.route.on.readPanel = stopped(ONLY, null);
+      await MONITORING[0][1](site, ONLY);
+      await tap(q(`[data-hub-plan-row="${ONE}"]`));
+      await pick('Overview');
+      // THE CONTROL: its panel says the plan goes on
+      expect([opened(), drawn(), lead()]).toEqual([[], { [ONE]: A1 }, [['looks', A7]]]);
+      mounted.unmount();
+      await fresh();
+      f.route.on.readPanel = stopped(ONLY, ONE);
+      await MONITORING[0][1](site, ONLY);
+      await tap(q(`[data-hub-plan-row="${ONE}"]`));
+      await pick('Overview');
+      expect(text(shortRow(ONE))).toContain('Ended Dec 31');
+      expect([drawn(), lead()]).toEqual([{}, []]);
+      const head = q('[data-hub-pilot="overview"]').firstElementChild;
+      expect([...head.children].map(text)).toEqual([HEADING, TODAYS_LEAD]);
+    });
+    it('an archetype with no pattern: line A4 stays while another plan is followed', async () => {
+      f.route.on.readPanel = stopped(NO_PATTERN, TWO);
+      await MONITORING[0][1](site, NO_PATTERN);
+      await tap(q(`[data-hub-plan-row="${TWO}"]`));
+      await pick('Overview');
+      expect(text(shortRow(TWO))).toContain('Ended Dec 31');
+      expect([drawn(), lead()]).toEqual([{}, [['none', A4]]]);
+    });
+  });
+
   it('an open row in Monitoring keeps its line, and closing it keeps it too', async () => {
     await MONITORING[0][1](site, EVERY);
     await tap(q(`[data-hub-plan-row="${TWO}"]`));
@@ -270,8 +357,110 @@ describe.each(SITES)('the pattern\'s state on a followed plan\'s row, switch on,
   });
 });
 
+// The review's one round of mends (findings PB-2, PD-1 and PD-2: no row read where the line sits). "The piece is drawn on each short row of both
+// Overviews and on Monitoring's list rows, wide and on a phone": its place in the row's grid, the row's gap and the rows its arrow lies over,
+// read from the page; and a row that draws no line is main's row to the letter.
+describe.each(SITES)('where the line sits in the row\'s grid, %s', (site) => {
+  const LATE = viewWith((row) => (row.planId === THREE ? undefined : PIECES[row.planId]));
+  const expected = (kind, over = {}) => ({ ...Object.fromEntries(FIVE.map((row) => [row.planId, row.planId === THREE ? ON_MAIN[site][kind] : WITH_LINE[site][kind]])), ...over });
+
+  it.each(SCREENS)('%s: four rows hold their line in its place, and the row that was sent none is main\'s row', async (_, enter) => {
+    await enter(site, LATE);
+    const kind = kindOf();
+    expect(grids()).toEqual({ list: {}, short: {}, [kind]: expected(kind) });
+  });
+  it.each(SCREENS)('%s: the line\'s own look (the row\'s quiet ink, 12.5 px, and it may wrap anywhere)', async (_, enter) => {
+    await enter(site, EVERY);
+    const lines = all('[data-hub-followed-pattern]');
+    expect(lines).toHaveLength(5);
+    for (const el of lines) {
+      const { 'grid-column': _column, 'grid-row': _row, ...look } = cssOf(el);
+      expect(look).toEqual({ 'min-width': '0px', 'font-size': '12.5px', 'line-height': '1.4', color: C.ink3, 'overflow-wrap': 'anywhere' });
+    }
+  });
+  it('Monitoring\'s list, a row that is open: on a phone the row\'s state moves into the panel\'s head, so the line is the second grid row and the arrow lies over two; a panel that did not come leaves the row as it is closed', async () => {
+    await MONITORING[0][1](site, EVERY);
+    const all5 = (over) => ({ ...Object.fromEntries(FIVE.map((row) => [row.planId, WITH_LINE[site].list])), ...over });
+    expect(grids().list).toEqual(all5({}));
+    await tap(q(`[data-hub-plan-row="${TWO}"]`));
+    expect(opened()).toEqual([TWO]);
+    expect(grids().list).toEqual(all5(site === 'mobile' ? { [TWO]: { gap: '2px 10px', arrow: '1 / 3', line: ['1', '2'] } } : {}));
+    // its panel does not come: the row says its state itself again, and its line is the third grid row
+    await tap(q(`[data-hub-plan-row="${TWO}"]`));
+    f.route.on.readPanel = refused(500, { error: 'server_error' });
+    await tap(q(`[data-hub-plan-row="${FOUR}"]`));
+    expect([opened(), q('[data-hub-monitor]')?.dataset.hubMonitor]).toEqual([[FOUR], 'error']);
+    expect(grids().list).toEqual(all5({}));
+  });
+  it('an open row that was sent no line is main\'s open row', async () => {
+    await MONITORING[0][1](site, LATE);
+    await tap(q(`[data-hub-plan-row="${THREE}"]`));
+    expect(opened()).toEqual([THREE]);
+    expect(grids().list).toEqual(expected('list'));
+  });
+  // "a new lead ... after today's lead": it is drawn as today's lead is
+  it.each([['A7', EVERY, 'looks'], ['A4', NO_PATTERN, 'none']])('line %s under the pilot Overview\'s heading is drawn as today\'s lead is: the same size, ink and margin', async (_id, view, kind) => {
+    await PILOT_OVERVIEW[1](site, view);
+    const [, todays, added] = [...q('[data-hub-pilot="overview"]').firstElementChild.children];
+    expect([text(todays), added.dataset.hubPilotPattern]).toEqual([TODAYS_LEAD, kind]);
+    expect(cssOf(todays)).toEqual({ margin: '4px 0px 0px', 'font-size': '13.5px', 'line-height': '1.45', color: C.ink2, 'text-wrap': 'pretty' });
+    expect(cssOf(added)).toEqual(cssOf(todays));
+  });
+});
+
 // "Off, the server adds nothing and the screen draws nothing new." The server sends no piece with the switch off (the route's own test); and were
 // one sent, the screen would not draw it: the page is, letter for letter, the page of the same answer without the pieces.
+// THE SCREEN'S GATE stands where the hub takes the tab's answer (src/hooks/useHubPlans.js patternGated), so it is held here, through the real
+// hook and the real client: only a literal true is on, and it is read as each answer is taken, never once when the file loads.
+describe('the switch off: the screen\'s own gate', () => {
+  const enter = MONITORING[0][1];
+  it('only a literal true is on: for anything else a tab\'s answer that holds a piece on every row draws no line and no lead', async () => {
+    for (const value of ['true', 1, {}, [], null, undefined, false]) {
+      f.pattern = value;
+      await enter('desktop', EVERY);
+      expect(all('[data-hub-followed-row]'), String(value)).toHaveLength(5);
+      expect(all('[data-hub-followed-pattern], [data-hub-pilot-pattern]'), String(value)).toHaveLength(0);
+      await pick('Overview');
+      expect(all('[data-hub-short-row]'), String(value)).toHaveLength(5);
+      expect(all('[data-hub-followed-pattern], [data-hub-pilot-pattern]'), String(value)).toHaveLength(0);
+      mounted.unmount();
+      await fresh();
+    }
+    // THE CONTROL: the literal true draws all five, and the lead
+    f.pattern = true;
+    await enter('desktop', EVERY);
+    expect(drawn()).toEqual(LINES);
+    await pick('Overview');
+    expect([drawn(), lead()]).toEqual([LINES, [['looks', A7]]]);
+  });
+  it('the gate is read as each answer of the tab is taken: an answer taken with the switch off holds no piece, and the next one, taken with it on, does', async () => {
+    f.pattern = false;
+    await enter('desktop', EVERY);
+    expect(drawn()).toEqual({});
+    // the switch goes on, and the tab is read again (the app comes back to the front): the same answer now draws its lines
+    f.pattern = true;
+    mounted.unmount();
+    forgetHubPlansForTests();
+    await enter('desktop', EVERY);
+    expect(drawn()).toEqual(LINES);
+    // and off again
+    f.pattern = false;
+    mounted.unmount();
+    forgetHubPlansForTests();
+    await enter('desktop', EVERY);
+    expect(drawn()).toEqual({});
+  });
+  it('a row to choose that is sent a piece draws none, with the switch on: the piece is a followed row\'s alone', async () => {
+    const choose = A.boardFull.rows.find((row) => row.kind === 'choose');
+    expect(choose).toBeDefined();
+    await PILOT_OVERVIEW[1]('desktop', { ...EVERY, rows: EVERY.rows.map((row) => (row === choose ? { ...row, pattern: answered('found') } : row)) });
+    expect(drawn()).toEqual(LINES);
+    await pick('Plans');
+    expect(all('[data-hub-followed-pattern]')).toHaveLength(0);
+    expect(document.body.textContent).not.toMatch(/pattern, Mon Jan 11/);
+  });
+});
+
 describe.each(SITES)('the switch off, %s', (site) => {
   describe.each(SCREENS)('%s', (_, enter) => {
     it.each([['every answer', EVERY], ['an archetype with no pattern', NO_PATTERN]])('an answer that holds a piece on every row, %s, draws the very page of the answer without them; with the switch on it draws another', async (_what, view) => {
@@ -285,6 +474,9 @@ describe.each(SITES)('the switch off, %s', (site) => {
       expect(all('[data-hub-followed-pattern], [data-hub-pilot-pattern]')).toHaveLength(0);
       expect(partsAt(off, asOnMain)).toBeNull();
       expect(off).not.toContain('pattern');
+      // The two pages above are both this build's. MAIN'S OWN VALUES, typed out (finding PD-1): every followed row's gap and its arrow's rows.
+      const kind = kindOf();
+      expect(grids()).toEqual({ list: {}, short: {}, [kind]: Object.fromEntries(FIVE.map((row) => [row.planId, ON_MAIN[site][kind]])) });
       // THE CONTROL: the same answer with the switch on is not that page, on every screen that draws a line or a lead for it
       mounted.unmount();
       await fresh();

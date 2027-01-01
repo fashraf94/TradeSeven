@@ -5,8 +5,10 @@
 // and NOT a line in featureFlags.js, for the reason setupEvidenceSweepFlags.js gives: App.jsx dynamically imports
 // featureFlags, so Rollup keeps that module's whole namespace in the entry chunk and any new export there changes the
 // entry's bytes. BOTH SIDES READ IT: the server, where the route decides whether the tab's read is handed the pattern's
-// rule (api/_utils/directionPlans/rowPatterns.js planPatternStateOn), and the screen, which draws the piece and the line
-// under the Overview's heading only while it is on (src/components/CommandCenter/hub/monitorModel.js patternIsOn). No imports.
+// rule (api/_utils/directionPlans/rowPatterns.js planPatternStateOn), and the screen's side, where the hub takes the
+// tab's answer: a row keeps its piece only while it is on (src/hooks/useHubPlans.js patternGated), so the hub is handed
+// nothing to draw while it is off. No file under the hub's own directory reads it, and the tab's client reads no
+// switch at all. No imports.
 
 /**
  * PLAN_PATTERN_STATE_ENABLED — each followed plan's short row says what the pattern of the player's archetype of today

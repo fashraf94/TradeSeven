@@ -245,4 +245,25 @@ describe('the switch on: the piece on each followed row', () => {
     expect(JSON.stringify(answered.body)).toBe(JSON.stringify(off.body));
     expect(console.warn.mock.calls.map((c) => c.join(' ')).filter((l) => l.includes('pattern'))).toEqual(['[direction-plans] the pattern\'s state of 3 of 3 followed rows was not read within 1500 ms, and 0 could not be read: those rows are sent without it']);
   });
+
+  // The review's one round of mends (findings PC-1 and PA-1): a tab that fails on its own account sends no row, so nothing is written of rows
+  // "sent without it", and no timer of the pattern's outlives the answer.
+  it('the tab itself fails while the pattern reads are out: the same answer as with the switch off, no timer more is left, and no line about the pattern follows', async () => {
+    useStore();
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW });
+    masked.fails.set('sharedResearchSessions', new Error('test: the sessions are down'));
+    // every query by an agent's owner hangs for good: the pattern's first read of each followed plan
+    masked.before.set('ownerId', () => new Promise(() => {}));
+    state.pattern = false;
+    const off = await tab(OWNER);
+    const timersOff = vi.getTimerCount();
+    state.pattern = true;
+    const on = await tab(OWNER);
+    expect(off.status).toBeGreaterThanOrEqual(500);
+    expect([on.status, JSON.stringify(on.body)]).toEqual([off.status, JSON.stringify(off.body)]);
+    expect(vi.getTimerCount()).toBe(timersOff);
+    await vi.advanceTimersByTimeAsync(PLAN_PATTERN_DEADLINE_MS * 2);
+    expect(console.warn.mock.calls.map((c) => c.join(' ')).filter((l) => l.includes('pattern'))).toEqual([]);
+  });
 });

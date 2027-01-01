@@ -339,6 +339,18 @@ describe('what the words lean on', () => {
     expect(Math.max(...lines.map((line) => line.length))).toBe(49);
     expect(lines.filter((line) => line.length === 49)).toEqual(['Trend Follower\'s pattern, Mon Jan 11: Nothing yet']);
   });
+  // "The archetype's name goes through `possessiveOf`." The three names above end the same way with a plain 's, so a name that ends in "s"
+  // is put through every line: it takes the apostrophe alone, in the five lines as in the rule itself.
+  it('every one of the row\'s lines puts the name through the possessive rule: a name that ends in "s" takes the apostrophe alone', () => {
+    expect(possessiveOf('Chartists')).toBe('Chartists\'');
+    expect(Object.fromEntries(Object.entries(MONITOR_COPY.pattern.answers).map(([answer, line]) => [answer, line('Chartists', 'Mon Jan 11')]))).toEqual({
+      found: 'Chartists\' pattern, Mon Jan 11: Found',
+      waiting: 'Chartists\' pattern, Mon Jan 11: Waiting',
+      nothing_yet: 'Chartists\' pattern, Mon Jan 11: Nothing yet',
+      not_judged: 'Chartists\' pattern, Mon Jan 11: Not judged',
+    });
+    expect(MONITOR_COPY.pattern.noRead('Chartists')).toBe('Chartists\' pattern: No read for this stock');
+  });
 
   it('a word main has is not written again', () => {
     const { page, chart, retry } = PLANS_HUB_COPY;

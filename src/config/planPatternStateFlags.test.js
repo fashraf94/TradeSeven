@@ -2,7 +2,8 @@
 //
 // The pattern's state on a followed plan's short row — THE SWITCH'S PIN (BUILD_RULES §2; the planWakeFlags.test.js
 // precedent): one pin, a Pinned-by pointer the flag-pin guard keeps honest, and a DARK_BY_DESIGN registration a
-// deliberate flip drops in the same commit. And who reads it: one gate on the server, one on the screen.
+// deliberate flip drops in the same commit. And who reads it: one gate on the server, one on the screen's side (in the
+// hub's plans hook, where the tab's answer is taken).
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -53,13 +54,27 @@ describe('who reads the switch: one gate on the server, one on the screen', () =
     // and the route does not name the flag itself: it reads the gate
     expect(route).not.toMatch(/PLAN_PATTERN_STATE_ENABLED/);
   });
-  it('the screen\'s gate reads it the same way, and every screen part asks that gate: none reads the flag itself', () => {
-    const screen = src('src/components/CommandCenter/hub/monitorModel.js');
-    expect(screen).toMatch(/import \{ PLAN_PATTERN_STATE_ENABLED \} from '\.\.\/\.\.\/\.\.\/config\/planPatternStateFlags';/);
-    expect(screen).toMatch(/export const patternIsOn = \(\) => PLAN_PATTERN_STATE_ENABLED === true;/);
-    expect(screen.split('PLAN_PATTERN_STATE_ENABLED').length - 1).toBe(2); // its import and the gate
-    for (const part of ['sections/FollowedRows.jsx', 'sections/FollowedShort.jsx', 'sections/PilotSections.jsx']) {
-      expect(src(`src/components/CommandCenter/${part}`), part).not.toMatch(/PLAN_PATTERN_STATE_ENABLED|planPatternStateFlags/);
+  // The screen's gate stands where the hub takes the tab's answer, in the hub's plans hook (src/hooks/useHubPlans.js), which already reads the
+  // onboarding guide's switch. It does NOT stand under the hub's own directory: the hub's guard (commandCenterHub.mount.guard.test.js) lists
+  // every module the hub may reach, and the switch's module is not on that list. And not in the tab's client: that reads no switch
+  // (directionPlansService.plain.test.js).
+  it('the screen\'s gate reads it the same way, where the hub takes the tab\'s answer: the one read of the tab goes through it', () => {
+    const hook = src('src/hooks/useHubPlans.js');
+    expect(hook).toMatch(/^import \{ PLAN_PATTERN_STATE_ENABLED \} from '\.\.\/config\/planPatternStateFlags';$/m);
+    expect(hook).toMatch(/^const patternIsOn = \(\) => PLAN_PATTERN_STATE_ENABLED === true;$/m);
+    expect(hook).toMatch(/^const patternGated = \(out\) => \(patternIsOn\(\) \|\| /m);
+    expect(hook).toMatch(/^ {4}const out = patternGated\(await readDirectionPlans\(\)\);$/m);
+    const code = hook.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(code.split('PLAN_PATTERN_STATE_ENABLED').length - 1).toBe(2); // its import and the gate
+    expect(code.split('patternIsOn').length - 1).toBe(2); // the gate and its one use
+    expect(code.split('patternGated').length - 1).toBe(2); // the rule and its one use
+    // the tab is read in one place, and that place is gated
+    expect(code.match(/readDirectionPlans\(/g)).toHaveLength(1);
+  });
+  it('no hub file and not the tab\'s client reads the switch: they name neither the flag nor its module', () => {
+    const parts = ['hub/monitorModel.js', 'hub/monitorCopy.js', 'sections/FollowedRows.jsx', 'sections/FollowedShort.jsx', 'sections/PilotSections.jsx'].map((part) => `src/components/CommandCenter/${part}`);
+    for (const file of [...parts, 'src/services/directionPlansService.js']) {
+      expect(src(file).replace(/\/\/.*$/gm, ''), file).not.toMatch(/PLAN_PATTERN_STATE_ENABLED|planPatternStateFlags|patternIsOn/);
     }
   });
 });

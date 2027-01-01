@@ -630,10 +630,12 @@ describe('the pattern\'s state on a followed plan\'s short row: the read by the 
       return out;
     };
     const queryOf = (q, col) => ({ ...q, where: (...a) => queryOf(q.where(...a), col), select: (...a) => queryOf(q.select(...a), col), orderBy: (...a) => queryOf(q.orderBy(...a), col), limit: (n) => queryOf(q.limit(n), col), get: () => note(`query ${col}`, () => q.get()) });
-    const docOf = (ref) => ({ ...ref, get: () => note(`get ${ref.path.split('/')[0]}`, () => ref.get()) });
+    const opened = [];
+    const docOf = (ref) => ({ ...ref, get: () => { opened.push(ref.path); return note(`get ${ref.path.split('/')[0]}`, () => ref.get()); } });
     return {
       db: { ...db, collection: (name) => { const col = db.collection(name); return { ...queryOf(col, name), doc: (id) => docOf(col.doc(id)) }; } },
       reads,
+      opened,
       said: () => reads.map((r) => r.what).sort(),
       inARow: () => (reads.length === 0 ? 0 : Math.max(...reads.map((r) => r.wave)) + 1),
     };
@@ -723,6 +725,27 @@ describe('the pattern\'s state on a followed plan\'s short row: the read by the 
       expect(watch.reads).toEqual([]);
     }
     expect(await readRowPattern(db, { uid: PLAYER, plan: null, todayEt: TODAY })).toBeNull();
+  });
+  // The review's one round of mends (finding PD-4). The tab hands the plan without its research. Were a plan handed whole, the
+  // read is still of its own stock alone (ownStock): the candidates and the peer its research names cost not one read.
+  it.each([['T1', 'momentum_chaser'], ['R1', 'contrarian'], ['D1', 'diversifier']])('world %s, a %s: a plan handed WITH its research is read as the plan without it: its own stock\'s row, and no row of a candidate or a peer', async (name, archetype) => {
+    const { world, db, plan } = rowWorld(name);
+    const own = world.plan.choice.symbol;
+    const others = ['AAPL', 'CSCO', 'NVDA', 'KO', 'MSFT'].filter((symbol) => symbol !== own);
+    const whole = { ...world.plan, research: { ...world.plan.research, candidates: [{ symbol: own }, ...others.slice(0, 3).map((symbol) => ({ symbol }))], fields: { ...world.plan.research?.fields, peers: { items: [{ symbol: others[3] }] } } } };
+    const light = counted(db);
+    const heavy = counted(db);
+    const asLight = await read(light.db, plan);
+    const asWhole = await read(heavy.db, whole);
+    expect(asLight).toMatchObject({ archetype, night: S, why: null });
+    expect(asWhole).toEqual(asLight);
+    // the very reads, one for one
+    expect(heavy.opened).toEqual(light.opened);
+    expect(heavy.reads.map((r) => r.what)).toEqual(light.reads.map((r) => r.what));
+    const rows = heavy.opened.filter((path) => path.startsWith('setupScanRows/'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain(`_${own}_`);
+    expect(heavy.opened.filter((path) => others.some((symbol) => path.includes(symbol)))).toEqual([]);
   });
   it('a plan the read cannot be made for (another player\'s, one that names no stock) has no piece, and the store is not asked', async () => {
     const { db, plan } = rowWorld('T1');

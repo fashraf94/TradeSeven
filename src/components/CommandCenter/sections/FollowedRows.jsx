@@ -100,8 +100,8 @@ function FollowedRow({ row, form, width, today, monitor, monitoring, onPress, ar
   const state = <RowState {...rowStateOf(row, panel)} isPhone={isPhone} />;
   // An open row on a phone says its last check in the head right under this line. One whose panel did not come still says it here.
   const stateBelow = isPhone && !(isOpen && monitor.status !== 'error');
-  // The pattern's line, under the cells: null with its switch off, and then every style below is as it was.
-  const pattern = patternLineOf(row);
+  // The pattern's line, under the cells: null with its switch off and for a plan that has ended, and then every style below is as it was.
+  const pattern = patternLineOf(row, panel);
   return (
     // The arrow keys move the slides from anywhere in the open row, its own button too.
     <li onKeyDown={isOpen ? (event) => keys.current?.(event) : undefined} data-hub-followed-plan={rowIdOf(row)} style={{ listStyle: 'none', minWidth: 0 }}>

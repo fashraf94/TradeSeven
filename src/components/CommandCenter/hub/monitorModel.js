@@ -11,7 +11,6 @@
 //   - A code this build has no words for (a newer server's) is said not at all or as not known, never as one of those it has.
 // A paragraph is `{ lead, text }`: `lead` stands in front of it in bold, or is null. Pure: no React, clock, storage or read; `today` is handed in.
 
-import { PLAN_PATTERN_STATE_ENABLED } from '../../../config/planPatternStateFlags';
 import { calendarDaysBetween, formatHubMarketDate, formatHubWeekday, weekdaysBetween } from './activityDates';
 import { archetypeLines } from './archetypeLines';
 import { ideaOf } from './followedIdea';
@@ -82,31 +81,40 @@ export function rowStateOf(row, panel = null) {
 // What the archetype's pattern is doing on the stock of a followed plan (the plan thread's page of Dec 31, 2026, part 1). The server sends one piece
 // with a followed row, only while the switch is on: the id of the archetype the read was made by (the player's of today), the read's answer, the
 // night it is for in words, and why there is no answer (api/_utils/planUpdates/panel.js rowPatternOf). Every word drawn is from that piece.
-
-/** Is the pattern's state drawn? Its own switch, read as this is called. Off, a row that was sent a piece still draws nothing. */
-export const patternIsOn = () => PLAN_PATTERN_STATE_ENABLED === true;
+//
+// THE SWITCH IS NOT READ HERE. The hub reaches only the modules its guard lists, and the switch's module is not one of them. The screen's gate
+// stands where the hub takes the tab's answer (src/hooks/useHubPlans.js patternGated): with the switch off a row reaches the hub with no piece,
+// so nothing below has anything to draw.
 
 const NO_READ = 'no_read';
 const NO_PATTERN = 'no_pattern';
 const hasText = (value) => typeof value === 'string' && value !== '';
 /**
  * A row's piece, only one that says which archetype its read was made by, by an id the hub has a name for. A player whose agent has no archetype
- * has none: nothing is drawn for them. Nor for an id the hub's table does not hold, which would be named "Unknown".
+ * has none: nothing is drawn for them. Nor for an id the hub's table does not hold, which would be named by the id itself ("Someone new").
  */
 const pieceOf = (row) => {
-  const piece = patternIsOn() ? row?.pattern ?? null : null;
+  const piece = row?.pattern ?? null;
   return piece !== null && typeof piece === 'object' && hasText(piece.archetype) && archetypeLines(piece.archetype).approach !== null ? piece : null;
 };
 /** Does the piece say the archetype has a pattern? One with an answer, or with no read for this stock. */
 const hasPattern = (piece) => piece.why === NO_READ || ((piece.why ?? null) === null && hasText(piece.answer));
+/**
+ * Has the row's plan ended? By its open panel once that was read, as the row's last cell decides it (rowStateOf): a row that was read before its
+ * plan ended still holds the piece it was sent, until the tab is read again. An ended plan has no pattern line.
+ */
+const hasEnded = (row, panel) => Boolean(panel ? panel.ended : row?.ended);
 
 /**
  * The row's one line of the pattern (lines A1, A2, A3 and A6, by the answer; A5 for a stock with no read), or null: nothing is drawn.
- * Null with the switch off; for a row that was sent no piece (a plan that ended, a read that was late); for a player whose agent has no archetype;
- * for an archetype with no pattern, which the pilot's Overview says once under its heading; and for an answer this build has no line for.
- * @param {object} row  a followed plan's row
+ * Null for a row that holds no piece (the switch is off, the plan ended, the read was late); for a plan that has ended, by the row's own word or
+ * its open panel's; for a player whose agent has no archetype; for an archetype with no pattern, which the pilot's Overview says once under its
+ * heading; and for an answer this build has no line for.
+ * @param {object} row          a followed plan's row
+ * @param {object|null} panel   its panel, once that was read
  */
-export function patternLineOf(row) {
+export function patternLineOf(row, panel = null) {
+  if (hasEnded(row, panel)) return null;
   const piece = pieceOf(row);
   if (piece === null || !hasPattern(piece)) return null;
   const { name } = archetypeLines(piece.archetype);
@@ -119,12 +127,16 @@ export function patternLineOf(row) {
  * The line under the pilot Overview's heading, after its own lead: `{ kind, text }`, or null for none.
  *   'looks'  line A7: the archetype has a pattern and at least one plan is followed (a row draws its pattern line);
  *   'none'   line A4, in A7's place: the archetype has no pattern. The rows then draw no pattern line.
- * Null with the switch off, with no plan followed, for a player whose agent has no archetype, and while no row's piece has come.
+ * Null while no row holds a piece (the switch is off, no plan is followed, no read came in time), and for a player whose agent has no archetype.
+ * A plan that has ended is not one that is followed: its row counts for neither line.
  * @param {object[]} rows  the followed plans' rows
+ * @param {{ id: string, panel: object|null }|null} monitor  the one open plan and its panel, as the rows are handed them
  */
-export function patternLeadOf(rows) {
-  if (rows.some((row) => patternLineOf(row) !== null)) return { kind: 'looks', text: M.pattern.lead };
-  if (rows.some((row) => pieceOf(row)?.why === NO_PATTERN)) return { kind: 'none', text: PLANS.chart.none.archetype_has_no_family };
+export function patternLeadOf(rows, monitor = null) {
+  const panelOf = (row) => (typeof monitor?.id === 'string' && monitor.id === row?.planId ? monitor.panel ?? null : null);
+  const followed = rows.filter((row) => !hasEnded(row, panelOf(row)));
+  if (followed.some((row) => patternLineOf(row) !== null)) return { kind: 'looks', text: M.pattern.lead };
+  if (followed.some((row) => pieceOf(row)?.why === NO_PATTERN)) return { kind: 'none', text: PLANS.chart.none.archetype_has_no_family };
   return null;
 }
 

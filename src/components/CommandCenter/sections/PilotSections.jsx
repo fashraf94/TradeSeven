@@ -55,7 +55,7 @@ function Followed({ read: { view, followedSince }, onOpenPlans, onOpenMonitoring
 
 function PilotOverview({ plans, sections, actions, onOpenPlans, onOpenMonitoring, width }) {
   // What the archetype does for the plans followed, or that it has no pattern: one line after the lead, and null with its switch off.
-  const pattern = patternLeadOf(followedRowsOf(plans.read.view));
+  const pattern = patternLeadOf(followedRowsOf(plans.read.view), plans.monitor ?? null);
   return (
     <div data-hub-pilot="overview" style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
       <div style={{ padding: '0 4px' }}>

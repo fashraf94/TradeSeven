@@ -205,3 +205,76 @@ describe('a late read is left alone and its answer is thrown away (the page\'s p
     }
   });
 });
+
+// THE REVIEW'S ONE ROUND OF MENDS (findings PC-1 and PA-1). The page's line, "The server writes one log line that says how many were late", speaks
+// of rows that are sent without their piece. A tab that fails on its own account sends no row, so its reads are closed at that moment and without
+// a word: no read begins from then on, the timer is cleared, and no line is written then or at the deadline.
+describe('the tab failed on its own account (`gone`): the set is closed at once, and without a word', () => {
+  it('given before the reads begin: no read begins, no timer is set, and the answer is empty at once', async () => {
+    const gone = new AbortController();
+    gone.abort();
+    const patternOf = vi.fn(() => piece('found'));
+    const answer = beginRowPatterns({ plans: [plan('a'), plan('b')], patternOf, gone: gone.signal });
+    expect(await settledNow(answer)).toBe('answered');
+    expect([...(await answer)]).toEqual([]);
+    expect(patternOf).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+  it('given while reads are out: answered at that moment with what was back, the timer cleared, and no line then or when the deadline passes', async () => {
+    const gone = new AbortController();
+    const reads = { a: held(), b: held(), c: held() };
+    const answer = beginRowPatterns({ plans: [plan('a'), plan('b'), plan('c')], patternOf: (p) => reads[p.planId].promise, gone: gone.signal });
+    reads.a.answer(piece('found'));
+    reads.b.fail(new Error('test: the store is down'));
+    expect(await settledNow(answer)).toBe('pending');
+    expect(vi.getTimerCount()).toBe(1);
+    gone.abort();
+    expect(await settledNow(answer)).toBe('answered');
+    expect([...(await answer).keys()]).toEqual(['a']);
+    expect(vi.getTimerCount()).toBe(0);
+    // what lands later is thrown away, and the deadline passing says nothing: one read was late and one threw, and no row was sent
+    reads.c.answer(piece('waiting'));
+    await vi.advanceTimersByTimeAsync(PLAN_PATTERN_DEADLINE_MS * 2);
+    expect([...(await answer).keys()]).toEqual(['a']);
+    expect(warn).not.toHaveBeenCalled();
+  });
+  it('given after the set has closed at its deadline: nothing more happens, and the one line that was written stands alone', async () => {
+    const gone = new AbortController();
+    const answer = beginRowPatterns({ plans: [plan('a'), plan('b')], patternOf: (p) => (p.planId === 'a' ? piece('found') : new Promise(() => {})), gone: gone.signal });
+    await vi.advanceTimersByTimeAsync(PLAN_PATTERN_DEADLINE_MS);
+    expect([...(await answer).keys()]).toEqual(['a']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    gone.abort();
+    await vi.advanceTimersByTimeAsync(PLAN_PATTERN_DEADLINE_MS);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('never given: the set closes as it does without a signal, the line is written as before, and no listener is left on the signal', async () => {
+    const gone = new AbortController();
+    const listen = vi.spyOn(gone.signal, 'addEventListener');
+    const unlisten = vi.spyOn(gone.signal, 'removeEventListener');
+    const answer = beginRowPatterns({ plans: [plan('a'), plan('b')], patternOf: (p) => (p.planId === 'a' ? piece('found') : new Promise(() => {})), gone: gone.signal });
+    await vi.advanceTimersByTimeAsync(PLAN_PATTERN_DEADLINE_MS);
+    expect([...(await answer).keys()]).toEqual(['a']);
+    expect(warn.mock.calls.map((c) => c.join(' '))).toEqual(['[direction-plans] the pattern\'s state of 1 of 2 followed rows was not read within 1500 ms, and 0 could not be read: those rows are sent without it']);
+    expect(listen).toHaveBeenCalledTimes(1);
+    expect(unlisten).toHaveBeenCalledTimes(1);
+    expect([listen.mock.calls[0][0], unlisten.mock.calls[0][0]]).toEqual(['abort', 'abort']);
+    expect(unlisten.mock.calls[0][1]).toBe(listen.mock.calls[0][1]);
+  });
+});
+
+// Finding PC-3: a plan that is no object has no id for a piece to be kept by. Its read is begun like any other (the rule is the caller's), and
+// nothing is thrown for it: the set still closes the moment every read is back.
+describe('a plan that is no object', () => {
+  it('its piece has no row to go to: nothing is thrown, the rest keep theirs, and the answer comes when all are back, not at the deadline', async () => {
+    const patternOf = vi.fn(() => piece('found'));
+    const answer = beginRowPatterns({ plans: [plan('b'), {}, 7, null], patternOf });
+    expect(await settledNow(answer)).toBe('answered');
+    expect([...(await answer).keys()]).toEqual(['b']);
+    expect(patternOf).toHaveBeenCalledTimes(4);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
