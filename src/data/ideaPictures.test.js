@@ -3,10 +3,11 @@
 // THE 54 PICTURES OF WHAT A PLAN'S IDEA IS ABOUT are the approved ones, to the last number. The names a player reads are typed here from the approved
 // list (Dec 25, 2026); the drawings, the words that call them and the industries they stand for are held by one digest. A changed one is a new
 // approval, and both files change with it. The colors are src/theme/tokens.guard.test.js's.
+// THE EIGHT OF THE PLACES on the Connections tab (approved Dec 30, 2026) are held by a digest of their own, and take nothing from the 54.
 
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { IDEA_PICTURES } from './ideaPictures';
+import { IDEA_PICTURES, PLACE_PICTURES } from './ideaPictures';
 
 const LABELS = {
   'ai-data-center-chips': 'Chips', 'prescription-medicines': 'Medicines', 'oil-and-gas-production': 'Oil and gas wells', 'online-shopping': 'Online shopping',
@@ -24,9 +25,11 @@ const LABELS = {
   'computers-and-phones': 'Computers and phones', plain: 'The company',
 };
 const APPROVED = '6d77544f3a013b3515f2e961647f836d06df658e7c6cb4ec4516e38decdea50f';
+const APPROVED_PLACES = '0dc2facf29fa28cb5841ab1652e2bae982276878dfe245e02673c5213a872758';
 const digestOf = (pictures) => createHash('sha256').update(JSON.stringify(pictures)).digest('hex');
 const ALL = Object.entries(IDEA_PICTURES);
 const twice = (names) => names.filter((name, i) => names.indexOf(name) !== i);
+const kindsOf = (rows) => rows.flatMap(([kind, ...held]) => (kind === 'g' ? kindsOf(held[1]) : [kind]));
 
 describe('the approved pictures', () => {
   it('fifty-four of them, each under its approved name', () => {
@@ -46,11 +49,29 @@ describe('the approved pictures', () => {
     expect([IDEA_PICTURES.plain.words, IDEA_PICTURES.plain.industries, IDEA_PICTURES.plain.symbols]).toEqual([undefined, undefined, undefined]);
   });
   it('each stands on its ground line, a wire meets it at two sides, and every shape is of a kind that is drawn', () => {
-    const kinds = (rows) => rows.flatMap(([kind, ...held]) => (kind === 'g' ? kinds(held[1]) : [kind]));
     for (const [id, { wires: [lx, ly, rx, ry], box: [left, right, top], shapes }] of ALL) {
       expect([left < right, top < 0, right - left <= 210, top >= -150], id).toEqual([true, true, true, true]);
       expect([lx >= left - 0.5, rx <= right + 0.5, lx < rx, ly <= 0 && ly >= top - 0.5, ry <= 0 && ry >= top - 0.5], id).toEqual([true, true, true, true, true]);
-      expect(kinds(shapes).filter((kind) => !['r', 'c', 'e', 'p'].includes(kind)), id).toEqual([]);
+      expect(kindsOf(shapes).filter((kind) => !['r', 'c', 'e', 'p'].includes(kind)), id).toEqual([]);
     }
+  });
+});
+
+describe('the eight of the places', () => {
+  const SHAPES = { memory: 36, testing: 20, design: 20, links: 32, cooling: 13, parts: 27, factory: 23, copper: 7 };
+
+  it('these, each with as many shapes as the approved drawing has, of the kinds that are drawn, and no id of the 54', () => {
+    expect(Object.fromEntries(Object.entries(PLACE_PICTURES).map(([id, { shapes }]) => [id, kindsOf(shapes).length]))).toEqual(SHAPES);
+    expect(Object.values(PLACE_PICTURES).flatMap(({ shapes }) => kindsOf(shapes)).filter((kind) => !['r', 'c', 'e', 'p'].includes(kind))).toEqual([]);
+    expect(Object.keys(PLACE_PICTURES).filter((id) => Object.hasOwn(IDEA_PICTURES, id))).toEqual([]);
+  });
+  it('are the approved ones to the last number, and one changed number is seen', () => {
+    expect(digestOf(PLACE_PICTURES)).toBe(APPROVED_PLACES);
+    const moved = structuredClone(PLACE_PICTURES);
+    moved.copper.shapes[2][3] += 1;
+    expect(digestOf(moved)).not.toBe(APPROVED_PLACES);
+  });
+  it('hold shapes and nothing else: no name, no word and no industry, so nothing can call one for a plan', () => {
+    expect(Object.values(PLACE_PICTURES).map((picture) => Object.keys(picture))).toEqual(Object.values(PLACE_PICTURES).map(() => ['shapes']));
   });
 });

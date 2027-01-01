@@ -35,6 +35,9 @@
 // where Ideas does in the four, and Plans after it. What Ideas has for finding an idea is under the board on Plans (sections/BookIdeas.jsx
 // BookFinding), and every door to Ideas leads there. Each change is a literal ternary on that switch, at the place it is used, so with it off
 // each folds to the code as it was.
+// Connections (the plan thread's page of Dec 30, 2026): of the players with the five, the ones its switch names have a sixth between Plans and Setups
+// (hub/plansTabs.js hasConnections), with a panel of its own (sections/ConnectionsTab.jsx). Six names do not fit a phone, so their row slides
+// (hub/slidingRow.js). Each place asks that switch's literal too, so with it off none of this ships.
 // No effect, timer, listener or observer (commandCenterHub.mount.guard.test.js scans this file).
 
 import React, { use, useRef, useState } from 'react';
@@ -50,9 +53,11 @@ import { HUB_LAYOUTS } from './hub/hubLayout';
 import { PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { C, HAIR } from './hub/hubStyle';
 import { PerGameLoadoutContext } from './hub/perGameLoadoutContext';
-import { MONITORING_TAB, PLANS_TAB, hubTabOrderOf, isPlansSection, openingTabOf, plansCountOf, shownTabOf } from './hub/plansTabs';
+import { CONNECTIONS_TAB, MONITORING_TAB, PLANS_TAB, hasConnections, hubTabOrderOf, isPlansSection, openingTabOf, plansCountOf, shownTabOf } from './hub/plansTabs';
+import { bringOpenTab, slidingRowStyle, slidingTabStyle } from './hub/slidingRow';
 import { PER_GAME_LOADOUT_ENABLED } from '../../config/perGameLoadoutFlags';
 import { AGENT_FORM_ARMORY_ENABLED } from '../../config/agentFormFlags';
+import { CONNECTIONS_MODE } from '../../config/connectionsFlags';
 import { SHARED_RESEARCH_FORM_MODE } from '../../config/sharedResearchFlags';
 import HubSheet from './HubSheet';
 import { Label } from './HubParts';
@@ -61,6 +66,7 @@ import { PhoneDeployCard } from './sections/DeploySection';
 import BookOverview from './sections/BookOverview';
 import BookIdeas, { BookFinding, BookHistory } from './sections/BookIdeas';
 import BookSetups from './sections/BookSetups';
+import ConnectionsPanel, { oneTap } from './sections/ConnectionsTab';
 import { BookAgentSheet, BookArchetypeSheet, BookResultSheet } from './BookSheets';
 import { PilotAgentSheet, PilotArchetypeSheet } from './sections/PilotSections';
 import PlansPanel, { SectionName } from './sections/PlansTab';
@@ -121,8 +127,9 @@ function barOf(tab) {
   return C.ink;
 }
 
-/** The five's: Monitoring has the teal Ideas has, and Plans the colors of both agents. */
+/** The five's: Monitoring has the teal Ideas has, and Plans the colors of both agents. So has Connections, the sixth, which leads there. */
 function barOfFive(tab) {
+  if (CONNECTIONS_MODE !== 'off' && tab === CONNECTIONS_TAB) return barOfFive(PLANS_TAB);
   if (tab === PLANS_TAB) return `linear-gradient(90deg, ${C.teal}, ${C.gold})`;
   return tab === MONITORING_TAB ? C.teal : barOf(tab);
 }
@@ -131,6 +138,8 @@ export function BookTabRow({ idBase, tab, onSelect, phone = false, compact = fal
   const refs = useRef([]);
   // The Plans tab: read only by the switch's own arms below, so with it off this line goes with them.
   const plans = SHARED_RESEARCH_FORM_MODE === 'allowlist' ? use(HubPlansContext) : null;
+  const slides = SHARED_RESEARCH_FORM_MODE === 'allowlist' && CONNECTIONS_MODE !== 'off' ? hasConnections(plans) : false;
+  const brought = useRef(null);
   const onKeyDown = (event) => {
     // A modified arrow belongs to the browser (Alt+Left is Back): today's rule (S1 review L3-9).
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -142,11 +151,12 @@ export function BookTabRow({ idBase, tab, onSelect, phone = false, compact = fal
   };
   return (
     <div
+      ref={slides ? (row) => bringOpenTab(row, brought) : undefined}
       role="tablist"
       aria-label={BOOK.tabs.listLabel}
       onKeyDown={onKeyDown}
       data-hub-book-tabs={phone ? 'phone' : 'wide'}
-      style={phone
+      style={slides ? slidingRowStyle(phone) : phone
         ? { position: 'sticky', top: 0, zIndex: 3, display: 'grid', gridTemplateColumns: SHARED_RESEARCH_FORM_MODE === 'allowlist' && plans?.tab ? 'repeat(5, minmax(0, auto))' : 'repeat(4, minmax(0, 1fr))', padding: '4px 10px 0', background: C.bg, borderBottom: `1px solid ${HAIR}` }
         : SHARED_RESEARCH_FORM_MODE === 'allowlist' && plans?.tab && compact
           // The tablet's narrowest panel column is 332 px (a 700 px hub): there the five share what their names leave, as on the phone.
@@ -166,15 +176,16 @@ export function BookTabRow({ idBase, tab, onSelect, phone = false, compact = fal
             aria-controls={bookPanelId(idBase)}
             tabIndex={on ? 0 : -1}
             data-hub-book-tab={key}
+            data-hub-inset-focus={slides ? '' : undefined}
             onClick={() => onSelect(key)}
             style={{
               appearance: 'none', font: 'inherit', background: 'transparent', border: 'none', cursor: 'pointer', position: 'relative',
               // The tablet's narrowest panel column is 332 px (a 700 px hub): 12 px a side keeps the four in it (review S3W-5).
               minHeight: phone ? 46 : 44, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: phone ? 0 : compact ? SHARED_RESEARCH_FORM_MODE === 'allowlist' && plans?.tab ? 0 : '0 12px' : '0 16px',
-              color: on ? C.ink : C.ink2, whiteSpace: 'nowrap', borderRadius: 8,
+              color: on ? C.ink : C.ink2, whiteSpace: 'nowrap', borderRadius: 8, ...(slides ? slidingTabStyle(phone, compact) : null),
             }}
           >
-            {SHARED_RESEARCH_FORM_MODE === 'allowlist' && plans?.tab ? <SectionName id={key} phone={phone} compact={compact} count={plansCountOf(plans)} /> : <Label size={phone ? 12.5 : 14} weight={600}>{BOOK.tabs[key]}</Label>}
+            {SHARED_RESEARCH_FORM_MODE === 'allowlist' && plans?.tab ? <SectionName id={key} phone={phone} compact={compact} count={plansCountOf(plans)} slides={slides} /> : <Label size={phone ? 12.5 : 14} weight={600}>{BOOK.tabs[key]}</Label>}
             {on && <span aria-hidden="true" style={{ position: 'absolute', left: phone ? 6 : 8, right: phone ? 6 : 8, bottom: 0, height: 3, borderRadius: 2, background: SHARED_RESEARCH_FORM_MODE === 'allowlist' && plans?.tab ? barOfFive(key) : barOf(key) }} />}
           </button>
         );
@@ -352,8 +363,10 @@ export function BookPhoneBody({ idBase, initialTab, width, sections, actions, ag
   return (
     <>
       <BookTabRow idBase={idBase} tab={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? shownTabOf(plans, tab) : tab} onSelect={select} phone />
-      <div style={{ padding: '14px 14px 24px' }}>
-        {SHARED_RESEARCH_FORM_MODE === 'allowlist' && (plans?.pilot || isPlansSection(shownTabOf(plans, tab))) ? (
+      <div onClickCapture={SHARED_RESEARCH_FORM_MODE === 'allowlist' && CONNECTIONS_MODE !== 'off' ? oneTap : undefined} style={{ padding: '14px 14px 24px' }}>
+        {SHARED_RESEARCH_FORM_MODE === 'allowlist' && CONNECTIONS_MODE !== 'off' && shownTabOf(plans, tab) === CONNECTIONS_TAB ? (
+          <ConnectionsPanel phone plans={plans} panelId={bookPanelId(idBase)} tabId={bookTabId(idBase, CONNECTIONS_TAB)} onSelectTab={focusing(select, idBase, true)} reducedMotion={reducedMotion} />
+        ) : SHARED_RESEARCH_FORM_MODE === 'allowlist' && (plans?.pilot || isPlansSection(shownTabOf(plans, tab))) ? (
           <PlansPanel phone tab={shownTabOf(plans, tab)} panelId={bookPanelId(idBase)} tabId={bookTabId(idBase, shownTabOf(plans, tab))} finding={plans.pilot ? null : findingOf({ view, sections, actions, onOpenExplore })} sections={sections} actions={actions} sheet={sheet} onCloseSheet={onCloseSheet} onSelectTab={focusing(select, idBase, true)} reducedMotion={reducedMotion} width={width} />
         ) : (
           <BookPanel idBase={idBase} tab={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? shownTabOf(plans, tab) : tab} view={view} layout={bookPartsLayoutOf(HUB_COMPOSITIONS.PHONE, width)} sections={sections} actions={actions} onSelectTab={focusing(select, idBase, true)} onOpenResult={resultOpener(sheet)} onOpenExplore={onOpenExplore} reducedMotion={reducedMotion} width={width} />
@@ -425,9 +438,11 @@ export function BookWidePanel({ composition, idBase, initialArea, sections, acti
   const [tab, setTab] = useState(() => (SHARED_RESEARCH_FORM_MODE === 'allowlist' ? openingTabOf(plans, initialArea) : bookTabOf(initialArea)));
   const select = (next) => { onTabChange?.(); setTab(next); };
   return (
-    <div data-hub-book-wide={composition} style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+    <div data-hub-book-wide={composition} onClickCapture={SHARED_RESEARCH_FORM_MODE === 'allowlist' && CONNECTIONS_MODE !== 'off' ? oneTap : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       <BookTabRow idBase={idBase} tab={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? shownTabOf(plans, tab) : tab} onSelect={select} compact={composition !== HUB_COMPOSITIONS.DESKTOP} />
-      {SHARED_RESEARCH_FORM_MODE === 'allowlist' && (plans?.pilot || isPlansSection(shownTabOf(plans, tab))) ? (
+      {SHARED_RESEARCH_FORM_MODE === 'allowlist' && CONNECTIONS_MODE !== 'off' && shownTabOf(plans, tab) === CONNECTIONS_TAB ? (
+        <ConnectionsPanel plans={plans} panelId={bookPanelId(idBase)} tabId={bookTabId(idBase, CONNECTIONS_TAB)} onSelectTab={focusing(select, idBase)} reducedMotion={reducedMotion} />
+      ) : SHARED_RESEARCH_FORM_MODE === 'allowlist' && (plans?.pilot || isPlansSection(shownTabOf(plans, tab))) ? (
         <PlansPanel tab={shownTabOf(plans, tab)} panelId={bookPanelId(idBase)} tabId={bookTabId(idBase, shownTabOf(plans, tab))} finding={plans.pilot ? null : findingOf({ view: scope.read.book, sections, actions, onOpenExplore })} sections={sections} actions={actions} sheet={sheet} onCloseSheet={onCloseSheet} onSelectTab={focusing(select, idBase)} reducedMotion={reducedMotion} />
       ) : (
         <BookPanel idBase={idBase} tab={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? shownTabOf(plans, tab) : tab} view={scope.read.book} layout={bookPartsLayoutOf(composition, null)} sections={sections} actions={actions} onSelectTab={focusing(select, idBase)} onOpenResult={resultOpener(sheet)} onOpenExplore={onOpenExplore} reducedMotion={reducedMotion} />

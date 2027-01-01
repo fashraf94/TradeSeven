@@ -21,7 +21,7 @@ import { Fitted, Light, Mark } from './MonitorParts';
 
 const NONE = 'none';
 /** One row of a drawing (src/data/ideaPictures.js says what each place in it is). */
-function shapeOf([kind, ...v], key) {
+export function shapeOf([kind, ...v], key) {
   if (kind === 'r') return <rect key={key} x={v[0]} y={v[1]} width={v[2]} height={v[3]} rx={v[4]} fill={v[5] ?? NONE} opacity={v[6]} stroke={v[7]} strokeWidth={v[8]} />;
   if (kind === 'c') return <circle key={key} cx={v[0]} cy={v[1]} r={v[2]} fill={v[3] ?? NONE} stroke={v[4]} strokeWidth={v[5]} />;
   if (kind === 'e') return <ellipse key={key} cx={v[0]} cy={v[1]} rx={v[2]} ry={v[3]} fill={v[4] ?? NONE} stroke={v[5]} strokeWidth={v[6]} />;

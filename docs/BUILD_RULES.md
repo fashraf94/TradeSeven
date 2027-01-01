@@ -103,7 +103,7 @@ Every displayed decision or label must be derived from **exactly what the user s
 
 **All new color usage consumes the `--ft-*` tokens** declared on `:root` in `src/theme/tokens.css` — the canonical color source (ruling R-S5) — via the bridge in `src/theme/cssTokens.js`: `cssVar(name)` for inline styles and CSS strings, `readToken(name)` for canvas / WebGL / Framer Motion, `readTokenRgb(name)` for rgba composition. `src/theme/tokenBaseline.json` is the published, auditable value list. **Raw core-palette hexes introduced in a guarded file fail `src/theme/tokens.guard.test.js`**; the guarded-file list expands as more files migrate.
 
-**One file is the only exception:** `src/data/ideaPictures.js`, the 54 approved drawings of what a followed plan's idea is about, keeps its own colors, approved by the founder on December 28, 2026, and `src/theme/tokens.guard.test.js` holds those colors and that no other file has this exception.
+**One file is the only exception:** `src/data/ideaPictures.js`, the 54 approved drawings of what a followed plan's idea is about and the eight of the places on the Connections tab, keeps its own colors, approved by the founder on December 28, 2026 and, for the eight, on December 30, 2026, and `src/theme/tokens.guard.test.js` holds those colors and that no other file has this exception.
 
 Five constraints, each paid for by a measured finding in `docs/audits/20260729_DELIGHT_THEMING_FOUNDATION_PHASE0_DISCOVERY.md`:
 

@@ -3,8 +3,11 @@
 // THE PICTURES OF WHAT A PLAN'S IDEA IS ABOUT: 54 drawings for a followed plan's idea. In components/CommandCenter, hub/monitorPictures.js picks them,
 // hub/monitorDrawings.js places them and sections/MonitorPicture.jsx draws them. Approved by the founder on December 25, 2026, and drawn here to the
 // last number as they were approved.
+// AND THE EIGHT OF THE PLACES ON THE CONNECTIONS TAB that have none among the 54, approved by the founder on December 30, 2026: a list of its own, so
+// that no plan's idea is ever given one. sections/PlacePicture.jsx draws them, and the 54, in a place's circle.
 //   - THIS FILE KEEPS ITS OWN COLORS. It is the only exception to the app-colors rule (docs/BUILD_RULES.md section 10), approved by the founder on
-//     December 28, 2026. src/theme/tokens.guard.test.js holds these colors and that no other file has the exception.
+//     December 28, 2026 and, for the eight, on December 30, 2026. src/theme/tokens.guard.test.js holds these colors and that no other file has the
+//     exception.
 //   - A picture stands on a ground line at y = 0, is about 200 wide and up to 147 tall (up is negative).
 //       label       its name under it, for a player to read. It is fixed: nothing about a picture is stored on a plan
 //       words       what calls it from a sentence, in small letters
@@ -46,6 +49,11 @@ const SEED = '#f7dcae';
 const ORANGE_DEEP = '#d97a3c';
 const GREEN_LIGHT = '#57bd94';
 const WOOD_DEEP = '#9a6a3c';
+const BOARD = '#1f5b4c';
+const BOARD_LIGHT = '#2b7a66';
+const DARK_GLASS = '#12201f';
+const ICE = '#bfe6ff';
+const COPPER = '#c56f3a';
 
 /** The drawings by their id. The first 36 are the ready-made directions', by the directions' own ids; the others are what the stock lists need beyond them. */
 export const IDEA_PICTURES = /* @__PURE__ */ Object.freeze({
@@ -730,6 +738,104 @@ export const IDEA_PICTURES = /* @__PURE__ */ Object.freeze({
       ['r', 115, -82, 14, 13, 1.5, GOLD, 0.9], ['r', 115, -60, 14, 13, 1.5, NAVY], ['r', 138, -82, 14, 13, 1.5, NAVY], ['r', 138, -60, 14, 13, 1.5, GOLD, 0.9],
       ['r', 64, -34, 72, 34, 3, NAVY], ['p', 'M100 -34V0', null, GREY, 2.4], ['r', 56, -42, 88, 9, 2, BLUE], ['p', 'M100 -104V-132', null, GREY, 4],
       ['p', 'M102 -132H132L124 -122L132 -112H102Z', BLUE], ['c', 20, -14, 12, GREEN], ['c', 182, -14, 12, GREEN],
+    ],
+  },
+});
+
+/** The places' own, by their id in the Connections file. They stand on the same ground line, and have no name here: a place's name is that file's. */
+export const PLACE_PICTURES = /* @__PURE__ */ Object.freeze({
+  memory: {
+    shapes: [
+      ['g', 'rotate(-7 100 -60)', [
+        ['r', 4, -100, 192, 64, 6, BOARD], ['r', 4, -100, 192, 9, 4, BOARD_LIGHT], ['r', 17, -84, 34, 30, 3, DARK_1], ['r', 21, -80, 26, 4, 2, GREY], ['r', 21, -73, 16, 3, 1.5, GREY],
+        ['r', 61, -84, 34, 30, 3, DARK_1], ['r', 65, -80, 26, 4, 2, GREY], ['r', 65, -73, 16, 3, 1.5, GREY], ['r', 105, -84, 34, 30, 3, DARK_1], ['r', 109, -80, 26, 4, 2, GREY],
+        ['r', 109, -73, 16, 3, 1.5, GREY], ['r', 149, -84, 34, 30, 3, DARK_1], ['r', 153, -80, 26, 4, 2, GREY], ['r', 153, -73, 16, 3, 1.5, GREY], ['r', 8, -36, 84, 13, 0, BOARD],
+        ['r', 104, -36, 88, 13, 0, BOARD], ['r', 12, -35, 6, 11, 1, GOLD], ['r', 22, -35, 6, 11, 1, GOLD], ['r', 32, -35, 6, 11, 1, GOLD], ['r', 42, -35, 6, 11, 1, GOLD],
+        ['r', 52, -35, 6, 11, 1, GOLD], ['r', 62, -35, 6, 11, 1, GOLD], ['r', 72, -35, 6, 11, 1, GOLD], ['r', 82, -35, 6, 11, 1, GOLD], ['r', 109, -35, 6, 11, 1, GOLD],
+        ['r', 119, -35, 6, 11, 1, GOLD], ['r', 129, -35, 6, 11, 1, GOLD], ['r', 139, -35, 6, 11, 1, GOLD], ['r', 149, -35, 6, 11, 1, GOLD], ['r', 159, -35, 6, 11, 1, GOLD],
+        ['r', 169, -35, 6, 11, 1, GOLD], ['r', 179, -35, 6, 11, 1, GOLD], ['c', 12, -68, 4, NIGHT], ['c', 188, -68, 4, NIGHT],
+      ]],
+      ['r', 28, -10, 144, 10, 4, DARK_2], ['p', 'M44 -10V-20M156 -10V-22', null, GREY, 5],
+    ],
+  },
+  testing: {
+    shapes: [
+      ['r', 18, -14, 164, 14, 4, DARK_3], ['r', 60, -26, 80, 12, 3, GREY],
+      ['g', 'translate(100 -52) scale(0.92)', [
+        ['p', 'M-32 -21H-24M24 -21H32M-21 -32V-24M-21 24V32', null, GREY, 4], ['p', 'M-32 -7H-24M24 -7H32M-7 -32V-24M-7 24V32', null, GREY, 4],
+        ['p', 'M-32 7H-24M24 7H32M7 -32V-24M7 24V32', null, GREY, 4], ['p', 'M-32 21H-24M24 21H32M21 -32V-24M21 24V32', null, GREY, 4], ['r', -25, -25, 50, 50, 5, DARK_3],
+        ['r', -15, -15, 30, 30, 3, BLUE], ['r', -9, -9, 18, 18, 2, NAVY],
+      ]],
+      ['p', 'M14 -128H186V-116H14Z', DARK_3], ['p', 'M40 -116V-98L78 -74', null, GOLD, 3], ['c', 78, -73, 3, GOLD], ['p', 'M64 -116V-98L90 -74', null, GOLD, 3], ['c', 90, -73, 3, GOLD],
+      ['p', 'M136 -116V-98L110 -74', null, GOLD, 3], ['c', 110, -73, 3, GOLD], ['p', 'M160 -116V-98L122 -74', null, GOLD, 3], ['c', 122, -73, 3, GOLD],
+      ['c', 166, -44, 18, DARK_GLASS, TEAL, 3], ['p', 'M157 -44l6 7l12 -13', null, TEAL, 4],
+    ],
+  },
+  design: {
+    shapes: [
+      ['r', 78, -18, 44, 12, 2, GREY], ['r', 58, -8, 84, 8, 4, DARK_3], ['r', 8, -128, 184, 112, 9, DARK_3], ['r', 16, -120, 168, 96, 5, NAVY], ['p', 'M40 -120V-24', null, TEAL_DEEP, 1],
+      ['p', 'M62 -120V-24', null, TEAL_DEEP, 1], ['p', 'M84 -120V-24', null, TEAL_DEEP, 1], ['p', 'M106 -120V-24', null, TEAL_DEEP, 1], ['p', 'M128 -120V-24', null, TEAL_DEEP, 1],
+      ['p', 'M150 -120V-24', null, TEAL_DEEP, 1], ['p', 'M172 -120V-24', null, TEAL_DEEP, 1], ['p', 'M16 -96H184', null, TEAL_DEEP, 1], ['p', 'M16 -72H184', null, TEAL_DEEP, 1],
+      ['p', 'M16 -48H184', null, TEAL_DEEP, 1], ['p', 'M70 -98h60v52h-60z', null, BLUE_LIGHT, 3], ['p', 'M84 -86h32v28h-32z', BLUE], ['p', 'M70 -88H40V-100M130 -88H160V-102', null, TEAL, 2],
+      ['p', 'M70 -72H40V-78M130 -72H160V-78', null, TEAL, 2], ['p', 'M70 -56H40V-56M130 -56H160V-54', null, TEAL, 2], ['p', 'M150 -52l24 12l-10 3l-4 10z', WHITE],
+    ],
+  },
+  links: {
+    shapes: [
+      ['r', 4, -116, 58, 116, 5, DARK_2], ['r', 138, -116, 58, 116, 5, DARK_2], ['r', 11, -108, 44, 14, 2, DARK_1], ['c', 18, -101, 2.4, GOLD], ['r', 145, -108, 44, 14, 2, DARK_1],
+      ['c', 182, -101, 2.4, TEAL], ['r', 11, -87, 44, 14, 2, DARK_1], ['c', 18, -80, 2.4, TEAL], ['r', 145, -87, 44, 14, 2, DARK_1], ['c', 182, -80, 2.4, GOLD],
+      ['r', 11, -66, 44, 14, 2, DARK_1], ['c', 18, -59, 2.4, GOLD], ['r', 145, -66, 44, 14, 2, DARK_1], ['c', 182, -59, 2.4, TEAL], ['r', 11, -45, 44, 14, 2, DARK_1],
+      ['c', 18, -38, 2.4, TEAL], ['r', 145, -45, 44, 14, 2, DARK_1], ['c', 182, -38, 2.4, GOLD], ['r', 11, -24, 44, 14, 2, DARK_1], ['c', 18, -17, 2.4, GOLD],
+      ['r', 145, -24, 44, 14, 2, DARK_1], ['c', 182, -17, 2.4, TEAL], ['p', 'M55 -101C92 -101 108 -80 145 -80', null, TEAL, 6, 0.22],
+      ['p', 'M55 -101C92 -101 108 -80 145 -80', null, TEAL, 2.6], ['p', 'M55 -80C92 -80 108 -101 145 -101', null, BLUE_LIGHT, 6, 0.22],
+      ['p', 'M55 -80C92 -80 108 -101 145 -101', null, BLUE_LIGHT, 2.6], ['p', 'M55 -59C92 -59 108 -38 145 -38', null, GOLD, 6, 0.22],
+      ['p', 'M55 -59C92 -59 108 -38 145 -38', null, GOLD, 2.6], ['p', 'M55 -38C92 -38 108 -59 145 -59', null, TEAL, 6, 0.22], ['p', 'M55 -38C92 -38 108 -59 145 -59', null, TEAL, 2.6],
+      ['p', 'M55 -17C92 -17 108 -17 145 -17', null, BLUE_LIGHT, 6, 0.22], ['p', 'M55 -17C92 -17 108 -17 145 -17', null, BLUE_LIGHT, 2.6],
+    ],
+  },
+  cooling: {
+    shapes: [
+      ['r', 12, -112, 120, 104, 8, DARK_3], ['r', 20, -8, 12, 8, 1, GREY], ['r', 112, -8, 12, 8, 1, GREY], ['c', 72, -60, 42, DARK_1, GREY, 3],
+      ['g', 'rotate(0 72 -60)', [['p', 'M72 -60C66 -78 74 -94 90 -96C96 -84 88 -68 72 -60Z', BLUE_LIGHT]]],
+      ['g', 'rotate(72 72 -60)', [['p', 'M72 -60C66 -78 74 -94 90 -96C96 -84 88 -68 72 -60Z', BLUE_LIGHT]]],
+      ['g', 'rotate(144 72 -60)', [['p', 'M72 -60C66 -78 74 -94 90 -96C96 -84 88 -68 72 -60Z', BLUE_LIGHT]]],
+      ['g', 'rotate(216 72 -60)', [['p', 'M72 -60C66 -78 74 -94 90 -96C96 -84 88 -68 72 -60Z', BLUE_LIGHT]]],
+      ['g', 'rotate(288 72 -60)', [['p', 'M72 -60C66 -78 74 -94 90 -96C96 -84 88 -68 72 -60Z', BLUE_LIGHT]]], ['c', 72, -60, 8, WHITE],
+      ['p', 'M132 -90H166Q178 -90 178 -78V0', null, BLUE, 9], ['p', 'M132 -34H146Q156 -34 156 -24V0', null, BLUE_DEEP, 9], ['p', 'M184 -128v22M175 -122l18 10M193 -122l-18 10', null, ICE, 3],
+    ],
+  },
+  parts: {
+    shapes: [
+      ['g', 'rotate(0 62 -66)', [['r', 56.22, -108.5, 11.56, 17, 3, GREY_LIGHT]]], ['g', 'rotate(45 62 -66)', [['r', 56.22, -108.5, 11.56, 17, 3, GREY_LIGHT]]],
+      ['g', 'rotate(90 62 -66)', [['r', 56.22, -108.5, 11.56, 17, 3, GREY_LIGHT]]], ['g', 'rotate(135 62 -66)', [['r', 56.22, -108.5, 11.56, 17, 3, GREY_LIGHT]]],
+      ['g', 'rotate(180 62 -66)', [['r', 56.22, -108.5, 11.56, 17, 3, GREY_LIGHT]]], ['g', 'rotate(225 62 -66)', [['r', 56.22, -108.5, 11.56, 17, 3, GREY_LIGHT]]],
+      ['g', 'rotate(270 62 -66)', [['r', 56.22, -108.5, 11.56, 17, 3, GREY_LIGHT]]], ['g', 'rotate(315 62 -66)', [['r', 56.22, -108.5, 11.56, 17, 3, GREY_LIGHT]]],
+      ['c', 62, -66, 34, GREY_LIGHT], ['c', 62, -66, 14.28, DARK_1], ['g', 'rotate(0 120 -30)', [['r', 116.6, -55, 6.8, 10, 3, GREY]]],
+      ['g', 'rotate(45 120 -30)', [['r', 116.6, -55, 6.8, 10, 3, GREY]]], ['g', 'rotate(90 120 -30)', [['r', 116.6, -55, 6.8, 10, 3, GREY]]],
+      ['g', 'rotate(135 120 -30)', [['r', 116.6, -55, 6.8, 10, 3, GREY]]], ['g', 'rotate(180 120 -30)', [['r', 116.6, -55, 6.8, 10, 3, GREY]]],
+      ['g', 'rotate(225 120 -30)', [['r', 116.6, -55, 6.8, 10, 3, GREY]]], ['g', 'rotate(270 120 -30)', [['r', 116.6, -55, 6.8, 10, 3, GREY]]],
+      ['g', 'rotate(315 120 -30)', [['r', 116.6, -55, 6.8, 10, 3, GREY]]], ['c', 120, -30, 20, GREY], ['c', 120, -30, 8.4, DARK_1], ['r', 20, -10, 160, 10, 4, DARK_2],
+      ['p', 'M112 -112H150Q166 -112 166 -96V-10', null, BLUE, 11], ['r', 154, -70, 24, 12, 3, WHITE], ['r', 154, -34, 24, 12, 3, WHITE], ['r', 100, -122, 14, 20, 3, WHITE],
+      ['c', 166, -64, 0, GOLD], ['p', 'M150 -52H182', null, ORANGE, 5],
+    ],
+  },
+  factory: {
+    shapes: [
+      ['r', 2, -70, 196, 70, 4, DARK_2], ['r', 2, -70, 196, 10, 3, DARK_3], ['r', 120, -104, 64, 34, 4, DARK_3], ['r', 128, -96, 11, 18, 2, NAVY], ['r', 146, -96, 11, 18, 2, NAVY],
+      ['r', 164, -96, 11, 18, 2, NAVY], ['p', 'M24 -70V-96M42 -70V-104M60 -70V-96', null, GREY, 7], ['p', 'M42 -112q-6 -8 2 -14M60 -104q6 -8 -1 -15', null, GREY_LIGHT, 3, 0.55],
+      ['g', 'translate(52 -30) scale(0.62)', [
+        ['p', 'M-32 -21H-24M24 -21H32M-21 -32V-24M-21 24V32', null, GREY, 4], ['p', 'M-32 -7H-24M24 -7H32M-7 -32V-24M-7 24V32', null, GREY, 4],
+        ['p', 'M-32 7H-24M24 7H32M7 -32V-24M7 24V32', null, GREY, 4], ['p', 'M-32 21H-24M24 21H32M21 -32V-24M21 24V32', null, GREY, 4], ['r', -25, -25, 50, 50, 5, DARK_3],
+        ['r', -15, -15, 30, 30, 3, BLUE], ['r', -9, -9, 18, 18, 2, NAVY],
+      ]],
+      ['r', 88, -46, 13, 13, 2, GOLD, 0.85], ['r', 108, -46, 13, 13, 2, NAVY], ['r', 128, -46, 13, 13, 2, GOLD, 0.85], ['r', 148, -46, 13, 13, 2, NAVY],
+      ['r', 168, -46, 13, 13, 2, GOLD, 0.85], ['r', 92, -22, 36, 22, 2, BLUE_DEEP], ['r', 140, -22, 36, 22, 2, BLUE_DEEP], ['p', 'M110 -22V0M158 -22V0', null, NAVY, 2],
+    ],
+  },
+  copper: {
+    shapes: [
+      ['p', 'M0 0L22 -34L52 -44L76 -28L98 0Z', DARK_3], ['p', 'M22 -34L52 -44L44 -20Z', AMBER_GLASS], ['c', 136, -54, 48, DARK_2, AMBER_GLASS, 9], ['c', 136, -54, 33, null, COPPER, 8],
+      ['c', 136, -54, 18, NIGHT, AMBER_GLASS, 8], ['r', 84, -6, 104, 6, 2, GREY], ['p', 'M184 -54Q196 -30 190 -6', null, AMBER_GLASS, 5],
     ],
   },
 });

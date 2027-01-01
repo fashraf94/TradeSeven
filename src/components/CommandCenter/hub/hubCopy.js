@@ -1071,6 +1071,12 @@ export const PLANS_HUB_COPY = Object.freeze({
 });
 
 /**
+ * The Connections tab's own name, the first of its lines, approved as written on Dec 30, 2026. It stands here and not with the others
+ * (hub/connectionsCopy.js): the row of sections is drawn before those load. With the tab's switch off nothing reads it, so the build does not hold it.
+ */
+export const CONNECTIONS_TAB_NAME = 'Connections';
+
+/**
  * TWO SPARE OPENINGS, approved with the others (Dec 27, 2026) and kept ready in case an offered direction is swapped: soft drinks and video
  * games. Neither is in the catalogue today, so no plan can open with one. A list of its own: no screen file reads it, and the test holds that
  * (hub/planOpenings.test.js). The one that is needed moves into `opening.offered` above, under its direction's id, with that direction.

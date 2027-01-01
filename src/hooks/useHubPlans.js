@@ -111,11 +111,24 @@ const STARTING = /* @__PURE__ */ new Map();
 const UNANSWERED = /* @__PURE__ */ new Map();
 /** The presses of Check again that no answer has settled, by owner, plan and update: each one's id. */
 const ASKED_AGAIN = /* @__PURE__ */ new Map();
+/** Where the owner is on Connections and what they have seen there, by key, for as long as the app is loaded: the hub goes away with every other screen. Another owner's clears it. */
+const WALKS = /* @__PURE__ */ new Map();
+const NOBODYS_WALK = /* @__PURE__ */ Object.freeze({ current: null });
 
 /** Tests only: what a fresh load of the app starts with. */
 export function forgetHubPlansForTests() {
-  for (const kept of [NOT_ADMITTED, NO_CHARTS, LAST_GOOD, NO_BOOK, ACCEPTING, STARTING, UNANSWERED, ASKED_AGAIN]) kept.clear();
+  for (const kept of [NOT_ADMITTED, NO_CHARTS, LAST_GOOD, NO_BOOK, ACCEPTING, STARTING, UNANSWERED, ASKED_AGAIN, WALKS]) kept.clear();
   forgetRunLoopForTests();
+}
+
+/** The ref that holds the owner's walk: the one it was, or a new one in the place of another owner's. */
+function walkOf(key) {
+  if (key === null) return NOBODYS_WALK;
+  if (!WALKS.has(key)) {
+    WALKS.clear();
+    WALKS.set(key, { current: null });
+  }
+  return WALKS.get(key);
 }
 
 /** The box with nothing in it. */
@@ -222,8 +235,9 @@ function startOf(uid, key) {
  *   starting: { busy: boolean, error: object|null },
  *   draft: { current: { text: string, offer: object|null, from?: object|null, next?: object } }, cleared: number,   the words in the box (with the guide: the
  *           thought they came from too, and what the box has after them), and how often they were taken out of it
- *   fill: (text: string) => void, filled: number,   puts a company the last run found in the box, and how often one was put there
+ *   fill: (text: string, offer?: object|null) => void, filled: number,   puts a company the last run found in the box, or a place's words and the offer they are; and how often that was done
  *   board: { current: object|null },   what the player last picked on the board
+ *   walk: { current: object|null },   where the player is on Connections (hub/connectionsModel.js), and what they have seen there, until the app is loaded again
  *   arriving: { current: 'page'|'box'|{ row: string }|null },   what Plans or Monitoring gives the focus to when it is drawn next, dropped as it is given:
  *           the plan's page just asked for, the box, or a followed plan's row
  *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null,
@@ -262,8 +276,8 @@ export default function useHubPlans({ noBook = null } = {}) {
   const outRef = useRef(0);
   // The finished plans the newest read of the tab was asked with; `failed`: it did not come, and `at` is when the run had last moved then.
   const askedRef = useRef(NOT_ASKED);
-  // The run's loop, for this owner; whether the app was hidden since it last asked; the words in the box; the board's choices; what the
-  // tab gives the focus to; the page that is open; and the followed row that is.
+  // The run's loop, for this owner; whether the app was hidden since it last asked; the words in the box; the board's choices; what
+  // the tab gives the focus to; the page that is open; and the followed row that is.
   const loopRef = useRef(null);
   const awayRef = useRef(false);
   const draft = useRef(NO_DRAFT);
@@ -272,6 +286,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   const arriving = useRef(null);
   const pageRef = useRef(null);
   const monitorRef = useRef(null);
+  const walk = walkOf(key);
   // How many answers the player sent there: a read asked for before the last of them is older than what it brought.
   const answersRef = useRef(0);
   // The market day on which the last answer was refused because the plan is not what was shown, until it is read again: a read asked for that day keeps the line.
@@ -286,8 +301,8 @@ export default function useHubPlans({ noBook = null } = {}) {
     setCleared((n) => n + 1);
   }, []);
 
-  const fill = useCallback((text) => {
-    draft.current = { ...NO_DRAFT, text };
+  const fill = useCallback((text, offer = null) => {
+    draft.current = { ...NO_DRAFT, text, offer };
     filledAtRef.current = performance.now();
     setFilled((n) => n + 1);
   }, []);
@@ -797,6 +812,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     fill,
     filled,
     board,
+    walk,
     arriving,
     page: page?.key === key ? page : null,
     openPage,

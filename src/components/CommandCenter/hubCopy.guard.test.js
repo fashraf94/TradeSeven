@@ -54,7 +54,9 @@ const DIR = 'src/components/CommandCenter';
 // The onboarding guide's table (the go of Dec 24, 2026): a file of its own, so none of it ships while the guide's switch is off. The rows that
 // read COPY_TABLES read it; its lines are pinned to the letter by hub/guideCopy.test.js.
 // Monitoring in tabs (the go of Dec 27, 2026): a file of its own, all of it approved by the founder; pinned to the letter by hub/monitorCopy.test.js.
-const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js', `${DIR}/hub/guideCopy.js`, `${DIR}/hub/monitorCopy.js`];
+// The Connections tab (the plan thread's page of Dec 30, 2026): a file of its own, so its words load with the tab and ship with no build that has its
+// switch off; pinned to the letter by hub/connectionsCopy.test.js.
+const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js', `${DIR}/hub/guideCopy.js`, `${DIR}/hub/monitorCopy.js`, `${DIR}/hub/connectionsCopy.js`];
 
 /**
  * The guide's example (the go of Dec 24, 2026): the one block of sentences in the hub's folder that is no copy table. Between its two marks

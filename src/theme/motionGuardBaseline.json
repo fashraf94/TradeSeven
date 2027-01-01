@@ -952,6 +952,54 @@
     "src/components/CommandCenter/sections/FollowedRows.jsx": {
       "count": 0,
       "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): an open row's arrow turns by the app's snappy token; the row itself opens at once. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/__fixtures__/connectionsSample.js": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): made-up places for the tests and for the screens until the real file is there; data alone. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/connectionsCopy.js": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): its words, in a file of their own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/connectionsModel.js": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the walk and what a place has; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/connectionsSlots.js": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): where everything stands on the map; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/loadConnections.js": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the one import() of the tab's screens; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/slidingRow.js": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): a row that slides brings its chosen button into view at once, with no motion of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/Connections.jsx": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the screens with the data file; no motion of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/ConnectionsBox.jsx": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): what the box says comes up a little as it changes, by the smooth token. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/ConnectionsMap.jsx": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the picture that travels to the middle, the stops that come out and the light on a line, by tokens and by MonitorParts. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/ConnectionsTab.jsx": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the panel that loads the screens; it has no motion of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/ConnectionsView.jsx": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the walk's state and its parts; a picture on the first screen grows under the mouse, by the snappy token. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/PlacePicture.jsx": {
+      "count": 0,
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): a place's drawing, which stands still. Zero raw transition literals from birth."
     }
   }
 }
