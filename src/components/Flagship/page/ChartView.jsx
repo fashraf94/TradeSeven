@@ -23,7 +23,7 @@ const PLAN_ROOM = planRoomPx(['Get out', 'Bank']);
 
 function Candles({ facts, page, height }) {
   const [timeframe, setTimeframe] = useState('1D'), { bars, newestFirst, average, levels, marks, waitsFor } = useMemo(() => chartModel(facts, page, timeframe), [facts, page, timeframe]);
-  const lines = useMemo(() => (waitsFor === null ? null : [{ id: 'starts', price: waitsFor, color: readToken('gold'), title: 'Starts', group: 'record' }]), [waitsFor]);
+  const lines = useMemo(() => (waitsFor === null ? null : [{ id: 'starts', price: waitsFor, color: readToken('gold'), title: 'Starts', group: 'record', emphasis: true }]), [waitsFor]);
   return (
     <Suspense fallback={<div role="status" style={{ height: height + 50, display: 'flex', alignItems: 'center', justifyContent: 'center', ...type(14, 20), color: C.ink2 }}>Loading the chart</div>}>
       <StockChart ohlcvData={bars} rawData={newestFirst} timeframe={timeframe} onTimeframeChange={setTimeframe} levels={levels} smaData={average} height={height} readPath recentBars planRoom={marks ? PLAN_ROOM : undefined} ruleMarks={marks} priceLines={lines} />

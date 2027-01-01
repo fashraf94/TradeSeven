@@ -186,7 +186,7 @@ const READ = { up: C.up, down: C.down, wait: C.gold };
 function Row({ row, size, wide, onPress }) {
   const { symbol, ours, read, ink, has, win, lose, likes } = row, liked = likes ? likedText(likes) : '', dashes = `1.5px dashed ${soft(C.you, 75)}`;
   return (
-    <button type="button" onClick={onPress} aria-label={`${symbol}, ${read}${has ? `, ${win} if it works, ${lose} if it fails` : ', no plan yet'}${liked}`}
+    <button type="button" onClick={onPress} aria-label={`${symbol}, ${read.replace(/\.$/, '')}${has ? `, ${win} if it works, ${lose} if it fails` : ', no plan yet'}${liked}`}
       style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: size.height, border: 0, textAlign: 'left', cursor: 'pointer', ...(ours
         ? { width: 'calc(100% + 16px)', margin: '-1px -8px 0', padding: '0 12px', borderTop: dashes, borderBottom: dashes, background: soft(C.you, 9) }
         : { width: '100%', margin: 0, padding: '0 4px', borderTop: 0, borderBottom: `1px solid ${tint('white', 7)}`, background: 'transparent' }) }}>

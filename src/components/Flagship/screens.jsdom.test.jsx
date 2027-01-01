@@ -571,7 +571,7 @@ describe('the chart', () => {
     ['Free agents', 'See the plan for NRG', 'Chart'].forEach((name) => press(name));
     await loaded();
     const { wait: waits, plan } = page(game, 'NRG'), drawn = lastChart();
-    expect(drawn.priceLines).toEqual([expect.objectContaining({ price: waits.price, title: 'Starts' })]);
+    expect(drawn.priceLines).toEqual([expect.objectContaining({ price: waits.price, title: 'Starts', emphasis: true })]); // the chart writes a name only on such a line
     expect(drawn.ruleMarks.plan).toMatchObject({ stop: plan.prices.out, target: plan.prices.bank });
     expect([drawn.planRoom > 0, drawn.smaData]).toEqual([true, chartModel(game.snapshot(), page(game, 'NRG'), '1D').average]);
     ['Close', 'Match', /^TSLA, /, /^Look closer/, 'Chart'].forEach((name) => press(name));
