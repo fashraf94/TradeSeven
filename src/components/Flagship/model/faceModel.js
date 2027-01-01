@@ -37,7 +37,7 @@ export function faceOf(facts, { symbol, place, mine = true, day = facts.day, ste
     symbol, name, place, mine, state, stands, points: now.points, pct: now.pct, x: now.x, hi: now.hi, move, end: now.end,
     word: waiting ? '' : state === 'banked' ? 'Banked' : state === 'out' ? 'Got out' : percent(now.pct),
     hits, falls, grew: grew ? upTo(BOMBS, hits) - upTo(BOMBS, reached(was.hi)) : 0,
-    aims: mine ? facts.aimsOf(symbol, day, step) : null, // the player sees where their own plans bank and get out
+    style: now.style, aims: mine ? now.aims : null, // the player sees where their own plans bank and get out
   };
 }
 

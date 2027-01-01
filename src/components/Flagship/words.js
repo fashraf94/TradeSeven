@@ -28,8 +28,9 @@ export const placeName = (place) => `${PLACES[place][0].toUpperCase()}${PLACES[p
 export const placeTimes = (place) => `${CONVICTION_MULTIPLIERS[PLACES[place]]}x`;
 
 /** The bombs on the way up and down, nearest first, each with what it adds. */
-export const BOMBS = Object.freeze(BAGGER_TIERS.map((tier) => Object.freeze({ at: tier.multiplier, name: tier.label, points: tier.points })));
-export const BUSTS = Object.freeze(BUST_TIERS.map((tier) => Object.freeze({ at: tier.multiplier, name: tier.label, points: tier.points })));
+const named = (tier) => Object.freeze({ at: tier.multiplier, name: tier.label, points: tier.points, emoji: tier.emoji });
+export const BOMBS = Object.freeze(BAGGER_TIERS.map(named));
+export const BUSTS = Object.freeze(BUST_TIERS.map(named));
 
 /** What a stock's chart looks like: the full line, and the short one for a small card. */
 export const SETUPS = Object.freeze({

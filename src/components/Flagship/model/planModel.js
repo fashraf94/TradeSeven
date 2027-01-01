@@ -17,17 +17,17 @@ const clamp = (v) => Math.max(0, Math.min(100, v));
  * @param {string} o.style  safe, balanced or bold
  * @param {number} o.place  its place in the lineup: a Star's plan pays double
  * @param {number} [o.day]  the day the plan is for
- * @param {number} [o.start] the price it starts at; the day's last close, unless it waits for another one
+ * @param {number} [o.start] the price it starts at; the last close before the day, unless it waits for another one
  * @param {{ x: number, hi: number }|null} [o.live] where the stock is, in normal days, when the day is on
  * @param {number|null} [o.raiseTo] the bomb a raised plan aims at; null = none left, it runs to the close
  */
-export function planPicture(facts, { symbol, style, place, day = facts.day, start = facts.closeBefore(symbol, day), live = null, raiseTo }) {
+export function planPicture(facts, { symbol, style, place, day = facts.day, start = facts.startOn(symbol, day), live = null, raiseTo }) {
   const { normalDayPct } = facts.stock(symbol), { bank, out, works, fails } = facts.planOf(symbol, { style, place, start, raiseTo });
   const down = STYLES[style].out, up = raiseTo === undefined ? STYLES[style].bank : raiseTo ?? BOMBS[BOMBS.length - 1].at, on = (days) => clamp(((days + down) / (down + up)) * 100);
   const x = live?.x ?? 0;
   return {
     symbol, style, label: STYLES[style].label, bold: STYLE_IDS.indexOf(style),
-    start: money(start), bank: bank === null ? null : money(bank), out: money(out),
+    start: money(start), bank: bank === null ? null : money(bank), out: money(out), prices: { start, bank, out },
     bankMove: bank === null ? null : percent(up * normalDayPct), outMove: percent(-down * normalDayPct),
     works, fails, win: works === null ? 'To the close' : signed(works), lose: signed(fails),
     bankName: raiseTo === null ? null : BOMBS.find((b) => b.at === up)?.name,

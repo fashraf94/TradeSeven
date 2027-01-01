@@ -100,6 +100,19 @@ export function coachLine(symbol, loadout, team) {
   }[loadout.coach]();
 }
 
+/** What the coach looks at before it says yes, in its own style. How many of the three it finds goes the same way as its verdict. */
+export function coachChecks(symbol, loadout, team) {
+  const { setup, normalDayPct: usual, quality } = stockOf(symbol), held = mates(symbol, team).length, chart = (...setups) => setups.includes(setup), look = (text, ok) => ({ text, ok });
+  return {
+    momentum_chaser: () => [look('Above its average', chart('up', 'breakout', 'turning')), look('Making higher lows', chart('up', 'turning')), look('Near its high', chart('up', 'breakout'))],
+    contrarian: () => [look('Well below its high', chart('falling', 'turning')), look('Out of favor', chart('falling', 'sideways')), look('Starting to turn', chart('turning'))],
+    diversifier: () => [look('A group we are short of', held === 0), look('No more than two alike', held <= 1), look('A sound business', quality >= 74)],
+    degen: () => [look('Moves 3% or more a day', usual >= 3), look('One big day can win a week', usual >= 2), look('On the move now', chart('up', 'breakout', 'turning'))],
+    analyst: () => [look('A top business', quality >= 84), look('A sound business', quality >= 74), look('The chart agrees', !chart('falling'))],
+    guardian: () => [look('Moves less than 2.5% a day', usual < 2.5), look('Dips stay shallow', usual < 3.5), look('A sound business', quality >= 74)],
+  }[loadout.coach]();
+}
+
 /** How much Shadow knows about a stock, in one line. */
 export function studyLine(symbol, day, study) {
   const asked = study?.[symbol], times = stockOf(symbol).studied;
@@ -151,4 +164,24 @@ const LETS_RUN = ['momentum_chaser', 'degen', 'analyst'];
 export function viewsAtCheck({ reached }, day, loadout) {
   const go = reached ? 'raise' : 'keep', coach = day === 0 && LETS_RUN.includes(loadout.coach) ? go : 'bank';
   return { shadow: coach === 'bank' ? go : 'bank', coach };
+}
+
+/**
+ * Why each of the two wants what it wants at 2:00 PM, in one line.
+ * @param {{ x: number }} check  how far the stock has moved by then, in its normal days
+ */
+export function reasonsAtCheck({ x }, views, day, loadout, known) {
+  const banks = (who) => views[who] === 'bank', { coach } = loadout;
+  if (x < 0) {
+    const slow = (who) => (banks(who) ? 'Get out here and keep the loss small.' : 'One slow day changes nothing. The plan holds.');
+    return { shadow: slow('shadow'), coach: slow('coach') };
+  }
+  const shadow = known ? (banks('shadow') ? 'My notes do not explain a jump this fast. Take the points.' : 'My notes say the reason is still there.')
+    : banks('shadow') ? 'Nobody has studied it, so I cannot say why it is up. Take the points.' : 'I have no notes against it.';
+  const goesOn = { momentum_chaser: 'The trend is strong. I never sell a winner early.', degen: 'It is moving. Let it move.', analyst: 'The business earned this. Hold it.' }[coach] || 'Let it run.';
+  const takes = {
+    momentum_chaser: `It ran ${x.toFixed(1)} times its normal day. That is a lot.`, degen: 'Even I take some off the table here.', analyst: 'The price got ahead of the business today.',
+    contrarian: 'The crowd is excited now. That is when I sell.', diversifier: 'One stock should not carry us. Take it.', guardian: 'Points in hand beat a maybe.',
+  }[coach];
+  return { shadow, coach: banks('coach') ? takes : goesOn };
 }

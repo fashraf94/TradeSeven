@@ -27,6 +27,9 @@ export const DIRECTIONS = Object.freeze([
 
 export const directionOf = (id) => DIRECTIONS.find((d) => d.id === id);
 
+/** The stocks the player already follows in Ideas, on a longer clock than a week. */
+export const IN_IDEAS = Object.freeze(['GEV', 'VST', 'RCL', 'COST']);
+
 /** What the player starts the week with. */
 export const LOADOUT = Object.freeze({ coach: 'momentum_chaser', push: 'standard', habits: ['TF-04', 'TF-02'], direction: 'power' });
 

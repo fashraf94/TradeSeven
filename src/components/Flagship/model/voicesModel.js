@@ -14,15 +14,32 @@ const THREAT = Object.freeze({
 
 const say = (verdict, line) => ({ verdict, line });
 
+/** How far down its own list of free agents each of them still says it likes one. */
+const LIKED = Object.freeze({ shadow: 3, coach: 6 });
+/** Does each agent like a free agent enough to say so. The coach never says it about a stock that is not its kind. */
+export function likedBy(facts, symbol) {
+  const named = facts.answer(), order = facts.freeOrder(), near = (who) => (facts.canSign && named[who] === symbol) || order[who].slice(0, LIKED[who]).includes(symbol);
+  return { shadow: near('shadow'), coach: facts.coachMood(symbol) > 0 && near('coach') };
+}
+
+function onFree(facts, symbol) {
+  const named = facts.answer(), order = facts.freeOrder(), mood = facts.coachMood(symbol), first = (who) => (facts.canSign && named[who] === symbol) || order[who][0] === symbol;
+  return {
+    shadow: say(first('shadow') ? 'Sign it' : likedBy(facts, symbol).shadow ? 'I like it' : facts.fitsDirection(symbol) ? 'Good fit' : 'Pass', `${facts.stock(symbol).fact} ${facts.studyLine(symbol)}`),
+    coach: say(mood > 0 ? (first('coach') ? 'Sign it' : 'I like it') : mood === 0 ? 'Not now' : 'Pass', facts.coachLine(symbol)),
+  };
+}
+
 /**
  * @param {Object} facts
  * @param {Object} o
  * @param {string} o.symbol
- * @param {string} o.side  'mine', 'rival' or 'taken' (facts.sideOf); a free agent's and a draft pick's voices are theirs (freeModel, draftModel)
+ * @param {string} o.side  'mine', 'rival', 'free' or 'taken' (facts.sideOf)
  * @param {number} [o.day] the day the player is looking at
  */
 export function voicesOf(facts, { symbol, side, day = facts.day }) {
   const { fact, setup } = facts.stock(symbol);
+  if (side === 'free') return onFree(facts, symbol);
   if (side === 'mine') {
     const place = facts.placeFor(symbol, day);
     return { shadow: say(`${placeName(place.shadow)} for me`, `${fact} ${facts.studyLine(symbol, day)}`), coach: say(`${placeName(place.coach)} for me`, facts.coachLine(symbol, day)) };

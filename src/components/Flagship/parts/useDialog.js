@@ -1,0 +1,29 @@
+// src/components/Flagship/parts/useDialog.js
+//
+// What a page or a sheet over the game owes somebody on a keyboard or with a
+// screen reader: it takes the focus when it opens, keeps the Tab key inside,
+// closes on Escape, and gives the focus back to where it came from.
+
+import { useEffect, useRef } from 'react';
+
+const STOPS = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
+
+/** @param {{ current: HTMLElement|null }} box an element with tabIndex -1 */
+export function useDialog(box, onClose) {
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
+  useEffect(() => {
+    const node = box.current, before = document.activeElement;
+    if (!node) return undefined;
+    node.focus({ preventScroll: true });
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
+      if (e.key !== 'Tab') return;
+      const stops = [...node.querySelectorAll(STOPS)].filter((el) => el.getClientRects().length > 0), first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+      if (!first) { e.preventDefault(); return; }
+      if (e.shiftKey && (at === first || at === node)) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+    };
+    node.addEventListener('keydown', onKey);
+    return () => { node.removeEventListener('keydown', onKey); if (before?.isConnected) before.focus?.({ preventScroll: true }); };
+  }, [box]);
+}

@@ -236,10 +236,10 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     },
     /** A signing brings its plan along, as bold as it was. */
     sign(symbol, drop, style) {
-      const { roster, drafted, nextBell, started } = snapshot(), when = Math.min(nextBell, LAST);
+      const { roster, drafted, joinDay, started } = snapshot();
       const answer = signing({
         at: started ? timeOf(state.day, state.step) : WEEK[state.day].openMs - 1, team: YOU, add: symbol, drop, used: state.signed ? 1 : 0, sessions: WEEK, inPlay: SLATE.map((s) => s.symbol),
-        rosters: Object.fromEntries(TEAMS.map((_, seat) => [seat, seat === YOU ? roster(when) : drafted(seat)])),
+        rosters: Object.fromEntries(TEAMS.map((_, seat) => [seat, seat === YOU ? roster(joinDay) : drafted(seat)])),
       });
       if (!answer.ok) return answer;
       const from = WEEK.findIndex((session) => session.date === answer.from);

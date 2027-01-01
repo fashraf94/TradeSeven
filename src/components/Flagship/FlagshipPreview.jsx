@@ -18,5 +18,5 @@ const askedStart = () => {
 export default function FlagshipPreview({ startAt }) {
   const calm = !!useReducedMotion(), [game] = useState(() => createSampleGame({ startAt: startAt || askedStart(), calm }));
   useEffect(() => { game.setCalm(calm); }, [game, calm]);
-  return <FlagshipGame game={game} calm={calm} />;
+  return <FlagshipGame game={game} calm={calm} more="What's moving, Ranks, Smart Money and Sector follow here, as today." />;
 }

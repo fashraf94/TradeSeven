@@ -35,8 +35,8 @@ export function YouMark({ size, style }) {
 }
 
 /** Both agents, each with one short line: what they think of the stock, the lineup or the question on the screen. */
-export function BothSay({ coach, shadow, coachSays, size = 13.5, style }) {
-  const line = ({ verdict, line: words }, ink) => <div style={type(size, 18)}>{verdict && <span style={{ fontWeight: 700, color: ink }}>{verdict}. </span>}{words}</div>;
+export function BothSay({ coach, shadow, coachSays, size = 13.5, line: tall = 18, style }) {
+  const line = ({ verdict, line: words }, ink) => <div style={type(size, tall)}>{verdict && <span style={{ fontWeight: 700, color: ink }}>{verdict}. </span>}{words}</div>;
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '38px minmax(0, 1fr)', gap: '8px 6px', alignItems: 'center', ...style }}>
       <Figure size={46} label="Shadow" style={{ margin: '-5px 0 -5px -6px' }} />{line(shadow, C.shadow)}

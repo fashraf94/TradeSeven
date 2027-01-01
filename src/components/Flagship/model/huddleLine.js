@@ -23,7 +23,7 @@ function watching(facts) {
 }
 
 /** What the match is about at this moment. */
-function onMatch(facts, bestFree) {
+function onMatch(facts) {
   const { phase, day, lead, signed: signing, today } = facts;
   if (phase === 'over') return say('coach', lead > 0 ? 'Two wins. See what each of us added.' : lead < 0 ? 'We lost this one. Let us see why.' : 'A tie. See what each of us added.');
   if (phase === 'after') return say('shadow', `${today.mine >= today.theirs ? 'Good' : 'Rough'} ${DAYS[day]}. ${DAYS[day + 1]} is next.`);
@@ -35,7 +35,7 @@ function onMatch(facts, bestFree) {
   if (signing) return say('shadow', `${signing.symbol} is in. I am watching it closely.`);
   if (facts.behind) return say('both', `We trail by ${-lead}. We can catch up.`);
   if (facts.ahead) return say('both', `We lead by ${lead}. We can protect it.`);
-  return say('shadow', `I found one nobody drafted: ${bestFree}.`);
+  return say('shadow', `I found one nobody drafted: ${facts.freeOrder().shadow[0]}.`);
 }
 
 /**
@@ -43,10 +43,10 @@ function onMatch(facts, bestFree) {
  * @param {string} tab
  * @param {Object} lines  what the tabs with a question of their own have to say: { free, group }
  */
-export function huddleLine(facts, tab, { bestFree, free, group } = {}) {
+export function huddleLine(facts, tab, { free, group } = {}) {
   const open = facts.phase === 'check' ? facts.check(facts.day) : null;
   const line = open ? say('both', `They split on ${open.symbol}. You break the tie.`)
-    : tab === 'lineup' ? say('both', 'Tap any stock to hear us both.') : (tab === 'free' && free) || (tab === 'group' && group) || onMatch(facts, bestFree);
+    : tab === 'lineup' ? say('both', 'Tap any stock to hear us both.') : (tab === 'free' && free) || (tab === 'group' && group) || onMatch(facts);
   return { ...line, name: WHO[line.who], split: !!open, needs: needsYou(facts) };
 }
 

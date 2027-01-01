@@ -17,7 +17,7 @@ export const C = Object.freeze({
   ink: cssVar('ink'), ink2: mix('ink-2', 72, WHITE), ink3: mix('ink-3', 86, WHITE),
   // who is speaking: Shadow is teal, the coach is gold, the player is violet, the rival is copper
   shadow: cssVar('teal'), coach: cssVar('gold'), you: mix('purple', 57, WHITE), rival: cssVar('copper'), pewter: cssVar('agent-unlit-near'),
-  up: mix('pos', 82, WHITE), down: mix('neg', 75, WHITE), bank: cssVar('pos'), out: mix('neg', 90, WHITE), gold: cssVar('gold'), teal: cssVar('teal'), white: cssVar('white'),
+  up: mix('pos', 82, WHITE), down: mix('neg', 75, WHITE), bank: cssVar('pos'), out: mix('neg', 90, WHITE), gold: cssVar('gold'), teal: cssVar('teal'), amber: cssVar('amber'), white: cssVar('white'),
   // text on a filled button
   onTeal: mix('teal', 14, BLACK), onGold: mix('gold', 17, BLACK), onYou: mix('purple', 25, BLACK), onInk: mix('bg-dashboard', 80, BLACK),
   // the two sides of the match
@@ -48,6 +48,8 @@ export const figures = { fontVariantNumeric: 'tabular-nums' };
 export const DIGITS_TIGHT = { ...figures, fontWeight: 800, letterSpacing: '-0.045em' };
 /** The small capitals that name a part of a page. */
 export const EYEBROW = { ...digits(10.5, 14, 700, 0.11), textTransform: 'uppercase', whiteSpace: 'nowrap' };
+/** A few words beside a heading. */
+export const META = { ...digits(11, 14, 500), color: C.ink3, whiteSpace: 'nowrap' };
 export const ONE_LINE = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 
 /** The smallest thing a thumb should have to hit. */

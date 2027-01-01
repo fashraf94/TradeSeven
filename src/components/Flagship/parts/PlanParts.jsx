@@ -65,6 +65,15 @@ export function PlanCard({ plan, size = 23, height = 10, bomb = 15 }) {
   );
 }
 
+/** No plan yet: an empty line, with a light running through it while somebody writes one. */
+export function EmptyPlan({ height = 12, working = false }) {
+  return (
+    <span aria-hidden="true" style={{ position: 'relative', display: 'block', height, borderRadius: height / 2, border: `1.5px dashed ${tint('white', 24)}`, overflow: 'hidden' }}>
+      {working && <span style={{ position: 'absolute', inset: 0, width: '45%', borderRadius: height / 2, background: `linear-gradient(90deg, ${tint('teal', 0)}, ${tint('teal', 80)})`, animation: 'fg-seek 1s ease-in-out infinite alternate' }} />}
+    </span>
+  );
+}
+
 /** Safe, Balanced, Bold on one line: a plan changed without leaving the screen you are on. */
 export function StylePicker({ value, onPick, height = 42, label = 'How bold the plan is' }) {
   return <Choices label={label} value={value} onPick={onPick} height={height} size={13.5} radius={14} on={C.you} onInk={C.onYou} options={STYLE_IDS.map((id, level) => ({ id, label: STYLES[id].label, before: (ink) => <Boldness level={level} color={ink} /> }))} />;

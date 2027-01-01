@@ -10,11 +10,14 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { APP_BAR, C, GAME_CSS, glide } from './gameStyle';
+import FreeTab from './FreeTab';
 import HuddleButton from './HuddleButton';
 import LineupTab from './LineupTab';
 import MatchTab from './MatchTab';
 import Stage from './Stage';
+import StockPage from './StockPage';
 import StockSheet from './StockSheet';
+import { freeLine, roomFor } from './model/freeModel';
 import { huddleLine } from './model/huddleLine';
 import { lineupDay } from './model/lineupModel';
 import { sheetModel } from './model/sheetModel';
@@ -36,10 +39,12 @@ function useSheetRoom(scroller, sheet, symbol, calm) {
   return room;
 }
 
-export default function FlagshipGame({ game, calm = false }) {
+/** @param {React.ReactNode} [o.more] what a stock's page shows after its plan: the app's own research sections */
+export default function FlagshipGame({ game, calm = false, more = null }) {
   const facts = useSyncExternalStore(game.subscribe, game.snapshot), { act } = game;
   const [ui, go] = useGameUi(), tapped = tappedNow(ui, facts);
-  const scroller = useRef(null), sheetBox = useRef(null), room = useSheetRoom(scroller, sheetBox, tapped?.symbol, calm);
+  const onSheet = tapped && tapped.side !== 'free' ? tapped : null; // a free agent opens on its own tab's card
+  const scroller = useRef(null), sheetBox = useRef(null), room = useSheetRoom(scroller, sheetBox, onSheet?.symbol, calm);
   const { phase } = facts, { shown } = lineupDay(facts, ui), looked = ui.tab === 'lineup' ? shown : facts.day;
 
   // a new tab starts at its top
@@ -64,10 +69,24 @@ export default function FlagshipGame({ game, calm = false }) {
     }
   };
 
-  const sheet = tapped && sheetModel(facts, tapped, looked);
+  const freeAgents = {
+    ask: (question) => { go.untap(); act.ask(question); }, look: (symbol) => go.tap({ symbol, side: 'free', phase, how: 'look' }), drop: go.setDrop, see: go.see,
+    write: act.writePlan, sign: (symbol, drop) => { act.sign(symbol, drop, facts.styleFor(symbol)); go.untap(); }, watch: act.watch, study: act.study, play: act.setStyle,
+  };
+  /** Everything a stock's own page can do. */
+  const onPage = {
+    view: go.pageTab, see: go.see, open: go.open, close: go.closePage, style: act.setStyle, study: act.study, keepNote: act.keepNote, carry: act.carry,
+    act: (id, { symbol }) => ({
+      shadow: () => act.answer('shadow'), coach: () => act.answer('coach'), write: () => act.writePlan(symbol), watch: () => act.watch(symbol), sign: () => act.sign(symbol, roomFor(facts, ui).drop, facts.styleFor(symbol)),
+      // to the lineup, with this stock already picked up
+      move: () => go.go('lineup', { tomorrowOf: facts.started ? facts.day : null, tapped: { symbol, side: 'mine', phase, how: 'lift' } }),
+    }[id])(),
+  };
+  const sheet = onSheet && sheetModel(facts, onSheet, looked);
   const tab = {
     match: () => <MatchTab facts={facts} tapped={tapped} onTap={look} />,
     lineup: () => <LineupTab facts={facts} ui={ui} tapped={tapped} onTap={onCard} onUndo={() => { act.undoLineup(); go.untap(); }} onDay={(id) => go.showDay(id === 'next' ? facts.day : null)} />,
+    free: () => <FreeTab facts={facts} ui={ui} calm={calm} on={freeAgents} />,
   }[ui.tab] || (() => null);
 
   return (
@@ -79,14 +98,15 @@ export default function FlagshipGame({ game, calm = false }) {
         <div ref={scroller} data-scroll style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden' }}>
           <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', paddingBottom: FOOT }}>{tab()}</div>
           {/* room to scroll the tapped card clear of the sheet: there at once when it opens, gone gently when it closes */}
-          <div aria-hidden="true" style={{ height: tapped ? Math.max(0, room + 24 - FOOT) : 0, transition: tapped ? 'none' : glide('height', 0.3) }} />
+          <div aria-hidden="true" style={{ height: sheet ? Math.max(0, room + 24 - FOOT) : 0, transition: sheet ? 'none' : glide('height', 0.3) }} />
         </div>
         {!sheet && <div aria-hidden="true" style={{ position: 'absolute', inset: 'auto 0 0', height: 112, background: `linear-gradient(180deg, transparent 0%, ${C.ground} 62%)`, opacity: 0.94, pointerEvents: 'none' }} />}
         {sheet
           ? <StockSheet key={sheet.symbol} boxRef={sheetBox} sheet={sheet} coach={facts.coach.id} direction={facts.loadout.direction} onClose={go.untap} onSee={() => go.see(sheet.symbol)}
               onStyle={(style) => act.setStyle(sheet.symbol, style)} onAct={() => { act.study(sheet.symbol); go.untap(); }} />
-          : <HuddleButton line={huddleLine(facts, ui.tab, { bestFree: facts.bestFree })} coach={facts.coach.id} onOpen={() => go.openHuddle(facts.over ? 'record' : 'now')} />}
+          : <HuddleButton line={huddleLine(facts, ui.tab, { free: ui.tab === 'free' ? freeLine(facts, ui) : null })} coach={facts.coach.id} onOpen={() => go.openHuddle(facts.over ? 'record' : 'now')} />}
       </main>
+      {ui.page && <StockPage facts={facts} ui={ui} on={onPage} calm={calm} more={more} />}
     </div>
   );
 }

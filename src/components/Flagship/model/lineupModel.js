@@ -25,13 +25,13 @@ export function lineupModel(facts, ui) {
   const starOf = (symbol, place) => (place >= STARS ? null : symbol === planned[0] ? 'shadow' : symbol === planned[1] ? 'coach' : 'you');
 
   const cards = seven.map((symbol, place) => {
-    const { setup } = facts.stock(symbol), face = live ? faceOf(facts, { symbol, place }) : null, style = facts.styleAt(symbol, shown, live ? facts.step : 0);
+    const { setup } = facts.stock(symbol), face = live ? faceOf(facts, { symbol, place }) : null, style = face ? face.style : facts.styleAt(symbol);
     const words = SETUPS[setup][bigCard(place) ? 'line' : 'short'];
     const note = face ? `${signed(face.points)}${bigCard(place) ? ' points' : ''}, ${face.end ? face.word.toLowerCase() : face.word}`
       : studied(symbol, shown) ? words : study[symbol] != null ? 'Being studied' : 'Not studied';
     return {
       symbol, place, role: placeName(place), times: placeTimes(place), note, star: starOf(symbol, place),
-      plan: planPicture(facts, { symbol, style, place, day: shown, live: face && { x: face.x, hi: face.hi }, raiseTo: raisedTo(facts, symbol, shown, live) }),
+      plan: planPicture(facts, { symbol, style, place, day: shown, live: face && { x: face.x, hi: face.hi }, raiseTo: face?.aims.bank }),
       tapped: tapped?.symbol === symbol, lifted: lifted === symbol, target: !!lifted && lifted !== symbol,
     };
   });
@@ -47,12 +47,4 @@ export function lineupModel(facts, ui) {
       coach: { verdict: `${two} is my Star`, line: isStar(two) ? facts.coachLine(two, shown) : moved },
     },
   };
-}
-
-/** The bomb a raised plan aims at now; undefined when its style's own price stands. */
-export function raisedTo(facts, symbol, day, live) {
-  const call = facts.state.calls[day];
-  if (!live || call?.symbol !== symbol || call.how !== 'raise') return undefined;
-  const { bank } = facts.aimsOf(symbol, day, facts.step);
-  return bank === call.raiseTo ? bank : undefined;
 }

@@ -24,7 +24,7 @@ export default function StockSheet({ sheet, coach, direction, onClose, onSee, on
         <div style={{ margin: '0 8px 11px 0' }}>
           {plan.when && <div style={{ marginBottom: 5, ...type(12.5, 16, 600), color: C.ink2 }}>{plan.when}</div>}
           <PlanLine plan={plan} size={14} height={7} gap={11} />
-          {plan.canChange && <div style={{ marginTop: 11 }}><StylePicker value={plan.style} onPick={onStyle} /></div>}
+          {plan.canChange && <div style={{ marginTop: 11 }}><StylePicker value={plan.picked} onPick={onStyle} />{plan.from && <div style={{ marginTop: 6, ...type(12.5, 17), color: C.ink2 }}>{plan.from}</div>}</div>}
         </div>
       )}
       <BothSay coach={coach} shadow={shadow} coachSays={gold} style={{ paddingRight: 8 }} />
