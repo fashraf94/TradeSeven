@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const seen = vi.hoisted(() => ({ loaded: 0, redesign: false, comes: null }));
 vi.mock('../config/featureFlags', async (original) => ({ ...await original(), get LEAGUE_REDESIGN_ENABLED() { return seen.redesign; } }));
-vi.mock('../contexts/ThemeContext', () => ({ useTheme: () => ({ tokens: {} }) }));
+vi.mock('../contexts/ThemeContext', () => ({ useTheme: () => ({ tokens: { bgApp: 'black', textMuted: 'silver' } }) }));
 vi.mock('./LeagueParticipantView', () => ({ default: () => <p>today&apos;s League</p> }));
 vi.mock('../components/League/LeagueHome', () => ({ default: () => <p>the lobby on a phone</p> }));
 vi.mock('../components/League/LeagueLobbyDesktop', () => ({ default: () => <p>the lobby on a desktop</p> }));
@@ -44,12 +44,20 @@ describe('League with ?flagship=1', () => {
     expect(seen.loaded).toBe(2);
   });
 
+  it('shows it also once the app\'s new League is switched on', async () => {
+    seen.redesign = true;
+    expect(await league('?flagship=1')).toBe('the flagship game above the bar');
+    seen.redesign = false;
+    expect(await league('?leagueRedesign=1&flagship=1', { isDesktop: true })).toBe('the flagship game beside the sidebar');
+  });
+
   it('says so while the game is still on its way', async () => {
     let arrive;
     seen.comes = new Promise((done) => { arrive = done; });
     const there = league('?flagship=1');
     await vi.waitFor(() => expect(seen.loaded).toBe(1));
-    expect([host.textContent, host.querySelector('[role="status"]')?.textContent]).toEqual(['Opening the sample week', 'Opening the sample week']);
+    const line = host.querySelector('[role="status"]');
+    expect([host.textContent, line?.textContent, line?.style.color]).toEqual(['Opening the sample week', 'Opening the sample week', 'silver']);
     arrive();
     await there;
     await act(async () => { await vi.dynamicImportSettled(); });
