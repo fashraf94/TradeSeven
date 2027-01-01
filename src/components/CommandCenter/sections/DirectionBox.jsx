@@ -12,7 +12,8 @@
 //   - With the onboarding guide's switch on, the draft can hold the thought its words came from too (GuideThought.jsx). It stays with them as they
 //     are changed, and goes along with the start, so one that failed is sent again whole. It goes with a picked offer, and when the box is emptied.
 //   - A company the last run found is put in the box from outside it, by a tap under that run's line (`filled`, the hook's; `fillerOf` below). A
-//     return key still held down from that tap sends nothing.
+//     return key still held down from that tap sends nothing. A place's words, or a company, come from Connections the same way (ConnectionsTab.jsx).
+//   - Asked for from another section (`arriving`), the box takes the focus itself as it is drawn, with a board under it or without.
 // While the start is out the button and the box keep the focus; once the run is there the focus goes to the panel, which stays.
 // No effect, timer, listener or observer.
 
@@ -30,7 +31,10 @@ export function closedLineOf({ blocked, runs }) {
   return runs !== null && runs.usedToday >= runs.perDay ? PLANS.direction.bothUsed : null;
 }
 
-/** To the box: for "Start a new idea" in the row of a plan that ended, and for a company the last run found. While it is off its own line says why, so it is shown, and the panel has the focus. */
+/** Is the box off: closed, or a run is on? The one answer to that, for the box itself and for what would put words in it. */
+export const boxIsOff = (view) => closedLineOf(view) !== null || runIsOn(view.run);
+
+/** To the box: for "Start a new idea" in the row of a plan that ended, for what came from Connections, and for a company the last run found. While it is off its own line says why, so it is shown, and the panel has the focus. */
 export function goToBox(from) {
   const panel = from.closest('[data-hub-book-panel]');
   const box = panel?.querySelector('[data-hub-plans-words]') ?? null;
@@ -69,7 +73,7 @@ function Offer({ offer, picked, off, onPick }) {
 export default function DirectionBox({ plans }) {
   const { view } = plans.read;
   const { busy, error } = plans.starting;
-  const { cleared, filled } = plans;
+  const { cleared, filled, arriving } = plans;
   const [kept, setKept] = useState(() => ({ ...plans.draft.current, cleared, filled }));
   let now = kept;
   // The hook took the words out, as the server has them, or put a company in. Set while it renders, the hub's own pattern.
@@ -80,15 +84,19 @@ export default function DirectionBox({ plans }) {
   const { text: words, offer: picked } = now;
   const field = useId();
   const closed = closedLineOf(view);
-  const off = closed !== null || runIsOn(view.run);
+  const off = boxIsOff(view);
   const ready = !off && !busy && words.trim() !== '';
   const form = useRef(null);
+  // Asked for in another section, it takes the focus as it comes, and what was asked for is dropped as it is given.
   // The box goes off while the focus is in it: a start refused because a run is there already, the day's last one used. An element that is
   // off drops the focus, so the panel takes it, once, as it happens.
   const holdForm = useCallback((el) => {
     form.current = el;
-    if (el && off && el.contains(document.activeElement)) el.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
-  }, [off]);
+    if (el && arriving.current === 'box') {
+      arriving.current = null;
+      goToBox(el);
+    } else if (el && off && el.contains(document.activeElement)) el.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
+  }, [off, arriving]);
 
   const write = (text, offer = null) => {
     plans.draft.current = ONBOARDING_GUIDE_ENABLED ? { text, offer, from: offer || text.trim() === '' ? null : plans.draft.current.from ?? null } : { text, offer };

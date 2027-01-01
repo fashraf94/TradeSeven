@@ -22,13 +22,13 @@ import { hubStateOf, noBookOf } from './hub/hubState';
 
 export default function HubPlansScope({ read, refresh, loadoutCarry, children }) {
   const {
-    read: plansRead, hadNoBook, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, fill, filled, board, arriving, page, openPage, retryChart, closePage, follow, stopFollowing, monitor, monitoring,
+    read: plansRead, hadNoBook, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, fill, filled, board, walk, arriving, page, openPage, retryChart, closePage, follow, stopFollowing, monitor, monitoring,
   } = useHubPlans({ noBook: noBookOf(read) });
   const { state, layout, pilot, plansTab, undecided } = hubStateOf({ book: read, plans: plansRead, hadNoBook });
   const book = useMemo(() => ({ read, refresh, layout, loadoutCarry, undecided }), [read, refresh, layout, loadoutCarry, undecided]);
   const plans = useMemo(
-    () => ({ tab: plansTab, pilot, read: plansRead, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, fill, filled, board, arriving, page, openPage, retryChart, closePage, follow, stopFollowing, monitor, monitoring }),
-    [plansTab, pilot, plansRead, refreshPlans, accept, accepting, run, start, starting, draft, cleared, fill, filled, board, arriving, page, openPage, retryChart, closePage, follow, stopFollowing, monitor, monitoring],
+    () => ({ tab: plansTab, pilot, read: plansRead, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, fill, filled, board, walk, arriving, page, openPage, retryChart, closePage, follow, stopFollowing, monitor, monitoring }),
+    [plansTab, pilot, plansRead, refreshPlans, accept, accepting, run, start, starting, draft, cleared, fill, filled, board, walk, arriving, page, openPage, retryChart, closePage, follow, stopFollowing, monitor, monitoring],
   );
   return (
     <HubBookReadContext.Provider value={book}>

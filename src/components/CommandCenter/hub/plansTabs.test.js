@@ -1,18 +1,20 @@
 // src/components/CommandCenter/hub/plansTabs.test.js
 //
 // The five tabs' pure rules: the order, the opening tab, the count, what the notice asks, when its sheet lapses and when the phone's
-// Deploy strip steps aside.
+// Deploy strip steps aside. And who has the sixth, Connections, at each value of its switch. Every other row here holds the five with that switch off.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const f = vi.hoisted(() => ({ connections: 'off' }));
 vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => { throw new Error('no request here'); } }));
+vi.mock('../../../config/connectionsFlags', () => ({ get CONNECTIONS_MODE() { return f.connections; } }));
 
 import { BOOK_TAB_ORDER } from './bookTabs';
 import { DEPLOY_DISPLAY_STATES } from './deployDisplay';
-import { NOTICE_STATES, PLANS_SHEETS, STRIP_STAYS, followedRowsOf, hubTabOrderOf, isPlansSection, noticeStateOf, openingTabOf, plansCountOf, plansNoneYet, plansSheetLapsed, shownTabOf, stripAsideCss } from './plansTabs';
+import { NOTICE_STATES, PLANS_SHEETS, STRIP_STAYS, followedRowsOf, hasConnections, hubTabOrderOf, isPlansSection, noticeStateOf, openingTabOf, plansCountOf, plansNoneYet, plansSheetLapsed, shownTabOf, stripAsideCss } from './plansTabs';
 import { plansViewOf } from '../../../services/directionPlansService';
 import { PLANS_ANSWERS, asOwner } from '../__fixtures__/plansFixtures';
 
@@ -53,6 +55,56 @@ describe('the tabs', () => {
     expect(plansCountOf(null)).toBeNull();
     // Never counted here: rows with no count beside them give none.
     expect(plansCountOf(scope({ ...PLANS_ANSWERS.boardChoose, counts: null }))).toBeNull();
+  });
+});
+
+describe('Connections, the sixth, at each value of its switch', () => {
+  afterEach(() => { f.connections = 'off'; });
+  const FIVE = ['overview', 'monitoring', 'plans', 'setups', 'partnership'];
+  const SIX = ['overview', 'monitoring', 'plans', 'connections', 'setups', 'partnership'];
+  const INVITED = scope(PLANS_ANSWERS.empty);
+  const LISTED = scope(asOwner(PLANS_ANSWERS.empty));
+  const PLAYERS = {
+    INVITED, LISTED,
+    // The scope's own `pilot` says that there is no idea book, which is so of the founder's test account too: it decides nothing here.
+    'listed, without a book': { ...LISTED, pilot: true },
+    'invited, with a book': { ...INVITED, pilot: false },
+    'listed, before the note': scope(asOwner(PLANS_ANSWERS.noticeDue)),
+    'an answer that does not say': { ...LISTED, read: { ...LISTED.read, view: { ...LISTED.read.view, pilot: null } } },
+    'not read yet': { ...LISTED, read: { status: 'loading', view: null, error: null } },
+    NOBODY, null: null,
+  };
+  const who = (mode) => { f.connections = mode; return Object.keys(PLAYERS).filter((name) => hasConnections(PLAYERS[name])); };
+
+  it('off: nobody. Listed: the players with Plans whose own answer says that they were not invited. Everyone: every player with Plans', () => {
+    expect(who('off')).toEqual([]);
+    expect(who('listed')).toEqual(['LISTED', 'listed, without a book', 'listed, before the note']);
+    expect(who('everyone')).toEqual(['INVITED', 'LISTED', 'listed, without a book', 'invited, with a book', 'listed, before the note', 'an answer that does not say', 'not read yet']);
+  });
+
+  it('it stands between Plans and Setups, and everyone without it has the tabs of today', () => {
+    for (const mode of ['off', 'listed', 'everyone']) {
+      const has = who(mode);
+      for (const [name, plans] of Object.entries(PLAYERS)) expect(hubTabOrderOf(plans), `${mode}, ${name}`).toEqual(has.includes(name) ? SIX : plans?.tab ? FIVE : BOOK_TAB_ORDER);
+    }
+  });
+
+  it('a door to it leads to Plans for a player with Plans and without it, and to the Overview where there is no Plans', () => {
+    const doors = (mode) => { f.connections = mode; return [INVITED, LISTED, NOBODY, null].map((plans) => shownTabOf(plans, 'connections')); };
+    expect(doors('listed')).toEqual(['plans', 'connections', 'overview', 'overview']);
+    expect(doors('everyone')).toEqual(['connections', 'connections', 'overview', 'overview']);
+    // Every other door leads where it does today, and nobody opens on it.
+    for (const mode of ['off', 'listed', 'everyone']) {
+      f.connections = mode;
+      for (const plans of [INVITED, LISTED]) {
+        expect(['overview', 'ideas', 'monitoring', 'plans', 'setups', 'partnership'].map((tab) => shownTabOf(plans, tab))).toEqual(['overview', 'plans', 'monitoring', 'plans', 'setups', 'partnership']);
+        expect(['overview', 'loadout', undefined, 'research', 'partnership'].map((t) => openingTabOf(plans, t))).not.toContain('connections');
+      }
+    }
+  });
+
+  it('it is none of the two that read the player\'s plans', () => {
+    expect(isPlansSection('connections')).toBe(false);
   });
 });
 
@@ -111,5 +163,5 @@ it('the plans followed are the rows of that kind, once the plans were sent: one 
 it('is pure: it reads only its arguments', () => {
   const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'plansTabs.js'), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(src).not.toMatch(/\b(?:Date|Math\.random|performance|localStorage|sessionStorage|fetch|window|document|navigator)\b/);
-  expect([...src.matchAll(/from '([^']+)'/g)].map((m) => m[1])).toEqual(['./bookTabs', './planBoardModel']);
+  expect([...src.matchAll(/from '([^']+)'/g)].map((m) => m[1])).toEqual(['../../../config/connectionsFlags', './bookTabs', './planBoardModel']);
 });

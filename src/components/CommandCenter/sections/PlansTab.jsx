@@ -27,15 +27,16 @@
 
 import React, { use, useCallback, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { CONNECTIONS_MODE } from '../../../config/connectionsFlags';
 import { ONBOARDING_GUIDE_ENABLED } from '../../../config/onboardingGuideFlags';
 import { motionToken } from '../../../theme/motion';
 import { HubPlansContext } from '../hub/hubBookRead';
-import { PLANS_HUB_COPY as PLANS, PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubCopy';
+import { CONNECTIONS_TAB_NAME, PLANS_HUB_COPY as PLANS, PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubCopy';
 import { C, MONO, tint } from '../hub/hubStyle';
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
 import { BOARD_HALVES, rowIdOf } from '../hub/planBoardModel';
 import { rowsHeldBack } from '../hub/planRunModel';
-import { MONITORING_TAB, NOTICE_STATES, PLANS_SHEETS, PLANS_TAB, isPlansSection, noticeStateOf, plansAnyYet, plansLoaded, plansNoneYet, stripAsideCss } from '../hub/plansTabs';
+import { CONNECTIONS_TAB, MONITORING_TAB, NOTICE_STATES, PLANS_SHEETS, PLANS_TAB, isPlansSection, noticeStateOf, plansAnyYet, plansLoaded, plansNoneYet, stripAsideCss } from '../hub/plansTabs';
 import useRunTicks from '../hub/useRunTicks';
 import { Card, HubButton, HubLink, Label } from '../HubParts';
 import NoticeSheet from '../NoticeSheet';
@@ -61,11 +62,11 @@ const COUNT_CSS = '@media (max-width: 359px) { [data-hub-plans-count] { display:
  */
 const nameSizeOf = (phone, compact) => (phone ? 'clamp(12px, 3.48vw, 12.5px)' : compact ? 'clamp(12.5px, 3.5cqi, 14px)' : 14);
 
-/** One of the five in the row of sections. */
-export function SectionName({ id, phone, compact, count }) {
+/** One of the five in the row of sections, or of the six, whose row slides where they do not fit (hub/slidingRow.js): those keep their size. */
+export function SectionName({ id, phone, compact, count, slides = false }) {
   return (
-    <Label size={nameSizeOf(phone, compact)} weight={600}>
-      {id === MONITORING_TAB ? M.section.name : id === PLANS_TAB ? PLANS.tab : BOOK.tabs[id]}
+    <Label size={CONNECTIONS_MODE !== 'off' && slides ? phone ? 13.5 : 14 : nameSizeOf(phone, compact)} weight={600}>
+      {CONNECTIONS_MODE !== 'off' && id === CONNECTIONS_TAB ? CONNECTIONS_TAB_NAME : id === MONITORING_TAB ? M.section.name : id === PLANS_TAB ? PLANS.tab : BOOK.tabs[id]}
       {id === PLANS_TAB ? <PlansCount n={count} /> : null}
     </Label>
   );
@@ -126,8 +127,8 @@ function PlansWork({ plans, sheet, onSelectTab, reducedMotion }) {
     setShown(next);
   };
   // THE FOCUS, each way once. A plan asked for, here or in Monitoring (`arriving`): its page takes it as it opens, and not when the player only
-  // comes back to this tab. Back: the row takes it, or the board's heading when that row has left. "Start a new idea" in Monitoring: the box does.
-  // What was asked for is dropped as it is given, so a row that comes later takes nothing.
+  // comes back to this tab. Back: the row takes it, or the board's heading when that row has left. "Start a new idea" in Monitoring, and what comes
+  // from Connections: the box does, from its own ref (DirectionBox.jsx). What was asked for is dropped as it is given, so a row that comes later takes nothing.
   const { arriving } = plans;
   const returning = useRef(null);
   const arrivePage = useCallback((el) => {
@@ -142,7 +143,8 @@ function PlansWork({ plans, sheet, onSelectTab, reducedMotion }) {
     el.focus({ preventScroll: true });
     el.scrollIntoView?.({ block: 'center' });
   }, []);
-  // The rows are given theirs before the board that holds them: asked for still, it was none of them.
+  // The rows are given theirs before the board that holds them: asked for still, it was none of them. The box is asked for still only where the
+  // guide's own part stands in its place.
   const arriveBoard = useCallback((el) => {
     if (el && arriving.current === 'box') {
       arriving.current = null;
@@ -200,8 +202,12 @@ function PlansBody({ tab, plans, finding, sheet, onSelectTab, reducedMotion }) {
   const error = plans.read.error ?? plans.run.error;
   const notice = noticeStateOf(view);
   const mine = notice === NOTICE_STATES.DONE;
+  // Asked for, and not here as the section is drawn (the note's card stands in its place, a plan's page, or the plans are still loading): the box
+  // takes the focus no more. Later it would pull the page to itself under the player's hands.
+  const { arriving } = plans;
+  const arrive = useCallback((el) => { if (el && arriving.current === 'box') arriving.current = null; }, [arriving]);
   return (
-    <div data-hub-plans={tab} data-hub-plans-notice-state={notice} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+    <div ref={arrive} data-hub-plans={tab} data-hub-plans-notice-state={notice} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
       <ReadError error={error} onRetry={plans.refresh} />
       {notice === NOTICE_STATES.NOT_READY ? <PlansLine data-hub-plans-not-ready="">{PLANS.notice.notReady}</PlansLine> : null}
       {notice === NOTICE_STATES.DUE ? ONBOARDING_GUIDE_ENABLED ? <GuidedNotice card={<NoticeCard onRead={sheet.open(PLANS_SHEETS.NOTICE)} />} sheet={sheet} reducedMotion={reducedMotion} /> : <NoticeCard onRead={sheet.open(PLANS_SHEETS.NOTICE)} /> : null}

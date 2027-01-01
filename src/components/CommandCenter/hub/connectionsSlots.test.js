@@ -4,13 +4,22 @@
 // with nothing below from the plan thread's page of Jan 1, 2027.
 
 import { describe, expect, it } from 'vitest';
-import { MAP_HEIGHTS, lineOf, mapHeightOf, pairOf, pathOf, pointsOn, slotsOf } from './connectionsSlots';
+import { BOX_WIDTH, MAP_HEIGHTS, formOf, lineOf, mapHeightOf, pairOf, pathOf, pointsOn, slotsOf } from './connectionsSlots';
 
 /** `n`, `b` and `w` rows, named by their group and number. */
 const rowsWith = (n, b, w) => [['needs', n], ['boughtBy', b], ['goesWith', w]].flatMap(([group, many]) => Array.from({ length: many }, (_, i) => ({ group, to: `${group}${i}` })));
 const at = (slots, group) => Object.entries(slots.at).filter(([to]) => to.startsWith(group)).map(([, place]) => place);
 /** The wide map beside the box in the hub's widest panel, 932 px: 296 of them are the box, and 2 the edge. */
 const WIDE = 634;
+
+it('the three forms, by the tab\'s own width: the box beside the map from 900 px, under it from 620 px, and under that a phone\'s; 8, 4 and 3 places in a row', () => {
+  const is = (width) => { const { isBeside, isPhone, inARow, map } = formOf(width); return [isBeside ? 'beside' : isPhone ? 'phone' : 'under', inARow, map]; };
+  expect([1200, 932, 900, 899, 786, 640, 636, 620, 619, 362, 332, 292].map((width) => [width, ...is(width)])).toEqual([
+    [1200, 'beside', 8, 902], [WIDE + 298, 'beside', 8, WIDE], [900, 'beside', 8, 602], [899, 'under', 4, 897], [786, 'under', 4, 784], [640, 'under', 4, 638], [636, 'under', 4, 634], [620, 'under', 4, 618],
+    [619, 'phone', 3, 617], [362, 'phone', 3, 360], [332, 'phone', 3, 330], [292, 'phone', 3, 290],
+  ]);
+  expect(BOX_WIDTH).toBe(296);
+});
 
 describe('the wide map', () => {
   it('the place in the middle, what it needs on the left, who buys it on the right, what goes with it in a row below', () => {

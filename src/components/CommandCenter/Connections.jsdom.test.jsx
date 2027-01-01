@@ -1,0 +1,469 @@
+// @vitest-environment jsdom
+//
+// src/components/CommandCenter/Connections.jsdom.test.jsx
+//
+// Connections — THE SCREENS (sections/ConnectionsView.jsx) on their own, over the sample's places and over made-up ones, in each of the three forms: what
+// a player can start from, a place with what is tied to it, a stop opened and closed, the walk, a phone's groups, the focus and the keys, and what is
+// said about every place and every stop of the sample. How it is held by the hub, and the way into the box on Plans, are ConnectionsTab.jsdom.test.jsx's
+// and CommandCenterHub.connections.jsdom.test.jsx's. Where things stand is hub/connectionsSlots.test.js's, and what they look like was measured in a browser.
+
+import React, { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import ConnectionsView from './sections/ConnectionsView';
+import { PLACES } from './__fixtures__/connectionsSample';
+import { click, installFakeLayout, mount, press } from './__fixtures__/hubTestKit';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const WIDTHS = { beside: 932, under: 786, phone: 362 };
+const GROUPS = { needs: 'What this needs', boughtBy: 'Who buys this', goesWith: 'What goes with this' };
+
+let layout;
+let view;
+let did;
+let scrolls;
+beforeEach(() => {
+  layout = installFakeLayout();
+  view = null;
+  did = { directions: [], companies: [] };
+  scrolls = [];
+  Element.prototype.scrollIntoView = function scrollIntoView(how) { scrolls.push([Object.keys(this.dataset)[0], how.block, how.behavior]); };
+});
+afterEach(() => {
+  view?.unmount();
+  layout.restore();
+  delete Element.prototype.scrollIntoView;
+  vi.restoreAllMocks();
+});
+
+const element = ({ places = PLACES, kept = { current: null }, moves = false }) => (
+  <ConnectionsView places={places} kept={kept} onDirection={(place) => did.directions.push(place.id)} onCompany={(company) => did.companies.push(company.symbol)} reducedMotion={!moves} />
+);
+/** The screens in one form, over what is kept. */
+function show(form, more = {}) {
+  view?.unmount();
+  layout.state.connectionsWidth = WIDTHS[form];
+  view = mount(element(more));
+}
+const q = (sel) => document.querySelector(sel);
+const all = (sel) => [...document.querySelectorAll(sel)];
+const part = (name) => q(`[data-hub-connections-${name}]`);
+const named = (name) => all(`[data-hub-connections-${name}]`).map((el) => el.getAttribute(`data-hub-connections-${name}`));
+const tap = (name) => { const el = part(name); if (!el) throw new Error(`nothing there: ${name}`); click(el); };
+/** A browser gives a button the focus as it is pressed by its keys. */
+const pressOn = (name) => { act(() => part(name).focus()); tap(name); };
+const stop = (id) => part(`stop="${id}"`);
+const focused = () => { const at = document.activeElement; return at === document.body ? 'body' : Object.entries(at.dataset).filter(([key]) => key.startsWith('hubConnections')).map(([key, value]) => `${key.replace('hubConnections', '').toLowerCase()}${value && `=${value}`}`).join(' '); };
+/** Each thing the box says on its own: a line, a row of the companies, a button. */
+const lines = () => [...part('box').querySelectorAll('h2, p, button')].filter((el) => !el.closest('[data-hub-connections-holds]')).map((el) => el.textContent);
+const at = (...way) => ({ current: { way, open: null, group: null, seen: [...way] } });
+/** What is open, by the stop's own button. */
+const open = () => all('[data-hub-connections-stop][aria-pressed="true"]').map((el) => el.dataset.hubConnectionsStop);
+
+describe('the first screen: a place to start', () => {
+  const NAMES = ['Chips', 'Chip-making machines', 'Testing and packaging', 'Materials and gases', 'Design software', 'Memory', 'Fast links', 'Cooling', 'Power plants', 'Cars', 'Phones', 'Data centers', 'Chip factories', 'Machine parts', 'Grid equipment', 'Power lines', 'Building crews', 'Heavy machines', 'Copper', 'Natural gas', 'Water', 'Factory robots', 'Homes', 'Home internet'];
+
+  it.each([['beside', 8], ['under', 4], ['phone', 3]])('%s: the 24 places with three rows or more, in the file\'s order, %i in a row; that four are left out is not said', (form, inARow) => {
+    show(form);
+    expect(part('first').textContent).toBe(['Pick a place to start', 'See what is tied to it, one step at a time.', ...NAMES].join(''));
+    expect(all('[data-hub-connections-from]').map((el) => [el.tagName, el.textContent])).toEqual(NAMES.map((name) => ['BUTTON', name]));
+    expect(part('from').parentElement.style.gridTemplateColumns).toBe(`repeat(${inARow}, minmax(0, 1fr))`);
+    expect([q('h2').textContent, all('[data-hub-place-picture]').length, part('way'), part('map')]).toEqual(['Pick a place to start', 24, null, null]);
+  });
+
+  it('a press on one puts it in the middle, and its name has the focus; nothing else happens', () => {
+    show('beside');
+    tap('from="memory"');
+    expect([named('middle'), named('to'), part('first'), focused(), part('heading').textContent]).toEqual([['memory'], ['memory'], null, 'heading', 'Memory']);
+    expect([did, open()]).toEqual([{ directions: [], companies: [] }, []]);
+  });
+});
+
+describe('a place and what is tied to it', () => {
+  it('wide: its three groups at once, each with its words, and the box with the place\'s own', () => {
+    for (const form of ['beside', 'under']) {
+      show(form, { kept: at('chips') });
+      expect(named('stop')).toEqual(['chip-making-machines', 'materials-and-gases', 'testing-and-packaging', 'design-software', 'data-centers', 'phones', 'cars', 'memory', 'fast-links', 'cooling', 'power-plants']);
+      expect(all('[data-hub-connections-caption]').map((el) => el.textContent)).toEqual(Object.values(GROUPS));
+      expect(all('[role="group"]').map((el) => [document.getElementById(el.getAttribute('aria-labelledby')).textContent, el.querySelectorAll('button').length])).toEqual([[GROUPS.needs, 4], [GROUPS.boughtBy, 3], [GROUPS.goesWith, 4]]);
+      expect(named('line')).toEqual(named('stop'));
+      expect(lines()).toEqual([
+        'Chips', '11 things are tied to chips. Tap one to see how.', 'Smaller companies first', 'AllegroALGMSensor chips for cars', 'RambusRMBSChips that speed up memory', 'SemtechSMTCChips that carry signals', 'Big names: Nvidia, Broadcom, AMD', 'Make it my direction',
+      ]);
+      expect(part('turn')).toBeNull();
+    }
+  });
+
+  it('a group with nothing in it has no words; with nothing below, the map is the low one', () => {
+    show('beside', { kept: at('cars') });
+    expect([named('caption'), part('map').dataset.hubConnectionsMap]).toEqual([['needs', 'goesWith'], '']);
+    show('beside', { kept: at('natural-gas') });
+    expect([named('caption'), part('map').dataset.hubConnectionsMap]).toEqual([['needs', 'boughtBy'], 'low']);
+    // Its row to pipelines, which has none of its own, is on no screen and in no number.
+    expect([named('stop'), lines()[1]]).toEqual([['water', 'power-plants', 'homes', 'materials-and-gases'], '4 things are tied to natural gas. Tap one to see how.']);
+  });
+
+  it('one with a single thing says so, and its words fit', () => {
+    show('beside', { kept: at('hospitals') });
+    expect([lines()[1], named('stop')]).toEqual(['One thing is tied to hospitals. Tap it to see how.', ['business-software']]);
+  });
+});
+
+describe('a stop', () => {
+  it('pressed: its line alone is lit, the box says how it is tied, and the focus stays on it; pressed again: as before', () => {
+    show('beside', { kept: at('chips') });
+    pressOn('stop="fast-links"');
+    expect([open(), focused(), named('stop').length]).toEqual([['fast-links'], 'stop=fast-links', 11]);
+    expect(lines()).toEqual([
+      GROUPS.goesWith, 'Fast links', 'Thousands of chips have to talk to each other.', 'Nvidia and Corning expand U.S. fiber production. Nvidia, May 6, 2026',
+      'Smaller companies first', 'SemtechSMTCChips that carry signals', 'MACOMMTSIChips for light and radio signals', 'CredoCRDOCables that link computers', 'Big names: Broadcom, Corning, Arista, Lumentum',
+      'See the 6 things around it', 'Make it my direction',
+    ]);
+    tap('stop="fast-links"');
+    expect([open(), focused(), lines()[1]]).toEqual([[], 'stop=fast-links', '11 things are tied to chips. Tap one to see how.']);
+    // Another one takes its place at once.
+    tap('stop="cars"');
+    tap('stop="phones"');
+    expect([open(), lines().slice(0, 2)]).toEqual([['phones'], [GROUPS.boughtBy, 'Phones']]);
+  });
+
+  it('Escape closes it and gives it the focus, from wherever in the tab the key was pressed; with none open it does nothing', () => {
+    show('beside', { kept: at('chips') });
+    pressOn('stop="memory"');
+    act(() => part('direction').focus());
+    press(part('direction'), 'Escape');
+    expect([open(), focused()]).toEqual([[], 'stop=memory']);
+    act(() => part('all').focus());
+    press(part('all'), 'Escape');
+    expect([open(), focused(), named('middle')]).toEqual([[], 'all', ['chips']]);
+    press(stop('memory'), 'Enter');
+    expect(open()).toEqual([]);
+  });
+
+  it('the source\'s name leads to its page, in a new tab that learns nothing of this one; the page\'s day stands behind it', () => {
+    show('beside', { kept: at('chips') });
+    tap('stop="fast-links"');
+    const link = part('said').querySelector('a');
+    expect([link.textContent, link.target, link.rel, link.getAttribute('href')]).toEqual(['Nvidia', '_blank', 'noopener noreferrer', PLACES[0].goesWith.find((row) => row.to === 'fast-links').url]);
+    expect(link.parentElement.textContent.split(link.textContent)).toEqual(['', ' and Corning expand U.S. fiber production. ', ', May 6, 2026']);
+  });
+
+  it('with one thing or none around it there is nowhere to go on to, and it can still be taken', () => {
+    show('beside', { kept: at('business-software') });
+    tap('stop="hospitals"');
+    expect([part('walk'), part('direction').textContent]).toEqual([null, 'Make it my direction']);
+    tap('direction');
+    expect(did.directions).toEqual(['hospitals']);
+    show('beside', { kept: at('power-plants') });
+    tap('stop="nuclear-fuel"');
+    expect(part('walk').textContent).toBe('See the 2 things around it');
+  });
+
+  it('on a phone the two pictures with one line are left, the stop is the same button, and "Back to" gives it back the focus', () => {
+    show('phone', { kept: at('chips') });
+    const button = stop('design-software');
+    pressOn('stop="design-software"');
+    expect([part('map').dataset.hubConnectionsMap, named('stop'), named('line'), named('middle'), part('turn')]).toEqual(['pair', ['design-software'], ['design-software'], ['chips'], null]);
+    expect([stop('design-software') === button, focused(), part('back').textContent]).toEqual([true, 'stop=design-software', 'Back to chips']);
+    expect(q('[role="group"]').getAttribute('aria-label')).toBe(GROUPS.needs);
+    // Brought to the top, so that what is said stands under it.
+    expect(scrolls).toEqual([['hubConnectionsWay', 'start', 'instant']]);
+    act(() => part('back').focus());
+    tap('back');
+    expect([open(), focused(), stop('design-software') === button, named('stop')]).toEqual([[], 'stop=design-software', true, ['chip-making-machines', 'materials-and-gases', 'testing-and-packaging', 'design-software']]);
+    expect(scrolls).toHaveLength(1);
+  });
+
+  it('wide, a stop that is opened or closed moves the page nowhere, and there is no "Back to"', () => {
+    for (const form of ['beside', 'under']) {
+      show(form, { kept: at('chips') });
+      tap('stop="cars"');
+      expect(part('back')).toBeNull();
+      tap('stop="cars"');
+    }
+    expect(scrolls).toEqual([]);
+  });
+});
+
+describe('the walk', () => {
+  it('on to a stop: it is in the middle, the way has one more, the place before it has a tick, and the focus is on its name', () => {
+    show('beside');
+    tap('from="chips"');
+    tap('stop="fast-links"');
+    tap('walk');
+    expect([named('middle'), named('to'), open(), focused()]).toEqual([['fast-links'], ['chips', 'fast-links'], [], 'heading']);
+    expect(lines().slice(0, 2)).toEqual(['Fast links', '6 things are tied to fast links. Tap one to see how.']);
+    expect(all('[data-hub-connections-stop]').filter((el) => el.querySelector('[data-hub-connections-tick]')).map((el) => el.textContent)).toEqual(['Chips seen']);
+    expect(all('[data-hub-connections-to]').map((el) => el.getAttribute('aria-current'))).toEqual([null, 'true']);
+    expect(part('way').getAttribute('aria-label')).toBe('Your walk so far');
+  });
+
+  it('one on the way is gone back to, and the later ones fall away; the ticks stay', () => {
+    const kept = at('chips', 'cooling', 'data-centers', 'power-plants');
+    show('beside', { kept });
+    tap('to="cooling"');
+    expect([named('to'), named('middle'), focused(), kept.current]).toEqual([['chips', 'cooling'], ['cooling'], 'heading', { way: ['chips', 'cooling'], open: null, group: null, seen: ['chips', 'cooling', 'data-centers', 'power-plants'] }]);
+    expect(all('[data-hub-connections-stop]').filter((el) => el.querySelector('[data-hub-connections-tick]')).map((el) => el.dataset.hubConnectionsStop)).toEqual(['data-centers', 'power-plants']);
+  });
+
+  it('a walk back to a place that is on the way already makes the way no longer', () => {
+    const kept = at('chips', 'cooling', 'data-centers');
+    show('beside', { kept });
+    tap('stop="chips"');
+    tap('walk');
+    expect([named('to'), named('middle')]).toEqual([['chips'], ['chips']]);
+  });
+
+  it('the last one on the way, pressed: a stop that is open closes, and nothing else moves', () => {
+    const kept = at('chips', 'cooling');
+    show('beside', { kept });
+    tap('stop="homes"');
+    expect(all('[data-hub-connections-to]').map((el) => el.getAttribute('aria-current'))).toEqual([null, null]);
+    pressOn('to="cooling"');
+    expect([open(), named('to'), focused()]).toEqual([[], ['chips', 'cooling'], 'to=cooling']);
+    tap('to="cooling"');
+    expect([open(), named('to')]).toEqual([[], ['chips', 'cooling']]);
+  });
+
+  it('"All places" ends it and has the heading of the first screen take the focus; the ticks are there on the next walk', () => {
+    const kept = at('chips', 'cooling');
+    show('phone', { kept });
+    tap('all');
+    expect([part('first') !== null, focused(), part('way'), kept.current]).toEqual([true, 'title', null, { way: [], open: null, group: null, seen: ['chips', 'cooling'] }]);
+    tap('from="fast-links"');
+    expect(all('[data-hub-connections-tick]').map((el) => el.closest('button').textContent)).toEqual(['Chips seen']);
+  });
+
+  it('it is kept as it changes: taken away and drawn again it is as it was, an open stop and a phone\'s group too; another player\'s ref starts anew', () => {
+    const kept = { current: null };
+    show('phone', { kept });
+    tap('from="data-centers"');
+    tap('turn="boughtBy"');
+    tap('turn="goesWith"');
+    show('phone', { kept });
+    expect([named('middle'), named('group'), named('stop')]).toEqual([['data-centers'], ['goesWith'], ['building-crews', 'grid-equipment', 'home-internet']]);
+    tap('stop="grid-equipment"');
+    show('beside', { kept });
+    expect([open(), lines()[1]]).toEqual([['grid-equipment'], 'Grid equipment']);
+    show('beside', { kept: { current: null } });
+    expect(part('first')).not.toBeNull();
+  });
+});
+
+describe('a phone\'s groups, one at a time', () => {
+  const groupLine = () => part('group').textContent;
+
+  it('the first that has something, its words under it, an arrow named by where it leads, and none where it leads nowhere', () => {
+    show('phone', { kept: at('chips') });
+    expect([groupLine(), named('stop').length, named('turn')]).toEqual([GROUPS.needs, 4, ['boughtBy']]);
+    expect([part('turn').getAttribute('aria-label'), part('group').getAttribute('aria-live')]).toEqual([GROUPS.boughtBy, 'polite']);
+    expect(document.getElementById(q('[role="group"]').getAttribute('aria-labelledby')).textContent).toBe(GROUPS.needs);
+    pressOn('turn="boughtBy"');
+    expect([groupLine(), named('stop'), named('turn'), lines()[1]]).toEqual([GROUPS.boughtBy, ['data-centers', 'phones', 'cars'], ['needs', 'goesWith'], '11 things are tied to chips. Tap one to see how.']);
+  });
+
+  it('an arrow that goes with its press hands the focus to the other one', () => {
+    show('phone', { kept: at('chips') });
+    pressOn('turn="boughtBy"');
+    expect(focused()).toBe('turn=goesWith');
+    pressOn('turn="goesWith"');
+    expect([named('turn'), focused()]).toEqual([['boughtBy'], 'turn=boughtBy']);
+  });
+
+  it('a group with nothing in it is passed by; with one group there is no arrow at all', () => {
+    show('phone', { kept: at('cars') });
+    expect(named('turn')).toEqual(['goesWith']);
+    show('phone', { kept: at('hospitals') });
+    expect([named('turn'), groupLine()]).toEqual([[], GROUPS.needs]);
+  });
+
+  const touch = (type, points, key = 'touches') => act(() => { part('map').dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { [key]: points.map(([clientX, clientY]) => ({ clientX, clientY })) })); });
+  const swipe = (from, to) => { touch('touchstart', from); touch('touchend', to, 'changedTouches'); };
+  it('a swipe to the left goes on and one to the right goes back; a short one, one that goes down, and one with two fingers do nothing', () => {
+    show('phone', { kept: at('chips') });
+    swipe([[300, 200]], [[180, 210]]);
+    expect(named('group')).toEqual(['boughtBy']);
+    swipe([[100, 200]], [[240, 190]]);
+    expect(named('group')).toEqual(['needs']);
+    swipe([[100, 200]], [[240, 190]]);
+    swipe([[300, 200]], [[255, 200]]);
+    swipe([[300, 200]], [[200, 320]]);
+    swipe([[300, 200], [320, 260]], [[150, 200]]);
+    expect(named('group')).toEqual(['needs']);
+    expect(part('map').style.touchAction).toBe('pan-y pinch-zoom');
+  });
+
+  it('a stop from a group is closed into that group', () => {
+    show('beside', { kept: at('chips') });
+    const kept = at('chips');
+    show('beside', { kept });
+    tap('stop="memory"');
+    show('phone', { kept });
+    expect(part('map').dataset.hubConnectionsMap).toBe('pair');
+    tap('back');
+    expect(named('group')).toEqual(['goesWith']);
+  });
+});
+
+describe('the companies', () => {
+  it('only the smaller ones can be pressed, and the one pressed is handed on; the big names are text', () => {
+    show('beside', { kept: at('chips') });
+    expect(named('company')).toEqual(['ALGM', 'RMBS', 'SMTC']);
+    tap('company="RMBS"');
+    expect(did).toEqual({ directions: [], companies: ['RMBS'] });
+    for (const el of all('button, a')) expect(el.textContent).not.toMatch(/Nvidia|Broadcom|AMD/);
+  });
+
+  it('with none of the smaller ones: "Only big names here" and the names; with none of the big ones no line for them; with none at all no part', () => {
+    show('beside', { kept: at('design-software') });
+    expect([lines().slice(2, 4), named('company')]).toEqual([['Only big names here', 'Synopsys, Cadence, Arm'], []]);
+    show('beside', { kept: at('machine-parts') });
+    expect([named('company'), lines().some((line) => line.includes('ig names'))]).toEqual([['UCTT', 'AEIS', 'MKSI'], false]);
+    show('beside', { places: PLACES.map((place) => (place.id === 'chips' ? { ...place, smaller: [], big: [] } : place)), kept: at('chips') });
+    expect(lines()).toEqual(['Chips', '11 things are tied to chips. Tap one to see how.', 'Make it my direction']);
+  });
+
+  it('a company called by its ticker is named once', () => {
+    show('beside', { places: PLACES.map((place) => (place.id === 'chips' ? { ...place, smaller: [{ name: 'MKS', symbol: 'MKS', does: 'Parts for machines' }] } : place)), kept: at('chips') });
+    expect(part('company').textContent).toBe('MKSParts for machines');
+  });
+});
+
+describe('what it takes as a direction', () => {
+  it('the place in the middle, or the stop that is open', () => {
+    show('phone', { kept: at('chips') });
+    tap('direction');
+    tap('stop="testing-and-packaging"');
+    tap('direction');
+    expect(did).toEqual({ directions: ['chips', 'testing-and-packaging'], companies: [] });
+  });
+});
+
+describe('read aloud', () => {
+  it('the box\'s words are one polite place that stays while a stop opens and closes, and is a new one with the next place', () => {
+    show('beside', { kept: at('chips') });
+    const region = part('said');
+    expect([region.getAttribute('aria-live'), region.getAttribute('aria-atomic'), region.querySelectorAll('button').length]).toEqual(['polite', 'true', 0]);
+    tap('stop="cooling"');
+    expect([part('said') === region, region.textContent.startsWith(GROUPS.goesWith)]).toEqual([true, true]);
+    tap('walk');
+    expect(part('said') === region).toBe(false);
+  });
+
+  it('a picture, a line, a tick\'s sign and a walk\'s dashes say nothing of their own', () => {
+    show('beside', { kept: at('chips', 'cooling') });
+    for (const el of all('svg, [data-hub-connections-tick]')) expect(el.closest('[aria-hidden="true"]'), el.outerHTML.slice(0, 90)).not.toBeNull();
+  });
+
+  it('the headings: the first screen\'s and a place\'s are the second level, the companies\' under it the third', () => {
+    show('beside');
+    expect(all('h1, h2, h3, [role="heading"]').map((el) => el.tagName)).toEqual(['H2']);
+    tap('from="chips"');
+    expect(all('h1, h2, h3, [role="heading"]').map((el) => [el.textContent, el.getAttribute('aria-level')])).toEqual([['Chips', null], ['Smaller companies first', '3']]);
+  });
+});
+
+describe('the room the box holds beside the map', () => {
+  it('what it can say about the place and each of its stops lies under it, unseen, unheard and out of reach of every key; the other forms hold none', () => {
+    show('beside', { kept: at('chips') });
+    const held = all('[data-hub-connections-holds]');
+    expect(held.map((el) => [el.getAttribute('aria-hidden'), el.style.visibility, el.querySelectorAll('button, a, h1, h2, h3, [tabindex], [role], [aria-live]').length])).toEqual(Array.from({ length: 12 }, () => ['true', 'hidden', 0]));
+    // Each says what the box itself does with that stop open.
+    const words = (el) => el.textContent;
+    expect(words(held[0])).toBe([...part('box').firstElementChild.children].map(words).join(''));
+    for (const [i, id] of named('stop').entries()) {
+      tap(`stop="${id}"`);
+      expect(words(all('[data-hub-connections-holds]')[i + 1]), id).toBe([...part('box').firstElementChild.children].map(words).join(''));
+    }
+    for (const form of ['under', 'phone']) { show(form, { kept: at('chips') }); expect(part('holds')).toBeNull(); }
+  });
+});
+
+describe('every place and every stop of the sample', () => {
+  const dayOf = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
+  const inside = (name) => name[0].toLowerCase() + name.slice(1);
+  const PLACE = Object.fromEntries(PLACES.map((place) => [place.id, place]));
+  /** Its rows, by the page's own words: all three groups, without one that leads to a place that has none. */
+  const own = (place) => Object.keys(GROUPS).flatMap((group) => place[group].map((row) => ({ ...row, group }))).filter((row) => Object.keys(GROUPS).some((group) => PLACE[row.to][group].length > 0));
+  const companies = ({ smaller, big }) => [
+    ...(smaller.length + big.length === 0 ? [] : [smaller.length > 0 ? 'Smaller companies first' : 'Only big names here']),
+    ...smaller.map(({ name, symbol, does }) => `${name}${name === symbol ? '' : symbol}${does}`),
+    ...(big.length === 0 ? [] : [`${smaller.length > 0 ? 'Big names: ' : ''}${big.map(({ name }) => name).join(', ')}`]),
+  ];
+
+  it.each(['beside', 'phone'])('%s: each says its own words, its own number and its own source', (form) => {
+    const seen = [];
+    for (const place of PLACES.filter((one) => own(one).length > 0)) {
+      const rows = own(place);
+      show(form, { kept: at(place.id) });
+      const tied = rows.length === 1 ? `One thing is tied to ${inside(place.name)}. Tap it to see how.` : `${rows.length} things are tied to ${inside(place.name)}. Tap one to see how.`;
+      expect(lines(), place.id).toEqual([place.name, tied, ...companies(place), 'Make it my direction']);
+      for (const row of rows) {
+        if (form === 'phone' && named('group')[0] !== row.group) { const turns = named('turn'); tap(`turn="${turns.includes(row.group) ? row.group : turns.at(-1)}"`); }
+        if (form === 'phone' && named('group')[0] !== row.group) tap(`turn="${row.group}"`);
+        tap(`stop="${row.to}"`);
+        const to = PLACE[row.to];
+        const around = own(to).length;
+        expect(lines(), `${place.id} to ${row.to}`).toEqual([
+          ...(form === 'phone' ? [`Back to ${inside(place.name)}`] : []), GROUPS[row.group], to.name, row.say, `${row.fact} ${row.source}, ${dayOf(row.day)}`, ...companies(to), ...(around > 1 ? [`See the ${around} things around it`] : []), 'Make it my direction',
+        ]);
+        seen.push(row);
+        tap(`stop="${row.to}"`);
+      }
+    }
+    expect(seen).toHaveLength(141);
+  }, 60_000);
+});
+
+describe('motion', () => {
+  const lights = () => all('[data-hub-monitor-light]').map((el) => el.closest('[data-hub-connections-line]').dataset.hubConnectionsLine);
+
+  it('a light runs along each line, along the lit one alone while a stop is open, and along none with reduced motion', () => {
+    show('beside', { kept: at('chips'), moves: true });
+    expect(new Set(lights())).toEqual(new Set(named('stop')));
+    tap('stop="cars"');
+    expect(new Set(lights())).toEqual(new Set(['cars']));
+    show('beside', { kept: at('chips') });
+    expect(lights()).toEqual([]);
+  });
+
+  /** Where a browser would have the pictures: the pressed one 70 px wide with its middle at 258, 469, and the one in the middle 132 px at 334, 257. */
+  const places = () => {
+    const before = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+      const box = (x, y, width) => ({ left: x - width / 2, top: y - width / 2, width, height: width });
+      if (this.matches('[data-hub-connections-stop] [data-hub-place-picture]')) return box(258, 469, 70);
+      return this.matches('[data-hub-connections-middle]') ? box(334, 257, 132) : before.call(this);
+    });
+  };
+  it('after a step the picture comes from where it was pressed, and the stops out of the middle; with reduced motion all of it stands there at once', () => {
+    places();
+    show('beside', { kept: at('chips'), moves: true });
+    tap('stop="fast-links"');
+    tap('walk');
+    expect(part('middle').style.transform).toMatch(/^translateX\(-76px\) translateY\(212px\) scale\(0\.5303\d*\)$/);
+    expect(all('[data-hub-connections-stop]').every((el) => Number(el.style.opacity) < 1 && el.style.transform.includes('scale(0.3)'))).toBe(true);
+    show('beside', { kept: at('chips') });
+    tap('stop="fast-links"');
+    tap('walk');
+    expect([part('middle').style.transform, ...all('[data-hub-connections-stop]').map((el) => el.style.transform)].every((transform) => transform === 'none')).toBe(true);
+  });
+
+  it('a stop that is opened or closed moves none of the others', () => {
+    show('beside', { kept: at('chips'), moves: true });
+    const before = all('[data-hub-connections-stop]');
+    tap('stop="cars"');
+    expect(all('[data-hub-connections-stop]').every((el, i) => el === before[i])).toBe(true);
+  });
+});
+
+it('every button is at least 44 px high, and none has a size of its own, which the app would take from it', () => {
+  const heights = () => all('button').map((el) => [el.textContent.slice(0, 20), parseFloat(el.style.minHeight || el.style.height) || null]);
+  for (const form of Object.keys(WIDTHS)) {
+    show(form);
+    tap('from="chips"');
+    tap('stop="testing-and-packaging"');
+    for (const [name, height] of heights()) expect(height, `${form}: ${name}`).toBeGreaterThanOrEqual(44);
+    expect(all('button').filter((el) => /\d/.test(el.style.fontSize))).toEqual([]);
+  }
+});

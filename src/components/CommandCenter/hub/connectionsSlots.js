@@ -1,6 +1,7 @@
 // src/components/CommandCenter/hub/connectionsSlots.js
 //
-// Connections — WHERE EVERYTHING STANDS ON THE MAP, pure: the approved drawing's own places and lines (its `slots` and `line`), in px of the map's box.
+// Connections — WHERE EVERYTHING STANDS ON THE MAP, pure: the approved drawing's own places and lines (its `slots` and `line`), in px of the map's box;
+// and the tab's three forms, by its own width (`formOf`).
 //   - WIDE: the place in the middle, what it needs on the left, who buys it on the right, what goes with it in a row below. With nothing below, the
 //     middle and both sides stand 50 px lower, in the middle of the map, whose height stays the same.
 //   - ON A PHONE one group at a time, under the place; the height is the same for all groups of a place, so nothing jumps between them.
@@ -10,6 +11,19 @@
 // Reads only its arguments. A group holds at most four rows, as the data file says.
 
 import { GROUPS } from './connectionsModel';
+
+/** The box's own width where it stands beside the map. */
+export const BOX_WIDTH = 296;
+const EDGES = 2;
+
+/**
+ * The box beside the map from 900 px, under it from 620 px, and under 620 px a phone's, with one group at a time. `inARow` is how many places a row
+ * of "All places" holds, and `map` the width the map has inside the frame's two edges.
+ */
+export function formOf(width) {
+  const [isBeside, isPhone] = [width >= 900, width < 620];
+  return { isBeside, isPhone, inARow: isBeside ? 8 : isPhone ? 3 : 4, map: width - EDGES - (isBeside ? BOX_WIDTH : 0) };
+}
 
 /** The map's height: wide; on a phone with a group of more than two, and without one; and with a stop open there. */
 export const MAP_HEIGHTS = /* @__PURE__ */ Object.freeze({ wide: 512, tall: 432, short: 336, pair: 172 });

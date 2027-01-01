@@ -48,8 +48,8 @@ export function createBodyLoader(load) {
   };
 }
 
-/** A rejected load, or a body that throws while rendering: the fallback in its place. */
-class BodyBoundary extends Component {
+/** A rejected load, or a body that throws while rendering: the fallback in its place. Connections' screens stand in one too (sections/ConnectionsTab.jsx). */
+export class BodyBoundary extends Component {
   constructor(props) {
     super(props);
     this.state = { failed: false };

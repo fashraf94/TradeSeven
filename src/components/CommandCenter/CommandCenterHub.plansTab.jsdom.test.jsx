@@ -18,6 +18,8 @@ import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({ form: 'allowlist' }));
+// These rows hold THE FIVE, so the sixth's switch is off here. Who has Connections is CommandCenterHub.connections.jsdom.test.jsx's to hold.
+vi.mock('../../config/connectionsFlags', () => ({ CONNECTIONS_MODE: 'off' }));
 vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
 vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
 vi.mock('../../config/sharedResearchFlags', () => ({ SHARED_RESEARCH_MODE: 'off', SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']), get SHARED_RESEARCH_FORM_MODE() { return f.form; } }));
@@ -871,6 +873,6 @@ it('the tab\'s words and its scope are named in these files only: those reached 
   const root = path.resolve(process.cwd(), 'src');
   const files = fs.readdirSync(root, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$|__fixtures__|__testsupport__/.test(name));
   const readers = (word) => files.filter((name) => fs.readFileSync(path.join(root, name), 'utf8').includes(word)).map((name) => name.replace('components/CommandCenter/', '')).sort();
-  expect(readers('PLANS_HUB_COPY')).toEqual(['BookSheets.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/monitorCopy.js', 'hub/monitorDigModel.js', 'hub/monitorModel.js', 'hub/pilotBand.js', 'hub/planBoardModel.js', 'hub/replayModel.js', 'sections/BookOverview.jsx', 'sections/DirectionBox.jsx', 'sections/FollowedShort.jsx', 'sections/GuideExample.jsx', 'sections/GuideMeet.jsx', 'sections/GuideThought.jsx', 'sections/GuidedWork.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx', 'sections/MonitoringSection.jsx', 'sections/PilotSections.jsx', 'sections/PlanBoard.jsx', 'sections/PlanChart.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx', 'sections/PlansTab.jsx', 'sections/RunPanel.jsx']);
+  expect(readers('PLANS_HUB_COPY')).toEqual(['BookSheets.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/monitorCopy.js', 'hub/monitorDigModel.js', 'hub/monitorModel.js', 'hub/pilotBand.js', 'hub/planBoardModel.js', 'hub/replayModel.js', 'sections/BookOverview.jsx', 'sections/ConnectionsTab.jsx', 'sections/DirectionBox.jsx', 'sections/FollowedShort.jsx', 'sections/GuideExample.jsx', 'sections/GuideMeet.jsx', 'sections/GuideThought.jsx', 'sections/GuidedWork.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx', 'sections/MonitoringSection.jsx', 'sections/PilotSections.jsx', 'sections/PlanBoard.jsx', 'sections/PlanChart.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx', 'sections/PlansTab.jsx', 'sections/RunPanel.jsx']);
   expect(readers('HubPlansContext')).toEqual(['BookLayout.jsx', 'BookSheets.jsx', 'CommandCenterHub.jsx', 'GuideScope.jsx', 'HubPlansScope.jsx', 'PilotBand.jsx', 'ShadowStage.jsx', 'hub/hubBookRead.js', 'sections/BookOverview.jsx', 'sections/FollowedRows.jsx', 'sections/FollowedShort.jsx', 'sections/PlansTab.jsx']);
 });

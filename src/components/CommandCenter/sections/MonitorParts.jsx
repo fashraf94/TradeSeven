@@ -236,10 +236,10 @@ export function DayAlone({ day, form }) {
   );
 }
 
-/** A small light that runs along `points`, once every few seconds, by the app's own token. */
-export function Light({ points, color, r = 2.6, reducedMotion }) {
+/** A small light that runs along `points`, once every few seconds, by the app's own token. `delay`: when it sets out first, where there are several. */
+export function Light({ points, color, r = 2.6, delay = 0, reducedMotion }) {
   if (reducedMotion) return null;
-  const run = { ...motionToken('smooth', { reducedMotion }), repeat: Infinity, repeatDelay: 1.6 };
+  const run = { ...motionToken('smooth', { reducedMotion }), delay, repeat: Infinity, repeatDelay: 1.6 };
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
   return <motion.circle data-hub-monitor-light="" r={r} initial={{ cx: xs[0], cy: ys[0], opacity: 0 }} animate={{ cx: xs, cy: ys, opacity: [0, 1, 1, 1, 1, 1, 1, 1, 0] }} transition={run} style={{ fill: color }} />;
 }

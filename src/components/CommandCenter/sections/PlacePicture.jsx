@@ -20,14 +20,14 @@ const Drawn = /* @__PURE__ */ React.memo(function Drawn({ id }) {
 });
 
 /** The ring of a picture that is nothing special: in the walk, and on the shelf. */
-const RING = `inset 0 0 0 1.5px ${tint('scrim', 0.16)}`;
+const plainRing = () => `inset 0 0 0 1.5px ${tint('scrim', 0.16)}`;
 
 /**
  * @param {string} p.id      the drawing's id, a place's `picture`
  * @param {number|string} p.size  its width and height
  * @param {string} [p.ring]  its ring and glow, as a box-shadow
  */
-export default function PlacePicture({ id, size, ring = RING }) {
+export default function PlacePicture({ id, size, ring = plainRing() }) {
   return (
     <span aria-hidden="true" data-hub-place-picture={id} style={{ display: 'block', flex: 'none', width: size, height: size, borderRadius: '50%', overflow: 'hidden', background: `radial-gradient(circle at 50% 30%, ${cssVar('bg-elevated')}, ${C.surface})`, boxShadow: ring }}>
       <svg viewBox={WINDOW} style={{ display: 'block', width: '100%', height: '100%' }}><Drawn id={id} /></svg>
