@@ -20,7 +20,7 @@ export function standing(facts, symbol) {
   const { phase, day, step, started, signed, state } = facts, lastDay = day === DAYS.length - 1, side = facts.sideOf(symbol), mine = side === 'mine', free = side === 'free', board = side === 'board', after = phase === 'after';
   const place = (mine ? facts.lineup(day) : side === 'rival' ? facts.rivalLineup(day) : []).indexOf(symbol), joins = mine && place < 0;
   const today = started && place >= 0 ? (mine ? facts.stockDay : facts.rivalDay)(symbol, day, step, place) : null, live = mine && !after ? today : null;
-  const making = state.writing?.symbol === symbol ? state.writing.by : null, has = !making && (mine || free || board) && facts.hasPlan(symbol), wait = has && free ? facts.waits(symbol) : null;
+  const making = state.writing[symbol] || null, has = !making && (mine || free || board) && facts.hasPlan(symbol), wait = has && free ? facts.waits(symbol) : null;
   const planDay = joins ? signed.from : after ? day + 1 : free ? facts.joinDay : day, planPlace = mine ? Math.max(0, facts.lineup(planDay).indexOf(symbol)) : board ? 0 : LAST_PLACE;
   const start = wait?.price ?? (free ? facts.price(symbol) : facts.startOn(symbol, planDay)), style = live ? live.style : facts.styleFor(symbol), tie = tieModel(facts);
   return {

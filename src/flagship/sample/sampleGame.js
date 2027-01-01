@@ -46,7 +46,7 @@ function weekAt(startAt, loadout = LOADOUT) {
     startAt, stage: drafted ? 'week' : startAt, loadout, nextLoadout: null,
     picks: drafted ? finishDraft(FIRST_TWO, loadout) : FIRST_TWO, chosen: drafted ? everyOwnPick() : [], draft: freshDraft(),
     phase: 'before', day: 0, step: 0,
-    lineups: {}, locked: {}, styles: {}, written: {}, writing: null, signed: null, passed: false,
+    lineups: {}, locked: {}, styles: {}, written: {}, writing: {}, signed: null, passed: false,
     study: {}, watching: {}, carried: {}, question: null, looking: false,
     orders: { check: 'ask', fell: 'support', away: 'coach' }, calls: {}, notes: {},
   };
@@ -75,8 +75,9 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     facts = null;
   }
   const setDraft = (change) => set((s) => ({ draft: { ...s.draft, ...change } }));
-  /** Three clocks that do not wait for each other: the week (or the draft), the agents at work, and the clock on the player's pick. */
+  /** Clocks that do not wait for each other: 'week' (or the draft), 'pick' for the player's own, 'look' for the free agents, and one for every plan being written. */
   const later = (clock, ms, then) => { clearTimeout(timers[clock]); if (listeners.size) timers[clock] = setTimeout(then, ms); };
+  const stopAll = () => Object.values(timers).forEach(clearTimeout);
 
   // ── The draft ─────────────────────────────────────────────────────────────
 
@@ -177,6 +178,16 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     if (!reachCheck(day)) set({ day, step: CLOSE, phase: day === 0 ? 'after' : 'over' });
   }
 
+  // ── The agents at work ────────────────────────────────────────────────────
+
+  const look = () => later('look', WAIT.look, () => set({ looking: false }));
+  const written = (symbol) => set((s) => ({ written: { ...s.written, [symbol]: true }, writing: Object.fromEntries(Object.entries(s.writing).filter(([other]) => other !== symbol)) }));
+  /** The coach writes the trade, then Shadow checks the reason. */
+  function write(symbol, by) {
+    set((s) => ({ writing: { ...s.writing, [symbol]: by } }));
+    later(`plan ${symbol}`, by === 'coach' ? WAIT.writeTrade : WAIT.checkReason, () => { if (by === 'coach') write(symbol, 'shadow'); else written(symbol); });
+  }
+
   /** From this moment on, or from the next bell. */
   const fromNow = () => {
     if (state.stage !== 'week') return { day: 0, step: 0 };
@@ -209,7 +220,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
         set(quiet ? { day: 2, step: 0, phase: 'before' } : { day: 1, step: 0, phase: 'open' });
         if (!quiet) later('week', WAIT.tuesday, weekStep);
       } else if (phase === 'over') {
-        clearTimeout(timers.team);
+        stopAll();
         set((s) => weekAt(STARTS.indexOf(s.startAt) > 1 ? 'monday' : 'loadout', s.nextLoadout || s.loadout));
       }
     },
@@ -234,12 +245,10 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
       const from = fromNow();
       set((s) => ({ styles: snapshot().roster(from.day).reduce((styles, symbol) => withStyle(styles, symbol, style, from), s.styles) }));
     },
-    /** Ask both agents to write a plan for a stock that has none: the coach the trade, then Shadow the reason. */
+    /** Ask both agents to write a plan for a stock that has none. */
     writePlan(symbol) {
-      const done = () => set((s) => ({ written: { ...s.written, [symbol]: true }, writing: null }));
-      if (quiet) { done(); return; }
-      set({ writing: { symbol, by: 'coach' } });
-      later('team', WAIT.writeTrade, () => { set({ writing: { symbol, by: 'shadow' } }); later('team', WAIT.checkReason, done); });
+      if (state.writing[symbol] || snapshot().hasPlan(symbol)) return;
+      if (quiet) written(symbol); else write(symbol, 'coach');
     },
     watch: (symbol) => set((s) => ({ watching: { ...s.watching, [symbol]: !s.watching[symbol] } })),
     carry: (symbol) => set((s) => ({ carried: { ...s.carried, [symbol]: !s.carried[symbol] } })),
@@ -247,9 +256,9 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     // the free agents
     /** A question for the team. For the two the score asks, both agents look through every free agent first. */
     ask(question) {
-      const look = !quiet && (question === 'up' || question === 'safe');
-      set({ question, looking: look });
-      if (look) later('team', WAIT.look, () => set({ looking: false }));
+      const looking = !quiet && (question === 'up' || question === 'safe');
+      set({ question, looking });
+      if (looking) look();
     },
     /** A signing brings its plan along, as bold as it was. */
     sign(symbol, drop, style) {
@@ -286,8 +295,10 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
       startClock();
       if (state.stage === 'draft' && state.draft.running) later('week', WAIT.otherTeam, draftStep);
       if (state.stage === 'week' && state.phase === 'open') later('week', WAIT.halfHour, weekStep);
+      if (state.looking) look();
+      Object.entries(state.writing).forEach(([symbol, by]) => write(symbol, by));
     }
-    return () => { listeners.delete(listen); if (!listeners.size) Object.values(timers).forEach(clearTimeout); };
+    return () => { listeners.delete(listen); if (!listeners.size) stopAll(); };
   }
 
   if (startAt === 'check') reachCheck(0);

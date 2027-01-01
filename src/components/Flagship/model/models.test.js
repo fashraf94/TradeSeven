@@ -42,8 +42,11 @@ const ui = (...moves) => moves.reduce(uiReducer, START);
 
 // ── Every model of a moment ─────────────────────────────────────────────────
 
-/** A stock to look at: the one they argue about, one of ours, or any. */
-const anyStock = (facts, random) => { const luck = random(); return facts.phase === 'check' && luck < 0.5 ? facts.check(facts.day).symbol : luck < 0.4 ? pick(facts.roster(facts.day), random) : pick(SLATE, random).symbol; };
+/** A stock to look at: the one they argue about or write a plan for, one of ours, or any. */
+const anyStock = (facts, random) => {
+  const luck = random(), busy = facts.phase === 'check' ? facts.check(facts.day).symbol : Object.keys(facts.state.writing)[0];
+  return busy && luck < 0.5 ? busy : luck < 0.4 ? pick(facts.roster(facts.day), random) : pick(SLATE, random).symbol;
+};
 
 /** A stock's own page with its three views. */
 function pageOf(facts, symbol, at) {

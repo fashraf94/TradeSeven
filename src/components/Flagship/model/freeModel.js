@@ -62,7 +62,7 @@ export const freeHero = (facts, ui) => (facts.canSign && !facts.state.looking ? 
 
 function cardModel(facts, symbol, room) {
   const { signed, canSign, state, joinDay, day, started, study } = facts, { shadow, coach } = facts.answer(), { name } = facts.stock(symbol);
-  const making = state.writing?.symbol === symbol ? state.writing.by : null, has = !making && facts.hasPlan(symbol), wait = has && !signed ? facts.waits(symbol) : null;
+  const making = state.writing[symbol] || null, has = !making && facts.hasPlan(symbol), wait = has && !signed ? facts.waits(symbol) : null;
   const place = signed ? Math.max(0, facts.lineup(joinDay).indexOf(symbol)) : LAST_PLACE, says = voicesOf(facts, { symbol, side: 'free' }), quiet = ({ line }) => ({ line });
   const plan = !has ? null : signed ? drawPlan(facts, { symbol, style: facts.styleFor(symbol), place, day: joinDay }) : planFor(facts, symbol, wait);
   const goldCard = canSign && symbol === coach && symbol !== shadow, named = canSign && (symbol === shadow || symbol === coach);

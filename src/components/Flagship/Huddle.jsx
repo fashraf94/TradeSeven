@@ -9,16 +9,14 @@ import { ChevronDown } from 'lucide-react';
 import { C, LAYER, TOUCH, tint, type } from './gameStyle';
 import { BODY, PARTS } from './huddle/parts';
 import { Choices } from './parts/Buttons';
-import { useDialog, useKeepFocus } from './parts/useDialog';
-import { momentOf } from './model/huddleModel';
+import { useDialog } from './parts/useDialog';
 
 /** @param {Object} on close(), to(part), and what the three parts need (see each of them) */
 export default function Huddle({ facts, ui, calm, on }) {
   const box = useRef(null), part = ui.huddlePart, Body = BODY[part];
   useDialog(box, on.close, false);
-  useKeepFocus(box, `${momentOf(facts)}:${part}`);
   return (
-    <section ref={box} aria-label="Huddle" tabIndex={-1} style={{ position: 'absolute', zIndex: LAYER.bar, inset: '8px 0 0', display: 'flex', flexDirection: 'column', borderRadius: '26px 26px 0 0', background: `linear-gradient(180deg, ${C.sheet} 0%, ${C.panel} 190px)`, boxShadow: `0 -1.5px 0 ${tint('white', 17)}, 0 -16px 44px ${C.drop}`, overflow: 'hidden', outline: 'none', animation: 'fg-sheet .26s ease-out both' }}>
+    <section ref={box} aria-label="Huddle" tabIndex={-1} style={{ position: 'absolute', zIndex: LAYER.bar, inset: '8px 0 0', display: 'flex', flexDirection: 'column', borderRadius: '26px 26px 0 0', background: `linear-gradient(180deg, ${C.sheet} 0%, ${C.panel} 190px)`, boxShadow: `0 -1.5px 0 ${tint('white', 17)}, 0 -16px 44px ${C.drop}`, overflow: 'hidden', animation: 'fg-sheet .26s ease-out both' }}>
       <div aria-hidden="true" style={{ position: 'absolute', left: '50%', top: 8, width: 40, height: 4, marginLeft: -20, borderRadius: 2, background: tint('white', 30) }} />
       <div style={{ flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 50, padding: '8px 8px 0 18px' }}>
         <h1 style={{ margin: 0, ...type(20, 25, 800, -0.03) }}>Huddle</h1>

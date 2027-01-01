@@ -360,11 +360,29 @@ describe('the free agents', () => {
   it('get a plan when the player asks for one: the trade first, then the reason', () => {
     const { act, facts, state } = open({ startAt: 'wednesday' }), bare = facts().free().map((f) => f.symbol).find((s) => !facts().hasPlan(s));
     act.writePlan(bare);
-    expect(state().writing).toEqual({ symbol: bare, by: 'coach' });
-    until(() => state().writing?.by === 'shadow');
+    expect(state().writing).toEqual({ [bare]: 'coach' });
+    until(() => state().writing[bare] === 'shadow');
     expect(facts().hasPlan(bare)).toBe(false);
-    until(() => !state().writing);
+    until(() => !state().writing[bare]);
     expect(facts().hasPlan(bare)).toBe(true);
+    act.writePlan(bare); // it has one now
+    expect(state().writing).toEqual({});
+  });
+
+  it('two plans and a search at the same time all come to an end, also when the player leaves in the middle', () => {
+    const { game, act, facts, state, leave } = open({ startAt: 'wednesday' }), [one, two] = facts().free().map((f) => f.symbol).filter((s) => !facts().hasPlan(s));
+    act.writePlan(one);
+    vi.advanceTimersByTime(600);
+    act.writePlan(two);
+    act.ask('up');
+    vi.advanceTimersByTime(200);
+    leave();
+    vi.advanceTimersByTime(60_000);
+    expect(state()).toMatchObject({ writing: { [one]: 'coach', [two]: 'coach' }, looking: true });
+    const again = game.subscribe(() => {});
+    until(() => !state().looking && Object.keys(state().writing).length === 0, 4000);
+    expect([one, two].map((s) => facts().hasPlan(s))).toEqual([true, true]);
+    again();
   });
 });
 

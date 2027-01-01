@@ -15,7 +15,7 @@ export default function Over({ label, onClose = null, calm = false, background =
   useDialog(box, onClose);
   return createPortal(
     <div ref={box} data-flagship data-calm={calm || undefined} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
-      style={{ position: 'fixed', inset: 0, zIndex: LAYER.over, maxWidth: ROOM.phone, margin: '0 auto', boxShadow: `0 0 0 100vmax ${C.ground}`, display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top, 0px)', background, outline: 'none', animation: 'fg-sheet .24s ease-out both' }}>
+      style={{ position: 'fixed', inset: 0, zIndex: LAYER.over, maxWidth: ROOM.phone, margin: '0 auto', boxShadow: `0 0 0 100vmax ${C.ground}`, display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top, 0px)', background, animation: 'fg-sheet .24s ease-out both' }}>
       {children}
     </div>,
     document.body,

@@ -99,6 +99,7 @@ ${ROOT}, ${ROOT} *, ${ROOT} *::before, ${ROOT} *::after { box-sizing: border-box
 ${ROOT} { font-family: ${FONT}; font-size: 14px; line-height: 20px; color: var(--ft-ink); -webkit-font-smoothing: antialiased; }
 ${ROOT} button { font-family: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
 ${ROOT} :focus-visible { outline: 2px solid var(--ft-ink); outline-offset: 2px; }
+${ROOT}[tabindex="-1"]:focus, ${ROOT} [tabindex="-1"]:focus { outline: none; }
 ${ROOT} button:active:not(:disabled) { transform: scale(.985); }
 ${ROOT} [data-scroll] { scrollbar-width: none; }
 ${ROOT} [data-scroll]::-webkit-scrollbar { display: none; }

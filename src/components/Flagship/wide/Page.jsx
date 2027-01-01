@@ -44,7 +44,7 @@ export default function Page({ facts, ui, on, roomy, more = null }) {
 
   const plan = () => <AnalysisView facts={facts} page={page} opened={ui.opened} on={on} more={more} />, proof = () => (view === 'chart' ? <ChartView key={symbol} facts={facts} page={page} wide /> : <BombView key={symbol} facts={facts} page={page} />);
   return (
-    <section ref={box} role="dialog" aria-label={page.name ? `${symbol}, ${page.name}` : symbol} tabIndex={-1} style={{ position: 'absolute', inset: '8px 24px 20px', maxWidth: PAGE, margin: '0 auto', display: 'flex', flexDirection: 'column', borderRadius: 24, border: `1px solid ${tint('white', 16)}`, background: C.panel, overflow: 'hidden', outline: 'none', animation: 'fg-fade .22s ease-out both' }}>
+    <section ref={box} role="dialog" aria-label={page.name ? `${symbol}, ${page.name}` : symbol} tabIndex={-1} style={{ position: 'absolute', inset: '8px 24px 20px', maxWidth: PAGE, margin: '0 auto', display: 'flex', flexDirection: 'column', borderRadius: 24, border: `1px solid ${tint('white', 16)}`, background: C.panel, overflow: 'hidden', animation: 'fg-fade .22s ease-out both' }}>
       <Header page={page} direction={facts.loadout.direction} roomy={roomy} onClose={on.close} />
       {roomy ? (
         <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(360px, 46fr) minmax(0, 54fr)' }}>

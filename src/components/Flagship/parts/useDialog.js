@@ -1,24 +1,39 @@
 // src/components/Flagship/parts/useDialog.js
 //
-// What a page or a sheet over the game owes somebody on a keyboard or with a
-// screen reader: it takes the focus when it opens, keeps the Tab key inside,
-// closes on Escape, and gives the focus back to where it came from.
+// What the game owes somebody on a keyboard or with a screen reader. A page or
+// a sheet takes the focus when it opens, keeps the Tab key inside and closes on
+// Escape. And the keyboard never loses its place: most of the game's buttons go
+// away once they have done their work.
 
 import { useEffect, useRef } from 'react';
 
 const STOPS = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
 
+/** A part of the screen the keyboard can stand on as a whole. */
+const PART = '[tabindex="-1"]';
+const isThere = (el) => !!el?.isConnected && !el.disabled && getComputedStyle(el).visibility !== 'hidden';
+
 /**
- * A button that did its work may be gone with its question. If the keyboard was on it, it goes to the box it stood in.
- * @param {string} topic what the box is about; only a new one counts
+ * For the game as a whole. When the button the keyboard was on goes away, the
+ * part of the screen it stood in takes over. When that part went with it, as a
+ * page or a sheet does, the keyboard goes back to where it was before.
+ * @param {{ current: HTMLElement|null }} game the game's own box, for when nothing else is left
  */
-export function useKeepFocus(box, topic) {
-  const was = useRef(topic);
+export function useKeepPlace(game) {
+  /** Where the keyboard has been, newest first: { el, part }. */
+  const places = useRef([]);
   useEffect(() => {
-    if (was.current === topic) return;
-    was.current = topic;
-    if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
-  }, [box, topic]);
+    const note = ({ target }) => { if (target.closest('[data-flagship]')) places.current = [{ el: target, part: target.closest(PART) }, ...places.current.filter(({ el }) => el !== target)].slice(0, 20); };
+    document.addEventListener('focusin', note);
+    return () => document.removeEventListener('focusin', note);
+  }, []);
+  // after every change of the screen
+  useEffect(() => {
+    const [last, ...before] = places.current;
+    if (!last || document.activeElement !== document.body || isThere(last.el)) return;
+    places.current = before;
+    [last.part, ...before.map(({ el }) => el), game.current].find(isThere)?.focus({ preventScroll: true });
+  });
 }
 
 /**
@@ -30,7 +45,7 @@ export function useDialog(box, onClose, modal = true) {
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
   useEffect(() => {
-    const node = box.current, before = document.activeElement;
+    const node = box.current;
     if (!node) return undefined;
     node.focus({ preventScroll: true });
     const onKey = (e) => {
@@ -41,6 +56,6 @@ export function useDialog(box, onClose, modal = true) {
       if (e.shiftKey && (at === first || at === node)) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
     };
     node.addEventListener('keydown', onKey);
-    return () => { node.removeEventListener('keydown', onKey); if (before?.isConnected) before.focus?.({ preventScroll: true }); };
+    return () => node.removeEventListener('keydown', onKey);
   }, [box, modal]);
 }

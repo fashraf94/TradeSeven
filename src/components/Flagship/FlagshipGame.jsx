@@ -20,6 +20,7 @@ import StockPage from './StockPage';
 import WeekFrame from './WeekFrame';
 import { roomFor } from './model/freeModel';
 import { loadoutFor } from './model/loadoutModel';
+import { useKeepPlace } from './parts/useDialog';
 import { useLayout } from './parts/useMedia';
 import { useGameUi } from './uiState';
 import WideDraft from './wide/Draft';
@@ -37,6 +38,7 @@ const FILL = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }
 export default function FlagshipGame({ game, calm = false, bar = true, more = null }) {
   const box = useRef(null), layout = useLayout(box), wide = layout === 'docked' || layout === 'roomy', roomy = layout === 'roomy';
   const facts = useSyncExternalStore(game.subscribe, game.snapshot), { act } = game, { stage, phase } = facts, { late } = facts.state.draft;
+  useKeepPlace(box);
   const [ui, go] = useGameUi(), openSheet = (what, when = 'now') => go.edit(what, loadoutFor(facts, when), when), { edit } = ui;
 
   // the clock ran out while the player was reading: show what the team took for them
@@ -77,7 +79,7 @@ export default function FlagshipGame({ game, calm = false, bar = true, more = nu
   );
 
   return (
-    <div ref={box} data-flagship data-layout={layout || undefined} data-calm={calm || undefined} style={{ position: 'relative', height: '100dvh', display: 'flex', flexDirection: 'column', paddingBottom: bar ? APP_BAR : 0, background: C.ground, overflow: 'hidden' }}>
+    <div ref={box} tabIndex={-1} data-flagship data-layout={layout || undefined} data-calm={calm || undefined} style={{ position: 'relative', height: '100dvh', display: 'flex', flexDirection: 'column', paddingBottom: bar ? APP_BAR : 0, background: C.ground, overflow: 'hidden' }}>
       <style>{GAME_CSS}</style>
       {layout && (wide ? wideScreens() : phoneScreens())}
     </div>

@@ -59,7 +59,7 @@ export default function WeekFrame({ facts, act, ui, go, calm, onEdit }) {
       <Stage facts={facts} tab={ui.tab} folded={ui.huddle} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
       <main style={{ position: 'relative', flex: 1, minHeight: 0 }}>
         {/* the tab stays as it was under the Huddle, out of sight and out of reach */}
-        <div ref={scroller} data-scroll style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', ...(ui.huddle && AWAY) }}>
+        <div ref={scroller} tabIndex={-1} data-scroll style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', ...(ui.huddle && AWAY) }}>
           <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', paddingBottom: FOOT }}>{tab()}</div>
           {/* room to scroll the tapped card clear of the sheet: there at once when it opens, gone gently when it closes */}
           <div aria-hidden="true" style={{ height: sheet ? Math.max(0, room + 24 - FOOT) : 0, transition: sheet ? 'none' : glide('height', 0.3) }} />

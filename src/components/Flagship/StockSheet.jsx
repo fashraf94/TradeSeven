@@ -13,7 +13,7 @@ import { PlanInPlay } from './parts/PlanParts';
 export default function StockSheet({ sheet, coach, direction, onClose, onSee, onStyle, onAct, boxRef }) {
   const { symbol, name, inDirection, plan, shadow, coach: gold, see, act } = sheet;
   return (
-    <section ref={boxRef} aria-label={symbol} style={{ position: 'absolute', zIndex: LAYER.bar, left: 10, right: 10, bottom: 8, maxHeight: 'calc(100% - 118px)', overflowY: 'auto', borderRadius: 22, border: `1.5px solid ${tint('white', 20)}`, background: C.sheet, boxShadow: `0 -10px 44px ${C.shade}`, padding: '10px 8px 14px 14px', animation: 'fg-sheet .24s ease-out both' }}>
+    <section ref={boxRef} tabIndex={-1} aria-label={symbol} style={{ position: 'absolute', zIndex: LAYER.bar, left: 10, right: 10, bottom: 8, maxHeight: 'calc(100% - 118px)', overflowY: 'auto', borderRadius: 22, border: `1.5px solid ${tint('white', 20)}`, background: C.sheet, boxShadow: `0 -10px 44px ${C.shade}`, padding: '10px 8px 14px 14px', animation: 'fg-sheet .24s ease-out both' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={type(21, 25, 800, -0.02)}>{symbol}</span>
         <span style={{ flex: 1, minWidth: 0, ...type(13, 17), color: C.ink3, ...ONE_LINE }}>{name}</span>

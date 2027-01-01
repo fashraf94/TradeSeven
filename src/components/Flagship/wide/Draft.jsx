@@ -75,7 +75,7 @@ function Board({ rows, coach, direction, roomy, onOpen }) {
         {roomy && <><span style={head}>Lately</span><span style={{ ...head, ...RIGHT }}>Normal day</span></>}
         <span /><span style={{ ...head, ...RIGHT, whiteSpace: 'nowrap' }}>Plan as a Star</span><LikesHead coach={coach} large />
       </div>
-      <ul data-scroll="bar" style={{ flex: 1, minHeight: 0, margin: 0, padding: '0 0 18px', overflowY: 'auto', overflowX: 'hidden', listStyle: 'none' }}>
+      <ul tabIndex={-1} data-scroll="bar" style={{ flex: 1, minHeight: 0, margin: 0, padding: '0 0 18px', overflowY: 'auto', overflowX: 'hidden', listStyle: 'none' }}>
         {rows.map(({ symbol, name, label, read, usual, inDirection, plan, likes, open }) => (
           <li key={symbol}>
             <button type="button" onClick={() => onOpen(symbol)} aria-pressed={open} aria-label={label} style={{ ...line(roomy), width: '100%', minHeight: 46, border: 0, borderTop: `1px solid ${tint('white', 7)}`, background: open ? soft(C.you, 16) : 'transparent', textAlign: 'left', cursor: 'pointer' }}>

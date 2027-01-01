@@ -114,7 +114,7 @@ export default function Sheet({ facts, edit, calm, roomy, on }) {
   const box = useRef(null), coach = edit.what === 'coach';
   useDialog(box, on.close, false);
   return (
-    <div ref={box} role="dialog" aria-label={coach ? 'Your coach' : 'Your direction'} tabIndex={-1} style={{ position: 'absolute', inset: 0, display: 'flex', background: C.ground, outline: 'none', animation: 'fg-fade .22s ease-out both' }}>
+    <div ref={box} role="dialog" aria-label={coach ? 'Your coach' : 'Your direction'} tabIndex={-1} style={{ position: 'absolute', inset: 0, display: 'flex', background: C.ground, animation: 'fg-fade .22s ease-out both' }}>
       {coach ? <Coach sheet={coachSheet(facts, edit)} roomy={roomy} calm={calm} on={on} /> : <Direction sheet={directionSheet(facts, edit)} roomy={roomy} calm={calm} on={on} />}
     </div>
   );
