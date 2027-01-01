@@ -983,7 +983,7 @@
     },
     "src/components/CommandCenter/sections/ConnectionsBox.jsx": {
       "count": 0,
-      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the box stands still. Zero raw transition literals from birth."
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): what the box says comes up a little as it changes, by the smooth token. Zero raw transition literals from birth."
     },
     "src/components/CommandCenter/sections/ConnectionsMap.jsx": {
       "count": 0,
@@ -995,7 +995,7 @@
     },
     "src/components/CommandCenter/sections/ConnectionsView.jsx": {
       "count": 0,
-      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the walk's state and its parts; no motion of its own but the map's. Zero raw transition literals from birth."
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the walk's state and its parts; a picture on the first screen grows under the mouse, by the snappy token. Zero raw transition literals from birth."
     },
     "src/components/CommandCenter/sections/PlacePicture.jsx": {
       "count": 0,

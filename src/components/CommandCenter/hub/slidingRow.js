@@ -3,8 +3,8 @@
 // The row of sections WITH SIX NAMES (hub/plansTabs.js CONNECTIONS_TAB_ORDER): each keeps its own width, and the row slides wherever they do not fit,
 // on every layout. The five's row is BookLayout.jsx's own and stays as it is.
 //   - THE OPEN ONE IS BROUGHT INTO VIEW by the row's own `scrollLeft`, from where the two stand now. Never by scrollIntoView: that moves the page too.
-//   - Only when another tab is open, the row has other tabs or another width than the last time it was brought: a row that the player slides stays
-//     where they leave it.
+//   - Only when another tab is open, or the row has other tabs, another width or longer or shorter names than the last time it was brought: a row that
+//     the player slides stays where they leave it.
 // A row that slides cuts off what stands outside its tabs, so a tab's focus ring is drawn inside it (`data-hub-inset-focus`, hub/hubStyle.js).
 // No effect, timer, listener or observer: the row's ref calls `bringOpenTab` each time the row is drawn.
 
@@ -22,7 +22,7 @@ export const slidingTabStyle = (phone, compact) => ({ flex: 'none', padding: pho
 export function bringOpenTab(row, brought) {
   const open = row?.querySelector('[aria-selected="true"]');
   if (!open) return;
-  const is = `${open.id} ${row.children.length} ${row.clientWidth}`;
+  const is = `${open.id} ${row.children.length} ${row.clientWidth} ${row.scrollWidth}`;
   if (brought.current === is) return;
   brought.current = is;
   const [box, tab] = [row.getBoundingClientRect(), open.getBoundingClientRect()];

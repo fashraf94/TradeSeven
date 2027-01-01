@@ -31,7 +31,7 @@ export function closedLineOf({ blocked, runs }) {
   return runs !== null && runs.usedToday >= runs.perDay ? PLANS.direction.bothUsed : null;
 }
 
-/** Is the box off: closed, or a run is on? The one answer to that, for the box itself and for what would put words in it. */
+/** Is the box off: closed, or a run is on? The one answer to that, for the box itself and for what comes from Connections. */
 export const boxIsOff = (view) => closedLineOf(view) !== null || runIsOn(view.run);
 
 /** To the box: for "Start a new idea" in the row of a plan that ended, for what came from Connections, and for a company the last run found. While it is off its own line says why, so it is shown, and the panel has the focus. */

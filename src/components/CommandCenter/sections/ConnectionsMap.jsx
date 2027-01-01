@@ -8,8 +8,8 @@
 //     line between them are left, and the stop that was pressed is the same button as before, so the focus stays on it.
 //   - A TICK marks a place that has been in the middle.
 //   - MOTION: after a step the picture travels from where it was pressed to the middle (`travel`), and the stops come out of the middle one after
-//     another (`pops`), as those of another group do. A stop that is opened or closed moves nothing. A small light runs along each line, and along
-//     the lit one alone while a stop is open. With reduced motion nothing travels, comes out or runs.
+//     another (`pops`), as those of another group do. Opening or closing a stop does neither: its own picture only grows a little. A small light
+//     runs along each line, and along the lit one alone while a stop is open. With reduced motion nothing travels, comes out or runs.
 // No effect, timer, listener or observer.
 
 import React, { useRef } from 'react';

@@ -36,7 +36,7 @@ vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.ro
 import CommandCenterHub from './CommandCenterHub';
 import { loadConnections } from './hub/loadConnections';
 import { PLACES } from './__fixtures__/connectionsSample';
-import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
+import { SAME_TAP_MS, forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A, asOwner } from './__fixtures__/plansFixtures';
 import { OWNER_BOOK, ownersOf } from './__fixtures__/guideKit';
@@ -188,6 +188,26 @@ describe.each(SITES)('the tab, %s', (site) => {
     expect(ticks()).toEqual([]);
   });
 
+  it('the hub goes away with another screen of the app: when it is back, so are the walk and the ticks', async () => {
+    await enter(site, A.empty);
+    await go(...toFastLinks(site), 'walk', 'all', 'from="memory"');
+    const before = [way(), ticks()];
+    mounted.unmount();
+    mounted = await openHub(CommandCenterHub, site, layout);
+    await pickSection('Connections');
+    expect([way(), ticks()]).toEqual(before);
+    await go('all', 'from="fast-links"');
+    expect([way(), ticks()]).toEqual([['fast-links'], ['chips']]);
+    // The next player has neither, whether the hub was there as they came or not.
+    mounted.unmount();
+    f.reads.identity = { resolved: true, uid: 'uid-B', authEpoch: 4 };
+    mounted = await openHub(CommandCenterHub, site, layout);
+    await pickSection('Connections');
+    expect([part('first') !== null, way()]).toEqual([true, []]);
+    await go('from="fast-links"');
+    expect(ticks()).toEqual([]);
+  });
+
   it('a player who no longer has it is on Plans', async () => {
     await enter(site, A.empty);
     await comeBack(A.empty);
@@ -298,6 +318,71 @@ describe.each(SITES)('into the box on Plans, %s', (site) => {
     act(() => sections()[2].focus());
     await plans.land();
     expect([field().value, document.activeElement === sections()[2]]).toEqual([CHIPS, true]);
+  });
+});
+
+describe.each(SITES)('a double tap is one tap, %s', (site) => {
+  /** Far from any press of the row before. */
+  let start = 0;
+  beforeEach(() => { start += 60_000; });
+  /** A finger's press, so many milliseconds into the row and at a spot of the window. `detail` 0 is a press from the keyboard. */
+  const finger = async (sel, ms, { x = 100, y = 100, detail = 1 } = {}) => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: x, clientY: y });
+    Object.defineProperty(event, 'timeStamp', { value: start + ms });
+    act(() => { (typeof sel === 'string' ? q(sel) : sel).dispatchEvent(event); });
+    await settle();
+    return event;
+  };
+  const OFFERS = [{ id: 'one', text: 'One offer', why: 'A made-up reason.' }, { id: 'two', text: 'Another offer', why: 'A made-up reason.' }];
+  const onPlans = () => [sectionOn(), q('[data-hub-plan-page]') !== null, field()?.value];
+
+  it('"Make it my direction", or a company: its second half takes no offer in the words\' place and opens no plan', async () => {
+    f.route.on.readSession = NEVER;
+    await enter(site, { ...A.boardChoose, offers: OFFERS });
+    await finger('[data-hub-connections-from="chips"]', 0);
+    for (const [name, words] of [['direction', CHIPS], ['company="SMTC"', 'SMTC']]) {
+      for (const [target, ms, spot, after] of [
+        ['[data-hub-plans-offer]', 200, {}, [words, false]], ['[data-hub-plan-row]', 200, {}, [words, false]], ['[data-hub-plans-offer]', SAME_TAP_MS - 1, { x: 125, y: 125 }, [words, false]],
+        // A press that is one of its own: later, at another spot, or from the keyboard.
+        ['[data-hub-plans-offer]', SAME_TAP_MS, {}, [OFFERS[0].text, false]], ['[data-hub-plans-offer]', 200, { x: 100, y: 141 }, [OFFERS[0].text, false]], ['[data-hub-plans-offer]', 200, { detail: 0 }, [OFFERS[0].text, false]],
+        ['[data-hub-plan-row]', SAME_TAP_MS, {}, [undefined, true]],
+      ]) {
+        start += 60_000;
+        await pickSection('Connections');
+        await finger(`[data-hub-connections-${name}]`, 0);
+        expect(onPlans()).toEqual(['Plans', false, words]);
+        await finger(target, ms, spot);
+        expect(onPlans(), `${name} ${target} ${ms} ${JSON.stringify(spot)}`).toEqual(['Plans', after[1], after[0]]);
+      }
+    }
+  });
+
+  it('"See the 6 things around it": its second half takes no company of the next place', async () => {
+    await enter(site, A.empty);
+    await go(...toFastLinks(site));
+    await finger('[data-hub-connections-walk]', 0);
+    // Nor would it open a link that stands there.
+    expect((await finger('[data-hub-connections-company]', 250, { x: 110, y: 90 })).defaultPrevented).toBe(true);
+    expect([sectionOn(), way()]).toEqual(['Connections', ['chips', 'fast-links']]);
+    await finger('[data-hub-connections-company]', 800);
+    expect([sectionOn(), field().value]).toEqual(['Plans', PLACES.find((place) => place.id === 'fast-links').smaller[0].symbol]);
+  });
+
+  it('holds back nothing else: the same button again, a button after a miss beside it, and a press that began on another tab', async () => {
+    await enter(site, { ...A.empty, offers: OFFERS });
+    await finger('[data-hub-connections-from="chips"]', 0);
+    const stop = part('stop');
+    await finger(stop, 1000);
+    expect(stop.getAttribute('aria-pressed')).toBe('true');
+    await finger(stop, 1200);
+    expect(stop.getAttribute('aria-pressed')).toBe('false');
+    await finger('[data-hub-connections-map]', 3000);
+    await finger(part('stop'), 3200);
+    expect(part('stop').getAttribute('aria-pressed')).toBe('true');
+    await pickSection('Plans');
+    await finger(all('[data-hub-plans-offer]')[0], 6000);
+    await finger(all('[data-hub-plans-offer]')[1], 6200);
+    expect(field().value).toBe(OFFERS[1].text);
   });
 });
 

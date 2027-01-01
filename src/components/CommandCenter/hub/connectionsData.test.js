@@ -1,7 +1,7 @@
 // src/components/CommandCenter/hub/connectionsData.test.js
 //
 // Connections — THE DATA THE TAB READS: its form, what "All places" makes of it, and where it comes from.
-//   - The rows on the form run on every file in FILES: the sample now, and the real one (src/data/connectionsMap.js) beside it once it is on main.
+//   - The rows on the form run on every file in FILES: the sample, and the real one (src/data/connectionsMap.js) from the day it is there.
 //   - ONE ROW IS RED ON PURPOSE until then, the last one: the tab still reads the sample, and the row keeps the sample off main.
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -14,7 +14,8 @@ import * as sample from '../__fixtures__/connectionsSample';
 import { formatHubMarketDate } from './activityDates';
 import { GROUPS, ROWS_TO_START, placeOf, rowsOf, startsOf } from './connectionsModel';
 
-const FILES = [['the sample', sample]];
+const REAL = Object.values(import.meta.glob('../../../data/connectionsMap.js', { eager: true }));
+const FILES = [['the sample', sample], ...REAL.map((file) => ['the real file', file])];
 
 /** The longest texts the screens were measured with in a browser. A file that says more has to be looked at again. */
 const MOST = { rowsOfAGroup: 4, sayWords: 13, factWords: 14, sourceLetters: 30, doesLetters: 40, smaller: 3, big: 4 };

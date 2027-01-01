@@ -35,6 +35,11 @@ describe('a place\'s rows', () => {
     expect(WORLD.flatMap(({ id }) => tosOf(id)).map(([, to]) => to)).not.toContain('ghost');
   });
 
+  it('a place whose rows all lead to such places has none either, and shows nowhere itself, however long the chain is', () => {
+    const chain = [place('a', { needs: ['b', 'c'] }), place('b', { needs: ['d'] }), place('c', { needs: ['a'] }), place('d', { boughtBy: ['e'] }), place('e')];
+    expect(chain.map(({ id }) => rowsOf(chain, id).map((r) => r.to))).toEqual([['c'], [], ['a'], [], []]);
+  });
+
   it('a place that is not in the file has none, and a row that leads to one is left out', () => {
     expect(rowsOf(WORLD, 'nowhere')).toEqual([]);
     expect(rowsOf([place('a', { needs: ['gone', 'b'] }), place('b', { needs: ['a'] })], 'a').map((r) => r.to)).toEqual(['b']);

@@ -12,6 +12,7 @@ function rowOf({ open, width = 300, tabs = 6 }) {
   const all = WIDTHS.slice(0, tabs);
   const row = {
     at: 0, clientWidth: width, children: { length: tabs }, open,
+    get scrollWidth() { return all.reduce((a, b) => a + b, 0); }, all,
     get scrollLeft() { return this.at; },
     set scrollLeft(to) { this.at = Math.max(0, Math.min(to, all.reduce((a, b) => a + b, 0) - this.clientWidth)); },
     getBoundingClientRect: () => ({ left: 14, width: row.clientWidth }),
@@ -30,7 +31,7 @@ describe('the open tab is brought into view', () => {
     expect([0, 1, 2, 3, 4, 5].map(at)).toEqual([0, 0, 40, 120, 170, 170]);
   });
 
-  it('once: the player slides it away and it stays there, until another tab is open or the row has another width or other tabs', () => {
+  it('once: the player slides it away and it stays there, until another tab is open or the row has another width, other tabs or a longer name', () => {
     const row = rowOf({ open: 3 });
     const brought = { current: null };
     bringOpenTab(row, brought);
@@ -48,6 +49,11 @@ describe('the open tab is brought into view', () => {
     row.children = { length: 5 };
     bringOpenTab(row, brought);
     expect(row.at).toBe(130);
+    // Plans has a number beside its name now.
+    row.scrollLeft = 10;
+    row.all[2] += 20;
+    bringOpenTab(row, brought);
+    expect(row.at).toBe(150);
     // Never by scrollIntoView, which would move the page with it.
     expect(row.moves).not.toHaveBeenCalled();
   });

@@ -974,6 +974,9 @@ describe('S1 hub side — nothing reads, waits, listens or subscribes beyond the
     expect(own.flatMap(activityIn)).toEqual([]);
     expect(lazyEdgesOf(later.seen)).toEqual([]);
     expect(later.terminals.filter((rel) => !hub.terminals.includes(rel))).toEqual([]);
+    // Of the app's files outside the hub its own files take the colors, the motion and the pictures: no hook that reads, no service.
+    const outside = own.flatMap((rel) => importsOf(rel).filter((spec) => spec.startsWith('.')).map((spec) => resolveRelative(rel, spec))).filter((rel) => Object.hasOwn(PERMITTED_TERMINALS, rel));
+    expect([...new Set(outside)].sort()).toEqual(['src/data/ideaPictures.js', 'src/theme/cssTokens.js', 'src/theme/motion.js']);
     expect(later.bare.filter((name) => !PERMITTED_PACKAGES.includes(name))).toEqual([]);
   });
 

@@ -3,14 +3,16 @@
 // CONNECTIONS, AS THE HUB HOLDS IT (the plan thread's page of Dec 30, 2026): the panel under the row of sections, what it loads when it is first
 // opened, and the way from it into the box on Plans. Who has it is hub/plansTabs.js's to say.
 //   - ITS SCREENS LOAD LATER, with their words and their data (hub/loadConnections.js). While they do nothing is said. A load that failed says so, and
-//     Try again asks for it afresh. They do not know that they are a tab: they are handed the ref that holds the player's walk, and what to call when a
-//     place or a company is taken.
+//     Try again asks for it afresh. It is not kept: a tab that is opened again waits for what is on its way, or asks anew. They do not know that they
+//     are a tab: they are handed the ref that holds the player's walk, and what to call when a place or a company is taken.
 //   - IT ASKS NOTHING OF THE NOTE: it reads nothing of the player's, and nothing starts here. Before the note is accepted the words wait in the box,
 //     behind the note's card on Plans.
 //   - INTO THE BOX (`toBox`). While the box can take words they go in, and a plan's page left open on Plans is closed. While it is off (DirectionBox.jsx
 //     boxIsOff), or a start is out, nothing is put in and nothing is closed: the player's own words stay. Either way Plans opens, and the box is asked
 //     for, so it has the focus where it stands.
 //   - AN OFFER GOES ALONG only when the server offers it now, by its id and with the very words the place has.
+//   - A DOUBLE TAP IS ONE TAP (`oneTap`, held by BookLayout.jsx on what holds the panel). Its first half can take away what was pressed: another place is
+//     in the middle, or Plans has opened. Its second half would take what stands there now, a company, an offer or a plan, which the player never chose.
 // On the phone the Deploy strip steps aside, as on Plans.
 // No effect, timer, listener or observer.
 
@@ -37,6 +39,24 @@ export function toBox({ plans, onSelectTab }, text, offeredId = null) {
   onSelectTab(PLANS_TAB);
 }
 
+/** Two presses this close, in milliseconds and in pixels, are one (as useHubPlans.js SAME_TAP_MS has it for a start). */
+const SAME_TAP_MS = 500;
+const SAME_SPOT_PX = 40;
+/** The last button of these screens that a finger or a mouse pressed: which, when and where. */
+let pressed = null;
+
+/** Lets go of a press on anything else, this soon after one on a button here and at the same spot. A press from the keyboard is never held back. */
+export function oneTap(event) {
+  if (event.detail === 0) return;
+  const on = event.target.closest('button, a');
+  if (pressed !== null && on !== pressed.on && event.timeStamp - pressed.at < SAME_TAP_MS && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < SAME_SPOT_PX) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  pressed = on?.closest(`[data-hub-book-panel="${CONNECTIONS_TAB}"]`) ? { on, at: event.timeStamp, x: event.clientX, y: event.clientY } : null;
+}
+
 const stay = () => {};
 /** The load failed. Only the words are the alert, said again each time Try again failed too; its button stays, and the focus on it, while that is out. */
 function NotLoaded({ failures, isAsking, onRetry }) {
@@ -50,13 +70,18 @@ function NotLoaded({ failures, isAsking, onRetry }) {
 
 /** The panel for one loader. The default export below has the real one; the tests have one of their own. */
 export function createConnectionsPanel(load) {
-  const loader = createBodyLoader(load);
+  let kept = null;
+  const loaderOf = () => {
+    kept ??= createBodyLoader(() => load().catch((error) => { kept = null; throw error; }));
+    return kept;
+  };
 
   /**
    * @param {object} p.plans          the hub's plans scope (HubPlansScope.jsx)
    * @param {function} p.onSelectTab  another section, by its id
    */
   return function ConnectionsPanel({ phone = false, plans, panelId, tabId, onSelectTab, reducedMotion }) {
+    const [loader] = useState(loaderOf);
     const [asked, setAsked] = useState({ isOut: false, loads: 0, failures: 0 });
     const panel = useRef(null);
     const Body = loader.current();

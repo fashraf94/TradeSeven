@@ -4,10 +4,11 @@
 // the ref that keeps the player's walk, and what to call when a place or a company is taken.
 //   - THE FORM goes by the width it has itself: the box beside the map, under it, or a phone's (hub/connectionsSlots.js formOf).
 //   - THE WALK SO FAR stands over the map: every place on the way, each to go back to, and "All places", which ends it. It slides where it does not
-//     fit, and stands at its end after each step; on a phone "All places" stays at its edge.
+//     fit, and stands at its end after each step; on a phone "All places" stays at its edge. A place that takes the focus by the keys comes wholly into it.
 //   - THE WALK IS KEPT in the ref as it changes, so another tab and back finds it as it was. Nothing of it is stored or sent.
 //   - THE FOCUS. A stop that is pressed keeps it, on a phone too. "Back to chips" and Escape give it back to the stop. After a step the box's heading
-//     has it, and after "All places" the heading of the first screen. An arrow that goes with its press hands it to the other one.
+//     has it, and after "All places" the heading of the first screen. An arrow that goes with its press hands it to the other one. A press on words or
+//     on the map's ground gives it to these screens as a whole, so Escape still closes the stop that is open.
 //   - THE PAGE is scrolled only for what would be out of sight: a step brings the walk back into view, and a stop opened on a phone brings the walk to
 //     the top, so the two pictures and what is said about them stand under it.
 // Each press draws the new screen at once (flushSync), and then gives the focus, the scroll and the picture's way to what is there.
@@ -16,6 +17,7 @@
 import React, { useCallback, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { motion } from 'framer-motion';
+import { cssVar } from '../../../theme/cssTokens';
 import { motionToken } from '../../../theme/motion';
 import { CONNECTIONS_COPY as COPY } from '../hub/connectionsCopy';
 import { AT_FIRST, close, endWay, middleOf, openRowOf, placeOf, press, rowsOf, startsOf, turnTo, walkTo } from '../hub/connectionsModel';
@@ -69,11 +71,20 @@ function Way({ places, walk, form, bleed, above, width, onPlace, onAll }) {
   const side = bleed > 0 ? 12 : 0;
   // At its end after each step, and when the row has another width.
   const toEnd = useCallback((el) => { if (el) el.scrollLeft = el.scrollWidth; }, [walk.way.length, width]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A browser leaves a button that is partly in view where it is, and on a phone "All places" lies over the row's end. A finger's press slides nothing.
+  const onFocus = ({ currentTarget: row, target }) => {
+    const all = row.lastElementChild;
+    if (target === all || !target.matches(':focus-visible')) return;
+    const [its, left] = [target.getBoundingClientRect(), row.getBoundingClientRect().left + 4];
+    const right = isPhone ? all.getBoundingClientRect().left : row.getBoundingClientRect().right - 4;
+    if (its.left < left) row.scrollLeft -= left - its.left;
+    else if (its.right > right) row.scrollLeft += Math.min(its.right - right, its.left - left);
+  };
   const look = { ...bare, flex: 'none', minHeight: PHONE_TARGET, display: 'flex', alignItems: 'center', gap: 9, padding: '3px 10px 3px 3px', borderRadius: 99, whiteSpace: 'nowrap' };
   const size = isPhone ? 13.5 : 14;
   return (
     <nav
-      ref={toEnd} aria-label={COPY.spoken.way} data-hub-connections-way=""
+      ref={toEnd} onFocus={onFocus} aria-label={COPY.spoken.way} data-hub-connections-way=""
       style={{ display: 'flex', alignItems: 'center', minHeight: 48, margin: `0 ${-bleed}px ${isPhone ? 4 : 8}px`, padding: `0 ${side}px`, overflowX: 'auto', overscrollBehaviorX: 'contain', scrollbarWidth: 'none', scrollMarginTop: above }}
     >
       {walk.way.map((id, i) => {
@@ -91,7 +102,7 @@ function Way({ places, walk, form, bleed, above, width, onPlace, onAll }) {
       <button
         type="button" onClick={onAll} data-hub-connections-all="" data-hub-inset-focus=""
         style={{ ...look, marginLeft: 'auto', color: C.teal, ...(isPhone
-          ? { position: 'sticky', right: -side, marginRight: -side, padding: `3px ${side + 2}px 3px 26px`, borderRadius: 0, background: `linear-gradient(90deg, transparent, ${C.bg} 18px)` }
+          ? { position: 'sticky', right: -side, marginRight: -side, padding: `3px ${side + 2}px 3px 26px`, borderRadius: 0, background: `linear-gradient(90deg, transparent, ${cssVar('bg-app')} 18px)` }
           : { padding: '3px 4px 3px 14px' }) }}
       >
         <Label size={size} weight={600}>{COPY.allPlaces}</Label>
@@ -165,7 +176,7 @@ export default function ConnectionsView({ places, kept, onDirection, onCompany, 
   const onKeyDown = (event) => { if (event.key === 'Escape' && walk.open !== null) back(); };
 
   return (
-    <div ref={root} onKeyDown={onKeyDown} data-hub-connections={form.isPhone ? 'phone' : form.isBeside ? 'beside' : 'under'} style={{ minWidth: 0 }}>
+    <div ref={root} tabIndex={-1} onKeyDown={onKeyDown} data-hub-connections={form.isPhone ? 'phone' : form.isBeside ? 'beside' : 'under'} style={{ minWidth: 0, outline: 'none' }}>
       <style data-hub-connections-css="">{stateCss()}</style>
       {width === null ? null : place === null ? <First places={places} form={form} onPick={walkOn} reducedMotion={reducedMotion} /> : (
         <>

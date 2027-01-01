@@ -118,6 +118,41 @@ describe('when they did not come', () => {
     expect([q('[data-screens]') !== null, document.activeElement === q('[data-elsewhere]')]).toEqual([true, true]);
   });
 
+  it('a load that failed is not kept: the tab, left and opened again, waits for what Try again has out and says nothing meanwhile, or asks anew', async () => {
+    // As the real one does it (hub/loadConnections.js): one promise for all who ask while it is out, let go of as it fails.
+    const outs = [deferred(), deferred(), deferred()];
+    let pending = null;
+    const load = vi.fn(() => { pending ??= outs[load.mock.calls.length - 1].promise.catch((error) => { pending = null; throw error; }); return pending; });
+    const Panel = createConnectionsPanel(load);
+    const open = async () => { view = mount(<Panel plans={{ walk: WALK }} panelId="panel" tabId="tab" onSelectTab={() => {}} reducedMotion />); await settle(); };
+    const leave = () => { view.unmount(); view = null; };
+    await open();
+    outs[0].reject(new Error('no'));
+    await settle();
+    expect(failed()).not.toBeNull();
+    leave();
+    // Asked anew, and it fails again; Try again is out as the player leaves.
+    await open();
+    expect([failed(), panel().textContent]).toEqual([null, '']);
+    outs[1].reject(new Error('no'));
+    await settle();
+    load.mockImplementation(() => { pending ??= outs[2].promise; return pending; });
+    click(again());
+    await settle();
+    expect(again().getAttribute('aria-busy')).toBe('true');
+    leave();
+    await open();
+    expect([failed(), panel().textContent]).toEqual([null, '']);
+    outs[2].resolve(MODULE);
+    await settle();
+    expect([failed(), q('[data-screens]') !== null]).toEqual([null, true]);
+    // And what has come stays: the next visit has it at once.
+    leave();
+    const asked = load.mock.calls.length;
+    view = mount(<Panel plans={{ walk: WALK }} panelId="panel" tabId="tab" onSelectTab={() => {}} reducedMotion />);
+    expect([q('[data-screens]') !== null, load.mock.calls.length]).toEqual([true, asked]);
+  });
+
   it('screens that break as they are drawn say the same, and Try again draws them anew', async () => {
     probe.broken = true;
     show(async () => MODULE);

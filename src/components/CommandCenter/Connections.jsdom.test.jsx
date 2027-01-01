@@ -140,6 +140,13 @@ describe('a stop', () => {
     expect([open(), focused(), named('middle')]).toEqual([[], 'all', ['chips']]);
     press(stop('memory'), 'Enter');
     expect(open()).toEqual([]);
+    // A press on its words: the browser gives the focus to what holds them and can have it, and that is the screens as a whole, by no key.
+    tap('stop="memory"');
+    const held = part('said').closest('[tabindex]');
+    expect([held === q('[data-hub-connections]'), held.tabIndex]).toEqual([true, -1]);
+    act(() => held.focus());
+    press(held, 'Escape');
+    expect([open(), focused()]).toEqual([[], 'stop=memory']);
   });
 
   it('the source\'s name leads to its page, in a new tab that learns nothing of this one; the page\'s day stands behind it', () => {
@@ -219,6 +226,28 @@ describe('the walk', () => {
     wide.mockReturnValue(900);
     tap('walk');
     expect([named('to'), part('way').scrollLeft]).toEqual([['chips', 'cooling', next], 900]);
+  });
+
+  it('a place on it that takes the focus by the keys comes wholly into the row, on a phone clear of "All places"; a press of a finger slides nothing', () => {
+    const WIDE = 120;
+    const ALL = 110;
+    /** The row, 362 px from the left edge 14, with each place 120 px wide and "All places" at its end: over it on a phone, after the last place otherwise. */
+    const walkIn = (form, byKeys) => {
+      show(form, { kept: at('chips', 'cooling', 'data-centers', 'power-plants', 'grid-equipment') });
+      const row = part('way');
+      const x = (i) => 14 + i * WIDE - row.scrollLeft;
+      row.getBoundingClientRect = () => ({ left: 14, right: 376 });
+      all('[data-hub-connections-to]').forEach((el, i) => Object.assign(el, { getBoundingClientRect: () => ({ left: x(i), right: x(i) + WIDE }), matches: (sel) => sel === ':focus-visible' && byKeys }));
+      Object.assign(part('all'), { getBoundingClientRect: () => (form === 'phone' ? { left: 376 - ALL, right: 376 } : { left: x(5), right: x(5) + ALL }), matches: () => byKeys });
+      return (from, name) => { row.scrollLeft = from; act(() => { part('title')?.focus(); document.activeElement.blur(); part(name).focus(); }); return row.scrollLeft; };
+    };
+    // On a phone 252 px are free: the third place ends at 374 of them, so the row goes as far as its end is clear; the first comes back with its ring.
+    const phone = walkIn('phone', true);
+    expect([phone(0, 'to="cooling"'), phone(0, 'to="data-centers"'), phone(300, 'to="data-centers"'), phone(300, 'to="chips"'), phone(130, 'all')]).toEqual([0, 108, 236, -4, 130]);
+    const wide = walkIn('under', true);
+    expect([wide(0, 'to="cooling"'), wide(0, 'to="power-plants"'), wide(300, 'to="data-centers"')]).toEqual([0, 122, 236]);
+    const finger = walkIn('phone', false);
+    expect([finger(0, 'to="power-plants"'), finger(300, 'to="chips"')]).toEqual([0, 300]);
   });
 
   it('a walk back to a place that is on the way already makes the way no longer', () => {

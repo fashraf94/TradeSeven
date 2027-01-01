@@ -70,7 +70,8 @@ describe('Connections, the sixth, at each value of its switch', () => {
     'listed, without a book': { ...LISTED, pilot: true },
     'invited, with a book': { ...INVITED, pilot: false },
     'listed, before the note': scope(asOwner(PLANS_ANSWERS.noticeDue)),
-    'an answer that does not say': { ...LISTED, read: { ...LISTED.read, view: { ...LISTED.read.view, pilot: null } } },
+    // The app's own reading makes `pilot` true or false, and false of an answer that leaves it out (services/directionPlansService.js). Here only a plain false is one.
+    'a view that says neither': { ...LISTED, read: { ...LISTED.read, view: { ...LISTED.read.view, pilot: null } } },
     'not read yet': { ...LISTED, read: { status: 'loading', view: null, error: null } },
     NOBODY, null: null,
   };
@@ -79,7 +80,7 @@ describe('Connections, the sixth, at each value of its switch', () => {
   it('off: nobody. Listed: the players with Plans whose own answer says that they were not invited. Everyone: every player with Plans', () => {
     expect(who('off')).toEqual([]);
     expect(who('listed')).toEqual(['LISTED', 'listed, without a book', 'listed, before the note']);
-    expect(who('everyone')).toEqual(['INVITED', 'LISTED', 'listed, without a book', 'invited, with a book', 'listed, before the note', 'an answer that does not say', 'not read yet']);
+    expect(who('everyone')).toEqual(['INVITED', 'LISTED', 'listed, without a book', 'invited, with a book', 'listed, before the note', 'a view that says neither', 'not read yet']);
   });
 
   it('it stands between Plans and Setups, and everyone without it has the tabs of today', () => {

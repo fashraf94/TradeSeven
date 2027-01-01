@@ -66,7 +66,7 @@ import { PhoneDeployCard } from './sections/DeploySection';
 import BookOverview from './sections/BookOverview';
 import BookIdeas, { BookFinding, BookHistory } from './sections/BookIdeas';
 import BookSetups from './sections/BookSetups';
-import ConnectionsPanel from './sections/ConnectionsTab';
+import ConnectionsPanel, { oneTap } from './sections/ConnectionsTab';
 import { BookAgentSheet, BookArchetypeSheet, BookResultSheet } from './BookSheets';
 import { PilotAgentSheet, PilotArchetypeSheet } from './sections/PilotSections';
 import PlansPanel, { SectionName } from './sections/PlansTab';
@@ -363,7 +363,7 @@ export function BookPhoneBody({ idBase, initialTab, width, sections, actions, ag
   return (
     <>
       <BookTabRow idBase={idBase} tab={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? shownTabOf(plans, tab) : tab} onSelect={select} phone />
-      <div style={{ padding: '14px 14px 24px' }}>
+      <div onClickCapture={SHARED_RESEARCH_FORM_MODE === 'allowlist' && CONNECTIONS_MODE !== 'off' ? oneTap : undefined} style={{ padding: '14px 14px 24px' }}>
         {SHARED_RESEARCH_FORM_MODE === 'allowlist' && CONNECTIONS_MODE !== 'off' && shownTabOf(plans, tab) === CONNECTIONS_TAB ? (
           <ConnectionsPanel phone plans={plans} panelId={bookPanelId(idBase)} tabId={bookTabId(idBase, CONNECTIONS_TAB)} onSelectTab={focusing(select, idBase, true)} reducedMotion={reducedMotion} />
         ) : SHARED_RESEARCH_FORM_MODE === 'allowlist' && (plans?.pilot || isPlansSection(shownTabOf(plans, tab))) ? (
@@ -438,7 +438,7 @@ export function BookWidePanel({ composition, idBase, initialArea, sections, acti
   const [tab, setTab] = useState(() => (SHARED_RESEARCH_FORM_MODE === 'allowlist' ? openingTabOf(plans, initialArea) : bookTabOf(initialArea)));
   const select = (next) => { onTabChange?.(); setTab(next); };
   return (
-    <div data-hub-book-wide={composition} style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+    <div data-hub-book-wide={composition} onClickCapture={SHARED_RESEARCH_FORM_MODE === 'allowlist' && CONNECTIONS_MODE !== 'off' ? oneTap : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       <BookTabRow idBase={idBase} tab={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? shownTabOf(plans, tab) : tab} onSelect={select} compact={composition !== HUB_COMPOSITIONS.DESKTOP} />
       {SHARED_RESEARCH_FORM_MODE === 'allowlist' && CONNECTIONS_MODE !== 'off' && shownTabOf(plans, tab) === CONNECTIONS_TAB ? (
         <ConnectionsPanel plans={plans} panelId={bookPanelId(idBase)} tabId={bookTabId(idBase, CONNECTIONS_TAB)} onSelectTab={focusing(select, idBase)} reducedMotion={reducedMotion} />

@@ -4,7 +4,8 @@
 // data file's list, in its own order; a walk is `{ way, open, group, seen }`.
 //   - A PLACE'S ROWS are the rows on its own map, over its three groups together. ONE function gives them (`rowsOf`), and everything that counts
 //     or draws counts through it: which places a player can start from, "11 things are tied to chips", "See the 6 things around it", the map.
-//   - A PLACE WITH NO ROW SHOWS NOWHERE: it is no place to start from, and no stop on another place's map.
+//   - A PLACE WITH NO ROW SHOWS NOWHERE: it is no place to start from, and no stop on another place's map. Nor does one whose rows all lead to such
+//     places: its own map would be empty.
 //   - "ALL PLACES" holds the places with three rows or more. One with fewer is still a stop, and shows what it has.
 //   - THE WALK is the way so far, its last place the one in the middle; the stop that is open; the group a phone shows; and the places that have
 //     been in the middle, which carry a tick. A place already on the way is gone back to, and the later ones fall away. "All places" ends the way
@@ -27,13 +28,22 @@ export const THINGS_TO_WALK = 2;
 
 export const placeOf = (places, id) => places.find((place) => place.id === id) ?? null;
 
-const hasRow = (place) => place !== null && GROUPS.some((group) => place[group].length > 0);
+/** The places that show, by their ids: each has a row that leads to another of them. */
+function shownIn(places) {
+  let shown = new Set(places.map((place) => place.id));
+  for (;;) {
+    const still = places.filter((place) => shown.has(place.id) && GROUPS.some((group) => place[group].some((row) => shown.has(row.to))));
+    if (still.length === shown.size) return shown;
+    shown = new Set(still.map((place) => place.id));
+  }
+}
 
-/** A place's rows, in the file's order, each with its group. One that leads to a place with no row of its own is left out. */
+/** A place's rows, in the file's order, each with its group. One that leads to a place that shows nowhere is left out. */
 export function rowsOf(places, id) {
   const place = placeOf(places, id);
   if (place === null) return [];
-  return GROUPS.flatMap((group) => place[group].filter((row) => hasRow(placeOf(places, row.to))).map((row) => ({ ...row, group })));
+  const shown = shownIn(places);
+  return GROUPS.flatMap((group) => place[group].filter((row) => shown.has(row.to)).map((row) => ({ ...row, group })));
 }
 
 /** The places a player can start from, in the file's order. */
