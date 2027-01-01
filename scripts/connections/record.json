@@ -1,0 +1,1998 @@
+{
+  "readOn": "2026-12-31",
+  "places": [
+    "chips",
+    "chip-making-machines",
+    "testing-and-packaging",
+    "materials-and-gases",
+    "design-software",
+    "memory",
+    "fast-links",
+    "cooling",
+    "power-plants",
+    "cars",
+    "phones",
+    "data-centers",
+    "chip-factories",
+    "machine-parts",
+    "grid-equipment",
+    "power-lines",
+    "building-crews",
+    "heavy-machines",
+    "copper",
+    "nuclear-fuel",
+    "natural-gas",
+    "pipelines",
+    "water",
+    "factory-robots",
+    "business-software",
+    "homes",
+    "hospitals",
+    "home-internet"
+  ],
+  "connections": [
+    {
+      "first": "chip-factories",
+      "second": "chips",
+      "buys": "second",
+      "say": "AI chips are built in chip factories run by other companies.",
+      "fact": "TSMC makes the graphics processors and central processors from Nvidia, AMD and Broadcom.",
+      "quote": "TSMC makes the vast majority of the world's most advanced semiconductors, the graphics processors and central processors from Nvidia, AMD and Broadcom that are necessary for running AI workloads.",
+      "source": "CNBC",
+      "title": "Nvidia, Apple, Broadcom in 'fierce' battle to make chips at TSMC",
+      "day": "2026-10-15",
+      "url": "https://www.cnbc.com/2026/10/15/nvidia-apple-broadcom-in-fierce-battle-to-make-chips-at-tsmc.html",
+      "on": [
+        {
+          "place": "chip-factories",
+          "group": "boughtBy"
+        },
+        {
+          "place": "chips",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "chips",
+      "second": "design-software",
+      "buys": "first",
+      "say": "Companies that make AI chips use special software to design them.",
+      "fact": "Synopsys's CEO says every designer inside Nvidia uses its software to design chips.",
+      "quote": "Every designer inside Nvidia is using our software to architect it, to actually design it and verify it.",
+      "source": "CNBC",
+      "title": "CEO explains why Synopsys is 'mission critical' to designing chips",
+      "day": "2024-03-20",
+      "url": "https://www.cnbc.com/2024/03/19/ceo-explains-why-synopsys-is-mission-critical-to-designing-chips.html",
+      "on": [
+        {
+          "place": "chips",
+          "group": "needs"
+        },
+        {
+          "place": "design-software",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "chips",
+      "second": "materials-and-gases",
+      "buys": "first",
+      "say": "Making chips takes very pure gases and chemicals.",
+      "fact": "Air Liquide supplies the ultra-pure gases and advanced materials needed to produce chips.",
+      "quote": "Air Liquide is a leader in supplying the ultra-pure gases and advanced materials needed to produce chips.",
+      "source": "Air Liquide",
+      "title": "Semiconductors: all you need to know about Air Liquide's role in 7 questions | Air Liquide",
+      "day": "2025-06-27",
+      "url": "https://www.airliquide.com/stories/innovation/semiconductors-all-you-need-know-about-air-liquides-role-7-questions",
+      "on": [
+        {
+          "place": "chips",
+          "group": "needs"
+        },
+        {
+          "place": "materials-and-gases",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "chips",
+      "second": "chip-making-machines",
+      "buys": "first",
+      "say": "Chip makers need special machines to build their chips.",
+      "fact": "Applied Materials says it makes wafer fabrication tools its customers need to manufacture semiconductors.",
+      "quote": "We are experts in the design, development, production, and servicing of the critical wafer fabrication tools our customers need to manufacture semiconductors.",
+      "source": "Applied Materials",
+      "title": "APPLIED MATERIALS INC /DE Form 10-K for the period ended October 25, 2026",
+      "day": "2026-12-11",
+      "url": "https://www.sec.gov/Archives/edgar/data/6951/000162828026078645/amat-20261025.htm",
+      "on": [
+        {
+          "place": "chips",
+          "group": "needs"
+        },
+        {
+          "place": "chip-making-machines",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "chips",
+      "second": "data-centers",
+      "buys": "second",
+      "say": "Data centers buy chips to do their computing.",
+      "fact": "AMD says hyperscale data centers purchase a substantial portion of its data center products.",
+      "quote": "Large multi-national public cloud service providers and hyperscale private data centers directly and indirectly purchase a substantial portion of our data center-focused products",
+      "source": "AMD",
+      "title": "ADVANCED MICRO DEVICES, INC. Form 10-K for the period ended December 30, 2023",
+      "day": "2024-01-31",
+      "url": "https://ir.amd.com/financial-information/sec-filings/content/0000002488-24-000012/amd-20231230.htm",
+      "on": [
+        {
+          "place": "chips",
+          "group": "boughtBy"
+        },
+        {
+          "place": "data-centers",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "chips",
+      "second": "cars",
+      "buys": "second",
+      "say": "Some car makers use new computer chips in their cars.",
+      "fact": "Rivian redesigned its R1 pickup and SUV using Nvidia chips.",
+      "quote": "Rivian Automotive has redesigned its all-electric R1 pickup and SUV models to improve range, performance and computing power using Nvidia chips.",
+      "source": "CNBC",
+      "title": "Rivian R1 pickup and SUV redesigned with Nvidia chips",
+      "day": "2024-06-06",
+      "url": "https://www.cnbc.com/2024/06/06/rivian-r1-pickup-suv-redesigned.html",
+      "on": [
+        {
+          "place": "chips",
+          "group": "boughtBy"
+        },
+        {
+          "place": "cars",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "chips",
+      "second": "memory",
+      "buys": "together",
+      "say": "AI chips work side by side with memory chips.",
+      "fact": "Micron's HBM3E memory is integrated into AMD's Instinct MI350 Series GPUs.",
+      "quote": "Micron Technology, Inc. (Nasdaq: MU) today announced the integration of its HBM3E 36GB 12-high offering into the upcoming AMD Instinct™ MI350 Series solutions.",
+      "source": "Micron",
+      "title": "Micron HBM Designed into Leading AMD AI Platform | Micron Technology",
+      "day": "2025-06-12",
+      "url": "https://micron.gcs-web.com/news-releases/news-release-details/micron-hbm-designed-leading-amd-ai-platform",
+      "on": [
+        {
+          "place": "chips",
+          "group": "goesWith"
+        },
+        {
+          "place": "memory",
+          "group": "goesWith"
+        }
+      ],
+      "seen": [
+        "GPUs"
+      ]
+    },
+    {
+      "first": "phones",
+      "second": "chip-factories",
+      "buys": "first",
+      "say": "The chips in some phones are made at big chip factories.",
+      "fact": "Telegraph reports TSMC has made Apple's iPhone A-series chips for a decade.",
+      "quote": "Apple's \"A-series\" microchips, which are among the world's most advanced processors, have been manufactured by Taiwan Semiconductor Manufacturing Company (TSMC)",
+      "source": "The Telegraph",
+      "title": "The iPhone domino effect that risks leaving Taiwan at Beijing's mercy",
+      "day": "2024-09-23",
+      "url": "https://www.telegraph.co.uk/business/2024/09/23/iphone-domino-effect-risks-leaving-taiwan-beijing-mercy/",
+      "on": [
+        {
+          "place": "phones",
+          "group": "needs"
+        },
+        {
+          "place": "chip-factories",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "chip-making-machines",
+      "second": "chip-factories",
+      "buys": "second",
+      "say": "Chip factories buy their tools from equipment makers.",
+      "fact": "Samsung, SK hynix, Kioxia, and Micron are named as Lam customers making memory chips.",
+      "quote": "Samsung, SK hynix, Kioxia, and Micron are examples of Lam customers that produce memory chips.",
+      "source": "Lam Research",
+      "title": "Memory, Foundry, and Logic Markets Explained",
+      "day": "2024-08-15",
+      "url": "https://newsroom.lamresearch.com/difference-between-memory-foundry-logic-markets",
+      "on": [
+        {
+          "place": "chip-making-machines",
+          "group": "boughtBy"
+        },
+        {
+          "place": "chip-factories",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "chip-making-machines",
+      "second": "memory",
+      "buys": "second",
+      "say": "Memory makers buy the machines that make their chips.",
+      "fact": "Lam Research's customers include leading semiconductor memory makers, as its 10-K states.",
+      "quote": "Our customer base includes leading semiconductor memory, foundry, and integrated device manufacturers (\"IDMs\") that make products",
+      "source": "Lam Research",
+      "title": "LAM RESEARCH CORP Form 10-K for the period ended June 29, 2025",
+      "day": "2025-08-11",
+      "url": "https://www.sec.gov/Archives/edgar/data/707549/000070754925000075/lrcx-20250629.htm",
+      "on": [
+        {
+          "place": "chip-making-machines",
+          "group": "boughtBy"
+        },
+        {
+          "place": "memory",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "chip-making-machines",
+      "second": "machine-parts",
+      "buys": "first",
+      "say": "Some chip-making machines are built with parts from other suppliers.",
+      "fact": "Ultra Clean Holdings makes components, parts and subsystems for semiconductor capital equipment.",
+      "quote": "designs, engineers and manufactures production tools, components and parts, and modules and subsystems for the semiconductor and display capital equipment markets",
+      "source": "Ultra Clean Holdings",
+      "title": "Ultra Clean Holdings, Inc. Form 10-K for the period ended December 26, 2025",
+      "day": "2026-02-23",
+      "url": "https://www.sec.gov/Archives/edgar/data/1275014/000162828026010744/uctt-20251226.htm",
+      "on": [
+        {
+          "place": "chip-making-machines",
+          "group": "needs"
+        },
+        {
+          "place": "machine-parts",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "chip-making-machines",
+      "second": "materials-and-gases",
+      "buys": "first",
+      "say": "Chip-making machines use special gases to do their work.",
+      "fact": "Entegris says hydrogen halide gases are indispensable in semiconductor manufacturing processes.",
+      "quote": "Hydrogen halides—hydrogen fluoride (HF), hydrogen chloride (HCl), and hydrogen bromide (HBr)—are indispensable in semiconductor manufacturing with growing use in epitaxy, dry etch and cleaning processes.",
+      "source": "Entegris",
+      "title": "Hydrogen Halides in Semiconductor Manufacturing: Three Gases, Three Distinct Challenges and Solutions",
+      "day": "2026-03-24",
+      "url": "https://blog.entegris.com/hydrogen-halides-in-semiconductor-manufacturing-three-gases-three-distinct-challenges-and-solutions",
+      "on": [
+        {
+          "place": "chip-making-machines",
+          "group": "needs"
+        },
+        {
+          "place": "materials-and-gases",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "chip-making-machines",
+      "second": "testing-and-packaging",
+      "buys": "second",
+      "say": "Some chip packaging companies buy machines from chip-tool makers.",
+      "fact": "Kulicke and Soffa sells assembly equipment to outsourced semiconductor assembly and test providers.",
+      "quote": "Our customers primarily consist of integrated device manufacturers (\"IDMs\"), outsourced semiconductor assembly and test providers (\"OSATs\"), foundry service providers,",
+      "source": "Kulicke & Soffa",
+      "title": "KULICKE & SOFFA INDUSTRIES INC Form 10-K for the period ended October 3, 2026",
+      "day": "2026-11-19",
+      "url": "https://www.sec.gov/Archives/edgar/data/56978/000005697826000040/klic-20261003.htm",
+      "on": [
+        {
+          "place": "chip-making-machines",
+          "group": "boughtBy"
+        },
+        {
+          "place": "testing-and-packaging",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "testing-and-packaging",
+      "second": "copper",
+      "buys": "first",
+      "say": "Chip packaging companies buy copper as a raw material.",
+      "fact": "Amkor is a large buyer of gold and other commodity materials, including copper.",
+      "quote": "We are a large buyer of gold and other commodity materials, including substrates and copper.",
+      "source": "Amkor Technology",
+      "title": "AMKOR TECHNOLOGY, INC. Form 10-Q for the period ended June 30, 2025",
+      "day": "2025-07-29",
+      "url": "https://www.sec.gov/Archives/edgar/data/1047127/000104712725000168/amkr-20250630.htm",
+      "on": [
+        {
+          "place": "testing-and-packaging",
+          "group": "needs"
+        },
+        {
+          "place": "copper",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "testing-and-packaging",
+      "second": "machine-parts",
+      "buys": "first",
+      "say": "Some machine parts go into tools that test and package chips.",
+      "fact": "Advanced Energy's semiconductor products are used in back-end test and packaging applications.",
+      "quote": "Our other semiconductor market products are incorporated in a wide range of applications including ion implant, inspection, metrology, thermal, epitaxy, and back-end test and packaging.",
+      "source": "Advanced Energy",
+      "title": "ADVANCED ENERGY INDUSTRIES INC Form 10-K for the period ended December 31, 2023",
+      "day": "2024-02-20",
+      "url": "https://www.sec.gov/Archives/edgar/data/927003/000092700324000003/aeis-20231231x10k.htm",
+      "on": [
+        {
+          "place": "testing-and-packaging",
+          "group": "needs"
+        },
+        {
+          "place": "machine-parts",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "machine-parts",
+      "second": "materials-and-gases",
+      "buys": "together",
+      "say": "Special parts carry gases and chemicals through chip-making machines.",
+      "fact": "Ultra Clean Holdings makes gas delivery systems and chemical delivery modules for chip tools.",
+      "quote": "Products include chemical delivery modules, frame assemblies, gas delivery systems, fluid delivery systems, precision robotics, process modules as well as other high-level assemblies.",
+      "source": "Ultra Clean Holdings",
+      "title": "Ultra Clean Holdings, Inc. Form 10-K for the period ended December 26, 2025",
+      "day": "2026-02-23",
+      "url": "https://www.sec.gov/Archives/edgar/data/1275014/000162828026010744/uctt-20251226.htm",
+      "on": [
+        {
+          "place": "machine-parts",
+          "group": "goesWith"
+        },
+        {
+          "place": "materials-and-gases",
+          "group": "goesWith"
+        }
+      ]
+    },
+    {
+      "first": "materials-and-gases",
+      "second": "chip-factories",
+      "buys": "second",
+      "say": "Some chip factories get their gases from plants on site.",
+      "fact": "Linde supplies Samsung's Pyeongtaek semiconductor complex through multiple on-site gas facilities.",
+      "quote": "Linde is the main supplier of industrial gases to Samsung's complex at Pyeongtaek and already has multiple on-site facilities supplying essential gases.",
+      "source": "Linde",
+      "title": "Linde to Expand Supply of Industrial Gases to Samsung in South Korea | Linde",
+      "day": "2025-04-29",
+      "url": "https://www.linde.com/news-and-media/2025/linde-to-expand-supply-of-industrial-gases-to-samsung-in-south-korea",
+      "on": [
+        {
+          "place": "materials-and-gases",
+          "group": "boughtBy"
+        },
+        {
+          "place": "chip-factories",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "chip-factories",
+      "second": "water",
+      "buys": "first",
+      "say": "Making chips takes a lot of water.",
+      "fact": "World Economic Forum author says semiconductors cannot exist without water, a lot of it.",
+      "quote": "The technology we rely on - from cell phones and computers to LED bulbs and cars - cannot function without semiconductors. And semiconductors cannot exist without water - a lot of it.",
+      "source": "World Economic Forum",
+      "title": "Semiconductor manufacturing and big tech's water challenge | World Economic Forum",
+      "day": "2024-07-19",
+      "url": "https://www.weforum.org/stories/manufacturing-and-value-chains/the-water-challenge-for-semiconductor-manufacturing-and-big-tech-what-needs-to-be-done",
+      "on": [
+        {
+          "place": "chip-factories",
+          "group": "needs"
+        },
+        {
+          "place": "water",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "power-plants",
+      "second": "chip-factories",
+      "buys": "second",
+      "say": "Some chip makers use a huge amount of electricity.",
+      "fact": "TSMC used 24.78 billion kWh in 2023, 8.9% of Taiwan's power.",
+      "quote": "The number at the end of 2023 was 24.78 billion kWh, which was 8.9% of all of Taiwan's power consumption.",
+      "source": "CommonWealth Magazine",
+      "title": "TSMC to Consume Three Nuclear Reactors' Worth of Power｜Industry｜2024-08-28｜CommonWealth Magazine",
+      "day": "2024-08-28",
+      "url": "https://english.cw.com.tw/article/article.action?id=3766",
+      "on": [
+        {
+          "place": "power-plants",
+          "group": "boughtBy"
+        },
+        {
+          "place": "chip-factories",
+          "group": "needs"
+        }
+      ],
+      "seen": [
+        "CommonWealth"
+      ]
+    },
+    {
+      "first": "chip-factories",
+      "second": "building-crews",
+      "buys": "first",
+      "say": "Some chip makers hire crews to get building sites ready.",
+      "fact": "Sterling Infrastructure was awarded site development work for a semiconductor fabrication campus.",
+      "quote": "we were awarded the initial phase of site development work for a large, multi-year semiconductor fabrication campus.",
+      "source": "Sterling Infrastructure",
+      "title": "STERLING INFRASTRUCTURE, INC. Form 8-K filed May 4, 2026: Exhibit 99.1",
+      "day": "2026-05-04",
+      "url": "https://www.sec.gov/Archives/edgar/data/874238/000087423826000052/a20260504ex991earningsrele.htm",
+      "on": [
+        {
+          "place": "chip-factories",
+          "group": "goesWith"
+        },
+        {
+          "place": "building-crews",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "factory-robots",
+      "second": "chip-factories",
+      "buys": "second",
+      "say": "Chip factories use cameras that help machines line things up.",
+      "fact": "Semiconductor manufacturers rely on Cognex machine vision to align wafers during masking and etching.",
+      "quote": "Semiconductor manufacturers rely on Cognex machine vision, including AI-based technology, to ensure precise alignment of wafers during masking and etching processes",
+      "source": "Cognex",
+      "title": "Cognex Corp 2024 annual report (10-K), full text | s6y",
+      "day": "2025-02-13",
+      "url": "https://www.sec.gov/Archives/edgar/data/851205/000085120525000012/cgnx-20241231.htm",
+      "on": [
+        {
+          "place": "factory-robots",
+          "group": "boughtBy"
+        },
+        {
+          "place": "chip-factories",
+          "group": "goesWith"
+        }
+      ]
+    },
+    {
+      "first": "design-software",
+      "second": "data-centers",
+      "buys": "first",
+      "say": "Chip design software can run on computers in data centers.",
+      "fact": "Synopsys describes chip design teams running EDA jobs on on-premises data centers.",
+      "quote": "jobs run by EDA engines, such as place and route, simulations, regressions, and analysis, experience periods that require more processing capacity than on-premises data centers can provide",
+      "source": "Synopsys Blog",
+      "title": "Scaling EDA Workloads w/ Hybrid Cloud Solutions | Synopsys Blog",
+      "day": "2024-03-20",
+      "url": "https://www.synopsys.com/blogs/chip-design/eda-workloads-hybrid-cloud-solution.html",
+      "on": [
+        {
+          "place": "design-software",
+          "group": "needs"
+        },
+        {
+          "place": "data-centers",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "memory",
+      "second": "data-centers",
+      "buys": "second",
+      "say": "Some memory chips are made for data centers.",
+      "fact": "Micron runs a business unit focused on memory for data center customers.",
+      "quote": "Cloud Memory Business Unit (\"CMBU\"): Focused on memory solutions for large hyperscale cloud customers, and HBM for all data center customers.",
+      "source": "Micron",
+      "title": "MICRON TECHNOLOGY INC Form 10-K for the period ended September 3, 2026: Segment and Other Information",
+      "day": "2026-10-09",
+      "url": "https://www.sec.gov/Archives/edgar/data/723125/000072312526000023/R26.htm",
+      "on": [
+        {
+          "place": "memory",
+          "group": "boughtBy"
+        },
+        {
+          "place": "data-centers",
+          "group": "goesWith"
+        }
+      ]
+    },
+    {
+      "first": "memory",
+      "second": "phones",
+      "buys": "second",
+      "say": "Phone makers buy memory chips for their phones.",
+      "fact": "Micron sells NAND and DRAM memory products into the smartphone market.",
+      "quote": "MBU includes memory and storage products sold into the smartphone and other mobile-device markets including discrete NAND, DRAM, and managed NAND products.",
+      "source": "Micron",
+      "title": "MICRON TECHNOLOGY INC Form 10-K for the period ended August 29, 2024",
+      "day": "2024-10-04",
+      "url": "https://www.sec.gov/Archives/edgar/data/723125/000072312524000027/mu-20240829.htm",
+      "on": [
+        {
+          "place": "memory",
+          "group": "boughtBy"
+        },
+        {
+          "place": "phones",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "memory",
+      "second": "cars",
+      "buys": "second",
+      "say": "Some memory chips are made for use in cars.",
+      "fact": "Micron Technology is the world's leading supplier of memory chips for automobiles.",
+      "quote": "Micron Technology is the world's leading supplier of memory chips for automobiles.",
+      "source": "Syracuse.com",
+      "title": "Micron's little-known dominance: It leads the world in memory chips for autos - syracuse.com",
+      "day": "2025-10-30",
+      "url": "https://www.syracuse.com/micron/2025/10/microns-little-known-dominance-it-leads-the-world-in-memory-chips-for-autos.html",
+      "on": [
+        {
+          "place": "memory",
+          "group": "boughtBy"
+        },
+        {
+          "place": "cars",
+          "group": "goesWith"
+        }
+      ]
+    },
+    {
+      "first": "fast-links",
+      "second": "copper",
+      "buys": "first",
+      "say": "Some of the cables that join computers are made of copper.",
+      "fact": "Credo's interconnect products for data infrastructure include copper as well as optical ones.",
+      "quote": "The Company's highspeed copper and optical interconnect products deliver industry-leading power and performance at up to 1.6T",
+      "source": "Credo",
+      "title": "CRDO 10-K Item 1 — Business - FilingSpy",
+      "day": "2026-06-15",
+      "url": "https://www.sec.gov/Archives/edgar/data/1807794/000162828026043303/crdo-20260502.htm",
+      "on": [
+        {
+          "place": "fast-links",
+          "group": "needs"
+        },
+        {
+          "place": "copper",
+          "group": "boughtBy"
+        }
+      ],
+      "seen": [
+        "Credo"
+      ]
+    },
+    {
+      "first": "cooling",
+      "second": "water",
+      "buys": "first",
+      "say": "Some cooling systems use water to carry the heat away.",
+      "fact": "Microsoft says datacenters primarily use water for cooling and humidification.",
+      "quote": "In datacenters, water is primarily used for cooling and humidification.",
+      "source": "Microsoft",
+      "title": "Sustainable by design: Transforming datacenter water efficiency | The Microsoft Cloud Blog",
+      "day": "2024-07-25",
+      "url": "https://www.microsoft.com/en-us/microsoft-cloud/blog/2024/07/25/sustainable-by-design-transforming-datacenter-water-efficiency/",
+      "on": [
+        {
+          "place": "cooling",
+          "group": "needs"
+        },
+        {
+          "place": "water",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "cooling",
+      "second": "power-plants",
+      "buys": "first",
+      "say": "Cooling uses a big part of a data center's electricity.",
+      "fact": "PNNL says data centers spend about 20-40 percent of their energy on cooling.",
+      "quote": "Data centers spend about 20-40 percent of their energy simply on cooling.",
+      "source": "PNNL",
+      "title": "Everything You Need to Know About Building Data Centers, in One Place | News Release | PNNL",
+      "day": "2026-06-10",
+      "url": "https://www.pnnl.gov/news-media/everything-you-need-know-about-building-data-centers-one-place",
+      "on": [
+        {
+          "place": "cooling",
+          "group": "needs"
+        },
+        {
+          "place": "power-plants",
+          "group": "goesWith"
+        }
+      ]
+    },
+    {
+      "first": "power-plants",
+      "second": "nuclear-fuel",
+      "buys": "first",
+      "say": "Nuclear plants run on fuel that power companies buy.",
+      "fact": "Utilities around the world use Cameco's products to generate nuclear electricity.",
+      "quote": "Utilities around the world use our products to generate zero-carbon nuclear electricity.",
+      "source": "Cameco",
+      "title": "CAMECO CORP Form F-10 filed November 5, 2026",
+      "day": "2026-11-05",
+      "url": "https://www.sec.gov/Archives/edgar/data/1009001/000119312526449410/d185590df10.htm",
+      "on": [
+        {
+          "place": "power-plants",
+          "group": "needs"
+        },
+        {
+          "place": "nuclear-fuel",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "power-plants",
+      "second": "natural-gas",
+      "buys": "first",
+      "say": "Some power plants burn natural gas to make electricity.",
+      "fact": "Vistra's power fleet includes 23 CCGT facilities fueled by natural gas.",
+      "quote": "Our natural gas-fueled generation fleet is comprised of 23 CCGT generation facilities totaling 19,742 MW and 10 peaking generation facilities totaling 4,378 MW.",
+      "source": "Vistra",
+      "title": "Vistra Corp. Form 10-K for the period ended DECEMBER 31, 2024",
+      "day": "2025-02-28",
+      "url": "https://investor.vistracorp.com/sec-filings/all-sec-filings/content/0001692819-25-000013/vistra-20241231.htm",
+      "on": [
+        {
+          "place": "power-plants",
+          "group": "needs"
+        },
+        {
+          "place": "natural-gas",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "power-plants",
+      "second": "grid-equipment",
+      "buys": "first",
+      "say": "Power plants need grid hardware to send their electricity out.",
+      "fact": "Transformers step up voltage from power plants to transmission lines.",
+      "quote": "Transformers are required to step up voltage from power plants to transmission lines and also lower voltage from transmission lines to supply retail loads.",
+      "source": "NRG Energy",
+      "title": "Navigating Load Growth: Challenges & Solutions | NRG Energy",
+      "day": "2025-08-13",
+      "url": "https://www.nrg.com/en/insights/energy-education/navigating-the-impact-of-load-growth",
+      "on": [
+        {
+          "place": "power-plants",
+          "group": "needs"
+        },
+        {
+          "place": "grid-equipment",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "power-plants",
+      "second": "building-crews",
+      "buys": "first",
+      "say": "Building crews put up power lines and power plants.",
+      "fact": "Quanta builds electric power transmission networks, substations, and gas power generation facilities.",
+      "quote": "electric power transmission and distribution networks; substation facilities; wind, solar and gas power generation and transmission and battery storage facilities",
+      "source": "Quanta Services",
+      "title": "QUANTA SERVICES, INC. Form 10-Q for the period ended March 31, 2026",
+      "day": "2026-04-30",
+      "url": "https://www.sec.gov/Archives/edgar/data/1050915/000105091526000016/pwr-20260331.htm",
+      "on": [
+        {
+          "place": "power-plants",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "power-plants",
+      "second": "power-lines",
+      "buys": "together",
+      "say": "Power lines carry electricity away from the power plants.",
+      "fact": "Duke Energy says power plants send electricity through power lines to substations.",
+      "quote": "The power plant sends electricity through a grid of power lines. First, big transmission wires on tall towers carry electricity to places called substations",
+      "source": "Duke Energy",
+      "title": "66411 Travels of Electricity - Duke Energy e-SMARTkids",
+      "day": "2025-07-16",
+      "url": "https://safety.duke-energy.com/schools/kids/66410-electrical-safety-smart/66411-travels-of-electricity/",
+      "on": [
+        {
+          "place": "power-plants",
+          "group": "goesWith"
+        },
+        {
+          "place": "power-lines",
+          "group": "goesWith"
+        }
+      ]
+    },
+    {
+      "first": "materials-and-gases",
+      "second": "power-plants",
+      "buys": "first",
+      "say": "Making industrial gases takes a lot of electricity.",
+      "fact": "Air Products says electricity is the largest cost in making atmospheric gases.",
+      "quote": "Electricity is the largest cost component in the production of atmospheric gases.",
+      "source": "Air Products",
+      "title": "Air Products & Chemicals, Inc. Form 10-K for the period ended September 30, 2025: Business Segment and Geographic Information",
+      "day": "2025-11-20",
+      "url": "https://www.sec.gov/Archives/edgar/data/2969/000000296925000055/R36.htm",
+      "on": [
+        {
+          "place": "materials-and-gases",
+          "group": "needs"
+        },
+        {
+          "place": "power-plants",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "materials-and-gases",
+      "second": "natural-gas",
+      "buys": "first",
+      "say": "Some industrial gases are made from natural gas.",
+      "fact": "Linde's 10-K says most of its conventional hydrogen comes from natural gas.",
+      "quote": "The majority of conventional hydrogen currently produced by Linde is derived from natural gas or methane, using steam methane reformation (SMR) or auto-thermal reforming (ATR) technology.",
+      "source": "Linde",
+      "title": "LINDE PLC Form 10-K for the period ended December 31, 2024",
+      "day": "2025-02-26",
+      "url": "https://www.sec.gov/Archives/edgar/data/1707925/000162828025007990/lin-20241231.htm",
+      "on": [
+        {
+          "place": "materials-and-gases",
+          "group": "needs"
+        },
+        {
+          "place": "natural-gas",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "grid-equipment",
+      "second": "power-lines",
+      "buys": "second",
+      "say": "Power companies buy transformers and turbines from equipment makers.",
+      "fact": "Duke Energy purchases transformers from GE Vernova in Goldsboro and turbines from Siemens Energy.",
+      "quote": "The company purchases transformers from GE Vernova in Goldsboro and gas turbines from Siemens Energy in Charlotte.",
+      "source": "Supply Chain Digital",
+      "title": "Inside Duke Energy's Dedication to American Suppliers | Supply Chain Digital",
+      "day": "2026-07-09",
+      "url": "https://supplychaindigital.com/news/inside-duke-energys-dedication-to-american-suppliers",
+      "on": [
+        {
+          "place": "grid-equipment",
+          "group": "boughtBy"
+        },
+        {
+          "place": "power-lines",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "data-centers",
+      "second": "grid-equipment",
+      "buys": "first",
+      "say": "Some makers of electrical gear sell to data centers.",
+      "fact": "Eaton reports Electrical Americas orders up 16 percent, driven by data center momentum.",
+      "quote": "Twelve-month rolling average order acceleration in Electrical Americas, up 16%, driven by data center momentum",
+      "source": "Eaton",
+      "title": "Eaton Corp Plc (ETN) 10-K Annual Report February 2026",
+      "day": "2026-02-26",
+      "url": "https://last10k.com/sec-filings/etn/0001551182-26-000007.htm",
+      "on": [
+        {
+          "place": "data-centers",
+          "group": "goesWith"
+        },
+        {
+          "place": "grid-equipment",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "power-lines",
+      "second": "copper",
+      "buys": "first",
+      "say": "Copper is used in the gear that carries electricity.",
+      "fact": "Copper Development Association says copper is used in substations, transformers and transmission.",
+      "quote": "Copper strengthens every part of the system, from substations and transformers to high-voltage transmission and local distribution.",
+      "source": "Copper Development Association",
+      "title": "Copper Demand & Availability - Copper Development Association",
+      "day": "2026-12-07",
+      "url": "https://copper.org/policy/copper-demand-availability/",
+      "on": [
+        {
+          "place": "power-lines",
+          "group": "needs"
+        },
+        {
+          "place": "copper",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "power-lines",
+      "second": "building-crews",
+      "buys": "first",
+      "say": "Power companies hire crews to build and fix their lines.",
+      "fact": "MYR Group builds and maintains transmission lines for electric utility customers.",
+      "quote": "Our T&D services include the construction and maintenance of high voltage transmission lines, substations and lower voltage underground and overhead distribution systems",
+      "source": "MYR Group",
+      "title": "MYR GROUP INC. Form 10-K for the period ended December 31, 2023",
+      "day": "2024-02-28",
+      "url": "https://www.sec.gov/Archives/edgar/data/700923/000070092324000008/myrg-20231231.htm",
+      "on": [
+        {
+          "place": "power-lines",
+          "group": "needs"
+        },
+        {
+          "place": "building-crews",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "building-crews",
+      "second": "copper",
+      "buys": "first",
+      "say": "Some building crews use copper in their work.",
+      "fact": "IES Holdings lists copper among the raw materials its segments use.",
+      "quote": "The raw materials and components we use within our segments include, but are not limited to, electrical fixtures and system components, fiber optic cable, copper, aluminum",
+      "source": "IES Holdings",
+      "title": "IES Holdings, Inc. Form 10-K for the period ended September 30, 2026",
+      "day": "2026-11-20",
+      "url": "https://www.sec.gov/Archives/edgar/data/1048268/000104826826000175/iesc-20260930.htm",
+      "on": [
+        {
+          "place": "building-crews",
+          "group": "needs"
+        },
+        {
+          "place": "copper",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "data-centers",
+      "second": "building-crews",
+      "buys": "first",
+      "say": "Some data centers hire crews to wire them.",
+      "fact": "IES Holdings designs, builds and maintains communications infrastructure inside data centers for customers.",
+      "quote": "design, build, and maintenance of the communications infrastructure within data centers for co-location and managed hosting customers",
+      "source": "IES Holdings",
+      "title": "IES Holdings, Inc. Form 10-K for the period ended September 30, 2026",
+      "day": "2026-11-20",
+      "url": "https://www.sec.gov/Archives/edgar/data/1048268/000104826826000175/iesc-20260930.htm",
+      "on": [
+        {
+          "place": "data-centers",
+          "group": "goesWith"
+        },
+        {
+          "place": "building-crews",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "homes",
+      "second": "building-crews",
+      "buys": "first",
+      "say": "Some crews put the wiring into homes.",
+      "fact": "IES Holdings' Residential segment installs electrical systems in single-family and multi-family housing.",
+      "quote": "our Residential segment is a leading provider of electrical installation services for single-family housing and multi-family apartment complexes",
+      "source": "IES Holdings",
+      "title": "IES Holdings, Inc. Form 10-K for the period ended September 30, 2025",
+      "day": "2025-11-21",
+      "url": "https://www.sec.gov/Archives/edgar/data/1048268/000104826825000174/iesc-20250930.htm",
+      "on": [
+        {
+          "place": "homes",
+          "group": "needs"
+        },
+        {
+          "place": "building-crews",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "heavy-machines",
+      "second": "copper",
+      "buys": "second",
+      "say": "Copper miners buy and rebuild big machines made by heavy equipment makers.",
+      "fact": "Caterpillar says Freeport McMoRan has benefited from more than 400 certified rebuilds.",
+      "quote": "since 2006, Caterpillar mining customer Freeport McMoRan has benefited from more than 400 of them.",
+      "source": "Caterpillar",
+      "title": "Implementing A Truck Rebuild Program With Freeport | Cat | Caterpillar United States",
+      "day": "2025-03-26",
+      "url": "https://www.cat.com/en_US/blog/mining/articles/truck-rebuild-program-freeport.html",
+      "on": [
+        {
+          "place": "heavy-machines",
+          "group": "boughtBy"
+        },
+        {
+          "place": "copper",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "copper",
+      "second": "water",
+      "buys": "first",
+      "say": "Some copper mines run on fuel, electricity and water.",
+      "fact": "Southern Copper lists water among its operations' principal raw materials.",
+      "quote": "The principal raw materials used in our operations are fuel, gas, electricity and water.",
+      "source": "Southern Copper",
+      "title": "SOUTHERN COPPER CORP/ Form 10-K for the period ended December 31, 2024",
+      "day": "2025-03-03",
+      "url": "https://www.sec.gov/Archives/edgar/data/1001838/000155837025002017/scco-20241231x10k.htm",
+      "on": [
+        {
+          "place": "copper",
+          "group": "needs"
+        },
+        {
+          "place": "water",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "natural-gas",
+      "second": "pipelines",
+      "buys": "first",
+      "say": "Some gas drillers use pipelines to move their gas.",
+      "fact": "Range Resources holds firm transportation contracts on multiple pipelines to move its natural gas.",
+      "quote": "We hold numerous firm transportation contracts on multiple pipelines to enable us to transport and sell natural gas and NGLs",
+      "source": "Range Resources",
+      "title": "RANGE RESOURCES CORP Form 10-K for the period ended December 31, 2025",
+      "day": "2026-02-24",
+      "url": "https://www.sec.gov/Archives/edgar/data/315852/000119312526067292/rrc-20251231.htm",
+      "on": [
+        {
+          "place": "natural-gas",
+          "group": "needs"
+        },
+        {
+          "place": "pipelines",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "natural-gas",
+      "second": "homes",
+      "buys": "second",
+      "say": "Some homes are heated with natural gas.",
+      "fact": "EIA reports natural gas was the main heating fuel in 47% of U.S. homes.",
+      "quote": "Natural gas was the main heating fuel in 47% of homes last year, a decline from 49% in 2010.",
+      "source": "EIA",
+      "title": "Electricity use is becoming more common for residential heating - U.S. Energy Information Administration (EIA)",
+      "day": "2025-10-10",
+      "url": "https://www.eia.gov/Todayinenergy/detail.php?id=66324",
+      "on": [
+        {
+          "place": "natural-gas",
+          "group": "boughtBy"
+        },
+        {
+          "place": "homes",
+          "group": "goesWith"
+        }
+      ]
+    },
+    {
+      "first": "materials-and-gases",
+      "second": "nuclear-fuel",
+      "buys": "second",
+      "say": "Some uranium miners pump oxygen into the ground.",
+      "fact": "Uranium Energy Corp injects oxygen into Wellfield 11 to start uranium recovery.",
+      "quote": "Preconditioning of Wellfield 11 started thereafter, followed by carbon dioxide and oxygen injection to initiate the uranium recovery process.",
+      "source": "Uranium Energy Corporation",
+      "title": "Uranium Energy Corporation: News Releases",
+      "day": "2026-06-09",
+      "url": "https://www.uraniumenergy.com/news/releases/index.php?content_id=1138",
+      "on": [
+        {
+          "place": "nuclear-fuel",
+          "group": "needs"
+        }
+      ],
+      "seen": [
+        "Corp"
+      ]
+    },
+    {
+      "first": "materials-and-gases",
+      "second": "hospitals",
+      "buys": "second",
+      "say": "Hospitals get the gases they need for patient care from gas makers.",
+      "fact": "Air Liquide supplies medical gases and related services to 20,000 hospitals and clinics.",
+      "quote": "providing medical gases and related services to 20,000 hospitals and clinics in the world",
+      "source": "Air Liquide",
+      "title": "A true partner is Always There | Air Liquide",
+      "day": "2024-03-27",
+      "url": "https://www.airliquide.com/stories/healthcare/true-partner-always-there",
+      "on": [
+        {
+          "place": "materials-and-gases",
+          "group": "boughtBy"
+        },
+        {
+          "place": "hospitals",
+          "group": "needs"
+        }
+      ]
+    },
+    {
+      "first": "hospitals",
+      "second": "water",
+      "buys": "first",
+      "say": "Some hospitals buy help to treat their water.",
+      "fact": "Ecolab's Water segment serves hospitals with water treatment products and programs.",
+      "quote": "Water serves customers across industrial and institutional markets. Within Water, our light industry markets include food and beverage, manufacturing and transportation, institutional clients including commercial buildings, hospitals",
+      "source": "Ecolab",
+      "title": "ECOLAB INC. Form 10-K for the period ended December 31, 2024",
+      "day": "2024-12-31",
+      "url": "https://www.sec.gov/Archives/edgar/data/31462/000155837025001263/ecl-20241231x10k.htm",
+      "on": [
+        {
+          "place": "hospitals",
+          "group": "needs"
+        },
+        {
+          "place": "water",
+          "group": "boughtBy"
+        }
+      ]
+    },
+    {
+      "first": "phones",
+      "second": "home-internet",
+      "buys": "together",
+      "say": "Some phone companies sell phones too.",
+      "fact": "Verizon sells wireless devices and accessories under its brand and other brands.",
+      "quote": "We sell wireless devices and accessories under the Verizon brand and other brands.",
+      "source": "Verizon",
+      "title": "Description of Business and Summary of Significant Accounting Policies (Policies)",
+      "day": "2025-12-31",
+      "url": "https://www.sec.gov/Archives/edgar/data/732712/000073271226000007/R31.htm",
+      "on": [
+        {
+          "place": "phones",
+          "group": "goesWith"
+        },
+        {
+          "place": "home-internet",
+          "group": "goesWith"
+        }
+      ],
+      "seen": [
+        "Verizon"
+      ]
+    }
+  ],
+  "companies": [
+    {
+      "place": "chips",
+      "smaller": [
+        {
+          "symbol": "MXL",
+          "name": "MaxLinear",
+          "does": "Chips that send data through networks"
+        },
+        {
+          "symbol": "RMBS",
+          "name": "Rambus",
+          "does": "Chips that work with memory"
+        },
+        {
+          "symbol": "SMTC",
+          "name": "Semtech",
+          "does": "Chips that send data over cables"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "NVDA",
+          "name": "Nvidia"
+        },
+        {
+          "symbol": "AVGO",
+          "name": "Broadcom"
+        },
+        {
+          "symbol": "AMD",
+          "name": "AMD"
+        }
+      ]
+    },
+    {
+      "place": "chip-making-machines",
+      "smaller": [
+        {
+          "symbol": "ACMR",
+          "name": "ACM Research",
+          "does": "Machines that clean chip wafers"
+        },
+        {
+          "symbol": "ACLS",
+          "name": "Axcelis",
+          "does": "Machines that add ions to chip wafers"
+        },
+        {
+          "symbol": "ONTO",
+          "name": "Onto Innovation",
+          "does": "Machines that measure and check chips"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "ASML",
+          "name": "ASML"
+        },
+        {
+          "symbol": "AMAT",
+          "name": "Applied Materials"
+        },
+        {
+          "symbol": "LRCX",
+          "name": "Lam Research"
+        },
+        {
+          "symbol": "KLAC",
+          "name": "KLA"
+        }
+      ]
+    },
+    {
+      "place": "testing-and-packaging",
+      "smaller": [
+        {
+          "symbol": "AEHR",
+          "name": "Aehr",
+          "does": "Machines that test chips under stress"
+        },
+        {
+          "symbol": "COHU",
+          "name": "Cohu",
+          "does": "Machines that handle and test chips"
+        },
+        {
+          "symbol": "FORM",
+          "name": "FormFactor",
+          "does": "Tools that touch and test chips"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "ASX",
+          "name": "ASE"
+        },
+        {
+          "symbol": "TER",
+          "name": "Teradyne"
+        },
+        {
+          "symbol": "AMKR",
+          "name": "Amkor"
+        }
+      ]
+    },
+    {
+      "place": "materials-and-gases",
+      "smaller": [
+        {
+          "symbol": "AXTI",
+          "name": "AXT",
+          "does": "Base wafers and raw materials for chips"
+        },
+        {
+          "symbol": "ENTG",
+          "name": "Entegris",
+          "does": "Pure chemicals and filters for chips"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "LIN",
+          "name": "Linde"
+        },
+        {
+          "symbol": "APD",
+          "name": "Air Products"
+        },
+        {
+          "symbol": "Q",
+          "name": "Qnity"
+        }
+      ]
+    },
+    {
+      "place": "design-software",
+      "smaller": [
+        {
+          "symbol": "PDFS",
+          "name": "PDF Solutions",
+          "does": "Software for chip makers"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "SNPS",
+          "name": "Synopsys"
+        },
+        {
+          "symbol": "CDNS",
+          "name": "Cadence"
+        }
+      ]
+    },
+    {
+      "place": "memory",
+      "smaller": [
+        {
+          "symbol": "PENG",
+          "name": "Penguin Solutions",
+          "does": "Memory modules for computers"
+        },
+        {
+          "symbol": "SIMO",
+          "name": "Silicon Motion",
+          "does": "Chips that control flash memory"
+        },
+        {
+          "symbol": "RMBS",
+          "name": "Rambus",
+          "does": "Chips that work with memory"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "SKHY",
+          "name": "SK Hynix"
+        },
+        {
+          "symbol": "MU",
+          "name": "Micron"
+        },
+        {
+          "symbol": "SNDK",
+          "name": "Sandisk"
+        }
+      ]
+    },
+    {
+      "place": "fast-links",
+      "smaller": [
+        {
+          "symbol": "SMTC",
+          "name": "Semtech",
+          "does": "Chips that send data over cables"
+        },
+        {
+          "symbol": "CRDO",
+          "name": "Credo",
+          "does": "Active cables and link chips",
+          "lineFrom": "run-1b"
+        },
+        {
+          "symbol": "MTSI",
+          "name": "MACOM",
+          "does": "Chips for telecom and data centers"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "AVGO",
+          "name": "Broadcom"
+        },
+        {
+          "symbol": "GLW",
+          "name": "Corning"
+        },
+        {
+          "symbol": "LITE",
+          "name": "Lumentum"
+        }
+      ]
+    },
+    {
+      "place": "cooling",
+      "smaller": [
+        {
+          "symbol": "AAON",
+          "name": "AAON",
+          "does": "Cooling and heating units for buildings"
+        },
+        {
+          "symbol": "SPXC",
+          "name": "SPX",
+          "does": "Cooling and heating equipment"
+        },
+        {
+          "symbol": "MOD",
+          "name": "Modine",
+          "does": "Cooling units for data centers"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "TT",
+          "name": "Trane"
+        },
+        {
+          "symbol": "VRT",
+          "name": "Vertiv"
+        },
+        {
+          "symbol": "CARR",
+          "name": "Carrier"
+        }
+      ]
+    },
+    {
+      "place": "power-plants",
+      "smaller": [
+        {
+          "symbol": "CWEN",
+          "name": "Clearway",
+          "does": "Wind, solar and gas power plants"
+        },
+        {
+          "symbol": "ORA",
+          "name": "Ormat",
+          "does": "Power plants run on heat from the earth"
+        },
+        {
+          "symbol": "TLN",
+          "name": "Talen",
+          "does": "Nuclear and gas power plants"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "CEG",
+          "name": "Constellation"
+        },
+        {
+          "symbol": "VST",
+          "name": "Vistra"
+        },
+        {
+          "symbol": "NRG",
+          "name": "NRG"
+        }
+      ]
+    },
+    {
+      "place": "cars",
+      "smaller": [
+        {
+          "symbol": "LCID",
+          "name": "Lucid",
+          "does": "Electric cars"
+        },
+        {
+          "symbol": "BLBD",
+          "name": "Blue Bird",
+          "does": "School buses, some of them electric"
+        },
+        {
+          "symbol": "RIVN",
+          "name": "Rivian",
+          "does": "Electric trucks, SUVs and vans"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "TSLA",
+          "name": "Tesla"
+        },
+        {
+          "symbol": "GM",
+          "name": "GM"
+        },
+        {
+          "symbol": "F",
+          "name": "Ford"
+        }
+      ]
+    },
+    {
+      "place": "phones",
+      "smaller": [
+        {
+          "symbol": "CRUS",
+          "name": "Cirrus Logic",
+          "does": "Sound chips for phones"
+        },
+        {
+          "symbol": "SWKS",
+          "name": "Skyworks",
+          "does": "Wireless chips for phones"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "AAPL",
+          "name": "Apple"
+        },
+        {
+          "symbol": "DELL",
+          "name": "Dell"
+        },
+        {
+          "symbol": "QCOM",
+          "name": "Qualcomm"
+        },
+        {
+          "symbol": "HPQ",
+          "name": "HP"
+        }
+      ]
+    },
+    {
+      "place": "data-centers",
+      "smaller": [
+        {
+          "symbol": "APLD",
+          "name": "Applied Digital",
+          "does": "Builds and runs data centers"
+        },
+        {
+          "symbol": "IREN",
+          "name": "IREN",
+          "does": "Runs data centers for AI"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "EQIX",
+          "name": "Equinix"
+        },
+        {
+          "symbol": "AMT",
+          "name": "American Tower"
+        },
+        {
+          "symbol": "DLR",
+          "name": "Digital Realty"
+        },
+        {
+          "symbol": "CCI",
+          "name": "Crown Castle"
+        }
+      ]
+    },
+    {
+      "place": "chip-factories",
+      "smaller": [
+        {
+          "symbol": "TSEM",
+          "name": "Tower",
+          "does": "Makes chips for other companies"
+        },
+        {
+          "symbol": "GFS",
+          "name": "GlobalFoundries",
+          "does": "Makes chips for other companies"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "TSM",
+          "name": "TSMC"
+        },
+        {
+          "symbol": "INTC",
+          "name": "Intel"
+        }
+      ]
+    },
+    {
+      "place": "machine-parts",
+      "smaller": [
+        {
+          "symbol": "UCTT",
+          "name": "Ultra Clean",
+          "does": "Parts and systems for chip machines"
+        },
+        {
+          "symbol": "AEIS",
+          "name": "Advanced Energy",
+          "does": "Power supplies for chip machines"
+        }
+      ],
+      "big": []
+    },
+    {
+      "place": "grid-equipment",
+      "smaller": [
+        {
+          "symbol": "POWL",
+          "name": "Powell",
+          "does": "Big electrical switches and controls"
+        },
+        {
+          "symbol": "VMI",
+          "name": "Valmont",
+          "does": "Steel poles for power lines"
+        },
+        {
+          "symbol": "NVT",
+          "name": "nVent",
+          "does": "Boxes and connectors for wiring"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "GEV",
+          "name": "GE Vernova"
+        },
+        {
+          "symbol": "ETN",
+          "name": "Eaton"
+        },
+        {
+          "symbol": "HUBB",
+          "name": "Hubbell"
+        }
+      ]
+    },
+    {
+      "place": "power-lines",
+      "smaller": [
+        {
+          "symbol": "MGEE",
+          "name": "MGE Energy",
+          "does": "Power company in Wisconsin"
+        },
+        {
+          "symbol": "POR",
+          "name": "Portland General",
+          "does": "Power company in Oregon"
+        },
+        {
+          "symbol": "IDA",
+          "name": "Idacorp",
+          "does": "Power company in Idaho and Oregon"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "SO",
+          "name": "Southern Company"
+        },
+        {
+          "symbol": "DUK",
+          "name": "Duke Energy"
+        },
+        {
+          "symbol": "AEP",
+          "name": "American Electric Power"
+        }
+      ]
+    },
+    {
+      "place": "building-crews",
+      "smaller": [
+        {
+          "symbol": "PRIM",
+          "name": "Primoris",
+          "does": "Builds power lines and pipelines"
+        },
+        {
+          "symbol": "MYRG",
+          "name": "MYR Group",
+          "does": "Builds power lines and substations"
+        },
+        {
+          "symbol": "IESC",
+          "name": "IES Holdings",
+          "does": "Wires homes and data centers"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "PWR",
+          "name": "Quanta"
+        },
+        {
+          "symbol": "EME",
+          "name": "EMCOR"
+        },
+        {
+          "symbol": "MTZ",
+          "name": "MasTec"
+        },
+        {
+          "symbol": "STRL",
+          "name": "Sterling"
+        }
+      ]
+    },
+    {
+      "place": "heavy-machines",
+      "smaller": [
+        {
+          "symbol": "TEX",
+          "name": "Terex",
+          "does": "Rock crushers and lifts"
+        },
+        {
+          "symbol": "OSK",
+          "name": "Oshkosh",
+          "does": "Lifts, work trucks and fire trucks"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "CAT",
+          "name": "Caterpillar"
+        },
+        {
+          "symbol": "DE",
+          "name": "Deere"
+        }
+      ]
+    },
+    {
+      "place": "copper",
+      "smaller": [
+        {
+          "symbol": "ERO",
+          "name": "Ero Copper",
+          "does": "Mines copper in Brazil"
+        },
+        {
+          "symbol": "TGB",
+          "name": "Taseko",
+          "does": "Mines copper in Canada"
+        },
+        {
+          "symbol": "HBM",
+          "name": "Hudbay",
+          "does": "Mines copper and gold"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "SCCO",
+          "name": "Southern Copper"
+        },
+        {
+          "symbol": "FCX",
+          "name": "Freeport"
+        },
+        {
+          "symbol": "TECK",
+          "name": "Teck"
+        }
+      ]
+    },
+    {
+      "place": "nuclear-fuel",
+      "smaller": [
+        {
+          "symbol": "LEU",
+          "name": "Centrus",
+          "does": "Enriched uranium for power plants"
+        },
+        {
+          "symbol": "UEC",
+          "name": "Uranium Energy",
+          "does": "Mines uranium in the United States"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "CCJ",
+          "name": "Cameco"
+        }
+      ]
+    },
+    {
+      "place": "natural-gas",
+      "smaller": [
+        {
+          "symbol": "AR",
+          "name": "Antero",
+          "does": "Natural gas and oil producer"
+        },
+        {
+          "symbol": "RRC",
+          "name": "Range Resources",
+          "does": "Natural gas and oil producer"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "EQT",
+          "name": "EQT"
+        },
+        {
+          "symbol": "EXE",
+          "name": "Expand Energy"
+        }
+      ]
+    },
+    {
+      "place": "pipelines",
+      "smaller": [
+        {
+          "symbol": "KNTK",
+          "name": "Kinetik",
+          "does": "Gas pipelines and plants in Texas"
+        },
+        {
+          "symbol": "DTM",
+          "name": "DT Midstream",
+          "does": "Natural gas pipelines and storage"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "WMB",
+          "name": "Williams"
+        },
+        {
+          "symbol": "KMI",
+          "name": "Kinder Morgan"
+        }
+      ]
+    },
+    {
+      "place": "water",
+      "smaller": [
+        {
+          "symbol": "MWA",
+          "name": "Mueller Water",
+          "does": "Valves and fire hydrants for water"
+        },
+        {
+          "symbol": "AWR",
+          "name": "American States Water",
+          "does": "Water company in California"
+        },
+        {
+          "symbol": "BMI",
+          "name": "Badger Meter",
+          "does": "Water meters"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "ECL",
+          "name": "Ecolab"
+        },
+        {
+          "symbol": "XYL",
+          "name": "Xylem"
+        }
+      ]
+    },
+    {
+      "place": "factory-robots",
+      "smaller": [
+        {
+          "symbol": "ATS",
+          "name": "ATS",
+          "does": "Builds automated factory lines"
+        },
+        {
+          "symbol": "CGNX",
+          "name": "Cognex",
+          "does": "Cameras that guide machines"
+        },
+        {
+          "symbol": "SYM",
+          "name": "Symbotic",
+          "does": "Automation systems for warehouses"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "ROK",
+          "name": "Rockwell"
+        },
+        {
+          "symbol": "TER",
+          "name": "Teradyne"
+        }
+      ]
+    },
+    {
+      "place": "business-software",
+      "smaller": [
+        {
+          "symbol": "FRSH",
+          "name": "Freshworks",
+          "does": "Customer service software"
+        },
+        {
+          "symbol": "WK",
+          "name": "Workiva",
+          "does": "Software for company reports"
+        },
+        {
+          "symbol": "BOX",
+          "name": "Box",
+          "does": "Keeps company files in the cloud"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "MSFT",
+          "name": "Microsoft"
+        },
+        {
+          "symbol": "CRM",
+          "name": "Salesforce"
+        },
+        {
+          "symbol": "NOW",
+          "name": "ServiceNow"
+        }
+      ]
+    },
+    {
+      "place": "homes",
+      "smaller": [
+        {
+          "symbol": "TGLS",
+          "name": "Tecnoglass",
+          "does": "Windows and glass for buildings"
+        },
+        {
+          "symbol": "IBP",
+          "name": "Installed Building",
+          "does": "Puts insulation into new homes"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "HD",
+          "name": "Home Depot"
+        },
+        {
+          "symbol": "DHI",
+          "name": "D.R. Horton"
+        },
+        {
+          "symbol": "LEN",
+          "name": "Lennar"
+        }
+      ]
+    },
+    {
+      "place": "hospitals",
+      "smaller": [
+        {
+          "symbol": "ARDT",
+          "name": "Ardent Health",
+          "does": "Hospitals and clinics"
+        },
+        {
+          "symbol": "SGRY",
+          "name": "Surgery Partners",
+          "does": "Surgery centers and hospitals"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "HCA",
+          "name": "HCA"
+        },
+        {
+          "symbol": "THC",
+          "name": "Tenet"
+        },
+        {
+          "symbol": "UHS",
+          "name": "Universal Health"
+        }
+      ]
+    },
+    {
+      "place": "home-internet",
+      "smaller": [
+        {
+          "symbol": "LILA",
+          "name": "Liberty Latin America",
+          "does": "Phone and internet in Latin America"
+        },
+        {
+          "symbol": "TDS",
+          "name": "TDS",
+          "does": "Phone and internet service"
+        }
+      ],
+      "big": [
+        {
+          "symbol": "VZ",
+          "name": "Verizon"
+        },
+        {
+          "symbol": "TMUS",
+          "name": "T-Mobile"
+        },
+        {
+          "symbol": "T",
+          "name": "AT&T"
+        },
+        {
+          "symbol": "CMCSA",
+          "name": "Comcast"
+        }
+      ]
+    }
+  ]
+}
