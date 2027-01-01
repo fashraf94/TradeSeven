@@ -122,7 +122,7 @@ export function freeModel(facts, ui) {
     picks: !canSign ? null : team.shadow === team.coach ? { both: { symbol: team.shadow, on: hero === team.shadow } } : { shadow: { symbol: team.shadow, on: hero === team.shadow }, coach: { symbol: team.coach, on: hero === team.coach } },
     card: cardModel(facts, hero, room), room,
     left: canSign ? 'One signing a week' : facts.signed ? 'Your one signing is used' : 'Opens again next week',
-    ours, oursTitle: canSign ? { up: 'Or play one of ours bolder', safe: 'Or play one of ours safer' }[asked] : behind ? `We trail by ${-lead}. Play one of ours bolder` : `We lead by ${lead}. Play one of ours safer`,
+    ours, oursTitle: !ours.length ? null : canSign ? { up: 'Or play one of ours bolder', safe: 'Or play one of ours safer' }[asked] : behind ? `We trail by ${-lead}. Play one of ours bolder` : `We lead by ${lead}. Play one of ours safer`,
     title: { up: 'More bold plans', safe: 'More safe plans', beat: `Ranked against ${room.drop}`, fit: `Fits ${facts.direction.name}`, move: isQuiet(facts) ? 'Moving into the week' : 'Moving the most', none: 'Nothing free fits it', all: 'Everyone else' }[asks],
     rows: rowsOf(facts, hero, room.drop),
   };

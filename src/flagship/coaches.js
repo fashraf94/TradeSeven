@@ -19,7 +19,8 @@ export const PUSHES = Object.freeze([
 export const HABITS_AT_ONCE = 2;
 
 const habit = (id, name, line) => Object.freeze({ id, name, line });
-const coach = (o) => Object.freeze({ ...o, push: Object.freeze(o.push), habits: Object.freeze(o.habits), starts: Object.freeze(o.habits.slice(0, HABITS_AT_ONCE).map((h) => h.id)) });
+/** `opposites` are two of a coach's habits that the app never lets run together. */
+const coach = ({ opposites = null, ...o }) => Object.freeze({ ...o, opposites: Object.freeze(opposites || []), push: Object.freeze(o.push), habits: Object.freeze(o.habits), starts: Object.freeze(o.habits.slice(0, HABITS_AT_ONCE).map((h) => h.id)) });
 
 export const COACHES = Object.freeze([
   coach({
@@ -49,6 +50,7 @@ export const COACHES = Object.freeze([
   coach({
     id: 'degen', name: 'Speculator', line: 'Chases the biggest moves.', drafts: 'The widest daily swings', atTwo: 'Lets almost anything run',
     push: { measured: 'Fast and bold, with one eye on the exit.', standard: 'Goes where the swings are widest.', aggressive: 'Reaches for the wildest names on the board.' },
+    opposites: ['SP-04', 'SP-05'],
     habits: [
       habit('SP-04', 'High Conviction', 'Fewer, bigger bets.'), habit('SP-07', 'Stronger Trigger', 'Needs a real spark first.'),
       habit('SP-02', 'Tamer Volatility', 'Skips the very wildest.'), habit('SP-05', 'Wider Net', 'Spreads the chaos.'),
@@ -57,6 +59,7 @@ export const COACHES = Object.freeze([
   coach({
     id: 'analyst', name: 'Fundamental Investor', line: 'Lets the fundamentals do the work.', drafts: 'The strongest businesses', atTwo: 'Holds what it believes in',
     push: { measured: 'Waits for a better price.', standard: 'Buys good businesses and holds.', aggressive: 'Acts on its conviction sooner.' },
+    opposites: ['FI-03', 'FI-04'],
     habits: [
       habit('FI-01', 'Higher Quality', 'Raises the bar.'), habit('FI-03', 'Patient Hold', 'Gives a slow one more time.'),
       habit('FI-02', 'Cleaner Setup', 'Wants the chart to agree.'), habit('FI-04', 'Cut Dead Money', 'Moves on from stalled names.'),
@@ -65,6 +68,7 @@ export const COACHES = Object.freeze([
   coach({
     id: 'guardian', name: 'Capital Preserver', line: 'Protects the downside first.', drafts: 'The calmest stocks', atTwo: 'Banks early',
     push: { measured: 'Only the calmest names.', standard: 'Calm first, points second.', aggressive: 'A little more reach, still careful.' },
+    opposites: ['CP-05', 'CP-04'],
     habits: [
       habit('CP-02', 'Calmer Names', 'Lowers the swing limit.'), habit('CP-01', 'Higher Quality', 'Raises the bar.'),
       habit('CP-05', 'Tighter Leash', 'Gets out a touch sooner.'), habit('CP-04', 'Breathing Room', 'More patience on good names.'),
@@ -73,3 +77,10 @@ export const COACHES = Object.freeze([
 ]);
 
 export const coachOf = (id) => COACHES.find((c) => c.id === id) || null;
+
+/** A coach's habits after the player picks one: on or off. A new one takes the place of its opposite, else of the one picked longest ago. */
+export function withHabit({ coach: id, habits }, pick) {
+  if (habits.includes(pick)) return habits.filter((h) => h !== pick);
+  const { opposites } = coachOf(id), other = opposites.includes(pick) ? habits.find((h) => opposites.includes(h)) : null;
+  return other ? habits.map((h) => (h === other ? pick : h)) : [...habits.slice(1 - HABITS_AT_ONCE), pick];
+}

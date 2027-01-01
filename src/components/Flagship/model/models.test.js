@@ -1,0 +1,252 @@
+// src/components/Flagship/model/models.test.js
+//
+// WHAT THE SCREENS SAY, at every stop of weeks played by dice, for somebody who
+// stands anywhere in the game (src/flagship/__fixtures__/weeks.js). Three kinds
+// of checks: every text is one a player can read; a number that stands in two
+// places is the same number (BUILD_RULES §9); and what a button offers is what
+// the rules allow. The models are plain functions, so this runs in Node. The
+// weeks are played once, and every check goes through all of their stops.
+
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { PICKS, seatOf } from '../../../flagship/draft.js';
+import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
+import { SLATE } from '../../../flagship/sample/slate.js';
+import { dice, anyLoadout, playAtRandom } from '../../../flagship/__fixtures__/weeks.js';
+import { START, TABS, tappedNow, uiReducer } from '../uiState';
+import { aboutModel, aboutWhom } from './aboutModel';
+import { analysisModel } from './analysisModel';
+import { PLOT, bombModel, levelList } from './bombModel';
+import { chartModel, levelsModel } from './chartModel';
+import { draftModel, starPlan } from './draftModel';
+import { draftTalk } from './draftTalkModel';
+import { freeLine, freeModel } from './freeModel';
+import { cupModel, groupLine, groupModel } from './groupModel';
+import { huddleLine } from './huddleLine';
+import { huddleModel, momentOf } from './huddleModel';
+import { lineupModel } from './lineupModel';
+import { coachSheet, directionSheet, firstPage } from './loadoutModel';
+import { matchModel } from './matchModel';
+import { notesOn } from './notesModel';
+import { pageModel } from './pageModel';
+import { recordModel } from './recordModel';
+import { sevenModel } from './sevenModel';
+import { sheetModel } from './sheetModel';
+import { stageModel } from './stageModel';
+import { teamLog } from './teamLog';
+
+const pick = (list, random) => list[Math.floor(random() * list.length)];
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+/** A number as the screens write it, back to a number: '−1,204' is -1204, '·' is nothing yet. */
+const read = (text) => (text === '\u00b7' ? 0 : Number(text.replace('\u2212', '-').replace(/[+,]/g, '')));
+const ui = (...moves) => moves.reduce(uiReducer, START);
+
+// ── Every model of a moment ─────────────────────────────────────────────────
+
+/** A stock to look at: the one they argue about, one of ours, or any. */
+const anyStock = (facts, random) => { const luck = random(); return facts.phase === 'check' && luck < 0.5 ? facts.check(facts.day).symbol : luck < 0.4 ? pick(facts.roster(facts.day), random) : pick(SLATE, random).symbol; };
+
+/** A stock's own page with its three views. */
+function pageOf(facts, symbol, at) {
+  const page = pageModel(facts, symbol, at), bombs = bombModel(facts, page);
+  return { page, analysis: analysisModel(facts, page), chart: [chartModel(facts, page, '1D'), chartModel(facts, page, '1W')], levels: levelsModel(facts, page), bombs, list: levelList(bombs) };
+}
+
+function loadoutScreens(facts, random) {
+  const edit = (when) => ({ what: 'coach', when, loadout: anyLoadout(random) }), one = edit('now');
+  return { first: firstPage(facts), coach: coachSheet(facts, one), half: coachSheet(facts, { ...one, loadout: { ...one.loadout, habits: one.loadout.habits.slice(1) } }), direction: directionSheet(facts, edit('next')) };
+}
+
+function draftScreens(facts, random) {
+  const { symbol } = pick(SLATE, random), board = facts.draftBoard().board, row = board.length ? pick(board.slice(0, 14), random) : null;
+  const opened = ui(['openRow', row]), paged = ui(['see', symbol]);
+  return { draft: draftModel(facts, opened), long: draftModel(facts, START, 40), talk: [START, opened, paged].map((at) => draftTalk(facts, at)), page: pageOf(facts, symbol, paged) };
+}
+
+function weekScreens(facts, random) {
+  const symbol = anyStock(facts, random), side = facts.sideOf(symbol), tab = pick(TABS, random).id, day = lineupModel(facts, START).canTrade ? facts.openDay ?? facts.day : facts.day;
+  const how = side === 'mine' ? pick(['look', 'lift', 'denied'], random) : 'look', at = ui(['go', tab], ['tap', { symbol, side, phase: facts.phase, how }]), asked = ui(['askHuddle', pick(['worry', 'win', 'rival'], random)]), paged = ui(['go', tab], ['see', symbol]);
+  const whom = aboutWhom(facts, at, tappedNow(at, facts)), pageWhom = aboutWhom(facts, paged, null), cardWhom = aboutWhom(facts, ui(['go', 'free']), null);
+  return {
+    stage: ['phone', 'wide'].flatMap((screen) => [true, false].map((large) => stageModel(facts, large, screen))), match: matchModel(facts), lineup: [START, ui(['showDay', facts.day]), at].map((u) => lineupModel(facts, u)),
+    free: [START, at].map((u) => freeModel(facts, u)), group: groupModel(facts), cup: cupModel(facts), line: TABS.map((t) => huddleLine(facts, t.id, { free: freeLine(facts, at), group: groupLine(facts) })),
+    huddle: [START, asked].map((u) => huddleModel(facts, u, 6)), record: recordModel(facts), seven: sevenModel(facts), notes: notesOn(facts, symbol),
+    sheet: side === 'free' ? null : sheetModel(facts, { symbol, side, how }, day), about: [[at, whom], [paged, pageWhom], [ui(['go', 'free']), cardWhom]].map(([u, w]) => w && aboutModel(facts, u, w)), page: pageOf(facts, symbol, paged),
+  };
+}
+
+const screensOf = (facts, random) => ({ loadout: loadoutScreens, draft: draftScreens, week: weekScreens }[facts.stage])(facts, random);
+
+/** Every text and every number somewhere in a model, with the way to it. */
+function leaves(value, way = '', found = []) {
+  if (typeof value === 'string' || typeof value === 'number') found.push([way, value]);
+  else if (value && typeof value === 'object') Object.entries(value).forEach(([key, v]) => leaves(v, `${way}.${key}`, found));
+  return found;
+}
+
+/** Every stop of a dozen weeks with everything the screens say there. */
+const STOPS = [];
+beforeAll(() => {
+  vi.useFakeTimers();
+  for (let seed = 101; seed <= 112; seed += 1) {
+    const random = dice(seed), game = createSampleGame(), leave = game.subscribe(() => {});
+    playAtRandom({ game, random, wait: (ms) => vi.advanceTimersByTime(ms), look: (facts, when) => { STOPS.push({ facts, screens: screensOf(facts, random), at: `week ${seed}, ${when}, day ${facts.day} step ${facts.step}` }); } });
+    leave();
+  }
+  vi.useRealTimers();
+}, 60_000);
+const inThe = (stage, check) => { const stops = STOPS.filter((s) => s.facts.stage === stage); expect(stops.length).toBeGreaterThan(100); stops.forEach(({ facts, screens, at }) => check(facts, screens, at)); };
+
+describe('every text on every screen', () => {
+  /** Words that only a mistake puts on a screen, a minus sign that is a hyphen, and spaces or stops that do not belong. */
+  const WRONG = /undefined|NaN|\bnull\b|Infinity|\[object|\btrue\b|\bfalse\b|(?:^|[\s(])-\d|\u2014| {2}|^\s|\s$|\s[.,?!]|(?<!\.)\.\.(?!\.)|,[.,]|\.,|\$-|\+\+/;
+  /** Shapes, colors, keys and ids are not read by anybody. */
+  const SHAPE = /^M[\d.]|^polygon\(|\.(?:id|key|kind|tint|ink|is|date)$/;
+
+  it('can be read, and every number is one', () => {
+    const wrong = new Set();
+    let read = 0;
+    for (const { screens, at } of STOPS) {
+      for (const [way, value] of leaves(screens)) {
+        read += 1;
+        if (typeof value === 'number' ? !Number.isFinite(value) : !SHAPE.test(value) && !SHAPE.test(way) && WRONG.test(value)) wrong.add(`${at}${way}: ${value}`);
+      }
+    }
+    expect([...wrong].slice(0, 20)).toEqual([]);
+    expect(read).toBeGreaterThan(100_000);
+  });
+});
+
+describe('a number that stands in two places is the same number', () => {
+  it('in the week: the score, the seven, the days, the record and the log', () => {
+    inThe('week', (facts, screens, at) => {
+      const { stage, match, lineup, group, record, seven, page } = screens, { mine, theirs } = stage[0], today = facts.started;
+      for (const s of stage) expect([s.mine, s.theirs], at).toEqual([mine, theirs]);
+      expect(sum(match.days.map((d) => read(d.mine))), at).toBe(read(mine));
+      expect(sum(match.days.map((d) => read(d.theirs))), at).toBe(read(theirs));
+      if (today) {
+        expect(sum(match.rows.map((r) => r.mine.points)), at).toBe(read(match.days[facts.day].mine));
+        expect(sum(match.rows.map((r) => r.theirs.points)), at).toBe(read(match.days[facts.day].theirs));
+        lineup[0].cards.forEach((card, k) => expect(read(card.note.split(/[ ,]/)[0]), `${at} ${card.symbol}`).toBe(match.rows[k].mine.points));
+      }
+      const own = group.matches.find((m) => m.mine);
+      expect([own.own, own.theirs], at).toEqual([mine, theirs]);
+
+      // the record's four parts are the whole score, and its three endings the plans that are done
+      expect(sum(record.parts.map((p) => read(p.points))), at).toBe(read(mine));
+      if (facts.over) expect(sum(record.plans.map((p) => read(p.points))), at).toBe(read(mine));
+      if (facts.over) expect(sum(record.plans.map((p) => p.count)), at).toBe(35);
+
+      // the seven plans together are the seven rows
+      if (facts.phase !== 'after') {
+        const worth = (row, end) => (row.done ? row.made : row.plan[end] ?? row.made);
+        expect(read(seven.totals[0].points), at).toBe(sum(seven.rows.map((r) => worth(r, 'works'))));
+        expect(read(seven.totals[seven.totals.length - 1].points), at).toBe(sum(seven.rows.map((r) => worth(r, 'fails'))));
+      }
+      // what the log says a plan made is what the day says it made
+      for (const { key, text } of teamLog(facts, 99)) {
+        const ended = text.match(/^(\w+) (?:reached its price: banked|fell to its exit:) (\S+)$/), d = Number(key.split(':')[0]);
+        if (ended) expect(read(ended[2]), `${at} ${text}`).toBe(facts.stockDay(ended[1], d, d === facts.day ? facts.step : facts.closeStep, facts.lineup(d).indexOf(ended[1])).points);
+      }
+      // a stock's page says what its row says
+      const { page: p, analysis, bombs } = page, row = match.rows.map((r) => r.mine).find((f) => f.symbol === p.symbol);
+      if (today && row && p.place >= 0) {
+        expect(p.status.facts.some((f) => f.text === `${analysisPoints(row.points)} points`) || !!p.tie, `${at} ${p.symbol} ${JSON.stringify(p.status)}`).toBe(true);
+        if (p.live && analysis.plan.now) expect(read(analysis.plan.now.text.split(' ')[0]), at).toBe(row.points);
+        expect(bombs.bead.ended, at).toBe(row.end?.why ?? null);
+      }
+    });
+  });
+
+  it('on a stock\'s page: the plan, the player\'s say, the chart and the bombs', () => {
+    for (const { facts, screens: { page }, at } of STOPS) {
+      if (!page) continue;
+      const { page: p, analysis, levels, chart, bombs } = page, where = `${at} ${p.symbol} (${p.side})`;
+      if (!p.plan) { expect([analysis.plan, analysis.say, levels.levels, chart[0].marks], where).toEqual([null, null, null, null]); continue; }
+      const { bank, out, start } = p.plan.prices, [day] = chart;
+      expect(analysis.plan).toMatchObject({ start: p.plan.start, out: p.plan.out, ends: { lose: { points: p.plan.lose } } });
+      expect(day.marks.plan, where).toMatchObject({ stop: out, target: bank, close: start });
+      expect(levels.levels.out, where).toBe(p.plan.out);
+      expect(levels.levels.bank, where).toBe(p.plan.bank ?? 'The close');
+      expect(out, where).toBeLessThan(start);
+      if (bank !== null) expect(bank, where).toBeGreaterThan(start);
+      const on = analysis.say?.cards.find((c) => c.on);
+      if (on && !p.live) expect([on.win, on.lose], where).toEqual([p.plan.win, p.plan.lose]);
+      if (bombs.plan?.bank && p.planDay === facts.day) expect(bombs.plan.bank.text, where).toBe(`Plan banks ${p.plan.win}`);
+      // the picture stands where the numbers say: out at the left end, the start between, the bank at the right
+      expect(p.plan.zero, where).toBeGreaterThan(0);
+      expect(p.plan.zero, where).toBeLessThan(100);
+      for (const level of bombs.levels) { expect(level.y, where).toBeGreaterThanOrEqual(0); expect(level.y, where).toBeLessThanOrEqual(100); }
+      expect(bombs.levels.map((l) => l.y)).toEqual(bombs.levels.map((l) => l.y).sort((a, b) => a - b));
+      if (bombs.bead) expect(bombs.bead.spot * PLOT, where).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('in the draft: who is on the clock, who takes what, and whose seven they are', () => {
+    inThe('draft', (facts, { draft, long, talk }, at) => {
+      const { picks, chosen, draft: now } = facts.state, ours = picks.filter((_, k) => seatOf(k) === facts.seats.you);
+      expect(draft.slots.map((s) => s.symbol).filter(Boolean), at).toEqual(ours);
+      expect(draft.team.map((t) => t.symbol), at).toEqual(ours);
+      expect(draft.team.filter((t) => t.byYou), at).toHaveLength(chosen.length);
+      expect(draft.slots.filter((s) => s.now), at).toHaveLength(!draft.full && seatOf(picks.length) === facts.seats.you ? 1 : 0);
+      if (draft.full) { expect(draft.head.title, at).toBe('Your seven are in'); expect(picks).toHaveLength(PICKS); return; }
+      expect(long.rows.map((r) => r.symbol).some((s) => picks.includes(s)), at).toBe(false);
+      for (const who of ['shadow', 'coach']) {
+        const { symbol, plan } = draft.wants[who];
+        expect(symbol, at).toBe(facts.draftBoard()[who][0]);
+        expect([plan.win, plan.lose], at).toEqual([starPlan(facts, symbol).win, starPlan(facts, symbol).lose]);
+        expect(facts.hasPlan(symbol), at).toBe(true); // an agent has written the plan of what it asks for
+      }
+      if (now.talk?.said === 'who') expect([draft.wants.shadow, draft.wants.coach].filter((w) => w.state === 'takes').map((w) => w.symbol), at).toContain(now.talk.symbol);
+      expect(draft.mine, at).toBe(talk[0].scene.turn === true);
+    });
+  });
+});
+
+const analysisPoints = (n) => `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${Math.abs(n).toLocaleString('en-US')}`;
+
+describe('a button offers only what the rules allow', () => {
+  it('on the free agents, a stock\'s page and the lineup', () => {
+    const offered = new Set();
+    inThe('week', (facts, screens, at) => {
+      const { free, page: { page }, huddle: [huddle], lineup, sheet } = screens;
+      for (const { card, room } of free) {
+        offered.add(`card ${card.can}`);
+        if (card.can === 'sign') { expect([facts.canSign, facts.sideOf(card.symbol), facts.roster(facts.joinDay).includes(room.drop)], at).toEqual([true, 'free', true]); expect(facts.waits(card.symbol), at).toBeNull(); }
+        if (card.can === 'write') expect(facts.hasPlan(card.symbol), at).toBe(false);
+        if (card.can === 'signed') expect(facts.signed.symbol, at).toBe(card.symbol);
+      }
+      for (const { id, text } of page.actions) {
+        offered.add(`page ${id}`);
+        if (id === 'sign') expect(facts.canSign && page.free, `${at} ${text}`).toBe(true);
+        if (id === 'move') expect([facts.openDay === null, facts.roster(facts.openDay).includes(page.symbol)], at).toEqual([false, true]);
+        if (id === 'shadow' || id === 'coach') expect(facts.phase, at).toBe('check');
+      }
+      offered.add(`moment ${huddle.moment}`);
+      expect(huddle.moment, at).toBe(momentOf(facts));
+      if (huddle.moment === 'tie') expect(huddle.scene.symbol, at).toBe(facts.check(facts.day).symbol);
+      if (huddle.sign?.symbol) expect([facts.canSign, facts.hasPlan(huddle.sign.symbol), facts.waits(huddle.sign.symbol)], at).toEqual([true, true, null]);
+      expect(lineup[0].canTrade, at).toBe(!facts.started);
+      if (sheet?.plan && facts.over) expect(sheet.plan.canChange, at).toBe(false);
+    });
+    // the dice have been everywhere that counts
+    expect([...offered].sort()).toEqual([
+      'card see', 'card sign', 'card signed', 'card wait', 'card watch', 'card write',
+      'moment after', 'moment before', 'moment called', 'moment over', 'moment quiet', 'moment sign', 'moment study', 'moment tie',
+      'page coach', 'page move', 'page off', 'page shadow', 'page sign', 'page watch', 'page write',
+    ]);
+  });
+});
+
+describe('the top of the screen', () => {
+  const at = (lead) => { const [x] = stageModel({ week: { mine: lead, theirs: 0 }, lead, chance: 50, over: false, rival: { manager: 'Maya' }, phase: 'before', day: 0, now: 0 }, true).seamShape.match(/[\d.]+/); return Number(x); };
+  it('leans toward whoever is behind', () => {
+    expect(at(100)).toBeGreaterThan(at(0));
+    expect(at(-100)).toBeLessThan(at(0));
+    expect(at(5000)).toBe(at(200)); // and never pushes a side off the screen
+  });
+  it('says who won, or that nobody did', () => {
+    const over = (lead) => stageModel({ week: { mine: 500 + lead, theirs: 500 }, lead, chance: lead >= 0 ? 100 : 0, over: true, rival: { manager: 'Maya' }, phase: 'over', day: 4, now: 0 }, true);
+    expect([over(3).result, over(-3).result, over(0).result]).toEqual(['You won', 'Maya won', 'A tie']);
+    expect([over(0).share, over(0).theirShare]).toEqual([50, 'A tie']);
+  });
+});

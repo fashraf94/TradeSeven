@@ -6,14 +6,11 @@
 // screen says `ui.see('GEV')` and never sets a field.
 
 import { useMemo, useReducer } from 'react';
-import { HABITS_AT_ONCE } from '../../flagship/coaches.js';
+import { withHabit } from '../../flagship/coaches.js';
 
 export const TABS = Object.freeze([
   { id: 'match', label: 'Match' }, { id: 'lineup', label: 'Lineup' }, { id: 'free', label: 'Free agents' }, { id: 'group', label: 'Group' },
 ]);
-
-/** A habit on or off. A third one takes the place of the one picked longest ago. */
-const withHabit = (habits, id) => (habits.includes(id) ? habits.filter((h) => h !== id) : [...habits.slice(1 - HABITS_AT_ONCE), id]);
 
 /** Nothing tapped, nothing open: what every change of place starts from. */
 const CLEAR = Object.freeze({ huddle: false, page: null, tapped: null, question: null, opened: null });
@@ -69,7 +66,7 @@ const MOVES = {
   /** The loadout's sheets. Nothing counts before the player says so. */
   edit: (s, what, loadout, when = 'now') => ({ edit: { what, when, loadout } }),
   tune: (s, change) => ({ edit: { ...s.edit, loadout: { ...s.edit.loadout, ...change } } }),
-  habit: (s, id) => ({ edit: { ...s.edit, loadout: { ...s.edit.loadout, habits: withHabit(s.edit.loadout.habits, id) } } }),
+  habit: (s, id) => ({ edit: { ...s.edit, loadout: { ...s.edit.loadout, habits: withHabit(s.edit.loadout, id) } } }),
   closeEdit: () => ({ edit: null }),
   /** Back to a fresh start: the week is played again. */
   restart: () => START,

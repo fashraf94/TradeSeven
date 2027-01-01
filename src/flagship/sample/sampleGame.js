@@ -16,7 +16,7 @@ import { CHECK as CHECK_RULE, DRAFT } from '../rules.js';
 import { settleCheck } from '../plan.js';
 import { PICKS, byPlayer, seatOf } from '../draft.js';
 import { signing, tradePlaces } from '../lineup.js';
-import { SLATE } from './slate.js';
+import { SLATE, stockOf } from './slate.js';
 import { CHECK, CLOSE, WEEK, timeOf } from './market.js';
 import { LOADOUT, TEAMS, YOU } from './people.js';
 import { factsOf, finishDraft, nextPick, onTheClock, teamChoice, teamsTurn } from './facts.js';
@@ -46,7 +46,7 @@ function weekAt(startAt, loadout = LOADOUT) {
     startAt, stage: drafted ? 'week' : startAt, loadout, nextLoadout: null,
     picks: drafted ? finishDraft(FIRST_TWO, loadout) : FIRST_TWO, chosen: drafted ? everyOwnPick() : [], draft: freshDraft(),
     phase: 'before', day: 0, step: 0,
-    lineups: {}, styles: {}, written: {}, writing: null, signed: null, passed: false,
+    lineups: {}, locked: {}, styles: {}, written: {}, writing: null, signed: null, passed: false,
     study: {}, watching: {}, carried: {}, question: null, looking: false,
     orders: { check: 'ask', fell: 'support', away: 'coach' }, calls: {}, notes: {},
   };
@@ -63,8 +63,17 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
   const set = (change) => {
     state = { ...state, ...(typeof change === 'function' ? change(state) : change) };
     facts = null;
+    lockDays();
     listeners.forEach((listen) => listen());
   };
+  /** A day's lineup is settled at its bell. What the player asks for or orders later counts from the next one. */
+  function lockDays() {
+    const last = state.stage !== 'week' ? -1 : state.phase === 'before' ? state.day - 1 : state.day, days = WEEK.map((_, d) => d).filter((d) => d <= last && !state.locked[d]);
+    if (!days.length) return;
+    const { planned, lineup, fellOn } = snapshot();
+    state = { ...state, locked: { ...state.locked, ...Object.fromEntries(days.map((d) => [d, { planned: planned(d), lineup: lineup(d), fell: fellOn(d) }])) } };
+    facts = null;
+  }
   const setDraft = (change) => set((s) => ({ draft: { ...s.draft, ...change } }));
   /** Three clocks that do not wait for each other: the week (or the draft), the agents at work, and the clock on the player's pick. */
   const later = (clock, ms, then) => { clearTimeout(timers[clock]); if (listeners.size) timers[clock] = setTimeout(then, ms); };
@@ -93,7 +102,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
   function draftStep() {
     const { picks, draft, loadout } = state;
     if (state.stage !== 'draft' || !draft.running) return;
-    if (draftDone()) { setDraft({ running: false, finishing: false, talk: null, clock: PICK_CLOCK }); return; }
+    if (draftDone()) { yourTurn(); return; }
     const team = teamsTurn(picks) && !draft.finishing ? teamChoice(picks, loadout) : null;
     if (team && draft.talk?.said !== 'who') {
       // the two agents talk first: what each wants, then whose turn it is
@@ -103,14 +112,21 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     }
     const symbol = team ? team.symbol : nextPick(picks, loadout);
     put(symbol, { draft: { ...draft, talk: null, ...(team ? { last: team } : {}) } });
-    if (draftDone()) setDraft({ running: false, finishing: false, clock: PICK_CLOCK });
+    if (draftDone()) yourTurn();
     else later('week', team ? WAIT.afterTeamPick : draft.finishing ? WAIT.whileFinishing : WAIT.otherTeam, draftStep);
   }
 
+  /** The others are done, or the draft is: the player has the whole clock. */
+  function yourTurn() {
+    setDraft({ running: false, finishing: false, talk: null, clock: PICK_CLOCK });
+    startClock();
+  }
+
   /** The clock on the player's own pick. Nobody there at zero: the team picks, the way it picks in its own rounds. */
+  const startClock = () => later('pick', 1000, pickClock);
   function pickClock() {
-    later('pick', 1000, pickClock);
     if (state.stage !== 'draft' || state.draft.running || quiet || !onTheClock(state.picks)) return;
+    startClock();
     if (state.draft.clock > 0) { setDraft({ clock: state.draft.clock - 1 }); return; }
     const late = teamChoice(state.picks, state.loadout).symbol;
     put(late, { draft: { ...freshDraft(), late } });
@@ -172,7 +188,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
   const act = {
     // the loadout
     setLoadout: (loadout, when = 'now') => set(when === 'next' ? { nextLoadout: loadout } : { loadout }),
-    enterDraft: () => { set({ stage: 'draft', draft: freshDraft() }); },
+    enterDraft: () => { set({ stage: 'draft', draft: freshDraft() }); startClock(); },
 
     // the draft
     draft(symbol) {
@@ -208,7 +224,8 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
       return answer;
     },
     undoLineup: () => { const { openDay } = snapshot(); set((s) => ({ lineups: Object.fromEntries(Object.entries(s.lineups).filter(([day]) => Number(day) !== openDay)) })); },
-    study: (symbol) => set((s) => ({ study: { ...s.study, [symbol]: s.day + 1 } })),
+    /** Shadow reads up on a stock tonight; one it knows, or is reading already, it does not start again. */
+    study: (symbol) => { if (!stockOf(symbol).studied && state.study[symbol] == null) set((s) => ({ study: { ...s.study, [symbol]: s.day + 1 } })); },
 
     // the plans
     setStyle: (symbol, style) => { if (state.phase !== 'over') set((s) => ({ styles: withStyle(s.styles, symbol, style, fromNow()) })); },
@@ -266,7 +283,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
   function subscribe(listen) {
     listeners.add(listen);
     if (listeners.size === 1) {
-      pickClock();
+      startClock();
       if (state.stage === 'draft' && state.draft.running) later('week', WAIT.otherTeam, draftStep);
       if (state.stage === 'week' && state.phase === 'open') later('week', WAIT.halfHour, weekStep);
     }
@@ -276,5 +293,5 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
   if (startAt === 'check') reachCheck(0);
   if (startAt === 'wednesday') { set({ day: 0, step: CHECK }); set({ calls: { 0: decided(0, { answer: { how: snapshot().check(0).views.coach, at: WEEK[0].checkMs } }) }, day: 2, step: 0 }); }
 
-  return { subscribe, snapshot, act, setCalm: (on) => { quiet = on; } };
+  return { subscribe, snapshot, act, setCalm: (on) => { quiet = on; startClock(); } };
 }

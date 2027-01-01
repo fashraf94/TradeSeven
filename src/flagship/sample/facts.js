@@ -110,7 +110,9 @@ export function factsOf(state) {
   const ordersOf = (stocks, d) => ({ shadow: bestFirst(stocks, (s) => shadowReads(s, d, loadout, study)), coach: bestFirst(stocks, (s) => coachReads(s, d, loadout)) });
   /** The stocks that go to Support because they fell hard yesterday, when the player's standing order says so. */
   const fell = (stocks, d) => (orders.fell === 'support' && d > 0 ? stocks.filter((s) => fellHard(stockOf(s).week[d - 1], stockOf(s).normalDayPct)) : []);
-  const planned = remember((d) => teamLineup({ roster: roster(d), studied: known(d), ...ordersOf(roster(d), d), fell: fell(roster(d), d) }));
+  // a day that has started keeps the lineup it started with (sampleGame.js lockDays)
+  const { locked } = state, fellOn = (d) => locked[d]?.fell ?? fell(roster(d), d);
+  const planned = remember((d) => locked[d]?.planned ?? teamLineup({ roster: roster(d), studied: known(d), ...ordersOf(roster(d), d), fell: fell(roster(d), d) }));
   /** The place each agent would give one of the team's stocks on a day, 0 to 6. */
   const placeFor = (symbol, d) => {
     const stocks = roster(d).includes(symbol) ? roster(d) : [...roster(d), symbol], low = fell(stocks, d), { shadow, coach: gold } = ordersOf(stocks, d);
@@ -118,6 +120,7 @@ export function factsOf(state) {
     return { shadow: at(shadow), coach: at(gold) };
   };
   const lineup = remember((d) => {
+    if (locked[d]) return locked[d].lineup;
     const own = state.lineups[d];
     if (!own) return planned(d);
     return signed && own.includes(signed.drop) && d >= signed.from ? lineupAfterSigning({ lineup: own, add: signed.symbol, drop: signed.drop, studied: known(d) }) : own;
@@ -339,7 +342,7 @@ export function factsOf(state) {
     /** When a day opens and when its plan check is, in epoch ms; null for a day without one. */
     bellOf: (d) => WEEK[d].openMs, checkOf: (d) => WEEK[d].checkMs,
     /** The stocks that start a day in Support because they fell hard the day before. */
-    fellOn: (d) => fell(roster(d), d),
+    fellOn,
     /** A day of the week as a date: 2027-02-01. */
     dateOf: (d) => WEEK[d].date,
   };

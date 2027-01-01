@@ -32,7 +32,7 @@ export function CoachDetails({ sheet, wide = false, on }) {
       {wide && <h2 style={{ ...H2, marginTop: 22 }}>How hard it pushes</h2>}
       <Choices label="How hard it pushes" options={pushes} value={push} onPick={(next) => on.tune({ push: next })} radius={15} on={C.gold} onInk={C.onGold} {...at.push} />
       <div style={{ ...at.said, color: C.ink2 }}>{pushLine}<br /><span style={{ fontWeight: 600, color: C.ink }}>{plans}</span></div>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: at.habits }}><h2 style={H2}>Two habits</h2><span style={small}>Pick any two</span></div>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: at.habits }}><h2 style={H2}>Two habits</h2><span style={small}>Pick two</span></div>
       <div role="group" aria-label="Two habits" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: at.gap }}>
         {habits.map((h) => (
           <button key={h.id} type="button" onClick={() => on.habit(h.id)} aria-pressed={h.on} style={{ minWidth: 0, ...at.habit, border: `1.5px solid ${h.on ? soft(C.gold, 75) : tint('white', 12)}`, background: h.on ? tint('gold', 12) : 'transparent', textAlign: 'left', cursor: 'pointer' }}>
