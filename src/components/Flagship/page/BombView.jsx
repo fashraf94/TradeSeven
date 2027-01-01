@@ -135,7 +135,7 @@ function Row({ row }) {
 }
 
 export default function BombView({ facts, page }) {
-  const model = bombModel(facts, page), ink = model.rival ? C.rival : C.teal, { check, toGo, started } = model;
+  const model = bombModel(facts, page), ink = model.rival ? C.rival : C.teal, { check, toGo } = model;
   return (
     <div style={{ padding: '4px 16px 24px' }}>
       <div role="img" aria-label={`${model.title}. ${model.story}`} style={{ display: 'grid', gridTemplateColumns: `minmax(0, 1fr) ${SCALE}px`, gridTemplateRows: `22px ${PLOT}px 22px` }}>
@@ -146,7 +146,7 @@ export default function BombView({ facts, page }) {
       <div style={{ marginTop: 12, ...digits(12, 17, 500), color: C.ink2 }}>{model.from}</div>
       {toGo && <div style={{ marginTop: 4, ...digits(12, 17), color: C.gold }}><Arrow>{'\u2191'}</Arrow>{toGo.up}{toGo.down && <span style={{ marginLeft: 14, fontWeight: 500, color: C.ink3 }}><Arrow>{'\u2193'}</Arrow>{toGo.down}</span>}</div>}
       <Lying model={model} ink={ink} />
-      <div style={{ ...EYEBROW, margin: '14px 0 4px', color: C.ink3 }}>{started && !toGo ? 'What happened' : 'What has to happen'}</div><div style={type(14, 20)}>{model.story}</div>
+      <div style={{ ...EYEBROW, margin: '14px 0 4px', color: C.ink3 }}>{model.about}</div><div style={type(14, 20)}>{model.story}</div>
       <div style={{ ...EYEBROW, marginTop: 20, color: C.ink3 }}>All levels</div>
       {levelList(model).map((row) => <Row key={`${row.kind}${row.at ?? ''}`} row={row} />)}
     </div>

@@ -5,7 +5,7 @@
 // that came out of it. Its scene is the one of huddleModel.js.
 
 import { DRAFT } from '../../../flagship/rules.js';
-import { SETUPS, nameOf } from '../words';
+import { chartWords, nameOf } from '../words';
 import { afterIt, headOf, nextPick, starPlan, turnOf, whoTook } from './draftModel';
 import { usualMove } from './huddleModel';
 import { starsSay } from './lineupModel';
@@ -21,9 +21,9 @@ const ring = (symbol, text, tint, more) => ({ symbol, move: { text, way: 0 }, fi
 function lookedAt(facts, ui, turn) {
   const symbol = ui.page?.symbol ?? ui.row;
   if (!symbol) return null;
-  const { setup } = facts.stock(symbol), { side, has, actions } = pageModel(facts, symbol, ui), shown = has && !ui.page;
+  const { side, has, actions } = pageModel(facts, symbol, ui), shown = has && !ui.page, chart = chartWords(facts, symbol);
   return {
-    about: 'stock', symbol, title: nameOf(facts.stock(symbol)) || symbol, line: side === 'gone' ? `${whoTook(facts, symbol)} took it.` : `${SETUPS[setup].line}.`, ink: 'ink', scene: ring(symbol, usual(facts, symbol), 'you'), moods: {},
+    about: 'stock', symbol, title: nameOf(facts.stock(symbol)) || symbol, line: side === 'gone' ? `${whoTook(facts, symbol)} took it.` : chart && `${chart}.`, ink: 'ink', scene: ring(symbol, usual(facts, symbol), 'you'), moods: {},
     ...voicesOf(facts, { symbol, side }), plan: shown ? starPlan(facts, symbol) : null, note: noteBeside(facts, symbol), after: side === 'gone' ? '' : afterIt(facts, turn, symbol),
     see: shown ? 'See the plan' : null, actions: actions.map((a) => (a.id === 'draft' ? { ...a, text: `Draft ${symbol}` } : a)),
   };

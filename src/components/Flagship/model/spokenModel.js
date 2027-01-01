@@ -5,21 +5,22 @@
 // tap or a question. The numbers of a day that runs change every half hour, and
 // nobody wants to hear all of those.
 
-import { nameOf } from '../words';
+import { nameOf, sentences } from '../words';
 import { aboutWhom } from './aboutModel';
-import { freeModel } from './freeModel';
+import { splitLine, tieModel } from './checkModel';
+import { freeModel, roomFor } from './freeModel';
 import { huddleModel, momentOf } from './huddleModel';
 import { lineupModel } from './lineupModel';
 import { sheetModel } from './sheetModel';
 
 const headline = ({ title, line }) => `${title}. ${line}`;
-const both = ({ shadow, coach }) => `Shadow: ${shadow.verdict}. ${shadow.line} Coach: ${coach.verdict}. ${coach.line}`;
+const both = ({ shadow, coach }) => sentences(`Shadow: ${shadow.verdict}.`, shadow.line, `Coach: ${coach.verdict}.`, coach.line);
 const WRITING = 'They are writing a plan.';
 
 /** A stock's own page has the keyboard and says its name, so there is only something new to say. */
 function onPage(facts, { page: { symbol } }) {
-  const tie = facts.phase === 'check' ? facts.check(facts.day) : null, writing = !!facts.state.writing[symbol];
-  return { key: `page ${symbol} ${tie ? 'tie' : writing}`, say: () => (tie ? `They split on ${tie.symbol}. You decide.` : writing ? WRITING : '') };
+  const tie = tieModel(facts), writing = !!facts.state.writing[symbol];
+  return { key: `page ${symbol} ${tie ? 'tie' : writing}`, say: () => (tie ? splitLine(tie) : writing ? WRITING : '') };
 }
 
 /** The lineup after a tap: the stock that is picked up, or that the places are new. */
@@ -42,7 +43,7 @@ export function spokenModel(facts, ui, tapped) {
   if (lineup) return lineup;
   if (ui.tab === 'free' && facts.canSign && state.looking) return { key: `looking ${question}`, say: () => headline(freeModel(facts, ui).looking) };
   if (!whom) return { key: `${moment} ${day}`, moment: true, say: team };
-  const { symbol, how } = whom;
+  const { symbol, side, how } = whom, drop = side === 'free' ? roomFor(facts, ui, symbol).drop : null;
   if (state.writing[symbol]) return { key: `${symbol} writing`, say: () => WRITING };
-  return { key: `${symbol} ${how} ${day} ${how === 'card' ? question : ''}`, say: () => `${nameOf(facts.stock(symbol)) || symbol}. ${both(sheetModel(facts, whom, day))}` };
+  return { key: `${symbol} ${how} ${day} ${how === 'card' ? question : ''}`, say: () => `${nameOf(facts.stock(symbol)) || symbol}. ${both(sheetModel(facts, { ...whom, drop }, day))}` };
 }

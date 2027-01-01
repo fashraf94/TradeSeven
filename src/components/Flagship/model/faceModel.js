@@ -4,7 +4,7 @@
 // far along the fuse it is. Everything comes from the rules' own answer for the
 // day (src/flagship/plan.js playDay); nothing here works out a point.
 
-import { BOMBS, BUSTS, SETUPS, inPoints, percent } from '../words';
+import { BOMBS, BUSTS, chartWords, inPoints, percent, signed } from '../words';
 import { endedAs } from './planModel';
 
 const EPS = 1e-9;
@@ -29,9 +29,9 @@ export function faceOf(facts, { symbol, place, mine = true, day = facts.day, ste
   const hits = reached(now.hi), falls = fell(now.lo), live = facts.phase === 'open' && day === facts.day;
   const state = waiting ? 'waiting' : { bank: 'banked', out: 'out' }[endedAs(now)] || 'open';
   const next = BOMBS[hits], under = BUSTS[falls];
-  // how the day stands in one short line: an end, its last bomb or bust with what that one pays, or how far the next one is while there is time
+  // how the day stands in one short line: an end, its last bomb or bust with what that one pays, both when it had both, or how far the next one is while there is time
   const stands = state === 'banked' ? { is: 'banked' } : state === 'out' ? { is: 'out' }
-    : hits ? { is: 'bomb', name: BOMBS[hits - 1].name, points: BOMBS[hits - 1].points }
+    : hits ? { is: 'bomb', name: BOMBS[hits - 1].name, points: BOMBS[hits - 1].points, ...(falls && { then: BUSTS[falls - 1] }) }
       : falls ? { is: 'bust', name: BUSTS[falls - 1].name, points: BUSTS[falls - 1].points }
         : step >= facts.closeStep ? { is: 'closed' }
           : now.pct >= 0 ? { is: 'near', name: next.name, away: next.at * normalDayPct - now.pct } : { is: 'near', name: under.name, away: under.at * normalDayPct + now.pct };
@@ -46,16 +46,18 @@ export function faceOf(facts, { symbol, place, mine = true, day = facts.day, ste
 }
 
 /** A stock in the match as a screen reader says it: everything its row shows. `whose` is 'your Star'. */
-export const faceLabel = (facts, face, whose) => [face.symbol, whose, ...(face.state === 'waiting' ? [] : [inPoints(face.points), percent(face.pct)]), underFuse(facts, face).text].join(', ');
+export const faceLabel = (facts, face, whose) => [face.symbol, whose, ...(face.state === 'waiting' ? [] : [inPoints(face.points), percent(face.pct)]), underFuse(facts, face).text].filter(Boolean).join(', ');
 
+/** Why a stock has no price on a day that runs or has run. */
+export const noPrice = ({ step, closeStep }) => (step >= closeStep ? 'Did not trade' : 'No price yet');
 /** What stands under a fuse: how the day stands, and before the bell what the chart looks like. `is` says how to color it. */
-export const underFuse = (facts, { symbol, state, stands }) => (state !== 'waiting' ? { is: stands.is, text: standsText(stands) } : { is: 'chart', text: facts.started ? 'No price yet' : SETUPS[facts.stock(symbol).setup].line });
+export const underFuse = (facts, { symbol, state, stands }) => (state !== 'waiting' ? { is: stands.is, text: standsText(stands) } : { is: 'chart', text: facts.started ? noPrice(facts) : chartWords(facts, symbol) });
 
-/** 'BaggerBomb +15', '1.2% to Double Bagger', 'Banked', 'At the close'. */
-export function standsText({ is, name, points, away }) {
+/** 'BaggerBomb +15', 'BaggerBomb +15, Bust \u221210', '1.2% to Double Bagger', 'Banked', 'At the close'. */
+export function standsText({ is, name, points, away, then }) {
   if (is === 'banked') return 'Banked';
   if (is === 'out') return 'Got out';
   if (is === 'closed') return 'At the close';
   if (is === 'near') return `${Math.max(0, away).toFixed(1)}% to ${name}`;
-  return `${name} ${points > 0 ? '+' : '\u2212'}${Math.abs(points)}`;
+  return [{ name, points }, ...(then ? [then] : [])].map((t) => `${t.name} ${signed(t.points)}`).join(', ');
 }

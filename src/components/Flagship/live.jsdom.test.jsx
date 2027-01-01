@@ -5,35 +5,20 @@
 // A LIVE WEEK ON THE SCREEN. The week of Presidents' Day has four days. Its two
 // agents agree at 2:00 PM, or one of them has no answer, and a stock may not
 // trade at all. None of that happens in the sample, so here it is pressed
-// through on the three screens. What the words have to be is in
-// model/live.test.js and model/holiday.test.js.
+// through on the three screens. What else can be missing is in
+// missing.jsdom.test.jsx, and what the words have to be in model/live.test.js
+// and model/holiday.test.js.
 
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { gameWithout, theySay } from './__fixtures__/live.js';
-import { PHONE, SCREENS, dialog, has, loaded, onScreen, press, render, said, show, sound, text, until } from './__fixtures__/onScreen.js';
+import { PHONE, SCREENS, around, dialog, has, loaded, onScreen, press, render, said, show, sound, text, until } from './__fixtures__/onScreen.js';
 import { createSampleGame } from '../../flagship/sample/sampleGame.js';
 import FlagshipGame from './FlagshipGame';
 
 vi.mock('../../flagship/week.js', async (original) => { const real = await original(); return { ...real, weekSessions: () => real.weekSessions('2027-02-15') }; });
 
 onScreen();
-
-/** Everything there is to open in the week, each part as sound as the next, and what it says. */
-async function around(game, width, symbol = 'GEV') {
-  const words = {}, look = (name) => { sound(game); words[name] = text(); };
-  for (const tab of ['Lineup', 'Free agents', 'Group', 'Match']) { press(tab); look(tab); }
-  if (width === PHONE) press(/^Huddle\. /);
-  for (const part of ['Plans', 'Record', 'Now']) { press(part); look(part); }
-  if (width === PHONE) press('Close the Huddle');
-  press(new RegExp(`^${symbol}, your `));
-  look('tapped');
-  press(new RegExp(`^See .*${symbol}|^See (the|how|its)`));
-  for (const view of ['Chart', 'BaggerBomb', ...(has('Analysis') ? ['Analysis'] : [])]) { press(view); await loaded(); look(view); }
-  press(/^Close/);
-  if (has('Close')) press('Close'); // on a phone the stock's sheet is still open under its page
-  return words;
-}
 
 /** Starts the first day and looks on, with the Huddle open, until it says this. */
 async function runUntil(words, width, game) {
@@ -83,8 +68,8 @@ describe.each(SCREENS)('on %s', (_, width) => {
     expect([lines(), has(/^Side with/)]).toEqual([[0.7, 0.7], false]);
     await runToTheClose(width, game);
     const words = await around(game, width);
-    expect(words.Now).toMatch(/Tuesday is yours 215 to 112\. Shadow .*Tue 2:00 GEV's plan went on, one had no answer Tue 8:00/);
-    expect(words.Record).toMatch(/Tue One had no answer, so GEV's plan went on \+83/);
+    expect(words.Now).toMatch(/Tuesday is yours 215 to 112\. Shadow .*Tue 2:00 GEV's plan went on, they did not both answer Tue 8:00/);
+    expect(words.Record).toMatch(/Tue They did not both answer, so GEV's plan went on \+83/);
   });
 
   it('a stock that does not trade says so wherever it stands', async () => {

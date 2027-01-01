@@ -213,3 +213,19 @@ export function sound(game) {
     expect([mine, theirs]).toEqual([points(facts.week.mine), points(facts.week.theirs)]);
   }
 }
+
+/** Everything there is to open in the week, each part as sound as the next, and what it says. */
+export async function around(game, width, symbol = 'GEV') {
+  const words = {}, look = (name) => { sound(game); words[name] = text(); };
+  for (const tab of ['Lineup', 'Free agents', 'Group', 'Match']) { press(tab); look(tab); }
+  if (width === PHONE) press(/^Huddle\. /);
+  for (const part of ['Plans', 'Record', 'Now']) { press(part); look(part); }
+  if (width === PHONE) press('Close the Huddle');
+  press(new RegExp(`^${symbol}, your `));
+  look('tapped');
+  press(new RegExp(`^See .*${symbol}|^See (the|how|its)`));
+  for (const view of ['Chart', 'BaggerBomb', ...(has('Analysis') ? ['Analysis'] : [])]) { press(view); await loaded(); look(view); }
+  press(/^Close/);
+  if (has('Close')) press('Close'); // on a phone the stock's sheet is still open under its page
+  return words;
+}

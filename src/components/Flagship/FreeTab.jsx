@@ -8,7 +8,7 @@
 
 import React, { useRef } from 'react';
 import { Shield, TrendingUp } from 'lucide-react';
-import { BOTH, C, ONE_LINE, WAY, fits, glide, inkOf, soft, tint, type, wash } from './gameStyle';
+import { BOTH, C, HIDDEN, ONE_LINE, WAY, fits, glide, inkOf, soft, tint, type, wash } from './gameStyle';
 import { Button } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
 import { BothSay, Figure } from './parts/Figure';
@@ -95,9 +95,10 @@ function Picks({ picks, coach, size, onPick }) {
     );
   }
   const half = (who, name, figure) => {
-    const { symbol, on } = picks[who], ink = inkOf(who);
+    const { symbol, on } = picks[who], ink = inkOf(who), box = { minWidth: 0, height, padding: '0 10px 0 4px', borderRadius: radius, border: `1.5px solid ${on ? ink : tint('white', 13)}`, background: on ? soft(ink, 15) : 'transparent', color: on ? C.ink : C.ink2, display: 'flex', alignItems: 'center', gap: 5, textAlign: 'left' };
+    if (!symbol) return <div style={box}>{figure}<span style={{ ...type(...words, 600), color: C.ink2 }}><span style={HIDDEN}>{name}: </span>Still looking</span></div>; // it has no answer yet
     return (
-      <button type="button" onClick={() => onPick(symbol)} aria-pressed={on} aria-label={`${name} says ${symbol}`} style={{ minWidth: 0, height, padding: '0 10px 0 4px', borderRadius: radius, border: `1.5px solid ${on ? ink : tint('white', 13)}`, background: on ? soft(ink, 15) : 'transparent', color: on ? C.ink : C.ink2, display: 'flex', alignItems: 'center', gap: 5, textAlign: 'left', cursor: 'pointer' }}>
+      <button type="button" onClick={() => onPick(symbol)} aria-pressed={on} aria-label={`${name} says ${symbol}`} style={{ ...box, cursor: 'pointer' }}>
         {figure}<span style={{ ...type(...words, 600), color: ink }}>{name}</span><span style={{ marginLeft: 'auto', ...type(...large, 800, -0.02) }}>{symbol}</span>
       </button>
     );
@@ -181,9 +182,9 @@ const READ = { up: C.up, down: C.down, wait: C.gold };
 
 /** One stock of the list. The one of ours that would go is dashed, so what stands above it beats ours. */
 function Row({ row, size, wide, onPress }) {
-  const { symbol, ours, read, ink, has, win, lose, likes } = row, liked = likes ? likedText(likes) : '', dashes = `1.5px dashed ${soft(C.you, 75)}`;
+  const { symbol, ours, read, ink, has, win, lose, ends, likes } = row, liked = likes ? likedText(likes) : '', dashes = `1.5px dashed ${soft(C.you, 75)}`;
   return (
-    <button type="button" onClick={onPress} aria-label={`${symbol}, ${read.replace(/\.$/, '')}${has ? `, ${win} if it works, ${lose} if it fails` : ', no plan yet'}${liked}`}
+    <button type="button" onClick={onPress} aria-label={`${[symbol, read.replace(/\.$/, ''), ends || 'no plan yet'].filter(Boolean).join(', ')}${liked}`}
       style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: size.height, border: 0, textAlign: 'left', cursor: 'pointer', ...(ours
         ? { width: 'calc(100% + 16px)', margin: '-1px -8px 0', padding: '0 12px', borderTop: dashes, borderBottom: dashes, background: soft(C.you, 9) }
         : { width: '100%', margin: 0, padding: '0 4px', borderTop: 0, borderBottom: `1px solid ${tint('white', 7)}`, background: 'transparent' }) }}>

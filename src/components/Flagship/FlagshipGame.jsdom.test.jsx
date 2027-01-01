@@ -137,30 +137,30 @@ describe('the whole week, pressed through', () => {
   });
 
   /**
-   * Every word, button, icon and figure at every stop, on December 31, 2026, after the screens had been compared with the
-   * mockup. Changed on purpose? Then `npx vitest run src/components/Flagship -u` writes the new ones down.
+   * Every word, button, icon and figure at every stop, on January 1, 2027. The day before the screens had been compared with
+   * the mockup; what two reviews then mended has been read word for word. Changed on purpose? Then `npx vitest run src/components/Flagship -u` writes the new ones down.
    */
-  it('says what it said on December 31, 2026, on all three', () => {
+  it('says what it said on January 1, 2027, on all three', () => {
     expect(Object.fromEntries(Object.entries(SAID).map(([stop, by]) => [stop, [PHONE, DOCKED, ROOMY].map((width) => by[width] ?? 'not there').join(', ')]))).toMatchInlineSnapshot(`
       {
-        "113 behind": "b5587e88, c560207f, 5b1f160d",
-        "2:00 PM": "cb749b40, de072076, 472a8d2b",
+        "113 behind": "b5587e88, 66e2e767, 38a6deaf",
+        "2:00 PM": "cb749b40, bc739488, d9d3098d",
         "Friday, 2:00 PM": "4d41d3ea, c1315e9c, d19df5aa",
         "Monday morning": "a2d588bb, 9b31f7f0, 89380648",
         "Monday runs": "43351be6, ea9bf8d6, 93af30f6",
         "Monday's close": "0dfe6741, ee27770b, 020d7a09",
-        "Monday's close, Free agents": "b26c0ebf, b4350319, 04fad6f5",
+        "Monday's close, Free agents": "ff88530d, c9927c97, 6e331773",
         "Monday's close, Group": "510ac48f, f55d6a14, 354ab3f3",
         "Monday's close, Lineup": "38e011d0, 8ebf3b35, 133137bd",
         "Monday's close, Match": "0fa42d44, 71440392, 36d6a3b2",
-        "Wednesday morning": "43ed694a, c560207f, 5b1f160d",
+        "Wednesday morning": "3cea120c, 66e2e767, 38a6deaf",
         "a bomb goes off": "75adbd24, f94ac00b, c5d0b878",
         "a plan in the draft": "97f1c5e6, 3b8e57e4, f7956b44",
         "a question to both": "760342e6, 93d0f5e7, 08ffe7d0",
         "a stock nobody studied": "6d00c75f, 811affe8, 435fa582",
         "a stock of the board": "e2463c2a, f974665b, 22431873",
         "a stock picked up": "c484b3ee, 5f64c596, 3ae726b8",
-        "no plan yet": "7caaa20e, 44fc4f85, 1c66b34b",
+        "no plan yet": "a1c206d8, d56c755b, 60f429f1",
         "one from the list": "bb5ac24f, d9b2d870, 8d1f6d98",
         "one of ours": "76adb10c, 7271e944, 43c2c142",
         "one of theirs": "e0202381, 6ca7c723, a592a003",
@@ -172,15 +172,15 @@ describe('the whole week, pressed through', () => {
         "pick 5, yours": "22010601, 1ff10490, 5fa7c15c",
         "pick 7, and the others": "860b821c, fbd19dd7, fbd19dd7",
         "pick 7, yours": "c6c1cd4f, cc36fcb6, cc84e2b1",
-        "signed": "2d0f2f9e, 9c49bf05, 9b29fa37",
-        "studied tonight": "68b0d5ce, f649f81b, c7aa1e7d",
+        "signed": "312e488e, 721e56f5, ea7e9c3f",
+        "studied tonight": "58d4fcb6, 9f7a451b, 8ef3763d",
         "the Huddle, Now": "a3fdf1a9, b83425a6, e6c35467",
         "the Huddle, Plans": "a960d016, 9721bc77, 1d1deec8",
         "the Huddle, Record": "7df81a33, 232d2b54, 1a30eded",
-        "the coaches": "d9faac6a, 42e296bc, 42e296bc",
+        "the coaches": "992dc9b2, 1ab8ff96, 1ab8ff96",
         "the cup": "9771327b, 452bffc2, not there",
         "the directions": "f2e5aa82, d77df078, d77df078",
-        "the end, Free agents": "290b7ae0, aa7890f5, 68b3807b",
+        "the end, Free agents": "76230c5a, fa322533, fcc716a5",
         "the end, Group": "571d6f3b, f318553f, 362bf46a",
         "the end, Lineup": "77552646, 37cd4fe1, ca62b277",
         "the end, Match": "c961ac03, 4c3d55d8, 1db2e653",
@@ -190,18 +190,18 @@ describe('the whole week, pressed through', () => {
         "the last bell": "f8f580f0, 2098ddbe, 88a717ff",
         "the last seven plans": "24b58a52, 4c3d55d8, 1db2e653",
         "the lineup": "a7789d68, eb4b76b9, be9c33ef",
-        "the lineup, locked": "1231b21d, afe7c9d0, 3f967a5c",
+        "the lineup, locked": "1231b21d, 46bc04a2, dbbc7b0e",
         "the loadout": "0ecdac62, f7d2755b, f7d2755b",
         "the player's word": "5bc2df01, 765ba9b3, 8b653d90",
         "the record": "047d13e0, c108f50a, 1322a979",
-        "their plan": "2fe7bc1b, a76a4d00, 3bd91f66",
+        "their plan": "c4313e81, 1f50e14a, 4cd04cb0",
         "they look": "b26d12c6, aeb499f0, 783c185a",
-        "they split, Now": "ea4014b6, de072076, 472a8d2b",
-        "they split, Plans": "cdab3638, 36c14c78, 13b0036d",
+        "they split, Now": "f00a3dc8, bc739488, d9d3098d",
+        "they split, Plans": "21199c02, 768993c2, 6dfb8175",
         "they split, Record": "c3a70487, 68bf71c7, 094ee6be",
-        "they write one": "673a9a40, 3bb254bf, 309ac789",
-        "tomorrow": "c8bd593b, 5d6efef2, e0150fc6",
-        "what they found": "d0b8f024, 324c3d67, 872c6585",
+        "they write one": "ab8d7f42, fa9d8945, b9c317ff",
+        "tomorrow": "c8bd593b, 3cbdb454, 18bc8d78",
+        "what they found": "3b41e5a6, ed8069d1, ab0cd50f",
       }
     `);
   });

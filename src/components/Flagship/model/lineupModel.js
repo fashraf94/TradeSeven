@@ -4,9 +4,10 @@
 // any two; after it the tab shows how the day goes, and tomorrow's lineup.
 
 import { STARS } from '../../../flagship/rules.js';
-import { SETUPS, dayName, inPoints, marketTime, placeName, placeTimes, shortDay, signed } from '../words';
-import { faceOf } from './faceModel';
+import { chartWords, dayName, inPoints, marketTime, placeName, placeTimes, shortDay, signed } from '../words';
+import { faceOf, noPrice } from './faceModel';
 import { ownPlan } from './planModel';
+import { shadowLine, starLine } from './voicesModel';
 import { tappedNow } from '../uiState';
 
 const bigCard = (place) => place < 4;
@@ -17,21 +18,19 @@ export function lineupDay(facts, ui) {
   return { shown: next ? openDay : day, next, canTrade: !started || next };
 }
 
-/** Why each agent's Star is its Star. A coach can name one that is not its kind: a Star needs homework. The player can put another stock in its place. */
+/** Why each agent's Star is its Star, in the words it uses about that stock anywhere else. The player can put another one in its place. */
 export function starsSay(facts, day) {
-  const seven = facts.lineup(day), [one, two] = facts.planned(day), isStar = (symbol) => seven.indexOf(symbol) < STARS, moved = 'You moved my Star. I follow your lineup.';
-  return {
-    shadow: { verdict: `${one} is my Star`, line: isStar(one) ? `${facts.stock(one).fact} ${facts.studyLine(one, day)}` : moved },
-    coach: { verdict: `${two} is my Star`, line: !isStar(two) ? moved : facts.coachMood(two, day) > 0 ? facts.coachLine(two, day) : 'The closest to my kind that we have studied.' },
-  };
+  const seven = facts.lineup(day), [one, two] = facts.planned(day);
+  const star = (symbol, why) => (!symbol ? { verdict: 'No Star yet', line: 'I have not named one yet.' } : { verdict: `${symbol} is my Star`, line: seven.indexOf(symbol) < STARS ? why(facts, symbol, day) : 'You moved my Star. I follow your lineup.' });
+  return { shadow: star(one, shadowLine), coach: star(two, starLine) };
 }
 
 /** What a card says about its stock: how its day goes, and before that what its chart looks like, or that a Star's place is not open to it. */
 function noteOf(facts, { symbol, place, face, shown }) {
   const big = bigCard(place);
-  if (face?.state === 'waiting') return 'No price yet';
+  if (face?.state === 'waiting') return noPrice(facts);
   if (face) return `${big ? inPoints(face.points) : signed(face.points)}, ${face.end ? face.word.toLowerCase() : face.word}`;
-  return facts.studied(symbol, shown) ? SETUPS[facts.stock(symbol).setup][big ? 'line' : 'short'] : facts.study[symbol] != null ? 'Being studied' : 'Not studied';
+  return facts.studied(symbol, shown) ? chartWords(facts, symbol, big ? 'line' : 'short') : facts.study[symbol] != null ? 'Being studied' : 'Not studied';
 }
 
 export function lineupModel(facts, ui) {

@@ -39,10 +39,10 @@ function Bubble({ who, says: { verdict, line, worth }, onSide }) {
   return onSide ? <button type="button" onClick={onSide} style={{ ...box, boxShadow: `0 0 26px ${soft(ink, 20)}`, cursor: 'pointer' }}>{words}</button> : <div style={box}>{words}</div>;
 }
 
-/** Both of them. `onSide` makes each one the button that sides with it. */
+/** Both of them. `onSide` makes each one the button that sides with it, as long as it has an answer (`how`). */
 export const Bubbles = ({ shadow, coach, onSide = null }) => (
   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 16 }}>
-    <Bubble who="shadow" says={shadow} onSide={onSide && (() => onSide('shadow'))} /><Bubble who="coach" says={coach} onSide={onSide && (() => onSide('coach'))} />
+    <Bubble who="shadow" says={shadow} onSide={onSide && shadow.how ? () => onSide('shadow') : null} /><Bubble who="coach" says={coach} onSide={onSide && coach.how ? () => onSide('coach') : null} />
   </div>
 );
 

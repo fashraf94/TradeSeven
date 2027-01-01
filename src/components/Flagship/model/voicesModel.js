@@ -2,55 +2,80 @@
 //
 // WHAT BOTH AGENTS SAY ABOUT A STOCK, wherever it is tapped: each gives a
 // verdict in two or three words and one line behind it. The verdict on one of
-// the player's own stocks is the place that agent would give it.
+// the player's own stocks is the place that agent would give it. An agent that
+// has not answered yet says so.
 
-import { dayName, placeName, wayOf } from '../words';
+import { STARS } from '../../../flagship/rules.js';
+import { dayName, money, placeName, sentences, wayOf } from '../words';
+
+const say = (verdict, line) => ({ verdict, line });
+/** What an agent says that has no answer yet. */
+export const NO_ANSWER = Object.freeze(say('Still thinking', 'I have no answer yet.'));
 
 /** Somebody else's stock by its chart: the verdict, what the chart does, and what that means for the player who meets that team. */
 const THREAT = Object.freeze({
   up: ['A threat', 'It has been climbing.', 'It can hurt us.'], breakout: ['Watch it', 'It just broke out.'], turning: ['Watch it', 'It is turning back up.'],
-  sideways: ['No worry', 'It is going nowhere.'], falling: ['Needs a bounce', 'Still falling.', 'It only helps them if it turns.'],
+  sideways: ['No worry', 'It is going nowhere.'], falling: ['Needs a bounce', 'Still falling.', 'It only helps them if it turns.'], bounce: ['Watch it', 'It is bouncing.', 'That helps them.'],
 });
 /** The same on a day that goes the other way. */
 const TODAY = Object.freeze({ up: ['Watch it', 'It is up today.', 'That helps them.'], down: ['Not today', 'It is down today.', 'That helps us.'] });
+const UNREAD = ['Hard to say', 'Nobody has read its chart yet.'];
 /** How much of a normal day is enough to say that a day goes against the chart. */
 const ENOUGH = 0.5;
 
-/** What to say about somebody else's stock: its chart, unless today says something else. A falling stock that is up at all is not still falling. */
+/** What to say about somebody else's stock: its chart, unless today says something else. A falling stock that is up at all is not still falling, and one that bounces does not while it is down. */
 function threatOf(facts, symbol) {
-  const { setup, normalDayPct } = facts.stock(symbol), move = facts.started ? facts.dayMove(symbol) : 0, days = move / normalDayPct;
-  if (setup === 'falling') return wayOf(move) > 0 ? TODAY.up : THREAT.falling;
-  return setup === 'sideways' && days >= ENOUGH ? TODAY.up : days <= -ENOUGH ? TODAY.down : THREAT[setup];
+  const chart = facts.looks(symbol), move = facts.started ? facts.dayMove(symbol) : 0, days = move / facts.stock(symbol).normalDayPct;
+  if (chart === 'falling') return wayOf(move) > 0 ? TODAY.up : THREAT.falling;
+  if (chart === 'bounce') return wayOf(move) < 0 ? TODAY.down : THREAT.bounce;
+  return chart === 'sideways' && days >= ENOUGH ? TODAY.up : days <= -ENOUGH ? TODAY.down : THREAT[chart] ?? UNREAD;
 }
-
-const say = (verdict, line) => ({ verdict, line });
 
 /** How far down its own list of free agents each of them still says it likes one. */
 const LIKED = Object.freeze({ shadow: 3, coach: 6 });
 /** Did an agent name this free agent for the question on the table, while one can be signed. */
 const isNamed = (facts, who, symbol) => facts.canSign && facts.answer()[who] === symbol;
-/** Does each agent like a free agent enough to say so. The coach never says it about a stock that is not its kind. */
-export function likedBy(facts, symbol) {
+/** Does each agent like a free agent enough to say so, next to the team without `drop`, who would leave for it. The coach never says it about a stock that is not its kind. */
+export function likedBy(facts, symbol, drop) {
   const order = facts.freeOrder(), near = (who) => isNamed(facts, who, symbol) || order[who].slice(0, LIKED[who]).includes(symbol);
-  return { shadow: near('shadow'), coach: facts.coachMood(symbol) > 0 && near('coach') };
+  return { shadow: near('shadow'), coach: facts.coachMood(symbol, facts.day, drop) > 0 && near('coach') };
 }
+
+/**
+ * How the coach takes a free agent, next to the team without the one that would leave for it: whether it is its kind, whether
+ * it closed beyond the price the coach had asked for, and what it says. `wants` is one of the two.
+ */
+export function coachOn(facts, symbol, drop) {
+  const mood = facts.coachMood(symbol, facts.day, drop), came = mood > 0 ? null : facts.cameTo(symbol);
+  return { mood, came, wants: mood > 0 || !!came, line: came ? `It closed ${came.above ? 'above' : 'below'} ${money(came.price)}, as I asked.` : facts.coachLine(symbol, facts.day, drop) };
+}
+
+/** What Shadow says about any stock: what it knows about the company, and how well. */
+export const shadowLine = (facts, symbol, day) => sentences(facts.stock(symbol).fact, facts.studyLine(symbol, day));
 
 /** "Sign it" is about the one stock each of them named. A coach that had to name one which is not its kind says that too. */
-function onFree(facts, symbol) {
-  const mood = facts.coachMood(symbol), likes = likedBy(facts, symbol), named = { shadow: isNamed(facts, 'shadow', symbol), coach: isNamed(facts, 'coach', symbol) };
+function onFree(facts, symbol, drop) {
+  const { mood, came, line } = coachOn(facts, symbol, drop), likes = likedBy(facts, symbol, drop), named = { shadow: isNamed(facts, 'shadow', symbol), coach: isNamed(facts, 'coach', symbol) };
+  const coach = mood > 0 ? (named.coach ? 'Sign it' : likes.coach ? 'I like it' : 'It could work') : came ? (named.coach ? 'Sign it' : 'It can start') : named.coach ? 'If we must' : mood === 0 ? 'Not now' : 'Pass';
+  return { shadow: say(named.shadow ? 'Sign it' : likes.shadow ? 'I like it' : facts.fitsDirection(symbol) ? 'Good fit' : 'Pass', shadowLine(facts, symbol)), coach: say(coach, line) };
+}
+
+/** On the draft board: whose first choice it is, and who would still be glad to have it. A coach whose first choice is not its kind says so, as it does about a free agent. */
+function onBoard(facts, symbol) {
+  const { shadow, coach, first } = facts.wantedBy(symbol), ours = facts.draftBoard().team.includes(symbol), likes = facts.coachMood(symbol) > 0;
   return {
-    shadow: say(named.shadow ? 'Sign it' : likes.shadow ? 'I like it' : facts.fitsDirection(symbol) ? 'Good fit' : 'Pass', `${facts.stock(symbol).fact} ${facts.studyLine(symbol)}`),
-    coach: say(mood > 0 ? (named.coach ? 'Sign it' : likes.coach ? 'I like it' : 'It could work') : named.coach ? 'If we must' : mood === 0 ? 'Not now' : 'Pass', facts.coachLine(symbol)),
+    shadow: say(ours ? 'One of ours' : first.shadow ? 'My pick' : shadow ? 'I like it' : 'Not first for me', shadowLine(facts, symbol)),
+    coach: say(ours ? 'One of ours' : first.coach ? (likes ? 'My pick' : 'If we must') : !likes ? 'Not for me' : coach ? 'I like it' : 'It could work', facts.coachLine(symbol)),
   };
 }
 
-/** On the draft board: whose first choice it is, and who would still be glad to have it. */
-function onBoard(facts, symbol) {
-  const { shadow, coach, first } = facts.wantedBy(symbol), ours = facts.draftBoard().team.includes(symbol), verdict = (top, near, other) => (ours ? 'One of ours' : top ? 'My pick' : near ? 'I like it' : other);
-  return {
-    shadow: say(verdict(first.shadow, shadow, 'Not first for me'), `${facts.stock(symbol).fact} ${facts.studyLine(symbol)}`),
-    coach: say(verdict(first.coach, coach, facts.coachMood(symbol) > 0 ? 'It could work' : 'Not for me'), facts.coachLine(symbol)),
-  };
+/** Why the coach plays a stock as a Star: it is its kind, or the team knows it, which a Star needs. */
+export const starLine = (facts, symbol, day) => (facts.coachMood(symbol, day) > 0 ? facts.coachLine(symbol, day) : facts.studied(symbol, day) ? 'We have studied it, and a Star needs that.' : 'Nobody else is studied, so it stands in.');
+
+/** One of the player's own: the place each would give it, and why. */
+function onOurs(facts, symbol, day) {
+  const { shadow, coach } = facts.placeFor(symbol, day), at = (place, line) => (place == null ? NO_ANSWER : say(`${placeName(place)} for me`, line));
+  return { shadow: at(shadow, shadowLine(facts, symbol, day)), coach: at(coach, coach < STARS ? starLine(facts, symbol, day) : facts.coachLine(symbol, day)) };
 }
 
 /**
@@ -59,19 +84,19 @@ function onBoard(facts, symbol) {
  * @param {string} o.symbol
  * @param {string} o.side  'mine', 'rival', 'free' or 'taken', and in the draft 'board' or 'gone' (facts.sideOf)
  * @param {number} [o.day] the day the player is looking at
+ * @param {string} [o.drop] for a free agent, the stock that would leave for it (freeModel.js roomFor)
  */
-export function voicesOf(facts, { symbol, side, day = facts.day }) {
-  const { fact } = facts.stock(symbol);
-  if (side === 'free') return onFree(facts, symbol);
+export function voicesOf(facts, { symbol, side, day = facts.day, drop }) {
+  if (side === 'free') return onFree(facts, symbol, drop);
   if (side === 'board') return onBoard(facts, symbol);
-  if (side === 'mine') {
-    const place = facts.placeFor(symbol, day);
-    return { shadow: say(`${placeName(place.shadow)} for me`, `${fact} ${facts.studyLine(symbol, day)}`), coach: say(`${placeName(place.coach)} for me`, facts.coachLine(symbol, day)) };
-  }
-  const [verdict, chart, forUs] = threatOf(facts, symbol);
-  if (side === 'rival') return { shadow: say(`${facts.rival.manager}'s ${placeName(facts.rivalLineup(facts.day).indexOf(symbol))}`, fact), coach: say(verdict, forUs ? `${chart} ${forUs}` : chart) };
+  if (side === 'mine') return onOurs(facts, symbol, day);
+  const { fact } = facts.stock(symbol), [verdict, chart, forUs] = threatOf(facts, symbol);
+  if (side === 'rival') return { shadow: say(theirPlace(facts, facts.rivalLineup(facts.day).indexOf(symbol)), fact), coach: say(verdict, sentences(chart, forUs)) };
   return { shadow: say('Taken', fact), coach: say('Not ours', chart) }; // a team the player does not meet cannot hurt them
 }
+
+/** Whose a rival's stock is, and as what: "Maya's Star", or only whose while it has no place that day. */
+export const theirPlace = ({ rival: { manager } }, place) => (place < 0 ? `${manager}'s stock` : `${manager}'s ${placeName(place)}`);
 
 /** What they say when a stock nobody has studied is moved to a Star's place. */
 export function notYet(facts, symbol) {

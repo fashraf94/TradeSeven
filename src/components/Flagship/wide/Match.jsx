@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { C, WAY, digits, figures, tint, type } from '../gameStyle';
-import { ChanceBar, DayTable, PlaceTag } from '../MatchTab';
+import { ChanceBar, DayTable, Nobody, PlaceTag } from '../MatchTab';
 import Fuse from '../parts/Fuse';
 import { faceLabel, underFuse } from '../model/faceModel';
 import { matchModel } from '../model/matchModel';
@@ -50,7 +50,7 @@ export default function Match({ facts, tapped, onTap }) {
           <div key={place} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 60px minmax(0, 1fr)', alignItems: 'center' }}>
             <Stock facts={facts} face={mine} whose={`your ${name}`} on={tapped?.symbol === mine.symbol} onTap={() => onTap(mine.symbol, 'mine')} />
             <span style={{ display: 'flex', justifyContent: 'center' }}><PlaceTag name={name} times={times} large /></span>
-            <Stock facts={facts} face={theirs} whose={`${rival.manager}'s ${name}`} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} />
+            {theirs ? <Stock facts={facts} face={theirs} whose={`${rival.manager}'s ${name}`} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} /> : <Nobody size={14.5} pad={16} />}
           </div>
         ))}
       </div>

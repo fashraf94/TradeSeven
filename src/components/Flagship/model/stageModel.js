@@ -16,7 +16,7 @@ export const splitAt = (seam, slant, half) => ({
 
 /** Who has the week, as the screens say it. A tie counts half for both. */
 export function resultOf({ over, lead, chance, rival }) {
-  if (!over) return `${chance}% to win`;
+  if (!over) return Number.isFinite(chance) ? `${chance}% to win` : ''; // nobody has worked it out yet
   return lead > 0 ? 'You won' : lead < 0 ? `${rival.manager} won` : 'A tie';
 }
 
@@ -27,7 +27,7 @@ export function stageModel(facts, large, screen = 'phone') {
   const { week, lead, chance, over } = facts, lean = LEAN[screen];
   return {
     mine: score(week.mine), theirs: score(week.theirs),
-    result: resultOf(facts), share: over && !lead ? 50 : chance, theirShare: over && !lead ? 'A tie' : `${100 - chance}%`,
+    result: resultOf(facts), share: over && !lead ? 50 : chance ?? 50, theirShare: over && !lead ? 'A tie' : Number.isFinite(chance) ? `${100 - chance}%` : '',
     ...splitAt(50 + clamp(lead / 9, large ? 14 : 8), large ? lean.large : lean.small, lean.half), clock: clockModel(facts),
   };
 }

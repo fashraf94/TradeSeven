@@ -8,8 +8,8 @@
 
 import { PICKS, byPlayer, roundOf, seatOf } from '../../../flagship/draft.js';
 import { DRAFT } from '../../../flagship/rules.js';
-import { SETUPS, likedText, nameOf } from '../words';
-import { drawPlan } from './planModel';
+import { chartWords, likedText, nameOf, sentences } from '../words';
+import { drawPlan, endsLabel } from './planModel';
 
 /** How many stocks the board shows, best first. */
 const BOARD = 14;
@@ -54,14 +54,14 @@ export function headOf(facts, turn) {
 
 /** What each agent wants now, and what its card says while they talk it over. */
 function wantsOf(facts, turn) {
-  const left = facts.draftBoard(), { talk } = facts.state.draft, decided = talk?.said === 'who', another = ownPicks(facts.seats.you).some((p) => p > turn.pick && !byPlayer(p));
+  const left = facts.draftBoard(), { talk } = facts.state.draft, decided = talk?.said === 'who';
   const card = (who) => {
     const symbol = left[who][0], { fact, normalDayPct } = facts.stock(symbol), takes = decided && (talk.by === who || talk.by === 'both'), waits = decided && !takes;
     return {
       who, symbol, name: nameOf(facts.stock(symbol)), plan: starPlan(facts, symbol),
       line: who === 'shadow' ? fact : facts.coachLine(symbol), more: who === 'shadow' ? facts.studyLine(symbol) : `${normalDayPct.toFixed(1)}% on a normal day`,
       state: turn.mine ? 'yours' : takes ? 'takes' : waits ? 'waits' : talk ? 'wants' : 'quiet',
-      text: turn.mine ? `Draft ${symbol}` : takes ? `Takes ${symbol}` : waits ? (another ? 'Next one is mine' : 'Fine with me') : `Wants ${symbol}`,
+      text: turn.mine ? `Draft ${symbol}` : takes ? `Takes ${symbol}` : waits ? 'Fine with me' : `Wants ${symbol}`,
     };
   };
   const [shadow, coach] = AGENTS.map(card);
@@ -79,13 +79,14 @@ export function afterIt(facts, turn, symbol) {
 
 function rowsOf(facts, turn, open, most) {
   return facts.draftBoard().board.slice(0, most).map((symbol) => {
-    const { fact, setup, normalDayPct } = facts.stock(symbol), name = nameOf(facts.stock(symbol)), plan = facts.hasPlan(symbol) ? starPlan(facts, symbol) : null, likes = facts.wantedBy(symbol), inDirection = facts.fitsDirection(symbol);
+    const { fact, normalDayPct } = facts.stock(symbol), name = nameOf(facts.stock(symbol)), plan = facts.hasPlan(symbol) ? starPlan(facts, symbol) : null, inDirection = facts.fitsDirection(symbol);
+    const wanted = facts.wantedBy(symbol), likes = { shadow: wanted.shadow, coach: wanted.coach && facts.coachMood(symbol) > 0 }; // a coach that would take a stock which is not its kind does not like it
     const row = {
-      symbol, name, inDirection, plan, likes, open: symbol === open, read: SETUPS[setup].line, usual: `${normalDayPct.toFixed(1)}%`,
-      label: `${[symbol, name].filter(Boolean).join(', ')}${plan ? `, ${plan.win} if it works, ${plan.lose} if it fails` : ', no plan yet'}${inDirection ? ', fits your direction' : ''}${likedText(likes)}`,
+      symbol, name, inDirection, plan, likes, open: symbol === open, read: chartWords(facts, symbol), usual: `${normalDayPct.toFixed(1)}%`,
+      label: `${[symbol, name].filter(Boolean).join(', ')}, ${plan ? endsLabel(plan) : 'no plan yet'}${inDirection ? ', fits your direction' : ''}${likedText(likes)}`,
     };
     if (!row.open) return row;
-    return { ...row, shadow: `${fact} ${facts.studyLine(symbol)}`, coach: facts.coachLine(symbol), draft: turn.mine ? `Draft ${symbol}` : 'Wait for your pick', after: afterIt(facts, turn, symbol) };
+    return { ...row, shadow: sentences(fact, facts.studyLine(symbol)), coach: facts.coachLine(symbol), draft: turn.mine ? `Draft ${symbol}` : 'Wait for your pick', after: afterIt(facts, turn, symbol) };
   });
 }
 

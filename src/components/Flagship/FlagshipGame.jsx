@@ -55,7 +55,7 @@ export default function FlagshipGame({ game, calm = false, bar = true, more = nu
   const onPage = {
     view: go.pageTab, see: go.see, open: go.open, close: go.closePage, style: act.setStyle, study: act.study, keepNote: act.keepNote, carry: act.carry,
     act: (id, { symbol }) => ({
-      shadow: () => act.answer('shadow'), coach: () => act.answer('coach'), write: () => act.writePlan(symbol), watch: () => act.watch(symbol), sign: () => act.sign(symbol, roomFor(facts, ui).drop, facts.styleFor(symbol)), draft: () => draft(symbol),
+      shadow: () => act.answer('shadow'), coach: () => act.answer('coach'), write: () => act.writePlan(symbol), watch: () => act.watch(symbol), sign: () => act.sign(symbol, roomFor(facts, ui, symbol).drop, facts.styleFor(symbol)), draft: () => draft(symbol),
       // to the lineup, with this stock already picked up
       move: () => go.go('lineup', { tomorrowOf: facts.started ? facts.day : null, tapped: { symbol, side: 'mine', phase, how: 'lift' } }),
     }[id])(),

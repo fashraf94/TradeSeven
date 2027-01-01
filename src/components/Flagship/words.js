@@ -56,13 +56,19 @@ export const BOMBS = Object.freeze(BAGGER_TIERS.map(named));
 export const BUSTS = Object.freeze(BUST_TIERS.map(named));
 
 /** What a stock's chart looks like: the full line, and the short one for a small card. */
-export const SETUPS = Object.freeze({
+const SETUPS = Object.freeze({
   up: { line: 'Uptrend holding', short: 'Climbing' },
   turning: { line: 'Pullback, turning up', short: 'Turning up' },
   breakout: { line: 'Breaking out', short: 'Breaking out' },
   sideways: { line: 'Going sideways', short: 'Sideways' },
   falling: { line: 'Still falling', short: 'Falling' },
+  bounce: { line: 'Up after a long fall', short: 'Bouncing' },
 });
+/** The same for a stock as it stands now (facts.looks). Nothing for a chart that nobody has read yet. */
+export const chartWords = (facts, symbol, size = 'line') => SETUPS[facts.looks(symbol)]?.[size] ?? '';
+
+/** Whole sentences, one after the other. One that is not there leaves no gap. */
+export const sentences = (...list) => list.filter(Boolean).join(' ');
 
 /** A company's name; nothing when it has none of its own, or the same as its symbol. */
 export const nameOf = ({ symbol, name }) => (name && name !== symbol ? name : '');

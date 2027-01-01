@@ -106,8 +106,8 @@ export function factsOf(state) {
   const everyPick = remember(() => finishDraft(state.picks, loadout));
   const drafted = remember((seat) => rosterOf(everyPick(), seat));
   const roster = remember((d) => (signed && d >= signed.from ? drafted(YOU).map((s) => (s === signed.drop ? signed.symbol : s)) : drafted(YOU)));
-  /** The stocks the agents weigh a new one against: the team on a day, and in the draft the picks made so far. */
-  const beside = (d) => (drafting ? draftBoard().team : roster(d));
+  /** The stocks the agents weigh a new one against: the team on a day, without the one that would leave for it, and in the draft the picks made so far. */
+  const beside = (d, without) => (drafting ? draftBoard().team : roster(d)).filter((s) => s !== without);
   const studied = (symbol, d) => isStudied(symbol, d, study);
   const known = (d) => roster(d).filter((s) => studied(s, d));
 
@@ -297,10 +297,14 @@ export function factsOf(state) {
   /** How fast a stock moves, by the days that have closed. Before the first one has, its chart has to say it. */
   const pace = (symbol) => (closed === 0 ? { breakout: 3, up: 2, turning: 1, sideways: 0, falling: -1 }[stockOf(symbol).setup] : Math.round(lastDays(symbol, closed) * 10) / 10);
   const answer = remember(() => scout({ question: canSign ? question : null, free: free(), likes, fits: (s) => fitsDirection(s, loadout), pace }));
-  /** Can a plan of the day somebody new would join still change: not while the two argue about it, and not once it has ended, which only happens on Friday. */
-  const runs = (symbol, place) => !(phase === 'check' && check(day)?.symbol === symbol) && (joinDay > day || !started || !stockDay(symbol, day, step, place).end);
+  /** Can a plan of the day somebody new would join still change: not while the two argue about it, and on Friday not once it has ended or the last bell has rung. */
+  const runs = (symbol, place) => !(phase === 'check' && check(day)?.symbol === symbol) && (joinDay > day || !started || (step < CLOSE && !stockDay(symbol, day, step, place).end));
+  /** What the score asks of our own plans right now. */
+  const gap = behind ? 'up' : ahead ? 'safe' : null;
+  /** Does the question on the free agents' table ask for the opposite of that. Then nobody offers to change a plan of ours: the two would be saying both at once. */
+  const crossed = () => { const asked = styleAsked(canSign ? answer().asks : null); return !!gap && asked !== null && asked !== styleAsked(gap); };
   /** Two of our own that would play bolder or safer (scouting.js playOurs), among those that did not come that way. */
-  const ours = remember((asked) => (over ? [] : playOurs({
+  const ours = remember((asked) => (over || crossed() ? [] : playOurs({
     question: asked, lineup: lineup(joinDay), studied: (s) => studied(s, joinDay), likes, runs: (symbol, place) => runs(symbol, place) && cameAs(symbol) !== styleAsked(asked),
     worth: (symbol, place, style = cameAs(symbol)) => planOf(symbol, { style, place, start: startOn(symbol, joinDay) }),
   })));
@@ -332,7 +336,7 @@ export function factsOf(state) {
   const stylesOf = (symbol) => {
     const views = stylesFor(symbol, loadout, { team: beside(day), known: studied(symbol, day), lead });
     if (drafting) return views;
-    const { asks, ...named } = answer(), gap = behind ? 'up' : ahead ? 'safe' : null, asked = styleAsked(asks), own = [canSign ? asks : gap, gap].map((q) => ours(q).find((o) => o.symbol === symbol)).find(Boolean);
+    const { asks, ...named } = answer(), asked = styleAsked(asks), own = [canSign ? asks : gap, gap].map((q) => ours(q).find((o) => o.symbol === symbol)).find(Boolean);
     if (own) return { ...views, [own.by]: own.style };
     return { shadow: asked && named.shadow === symbol ? asked : views.shadow, coach: asked && named.coach === symbol ? asked : views.coach };
   };
@@ -357,13 +361,15 @@ export function factsOf(state) {
     behind, ahead, stoodAhead,
     /** Each day's points for both sides; null for a day that has not opened. */
     days: WEEK.map((_, d) => (d < day ? { mine: myPoints(d, CLOSE), theirs: seatPoints(d, CLOSE) } : d === day && started ? today : null)),
-    /** What the two agents say about a stock, and whether the coach likes it (1, 0 or -1), next to the team the player has on a day. */
-    coachLine: (symbol, d = day) => coachLine(symbol, loadout, beside(d), lastDays(symbol, closed) > 0), studyLine: (symbol, d = day) => studyLine(symbol, d, study), coachMood: (symbol, d = day) => coachMood(symbol, loadout, beside(d)),
+    /** What the two agents say about a stock, and whether the coach likes it (1, 0 or -1), next to the team the player has on a day; `without` is the stock that would leave for it. */
+    coachLine: (symbol, d = day, without) => coachLine(symbol, loadout, beside(d, without), lastDays(symbol, closed) > 0), studyLine: (symbol, d = day) => studyLine(symbol, d, study), coachMood: (symbol, d = day, without) => coachMood(symbol, loadout, beside(d, without)),
+    /** What a stock's chart looks like (slate.js `setup`): one that was falling and is up over the last days that closed is bouncing. */
+    looks: (symbol) => { const { setup } = stockOf(symbol); return setup === 'falling' && lastDays(symbol, closed) > 0 ? 'bounce' : setup; },
     fitsDirection: (symbol) => fitsDirection(symbol, loadout),
     /** The group a stock belongs to, in words: 'power', 'chips'. */
     groupName: (symbol) => GROUPS[stockOf(symbol).groups[0]],
     /** What its coach reads off a stock for the team of a day; the chart as it stood at the last close. */
-    coachChecks: (symbol, d = day) => coachChecks(symbol, loadout, beside(d), closed),
+    coachChecks: (symbol, d = day, without) => coachChecks(symbol, loadout, beside(d, without), closed),
     /** What is on file about a stock from the weeks before, newest first. */
     notebook: (symbol) => (LAST_WEEK[symbol] ? [LAST_WEEK[symbol]] : []),
     /** The times the two agents split in the weeks before, newest first. */
@@ -374,8 +380,10 @@ export function factsOf(state) {
     /** Daily candles up to now, oldest first, or five days in one. */
     candles: (symbol, byWeek = false) => { const days = candlesOf(symbol, started ? { day, step } : day > 0 ? { day: day - 1, step: CLOSE } : null); return byWeek ? weekly(days) : days; },
     session: WEEK[day], checkStep: CHECK, closeStep: CLOSE, made,
+    /** What a stock did over the last two days that closed, in percent: the order of "who is moving" goes by it. */
+    ran: (symbol) => lastDays(symbol, closed),
     check, callWorth, closed, moved, moveOn, dayMove, rate, free, freeOrder, price, startOn, waits, cameTo,
-    canSign, joinDay, joinPlace, question, answer, ours, makesRoom, styleFor, hasPlan, stylesOf,
+    canSign, joinDay, joinPlace, question, answer, crossed, ours, makesRoom, styleFor, hasPlan, stylesOf,
     /** When a day opens and when its plan check is, in epoch ms; null for a day without one. */
     bellOf: (d) => WEEK[d].openMs, checkOf: (d) => WEEK[d]?.checkMs ?? null,
     /** The stocks that start a day in Support because they fell hard the day before. */

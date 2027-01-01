@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { Check, ChevronRight, Lightbulb, Plus, X } from 'lucide-react';
-import { C, DIGITS_TIGHT, EYEBROW, META, WAY, digits, fits, glide, inkOf, soft, tint, type } from '../gameStyle';
+import { C, DIGITS_TIGHT, EYEBROW, FONT, META, WAY, digits, fits, glide, inkOf, soft, tint, type } from '../gameStyle';
 import { Link } from '../parts/Buttons';
 import { Tile } from '../parts/Direction';
 import { Figure } from '../parts/Figure';
@@ -56,18 +56,21 @@ function Plan({ plan }) {
   );
 }
 
+/** What a card costs or pays. Where that end can no longer come it says what happens instead, in smaller words. */
+const Pays = ({ word, ink, children }) => <span style={word ? { ...type(10.5, 17, 600, -0.01), fontFamily: FONT, color: C.ink2, whiteSpace: 'nowrap' } : { color: ink }}>{children}</span>;
+
 /** How bold: three cards with what each pays and costs. An agent stands on the one it would play. */
 function YourSay({ say, coach, onStyle }) {
   return (
     <section aria-label="Your say" style={{ marginTop: 16 }}>
       <Heading ink={C.you} side={say.hint}>Your say</Heading>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 12 }}>
-        {say.cards.map(({ id, name, win, lose, on, shadow, coach: gold }) => (
-          <button key={id} type="button" onClick={() => onStyle(id)} aria-pressed={on} aria-label={`${name}: ${win} if it works, ${lose} if it fails${shadow && gold ? '. Both agents say this one' : shadow ? '. Shadow says this one' : gold ? '. Coach says this one' : ''}`}
+        {say.cards.map(({ id, name, win, lose, atOnce, ends, on, shadow, coach: gold }) => (
+          <button key={id} type="button" onClick={() => onStyle(id)} aria-pressed={on} aria-label={`${name}: ${ends}${shadow && gold ? '. Both agents say this one' : shadow ? '. Shadow says this one' : gold ? '. Coach says this one' : ''}`}
             style={{ position: 'relative', minWidth: 0, height: 64, padding: '0 10px', borderRadius: 12, border: `1.5px solid ${on ? C.you : tint('white', 12)}`, background: on ? soft(C.you, 13) : tint('white', 3), color: on ? C.ink : C.ink2, textAlign: 'left', cursor: 'pointer', transition: glide('border-color, background', 0.2) }}>
             <span style={{ display: 'flex', alignItems: 'center', height: 24 }}><span style={type(14, 18, 700, -0.01)}>{name}</span></span>
             <span style={{ position: 'absolute', right: 1, top: -15, display: 'flex', alignItems: 'center' }}>{shadow && <Figure size={34} style={{ marginRight: gold ? -8 : 0 }} />}{gold && <Figure coach={coach} size={31} />}</span>
-            <span style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3, ...digits(13, 17, 700, -0.03) }}><span style={{ color: C.out }}>{lose}</span><span style={{ color: C.bank }}>{win}</span></span>
+            <span style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3, ...digits(13, 17, 700, -0.03) }}><Pays word={atOnce === 'bank'} ink={C.out}>{lose}</Pays><Pays word={atOnce === 'out'} ink={C.bank}>{win}</Pays></span>
           </button>
         ))}
       </div>

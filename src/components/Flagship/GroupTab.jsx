@@ -48,7 +48,7 @@ function Table({ rows, cutAfter, size: { height, figure, head: small, name, who,
             <tr key={row.seat}>
               <th scope="row" style={{ ...cell, padding: '0 0 0 4px', textAlign: 'left', borderRadius: me ? '14px 0 0 14px' : 0 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Figure coach={row.coach} owner={row.side} size={figure} style={{ margin: '-4px 0' }} />
+                  {row.coach ? <Figure coach={row.coach} owner={row.side} size={figure} style={{ margin: '-4px 0' }} /> : <span style={{ flex: 'none', width: figure }} />}
                   <span style={{ minWidth: 0 }}><span style={{ display: 'block', ...type(...name, 700), color: me ? C.teal : C.ink, ...ONE_LINE }}>{row.name}</span><span style={{ display: 'block', ...type(...who, 500, -0.01), color: C.ink3, ...ONE_LINE }}>{row.who}</span></span>
                 </span>
               </th>

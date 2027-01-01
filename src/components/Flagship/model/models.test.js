@@ -159,12 +159,12 @@ describe('what nobody can know yet', () => {
 });
 
 /**
- * What the screens said on December 31, 2026, after they had been compared with the mockup, screen by screen. A word, a
+ * What the screens said on January 1, 2027: the mockup's words, screen by screen, and what two reviews then mended. A word, a
  * number or an order that changes anywhere in the twelve weeks changes the fingerprint of its model, which says where to
  * look. Changed on purpose? Then `npx vitest run src/components/Flagship/model -u` writes the new ones down.
  */
 describe('the dozen weeks', () => {
-  it('read the way they read on December 31, 2026', () => {
+  it('read the way they read on January 1, 2027', () => {
     const said = {};
     for (const { facts, screens } of STOPS) {
       const { page, ...rest } = screens, parts = { ...rest, ...(page && Object.fromEntries(Object.entries(page).map(([part, shown]) => [`page ${part}`, shown]))) };
@@ -172,38 +172,38 @@ describe('the dozen weeks', () => {
     }
     expect(Object.fromEntries(Object.entries(said).map(([model, all]) => [model, `${all.length} looks, ${fingerprint(all)}`]))).toMatchInlineSnapshot(`
       {
-        "draft: draft": "246 looks, 3b1903e7",
-        "draft: long": "246 looks, 2e572d89",
-        "draft: page analysis": "246 looks, 0bb9af4b",
-        "draft: page bombs": "246 looks, ff06bd00",
+        "draft: draft": "246 looks, 7b9a6484",
+        "draft: long": "246 looks, fba92219",
+        "draft: page analysis": "246 looks, f0823c3c",
+        "draft: page bombs": "246 looks, 368d80bb",
         "draft: page chart": "246 looks, a380ee0c",
-        "draft: page levels": "246 looks, 87af63d0",
+        "draft: page levels": "246 looks, 3ed02939",
         "draft: page list": "246 looks, a5b80406",
-        "draft: page page": "246 looks, faceb448",
-        "draft: talk": "246 looks, 4f9e383b",
-        "loadout: coach": "12 looks, 5c3532d4",
+        "draft: page page": "246 looks, 14091d11",
+        "draft: talk": "246 looks, 474b1730",
+        "loadout: coach": "12 looks, 49284162",
         "loadout: direction": "12 looks, d6456dfb",
         "loadout: first": "12 looks, 4cdae9e0",
-        "loadout: half": "12 looks, 9b44d4f1",
-        "week: about": "702 looks, 73bc4392",
-        "week: cup": "702 looks, f5da802d",
-        "week: free": "702 looks, 057e6a90",
-        "week: group": "702 looks, adf1ae13",
-        "week: huddle": "702 looks, f2e9c4ef",
-        "week: line": "702 looks, 0685bc66",
-        "week: lineup": "702 looks, bda5386b",
-        "week: match": "702 looks, 9a7ef4ea",
-        "week: notes": "702 looks, 1e2c25e9",
-        "week: page analysis": "702 looks, f441519c",
-        "week: page bombs": "702 looks, 65593f25",
-        "week: page chart": "702 looks, 8a3c40d8",
-        "week: page levels": "702 looks, 34047619",
-        "week: page list": "702 looks, 2a60cfd3",
-        "week: page page": "702 looks, 93238048",
-        "week: record": "702 looks, 94342c88",
-        "week: seven": "702 looks, 6811c6dd",
-        "week: sheet": "702 looks, c03953b7",
-        "week: stage": "702 looks, b1881086",
+        "loadout: half": "12 looks, 61049107",
+        "week: about": "718 looks, a385be50",
+        "week: cup": "718 looks, bb1ec9a5",
+        "week: free": "718 looks, 1a406e00",
+        "week: group": "718 looks, 4bd763c8",
+        "week: huddle": "718 looks, 27cf55eb",
+        "week: line": "718 looks, 1008842b",
+        "week: lineup": "718 looks, 72c2521b",
+        "week: match": "718 looks, 7a188411",
+        "week: notes": "718 looks, 75e759a5",
+        "week: page analysis": "718 looks, 05cbfc3f",
+        "week: page bombs": "718 looks, c8a13505",
+        "week: page chart": "718 looks, 4d52b9ef",
+        "week: page levels": "718 looks, c542214b",
+        "week: page list": "718 looks, 8d729030",
+        "week: page page": "718 looks, 2766dbb5",
+        "week: record": "718 looks, 9af7f24c",
+        "week: seven": "718 looks, f3442e27",
+        "week: sheet": "718 looks, e518129d",
+        "week: stage": "718 looks, 617e3994",
       }
     `);
   });

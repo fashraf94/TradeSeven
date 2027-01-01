@@ -15,10 +15,10 @@ const Points = ({ now, was, ink }) => (
 );
 
 export default function OurPlay({ play, coach, onSee, onPlay }) {
-  const { symbol, by, on, role, win, lose, winWas, loseWas, text } = play;
+  const { symbol, by, on, role, win, lose, winWas, loseWas, ends, endsWas, text } = play;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 8, padding: '4px 10px 4px 6px', borderRadius: 18, border: `1.5px solid ${on ? C.you : tint('white', 12)}`, background: on ? soft(C.you, 12) : tint('white', 3), transition: glide('border-color, background', 0.2) }}>
-      <button type="button" onClick={onSee} aria-label={`${by === 'shadow' ? 'Shadow' : 'Coach'} would play ${symbol}, ${role}: ${win} if it works, was ${winWas}; ${lose} if it fails, was ${loseWas}. See the plan`}
+      <button type="button" onClick={onSee} aria-label={`${by === 'shadow' ? 'Shadow' : 'Coach'} would play ${symbol}, ${role}: ${ends}. Before: ${endsWas}. See the plan`}
         style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, minHeight: 70, padding: 0, border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
         {by === 'shadow' ? <Figure size={44} style={{ margin: '-4px 0' }} /> : <Figure coach={coach} size={40} style={{ margin: '-2px 2px' }} />}
         <span style={{ minWidth: 0 }}>

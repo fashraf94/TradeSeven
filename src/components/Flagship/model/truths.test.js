@@ -1,6 +1,6 @@
 // src/components/Flagship/model/truths.test.js
 //
-// WHAT THE SCREENS SAY IS TRUE. Eleven throws of the dice play the sample week,
+// WHAT THE SCREENS SAY IS TRUE. Ten throws of the dice play the sample week,
 // and at every stop what the game says about all forty stocks is held against
 // the facts (../__fixtures__/truths.js). A line of that table has to meet its
 // case often enough, or it guards nothing.
@@ -12,8 +12,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { TRUTHS, holdUp } from '../__fixtures__/truths.js';
 import { money, percent } from '../words';
 
-/** Eleven weeks that meet every case between them. */
-const WEEKS = [209, 211, 215, 219, 222, 223, 229, 232, 235, 236, 244];
+/** Ten weeks that meet every case between them: the best of two hundred. */
+const WEEKS = [216, 226, 247, 279, 285, 293, 306, 331, 349, 363];
 vi.setConfig({ testTimeout: 60_000 }); // everything said about forty stocks at hundreds of stops: some seconds, and more on a busy machine
 let found;
 beforeAll(() => { found = holdUp(WEEKS); }, 120_000);

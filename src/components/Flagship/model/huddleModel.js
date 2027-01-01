@@ -8,14 +8,15 @@
 import { STARS } from '../../../flagship/rules.js';
 import { coachOf } from '../../../flagship/coaches.js';
 import { BOMBS, BUSTS, dayName, listOf, marketTime, percent, placeName, score, shortTime, signed as points, wayOf, whenNext } from '../words';
-import { decidedVoices, decisionOn, tieModel } from './checkModel';
+import { decidedVoices, decisionOn, splitWords, tieModel } from './checkModel';
 import { faceOf } from './faceModel';
 import { canJoin, gapQuestion, lately, roomFor } from './freeModel';
-import { needOf } from './huddleLine';
+import { foundBy, needOf } from './huddleLine';
 import { starsSay } from './lineupModel';
 import { noteBeside, openNote } from './notesModel';
+import { drawPlan } from './planModel';
 import { teamLog } from './teamLog';
-import { voicesOf } from './voicesModel';
+import { NO_ANSWER, coachOn, voicesOf } from './voicesModel';
 
 const NAMES = Object.freeze({ shadow: 'Shadow', coach: 'Coach' });
 const other = (who) => (who === 'shadow' ? 'coach' : 'shadow');
@@ -46,46 +47,53 @@ const scoreLine = ({ mine, theirs }) => `${score(mine)} to ${score(theirs)}.`;
 /** What was decided about a plan, short enough for a headline. */
 const DECIDED = Object.freeze({ bank: (s) => `bank ${s}`, out: () => 'get out', raise: () => 'raise it', run: () => 'let it run', keep: () => 'keep the plan', left: () => 'leave it banked' });
 
-function headOf(facts, moment, { tie, found }) {
-  const { day, lead, behind, ahead, signed, state, today, week, rival: { manager } } = facts, name = dayName(facts, day);
+/** Our plans that still run: none before the bell, and none once the closing bell has rung. */
+const running = ({ day, step, started, closeStep, lineup, stockDay }) => (!started || step >= closeStep ? [] : lineup(day).filter((symbol, place) => !stockDay(symbol, day, step, place).end));
+
+function headOf(facts, moment, { tie, who, found }) {
+  const { day, step, lead, behind, ahead, signed, state, today, week, rival: { manager } } = facts, name = dayName(facts, day);
   switch (moment) {
-    case 'tie': return [`They split on ${tie.symbol}`, `You break the tie. ${tie.left}.`];
+    case 'tie': return [splitWords(tie), `${tie.late ? 'One of them is still thinking' : 'You break the tie'}. ${tie.left}.`];
     case 'called': {
       const { symbol, by, with: side } = state.calls[day], word = decisionOn(facts, day), did = DECIDED[word](symbol);
       if (by === 'you') return [`You and ${NAMES[side]}: ${did}`, `${NAMES[other(side)]} is in. One team.`];
       if (by === 'away') return [`${NAMES[side]} decided: ${did}`, `You were away, so ties go to ${NAMES[side]}.`];
       if (by === 'order') return [`You called it ahead: ${did}`, 'Your standing order did this.'];
-      return by === 'both' ? [`They agreed: ${did}`, 'There was no tie to break.'] : [word === 'left' ? 'It stays banked' : 'The plan goes on', 'One of them had no answer, so nothing changes.'];
+      return by === 'both' ? [`They agreed: ${did}`, 'There was no tie to break.'] : [word === 'left' ? 'It stays banked' : 'The plan goes on', 'They did not both answer, so nothing changes.'];
     }
-    case 'sign': return behind ? [`We trail by ${-lead}`, 'Ask them how to catch up.'] : ahead ? [`We lead by ${lead}`, 'Ask them how to protect it.'] : [`Shadow found ${found}`, 'Nobody drafted it. One signing a week.'];
+    case 'sign': return behind ? [`We trail by ${score(-lead)}`, 'Ask them how to catch up.'] : ahead ? [`We lead by ${score(lead)}`, 'Ask them how to protect it.'] : [`${NAMES[who]} found ${found}`, 'Nobody drafted it. One signing a week.'];
     case 'study': return [`One night with ${signed.symbol}`, 'Only a studied stock can be a Star.'];
     case 'before': return [`Ready for ${name}`, `Seven stocks, seven plans. The bell is at ${shortTime(facts.bellOf(day))}.`];
     case 'after': return [today.mine === today.theirs ? `${name} is a tie` : today.mine > today.theirs ? `${name} is yours` : `${name} goes to ${manager}`, `${scoreLine(today)}${worthLine(facts, `The call on ${state.calls[day]?.symbol}`)}`];
     case 'over': return [lead === 0 ? 'The week is a tie' : lead > 0 ? 'You win the week' : `${manager} takes the week`, `${scoreLine(week)}${worthLine(facts, 'The last call')}`];
-    default: return ['Nothing needs you', facts.checkOf(day) ? (facts.step < facts.checkStep ? `They check the plans at ${marketTime(facts.checkOf(day))}.` : 'The plans run to the close.') : 'The plans are doing the work.'];
+    default: return ['Nothing needs you', step >= facts.closeStep ? 'That was the closing bell.' : !running(facts).length ? 'Every plan has ended for today.'
+      : !facts.checkOf(day) ? 'The plans are doing the work.' : step < facts.checkStep ? `They check the plans at ${marketTime(facts.checkOf(day))}.` : 'The plans run to the close.'];
   }
 }
 
 /** The first Star's day so far, in a few words. */
 function starToday(facts) {
   const [star] = facts.lineup(facts.day), { state, hits, falls, stands } = faceOf(facts, { symbol: star, place: 0 });
-  const line = state === 'waiting' ? 'It has no price yet.' : state === 'banked' ? 'Its points are banked.' : state === 'out' ? 'Its plan got out for today.'
-    : hits ? `It has its ${BOMBS[hits - 1].name}.` : falls ? `It had a ${BUSTS[falls - 1].name}. The plan still holds.` : stands.is === 'closed' ? 'It ran to the close.' : `It is ${Math.max(0, stands.away).toFixed(1)}% from a ${stands.name}.`;
+  const line = state === 'waiting' ? (facts.step >= facts.closeStep ? 'It did not trade today.' : 'It has no price yet.') : state === 'banked' ? 'Its points are banked.' : state === 'out' ? 'Its plan got out for today.'
+    : hits ? `It has its ${BOMBS[hits - 1].name}${falls ? `, and it had a ${BUSTS[falls - 1].name}` : ''}.` : falls ? `It had a ${BUSTS[falls - 1].name}. The plan still holds.` : stands.is === 'closed' ? 'It ran to the close.' : `It is ${Math.max(0, stands.away).toFixed(1)}% from a ${stands.name}.`;
   return say(`Watching ${star}`, line);
 }
 function plansLeft(facts) {
-  const { day, step, closeStep } = facts, open = step >= closeStep ? 0 : facts.lineup(day).filter((symbol, place) => !facts.stockDay(symbol, day, step, place).end).length, next = whenNext(facts, day);
+  const open = running(facts).length, next = whenNext(facts, facts.day);
   return open ? say(`${open} plan${open === 1 ? ' is' : 's are'} open`, 'I bank or get out at the price we set.') : say('All seven are done', next ? `New prices ${next} at 8:00.` : 'Our points are in for the week.');
 }
 
-/** Once a day has closed: how each agent's own Star did. */
+/** Once a day has closed: how each agent's own Star did, and whom the coach names for the next day, unless the player has moved that one. */
 function starsAfter(facts) {
-  const { day, step } = facts, seven = facts.lineup(day), [one, two] = facts.planned(day), next = facts.planned(day + 1)[1], when = whenNext(facts, day);
+  const { day, step } = facts, seven = facts.lineup(day), stars = facts.planned(day), next = facts.planned(day + 1)[1], plays = facts.lineup(day + 1).indexOf(next), when = whenNext(facts, day);
   const of = (symbol, more = '') => {
-    const place = seven.indexOf(symbol), made = facts.stockDay(symbol, day, step, place).points;
-    return say(`${symbol} ${points(made)}`, place >= STARS ? 'You moved my Star. I follow your lineup.' : more || (made >= GOOD_DAY ? 'My Star did the work today.' : made > 0 ? 'My Star was quiet today.' : 'My Star cost us today.'));
+    const place = seven.indexOf(symbol);
+    if (place < 0) return say('No Star from me', 'I had not named one today.');
+    const { points: made, status } = facts.stockDay(symbol, day, step, place), halted = status === 'no_data';
+    return say(halted ? `${symbol} did not trade` : `${symbol} ${points(made)}`, place >= STARS ? 'You moved my Star. I follow your lineup.'
+      : more || (halted ? 'My Star had no price today.' : made >= GOOD_DAY ? 'My Star did the work today.' : made > 0 ? 'My Star was quiet today.' : made < 0 ? 'My Star cost us today.' : 'My Star did nothing today.'));
   };
-  return { shadow: of(one), coach: of(two, next === two ? `I keep it as my Star ${when}.` : `${next} is my Star ${when}.`) };
+  return { shadow: of(stars[0]), coach: of(stars[1], plays < 0 || plays >= STARS ? '' : next === stars[1] ? `I keep it as my Star ${when}.` : `${next} is my Star ${when}.`) };
 }
 
 /** Friday evening: what Shadow found or missed, and how the week was won or lost. */
@@ -99,12 +107,16 @@ function weekAfter(facts) {
   };
 }
 
-/** The free agent each of them would sign, when the score asks for it, or both on the one Shadow found. A coach that found none of its kind says so. */
-function signVoices(facts, found) {
+const LOOKING = Object.freeze(say('Still looking', 'I have not found one yet.'));
+/** The free agent each of them would sign, when the score asks for it, or both on the one that was found. A coach that found none of its kind says so. */
+function signVoices(facts, ui, { found, drop }) {
   if (facts.state.looking) return { shadow: say('Give me a second', 'I am looking at every free agent.'), coach: say('Me too', 'I look for one I would play.') };
-  if (!gapQuestion(facts)) return voicesOf(facts, { symbol: found, side: 'free' });
-  const { coach } = facts.answer(), same = coach === found, likes = facts.coachMood(coach) > 0;
-  return { shadow: say(`I found ${found}`, facts.stock(found).fact), coach: say(likes ? (same ? 'I want it too' : `I found ${coach}`) : same ? 'If we must' : `If we must, ${coach}`, facts.coachLine(coach)) };
+  if (!gapQuestion(facts)) return voicesOf(facts, { symbol: found, side: 'free', drop });
+  const { shadow, coach } = facts.answer(), same = coach === shadow, { wants, line } = coach ? coachOn(facts, coach, roomFor(facts, ui, coach).drop) : {};
+  return {
+    shadow: shadow ? say(`I found ${shadow}`, facts.stock(shadow).fact) : LOOKING,
+    coach: !coach ? LOOKING : say(wants ? (same ? 'I want it too' : `I found ${coach}`) : same ? 'If we must' : `If we must, ${coach}`, line),
+  };
 }
 
 /** What both say about a stock that just joined, before anybody has studied it. */
@@ -113,17 +125,36 @@ function studyVoices(facts) {
   return { shadow: say('Give me a night', `I read up on it. By ${dayName(facts, day + 1)} it can be a Star.`), coach: say('Fine by me', `It plays ${placeName(place)} until then.`) };
 }
 
-function voicesAt(facts, moment, { tie, found }) {
+function voicesAt(facts, ui, moment, { tie, ...one }) {
   switch (moment) {
     case 'tie': return tie;
     case 'called': return decidedVoices(facts, facts.state.calls[facts.day].symbol) || { shadow: starToday(facts), coach: plansLeft(facts) };
-    case 'sign': return signVoices(facts, found);
+    case 'sign': return signVoices(facts, ui, one);
     case 'study': return studyVoices(facts);
     case 'before': return starsSay(facts, facts.day);
     case 'after': return starsAfter(facts);
     case 'over': return weekAfter(facts);
     default: return { shadow: starToday(facts), coach: plansLeft(facts) };
   }
+}
+
+/** The Stars that can still make points for us, each with its day so far: today's while their plans run, else the next day's. None once the week has no plan left for them. */
+function starsToCome(facts) {
+  const { day, phase, started, days } = facts, open = running(facts), stars = (d, live) => facts.lineup(d).slice(0, STARS).map((symbol, place) => ({ symbol, place, day: d, live: live ? facts.stockDay(symbol, d, facts.step, place) : null }));
+  const now = phase === 'after' ? [] : stars(day, started).filter(({ symbol }) => !started || open.includes(symbol));
+  return now.length || day === days.length - 1 ? now : stars(day + 1);
+}
+/** Could one of them make up what we trail by, with a bold plan from where it stands. A plan that runs to the close has no top. */
+function oneStarPays(facts, stars) {
+  return stars.some(({ symbol, place, day, live }) => {
+    const { works } = drawPlan(facts, { symbol, style: 'bold', place, day, live, raiseTo: live?.aims.bank === null ? null : undefined });
+    return works === null || works - (live?.points ?? 0) >= -facts.lead;
+  });
+}
+/** The newcomer that can turn the week: the one we signed, unless it cost us points or has no plan left, else the one the team puts forward while one can be signed. */
+function helperOf(facts) {
+  const { signed, canSign, started, day, days } = facts, symbol = signed?.symbol ?? (canSign ? foundBy(facts).symbol : null);
+  return symbol && !(facts.made(symbol) < 0) && (!signed || !started || day < days.length - 1 || running(facts).includes(symbol)) ? symbol : null;
 }
 
 /** The questions the player can ask when nothing needs them, and both answers. */
@@ -134,23 +165,30 @@ const ASKS = Object.freeze({
     answer: (facts) => {
       const { shadow, coach } = facts.makesRoom();
       return {
-        shadow: say(shadow, facts.studied(shadow, facts.day) ? 'I studied it. It is still last on my list.' : facts.studyLine(shadow)),
-        coach: say(coach, facts.coachMood(coach) > 0 ? 'It is my kind, but last on my list.' : facts.coachLine(coach)),
+        shadow: !shadow ? NO_ANSWER : say(shadow, facts.studied(shadow, facts.day) ? 'I studied it. It is still last on my list.' : facts.studyLine(shadow)),
+        coach: !coach ? NO_ANSWER : say(coach, facts.coachMood(coach) > 0 ? 'It is my kind, but last on my list.' : facts.coachLine(coach)),
       };
     },
   },
   win: {
     text: () => 'Can we win?',
     answer: (facts) => {
-      const { lead, chance, signed, canSign } = facts, [star] = facts.lineup(facts.day), yes = chance >= 50 ? 'Yes' : 'It is possible', found = signed?.symbol ?? (canSign ? facts.answer().shadow : null);
-      return { shadow: say(yes, lead >= 0 ? `${star} carries us if it keeps moving.` : found ? `${found} is how we catch up.` : `${star} has to carry us now.`), coach: say(yes, lead > 0 ? `We lead by ${lead}. I keep the Stars where they are.` : lead < 0 ? `We trail by ${-lead}. One big Star day covers that.` : 'It is even. I keep the Stars where they are.') };
+      const { lead, chance, day, openDay } = facts, stars = starsToCome(facts), [star] = stars, yes = chance >= 50 ? 'Yes' : 'It is possible', helper = lead < 0 ? helperOf(facts) : null;
+      const stays = openDay !== null && facts.planned(openDay)[1] === facts.planned(day)[1] ? ' I keep the Stars where they are.' : '';
+      return {
+        shadow: say(yes, helper ? `${helper} is how we catch up.` : !star ? 'Our Stars are done for today.' : lead < 0 ? `${star.symbol} has to carry us now.` : `${star.symbol} carries us if it ${wayOf(star.live?.pct) < 0 ? 'turns' : 'keeps moving'}.`),
+        coach: say(yes, lead > 0 ? `We lead by ${score(lead)}.${stays}` : lead < 0 ? `We trail by ${score(-lead)}. ${oneStarPays(facts, stars) ? 'One big Star day covers that.' : 'One Star alone does not cover that.'}` : `It is even.${stays}`),
+      };
     },
   },
   rival: {
     text: ({ rival }) => `And ${rival.manager}?`,
     answer: (facts) => {
-      const two = facts.rivalLineup(facts.day).slice(0, STARS), { name, line } = coachOf(facts.rival.coach);
-      return { shadow: say(listOf(two), `Their two Stars. ${two.every((s) => facts.stock(s).setup === 'falling') ? 'Both had been falling.' : 'Watch them.'}`), coach: say(name, line) };
+      const two = facts.rivalLineup(facts.day).slice(0, STARS), { coach } = facts.rival, style = coach && coachOf(coach);
+      return {
+        shadow: two.length ? say(listOf(two), `${two.length > 1 ? 'Their two Stars' : 'Their Star'}. ${two.length > 1 && two.every((s) => facts.stock(s).setup === 'falling') ? 'Both had been falling.' : two.length > 1 ? 'Watch them.' : 'Watch it.'}`) : say('No Stars yet', 'I cannot see whom they start.'),
+        coach: style ? say(style.name, style.line) : say('No coach', 'I cannot say how they play.'),
+      };
     },
   },
 });
@@ -160,26 +198,28 @@ export const usualMove = (facts, symbol) => ({ text: `${facts.stock(symbol).norm
 const NO_PRICE = { text: 'No price', way: 0 };
 /** The stock between the two figures: its move, and how far it is on the way to the last bomb. */
 function sceneOf(facts, moment, symbol) {
-  const { day, started, state } = facts, place = facts.lineup(day).indexOf(symbol), made = moment === 'called' ? state.calls[day] : null, call = made?.by === 'plan' ? null : made, newcomer = moment === 'sign' || moment === 'study';
+  const { day, started, signed, state } = facts, place = facts.lineup(day).indexOf(symbol), made = moment === 'called' ? state.calls[day] : null, call = made?.by === 'plan' ? null : made, newcomer = moment === 'sign' || moment === 'study';
   const face = started && place >= 0 ? faceOf(facts, { symbol, place }) : null, did = newcomer ? lately(facts, symbol) : null;
   return {
     symbol, move: did?.moved ? { text: did.text, way: did.way } : !face || newcomer ? usualMove(facts, symbol) : face.state === 'waiting' ? NO_PRICE : { text: percent(face.pct), way: wayOf(face.pct) },
     fill: face && !newcomer ? fillOf(face.x) : 0, tint: moment === 'tie' ? 'gold' : call ? 'you' : 'teal',
     /** Whose way it went, 'both' when they agreed, and whether it was the player who took that side. */
     side: call?.by === 'both' ? 'both' : call?.with ?? null, byYou: call?.by === 'you', calls: moment === 'tie' || moment === 'sign',
+    // in the evening a page is about the next day, and a stock that leaves at its bell has no plan for that one; nor is there one while they still write it
+    ...(((moment === 'after' && signed?.drop === symbol && signed.from > day) || state.writing[symbol] || !facts.hasPlan(symbol)) && { see: 'Look closer at' }),
   };
 }
 
 /** @param {number} [most] how many lines of what the team did */
 export function huddleModel(facts, ui, most) {
-  const moment = momentOf(facts), tie = moment === 'tie' ? tieModel(facts) : null, gap = gapQuestion(facts), found = facts.answer().shadow;
+  const moment = momentOf(facts), tie = moment === 'tie' ? tieModel(facts) : null, gap = gapQuestion(facts), { who, symbol: found } = foundBy(facts), drop = found && roomFor(facts, ui, found).drop;
   const symbol = { tie: tie?.symbol, called: facts.state.calls[facts.day]?.symbol, sign: found, study: facts.signed?.symbol }[moment] ?? facts.lineup(facts.day)[0];
-  const [title, line] = headOf(facts, moment, { tie, found }), calm = !['tie', 'sign', 'study', 'over'].includes(moment), asked = calm ? ASKS[ui.question] : null, { drop } = roomFor(facts, ui);
-  const says = asked ? asked.answer(facts) : voicesAt(facts, moment, { tie, found });
+  const [title, line] = headOf(facts, moment, { tie, who, found }), calm = !['tie', 'sign', 'study', 'over'].includes(moment), asked = calm ? ASKS[ui.question] : null;
+  const says = asked ? asked.answer(facts) : voicesAt(facts, ui, moment, { tie, found, drop });
   return {
     moment, title, line, shadow: says.shadow, coach: says.coach, scene: sceneOf(facts, moment, symbol), log: teamLog(facts, most),
     note: moment === 'tie' ? noteBeside(facts, tie.symbol, true) : asked ? null : openNote(facts),
-    away: tie && `Say nothing and ${NAMES[facts.orders.away]} decides`,
+    away: tie && (tie.late ? 'Say nothing and the plan goes on' : `Say nothing and ${NAMES[facts.orders.away]} decides`),
     sign: moment !== 'sign' ? null : gap ? { ask: gap.id, text: gap.text } : canJoin(facts, found, drop) ? { symbol: found, drop, text: `Sign ${found}, drop ${drop}` } : { ask: null, text: `Look at ${found}` },
     asks: calm ? [...(gap ? [{ id: gap.id, gap: true, text: gap.text }] : []), ...Object.entries(ASKS).slice(gap ? 1 : 0).map(([id, { text }]) => ({ id, text: text(facts), on: ui.question === id }))] : null,
   };

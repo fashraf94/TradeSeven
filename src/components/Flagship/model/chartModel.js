@@ -24,22 +24,28 @@ export function chartModel(facts, { symbol, plan, wait, planDay }, timeframe) {
     bars, newestFirst: bars.slice().reverse(),
     average: { sma20: calculateRollingSMA(days.slice().reverse(), AVERAGE_DAYS), sma50: [] },
     levels: { resistance: [{ price: Math.max(...before.map((c) => c.high)) }], support: [{ price: Math.min(...before.slice(-LATELY).map((c) => c.low)) }], currentPrice: last.close },
-    marks: plan && { marks: [], shown: [], lit: [], dailyDates: days.map((d) => d.date), plan: { stop: plan.prices.out, target: plan.prices.bank, close: plan.prices.start, day, words: { stop: 'Get out', target: 'Bank' } } },
+    marks: plan && !plan.unpriced ? { marks: [], shown: [], lit: [], dailyDates: days.map((d) => d.date), plan: { stop: plan.prices.out, target: plan.prices.bank, close: plan.prices.start, day, words: { stop: 'Get out', target: 'Bank' } } } : null,
     waitsFor: plan && wait && wait.price !== null ? wait.price : null,
   };
 }
 
-const CHECK_LINES = ['None of the three. Coach waits.', 'Only one of three. Coach waits.', 'Two of three. Coach can work with that.', 'All three say yes, so Coach likes the chart.'];
-/** Two are enough for a coach only when the stock is its kind. */
-const NOT_ENOUGH = 'Two of three. Coach waits for the third.';
+const COUNT = ['None of the three.', 'Only one of three.', 'Two of three.', 'All three say yes.'];
+/** What the coach makes of its three checks. A stock can be its kind and pass few of them, or pass all three and still not be; `waits` says that its plan waits for something. */
+function checkLine(found, likes, waits) {
+  if (likes) return found === 3 ? 'All three say yes, so Coach likes it.' : `${COUNT[found]} ${found === 2 ? 'Coach can work with that.' : 'Coach gives it time.'}`;
+  if (!waits) return found === 3 ? "All three say yes, but it is not Coach's kind of stock." : `${COUNT[found]} It is not Coach's kind of stock.`;
+  return `${COUNT[found]} ${found === 2 ? 'Coach waits for the third.' : found === 3 ? 'Coach waits for its price.' : 'Coach waits.'}`;
+}
 
+const NOT_PRICED = { title: 'No price yet', line: "The plan's two prices show up here as soon as the stock has one." };
 const NOT_WRITTEN = { title: 'No plan, so no prices yet', line: 'Make a plan and its two prices show up here.' }, NOT_OURS = { title: 'We cannot see their plan', line: 'Its prices show up here only while a stock is ours or free.' };
 
 /** The card under the candles: the plan's two prices with what they risk and pay, or the coach's three checks. */
-export function levelsModel(facts, { symbol, mine, free, board, plan, wait, planDay }) {
-  const on = mine ? planDay : facts.day, checks = facts.coachChecks(symbol, on), found = checks.filter((c) => c.ok).length;
-  const both = { checks, checkLine: found === 2 && facts.coachMood(symbol, on) <= 0 ? NOT_ENOUGH : CHECK_LINES[found], found: `${found} of ${checks.length}` };
-  if (!plan) { const ours = free || board; return { ...both, levels: null, note: ours ? 'no plan yet' : 'not ours', empty: ours ? NOT_WRITTEN : NOT_OURS }; }
+export function levelsModel(facts, { symbol, mine, free, board, leaves, drop, plan, wait, planDay }) {
+  const on = mine && !leaves ? planDay : facts.day, checks = facts.coachChecks(symbol, on, drop), found = checks.filter((c) => c.ok).length, likes = facts.coachMood(symbol, on, drop) > 0 || (free && !!facts.cameTo(symbol));
+  const both = { checks, checkLine: checkLine(found, likes, !!wait), found: `${found} of ${checks.length}` }, none = (note, empty) => ({ ...both, levels: null, note, empty });
+  if (!plan) return leaves ? none('it leaves', leaves) : free || board ? none('no plan yet', NOT_WRITTEN) : none('not ours', NOT_OURS);
+  if (plan.unpriced) return none('no price yet', NOT_PRICED);
   const { start, bank, out } = plan.prices, part = (size) => `${money(size)} \u00b7 ${((size / start) * 100).toFixed(1)}%`;
   return {
     ...both, note: 'the plan',

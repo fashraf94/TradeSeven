@@ -43,11 +43,16 @@ function shares(facts, calls) {
 }
 
 const once = (list) => [...new Set(list)];
+/** What was done to some stocks, each named once: 'banked GEV and NRG', 'banked GEV twice'. */
+function didTo(did, symbols) {
+  const names = once(symbols), times = symbols.length;
+  return `${DID[did](listOf(names))}${names.length > 1 || times < 2 ? '' : times === 2 ? ' twice' : ` ${times} times`}`;
+}
 /** What the player's points come from, in one line: the plans they decided on at 2:00 PM and the Stars they named. 'You kept the plan on GEV and NRG'. */
 function yourPart(facts, calls) {
   const own = calls.filter(isYours).reverse().map((c) => ({ ...c, did: decisionOn(facts, c.day) })), today = facts.state.calls[facts.day], open = today && isYours(today) && !own.some((c) => c.day === facts.day);
   const stars = once(daysIn(facts).flatMap(({ d }) => facts.lineup(d).slice(0, STARS).filter((symbol) => starOf(facts, symbol, d) === 'you')));
-  const parts = [...once(own.map((c) => c.did)).map((did) => DID[did](listOf(own.filter((c) => c.did === did).map((c) => c.symbol)))), ...(stars.length ? [`made ${listOf(stars)} ${stars.length > 1 ? 'Stars' : 'a Star'}`] : [])];
+  const parts = [...once(own.map((c) => c.did)).map((did) => didTo(did, own.filter((c) => c.did === did).map((c) => c.symbol))), ...(stars.length ? [`made ${listOf(stars)} ${stars.length > 1 ? 'Stars' : 'a Star'}`] : [])];
   if (parts.length) return `You ${listOf(parts)}`;
   return open ? `Your call on ${today.symbol} counts at the close` : calls.some((c) => c.by === 'away') ? 'You were away for the ties' : 'No ties to break yet';
 }
@@ -68,7 +73,7 @@ function plansDid(facts) {
 /** 'You sided with Coach: keep GEV's plan'. Without an answer from both nobody decided anything, and the plan went on. */
 function callText(facts, { symbol, day, by, with: side }) {
   const did = decisionOn(facts, day), who = { you: `You sided with ${NAMES[side]}`, away: `You were away, so ${NAMES[side]}`, order: 'You called ahead', both: 'They agreed' }[by];
-  return who ? `${who}: ${TO_DO[did](symbol)}` : `One had no answer, so ${wentOn(did, symbol)}`;
+  return who ? `${who}: ${TO_DO[did](symbol)}` : `They did not both answer, so ${wentOn(did, symbol)}`;
 }
 
 /** Who was right when they split: last week's three splits and this week's. */
@@ -89,7 +94,7 @@ export function recordModel(facts) {
     { who: 'coach', text: 'The Star it named', made: made.coach }, { who: 'you', text: yourPart(facts, calls), made: made.you }, { who: 'rest', text: 'Everyone else in the lineup', made: rest },
   ];
   const full = Math.max(FULL_BAR, ...parts.map((p) => Math.abs(p.made)));
-  const unread = facts.roster(facts.day).filter((s) => canStudy(facts, s)).map((symbol) => ({ symbol, made: facts.made(symbol) ?? 0 })).sort((a, b) => b.made - a.made)[0];
+  const unread = facts.roster(facts.day).filter((s) => s !== signed?.drop && canStudy(facts, s)).map((symbol) => ({ symbol, made: facts.made(symbol) ?? 0 })).sort((a, b) => b.made - a.made)[0];
   return {
     parts: parts.map((p) => ({ ...p, points: points(p.made), lost: p.made < 0, share: Math.max(2, (Math.abs(p.made) / full) * 100) })),
     plans: plansDid(facts), splits: splits(facts, calls),

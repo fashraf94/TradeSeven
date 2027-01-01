@@ -15,10 +15,10 @@ const sameHabits = (a, b) => a.length === b.length && a.every((id) => b.includes
 const sameLoadout = (a, b) => a.coach === b.coach && a.push === b.push && a.direction === b.direction && sameHabits(a.habits, b.habits);
 
 export function firstPage(facts) {
-  const { group, coach, direction, me, rival, seats, loadout } = facts, record = (seat) => { const { wins, losses } = facts.recordOf(seat); return `${wins}\u2013${losses}`; };
+  const { group, coach, direction, me, rival, seats, loadout } = facts, theirs = coachOf(rival.coach), record = (seat) => { const { wins, losses } = facts.recordOf(seat); return `${wins}\u2013${losses}`; };
   return {
     week: `Week ${group.week} of ${GROUP.weeks}`, group: group.name, time: group.draft.time, when: `Draft ${group.draft.day}`,
-    me: { name: me.name, who: `You and the ${coach.name}`, record: record(seats.you) }, rival: { name: rival.name, who: `${rival.manager} and the ${coachOf(rival.coach).name}`, record: record(seats.rival) },
+    me: { name: me.name, who: `You and the ${coach.name}`, record: record(seats.you) }, rival: { name: rival.name, who: theirs ? `${rival.manager} and the ${theirs.name}` : rival.manager, record: record(seats.rival) },
     opens: `It opens your board with ${listOf(facts.opensWith(loadout))}.`, studied: `${facts.studiedIn().length} studied`, coach: coach.name, direction: direction.name,
   };
 }

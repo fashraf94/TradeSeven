@@ -24,7 +24,7 @@ const sideOf = ({ seats }, seat) => (seat === seats.you ? 'you' : seat === seats
 function road(facts) {
   const { seats: { you }, group, teams, over, started, day } = facts;
   const weeks = Array.from({ length: GROUP.weeks }, (_, k) => k + 1).map((week) => {
-    const now = week === group.week, match = week < group.week ? group.played.find(plays(you)) : now ? facts.matches().find(plays(you)) : null, [a, b] = GROUP_MATCHES[week - 1].find((pair) => pair.includes(you));
+    const now = week === group.week, [a, b] = GROUP_MATCHES[week - 1].find((pair) => pair.includes(you)), match = (week < group.week ? group.played : now ? facts.matches() : []).find((m) => plays(a)(m) && plays(b)(m)); // two teams meet once in a group
     if (!match) return { week, title: `Week ${week}`, state: 'next', text: 'Next', foe: teams[a === you ? b : a].name };
     const { foe, own, theirs } = seenBy(you, match), way = Math.sign(own - theirs), points = `${score(own)}\u2013${score(theirs)}`, running = now && !over;
     return { week, title: `Week ${week}`, state: running ? 'live' : way > 0 ? 'won' : way < 0 ? 'lost' : 'tied', text: running ? (started || day > 0 ? points : 'This week') : `${RESULT[way]} ${points}`, foe: teams[foe].name };
@@ -34,11 +34,11 @@ function road(facts) {
 
 export function groupModel(facts) {
   const { seats, group, teams, coach, over, phase, started, day } = facts, { you } = seats, table = facts.table();
-  const who = (seat) => (seat === you ? `You and the ${coach.name}` : seat === seats.house ? teams[seat].manager : `${teams[seat].manager} and the ${coachOf(teams[seat].coach).name}`);
+  const who = (seat) => { const own = seat === you, { manager, coach: id } = teams[seat], style = own ? coach : seat !== seats.house && coachOf(id), name = own ? 'You' : manager; return style ? `${name} and the ${style.name}` : name; };
   const line = (m) => { const mine = plays(you)(m), left = mine ? you : m.a, { foe, own, theirs } = seenBy(left, m); return { id: left, mine, left: teams[left].name, right: teams[foe].name, own: score(own), theirs: score(theirs), behind: own < theirs, ahead: own > theirs }; };
   return {
     name: group.name, rule: 'Top two go through', cutAfter: GROUP.advance,
-    rows: table.map((row) => ({ seat: row.team, name: teams[row.team].name, who: who(row.team), coach: teams[row.team].coach ?? coach.id, side: sideOf(facts, row.team), record: record(row), points: score(row.points), place: row.place })),
+    rows: table.map((row) => ({ seat: row.team, name: teams[row.team].name, who: who(row.team), coach: row.team === you ? coach.id : teams[row.team].coach ?? null, side: sideOf(facts, row.team), record: record(row), points: score(row.points), place: row.place })),
     matches: facts.matches().map(line).sort((p, q) => Number(q.mine) - Number(p.mine)),
     when: over ? 'Final' : phase === 'after' ? 'Day closed' : started ? 'Live' : `Opens ${marketTime(facts.bellOf(day))}`,
     road: road(facts), cup: facts.cup().name,

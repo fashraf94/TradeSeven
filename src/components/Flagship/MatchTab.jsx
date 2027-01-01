@@ -69,6 +69,9 @@ export const PlaceTag = ({ name, times, large = false }) => (
   <span style={{ width: large ? 48 : 38, height: large ? 27 : 22, borderRadius: large ? 10 : 8, border: `1.5px solid ${PLACE_INK[name][1]}`, color: PLACE_INK[name][0], ...type(large ? 14 : 11.5, large ? 24 : 19, 800), textAlign: 'center' }}>{times}</span>
 );
 
+/** A place of the rival's that nobody fills. */
+export const Nobody = ({ size = 12.5, pad = 8 }) => <span style={{ padding: `0 ${pad}px`, textAlign: 'right', ...type(size, 17), color: C.ink3 }}>Nobody here</span>;
+
 export default function MatchTab({ facts, tapped, onTap }) {
   const { days, rows } = matchModel(facts), { rival } = facts;
   return (
@@ -80,7 +83,7 @@ export default function MatchTab({ facts, tapped, onTap }) {
           <div key={place} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 40px minmax(0, 1fr)', alignItems: 'center', justifyItems: 'stretch', minHeight: 48 }}>
             <Stock facts={facts} face={mine} whose={`your ${name}`} on={tapped?.symbol === mine.symbol} onTap={() => onTap(mine.symbol, 'mine')} />
             <span style={{ display: 'flex', justifyContent: 'center' }}><PlaceTag name={name} times={times} /></span>
-            <Stock facts={facts} face={theirs} whose={`${rival.manager}'s ${name}`} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} />
+            {theirs ? <Stock facts={facts} face={theirs} whose={`${rival.manager}'s ${name}`} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} /> : <Nobody />}
           </div>
         ))}
       </div>

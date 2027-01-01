@@ -301,14 +301,53 @@ describe('the two agents', () => {
       act.ask(question);
       const ours = facts().ours(question);
       ours.forEach(({ symbol, by, style }) => expect(facts().stylesOf(symbol)[by], `${push}, ${question}, ${symbol}`).toBe(style));
-      if (push === 'standard') expect(ours).toHaveLength(2);
+      if (push === 'standard') expect(ours).toHaveLength(question === 'up' ? 2 : 0);
     }
+  });
+
+  it('propose nothing for ours while the player asks the free agents for the opposite of what the score does', () => {
+    const { act, facts } = wednesdayWith({}), asks = (question) => { act.ask(question); return [facts().crossed(), facts().ours('up').length, facts().ours('safe').length]; };
+    expect(facts().behind).toBe(true);
+    expect([asks('up'), asks('safe'), asks('beat')]).toEqual([[false, 2, 2], [true, 0, 0], [false, 2, 2]]); // who beats ours asks for neither
+    // once nobody can be signed any more the question is off the table, and only the score asks
+    act.ask('safe');
+    act.passOnSigning();
+    expect(asks('safe')[0]).toBe(true);
+    act.sign('NRG', 'HOOD', 'bold');
+    expect(facts().crossed()).toBe(false);
+    const ahead = { ...facts().state, signed: null, day: TUESDAY, phase: 'before', question: 'up' };
+    expect([factsOf(ahead).ahead, factsOf(ahead).crossed(), factsOf({ ...ahead, question: 'safe' }).crossed()]).toEqual([true, true, false]);
+  });
+
+  it('weigh a stock against the team without the one that would leave for it', () => {
+    const seen = new Set();
+    for (const direction of ['power', 'shop', 'steady']) {
+      const facts = wednesdayWith({ coach: 'diversifier', direction, habits: [] }).facts(), loadout = facts.loadout, team = facts.roster(WEDNESDAY);
+      for (const symbol of SYMBOLS.filter((s) => !team.includes(s))) for (const drop of team) {
+        const left = team.filter((s) => s !== drop), at = `${direction}: ${symbol} for ${drop}`;
+        expect([facts.coachMood(symbol, WEDNESDAY, drop), facts.coachLine(symbol, WEDNESDAY, drop), facts.coachChecks(symbol, WEDNESDAY, drop)], at).toEqual([coachMood(symbol, loadout, left), coachLine(symbol, loadout, left, lastDays(symbol, 2) > 0), coachChecks(symbol, loadout, left, 2)]);
+        if (facts.coachMood(symbol, WEDNESDAY, drop) !== facts.coachMood(symbol)) seen.add(symbol);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(5); // for these it makes the difference between yes and no
+  });
+
+  it('call a falling stock that is up over the last days that closed a bounce, and every other one what its chart is', () => {
+    const kinds = new Set();
+    for (const facts of [open('monday').facts(), open('check').facts(), factsOf({ ...open('wednesday').facts().state, day: TUESDAY }), open('wednesday').facts(), friday('bold').facts()]) for (const symbol of SYMBOLS) {
+      const run = lastDays(symbol, facts.closed), { setup } = stockOf(symbol), looks = facts.looks(symbol);
+      expect([looks, facts.ran(symbol)], `${symbol}, ${facts.closed} closed`).toEqual([setup === 'falling' && run > 0 ? 'bounce' : setup, run]);
+      kinds.add(looks);
+    }
+    expect([...kinds].sort()).toEqual(['bounce', 'breakout', 'falling', 'sideways', 'turning', 'up']);
   });
 
   it('propose nothing for a plan that has ended', () => {
     const { act, facts } = friday('safe'), names = (f) => f.ours('up').map((o) => o.symbol), morning = factsOf({ ...facts().state, phase: 'open', step: 0 });
     expect(facts().lineup(FRIDAY).filter((s, place) => facts().stockDay(s, FRIDAY, CHECK, place).end)).toContain('NRG'); // Friday, 2:00 PM: banked hours ago
     expect([names(morning), names(facts())]).toEqual([['NRG', 'GEV'], ['GEV', 'MU']]);
+    const late = (step) => names(factsOf({ ...facts().state, phase: 'open', step, calls: { ...facts().state.calls, [FRIDAY]: { symbol: 'GEV', how: 'keep', at: facts().now, by: 'you', reached: false, raiseTo: null, with: 'coach' } } }));
+    expect([late(CLOSE - 1).length > 0, late(CLOSE)]).toEqual([true, []]); // at the last bell nothing can change any more
     act.answer('coach');
     expect(names(facts())).toEqual([]);
   });
@@ -361,8 +400,8 @@ describe('the two agents', () => {
       for (const symbol of SYMBOLS) {
         const closes = facts.candles(symbol).slice(0, -1).map((c) => c.close), last = closes[closes.length - 1], far = days(symbol, Math.max(...closes), last), mean = average(closes.slice(-20)), at = `${id} ${symbol}, day ${day}`; // the last candle is today's, and today is not over
         const said = Object.fromEntries(facts.coachChecks(symbol).map((c) => [c.text, c.ok])), is = (text, ok) => { if (text in said) expect(said[text], `${at}: ${text}`).toBe(ok); };
-        is('Above its average', last > mean); is('Below its average', !(last > mean)); is('Higher than four weeks ago', last > closes[day]);
-        is('Near its high', far >= -0.5); is('Not far below its high', far > -2); is('Up over the last five days', days(symbol, closes[closes.length - 6], last) >= 0.5);
+        is('Closed above its average', last > mean); is('Closed below its average', !(last > mean)); is('Closed higher than four weeks ago', last > closes[day]);
+        is('Closed near its high', far >= -0.5); is('Closed not far below its high', far > -2); is('Up over the last five days', days(symbol, closes[closes.length - 6], last) >= 0.5);
         if ('It had a real dip' in said) {
           const month = closes.slice(-20), dip = Math.min(...month.map((c, k) => days(symbol, Math.max(...month.slice(0, k + 1)), c)));
           expect([said['It had a real dip'], said['Starting to turn'] && !(dip <= -1.5 && last > closes[closes.length - 3])], at).toEqual([dip <= -1.5, false]);
@@ -480,7 +519,7 @@ describe('the two agents', () => {
 
   // Written down after 517,164 comparisons with the mockup's own agents; what they wait for, what they read off a chart and some of their
   // words have been mended since. Changed on purpose? Then run this file with -u.
-  it('say and score what they did on December 31, 2026', () => {
+  it('say and score what they did on January 1, 2027', () => {
     const teams = [[], ['GEV', 'VST', 'MU'], ['NVDA', 'AVGO', 'RCL', 'GEV']], study = { HOOD: 2, NRG: 3, GEV: 1 }, leads = [-60, 0, 60], run = (s, d) => lastDays(s, d) / stockOf(s).normalDayPct;
     const said = Object.fromEntries(COACHES.map(({ id, habits }) => {
       const pairs = habits.flatMap((a, k) => habits.slice(k + 1).map((b) => [a.id, b.id])), loadouts = PUSHES.flatMap((push) => pairs.map((two) => ({ coach: id, push: push.id, habits: two, direction: 'power' }))), one = loadouts[0];
@@ -503,7 +542,7 @@ describe('the two agents', () => {
           "scores": "bbd7b50b",
           "styles": "daed36ad",
           "waits": "ac005138",
-          "words": "a3f2c13d",
+          "words": "0a0ef677",
         },
         "contrarian": {
           "checks": "b4620a01",
@@ -511,7 +550,7 @@ describe('the two agents', () => {
           "scores": "1410402a",
           "styles": "bfc9f1ad",
           "waits": "68668486",
-          "words": "88ad1da3",
+          "words": "d9598c21",
         },
         "degen": {
           "checks": "ebb54a93",
@@ -543,7 +582,7 @@ describe('the two agents', () => {
           "scores": "b0144ea1",
           "styles": "1a2abeed",
           "waits": "564c84fe",
-          "words": "6cc93bdf",
+          "words": "30805e33",
         },
         "shadow": {
           "mornings": "0766632f",

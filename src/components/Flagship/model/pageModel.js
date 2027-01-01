@@ -5,25 +5,24 @@
 // can do about it.
 
 import { dayName, inPoints, marketTime, money, nameOf, percent, placeName, placeTimes, wayOf } from '../words';
-import { tieModel } from './checkModel';
+import { splitLine, tieModel } from './checkModel';
 import { turnOf, whoTook } from './draftModel';
 import { lately, roomFor } from './freeModel';
 import { drawPlan, endedAs } from './planModel';
-
-const LAST_PLACE = 6;
+import { theirPlace } from './voicesModel';
 
 /**
  * Where a stock stands. `today` is how its day goes for whoever has it; `live` is the same when that is the day the plan
- * on the page is for: once a day has closed, the page shows the next day's plan. A stock that leaves before that day
- * (`leaves`) has none.
+ * on the page is for: once a day has closed, the page shows the next day's plan. A stock that leaves before that day has
+ * none, and `leaves` says so in words.
  */
 export function standing(facts, symbol, ui) {
   const { phase, day, step, started, signed, state } = facts, lastDay = day === facts.days.length - 1, side = facts.sideOf(symbol), mine = side === 'mine', free = side === 'free', board = side === 'board', after = phase === 'after';
   const place = (mine ? facts.lineup(day) : side === 'rival' ? facts.rivalLineup(day) : []).indexOf(symbol), joins = mine && place < 0;
   const today = started && place >= 0 ? (mine ? facts.stockDay : facts.rivalDay)(symbol, day, step, place) : null, live = mine && !after ? today : null;
-  const planDay = joins ? signed.from : after ? day + 1 : free ? facts.joinDay : day, leaves = mine && signed?.drop === symbol && planDay >= signed.from;
-  const making = state.writing[symbol] || null, has = !making && !leaves && (mine || free || board) && facts.hasPlan(symbol), drop = free ? roomFor(facts, ui).drop : null, wait = has && free ? facts.waits(symbol, drop) : null;
-  const planPlace = mine ? Math.max(0, facts.lineup(planDay).indexOf(symbol)) : board ? 0 : LAST_PLACE, tie = tieModel(facts);
+  const planDay = joins ? signed.from : after ? day + 1 : free ? facts.joinDay : day, leaves = mine && signed?.drop === symbol && planDay >= signed.from ? { title: `No plan for ${dayName(facts, planDay)}`, line: `${signed.symbol} takes its place at the bell.` } : null;
+  const making = state.writing[symbol] || null, has = !making && !leaves && (mine || free || board) && facts.hasPlan(symbol), drop = free ? roomFor(facts, ui, symbol).drop : null, wait = has && free ? facts.waits(symbol, drop) : null;
+  const planPlace = mine ? Math.max(0, facts.lineup(planDay).indexOf(symbol)) : free ? facts.joinPlace(symbol, drop) : 0, tie = tieModel(facts);
   const start = live?.start ?? wait?.price ?? (free ? facts.price(symbol) : facts.startOn(symbol, planDay)), style = live ? live.style : facts.styleFor(symbol);
   return {
     symbol, side, mine, free, board, drafted: board && facts.draftBoard().team.includes(symbol), place, joins, leaves, today, live, making, has, drop, wait, planDay, planPlace, start, style,
@@ -42,23 +41,23 @@ function endedText(facts, today) {
 
 /** The line on top of the page: what is going on with this stock right now, and the few numbers behind it. */
 function statusOf(facts, s) {
-  const { symbol, side, mine, free, board, drafted, place, joins, leaves, today, making, has, wait, tie } = s, { day, started, over, signed, rival } = facts, fact = (text, ink = null) => ({ text, ink }), moved = (n, text) => fact(text, { 1: 'up', [-1]: 'down' }[wayOf(n)]);
+  const { symbol, side, mine, free, board, drafted, place, joins, leaves, today, making, has, wait, tie } = s, { day, started, over, signed } = facts, fact = (text, ink = null) => ({ text, ink }), moved = (n, text) => fact(text, { 1: 'up', [-1]: 'down' }[wayOf(n)]);
   const usual = fact(`${facts.stock(symbol).normalDayPct.toFixed(1)}% on a normal day`), did = lately(facts, symbol), ran = fact(`${did.text} ${did.span}`.trim(), { 1: 'up', [-1]: 'down' }[did.way]);
-  const pct = mine && today ? today.pct : facts.dayMove(symbol), move = started && moved(pct, percent(pct)), role = place >= 0 && fact(`your ${placeName(place)}`);
+  const pct = today ? today.pct : facts.dayMove(symbol), move = started && moved(pct, percent(pct)), role = place >= 0 && fact(`your ${placeName(place)}`), closed = facts.step >= facts.closeStep;
   const say = (text, ink, ...list) => ({ text, ink, facts: list });
   if (making) return say('They are writing a plan', 'teal', usual);
   if (board) return say(drafted ? 'On your team' : has ? 'On the board, with a plan' : 'On the board, no plan yet', has ? 'teal' : null, usual, fact('as your Star'));
   if (side === 'gone') return say(`${whoTook(facts, symbol)} took it`, null, usual);
-  if (tie) return say('They split on this plan', 'gold', move, role, fact(tie.reached ? 'at its bank price' : tie.left));
+  if (tie) return say(tie.late ? 'They talk about this plan' : 'They split on this plan', 'gold', move, role, fact(tie.reached ? 'at its bank price' : tie.left));
   if (joins) return say(`Yours from ${dayName(facts, signed.from)}`, 'teal', fact(`takes the place of ${signed.drop}`));
   if (leaves) return say(`It leaves at ${dayName(facts, signed.from)}'s bell`, null, ...(today ? [move, fact(`${inPoints(today.points)} today`, 'ink')] : [role]));
   if (mine) {
     if (!started) return say('Starts at the open', null, role, fact(`points count ${TIMES[placeTimes(place)]}`));
-    if (today.status === 'no_data') return say('No price yet', null, role);
-    const as = endedAs(today), closed = facts.step >= facts.closeStep;
+    if (today.status === 'no_data') return say(closed ? 'It did not trade today' : 'No price yet', null, role);
+    const as = endedAs(today);
     return say(as ? endedText(facts, today) : closed ? 'It ran to the close' : 'In play', as ? { bank: 'up', out: 'down' }[as] : closed ? null : 'teal', move, role, fact(inPoints(today.points), 'ink'));
   }
-  if (side === 'rival') return say(`${rival.manager}'s ${placeName(Math.max(0, place))}`, 'rival', ...(started ? [move, fact(`${inPoints(today.points)} for them`, 'ink')] : [usual]));
+  if (side === 'rival') return say(theirPlace(facts, place), 'rival', ...(!started ? [usual] : today?.status === 'no_data' ? [fact(closed ? 'it did not trade today' : 'no price yet')] : [move, ...(today ? [fact(`${inPoints(today.points)} for them`, 'ink')] : [])]));
   if (!free) return say('On another team', null, started || day > 0 ? ran : usual);
   if (over) return say('Nobody has it', null, ran);
   return say(!has ? 'A free agent, no plan yet' : wait ? 'The plan is waiting' : 'A free agent with a plan', !has ? null : wait ? 'gold' : 'teal', ran, usual);
@@ -74,7 +73,7 @@ function actionsOf(facts, s) {
     return has || making ? pick : [act('write', 'Make a plan', 'ghost'), ...pick];
   }
   if (making) return off('Writing the plan...');
-  if (tie) return [act('shadow', tie.shadow.verdict), act('coach', tie.coach.verdict, 'gold')];
+  if (tie) return [act('shadow', tie.shadow.verdict), act('coach', tie.coach.verdict, 'gold')].filter(({ id }) => tie[id].how); // nobody sides with an agent that has no answer yet
   if (free && !has) return [act('write', 'Make a plan', 'you')];
   // a signing always says who leaves for it
   if (free && canSign) return wait ? [act('sign', `Sign now, drop ${drop}`, 'ghost'), watch] : [act('sign', `Sign ${symbol}, drop ${drop}`)];
@@ -86,7 +85,7 @@ function actionsOf(facts, s) {
 
 /** The page's frame: its header, the line on top, the buttons at the foot. */
 export function pageModel(facts, symbol, ui) {
-  const s = standing(facts, symbol, ui), move = facts.dayMove(symbol), turn = s.board ? turnOf(facts) : null;
+  const s = standing(facts, symbol, ui), move = facts.dayMove(symbol), turn = facts.stage === 'draft' ? turnOf(facts) : null;
   return {
     ...s, name: nameOf(facts.stock(symbol)), inDirection: facts.fitsDirection(symbol), price: money(facts.price(symbol)),
     /** What it did today, with an arrow beside it instead of a sign. */
@@ -94,6 +93,6 @@ export function pageModel(facts, symbol, ui) {
     /** The seconds left on the player's own pick, while it is theirs. */
     clock: turn?.mine ? turn.seconds : null,
     status: statusOf(facts, s), actions: actionsOf(facts, s),
-    alert: s.otherTie && { symbol: s.otherTie.symbol, text: `They split on ${s.otherTie.symbol}. You decide.` },
+    alert: s.otherTie && { symbol: s.otherTie.symbol, text: splitLine(s.otherTie) },
   };
 }

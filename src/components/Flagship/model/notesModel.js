@@ -35,7 +35,7 @@ function nextTime(facts, { symbol, day, place, reached, raiseTo, worth }) {
 
 const keyOf = (symbol, day) => `${symbol}:${day}`;
 /** Whose call it was, over the words about it. */
-const LABELS = { away: 'You were away', order: 'Your standing order', both: 'They agreed', plan: 'One had no answer' };
+const LABELS = { away: 'You were away', order: 'Your standing order', both: 'They agreed', plan: 'They did not both answer' };
 
 /** Everything on file about a stock, newest first. `call` marks the notes about a 2:00 PM call; `ask` are the answers still open. */
 export function notesOn(facts, symbol) {

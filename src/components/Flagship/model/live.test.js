@@ -1,13 +1,14 @@
 // src/components/Flagship/model/live.test.js
 //
 // WHAT ONLY A LIVE WEEK BRINGS. In the sample the two agents always split at
-// 2:00 PM and every stock always has a price. In a live game they can agree,
-// one of them can have no answer, and a stock can stand still all day. Those
-// weeks are played by dice too, and held against the same truths. On the three
-// screens they are in ../live.jsdom.test.jsx.
+// 2:00 PM, every stock always has a price, and everybody always has an answer.
+// In a live game they can agree, one of them can have none, a stock can stand
+// still all day, and a rival can have three stocks. Those weeks are played by
+// dice too, and held against the same truths. On the three screens they are in
+// ../live.jsdom.test.jsx.
 
 import { describe, expect, it, vi } from 'vitest';
-import { noPriceFor, theySay, withoutPrice } from '../__fixtures__/live.js';
+import { MISSING, noPriceFor, theySay, withoutPrice } from '../__fixtures__/live.js';
 import { factsOf } from '../../../flagship/sample/facts.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { holdUp } from '../__fixtures__/truths.js';
@@ -15,19 +16,27 @@ import { START, uiReducer } from '../uiState';
 import { aboutModel } from './aboutModel';
 import { analysisModel } from './analysisModel';
 import { bombModel } from './bombModel';
+import { levelsModel } from './chartModel';
 import { faceLabel } from './faceModel';
+import { freeLine, freeModel } from './freeModel';
+import { groupModel } from './groupModel';
+import { huddleLine } from './huddleLine';
 import { huddleModel } from './huddleModel';
 import { lineupModel } from './lineupModel';
+import { firstPage } from './loadoutModel';
 import { matchModel } from './matchModel';
 import { notesOn, openNote } from './notesModel';
 import { pageModel } from './pageModel';
 import { recordModel } from './recordModel';
 import { sevenModel } from './sevenModel';
+import { sheetModel } from './sheetModel';
+import { stageModel } from './stageModel';
 import { teamLog } from './teamLog';
 
 vi.setConfig({ testTimeout: 60_000 });
 
-const lies = (weeks) => Object.entries(holdUp(weeks)).filter(([, found]) => found.lies.length);
+const ui = (...moves) => moves.reduce(uiReducer, START);
+const lies = (weeks, change) => Object.entries(holdUp(weeks, change)).filter(([, found]) => found.lies.length);
 /** Monday, played through without the player: nobody had to ask them. And the same half an hour after the check. */
 function monday(views) {
   theySay(views);
@@ -70,8 +79,8 @@ describe('a check at which one of them has no answer', () => {
   it('changes nothing: the plan went on, and that was nobody\'s call', () => {
     for (const views of [{ shadow: 'bank', coach: null }, { shadow: null, coach: 'keep' }, { shadow: null, coach: null }]) {
       expect(told(monday(() => views)), JSON.stringify(views)).toEqual({
-        title: 'The plan goes on', line: 'One of them had no answer, so nothing changes.', says: ['Watching GEV', '7 plans are open'], side: null, evening: '215 to 112.',
-        note: ['One had no answer, Monday', "GEV's plan went on. It banked at the Double Bagger.", null], row: "One had no answer, so GEV's plan went on", right: BEFORE, you: 'No ties to break yet', log: "GEV's plan went on, one had no answer",
+        title: 'The plan goes on', line: 'They did not both answer, so nothing changes.', says: ['Watching GEV', '7 plans are open'], side: null, evening: '215 to 112.',
+        note: ['They did not both answer, Monday', "GEV's plan went on. It banked at the Double Bagger.", null], row: "They did not both answer, so GEV's plan went on", right: BEFORE, you: 'No ties to break yet', log: "GEV's plan went on, they did not both answer",
       });
     }
   });
@@ -83,7 +92,7 @@ describe('a check at which one of them has no answer', () => {
     game.act.play();
     const over = game.snapshot(), open = factsOf({ ...over.state, phase: 'open', step: 10 });
     expect([over.phase, huddleModel(open, START).title, notesOn(over, 'NRG')[0].text, recordModel(over).splits.rows[0].text, teamLog(over, 1)[0].text]).toEqual([
-      'over', 'It stays banked', 'NRG stayed banked. It kept climbing.', 'One had no answer, so NRG stayed banked', 'NRG stayed banked, one had no answer',
+      'over', 'It stays banked', 'NRG stayed banked. It kept climbing.', 'They did not both answer, so NRG stayed banked', 'NRG stayed banked, they did not both answer',
     ]);
     expect(huddleModel(over, START).coach).toEqual({ verdict: 'Next week', line: 'The record shows where we lost it.' });
   });
@@ -100,7 +109,7 @@ describe('a stock without a price', () => {
   const noon = (symbol) => { noPriceFor(symbol); const { state } = createSampleGame({ startAt: 'monday', calm: true }).snapshot(); return withoutPrice(factsOf({ ...state, phase: 'open', step: 5 }), symbol); };
 
   it('says so on every screen, and shows no points and no move', () => {
-    const facts = noon('GEV'), ui = uiReducer(START, ['see', 'GEV']), page = pageModel(facts, 'GEV', ui), bombs = bombModel(facts, page), [row] = matchModel(facts).rows;
+    const facts = noon('GEV'), page = pageModel(facts, 'GEV', ui(['see', 'GEV'])), bombs = bombModel(facts, page), [row] = matchModel(facts).rows;
     expect(faceLabel(facts, row.mine, 'your Star')).toBe('GEV, your Star, No price yet');
     expect([page.status.text, page.status.facts.map((f) => f.text), page.price, page.change]).toEqual(['No price yet', ['your Star'], '$598.00', null]);
     expect([bombs.bead, bombs.line, bombs.toGo, bombs.check, bombs.story]).toEqual([null, [], null, null, 'Needs $626.71 for the plan to bank +141. It gets out at $580.77.']);
@@ -113,8 +122,81 @@ describe('a stock without a price', () => {
     expect(faceLabel(facts, theirs, "Maya's Star")).toBe(`${theirs.symbol}, Maya's Star, No price yet`);
   });
 
+  it('has not traded once the day is over: its Star says so, and nobody counts a plan that ran to the close', () => {
+    noPriceFor('GEV');
+    const game = createSampleGame({ startAt: 'monday', calm: true }), moment = (more) => withoutPrice(more ? factsOf({ ...game.snapshot().state, ...more }) : game.snapshot(), 'GEV');
+    game.act.play();
+    expect(game.snapshot().check(0).symbol).toBe('ETN'); // the two talk about another one then
+    game.act.answer('coach');
+    const evening = moment(), bell = moment({ phase: 'open', step: 13, calls: {} }), page = pageModel(evening, 'GEV', ui(['see', 'GEV'])), says = huddleModel(evening, START);
+    expect([says.shadow, says.coach]).toEqual([{ verdict: 'GEV did not trade', line: 'My Star had no price today.' }, { verdict: 'RCL +28', line: 'I keep it as my Star tomorrow.' }]);
+    expect(huddleModel(bell, START).shadow).toEqual({ verdict: 'Watching GEV', line: 'It did not trade today.' });
+    expect([page.status.text, bombModel(evening, page).story, faceLabel(evening, matchModel(evening).rows[0].mine, 'your Star')]).toEqual(['It did not trade today', 'A normal day for GEV is 3.2%. It did not trade today.', 'GEV, your Star, Did not trade']);
+    expect([lineupModel(evening, START).cards[0].note, sevenModel(bell).rows[0].text]).toEqual(['Did not trade', 'Did not trade']);
+    expect(analysisModel(evening, page).asks.find((a) => a.id === 'week').week[0]).toMatchObject({ name: 'Mon', text: '\u00b7', how: 'no trade' });
+    expect(recordModel(evening).plans.map((p) => p.count)).toEqual([0, 0, 6]);
+  });
+
   it('leaves every other sentence of the week true, whosever it is', () => {
     noPriceFor('GEV', 'NRG', 'NVDA', 'RCL', 'COIN');
     expect(lies([211, 236])).toEqual([]);
+  });
+});
+
+describe('with something missing', () => {
+  /** A moment of the week as a live game without it would tell it, and how the two answer one of the player's questions then. */
+  const at = (startAt, name) => { const { change, still = [] } = MISSING[name]; noPriceFor(...still); return change(createSampleGame({ startAt, calm: true }).snapshot()); };
+  const asked = (facts, id) => { const { shadow, coach } = huddleModel(facts, ui(['askHuddle', id]), 1); return [shadow, coach]; };
+  const pageOf = (facts, symbol) => { const page = pageModel(facts, symbol, ui(['see', symbol])); return { page, analysis: analysisModel(facts, page), bombs: bombModel(facts, page), levels: levelsModel(facts, page) }; };
+  const SILENT = { verdict: 'Still thinking', line: 'I have no answer yet.' }, LOOKING = { verdict: 'Still looking', line: 'I have not found one yet.' };
+
+  it.each(Object.keys(MISSING))('%s: the week goes on to its end, and everything else the screens say is there and true', (name) => {
+    const { change, still = [] } = MISSING[name];
+    noPriceFor(...still);
+    expect(lies([216], change)).toEqual([]);
+  });
+
+  it('a plan without a price to start from has dashes for its numbers, and no story', () => {
+    const facts = at('wednesday', 'one of our stocks has no price and no last close'), { page, analysis, bombs, levels } = pageOf(facts, 'GEV'), none = { start: '\u2013', bank: '\u2013', out: '\u2013', win: '\u2013', lose: '\u2013', bead: null, off: { win: true, lose: true } };
+    for (const plan of [page.plan, analysis.plan, sevenModel(facts).rows[0].plan, lineupModel(facts, START).cards[0].plan]) expect(plan).toMatchObject(none);
+    expect([page.price, page.change, analysis.say.cards.map((c) => c.ends), levels.levels, levels.note]).toEqual(['\u2013', null, ['no price yet', 'no price yet', 'no price yet'], null, 'no price yet']);
+    expect([bombs.plan, bombs.bead, bombs.story]).toEqual([null, null, 'A normal day for GEV is 3.2%. It has no price yet.']);
+    const free = freeModel(at('wednesday', 'a free agent has none'), START).card;
+    expect([free.symbol, free.plan.win, free.plan.out]).toEqual(['NRG', '\u2013', '\u2013']);
+  });
+
+  it('an agent that has named no free agent is still looking, and the other one\'s can be signed', () => {
+    for (const [name, symbol, line, says] of [['only Shadow has named a free agent', 'NRG', 'I would take NRG.', { verdict: 'I found NRG', line: 'Sells power in Texas, where the data centers are going.' }], ['only Coach has named one', 'SHOP', 'I would take SHOP.', { verdict: 'I found SHOP', line: 'It just broke out. I want in early.' }]]) {
+      const facts = at('wednesday', name), free = freeModel(facts, START), huddle = huddleModel(facts, START), shadows = name.includes('Shadow');
+      expect([free.card.symbol, free.card.can, free.looking, freeLine(facts, START).text, huddle.scene.symbol], name).toEqual([symbol, 'sign', null, line, symbol]);
+      expect([free.picks[shadows ? 'shadow' : 'coach'], free.picks[shadows ? 'coach' : 'shadow']]).toEqual([{ symbol, on: true }, { symbol: null, on: false }]);
+      expect([huddle.shadow, huddle.coach]).toEqual(shadows ? [says, LOOKING] : [LOOKING, says]);
+    }
+  });
+
+  it('a rival\'s empty places stay empty, and a rival without a coach has none', () => {
+    const three = at('monday', 'the rival has three stocks'), none = at('monday', 'the rival has none'), alone = at('monday', 'the rival has no coach, and another team has none');
+    expect([matchModel(three).rows, matchModel(none).rows].map((rows) => rows.filter((r) => r.theirs).length)).toEqual([3, 0]);
+    expect(asked(none, 'rival')[0]).toEqual({ verdict: 'No Stars yet', line: 'I cannot see whom they start.' });
+    expect([firstPage(alone).rival.who, groupModel(alone).rows.map((r) => r.who), asked(alone, 'rival')[1]]).toEqual(['Maya', ['You and the Trend Follower', 'Maya', 'Dev', 'House team'], { verdict: 'No coach', line: 'I cannot say how they play.' }]);
+  });
+
+  it('a coach that has not answered yet says so, wherever it would have', () => {
+    const facts = at('monday', 'the coach has named no Star and no place, and has not said how bold or who makes room'), { analysis } = pageOf(facts, 'GEV'), named = { verdict: 'No Star yet', line: 'I have not named one yet.' };
+    expect([huddleModel(facts, START).coach, lineupModel(facts, START).says.coach]).toEqual([named, named]);
+    expect([asked(facts, 'worry')[1], sheetModel(facts, { symbol: 'GEV', side: 'mine', how: 'look' }, 0).coach, { verdict: analysis.coach.verdict, line: analysis.coach.words }]).toEqual([SILENT, SILENT, SILENT]);
+    expect([analysis.say.hint, analysis.say.cards.map((c) => [c.shadow, c.coach])]).toEqual(['Shadow says Balanced', [[false, false], [true, false], [false, false]]]);
+  });
+
+  it('a check that waits for an answer is not a tie yet: the one that has answered says what it would do, and no time is left below zero', () => {
+    const facts = at('check', 'an answer at the check is still on its way, after the time for it'), huddle = huddleModel(facts, START), { analysis } = pageOf(facts, 'GEV');
+    expect([huddle.title, huddle.line]).toEqual(['They talk about GEV', 'One of them is still thinking. 0 minutes left.']);
+    expect([huddle.shadow.verdict, huddle.shadow.worth, huddle.coach]).toEqual(['Bank it now', 'Keep +58', { how: null, ...SILENT, worth: '' }]);
+    for (const tab of ['match', 'lineup', 'free', 'group']) expect(huddleLine(facts, tab, { free: freeLine(facts, START), group: { who: 'coach', text: '' } }).text).toBe('They talk about GEV. One is still thinking.');
+    expect([analysis.coach.verdict, analysis.coach.words, sevenModel(facts).argued]).toEqual(['Still thinking', 'I have no answer yet.', { text: 'They talk about GEV. Once that is settled you can change the plans.', button: 'Hear what they say' }]);
+  });
+
+  it('a chance nobody has worked out is not shown', () => {
+    expect(JSON.stringify(stageModel(at('monday', 'nobody has worked out the chance'), true))).not.toMatch(/null|NaN|to win/);
   });
 });

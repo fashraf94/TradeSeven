@@ -100,15 +100,15 @@ export function coachLine(symbol, loadout, team, up = false) {
   }[loadout.coach]();
 }
 
-/** What the coach looks at before it says yes, in its own style. What it reads off the chart (market.js chartOf) is true of the candles on the screen, up to the last close. */
+/** What the coach looks at before it says yes, in its own style. What it reads off the chart (market.js chartOf) is true of the candles up to the last close, so the texts say "closed": the price of the moment may be somewhere else. */
 export function coachChecks(symbol, loadout, team, closed = 0) {
   const { normalDayPct: usual, quality } = stockOf(symbol), held = mates(symbol, team).length, chart = chartOf(symbol, closed), look = (text, ok) => ({ text, ok });
   return {
-    momentum_chaser: () => [look('Above its average', chart.above), look('Higher than four weeks ago', chart.higher), look('Near its high', chart.near)],
-    contrarian: () => [look('It had a real dip', chart.dropped), look('Below its average', !chart.above), look('Starting to turn', chart.turned)],
+    momentum_chaser: () => [look('Closed above its average', chart.above), look('Closed higher than four weeks ago', chart.higher), look('Closed near its high', chart.near)],
+    contrarian: () => [look('It had a real dip', chart.dropped), look('Closed below its average', !chart.above), look('Starting to turn', chart.turned)],
     diversifier: () => [look('A group we are short of', held === 0), look('No more than two alike', held <= 1), look('A sound business', quality >= 74)],
     degen: () => [look('Moves 3% or more a day', usual >= 3), look('One big day can win a week', usual >= 2), look('Up over the last five days', chart.climbs)],
-    analyst: () => [look('A top business', quality >= 84), look('A sound business', quality >= 74), look('Not far below its high', !chart.far)],
+    analyst: () => [look('A top business', quality >= 84), look('A sound business', quality >= 74), look('Closed not far below its high', !chart.far)],
     guardian: () => [look('Moves less than 2.5% a day', usual < 2.5), look('Dips stay shallow', usual < 3.5), look('A sound business', quality >= 74)],
   }[loadout.coach]();
 }

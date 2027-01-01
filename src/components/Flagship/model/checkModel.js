@@ -8,23 +8,32 @@
 import { CHECK } from '../../../flagship/rules.js';
 import { money, signed } from '../words';
 import { endedAs } from './planModel';
+import { NO_ANSWER } from './voicesModel';
 
 const VERDICTS = { keep: 'Keep the plan', raise: 'Raise it' };
 const say = (verdict, line) => ({ verdict, line });
 
-/** The open question, or null. Each side: `how` the rules' word for it, its verdict, what it is worth, and why. */
+/**
+ * The open question, or null. Each side: `how` the rules' word for it, its verdict, what it is worth, and why. An agent whose
+ * answer is not there yet has no side to take (`how` null), and then the question is `late`.
+ */
 export function tieModel(facts) {
   const { phase, day, step, now } = facts, open = phase === 'check' ? facts.check(day) : null;
   if (!open) return null;
   const { symbol, place, reached, raiseTo, style, views, why, checkMs } = open, at = facts.stockDay(symbol, day, step, place), losing = at.points < 0;
   const side = (who) => {
+    if (!views[who]) return { how: null, ...NO_ANSWER, worth: '' };
     const how = views[who], goal = how === 'bank' ? null : facts.planOf(symbol, { style, place, start: at.start, raiseTo: how === 'raise' ? raiseTo : undefined, hi: at.hi, lo: at.lo, now: at.now.price });
     const verdict = how === 'bank' ? (losing ? 'Get out now' : reached ? 'Bank it' : 'Bank it now') : how === 'raise' && raiseTo === null ? 'Let it run' : VERDICTS[how];
     return { how, verdict, line: why[who], worth: how === 'bank' ? `Keep ${signed(at.points)}` : goal.bank === null ? 'To the close' : `${signed(goal.works)} at ${money(goal.bank)}` };
   };
-  const minutes = Math.round((checkMs + CHECK.answerWithinMs - now) / 60_000);
-  return { symbol, place, reached, points: at.points, pct: at.pct, x: at.x, left: `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`, shadow: side('shadow'), coach: side('coach') };
+  const minutes = Math.max(0, Math.round((checkMs + CHECK.answerWithinMs - now) / 60_000));
+  return { symbol, place, reached, late: !views.shadow || !views.coach, points: at.points, pct: at.pct, x: at.x, left: `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`, shadow: side('shadow'), coach: side('coach') };
 }
+/** The same in a few words. Two who have not both answered have not split. */
+export const splitWords = ({ symbol, late }) => (late ? `They talk about ${symbol}` : `They split on ${symbol}`);
+/** And what that means for the player. */
+export const splitLine = (tie, asks = 'You decide.') => `${splitWords(tie)}. ${tie.late ? 'One is still thinking.' : asks}`;
 
 /**
  * What was decided about a plan at the check, in the one word every screen goes by: 'bank', 'out' (a loss was taken),
@@ -65,7 +74,7 @@ const ENDED = Object.freeze({ bank: say('It got there', 'The plan banked it for 
 export function decidedVoices(facts, symbol) {
   const { day, phase, step, state } = facts, call = state.calls[day];
   if (phase !== 'open' || call?.symbol !== symbol || !call.with || call.by === 'plan') return null;
-  const did = decisionOn(facts, day), since = ['raise', 'run', 'keep'].includes(did) ? endedAs(facts.stockDay(symbol, day, step, facts.lineup(day).indexOf(symbol))) : null;
+  const did = decisionOn(facts, day), goesOn = ['raise', 'run', 'keep'].includes(did), since = goesOn ? endedAs(facts.stockDay(symbol, day, step, facts.lineup(day).indexOf(symbol))) : null;
   const acts = since ? ENDED[since] : ACTS[did](symbol), other = call.with === 'shadow' ? 'coach' : 'shadow';
-  return { [call.with]: acts, [other]: call.by === 'both' ? say('Same here', 'We both wanted this.') : say('I am in', 'One team. I will watch it with you.') };
+  return { [call.with]: acts, [other]: call.by === 'both' ? say('Same here', since ? 'We both wanted to go on.' : 'We both wanted this.') : say('I am in', goesOn && !since ? 'One team. I will watch it with you.' : 'One team. We move on together.') };
 }
