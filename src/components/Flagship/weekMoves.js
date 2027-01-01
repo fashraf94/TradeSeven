@@ -16,7 +16,7 @@ import { tappedNow } from './uiState';
 export function weekMoves({ facts, act, ui, go, onEdit, docked = false }) {
   const { phase } = facts, tapped = tappedNow(ui, facts), first = () => { if (docked) go.huddleTo('now'); };
   const tap = (symbol, side, how = 'look') => { first(); go.tap({ symbol, side, phase, how }); };
-  const see = (symbol, view) => { first(); go.see(symbol, view); };
+  const see = (symbol) => { first(); go.see(symbol); };
   const look = (symbol, side) => (tapped?.symbol === symbol ? go.untap() : tap(symbol, side));
   const sign = (symbol, drop) => act.sign(symbol, drop, facts.styleFor(symbol));
   const toFree = (symbol) => { first(); go.go('free', symbol && { tapped: { symbol, side: 'free', phase, how: 'look' } }); };

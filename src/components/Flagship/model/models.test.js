@@ -37,6 +37,7 @@ vi.mock('../../../flagship/sample/market.js', async (original) => {
 import { PICKS, seatOf } from '../../../flagship/draft.js';
 import { factsOf } from '../../../flagship/sample/facts.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
+import { STYLES } from '../../../flagship/rules.js';
 import { SLATE } from '../../../flagship/sample/slate.js';
 import { dice, anyLoadout, fingerprint, playAtRandom } from '../../../flagship/__fixtures__/weeks.js';
 import { START, TABS, tappedNow, uiReducer } from '../uiState';
@@ -323,6 +324,22 @@ describe('a button offers only what the rules allow', () => {
       'moment after', 'moment before', 'moment called', 'moment over', 'moment quiet', 'moment sign', 'moment study', 'moment tie',
       'page coach', 'page move', 'page off', 'page shadow', 'page sign', 'page watch', 'page write',
     ]);
+  });
+});
+
+describe('a plan that has ended', () => {
+  it('stays as bold as it was on the sheet, whatever the player asks for tomorrow', () => {
+    let changed = 0;
+    for (const { facts, at } of STOPS.filter((s) => s.facts.started && s.facts.phase !== 'after')) {
+      facts.lineup(facts.day).forEach((symbol, place) => {
+        const now = facts.stockDay(symbol, facts.day, facts.step, place), picked = facts.styleAt(symbol);
+        if (!now.end) return;
+        const { plan } = sheetModel(facts, { symbol, side: 'mine', how: 'look' }, facts.day);
+        expect([plan.label, plan.picked], `${at} ${symbol}`).toEqual([STYLES[now.style].label, picked]);
+        if (picked !== now.style) changed += 1;
+      });
+    }
+    expect(changed).toBeGreaterThan(5);
   });
 });
 

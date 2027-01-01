@@ -75,7 +75,7 @@ export default function StockPage({ facts, ui, on, calm = false, more = null }) 
       <Header page={page} direction={facts.loadout.direction} onClose={on.close} />
       <Views view={tab} onView={on.view} />
       <div ref={scroller} data-scroll style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
-        {tab === 'chart' ? <ChartView key={symbol} facts={facts} page={page} /> : tab === 'bombs' ? <BombView key={symbol} facts={facts} page={page} /> : <AnalysisView facts={facts} page={page} opened={ui.opened} on={on} more={more} />}
+        {tab === 'chart' ? <ChartView facts={facts} page={page} /> : tab === 'bombs' ? <BombView facts={facts} page={page} /> : <AnalysisView facts={facts} page={page} opened={ui.opened} on={on} more={more} />}
       </div>
       {alert && <Waiting text={alert.text} coach={facts.coach.id} onPress={() => on.see(alert.symbol)} />}
       {actions.length > 0 && <Actions actions={actions} onAct={(id) => on.act(id, page)} />}

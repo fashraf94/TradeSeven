@@ -4,7 +4,7 @@
 // Shown only for a web address that ends in ?flagship=1 (src/screens/
 // LeagueScreen.jsx). It saves nothing, calls nothing and costs nothing.
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { STARTS, createSampleGame } from '../../flagship/sample/sampleGame.js';
 import FlagshipGame from './FlagshipGame';
@@ -21,7 +21,6 @@ const NO_BUG_BUTTON = 'button[aria-label="Report a bug"] { display: none !import
 /** @param {boolean} [o.isDesktop] the app shows its sidebar, and no bar at the bottom */
 export default function FlagshipPreview({ startAt, isDesktop = false }) {
   const calm = !!useReducedMotion(), [game] = useState(() => createSampleGame({ startAt: startAt || askedStart(), calm }));
-  useEffect(() => { game.setCalm(calm); }, [game, calm]);
   return (
     <>
       <style>{NO_BUG_BUTTON}</style>

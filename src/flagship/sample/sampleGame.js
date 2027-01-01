@@ -56,7 +56,7 @@ function weekAt(startAt, loadout = LOADOUT) {
 export const STARTS = Object.freeze(['loadout', 'draft', 'monday', 'check', 'wednesday']);
 
 export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
-  let state = weekAt(startAt), facts = null, quiet = calm;
+  let state = weekAt(startAt), facts = null;
   const listeners = new Set(), timers = {};
 
   const snapshot = () => (facts ??= factsOf(state));
@@ -86,7 +86,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
 
   /** Everybody else picks until it is the player's turn again, or to the end when the player leaves it to the team. */
   function others(finishing) {
-    if (quiet) {
+    if (calm) {
       let { picks } = state, last = null;
       while (picks.length < PICKS && (finishing || !onTheClock(picks))) {
         const team = teamsTurn(picks) ? teamChoice(picks, state.loadout) : null;
@@ -126,7 +126,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
   /** The clock on the player's own pick. Nobody there at zero: the team picks, the way it picks in its own rounds. */
   const startClock = () => later('pick', 1000, pickClock);
   function pickClock() {
-    if (state.stage !== 'draft' || state.draft.running || quiet || !onTheClock(state.picks)) return;
+    if (state.stage !== 'draft' || state.draft.running || calm || !onTheClock(state.picks)) return;
     startClock();
     if (state.draft.clock > 0) { setDraft({ clock: state.draft.clock - 1 }); return; }
     const late = teamChoice(state.picks, state.loadout).symbol;
@@ -216,10 +216,10 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
       const { phase } = state;
       if (phase === 'before') {
         set({ phase: 'open' });
-        if (quiet) jump(); else later('week', WAIT.beforeBell, weekStep);
+        if (calm) jump(); else later('week', WAIT.beforeBell, weekStep);
       } else if (phase === 'after') {
-        set(quiet ? { day: 2, step: 0, phase: 'before' } : { day: 1, step: 0, phase: 'open' });
-        if (!quiet) later('week', WAIT.tuesday, weekStep);
+        set(calm ? { day: 2, step: 0, phase: 'before' } : { day: 1, step: 0, phase: 'open' });
+        if (!calm) later('week', WAIT.tuesday, weekStep);
       } else if (phase === 'over') {
         stopAll();
         set((s) => weekAt(STARTS.indexOf(s.startAt) > 1 ? 'monday' : 'loadout', s.nextLoadout || s.loadout));
@@ -249,7 +249,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     /** Ask both agents to write a plan for a stock that has none. */
     writePlan(symbol) {
       if (state.writing[symbol] || snapshot().hasPlan(symbol)) return;
-      if (quiet) written(symbol); else write(symbol, 'coach');
+      if (calm) written(symbol); else write(symbol, 'coach');
     },
     watch: (symbol) => set((s) => ({ watching: { ...s.watching, [symbol]: !s.watching[symbol] } })),
     carry: (symbol) => set((s) => ({ carried: { ...s.carried, [symbol]: !s.carried[symbol] } })),
@@ -257,7 +257,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     // the free agents
     /** A question for the team. For the two the score asks, both agents look through every free agent first. */
     ask(question) {
-      const looking = !quiet && (question === 'up' || question === 'safe');
+      const looking = !calm && (question === 'up' || question === 'safe');
       set({ question, looking });
       if (looking) look();
     },
@@ -282,7 +282,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
       const { day } = state, { checkMs, views } = snapshot().check(day);
       const call = decided(day, who === 'away' ? { now: checkMs + CHECK_RULE.answerWithinMs } : { answer: { how: views[who], at: checkMs } });
       set((s) => ({ calls: { ...s.calls, [day]: call }, phase: 'open' }));
-      if (quiet) jump(); else later('week', WAIT.afterCheck, weekStep);
+      if (calm) jump(); else later('week', WAIT.afterCheck, weekStep);
     },
     setOrder: (id, value) => set((s) => ({ orders: { ...s.orders, [id]: value } })),
     /** The player's own words about a call, kept for the next time the two split the same way. */
@@ -305,5 +305,5 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
   if (startAt === 'check' || startAt === 'wednesday') { set({ step: CHECK, phase: 'open' }); reachCheck(); }
   if (startAt === 'wednesday') set({ calls: { 0: decided(0, { answer: { how: snapshot().check(0).views.coach, at: WEEK[0].checkMs } }) }, day: 2, step: 0, phase: 'before' });
 
-  return { subscribe, snapshot, act, setCalm: (on) => { quiet = on; startClock(); } };
+  return { subscribe, snapshot, act };
 }

@@ -23,7 +23,7 @@ export const whoTook = (facts, symbol) => named(facts, seatOf(facts.state.picks.
 /** Whose turn it is right now. `mine` is the player's own pick, with the seconds left on it; `hand` says whether a person picks in this round. */
 export function turnOf(facts) {
   const { picks, draft } = facts.state, full = picks.length >= PICKS, pick = Math.min(picks.length, PICKS - 1), seat = seatOf(pick), ours = !full && seat === facts.seats.you, hand = byPlayer(pick) && !(ours && draft.finishing);
-  return { full, pick, seat, ours, hand, mine: ours && hand && !draft.running, seconds: draft.clock };
+  return { full, pick, seat, ours, hand, mine: ours && hand, seconds: draft.clock };
 }
 
 /** The player's own picks by number, one a round. */

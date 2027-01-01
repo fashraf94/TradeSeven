@@ -24,7 +24,7 @@ function wasYours({ state, startStyle, signed }, symbol, style) {
 
 /** @param {number} [most] how many of them */
 export function teamLog(facts, most = 4) {
-  const { day, started, step, closeStep, state, signed } = facts, done = [];
+  const { day, step, closeStep, state, signed } = facts, done = [];
   for (let d = 0; d <= day; d += 1) {
     const seven = facts.lineup(d), own = !!state.lineups[d], bell = facts.bellOf(d);
     const add = (at, text, ...who) => done.push({ key: `${d}:${text}`, at, when: `${SHORT[d]} ${shortTime(at)}`, text, shadow: who.includes('shadow'), coach: who.includes('coach'), you: who.includes('you') });
@@ -35,14 +35,13 @@ export function teamLog(facts, most = 4) {
     if (low.length) morning('fell', `${listOf(low)} fell hard, so ${low.length > 1 ? 'they' : 'it'} went to Support`, 'coach', 'you');
     if (signed?.from === d) morning('joined', `${signed.symbol} joined, ${signed.drop} left`, 'shadow', facts.coachMood(signed.symbol, d) > 0 && 'coach', 'you');
 
-    if (d === day && !started) break;
     const now = d === day ? step : closeStep, call = state.calls[d];
     seven.forEach((symbol, place) => {
       const played = facts.stockDay(symbol, d, now, place), { end } = played;
       if (!end || end.why === 'call') return;
       add(end.seen, `${symbol} ${end.why === 'bank' ? 'reached its price: banked' : 'fell to its exit:'} ${points(played.points)}`, 'coach', wasYours(facts, symbol, played.style) && 'you');
     });
-    if (call && now >= facts.checkStep) add(facts.checkOf(d), `${CALLS[call.how]} ${call.symbol}${BY[call.by] || ''}`, call.with || (call.by === 'both' && 'shadow'), call.by === 'both' && 'coach', BY[call.by] && call.by !== 'away' && 'you');
+    if (call) add(facts.checkOf(d), `${CALLS[call.how]} ${call.symbol}${BY[call.by] || ''}`, call.with || (call.by === 'both' && 'shadow'), call.by === 'both' && 'coach', BY[call.by] && call.by !== 'away' && 'you');
   }
   return done.sort((a, b) => b.at - a.at).slice(0, most);
 }

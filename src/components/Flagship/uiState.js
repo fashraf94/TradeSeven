@@ -53,8 +53,8 @@ const MOVES = {
   showDay: (s, tomorrowOf) => ({ tomorrowOf, tapped: null }),
   setDrop: (s, drop) => ({ drop }),
 
-  /** A stock's own page, opened from anywhere, on one of its tabs. */
-  see: (s, symbol, tab = 'plan') => ({ page: { symbol, tab }, tapped: null, question: null, opened: null, hint: false }),
+  /** A stock's own page, opened from anywhere, on its plan. */
+  see: (s, symbol) => ({ page: { symbol, tab: 'plan' }, tapped: null, question: null, opened: null, hint: false }),
   pageTab: (s, tab) => ({ page: { ...s.page, tab } }),
   closePage: () => ({ page: null, opened: null }),
   /** One of a page's questions, opened in place. */
