@@ -1018,6 +1018,69 @@ All on the final code, commit `b1b155085`, unless a line says otherwise. After t
 
 **Not done:** no merged tree but the one with main was tested; the trial merges with the drafts are in memory only. The checks on GitHub were not watched.
 
+## 18. One link, after the merge
+
+Added Friday, January 1, 2027, 5:39 PM US Central, for the plan thread's page of Friday, January 1, 2027, 12:59 PM ("accepted and merged; one small follow-up for one link"). **No run was made for this section and nothing was sent: $0.** No search, no model call through the script, no key read. **$1.5997 of the $6.00 cap stays unspent, and no go covers any run.** Counts only: no sentence and no text of a page.
+
+### 18.1 What the page ruled
+
+- Pull request 1274 was merged on January 1, 2027, 12:58 PM. **The founder's yes to the sentences and the company lines now comes on the finished tab**, before any tester gets it. That changes one sentence of the page of 2:35 AM: the merge did not wait for that yes.
+- The two side effects of the mends (17.10: a row's day measured from the last run; a company held to the list's name of today) stay written limits. They are mended only before another lookup run, and none is planned.
+- The stricter count of planted companies stands.
+- K-1 stays a written limit: it leaves out and never lets in.
+- The one link of `data-centers__grid-equipment` is this section's work. The design thread named one page, an earnings release, where the quote most likely stands. If the quote stands there, the link changes and the day becomes that page's own. If not, the row goes out.
+
+### 18.2 The look at the page
+
+The one page was opened with the chat's own browser, never with the script. Nothing else was opened on the web. Two looks, as the page allows.
+
+| | What was seen |
+|---|---|
+| The quote | **It stands there character for character, once.** Not one character differs, so the rule about quote marks and apostrophes was not needed. Blanks and line breaks are evened on both sides before the two are compared, as the tool stores a text. The quote is 110 letters and 15 words; the page's text is 27,237 letters |
+| Where it stands | In the page's first lines, as the first part of one line of its summary. That line goes on after the quote's last word |
+| The page's own day | **February 26, 2026**, by the page's own dateline. No other day stands in the page's head. **It is the day the row already had** |
+
+### 18.3 What changed
+
+- **The answer.** One link for one pair, through the answer's own door for a changed link (`scripts/connections/record.mjs:442`), in a new answer file in run 2's folder. The older answer file is not written over. With that one link taken out again the new answer is the older one, key for key.
+- **The record**, made again by the tool's own command from run 1b, run 2 and the new answer: **one row, one key, its link.** The sentence, the fact, the quote, the source's name and the day are the same. Nothing was edited by hand, and no code of the tool changed.
+- **The file the screens read**, made by the build command: two lines, the row under both its places. **The final sheet**, printed by the sheet command: two lines.
+- **The counts are as they were:** 50 pairs on 98 map rows; 16 of 28 places with three rows or more, Chips among them with 7; Grid equipment keeps its 3 rows; 147 companies, 70 smaller and 77 big.
+
+### 18.4 What the answer file has no door for
+
+- **A row's day.** The record writes the day the run read (`scripts/connections/record.mjs:850`), and the answer can change a link, not a day. Here the page's own day is the day the row had, so nothing was missing. Had the page named another day, the page's own rule would have had me stop and say so.
+- **A row's title.** The record still keeps the title the run read on the copy, and no door changes it. It is not the page's heading: 2 of its 9 words stand there. Neither the file the screens read nor the final sheet shows a title, and the record's check of the source's name passes with the new link.
+
+### 18.5 The checks
+
+| Check | Result |
+|---|---|
+| `git fetch origin` | Friday, January 1, 2027, 5:23 PM: main `6d5a2286fa559a68f1c529d6d9bffc1c01be3653`. The branch `claude/connections-one-link` is cut from it, so the branch's tree is the tree merged with main |
+| The record's own check | Passes: 50 living rows on 98 map rows, and it keeps its rules |
+| The build's check | Passes: the file the screens read is what the build command writes |
+| The final sheet's check | Passes: what the sheet command prints is the committed file, byte for byte, and the folder's test row holds it |
+| What changed in the made files | In each of the three, every new line is the old line with the one address changed and nothing else (a script over git's own diff): 1 line in the record, 2 in the file the screens read, 2 in the final sheet |
+| The folder's tests | 869 rows in 10 files pass, on Linux and on Windows |
+| The tab's tests that read the file | Pass: 52 rows and 17 rows, in the two test files of pull request 1282 that read it |
+| **The full suite, once, on Linux** | Node 20.20.2, UTC, 8 workers, on `5810bbe7fd884bcb657719daaf2bf12dca1937c1`, which holds main: **2,225 test files passed, 16 skipped; 76,389 rows passed, 231 skipped, 0 failed** (725 s) |
+| The gate lint, on Linux | Exit 0, no output |
+| `vite build`, on Linux | Exit 0 on the branch and on main, 131 files each. With the hashes taken off the built files' names, 129 files are the same. Two differ: the tab's own file, by the one address alone (it stands there twice), and that file's source map, by the address and by the part that maps columns (the address is 91 letters where it was 60) |
+| The old link | No tracked file holds it any more but two older sheets, run 2's own and its second reading's (the experiments folder is not searched) |
+| Trial merge with `claude/connections-screens` | That branch stands at `c408214a1005ea467d87b42d1bf7aecdc6aa590f`. Pull request 1282 merged it into main at 5:13 PM, before this branch was cut, so this branch holds it: merged in memory it gives this branch's own tree back, with no conflict. **Shared files: none.** Of the 50 files that pull request brought, this branch changes none. One of them is in this build's folder (`scripts/connections/build.test.js`), and six name the made file |
+| Trial merges with the open drafts | Six (1284, 1283, 1281, 1094, 1070, 980), each merged in memory with this branch: no conflict. None changes a file of this build. One changes a file the tool reads: `package-lock.json` (980) |
+| After this section | The full suite ran on the commit before this section was set in. The tests that walk the repository's files and the folder's own are run again after it; their result is in the pull request's text and in the stop report |
+
+### 18.6 What was not checked
+
+1. **Nobody but this chat looked at the page, and no reader read the row again.** The sentence, the fact and the quote are the ones the row's readers passed.
+2. **The day is the page's dateline.** I opened the one page and nothing beside it, so not the filing's index: the day the page was filed is not checked. Further down, the page names other days; those I did not read in their setting.
+3. **The copy on the other site was not opened again.** Whether the two are the same text beyond the quote, I cannot say. The row's title is still the copy's, and it is not this page's heading.
+4. **Two older sheets in the repository still show the old link:** run 2's own sheet and its second reading's. They are the run's sheets as they were printed then, and this step may not change them.
+5. **No screen was looked at in the app.** The tab reads the file since pull request 1282; its own tests pass with the new file.
+6. **The full suite ran on the commit before this section was set in**, once, as the page asks. The commit that sets it in changes this one document alone; after it only the tests that walk the repository's files and the folder's own are run again.
+7. **GitHub's checks are not watched.** The founder reads them.
+
 ## Appendix: every other planted fault
 
 The page's ten are in section 8. These are the faults planted for the build's other rules and for each mend of the review. "Rows red" counts the rows that failed with the fault in the code; the row named is one of them.
