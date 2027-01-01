@@ -120,10 +120,10 @@ export function factsOf(state) {
   // a day that has started keeps what its team settled at the bell (sampleGame.js lockDays)
   const { locked } = state, fellOn = (d) => locked[d]?.fell ?? fell(roster(d), d);
   const planned = remember((d) => locked[d]?.planned ?? teamLineup({ roster: roster(d), studied: known(d), ...ordersOf(roster(d), d), fell: fell(roster(d), d) }));
-  /** The place each agent would give one of the team's stocks on a day, 0 to 6. */
+  /** The place each agent would give one of the team's stocks on a day, 0 to 6. It knows the rules too: no Star without homework. */
   const placeFor = (symbol, d) => {
     const stocks = roster(d).includes(symbol) ? roster(d) : [...roster(d), symbol], low = fell(stocks, d), { shadow, coach: gold } = ordersOf(stocks, d);
-    const at = (order) => Math.min(LAST_PLACE, [...order.filter((s) => !low.includes(s)), ...order.filter((s) => low.includes(s))].indexOf(symbol));
+    const at = (order) => Math.min(LAST_PLACE, teamLineup({ roster: stocks, shadow: order, coach: order, studied: stocks.filter((s) => studied(s, d)), fell: low }).indexOf(symbol));
     return { shadow: at(shadow), coach: at(gold) };
   };
   const lineup = remember((d) => {
@@ -142,17 +142,25 @@ export function factsOf(state) {
   // the plans
   const startStyle = STYLE_BY_PUSH[loadout.push];
   /** How bold a stock's plan is at a moment: the last word on it, else the coach's push. With no moment: right now. */
+  const wordsOn = (symbol) => state.styles[symbol] || [];
   const styleAt = (symbol, d = Infinity, at = CLOSE) => {
-    const words = (state.styles[symbol] || []).filter((c) => c.day < d || (c.day === d && c.step <= at));
+    const words = wordsOn(symbol).filter((c) => c.day < d || (c.day === d && c.step <= at));
     return words.length ? words[words.length - 1].style : startStyle;
   };
+  /** How bold a stock's plan was before the player said anything: a stock that was signed came with its plan. */
+  const cameAs = (symbol) => (signed?.symbol === symbol ? wordsOn(symbol)[0].style : startStyle);
+  /** How bold it was before the last word on it. */
+  const styleBefore = (symbol) => { const words = wordsOn(symbol); return words.length > 1 ? words[words.length - 2].style : startStyle; };
+  // the last word of a moment is the one that counts, also when an earlier one was said for a later day
   const stylesOn = (symbol, d) => [
     { at: WEEK[d].openMs, style: styleAt(symbol, d - 1) },
-    ...(state.styles[symbol] || []).filter((c) => c.day === d).map((c) => ({ at: timeOf(d, c.step), style: c.style })),
+    ...wordsOn(symbol).filter((c) => c.day === d).map((c) => ({ at: timeOf(d, c.step), style: styleAt(symbol, d, c.step), after: c.after })),
   ];
+  /** Is it a stock's first day on the team: then it counts from the opening price. */
+  const isFirst = (symbol, d) => d === 0 || (signed?.symbol === symbol && signed.from === d);
   /** A stock's day as the rules read it. A day that has not opened has no bar yet. */
   const inputOf = (symbol, d, upTo, place) => ({
-    symbol, role: PLACES[place], normalDayPct: stockOf(symbol).normalDayPct, lastClose: closeBefore(symbol, d), session: WEEK[d],
+    symbol, role: PLACES[place], normalDayPct: stockOf(symbol).normalDayPct, lastClose: closeBefore(symbol, d), firstDay: isFirst(symbol, d), session: WEEK[d],
     bars: d === day && !started ? [] : barsOf(symbol, d, upTo), close: upTo === CLOSE ? priceAt(symbol, d, CLOSE) : null,
   });
   /** What was decided about a stock at the check. While the two are still arguing, a plan that has reached its price stays open. */
@@ -165,7 +173,7 @@ export function factsOf(state) {
   /** Where a plan banks and gets out at a moment, in normal days. A raised plan aims at the next bomb, or at none (null: it runs to the close), until its style is changed again. */
   const aimsOf = (symbol, d, upTo = CLOSE) => {
     const { bank, out } = STYLES[styleAt(symbol, d, upTo)], call = upTo >= CHECK && calls[d]?.symbol === symbol ? calls[d] : null;
-    const stands = call?.how === 'raise' && !(state.styles[symbol] || []).some((c) => c.day === d && c.step <= upTo && timeOf(d, c.step) > call.at);
+    const stands = call?.how === 'raise' && !wordsOn(symbol).some((c) => c.day === d && c.step <= upTo && (timeOf(d, c.step) > call.at || (timeOf(d, c.step) === call.at && c.after)));
     return { bank: stands ? call.raiseTo : bank, out };
   };
   /** When a plan was seen to end. A bar carries the time it starts and the player hears of it once it is over; a call and the close count at their own moment. */
@@ -185,10 +193,10 @@ export function factsOf(state) {
     return { ...played, end: end && { ...end, seen: seenAt(end, d) } };
   };
 
-  /** What a plan's prices and its two ends are worth, for any stock, style and place. */
-  const planOf = (symbol, { style, place, start, raiseTo }) => {
+  /** What a plan's prices and its two ends are worth, for any stock, style and place. `hi`, `lo` and `now` say where the stock has been and is while the plan runs. */
+  const planOf = (symbol, { style, place, start, raiseTo, hi, lo, now }) => {
     const { normalDayPct } = stockOf(symbol), plan = { start, normalDayPct, style, raiseTo };
-    return { style, ...planPrices(plan), ...planWorth({ symbol, role: PLACES[place], ...plan }) };
+    return { style, ...planPrices(plan), ...planWorth({ symbol, role: PLACES[place], hi, lo, now, ...plan }) };
   };
 
   /** The price some normal days above or below a start, in whole cents and never short of the bomb it stands for, like a plan's own prices. */
@@ -204,15 +212,15 @@ export function factsOf(state) {
     return { ...found, checkMs, style: styleAt(found.symbol, d, CHECK), views, why: reasonsAtCheck(found, views, d, loadout, studied(found.symbol, d)) };
   });
   /**
-   * What a decision was worth: how the day ended with it, against how it would have ended with the other choice, and which
-   * of the two agents had it right (in the sample they always split). Null until the day has closed.
+   * What a decision was worth: how the day ended with it, against how it would have ended with the other choice at the same
+   * moment, and which of the two agents had it right; null when they did not split. Null until the day has closed.
    */
   const callWorth = remember((d) => {
     const call = calls[d];
     if (!call || d > day || (d === day && seen < CLOSE)) return null;
-    const place = lineup(d).indexOf(call.symbol), ends = (how) => stockDay(call.symbol, d, CLOSE, place, { ...call, how, at: WEEK[d].checkMs }).points;
-    const goOn = call.reached ? 'raise' : 'keep', { views } = check(d), gap = ends(views.shadow) - ends(views.coach);
-    return { ...call, day: d, place, worth: ends(call.how) - ends(call.how === goOn ? 'bank' : goOn), right: gap > 0 ? 'shadow' : gap < 0 ? 'coach' : call.with };
+    const place = lineup(d).indexOf(call.symbol), ends = (how) => stockDay(call.symbol, d, CLOSE, place, { ...call, how }).points;
+    const goOn = call.reached ? 'raise' : 'keep', { shadow, coach: gold } = check(d).views, split = !!shadow && !!gold && shadow !== gold, gap = split ? ends(shadow) - ends(gold) : 0;
+    return { ...call, day: d, place, points: ends(call.how), worth: ends(call.how) - ends(call.how === goOn ? 'bank' : goOn), right: !split ? null : gap > 0 ? 'shadow' : gap < 0 ? 'coach' : call.with };
   });
 
   // the points
@@ -251,9 +259,9 @@ export function factsOf(state) {
   const joinDay = Math.min(LAST, started ? day + 1 : day);
   /** What a stock did over the last two closed days and today, in percent. */
   const moved = (symbol) => lastDays(symbol, closed) + (live ? moveOn(symbol, day, step) : 0);
-  /** How each agent rates a stock for a team that does not have it. */
+  /** How each agent rates a stock for a team that does not have it. It goes by the days that have closed, so what the two say holds while a day is on. */
   const rate = (symbol, team) => {
-    const run = moved(symbol) / stockOf(symbol).normalDayPct;
+    const run = lastDays(symbol, closed) / stockOf(symbol).normalDayPct;
     return { symbol, shadow: shadowScore(symbol, loadout, study) + run * 16 + (stockOf(symbol).setup === 'breakout' ? 8 : 0), coach: coachScore(symbol, loadout, team) + run * 6 * (loadout.coach === 'contrarian' ? -1 : 1) };
   };
   const free = remember(() => [...SLATE.map((s) => s.symbol).filter((s) => !everyPick().includes(s) && s !== signed?.symbol), ...(signed ? [signed.drop] : [])].map((s) => rate(s, roster(day))));
@@ -262,21 +270,24 @@ export function factsOf(state) {
   const price = (symbol) => (started ? priceAt(symbol, day, step) : closeBefore(symbol, day));
   /** What a stock did today; before the bell, on the day before; null before the week's first. */
   const dayMove = (symbol) => (started ? moveOn(symbol, day, step) : day > 0 ? moveOn(symbol, day - 1) : null);
-  /** What a day's plan starts from, as far as anyone knows now: the last close before that day, else the price of the moment. */
+  /** What a day's plan starts from, as far as anyone knows now: the last close before that day, else the price of the moment. (No stock of the sample opens away from its last close, so a first day starts there too.) */
   const startOn = (symbol, d) => (d <= closed ? closeBefore(symbol, d) : price(symbol));
-  const waits = (symbol) => waitFor(symbol, loadout, roster(day), price(symbol));
+  /** What the coach waits for before a plan starts, worked out from the last close, so it does not run away from the price of the moment. `without` is the stock that would leave for it. */
+  const waits = (symbol, without) => waitFor(symbol, loadout, roster(day).filter((s) => s !== without), closeBefore(symbol, Math.min(closed, LAST)));
   const likes = (symbol) => coachMood(symbol, loadout, roster(day)) > 0;
 
   // the team's answer
   const behind = lead <= -BIG_LEAD, ahead = lead >= BIG_LEAD, canSign = !signed && !over && (!started || day < LAST);
   /** What the team is asked about the free agents: the player's own question, else the one the score asks for. */
   const question = state.question ?? (behind ? 'up' : ahead ? 'safe' : 'beat');
-  /** How fast a stock moves. Before Monday's bell nothing has moved, so its chart has to say it. */
-  const pace = (symbol) => (closed === 0 && !started ? { breakout: 3, up: 2, turning: 1, sideways: 0, falling: -1 }[stockOf(symbol).setup] : Math.round(moved(symbol) * 10) / 10);
+  /** How fast a stock moves, by the days that have closed. Before the first one has, its chart has to say it. */
+  const pace = (symbol) => (closed === 0 ? { breakout: 3, up: 2, turning: 1, sideways: 0, falling: -1 }[stockOf(symbol).setup] : Math.round(lastDays(symbol, closed) * 10) / 10);
   const answer = remember(() => scout({ question: canSign ? question : null, free: free(), likes, fits: (s) => fitsDirection(s, loadout), pace }));
+  /** Can a plan of the day somebody new would join still change: not once it has ended, which only happens on Friday. */
+  const runs = (symbol, place) => joinDay > day || !started || !stockDay(symbol, day, step, place).end;
   /** Two of our own that would play bolder or safer (scouting.js playOurs); none when every plan starts that way. */
   const ours = remember((asked) => (over || startStyle === styleAsked(asked) ? [] : playOurs({
-    question: asked, lineup: lineup(joinDay), studied: (s) => studied(s, joinDay), likes,
+    question: asked, lineup: lineup(joinDay), studied: (s) => studied(s, joinDay), likes, runs,
     worth: (symbol, place, style = startStyle) => planOf(symbol, { style, place, start: startOn(symbol, joinDay) }),
   })));
   /** Who would leave for somebody new: the stock each agent rates lowest, and up to three to choose from. */
@@ -297,11 +308,12 @@ export function factsOf(state) {
     const side = sideOf(symbol), wanted = side === 'board' ? wantedBy(symbol) : null;
     return !!state.written[symbol] || !!state.styles[symbol]?.length || side === 'mine' || (side === 'free' && answer().ready.includes(symbol)) || (!!wanted && (wanted.shadow || wanted.coach || draftBoard().team.includes(symbol)));
   };
-  /** How bold each agent would play it now. The one who named it for the question plays it the way the question asks. */
+  /** How bold each agent would play it now. The one who named it, for the question on the table or for the one the score asks, plays it the way that question asks. */
   const stylesOf = (symbol) => {
     const views = stylesFor(symbol, loadout, { team: beside(day), known: studied(symbol, day), lead });
     if (drafting) return views;
-    const { asks, ...named } = answer(), asked = styleAsked(asks);
+    const { asks, ...named } = answer(), gap = behind ? 'up' : ahead ? 'safe' : null, asked = styleAsked(asks), own = [canSign ? asks : gap, gap].map((q) => ours(q).find((o) => o.symbol === symbol)).find(Boolean);
+    if (own) return { ...views, [own.by]: own.style };
     return { shadow: asked && named.shadow === symbol ? asked : views.shadow, coach: asked && named.coach === symbol ? asked : views.coach };
   };
 
@@ -319,7 +331,7 @@ export function factsOf(state) {
     /** What time it is, in epoch ms. Before the bell the player looks in on Monday at 9:10 AM ET, on other days at 8:30. */
     now: started ? timeOf(day, step) : WEEK[day].openMs - (day === 0 ? 20 : 60) * 60_000,
     stock: stockOf, closeBefore, drafted, roster, studied, planned, placeFor, lineup, rivalLineup, openDay, sideOf,
-    startStyle, styleAt, stockDay, rivalDay, planOf, levelAt,
+    startStyle, styleAt, cameAs, styleBefore, isFirst, stockDay, rivalDay, planOf, levelAt,
     today, week, lead, chance,
     /** Is the gap big enough for both agents to change how bold they play. */
     behind, ahead,
@@ -344,10 +356,10 @@ export function factsOf(state) {
     check, callWorth, closed, moved, moveOn, dayMove, rate, free, freeOrder, price, startOn, waits,
     canSign, joinDay, question, answer, ours, makesRoom, styleFor, hasPlan, stylesOf,
     /** When a day opens and when its plan check is, in epoch ms; null for a day without one. */
-    bellOf: (d) => WEEK[d].openMs, checkOf: (d) => WEEK[d].checkMs,
+    bellOf: (d) => WEEK[d].openMs, checkOf: (d) => WEEK[d]?.checkMs ?? null,
     /** The stocks that start a day in Support because they fell hard the day before. */
     fellOn,
-    /** A day of the week as a date: 2027-02-01. */
-    dateOf: (d) => WEEK[d].date,
+    /** A day of the week as a date: 2027-02-01. Null after the last one. */
+    dateOf: (d) => WEEK[d]?.date ?? null,
   };
 }

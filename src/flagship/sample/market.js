@@ -106,16 +106,16 @@ const DAYS_BEFORE = (() => {
  * @param {{ day: number, step: number }|null} upTo null = before the week
  */
 export function candlesOf(symbol, upTo) {
-  const { close, normalDayPct, week } = stockOf(symbol), random = seeded(`wick${symbol}`), prices = monthPrices(symbol), usual = (close * normalDayPct) / 100;
+  const { close, normalDayPct } = stockOf(symbol), random = seeded(`wick${symbol}`), prices = monthPrices(symbol), usual = (close * normalDayPct) / 100;
   const before = prices.slice(1).map((c, k) => {
     const open = prices[k] + (random() - 0.5) * usual * 0.34, up = (0.12 + random() * 0.42) * usual, down = (0.14 + random() * 0.4) * usual;
     return { n: k + 1, date: DAYS_BEFORE[k], open, close: c, high: Math.max(open, c) + up, low: Math.min(open, c) - down, volume: 0.42 + random() * 0.3 + Math.min(0.28, Math.abs(c - open) / usual / 5) };
   });
   if (!upTo) return before;
   const now = Array.from({ length: upTo.day + 1 }, (_, day) => {
-    const last = closeBefore(symbol, day), moves = pathOf(symbol, day).slice(0, day === upTo.day ? upTo.step + 1 : CLOSE + 1), seen = moves.map((m) => last * (1 + m / 100));
+    const last = closeBefore(symbol, day), moves = pathOf(symbol, day).slice(0, day === upTo.day ? upTo.step + 1 : CLOSE + 1), seen = moves.map((m) => last * (1 + m / 100)), ran = Math.abs(moves[moves.length - 1]) / normalDayPct;
     const open = last * (1 + moves[0] / 200), end = seen[seen.length - 1], share = day === upTo.day ? (upTo.step + 2) / (CLOSE + 2) : 1;
-    return { n: MONTH + 1 + day, day, date: WEEK[day].date, open, close: end, high: Math.max(open, ...seen) + usual * 0.08, low: Math.min(open, ...seen) - usual * 0.08, volume: share * (0.5 + Math.min(0.45, Math.abs(week[day]) / normalDayPct / 4)) };
+    return { n: MONTH + 1 + day, day, date: WEEK[day].date, open, close: end, high: Math.max(open, ...seen) + usual * 0.08, low: Math.min(open, ...seen) - usual * 0.08, volume: share * (0.5 + Math.min(0.45, ran / 4)) }; // a day that is still on shows what it has traded so far, no more
   });
   return [...before, ...now];
 }

@@ -16,6 +16,7 @@ import { factsOf } from './facts.js';
 import { LOADOUT, YOU } from './people.js';
 import { createSampleGame } from './sampleGame.js';
 import { SLATE, stockOf } from './slate.js';
+import { STARS } from '../rules.js';
 
 const MONDAY = 0, TUESDAY = 1, WEDNESDAY = 2, THURSDAY = 3, FRIDAY = 4;
 const DAYS = WEEK.map((_, day) => day), SYMBOLS = SLATE.map((s) => s.symbol);
@@ -27,6 +28,8 @@ function open(startAt, moves = () => {}) {
   moves(game.act, () => game.snapshot());
   return { act: game.act, facts: () => game.snapshot() };
 }
+/** Wednesday morning with another loadout: the same team drafts for it, and Monday's call went with Coach. */
+const wednesdayWith = (loadout) => open('draft', (act) => { act.setLoadout({ ...LOADOUT, ...loadout }); act.leaveDraftToTeam(); act.toWeek(); act.play(); act.answer('coach'); act.play(); });
 /** The usual Wednesday: NRG joins for HOOD with a plan of this kind. Then on to Friday, 2:00 PM. */
 const friday = (style) => open('wednesday', (act) => { act.sign('NRG', 'HOOD', style); act.study('NRG'); act.play(); });
 
@@ -140,6 +143,27 @@ describe('nothing is known before it has happened', () => {
     expect(facts().closed).toBe(FRIDAY + 1);
   });
 
+  it('what the two say about the free agents holds all day, and moves only once the day has closed', () => {
+    const { state } = open('check').facts(), at = (day, phase, step, more) => factsOf({ ...state, day, phase, step, ...more });
+    for (const question of ['up', 'safe', 'beat', 'move']) for (const day of [TUESDAY, WEDNESDAY, THURSDAY]) {
+      const said = (phase, step) => { const f = at(day, phase, step, { question }), { asks, pool, shadow, coach } = f.answer(); return { asks, pool, shadow, coach, board: f.freeOrder(), waits: pool.slice(0, 6).map((s) => f.waits(s)) }; }, morning = said('open', 0);
+      for (let step = 1; step <= CLOSE; step += 1) expect(said('open', step), `${question}, day ${day}, step ${step}`).toEqual(morning);
+      expect(said('after', CLOSE).board, `${question}, day ${day}, closed`).not.toEqual(morning.board);
+    }
+  });
+
+  it('the chart shows what a stock has traded so far today, and not how far it will go', () => {
+    SYMBOLS.forEach((symbol) => DAYS.forEach((day) => {
+      const { normalDayPct } = stockOf(symbol), full = (step) => candlesOf(symbol, { day, step }).pop().volume / ((step + 2) / (CLOSE + 2));
+      pathOf(symbol, day).slice(0, CLOSE).forEach((pct, step) => expect(full(step), `${symbol}, day ${day}, step ${step}`).toBeCloseTo(0.5 + Math.min(0.45, Math.abs(pct) / normalDayPct / 4), 8));
+    }));
+  });
+
+  it('after the last day there is no next one to ask about', () => {
+    const facts = open('monday').facts();
+    expect([facts.dateOf(FRIDAY), facts.checkOf(FRIDAY), facts.dateOf(FRIDAY + 1), facts.checkOf(FRIDAY + 1)]).toEqual(['2027-02-05', WEEK[FRIDAY].checkMs, null, null]);
+  });
+
   it('the chance to win grows surer as the days go by', () => {
     const { act, facts } = open('monday'), seen = [facts().chance], stop = () => { seen.push(facts().chance); };
     act.play(); stop(); act.answer('coach'); stop(); act.play(); stop();
@@ -205,9 +229,12 @@ describe('a plan', () => {
     act.answer('shadow');
     expect(facts().callWorth(FRIDAY)).toBeNull(); // nobody knows yet what it was worth
     while (facts().step === CHECK) vi.advanceTimersByTime(100);
-    expect(day(facts(), 'NRG', FRIDAY, facts().step).aims.bank).toBe(2);
-    act.setStyle('NRG', 'balanced');
-    expect(day(facts(), 'NRG', FRIDAY, facts().step).aims.bank).toBe(1.5);
+    const aims = () => day(facts(), 'NRG', FRIDAY, facts().step).aims.bank;
+    expect(aims()).toBe(2);
+    act.setStyle('NRG', 'balanced'); // it is Balanced already: a second press does not take the raise back
+    expect(aims()).toBe(2);
+    act.setStyle('NRG', 'bold'); act.setStyle('NRG', 'balanced');
+    expect(aims()).toBe(1.5);
     leave();
     vi.useRealTimers();
   });
@@ -218,6 +245,63 @@ describe('the two agents', () => {
     const facts = open('monday').facts(), { shadow, coach } = Object.fromEntries(['shadow', 'coach'].map((who) => [who, facts.roster(MONDAY).slice().sort((a, b) => facts.placeFor(a, MONDAY)[who] - facts.placeFor(b, MONDAY)[who])]));
     expect([shadow, coach]).toEqual([['GEV', 'MU', 'VST', 'ETN', 'AVGO', 'RCL', 'HOOD'], ['RCL', 'GEV', 'VST', 'MU', 'HOOD', 'ETN', 'AVGO']]);
     expect(facts.lineup(MONDAY).slice(0, 2)).toEqual([shadow[0], coach[0]]); // each names one Star
+  });
+
+  it('never call a stock nobody studied a Star, while there is one they have', () => {
+    for (const { id } of COACHES) for (const direction of ['power', 'shop', 'steady']) {
+      const facts = wednesdayWith({ coach: id, direction, habits: [] }).facts(), free = facts.free().map((f) => f.symbol);
+      for (const symbol of [...facts.roster(WEDNESDAY), ...free]) for (const who of ['shadow', 'coach']) {
+        const others = facts.roster(WEDNESDAY).filter((s) => s !== symbol && facts.studied(s, WEDNESDAY));
+        if (facts.placeFor(symbol, WEDNESDAY)[who] < STARS && !facts.studied(symbol, WEDNESDAY)) expect(others.length, `${id}, ${direction}, ${symbol} for ${who}`).toBeLessThan(STARS);
+      }
+    }
+  });
+
+  it('play one of ours on its own page the way they propose it beside the free agents', () => {
+    for (const push of ['measured', 'standard', 'aggressive']) for (const question of ['up', 'safe']) {
+      const { act, facts } = wednesdayWith({ push });
+      act.ask(question);
+      const ours = facts().ours(question);
+      ours.forEach(({ symbol, by, style }) => expect(facts().stylesOf(symbol)[by], `${push}, ${question}, ${symbol}`).toBe(style));
+      if (push === 'standard') expect(ours).toHaveLength(2);
+    }
+  });
+
+  it('propose nothing for a plan that has ended', () => {
+    const { act, facts } = friday('safe'), names = (f) => f.ours('up').map((o) => o.symbol), morning = factsOf({ ...facts().state, phase: 'open', step: 0 });
+    expect(facts().lineup(FRIDAY).filter((s, place) => facts().stockDay(s, FRIDAY, CHECK, place).end)).toContain('NRG'); // Friday, 2:00 PM: banked hours ago
+    expect([names(morning), names(facts())]).toEqual([['NRG', 'GEV'], ['GEV', 'MU']]);
+    act.answer('coach');
+    expect(names(facts())).toEqual([]);
+  });
+
+  it('wait for a stock to leave only when it is not the one that goes', () => {
+    const facts = wednesdayWith({ coach: 'diversifier', habits: [] }).facts(), team = facts.roster(WEDNESDAY), held = facts.free().map((f) => f.symbol).filter((s) => facts.waits(s)?.price === null);
+    expect(held.length).toBeGreaterThan(0);
+    for (const symbol of held) {
+      const { why } = facts.waits(symbol), same = team.filter((s) => stockOf(s).groups[0] === stockOf(symbol).groups[0]);
+      expect(same).toContain(why);
+      expect(facts.waits(symbol, why), symbol).toEqual(same.length === 1 ? null : expect.objectContaining({ price: null, why: same.find((s) => s !== why) }));
+    }
+  });
+
+  it('name the level a plan waits for only when that is the price, and else how far it is from here', () => {
+    const levels = (symbol) => { const month = monthPrices(symbol); return { 'its four week average': sum(month) / month.length, 'its old high': Math.max(...month.slice(0, 26)), 'its four week low': Math.min(...month) }; };
+    for (const coach of ['momentum_chaser', 'contrarian']) SYMBOLS.forEach((symbol) => [0.9, 0.97, 1, 1.03, 1.1].forEach((k) => {
+      const now = stockOf(symbol).close * k, wait = waitFor(symbol, { ...LOADOUT, coach }, [], now), at = `${coach} ${symbol} x${k}`;
+      if (!wait) return;
+      expect(wait.above ? wait.price > now : wait.price < now, at).toBe(true);
+      const level = levels(symbol)[wait.why];
+      if (level === undefined) expect(wait.why, at).toMatch(/from here$/);
+      expect(level ?? wait.price, at).toBe(wait.price);
+    }));
+  });
+
+  it('do not make more of a move than it is, and on Friday the ones that let winners run say why they bank', () => {
+    const says = (coach, x, day = FRIDAY) => { const loadout = { ...LOADOUT, coach }; return reasonsAtCheck({ x }, viewsAtCheck({ reached: false }, day, loadout), day, loadout, true).coach; };
+    expect(COACHES.map(({ id }) => says(id, 0.5))).toEqual(['The week ends today. I take what it gave us.', 'A small gain is still a gain. Take it.', 'A small gain is still a gain. Take it.', 'The week ends today. I take what it gave us.', 'The week ends today. I take what it gave us.', 'Points in hand beat a maybe.']);
+    expect(says('momentum_chaser', 1.9)).toBe('It ran 1.9 times its normal day. That is a lot.');
+    expect(says('momentum_chaser', 1.9, MONDAY)).toBe('The trend is strong. I let winners run.');
   });
 
   it('play a stock the way the question asks when they named it for that, else their own way', () => {
@@ -236,7 +320,7 @@ describe('the two agents', () => {
   });
 
   it('name two of ours that gain the most from a bolder or a safer plan, unless every plan starts that way', () => {
-    const at = (push) => open('wednesday', (act) => act.setLoadout({ ...LOADOUT, push })).facts();
+    const at = (push) => wednesdayWith({ push }).facts();
     for (const [push, question, style] of [['standard', 'up', 'bold'], ['standard', 'safe', 'safe'], ['measured', 'up', 'bold'], ['aggressive', 'safe', 'safe']]) {
       const facts = at(push), seven = facts.lineup(WEDNESDAY), worth = (s, as) => facts.planOf(s, { style: as, place: seven.indexOf(s), start: facts.price(s) });
       const gain = (s) => { const was = worth(s, facts.startStyle), now = worth(s, style); return style === 'bold' ? now.works - was.works + (now.fails - was.fails) * 0.4 : now.fails - was.fails - (was.works - now.works) * 0.15; };
@@ -275,7 +359,7 @@ describe('the two agents', () => {
     } }).toMatchInlineSnapshot(`
       {
         "analyst": {
-          "checks": "59bbfdbd",
+          "checks": "5c956e61",
           "mornings": "6a9f224e",
           "scores": "bbd7b50b",
           "styles": "daed36ad",
@@ -283,15 +367,15 @@ describe('the two agents', () => {
           "words": "f352e557",
         },
         "contrarian": {
-          "checks": "0b8e6fad",
+          "checks": "b4620a01",
           "mornings": "88b10e01",
           "scores": "1410402a",
           "styles": "bfc9f1ad",
-          "waits": "e36cc7d1",
+          "waits": "08c26711",
           "words": "8adc793d",
         },
         "degen": {
-          "checks": "60cec8dd",
+          "checks": "3de07a69",
           "mornings": "effbeb32",
           "scores": "7eb01f43",
           "styles": "e95d7b95",
@@ -299,7 +383,7 @@ describe('the two agents', () => {
           "words": "9518083c",
         },
         "diversifier": {
-          "checks": "e885a1c5",
+          "checks": "069bd049",
           "mornings": "27a48fab",
           "scores": "9e5bceb6",
           "styles": "27cec64d",
@@ -315,11 +399,11 @@ describe('the two agents', () => {
           "words": "eb97834e",
         },
         "momentum_chaser": {
-          "checks": "c08507b1",
+          "checks": "f3542257",
           "mornings": "f49323b8",
           "scores": "b0144ea1",
           "styles": "1a2abeed",
-          "waits": "058909c8",
+          "waits": "39332a8a",
           "words": "fc446af7",
         },
         "shadow": {

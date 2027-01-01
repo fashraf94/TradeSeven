@@ -17,7 +17,7 @@ import sample from './__fixtures__/sampleWeek.json';
 import { CHECK, CUP, DRAFT, GROUP, PLACES, STARS, STYLES, STYLE_BY_PUSH } from './rules.js';
 import { planAtCheck, planPrices, planWorth, playDay, settleCheck } from './plan.js';
 import { PICKS, byPlayer, favorites, ideaOf, rosterOf, roundOf, seatOf, teamPick } from './draft.js';
-import { fellHard, lineupAfterSigning, lineupProblem, signing, teamLineup, tradePlaces } from './lineup.js';
+import { fellHard, lineupAfterFall, lineupAfterSigning, lineupProblem, signing, teamLineup, tradePlaces } from './lineup.js';
 import { groupWeek, teamDay, weekSessions } from './week.js';
 import { GROUP_MATCHES, cupWinner, firstRound, nextRound, standings, winnerOf } from './cup.js';
 
@@ -136,6 +136,22 @@ describe('a plan', () => {
     }
   });
 
+  it('says while its day is on what it still pays: the bombs and the busts it has already stay, and a price behind it is the price of the moment', () => {
+    // up to a BaggerBomb and back: 30 for the bank price and both bombs of the way, and -18 + 15 when it gets out
+    const soFar = { symbol: 'XYZ', role: 'support', normalDayPct: 2, start: 100, hi: 1.2, lo: -0.5, now: 101 };
+    expect(planWorth(soFar)).toEqual({ works: 75, fails: -3 });
+    expect(planWorth({ ...soFar, hi: 0, style: 'bold', lo: -1.1, now: 98 })).toEqual({ works: 125, fails: -38 }); // a Bust on the way takes 10 from both ends
+    expect(planWorth({ ...soFar, style: 'safe', now: 102.4 })).toEqual({ works: 39, fails: 5 }); // made Safe above its bank price: the next price banks it
+    for (let k = 1; k <= 300; k += 1) {
+      const start = Math.round(2000 + k * 6113.7) / 100, normalDayPct = 0.9 + ((k * 13) % 41) / 10, name = Object.keys(STYLES)[k % 3], role = PLACES[k % 7], { bank, out } = planPrices({ start, normalDayPct, style: name });
+      const between = (share) => Math.round((out + (bank - out) * share) * 100) / 100, high = Math.max(start, between(0.55 + (k % 5) / 12)), low = Math.min(start, between(0.45 - (k % 4) / 10)), now = between(0.5);
+      const played = (...more) => playDay({ ...day([[0, start, high, low, now], ...more]), role, lastClose: start, normalDayPct, styles: [style(name)] }), { hi, lo, end } = played();
+      const worth = planWorth({ symbol: 'XYZ', role, normalDayPct, start, style: name, hi, lo, now });
+      expect(end).toBeNull();
+      expect([played([5, now, bank, now, bank]).points, played([5, now, now, out, out]).points]).toEqual([worth.works, worth.fails]);
+    }
+  });
+
   it('runs to the close when neither price comes, and scores exactly like the app', () => {
     const p = playDay(day([[0, 100, 102.4, 99, 101], [5, 101, 101.5, 98.5, 100.7]]));
     expect(p).toMatchObject({ status: 'open', end: null, price: 100.7, pct: 0.7, hi: 1.2, lo: -0.75, points: 22, badges: ['bagger'] });
@@ -153,6 +169,10 @@ describe('a plan', () => {
   it('got out when one bar touched both prices, and an earlier bomb stays', () => {
     expect(playDay(day([[0, 100, 104, 98, 103]])).end).toMatchObject({ why: 'out', price: 98.2 });
     expect(playDay(day([[0, 100, 102.2, 100, 102], [5, 102, 104, 98, 103]]))).toMatchObject({ end: { why: 'out' }, points: -3, badges: ['bagger'] });
+  });
+
+  it('had the Bust first when one bar touched a Bust and the bank price', () => {
+    expect(playDay(day([[0, 100, 104.2, 97.9, 104]], { styles: [style('bold')] }))).toMatchObject({ end: { why: 'bank', price: 104 }, lo: -1.05, points: 125, badges: ['bagger', 'doubleBagger', 'tenBagger', 'bust'] });
   });
 
   it('ends at the opening price when the stock opens past one of its prices', () => {
@@ -191,7 +211,7 @@ describe('a plan', () => {
   });
 
   it('scores nothing, and says so, without a price or a normal day', () => {
-    const none = { status: 'no_data', points: 0, end: null, badges: [] };
+    const none = { status: 'no_data', points: 0, end: null, badges: [], price: null, pct: 0, x: 0, hi: 0, lo: 0, now: null }; // a screen that asks how far it is gets a number
     for (const d of [day([]), day([[0, 100, 99, 100, 100]]), day([flat(0, 101)], { normalDayPct: 0 }), day([flat(0, 101)], { normalDayPct: undefined }), day([flat(0, 101)], { lastClose: null }), day([], { firstDay: true }), { ...day([]), bars: undefined }, { ...day([]), bars: [null] }]) {
       expect(playDay(d)).toMatchObject(none);
     }
@@ -246,6 +266,9 @@ describe('the plan check', () => {
     const rest = [flat(at(5), 103.5), [at(30), 103.5, 103.6, 98, 98.5]], d = reached(rest), check = planAtCheck([d], TWO), call = settle(check, { answer: { how: 'raise', at: TWO } });
     expect(playDay({ ...d, call })).toMatchObject({ end: { why: 'out', price: 98.2 } });
     expect(playDay({ ...d, call, styles: [{ at: TWO + 10 * MIN, style: 'safe' }] }).end).toEqual({ why: 'bank', at: TWO + 30 * MIN, price: 103.5 });
+    // both at the very same moment: the raise stands, unless the word on the dial came after it
+    const ends = (more) => playDay({ ...d, call, styles: [{ at: TWO, style: 'safe', ...more }] }).end.why;
+    expect([ends(), ends({ after: true })]).toEqual(['out', 'bank']);
     const top = day([flat(0, 100), [at(-5), 102, 104.6, 102, 104.4], flat(at(0), 104.5), flat(at(100), 109)]), last = planAtCheck([top], TWO);
     expect(playDay({ ...top, call: settle(last, { answer: { how: 'raise', at: TWO } }) })).toMatchObject({ status: 'open', price: 109, points: 185 });
   });
@@ -277,6 +300,9 @@ describe('the plan check', () => {
     expect(settle(up, { order: 'bank' })).toMatchObject({ how: 'bank', by: 'order', at: TWO });
     expect(settle(up, { order: 'keep', views: { shadow: 'bank', coach: 'bank' } })).toMatchObject({ how: 'keep', by: 'order' });
     expect(settle(down, { order: 'bank' }).how).toBe('keep'); // there is no gain to bank
+    const slips = (price) => playDay({ ...day([flat(0, 101), flat(at(0), price)]), call: settle(up, { order: 'bank' }) }).end?.price ?? null;
+    expect([slips(100.4), slips(100), slips(99.5)]).toEqual([100.4, null, null]); // and none when it is gone by the first price after the check
+    expect(playDay({ ...day([flat(0, 101), flat(at(0), 99.5)]), call: settle(up, { answer: { how: 'bank', at: TWO } }) }).end.price).toBe(99.5); // the player may take a small loss
     expect(settle(up, { views: { shadow: 'bank', coach: null } })).toMatchObject({ how: 'keep', by: 'plan' });
     expect(settle(up, { views: null })).toMatchObject({ how: 'keep', by: 'plan' });
   });
@@ -363,6 +389,15 @@ describe('the lineup', () => {
     expect(trade('D', 'A')).toEqual({ ok: false, why: 'star_not_studied', symbol: 'D' });
     expect(trade('A', 'B', []).ok).toBe(true); // both are Stars already
     expect(trade('A', 'Z')).toEqual({ ok: false, why: 'not_in_lineup', symbol: 'Z' });
+    // one studied stock: B stands in as a Star, and the player may send another one in its place, but never for the one that is studied
+    expect(trade('B', 'F', ['A']).lineup.join('')).toBe('AFCDEBG');
+    expect([trade('A', 'F', ['A']), trade('B', 'D', ['A', 'C'])]).toEqual([{ ok: false, why: 'star_not_studied', symbol: 'F' }, { ok: false, why: 'star_not_studied', symbol: 'D' }]);
+  });
+
+  it("moves a stock that fell hard to the end of the player's own lineup too, and never leaves a Star without homework for it", () => {
+    const own = (fell, studied) => lineupAfterFall({ lineup: words('D B A C E F G'), fell, studied }).join('');
+    expect([own(['B'], ['A', 'B', 'D']), own(['D', 'A'], ['A', 'B', 'C', 'D']), own([], ['B', 'D'])]).toEqual(['DACEFGB', 'BCEFGDA', 'DBACEFG']);
+    expect(own(['B'], ['B', 'D'])).toBe('DBACEFG'); // nobody else is studied
   });
 
   it('puts a signing in the place of the stock that left, or below the Stars until it is studied', () => {

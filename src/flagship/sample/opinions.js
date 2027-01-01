@@ -130,9 +130,11 @@ export function waitFor(symbol, loadout, team, price) {
   const { setup, normalDayPct } = stockOf(symbol), month = monthPrices(symbol), days = (k) => price * (1 + (k * normalDayPct) / 100);
   const average = month.reduce((a, b) => a + b, 0) / month.length, high = Math.max(...month.slice(0, 26)), low = Math.min(...month);
   const above = (at, why) => ({ above: true, price: at, why }), below = (at, why) => ({ above: false, price: at, why });
+  // a level of the last four weeks, when it lies far enough away; else a step from here, and then it says so
+  const over = (level, name, step, far) => (level >= step ? above(level, name) : above(step, far)), under = (level, name, step, far) => (level <= step ? below(level, name) : below(step, far));
   return {
-    momentum_chaser: () => (setup === 'falling' ? above(Math.max(average, days(1)), 'its four week average') : above(Math.max(high, days(0.6)), 'its old high')),
-    contrarian: () => (setup === 'sideways' ? below(Math.min(low, days(-0.8)), 'its four week low') : below(Math.min(average, days(-1.2)), 'its four week average')),
+    momentum_chaser: () => (setup === 'falling' ? over(average, 'its four week average', days(1), 'a normal day up from here') : over(high, 'its old high', days(0.6), 'a clear step up from here')),
+    contrarian: () => (setup === 'sideways' ? under(low, 'its four week low', days(-0.8), 'one more drop from here') : under(average, 'its four week average', days(-1.2), 'a good dip from here')),
     degen: () => above(days(1.2), 'a move worth chasing'),
     analyst: () => below(days(-2), 'a fairer price'),
     guardian: () => below(days(-1.5), 'a calmer place to start'),
@@ -178,8 +180,9 @@ export function reasonsAtCheck({ x }, views, day, loadout, known) {
   }
   const shadow = known ? (banks('shadow') ? 'My notes do not explain a jump this fast. Take the points.' : 'My notes say the reason is still there.')
     : banks('shadow') ? 'Nobody has studied it, so I cannot say why it is up. Take the points.' : 'I have no notes against it.';
-  const goesOn = { momentum_chaser: 'The trend is strong. I never sell a winner early.', degen: 'It is moving. Let it move.', analyst: 'The business earned this. Hold it.' }[coach] || 'Let it run.';
-  const takes = {
+  const goesOn = { momentum_chaser: 'The trend is strong. I let winners run.', degen: 'It is moving. Let it move.', analyst: 'The business earned this. Hold it.' }[coach] || 'Let it run.';
+  // the coaches that let winners run only bank on Friday: the week ends with the bell
+  const takes = x < 1 && coach !== 'guardian' ? (LETS_RUN.includes(coach) ? 'The week ends today. I take what it gave us.' : 'A small gain is still a gain. Take it.') : {
     momentum_chaser: `It ran ${x.toFixed(1)} times its normal day. That is a lot.`, degen: 'Even I take some off the table here.', analyst: 'The price got ahead of the business today.',
     contrarian: 'The crowd is excited now. That is when I sell.', diversifier: 'One stock should not carry us. Take it.', guardian: 'Points in hand beat a maybe.',
   }[coach];

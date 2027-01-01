@@ -3,7 +3,7 @@
 // The six coaches are the app's own six archetypes, so their names, the three
 // pushes, the habits and the pairs of habits that never run together have to
 // be the app's too. coaches.js writes them out by hand (the tables take no new
-// importers, BUILD_RULES §2.3); this file reads both and fails the day one of
+// importers, the archetype spec §2.3); this file reads both and fails the day one of
 // them drifts.
 
 import { describe, expect, it } from 'vitest';

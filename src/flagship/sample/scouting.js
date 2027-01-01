@@ -53,9 +53,10 @@ export function scout({ question, free, likes, fits, pace }) {
  * @param {(symbol: string, place: number, style?: string) => { works: number, fails: number }} o.worth  what its plan pays; without a style, the one the coach starts with
  * @param {(symbol: string) => boolean} o.studied
  * @param {(symbol: string) => boolean} o.likes
+ * @param {(symbol: string, place: number) => boolean} [o.runs]  can its plan still change
  * @returns {Array<{ symbol: string, by: 'shadow'|'coach', style: string }>}
  */
-export function playOurs({ question, lineup, worth, studied, likes }) {
+export function playOurs({ question, lineup, worth, studied, likes, runs = () => true }) {
   const style = styleAsked(question);
   if (!style) return [];
   const up = question === 'up';
@@ -63,7 +64,8 @@ export function playOurs({ question, lineup, worth, studied, likes }) {
     const place = lineup.indexOf(symbol), was = worth(symbol, place), now = worth(symbol, place, style);
     return up ? now.works - was.works + (now.fails - was.fails) * 0.4 : now.fails - was.fails - (was.works - now.works) * 0.15;
   };
-  const shadow = bestFirst(lineup.filter((symbol) => studied(symbol) && (!up || stockOf(symbol).setup !== 'falling')), gain)[0];
-  const coach = bestFirst(lineup.filter((symbol) => symbol !== shadow && (!up || likes(symbol))), gain)[0];
+  const open = lineup.filter(runs);
+  const shadow = bestFirst(open.filter((symbol) => studied(symbol) && (!up || stockOf(symbol).setup !== 'falling')), gain)[0];
+  const coach = bestFirst(open.filter((symbol) => symbol !== shadow && (!up || likes(symbol))), gain)[0];
   return [{ symbol: shadow, by: 'shadow', style }, { symbol: coach, by: 'coach', style }].filter((o) => o.symbol);
 }

@@ -12,16 +12,18 @@
 // What it decides comes from the rules: settleCheck, signing and tradePlaces.
 // It saves nothing and calls nothing. Leaving the page ends the week.
 
-import { CHECK as CHECK_RULE, DRAFT } from '../rules.js';
+import { CHECK as CHECK_RULE, DRAFT, PLACES } from '../rules.js';
 import { settleCheck } from '../plan.js';
 import { PICKS, byPlayer, seatOf } from '../draft.js';
-import { signing, tradePlaces } from '../lineup.js';
+import { lineupAfterFall, signing, tradePlaces } from '../lineup.js';
 import { SLATE, stockOf } from './slate.js';
-import { CHECK, CLOSE, WEEK, timeOf } from './market.js';
+import { CHECK, CLOSE, WEEK } from './market.js';
 import { LOADOUT, TEAMS, YOU } from './people.js';
 import { factsOf, finishDraft, nextPick, onTheClock, teamChoice, teamsTurn } from './facts.js';
 
 const LAST = WEEK.length - 1;
+/** The places below the Cores. */
+const SUPPORT = PLACES.indexOf('support');
 const PICK_CLOCK = DRAFT.pickMs / 1000;
 /** Monday and Friday are played slowly, half hour by half hour; the days between them in a few steps. */
 const isBigDay = (day) => day === 0 || day === LAST;
@@ -37,6 +39,7 @@ const WAIT = Object.freeze({
 /** The two seats ahead of the player have picked already: the draft opens on the player's turn. */
 const FIRST_TWO = Object.freeze(['TSLA', 'NVDA']);
 const freshDraft = () => ({ running: false, finishing: false, clock: PICK_CLOCK, talk: null, last: null, late: null });
+const inPlay = (symbol) => SLATE.some((s) => s.symbol === symbol);
 /** A week that opens after the draft: the player made all four of their own picks. */
 const everyOwnPick = () => Array.from({ length: PICKS }, (_, pick) => pick).filter((pick) => seatOf(pick) === YOU && byPlayer(pick));
 
@@ -46,7 +49,7 @@ function weekAt(startAt, loadout = LOADOUT) {
     startAt, stage: drafted ? 'week' : startAt, loadout, nextLoadout: null,
     picks: drafted ? finishDraft(FIRST_TWO, loadout) : FIRST_TWO, chosen: drafted ? everyOwnPick() : [], draft: freshDraft(),
     phase: 'before', day: 0, step: 0,
-    lineups: {}, locked: {}, styles: {}, written: {}, writing: {}, signed: null, passed: false,
+    lineups: {}, setAt: {}, lowered: {}, locked: {}, styles: {}, written: {}, writing: {}, signed: null, passed: false,
     study: {}, watching: {}, carried: {}, question: null, looking: false,
     orders: { check: 'ask', fell: 'support', away: 'coach' }, calls: {}, notes: {},
   };
@@ -61,11 +64,22 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
 
   const snapshot = () => (facts ??= factsOf(state));
   const set = (change) => {
+    const closed = closedDays();
     state = { ...state, ...(typeof change === 'function' ? change(state) : change) };
     facts = null;
+    for (let d = closed + 1; d <= closedDays(); d += 1) afterFall(d);
     lockDays();
     listeners.forEach((listen) => listen());
   };
+  const closedDays = () => (state.stage !== 'week' ? 0 : state.day + (state.phase === 'after' || state.phase === 'over' ? 1 : 0));
+  /** A lineup the player set for tomorrow while today was still on: once today has closed, the standing order for a hard fall counts in it too. */
+  function afterFall(day) {
+    if (!state.lineups[day] || state.orders.fell !== 'support') return;
+    const { lineup, roster, studied, fellOn } = snapshot(), own = lineup(day), low = fellOn(day).filter((s) => own.indexOf(s) < SUPPORT);
+    if (!low.length) return;
+    state = { ...state, lineups: { ...state.lineups, [day]: lineupAfterFall({ lineup: own, fell: low, studied: roster(day).filter((s) => studied(s, day)) }) }, lowered: { ...state.lowered, [day]: low } };
+    facts = null;
+  }
   /** The team settles a day's lineup at its bell. What the player asks for or orders later counts from the next one. */
   function lockDays() {
     const last = state.stage !== 'week' ? -1 : state.phase === 'before' ? state.day - 1 : state.day, days = WEEK.map((_, d) => d).filter((d) => d <= last && !state.locked[d]);
@@ -144,12 +158,13 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     return call && { ...call, with: ['coach', 'shadow'].find((who) => check.views[who] === call.how) || null };
   }
 
-  /** It is 2:00 PM: the week stops for the player when there is a tie to break, unless a standing order answered it. */
+  /** It is 2:00 PM: the week stops for the player when there is a tie to break, and goes on when a standing order or both agents answered it. */
   function reachCheck() {
     const { day } = state;
     if (day in state.calls) return false;
-    if (state.orders.check === 'ask' && snapshot().check(day)) { set({ phase: 'check' }); return true; }
-    set((s) => ({ calls: { ...s.calls, [day]: decided(day) } }));
+    const call = decided(day);
+    if (!call && snapshot().check(day)) { set({ phase: 'check' }); return true; }
+    set((s) => ({ calls: { ...s.calls, [day]: call } }));
     return false;
   }
 
@@ -195,16 +210,20 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     if (state.phase === 'after') return { day: state.day + 1, step: 0 };
     return { day: state.day, step: state.phase === 'before' ? 0 : state.step };
   };
-  const withStyle = (styles, symbol, style, from) => ({ ...styles, [symbol]: [...(styles[symbol] || []).filter((c) => c.day !== from.day || c.step !== from.step), { ...from, style }] });
+  /** One more word on how bold a stock plays. The earlier ones stay, so a step back is always there; `after` tells a word that came after a call of the same moment from one before it. */
+  const withStyle = (styles, symbol, style, from) => ({ ...styles, [symbol]: [...(styles[symbol] || []), { ...from, style, ...(from.day in state.calls && from.step === CHECK && { after: true }) }] });
+  /** Nobody changes a plan while the two agents argue about it: the player answers them first. */
+  const argued = (symbol) => state.phase === 'check' && snapshot().check(state.day)?.symbol === symbol;
 
   const act = {
     // the loadout
-    setLoadout: (loadout, when = 'now') => set(when === 'next' ? { nextLoadout: loadout } : { loadout }),
+    /** A week that has begun keeps its loadout; a new one waits for the next. */
+    setLoadout: (loadout, when = 'now') => set(when === 'next' || state.stage === 'week' ? { nextLoadout: loadout } : { loadout }),
     enterDraft: () => { set({ stage: 'draft', draft: freshDraft() }); startClock(); },
 
     // the draft
     draft(symbol) {
-      if (state.draft.running || !onTheClock(state.picks)) return;
+      if (state.stage !== 'draft' || state.draft.running || !onTheClock(state.picks) || state.picks.includes(symbol) || !inPlay(symbol)) return;
       put(symbol, { chosen: [...state.chosen, state.picks.length], draft: freshDraft() });
       others(false);
     },
@@ -214,6 +233,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     /** The sample's own clock: it starts the day, plays on to the next stop, or starts the whole week over. */
     play() {
       const { phase } = state;
+      if (state.stage !== 'week') return;
       if (phase === 'before') {
         set({ phase: 'open' });
         if (calm) jump(); else later('week', WAIT.beforeBell, weekStep);
@@ -229,22 +249,26 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     // the lineup
     /** Trade two places. Returns the rules' answer, so the screen can say why not. */
     trade(a, b) {
-      const { openDay, lineup, roster, studied } = snapshot();
-      if (openDay === null) return { ok: false, why: 'locked', symbol: a };
+      const { openDay, lineup, roster, studied, now } = snapshot();
+      if (openDay === null || state.stage !== 'week') return { ok: false, why: 'locked', symbol: a };
       const answer = tradePlaces({ lineup: lineup(openDay), a, b, studied: roster(openDay).filter((s) => studied(s, openDay)) });
-      if (answer.ok) set((s) => ({ lineups: { ...s.lineups, [openDay]: answer.lineup } }));
+      if (answer.ok) set((s) => ({ lineups: { ...s.lineups, [openDay]: answer.lineup }, setAt: { ...s.setAt, [openDay]: now } }));
       return answer;
     },
-    undoLineup: () => { const { openDay } = snapshot(); set((s) => ({ lineups: Object.fromEntries(Object.entries(s.lineups).filter(([day]) => Number(day) !== openDay)) })); },
+    undoLineup() {
+      const { openDay } = snapshot(), without = (days) => Object.fromEntries(Object.entries(days).filter(([day]) => Number(day) !== openDay));
+      set((s) => ({ lineups: without(s.lineups), setAt: without(s.setAt), lowered: without(s.lowered) }));
+    },
     /** Shadow reads up on a stock tonight; one it knows, or is reading already, it does not start again. */
     study: (symbol) => { if (!stockOf(symbol).studied && state.study[symbol] == null) set((s) => ({ study: { ...s.study, [symbol]: s.day + 1 } })); },
 
     // the plans
-    setStyle: (symbol, style) => { if (state.phase !== 'over') set((s) => ({ styles: withStyle(s.styles, symbol, style, fromNow()) })); },
+    /** From now on. A plan that plays that way already is left alone, so a second press never takes a raised price back. */
+    setStyle: (symbol, style) => { if (state.phase !== 'over' && !argued(symbol) && snapshot().styleFor(symbol) !== style) set((s) => ({ styles: withStyle(s.styles, symbol, style, fromNow()) })); },
     setEveryStyle: (style) => {
       if (state.phase === 'over') return;
-      const from = fromNow();
-      set((s) => ({ styles: snapshot().roster(from.day).reduce((styles, symbol) => withStyle(styles, symbol, style, from), s.styles) }));
+      const from = fromNow(), { roster, styleAt } = snapshot(), change = roster(from.day).filter((symbol) => !argued(symbol) && styleAt(symbol) !== style);
+      if (change.length) set((s) => ({ styles: change.reduce((styles, symbol) => withStyle(styles, symbol, style, from), s.styles) }));
     },
     /** Ask both agents to write a plan for a stock that has none. */
     writePlan(symbol) {
@@ -263,24 +287,25 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     },
     /** A signing brings its plan along, as bold as it was. */
     sign(symbol, drop, style) {
-      const { roster, drafted, joinDay, started } = snapshot();
+      const { roster, drafted, joinDay, now } = snapshot();
+      if (state.stage !== 'week') return { ok: false, why: 'not_yet' };
       const answer = signing({
-        at: started ? timeOf(state.day, state.step) : WEEK[state.day].openMs - 1, team: YOU, add: symbol, drop, used: state.signed ? 1 : 0, sessions: WEEK, inPlay: SLATE.map((s) => s.symbol),
+        at: now, team: YOU, add: symbol, drop, used: state.signed ? 1 : 0, sessions: WEEK, inPlay: SLATE.map((s) => s.symbol),
         rosters: Object.fromEntries(TEAMS.map((_, seat) => [seat, seat === YOU ? roster(joinDay) : drafted(seat)])),
       });
       if (!answer.ok) return answer;
       const from = WEEK.findIndex((session) => session.date === answer.from);
-      set((s) => ({ signed: { symbol, drop, from }, styles: { ...s.styles, [symbol]: [{ day: from, step: 0, style }] } }));
+      set((s) => ({ signed: { symbol, drop, from, at: now }, styles: { ...s.styles, [symbol]: [{ day: from, step: 0, style }] } }));
       return answer;
     },
     passOnSigning: () => set({ passed: true }),
 
     // the 2:00 PM check
-    /** Side with one of the two, or say nothing: after fifteen minutes the one the player named decides. */
+    /** Side with one of the two, or say nothing: after fifteen minutes the one the player named decides. An order given while the week waits counts from the next check. */
     answer(who) {
       if (state.phase !== 'check') return;
       const { day } = state, { checkMs, views } = snapshot().check(day);
-      const call = decided(day, who === 'away' ? { now: checkMs + CHECK_RULE.answerWithinMs } : { answer: { how: views[who], at: checkMs } });
+      const call = decided(day, { order: 'ask', ...(who === 'away' ? { now: checkMs + CHECK_RULE.answerWithinMs } : { answer: { how: views[who], at: checkMs } }) });
       set((s) => ({ calls: { ...s.calls, [day]: call }, phase: 'open' }));
       if (calm) jump(); else later('week', WAIT.afterCheck, weekStep);
     },
