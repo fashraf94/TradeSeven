@@ -7,11 +7,13 @@
 // them drifts.
 
 import { describe, expect, it } from 'vitest';
-import { ARCHETYPE_KEYS, findEquipConflicts, isValidAdjustmentId } from '../data/archetypeAdjustments.js';
+import { ARCHETYPE_KEYS, findEquipConflicts, getCanonicalText, isValidAdjustmentId } from '../data/archetypeAdjustments.js';
 import { ARCHETYPE_DISPLAY_NAMES } from '../data/archetypeDisplay.js';
-import { LEAN_DISPLAY_NAMES, TEMPO_POSITIONS } from '../data/characterLeanPresentation.js';
+import { LEAN_DISPLAY_NAMES, TEMPO_MEANING, TEMPO_POSITIONS } from '../data/characterLeanPresentation.js';
 import { COACHES, HABITS_AT_ONCE, PUSHES, coachOf, withHabit } from './coaches.js';
 import { STYLE_BY_PUSH } from './rules.js';
+import { coachScore } from './sample/opinions.js';
+import { SLATE } from './sample/slate.js';
 
 describe('the coaches are the app\'s own', () => {
   it('has all six archetypes, under the names the app shows', () => {
@@ -38,6 +40,50 @@ describe('the coaches are the app\'s own', () => {
     expect([...opposites].sort()).toEqual([...refused].sort());
     expect(starts).toHaveLength(HABITS_AT_ONCE);
     expect(starts.filter((h) => opposites.includes(h)).length).toBeLessThan(2);
+  });
+});
+
+describe('the game\'s own lines say what the app says', () => {
+  /** A few words of the app's sentence on a habit, and a few of the game's line on it. A line that stands under the wrong habit has neither. */
+  const ABOUT = {
+    'TF-04': ['more room', 'more room'], 'TF-02': ['stronger confirmation', 'stronger proof'], 'TF-01': ['over extended / late-stage', 'over late ones'], 'TF-03': ['strongest sector', 'leading group'],
+    'CN-05': ['Take profit', 'Takes the bounce'], 'CN-02': ['clearer technical turn', 'until it turns'], 'CN-04': ['most out-of-favor', 'deepest drops'], 'CN-06': ['stronger fundamental reason', 'good businesses'],
+    'DV-02': ['more sectors', 'more groups'], 'DV-07': ['under-represented', 'what the team lacks'], 'DV-04': ['more equal', 'evenly'], 'DV-05': ['let a winner run', 'one winner run'],
+    'SP-04': ['into fewer', 'Fewer, bigger'], 'SP-07': ['trigger before', 'spark first'], 'SP-02': ['not top decile', 'Skips the very wildest'], 'SP-05': ['diversify the chaos', 'Spreads the chaos'],
+    'FI-01': ['Raise the quality bar', 'Raises the bar'], 'FI-03': ['longer before', 'more time'], 'FI-02': ['cleaner technical setup', 'the chart to agree'], 'FI-04': ['sooner', 'Moves on'],
+    'CP-02': ['volatility ceiling', 'swing limit'], 'CP-01': ['Raise the quality bar', 'Raises the bar'], 'CP-05': ['a touch sooner', 'a touch sooner'], 'CP-04': ['more patience', 'More patience'],
+  };
+  /** The same for the two ends of a coach's push. The app tells them apart for four of the six. */
+  const ENDS = {
+    momentum_chaser: { measured: ['prove itself first', 'prove itself first'], aggressive: ['younger moves', 'younger moves'] },
+    contrarian: { measured: ['waits for the reversal', 'Waits for the turn'], aggressive: ['earlier and harder', 'earlier and harder'] },
+    diversifier: { measured: ['lets the spread sit', 'Lets the spread sit'], aggressive: ['rebalances more', 'Rebalances more'] },
+    analyst: { measured: ['waits for a deeper discount', 'Waits for a better price'], aggressive: ['conviction sooner', 'conviction sooner'] },
+  };
+
+  it('on every habit', () => {
+    expect(COACHES.flatMap((c) => c.habits.map((h) => h.id)).sort()).toEqual(Object.keys(ABOUT).sort());
+    for (const { id, habits } of COACHES) for (const habit of habits) {
+      expect(getCanonicalText(id, habit.id), habit.id).toContain(ABOUT[habit.id][0]);
+      expect(habit.line, habit.id).toContain(ABOUT[habit.id][1]);
+    }
+  });
+
+  it('on both ends of a push', () => {
+    for (const [id, ends] of Object.entries(ENDS)) {
+      const [aggressive, measured] = TEMPO_MEANING[id].split('at Measured');
+      expect([aggressive, measured, coachOf(id).push.aggressive, coachOf(id).push.measured].map((text, k) => text.includes([...['aggressive', 'measured'].map((end) => ends[end][0]), ...['aggressive', 'measured'].map((end) => ends[end][1])][k])), id).toEqual([true, true, true, true]);
+    }
+  });
+
+  it('and where the app does not tell them apart, what the push does in the sample: how much more a stock is wanted that moves 3% a day or more', () => {
+    const wants = (coach, push, wild) => { const scores = SLATE.filter((s) => s.normalDayPct >= 3 === wild).map((s) => coachScore(s.symbol, { coach, push, habits: coachOf(coach).starts }, [])); return scores.reduce((a, b) => a + b, 0) / scores.length; };
+    const reach = (coach, push) => wants(coach, push, true) - wants(coach, push, false);
+    for (const [id, measured, aggressive] of [['degen', /one eye on the exit/, /wildest/], ['guardian', /calmest/, /more reach/]]) {
+      expect(ENDS[id]).toBeUndefined();
+      expect(reach(id, 'aggressive'), id).toBeGreaterThan(reach(id, 'measured') + 2);
+      expect(coachOf(id).push).toMatchObject({ measured: expect.stringMatching(measured), aggressive: expect.stringMatching(aggressive) });
+    }
   });
 });
 

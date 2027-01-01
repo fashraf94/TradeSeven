@@ -83,6 +83,8 @@ describe('the sample week of the mockup, scored by the app', () => {
     expect(groupWeek({ teams: ['us', 'them'], days: by.slice(0, 2), sessions: 5 })).toMatchObject({ final: false, winners: ['them'] });
     expect(groupWeek({ teams: ['us', 'them'], days: [], sessions: 5 })).toMatchObject({ points: { us: 0, them: 0 }, winners: [] });
     expect(groupWeek({ teams: ['a', 'b', 'c'], days: [{ a: 5, b: 5, c: -9 }], sessions: 1 }).winners).toEqual(['a', 'b']);
+    // a day on which one team's stocks had no prices, in a week with a holiday: it has as many points as before, and the week ends after its last day
+    expect(groupWeek({ teams: ['a', 'b'], days: [{ a: 5, b: 9 }, { a: 1 }, { a: 1, b: 1 }, { a: 1, b: 1 }], sessions: 4 })).toEqual({ points: { a: 8, b: 11 }, daysIn: 4, final: true, winners: ['b'] });
   });
 });
 
@@ -180,6 +182,7 @@ describe('a plan', () => {
   it('got out when one bar touched both prices, and an earlier bomb stays', () => {
     expect(playDay(day([[0, 100, 104, 98, 103]])).end).toMatchObject({ why: 'out', price: 98.2 });
     expect(playDay(day([[0, 100, 102.2, 100, 102], [5, 102, 104, 98, 103]]))).toMatchObject({ end: { why: 'out' }, points: -3, badges: ['bagger'] });
+    expect(playDay(day([flat(0, 100), [5, 102.2, 102.3, 98, 98.5]]))).toMatchObject({ end: { why: 'out', price: 98.2 }, points: -3, badges: ['bagger'] }); // and so does one the same bar opened past
   });
 
   it('had the Bust first when one bar touched a Bust and the bank price', () => {
@@ -204,6 +207,8 @@ describe('a plan', () => {
     expect(playDay(day(rows, { styles: [style('safe')] })).end).toEqual({ why: 'bank', at: OPEN, price: 102 });
     const fell = [[0, 100, 100, 98.5, 98.6], [5, 98.6, 99, 98.5, 99]];
     expect(playDay(day(fell, { styles: [style('balanced'), style('safe', 1)] })).end).toEqual({ why: 'out', at: OPEN + 5 * MIN, price: 98.6 });
+    // it says how bold it is by now, and not yet what was said after the last price there is
+    expect([3, 10, 11].map((min) => playDay(day(rows, { styles: [style('balanced'), style('bold', min)] })).style)).toEqual(['bold', 'bold', 'balanced']);
   });
 
   it('counts only from the bell to the close, and ends on the official close', () => {
@@ -223,7 +228,7 @@ describe('a plan', () => {
 
   it('scores nothing, and says so, without a price or a normal day', () => {
     const none = { status: 'no_data', points: 0, end: null, badges: [], price: null, pct: 0, x: 0, hi: 0, lo: 0, now: null }; // a screen that asks how far it is gets a number
-    for (const d of [day([]), day([[0, 100, 99, 100, 100]]), day([flat(0, 101)], { normalDayPct: 0 }), day([flat(0, 101)], { normalDayPct: undefined }), day([flat(0, 101)], { lastClose: null }), day([], { firstDay: true }), { ...day([]), bars: undefined }, { ...day([]), bars: [null] }]) {
+    for (const d of [day([]), day([[0, 100, 99, 100, 100]]), day([[0, 100, 104, 101, 96]]), day([flat(0, 101)], { normalDayPct: 0 }), day([flat(0, 101)], { normalDayPct: undefined }), day([flat(0, 101)], { lastClose: null }), day([], { firstDay: true }), { ...day([]), bars: undefined }, { ...day([]), bars: [null] }]) {
       expect(playDay(d)).toMatchObject(none);
     }
     // a broken bar is left out, the rest of the day still plays
@@ -246,6 +251,11 @@ describe('the plan check', () => {
     expect(planAtCheck([done, day([])], TWO)).toBeNull();
     // only what happened before the check is known at the check
     expect(planAtCheck([slow, day([flat(0, 100), flat(at(0), 102.9)], { symbol: 'LATER', close: 102.9 })], TWO).symbol).toBe('SLOW');
+    // nor does a stock without any prices yet take the check away from the others
+    expect(planAtCheck([{ ...day([], { symbol: 'NONE' }), bars: undefined }, slow], TWO).symbol).toBe('SLOW');
+    // and in the evening, with the answer and the close in hand, it was about the same plan
+    const settled = { ...far, close: 105, call: settle(planAtCheck([far], TWO), { answer: { how: 'bank', at: TWO } }) };
+    expect(planAtCheck([slow, done, settled], TWO)).toEqual(planAtCheck([slow, done, far], TWO));
   });
 
   it('can raise a plan that reached its price in the half hour before and is still there', () => {
@@ -319,10 +329,10 @@ describe('the plan check', () => {
   });
 
   it('follows a standing order, and an agent that said nothing changes nothing', () => {
-    const up = planAtCheck([day([flat(0, 101)])], TWO), down = planAtCheck([day([flat(0, 99)])], TWO);
+    const up = planAtCheck([day([flat(0, 101)])], TWO), down = planAtCheck([day([flat(0, 99)])], TWO), even = planAtCheck([day([flat(0, 100)])], TWO);
     expect(settle(up, { order: 'bank' })).toMatchObject({ how: 'bank', by: 'order', at: TWO });
     expect(settle(up, { order: 'keep', views: { shadow: 'bank', coach: 'bank' } })).toMatchObject({ how: 'keep', by: 'order' });
-    expect(settle(down, { order: 'bank' }).how).toBe('keep'); // there is no gain to bank
+    expect([settle(down, { order: 'bank' }).how, settle(even, { order: 'bank' }).how]).toEqual(['keep', 'keep']); // there is no gain to bank
     const slips = (price) => playDay({ ...day([flat(0, 101), flat(at(0), price)]), call: settle(up, { order: 'bank' }) }).end?.price ?? null;
     expect([slips(100.4), slips(100), slips(99.5)]).toEqual([100.4, null, null]); // and none when it is gone by the first price after the check
     expect(playDay({ ...day([flat(0, 101), flat(at(0), 99.5)]), call: settle(up, { answer: { how: 'bank', at: TWO } }) }).end.price).toBe(99.5); // the player may take a small loss
@@ -377,6 +387,7 @@ describe('the draft', () => {
 
   it('never stalls: an agent with nothing to say takes what the board shows next', () => {
     expect(favorites({ shadow: ['A'], coach: [], board: ['A', 'B', 'C'], taken: ['A'] })).toEqual({ shadow: 'B', coach: 'B' });
+    expect([favorites({ shadow: ['C'], board: ['A', 'B', 'C'] }), favorites({ coach: ['C'], board: ['A', 'B', 'C'] })]).toEqual([{ shadow: 'C', coach: 'A' }, { shadow: 'A', coach: 'C' }]); // and never what the other one wants
     expect(teamPick({ board: ['A', 'B'], taken: ['A'] })).toEqual({ symbol: 'B', by: 'both' });
     expect(teamPick({ board: ['A'], taken: ['A'] }).symbol).toBeNull();
   });
@@ -411,7 +422,7 @@ describe('the lineup', () => {
     expect(trade('A', 'D')).toEqual({ ok: false, why: 'star_not_studied', symbol: 'D' });
     expect(trade('D', 'A')).toEqual({ ok: false, why: 'star_not_studied', symbol: 'D' });
     expect(trade('A', 'B', []).ok).toBe(true); // both are Stars already
-    expect(trade('A', 'Z')).toEqual({ ok: false, why: 'not_in_lineup', symbol: 'Z' });
+    expect([trade('A', 'Z'), trade('Z', 'A')]).toEqual(Array(2).fill({ ok: false, why: 'not_in_lineup', symbol: 'Z' }));
     // one studied stock: B stands in as a Star, and the player may send another one in its place, but never for the one that is studied
     expect(trade('B', 'F', ['A']).lineup.join('')).toBe('AFCDEBG');
     expect([trade('A', 'F', ['A']), trade('B', 'D', ['A', 'C'])]).toEqual([{ ok: false, why: 'star_not_studied', symbol: 'F' }, { ok: false, why: 'star_not_studied', symbol: 'D' }]);
@@ -496,13 +507,13 @@ describe('the cup', () => {
   it('starts with every group winner against a runner-up of another group, as the mockup draws it', () => {
     const first = firstRound(tables);
     expect(pairs(first)).toEqual(['H1 C2', 'S1 P2', 'C1 H2', 'P1 S2']);
-    expect(first.map((m) => [m.draft, m.a.seed, m.b.seed])).toEqual([[1, 2, 6], [1, 1, 7], [2, 4, 5], [2, 3, 8]]);
+    expect(first.map((m) => [m.match, m.draft, m.a.seed, m.b.seed])).toEqual([[1, 1, 2, 6], [2, 1, 1, 7], [3, 2, 4, 5], [4, 2, 3, 8]]);
     expect(firstRound(tables.slice(1))).toBeNull();
   });
 
   it('plays down to a final and a match for third, and a tie goes to the higher seed', () => {
     const semis = nextRound(played(firstRound(tables), [[10, 10], [5, 6], [1, 2], [9, 3]]));
-    expect(semis.map((m) => m.round)).toEqual(['semifinal', 'semifinal']);
+    expect([...firstRound(tables), ...semis].map((m) => `${m.round} ${m.match}${m.forThird ? ' for third' : ''}`)).toEqual(['quarterfinal 1', 'quarterfinal 2', 'quarterfinal 3', 'quarterfinal 4', 'semifinal 1', 'semifinal 2']);
     expect(pairs(semis)).toEqual(['H1 P2', 'H2 P1']);
     const last = nextRound(played(semis, [[4, 8], [7, 7]]));
     expect(pairs(last)).toEqual(['P2 P1', 'H1 H2']);

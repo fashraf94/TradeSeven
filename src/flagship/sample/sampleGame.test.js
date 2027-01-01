@@ -13,13 +13,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECK as CHECK_RULE, STARS } from '../rules.js';
 import { PICKS, byPlayer, seatOf } from '../draft.js';
+import { GROUP_MATCHES } from '../cup.js';
 import { COACHES } from '../coaches.js';
 import { USUAL, dice, playAtRandom } from '../__fixtures__/weeks.js';
-import { factsOf } from './facts.js';
+import { factsOf, teamChoice } from './facts.js';
 import { STARTS, createSampleGame } from './sampleGame.js';
 import { SLATE } from './slate.js';
 import { CHECK, CLOSE, HALF_HOUR, WEEK, timeOf } from './market.js';
-import { LOADOUT, TEAMS, YOU } from './people.js';
+import { GROUP, LOADOUT, TEAMS, YOU } from './people.js';
 import { coachOf } from '../coaches.js';
 
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -127,7 +128,8 @@ describe('the usual week of the mockup', () => {
     expect(facts().over).toBe(true);
     act.play();
     expect(facts()).toMatchObject({ stage: 'week', day: 0, phase: 'before', week: { mine: 0, theirs: 0 }, coach: { id: 'guardian' } });
-    expect(facts().state).toMatchObject({ calls: {}, styles: {}, signed: null, nextLoadout: null });
+    const { calls, styles, signed, nextLoadout } = facts().state;
+    expect([calls, styles, signed, nextLoadout]).toEqual([{}, {}, null, null]);
   });
 });
 
@@ -184,12 +186,21 @@ describe('at every moment of any week', () => {
           expect(sum(facts.days.map((d) => d?.mine ?? 0)), at).toBe(facts.week.mine);
           expect(sum(facts.days.map((d) => d?.theirs ?? 0)), at).toBe(facts.week.theirs);
           expect(facts.lead, at).toBe(facts.week.mine - facts.week.theirs);
-          expect(facts.chance, at).toBeGreaterThanOrEqual(0);
-          expect(facts.chance, at).toBeLessThanOrEqual(100);
+          expect(facts.over ? facts.chance === (facts.lead >= 0 ? 100 : 0) : facts.chance >= 3 && facts.chance <= 97, `${at}: ${facts.chance}`).toBe(true); // nobody has won or lost before the last bell
           // everybody plays one match, and a team's points are its stocks' points
           const made = Object.fromEntries(facts.matches().flatMap((m) => [[m.a, m.aPoints], [m.b, m.bPoints]])), days = facts.days.map((d, k) => (d ? k : null)).filter((d) => d !== null);
           const theirs = (seat) => sum(days.flatMap((d) => facts.rivalLineup(d, seat).map((s, place) => facts.rivalDay(s, d, d === day ? facts.step : CLOSE, place).points)));
           expect(made, at).toEqual(Object.fromEntries(TEAMS.map((_, seat) => [seat, seat === YOU ? facts.week.mine : theirs(seat)])));
+          // the table has the weeks before and this week's points, and this week's win once it is over; a record "before this week" has nothing of it; and the cup starts from that table, after the group's last week
+          const record = (seat, now) => {
+            const weeks = [...GROUP.played, ...now].filter((m) => m.a === seat || m.b === seat).map((m) => (m.a === seat ? [m.aPoints, m.bPoints] : [m.bPoints, m.aPoints])), ended = facts.over ? weeks : weeks.slice(0, 1);
+            return { wins: ended.filter(([own, other]) => own > other).length, losses: ended.filter(([own, other]) => own < other).length, points: sum(weeks.map(([own]) => own)) };
+          };
+          const table = facts.table();
+          table.forEach((row) => expect(row, `${at}, ${TEAMS[row.team].name}`).toMatchObject(record(row.team, facts.matches())));
+          expect(table.map((row) => row.wins * 1e5 + row.points), at).toEqual(table.map((row) => row.wins * 1e5 + row.points).sort((a, b) => b - a));
+          TEAMS.forEach(({ name }, seat) => expect(facts.recordOf(seat), `${at}, ${name}`).toMatchObject(record(seat, [])));
+          expect([facts.cup().week, facts.cup().groups[0].table.map((row) => row.team)], at).toEqual([GROUP_MATCHES.length + 1, table.map((row) => TEAMS[row.team].name)]);
           // a day that has closed never changes again
           facts.days.slice(0, facts.closed).forEach((d, k) => { const was = closed.get(k) ?? d; expect(d, at).toEqual(was); closed.set(k, d); });
 
@@ -249,7 +260,8 @@ describe('the draft', () => {
     const { act, state } = draft();
     act.draft('TSLA'); act.draft('NOPE'); act.play();
     expect([act.sign('NRG', 'GEV', 'bold').ok, act.trade('GEV', 'RCL').ok]).toEqual([false, false]);
-    expect(state()).toMatchObject({ stage: 'draft', picks: ['TSLA', 'NVDA'], chosen: [], phase: 'before', signed: null, lineups: {} });
+    expect(state()).toMatchObject({ stage: 'draft', picks: ['TSLA', 'NVDA'], chosen: [], phase: 'before', signed: null });
+    expect(state().lineups).toEqual({});
   });
 
   it('picks for a player who is not there when the clock runs out, and says so', () => {
@@ -259,14 +271,43 @@ describe('the draft', () => {
     act.draft('MU');
     until(() => !state().draft.running);
     expect(state().draft.clock).toBe(45); // a new clock for the next pick
+    const turn = teamChoice(state().picks, LOADOUT).symbol;
+    expect(facts().draftBoard().board[0]).not.toBe(turn); // it is Coach's turn, and the board opens with another stock
     vi.advanceTimersByTime(45_000);
     expect(state().draft).toMatchObject({ clock: 0, late: null });
     vi.advanceTimersByTime(1000);
     const { late } = state().draft;
-    expect(SYMBOLS).toContain(late);
+    expect(late).toBe(turn);
     expect(state().picks[10]).toBe(late);
     expect(state().chosen).toEqual([2]);
     expect(would.team).toEqual([]);
+  });
+
+  it('starts the clock on the first pick when the player gets there, however long they looked at the loadout, and only one', () => {
+    for (const looked of [300, 5000]) {
+      const { act, state, leave } = open();
+      vi.advanceTimersByTime(looked);
+      act.enterDraft();
+      vi.advanceTimersByTime(10_000);
+      expect(state().draft.clock, `after ${looked} ms`).toBe(35);
+      leave();
+    }
+  });
+
+  it('takes no pick away from somebody who asked for less motion: the clock stands still', () => {
+    const { state } = draft({ calm: true }), { picks } = state();
+    vi.advanceTimersByTime(120_000);
+    expect(state()).toMatchObject({ picks, draft: { clock: 45, late: null } });
+  });
+
+  it('remembers which stock the team took last and whose turn it was, on its clocks and in jumps', () => {
+    for (const calm of [false, true]) {
+      const { act, state } = draft({ calm }), taken = () => state().picks.filter((_, pick) => seatOf(pick) === YOU);
+      expect(state().draft.last).toBeNull();
+      act.draft('GEV');
+      until(() => !state().draft.running);
+      expect(state().draft.last, calm ? 'in jumps' : 'on its clocks').toEqual({ symbol: taken()[1], by: 'coach' });
+    }
   });
 
   it('leaves the rest to the team in one go, and nobody\'s picks change when the week opens', () => {
@@ -437,6 +478,16 @@ describe('a lineup the player set before a day closed', () => {
     expect(state().asSet).toEqual({});
   });
 
+  it('stays as it was at the bell when they take the order back while that day runs', () => {
+    const { act, facts } = tuesday(['ETN', 'MU']);
+    until(() => facts().day === 2);
+    act.play();
+    const was = facts().lineup(2);
+    expect([facts().phase, was[6]]).toEqual(['open', 'VST']);
+    act.setOrder('fell', 'leave');
+    expect(facts().lineup(2)).toEqual(was);
+  });
+
   it('remembers when it was set', () => {
     const { facts, state } = tuesday(['ETN', 'MU']);
     expect(state().setAt).toEqual({ 2: facts().now });
@@ -590,6 +641,23 @@ describe('the free agents', () => {
     expect([one, two].map((s) => facts().hasPlan(s))).toEqual([true, true]);
     again();
   });
+
+  it('a plan that is written leaves the other one where it is, and none is written on into the next week', () => {
+    const { act, facts, state } = open({ startAt: 'wednesday' }), [one, two] = facts().free().map((f) => f.symbol).filter((s) => !facts().hasPlan(s));
+    act.writePlan(one);
+    vi.advanceTimersByTime(600);
+    act.writePlan(two);
+    until(() => facts().hasPlan(one));
+    expect([facts().hasPlan(two), state().writing]).toEqual([false, { [two]: 'shadow' }]);
+    act.setOrder('check', 'keep');
+    act.play();
+    until(() => facts().over);
+    const bare = facts().free().map((f) => f.symbol).find((s) => !facts().hasPlan(s));
+    act.writePlan(bare);
+    act.play(); // the next week
+    vi.advanceTimersByTime(10_000);
+    expect([state().day, state().phase, state().writing, state().written]).toEqual([0, 'before', {}, {}]);
+  });
 });
 
 describe('the plans', () => {
@@ -627,6 +695,15 @@ describe('the plans', () => {
     until(() => facts().over);
     act.setEveryStyle('bold');
     expect(state().styles).toEqual(was);
+  });
+
+  it('of the seven change for whoever plays tomorrow, once a signing is on the way and the day is over', () => {
+    const { act, facts } = open({ startAt: 'check', calm: true });
+    act.sign('NRG', 'HOOD', 'balanced');
+    act.answer('coach');
+    expect(facts()).toMatchObject({ day: MONDAY, phase: 'after' });
+    act.setEveryStyle('bold');
+    expect([...facts().roster(1), 'HOOD'].map((symbol) => facts().styleAt(symbol))).toEqual([...Array(7).fill('bold'), 'balanced']);
   });
 
   it('all change together on one tap', () => {
@@ -766,6 +843,19 @@ describe('the ways in', () => {
       loadout: { stage: 'loadout' }, draft: { stage: 'draft', phase: 'before' }, monday: { stage: 'week', day: 0, phase: 'before' },
       check: { stage: 'week', day: 0, step: CHECK, phase: 'check' }, wednesday: { stage: 'week', day: 2, phase: 'before', lead: -113 },
     }[startAt]);
+  });
+
+  it('a week that was opened before the draft starts over before it, and one that was opened after it on its Monday', () => {
+    const over = (startAt) => {
+      const { act, facts } = open({ startAt, calm: true });
+      if (startAt === 'draft') act.leaveDraftToTeam();
+      if (facts().stage !== 'week') act.toWeek();
+      act.setOrder('check', 'keep');
+      while (!facts().over) { if (facts().phase === 'check') act.answer('coach'); else act.play(); }
+      act.play();
+      return facts().stage;
+    };
+    expect(Object.fromEntries(STARTS.map((startAt) => [startAt, over(startAt)]))).toEqual({ loadout: 'loadout', draft: 'loadout', monday: 'week', check: 'week', wednesday: 'week' });
   });
 
   it('plays Monday to the same score from every one of them', () => {
