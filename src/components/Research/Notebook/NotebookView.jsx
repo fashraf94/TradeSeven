@@ -115,8 +115,14 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
   // A note that was opened before the room got wide lies under these no more: it would come back over them in a narrow one.
   const onAdd = (event) => { settle(event); from(event); year.stop(); setOpen(null); setWriting(true); };
   const onFill = (event) => { if (!playing || !reducedMotion || year.last) settle(event); setOpen(null); setPart(null); year.press(); };
-  // Whoever presses anything on the page beside the year reads it, and the year stops there.
-  const onRead = (event) => { if (playing && event.type === 'click') settle(event); year.stop(); };
+  // A press that ends the year brings today's notes under the finger, where others stood. "Watch it fill" has a rule of its own.
+  const onPress = (event) => {
+    if (still(event)) return;
+    goOn();
+    if (playing && !event.target.closest('[data-notebook-fill]')) settle(event);
+  };
+  // Whoever presses anything on the page beside the year reads it, and whoever goes there with the keys: the year stops there.
+  const onReach = (event) => { if (event.target.matches(':focus-visible')) year.stop(); };
   // The note stands on its shelf once the notebook it was saved in is handed back.
   const onKept = (id) => { setWriting(false); go('plays'); setAwaited(id); };
   const onKeyDown = (event) => {
@@ -147,7 +153,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
       onKeyDown={onKeyDown}
       onKeyDownCapture={goOn}
       onMouseDownCapture={still}
-      onClickCapture={(event) => { if (!still(event)) goOn(); }}
+      onClickCapture={onPress}
       {...keep}
       style={{ position: 'relative', flex: 1, width: '100%', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', color: NB.ink, ...PAPER }}
     >
@@ -172,7 +178,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
                 </>
               )}
             </section>
-            <section key={place} ref={home} tabIndex={-1} aria-label={note ? note.short : COPY.unknown} data-notebook-right="" onClickCapture={onRead} onKeyDownCapture={onRead} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '20px 26px 18px 28px' : '18px 20px 16px 22px', borderLeft: `1px solid ${NB.line}`, background: `linear-gradient(90deg, ${tint(NB.bg, 75)} 0, transparent 26px), ${NB.page}`, display: 'flex', flexDirection: 'column', ...scrolls }}>
+            <section key={place} ref={home} tabIndex={-1} aria-label={note ? note.short : COPY.unknown} data-notebook-right="" onClickCapture={year.stop} onKeyDownCapture={year.stop} onFocusCapture={onReach} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '20px 26px 18px 28px' : '18px 20px 16px 22px', borderLeft: `1px solid ${NB.line}`, background: `linear-gradient(90deg, ${tint(NB.bg, 75)} 0, transparent 26px), ${NB.page}`, display: 'flex', flexDirection: 'column', ...scrolls }}>
               {note ? <NotePage note={note} {...pages} /> : ask ? <Unknown ask={ask} shelf={onShelf} act={act} figures={figures} big /> : null}
             </section>
           </div>
@@ -186,7 +192,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
               <div style={{ flex: 'none', height: tall ? 10 : 8 }} />
               <ShelfTabs notes={shown.notes} unknown={shown.unknown} chosen={onShelf} onChoose={(next) => choose(next, null)} tall={tall} />
               <div style={{ flex: tall ? '1.6 1 367px' : '2 1 290px', minHeight: 276, display: 'flex' }}>
-                <NoteCard note={note} notebook={shown} shelf={onShelf} places={places} at={places.indexOf(place)} onStep={onStep} onOpen={onOpen} act={act} figures={figures} tall={tall} reducedMotion={reducedMotion} />
+                <NoteCard note={note} notebook={shown} shelf={onShelf} places={places} at={places.indexOf(place)} onStep={onStep} onOpen={onOpen} act={act} figures={figures} tall={tall} reducedMotion={reducedMotion} steady={playing} />
               </div>
             </div>
           </div>

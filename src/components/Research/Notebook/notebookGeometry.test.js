@@ -368,6 +368,12 @@ describe('a habit’s own pictures', () => {
     expect(names(12, 326).slice(0, 2)).toEqual(['’15', '’16']);
     expect([names(10, 310)[0], names(10, 300)[0]]).toEqual(['2015', '’15']);
   });
+  it('and where two digits have none, every second year has its name or every third, the last one always', () => {
+    const names = (count, w) => yearColumns(Array.from({ length: count }, (_, i) => ({ year: 2011 + i, value: 60 })), 50, w, 150).columns.map((column) => column.name);
+    expect(names(13, 260)).not.toContain('');
+    expect(names(14, 260)).toEqual(['', '’12', '', '’14', '', '’16', '', '’18', '', '’20', '', '’22', '', '’24']);
+    expect(names(27, 260).slice(-7)).toEqual(['’31', '', '', '’34', '', '', '’37']);
+  });
 });
 
 describe('the picture of one plan', () => {
@@ -414,6 +420,21 @@ describe('the picture of one plan', () => {
     // In on a Saturday: Friday's close was not ours, Monday's was.
     const weekend = draw(APPLE.prices, { id: 'p', from: '2026-04-11', to: '2026-04-14', entry: 262, exit: 259 }, {});
     expect(pointsOf(weekend.inside)).toHaveLength(3);
+  });
+  it('two prices that stand close together have each its own side: the higher one over its point, the lower one under it', () => {
+    const { dates, closes } = APPLE.prices;
+    const far = ({ left, top, text }, { x, y }) => Math.hypot(Math.max(left - x, 0, x - left - text.length * 7), Math.max(top - y, 0, y - top - 15));
+    const at = (i, days, pct, w, h) => draw(APPLE.prices, { id: 'p', from: dates[i], to: dates[i + days], entry: closes[i] * (1 - pct / 200), exit: closes[i + days] * (1 + pct / 200) }, {}, w, h);
+    // In and out on one day: no word stands at the other's point.
+    for (const w of [258, 326]) for (const h of [110, 156]) for (let i = 10; i < dates.length; i += 9) for (const pct of [-3, -0.5, 0.5, 3]) {
+      const { words: [bought, sold], dots: [came, left] } = at(i, 0, pct, w, h);
+      expect([far(bought, came) <= far(bought, left), far(sold, left) <= far(sold, came)], `${dates[i]} ${pct} ${w}x${h}`).toEqual([true, true]);
+    }
+    // Also where the price runs over it on that side, and for two days beside each other.
+    for (const [day, days, pct, h] of [['2026-10-29', 0, 0.5, 190], ['2025-11-17', 1, -0.5, 110], ['2025-12-29', 1, 0.5, 110], ['2026-08-27', 1, -0.5, 156]]) {
+      const { words: [bought, sold], dots: [came, left] } = at(placeOf(dates, day), days, pct, 258, h);
+      expect(Math.sign(bought.top - sold.top), day).toBe(Math.sign(came.y - left.y));
+    }
   });
   it('leaves out no word that has a free place', () => {
     const plan = { id: 'p', from: '2026-07-02', to: '2026-07-31', entry: 308.63, exit: 308.91 };

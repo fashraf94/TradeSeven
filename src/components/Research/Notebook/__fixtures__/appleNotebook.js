@@ -100,6 +100,8 @@ const FIRST_AVERAGE = {
   line: 'It held its 200-day average 6 of the 10 times it came back.', proof: visits(10), foot: { label: 'Right now', text: 'Back at it today, for the 11th time.' },
   more: [compared({ nine: [52, 106], anyDay: [565, 1299], averages: [[16, 18, 7], [6, 13, 4], [6, 10, 4]], verdict: 'Better than usual, on only 10 times. A habit, not a rule.' })],
 };
+/** The 11th time held too. What its count is set beside was counted again with it, and once more in the last check. */
+const SECOND_AVERAGE = { more: [compared({ nine: [52, 106], anyDay: [565, 1307], averages: [[16, 18, 7], [6, 13, 4], [6, 10, 4]], verdict: 'Better than usual, on only 11 times. A habit, not a rule.' })] };
 const FIRST_SALES = { proof: sales(50, 26, 24), how: 'For the year that ended in September 2025.', foot: { label: 'Source', text: 'Apple’s yearly report', day: '2025-10-31' } };
 const SAME_MEANS = 'Days when both rose or both fell, out of 100. A coin flip gives about 50.';
 /* Out of 100 days since January 2021: how often it fell on any day at all, and how often it was higher twenty trading days later. */
@@ -147,7 +149,7 @@ const HABITS = [
     line: 'It held its 200-day average 7 of the 11 times it came back.', short: 'It held its 200-day average',
     proof: visits(11), how: HELD_MEANS, foot: { label: 'Right now', text: 'The price is 8% above it.' },
     more: [compared({ nine: [58, 115], anyDay: [654, 1495], averages: [[20, 19, 9], [11, 14, 5], [8, 10, 4]], verdict: 'Better than usual, on only 11 times. A habit, not a rule.' })],
-    earlier: [{ until: '2026-04-01', ...FIRST_AVERAGE }],
+    earlier: [{ until: '2026-04-01', ...FIRST_AVERAGE }, { until: '2026-12-30', ...SECOND_AVERAGE }],
     story: [
       { day: '2026-03-20', text: 'Found in the chart. It had held 6 of 10 times.' },
       { day: '2026-03-23', text: 'Came back beside your first plan.', cameBack: true },

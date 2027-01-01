@@ -202,19 +202,28 @@ describe('the top of the notebook', () => {
     const says = (notebook) => keyOf(notebook, shownPrices(notebook).dates);
     expect(says(APPLE)).toBe('Pins are notes. The thick line is when we owned it.');
     expect(says({ ...APPLE, plans: [] })).toBe('Each pin is a note, on the day it was found.');
-    expect([says({ ...APPLE, notes: [] }), says({ ...FIRST_LOOK, plans: [{ ...APPLE.plans[0], from: '2026-03-20', to: null }] })]).toEqual(Array(2).fill('The thick line is when we owned it. No notes yet.'));
+    expect(says({ ...APPLE, notes: [] })).toBe('The thick line is when we owned it. No notes yet.');
     // From the second day on the picture shows more than what was before the first look.
     expect(says({ ...APPLE, notes: [], plans: [] })).toBe('A note gets its pin on the day it is found.');
-    expect(says(FIRST_LOOK)).toBe('Apple before your first look. No notes yet.');
-    expect(says({ ...FIRST_LOOK, name: 'Bank of America', symbol: 'BAC' })).toBe('BAC before your first look. No notes yet.');
+    expect(says(FIRST_LOOK)).toBe('Its price before your first look. No notes yet.');
     expect(says({ ...APPLE, prices: { dates: [], closes: [] } })).toBe('We do not have its price right now.');
+  });
+  it('speaks of the thick line once it can be seen: one of a few days among many is a dot, or under the dot of today', () => {
+    const { dates } = APPLE.prices;
+    const thick = (notebook, from, to) => keyOf({ ...notebook, plans: [{ ...APPLE.plans[0], from, to }] }, shownPrices(notebook).dates).includes('The thick line');
+    // In since today, on the first day and on the last; in and out on one day; three days of its 219.
+    expect([thick(FIRST_LOOK, '2026-03-20', null), thick(APPLE, '2026-12-30', null), thick(APPLE, '2026-04-06', '2026-04-06'), thick(APPLE, dates.at(-4), null)]).toEqual([false, false, false, false]);
+    expect([thick(APPLE, dates.at(-5), null), thick(APPLE, '2026-04-06', '2026-04-10')]).toEqual([true, true]);
+    // In its second week a notebook shows 45 days, and one of them is wide enough.
+    const young = { ...APPLE, today: '2026-04-01', notes: [], prices: { dates: dates.slice(0, placeOf(dates, '2026-04-01') + 1), closes: APPLE.prices.closes.slice(0, placeOf(dates, '2026-04-01') + 1) } };
+    expect([shownPrices(young).dates.length, thick(young, '2026-04-01', null), thick(young, '2026-03-31', null)]).toEqual([45, false, true]);
   });
   it('speaks of no thick line where the only plan was over before the prices begin', () => {
     const from = (day) => { const n = placeOf(APPLE.prices.dates, day); return { dates: APPLE.prices.dates.slice(n), closes: APPLE.prices.closes.slice(n) }; };
     const says = (day, notes) => { const notebook = { ...APPLE, prices: from(day), plans: [APPLE.plans[0]], notes }; return keyOf(notebook, shownPrices(notebook).dates); };
-    // It ended on April 28.
-    expect([says('2026-04-29', APPLE.notes), says('2026-04-29', [])]).toEqual(['Each pin is a note, on the day it was found.', 'A note gets its pin on the day it is found.']);
-    expect(says('2026-04-28', APPLE.notes)).toBe('Pins are notes. The thick line is when we owned it.');
+    // It ended on April 28: that day alone is a dot, and the four before it are a line.
+    for (const day of ['2026-04-29', '2026-04-28']) expect([says(day, APPLE.notes), says(day, [])]).toEqual(['Each pin is a note, on the day it was found.', 'A note gets its pin on the day it is found.']);
+    expect(says('2026-04-22', APPLE.notes)).toBe('Pins are notes. The thick line is when we owned it.');
   });
   it('shows half a year on the first day, and after it a month before the first look or nine weeks in all', () => {
     const shown = (notebook) => shownPrices(notebook).dates;

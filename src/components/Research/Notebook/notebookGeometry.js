@@ -7,7 +7,7 @@
 // place near its day (`placePins`), and a word the one where it covers no other word and no line (`placeWords`).
 
 import { signOf, signed } from './notebookCopy.js';
-import { MONTHS, placeOf, plansIn } from './notebookModel.js';
+import { MONTHS, placeOf } from './notebookModel.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round = (v) => Math.round(v * 10) / 10;
@@ -41,18 +41,20 @@ const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.le
 /** Over and under its point first, then with a corner at it, then clear of it to a side: [across, down]. */
 const SIDES = [[0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [-2, 0], [2, 0], [-2, -1], [2, -1], [-2, 1], [2, 1]];
 const NOT_FREE = 10000;        // more than everything else a place can cost
+const WRONG_SIDE = 60;         // as much as twelve points of a line under a word
 
 /**
  * A place for each word by a point it names (`at`: the first is the one it wants most). It never leaves the box. It takes a place that is free of
  * the words before it and of `taken` wherever there is one, and keeps off the `lines` as far as it can. `clash` says that none was free: such a
  * word is left out, and takes no place from the next one.
- * @param {{ text: string, at: [number, number][], wide: number, tall: number }[]} words  the first ones choose first
+ * @param {{ text: string, at: [number, number][], wide: number, tall: number, lean?: number }[]} words   the first ones choose first. `lean`: the
+ *                                      side of its point that a word belongs on, over it (−1) or under it (1)
  */
 export function placeWords(words, { w, top = 0, bottom, lines = [], taken = [] }) {
   const boxes = [...taken];
   const points = lines.flatMap(along);
   const covered = (box) => boxes.reduce((sum, other) => sum + overlap(other, box), 0);
-  return words.map(({ text, at, wide, tall }) => {
+  return words.map(({ text, at, wide, tall, lean = 0 }) => {
     let best = null;
     at.forEach(([x, y], nth) => SIDES.forEach(([across, down], rank) => {
       for (const far of [0, 1, 2]) {
@@ -64,7 +66,7 @@ export function placeWords(words, { w, top = 0, bottom, lines = [], taken = [] }
         const box = { left, top: over, right: left + wide, bottom: over + tall };
         if (box.top < top || box.bottom > bottom) continue;
         const crossed = points.filter(([px, py]) => px > box.left - 2 && px < box.right + 2 && py > box.top - 1 && py < box.bottom + 1).length;
-        const cost = (covered(box) > 0 ? NOT_FREE : 0) + covered(box) * 4 + crossed * 5 + Math.abs(left - wants) * 0.4 + far * 4 + rank * 0.5 + nth;
+        const cost = (covered(box) > 0 ? NOT_FREE : 0) + (lean && down === -lean ? WRONG_SIDE : 0) + covered(box) * 4 + crossed * 5 + Math.abs(left - wants) * 0.4 + far * 4 + rank * 0.5 + nth;
         if (!best || cost < best.cost) best = { cost, box };
       }
     }));
@@ -138,7 +140,8 @@ export function yearPicture({ dates, closes, since, plans, notes, w, h, big = fa
   const r = (big ? 6.5 : 5.5) - (notes.length > 24 ? 2 : notes.length > 12 ? 1 : 0);
   const found = [...notes].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   const pins = placePins(found, line, dates, { r, top: 2, bottom: h - pad.foot + 6 });
-  const spans = plansIn(plans, dates).map((plan) => ({ id: plan.id, from: plan.from, to: plan.to, a: placeOf(dates, plan.from), b: plan.to ? placeOf(dates, plan.to) : last, movePct: plan.movePct }));
+  // A plan that was over before the first of these days has no place among them.
+  const spans = plans.filter((plan) => !plan.to || plan.to >= dates[0]).map((plan) => ({ id: plan.id, from: plan.from, to: plan.to, a: placeOf(dates, plan.from), b: plan.to ? placeOf(dates, plan.to) : last, movePct: plan.movePct }));
   const ended = big ? spans.filter((span) => span.movePct !== null) : [];
   const words = ended.map(({ a, b }) => ({ at: [0.5, 1, 0.75, 0, 0.25].map((part) => line[Math.round(a + part * (b - a))]), wide: 46, tall: 16 }));
   const heads = pins.map((pin) => ({ left: pin.x - r - 3, right: pin.x + r + 3, top: Math.min(pin.head, pin.y) - r - 2, bottom: Math.max(pin.head, pin.y) + r + 2 }));
@@ -180,6 +183,7 @@ const years = (days) => days.reduce((groups, day, i) => {
 
 /** A year's name, `wide` pixels at the most: in two digits where there is no room for four. */
 const yearName = (year, wide) => (wide > 30 ? `${year}` : `’${`${year}`.slice(2)}`);
+const TWO_DIGITS = 20;         // and what those take
 /** The years under a picture's columns. */
 const yearNames = (days, wide) => years(days).map(({ year, from, to }) => ({
   text: yearName(year, (to - from) * wide - 4), left: round(from * wide + 2), wide: round((to - from) * wide - 4),
@@ -228,9 +232,14 @@ export function moveColumns(moves, w, h) {
   };
 }
 
-/** A column a year, against the line of a coin flip. A number that this line would run through stands on it instead. */
+/**
+ * A column a year, against the line of a coin flip. A number that this line would run through stands on it instead. Where two names would touch,
+ * every second year has one, or every third, and the last one always.
+ */
 export function yearColumns(list, even, w, h) {
   const wide = w / list.length;
+  const every = Math.ceil(TWO_DIGITS / wide);
+  const last = list.length - 1;
   const [top, bottom] = [42, h - 20];
   const hi = Math.max(...list.map((q) => q.value), even);
   const y = (v) => top + ((hi - v) / hi) * (bottom - top);
@@ -239,7 +248,7 @@ export function yearColumns(list, even, w, h) {
   const number = (q) => (over(y(q.value)) < y(even) && y(q.value) - 2 > y(even) ? over(y(even)) : over(y(q.value)));
   return {
     even: round(y(even)), bottom,
-    columns: list.map((q, i) => ({ ...q, last: i === list.length - 1, name: yearName(q.year, wide), left: round(i * wide), wide: round(wide), bar: { left: round((wide - bar) / 2), wide: round(bar), top: round(y(q.value)), tall: round(bottom - y(q.value)) }, number: round(number(q)) })),
+    columns: list.map((q, i) => ({ ...q, last: i === last, name: (last - i) % every ? '' : yearName(q.year, wide), left: round(i * wide), wide: round(wide), bar: { left: round((wide - bar) / 2), wide: round(bar), top: round(y(q.value)), tall: round(bottom - y(q.value)) }, number: round(number(q)) })),
   };
 }
 
@@ -247,6 +256,7 @@ export function yearColumns(list, even, w, h) {
 
 const BEFORE = 8;
 const AFTER = 8;
+const CLOSE = 48;              // two prices nearer to each other than this share the room for their words
 
 /**
  * The price around one plan. Our line runs from the price we came in at to the one we left at, through the closes that were ours: of the day we
@@ -278,7 +288,10 @@ export function playPicture({ prices: { dates, closes }, points, since = null, w
   // The dotted line of the report is a line too: no word stands on it.
   const dotted = reported ? [[report, 16], [report, h - 18]] : [];
   const told = [bought, sold, later].filter(Boolean);
-  const words = told.map((point) => ({ text: say(point), at: [at(point)], wide: say(point).length * LETTER + 2, tall: 15 }));
+  // Where they stand close together the word of the higher one belongs over it and that of the lower one under it, or each is read as the other's.
+  const side = sold && Math.abs(at(bought)[0] - at(sold)[0]) < CLOSE ? Math.sign(at(bought)[1] - at(sold)[1]) : 0;
+  const lean = { bought: side, sold: -side, later: 0 };
+  const words = told.map((point) => ({ text: say(point), at: [at(point)], wide: say(point).length * LETTER + 2, tall: 15, lean: lean[point.kind] }));
   return {
     before: a > from ? pathOf(part(from, a)) : '', inside: pathOf(ours), after: to > b ? pathOf(part(b, to)) : '',
     dots: told.map((point) => ({ x: round(at(point)[0]), y: round(at(point)[1]), own: point !== later })),

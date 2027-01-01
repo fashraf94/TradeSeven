@@ -132,7 +132,7 @@ describe('the sample', () => {
 
   it('a habit’s own line says what its picture counts, in every version of it', () => {
     const counted = all.flatMap((note) => [note, ...(note.more ?? []).map((part) => ({ line: part.line, proof: part }))]).filter((one) => one.line && ['visits', 'moves'].includes(one.proof?.kind));
-    expect(counted).toHaveLength(13);
+    expect(counted).toHaveLength(14);
     for (const { line, proof } of counted) {
       const { n, of } = countOf(proof);
       expect(line.replace('200-day', '').match(/\d+/g).map(Number), line).toEqual([n, of]);
@@ -185,6 +185,14 @@ describe('the sample', () => {
       });
     }
     expect(asked).toBeGreaterThan(20);
+  });
+  it('nor does what is set beside it: “any day at all” counts as many more days as have passed since its last words', () => {
+    const { earlier, ...now } = APPLE.notes.find((note) => note.id === 'average');
+    const words = [...earlier, now];
+    const anyDay = words.map(({ more }) => more.find((part) => part.kind === 'compared').rows.find((row) => /any day at all/.test(row.name)).of);
+    const from = words.map((_, i) => placeOf(dates, i ? words[i - 1].until : now.day));
+    expect(anyDay.map((of) => of - anyDay[0])).toEqual(from.map((place) => place - from[0]));
+    expect(words.length).toBeGreaterThan(2);
   });
   it('is whole: every day in order, and none after the day it stands for', () => {
     expect(dates).toHaveLength(closes.length);

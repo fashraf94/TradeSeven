@@ -27,7 +27,7 @@ export const NOTEBOOK_COPY = Object.freeze({
   keyPins: 'Each pin is a note, on the day it was found.',
   keyPlans: 'Pins are notes. The thick line is when we owned it.',
   keyOwned: 'The thick line is when we owned it. No notes yet.',
-  keyNone: (name) => `${name} before your first look. No notes yet.`,
+  keyNone: 'Its price before your first look. No notes yet.',
   keyWaiting: 'A note gets its pin on the day it is found.',
   keyNoPrice: 'We do not have its price right now.',
   capFirst: 'Your first look',

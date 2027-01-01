@@ -17,12 +17,17 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host;
 let root;
 let room;
+let keyed;
 let warned;
 let time = 0;
 const sizes = ['clientWidth', 'clientHeight'].map((side) => [side, Object.getOwnPropertyDescriptor(Element.prototype, side)]);
 
 beforeEach(() => {
   room = null;
+  keyed = false;
+  // Whether the focus is one that a browser shows, of the keys and not of the mouse: jsdom does not know, so the test says it.
+  const { matches } = Element.prototype;
+  vi.spyOn(Element.prototype, 'matches').mockImplementation(function read(query) { return query === ':focus-visible' ? keyed : matches.call(this, query); });
   warned = vi.spyOn(console, 'error');
   // The notebook has the room of the test; whatever else measures itself keeps its usual size.
   const size = (side) => function read() { return room && this.hasAttribute('data-notebook') ? room[side] : 0; };
@@ -344,15 +349,18 @@ describe('where the keys are', () => {
     show({ notebook: { ...without('reports', 'microsoft'), unknown: null } });
     expect([step(1), document.activeElement]).toEqual([null, one('[data-shell-scroll]')]);
   });
-  it('it stays where it is while the year goes on from shelf to shelf', () => {
-    const clock = clockOf();
-    show({ reducedMotion: false, clock });
-    press(one('fill'));
-    clock.frame();
-    act(() => one('open').focus());
-    for (const id of ['phone', 'microsoft', 'sold']) {
-      clock.until(() => card() === id);
-      expect(document.activeElement).toBe(one('open'));
+  it('it stays where it is while the year goes on from shelf to shelf, also to one with a single note', () => {
+    for (const its of [() => one('open'), () => step(1), () => step(-1)]) {
+      const clock = clockOf();
+      act(() => root.render(null));
+      show({ reducedMotion: false, clock });
+      press(one('fill'));
+      clock.frame();
+      act(() => its().focus());
+      for (const id of ['phone', 'microsoft', 'sold', 'climb']) {
+        clock.until(() => card() === id);
+        expect([its() !== null, document.activeElement], id).toEqual([true, its()]);
+      }
     }
   });
   it('it is taken from nobody who is somewhere else when a form or a note closes by itself', async () => {
@@ -368,10 +376,29 @@ describe('where the keys are', () => {
       await act(async () => done('mine'));
       expect([one('own'), document.activeElement]).toEqual([null, at]);
     }
+    press(pin('average'));
+    press(one('open'));
     act(() => box.focus());
     show({ notebook: without('average') });
-    expect(document.activeElement).toBe(box);
+    expect([one('page'), document.activeElement]).toEqual([null, box]);
     box.remove();
+  });
+  it('nor is it when the room turns back and a note lies open again; what holds the notebook is not somewhere else', () => {
+    const box = document.body.appendChild(document.createElement('input'));
+    const { resize } = roomOf();
+    show();
+    press(one('open'));
+    resize(1080, 740);
+    act(() => box.focus());
+    resize(390, 735);
+    expect([one('page') !== null, document.activeElement]).toEqual([true, box]);
+    box.remove();
+    press(one('back'));
+    // The page's own window may have it, as it has when it has just come.
+    host.tabIndex = -1;
+    act(() => host.focus());
+    press(one('open'));
+    expect(document.activeElement).toBe(one('back'));
   });
   it('a window that is left and comes back finds it where it was', () => {
     show();
@@ -797,8 +824,8 @@ describe('the year, played again', () => {
       const before = asks();
       press(one('fill'));
       expect([before > 0, asks(), one('unknown')], `${size}`).toEqual([true, 0, null]);
-      // The one note of that day is the only place on its shelf, so there is nowhere to go on to.
-      expect(step(1)).toBeNull();
+      // The one note of that day is the only place on its shelf: one dot, between two buttons that stay as long as the year is played.
+      if (!size) expect(step(1).previousElementSibling.childElementCount).toBe(1);
     }
   });
   it('goes on from where it was after the tab was away, and asks for nothing once the page is gone', () => {
@@ -1140,7 +1167,7 @@ describe('the first look', () => {
   it('asks what the player can find out, and opens what finds it', () => {
     const [onChart, onDig] = [vi.fn(), vi.fn()];
     show({ notebook: FIRST_LOOK, onChart, onDig });
-    expect([text('line'), text('key'), pinned(), one('fill')]).toEqual(['Your first look, Mar 20', 'Apple before your first look. No notes yet.', [], null]);
+    expect([text('line'), text('key'), pinned(), one('fill')]).toEqual(['Your first look, Mar 20', 'Its price before your first look. No notes yet.', [], null]);
     expect(one('year').textContent).toContain('Your first look');
     expect(card()).toBe('ask');
     expect(one('unknown').textContent).toContain('How does Apple behave?');
@@ -1261,6 +1288,39 @@ describe('the desktop: two pages', () => {
     key('Enter', story);
     press(story, { soon: true });
     expect([clock.asked, story.getAttribute('aria-selected')]).toEqual([false, 'true']);
+  });
+  it('going to that page with the keys stops the year there, before it goes on under them; the mouse does so with its press', () => {
+    room = [900, 700];
+    for (const keys of [true, false]) {
+      const clock = clockOf();
+      act(() => root.render(null));
+      show({ reducedMotion: false, clock });
+      press(one('fill'));
+      clock.frame();
+      keyed = keys;
+      const tab = one('[data-notebook-part-tab="proof"]');
+      act(() => tab.focus());
+      expect([clock.asked, one('note').dataset.notebookNote, document.activeElement], `${keys}`).toEqual([!keys, 'average', tab]);
+    }
+  });
+  it('the second tap of a double one is not for the row that has come to stand there as the year stopped', () => {
+    for (const size of [[1240, 700], [900, 700]]) for (const reducedMotion of [false, true]) {
+      room = size;
+      const clock = clockOf();
+      act(() => root.render(null));
+      show({ reducedMotion, clock });
+      press(one('fill'));
+      while (one('note').dataset.notebookNote !== 'microsoft') { if (reducedMotion) press(one('fill')); else clock.frame(); }
+      const rows = () => [...one('[data-notebook-rows="habits"]').querySelectorAll('button')];
+      expect(rows().map((row) => row.dataset.notebookRow)).toEqual(['average', 'microsoft']);
+      press(rows()[1]);
+      // Of today's notes another one stands there.
+      expect([one('fill').textContent, rows()[1].dataset.notebookRow]).toEqual(['Watch it fill', 'reports']);
+      press(rows()[1], { soon: true });
+      expect(one('note').dataset.notebookNote, `${size}`).toBe('microsoft');
+      press(rows()[1]);
+      expect(one('note').dataset.notebookNote).toBe('reports');
+    }
   });
   it('a plan that ended today has its result today, and not on the last day that has a price', () => {
     room = [900, 700];

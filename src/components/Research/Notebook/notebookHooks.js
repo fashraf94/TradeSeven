@@ -45,10 +45,15 @@ export function useSaid(note) {
 
 /* ---- layers ---- */
 
-/** Given to a control's ref, which React calls once as it comes: it takes the focus, in a box with words behind the last of them. */
+/**
+ * Given to a control's ref, which React calls once as it comes: it takes the focus, in a box with words behind the last of them. It takes it from
+ * nobody who is somewhere else on the page; what holds the notebook is not somewhere else.
+ */
 export const arrive = (el) => {
-  el?.focus({ preventScroll: true });
-  el?.setSelectionRange?.(el.value.length, el.value.length);
+  const at = document.activeElement;
+  if (!el || (at && !at.contains(el) && !el.closest('[data-notebook]').contains(at))) return;
+  el.focus({ preventScroll: true });
+  el.setSelectionRange?.(el.value.length, el.value.length);
 };
 
 /**

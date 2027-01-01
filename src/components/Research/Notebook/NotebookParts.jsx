@@ -245,9 +245,10 @@ function CardNote({ note, notebook, shelf, figures, tall }) {
 
 /**
  * The card under the shelves: one note, or what is still unknown. It keeps one height, whatever stands in it; its picture takes the room the
- * words leave. A swipe of one finger goes on to the next one, as its buttons do.
+ * words leave. A swipe of one finger goes on to the next one, as its buttons do. `steady`: they stay on a shelf with one note as well, so that
+ * the year, which goes from shelf to shelf, takes them from under nobody's finger and nobody's focus.
  */
-export function NoteCard({ note, notebook, shelf, places, at, onStep, onOpen, act, figures, tall, reducedMotion }) {
+export function NoteCard({ note, notebook, shelf, places, at, onStep, onOpen, act, figures, tall, reducedMotion, steady = false }) {
   const [from, setFrom] = useState(null);
   const { ink } = SHELF_LOOK[shelf];
   const place = note?.id ?? ASK;
@@ -275,7 +276,7 @@ export function NoteCard({ note, notebook, shelf, places, at, onStep, onOpen, ac
           : ask ? <Unknown ask={ask} shelf={shelf} act={act} figures={figures} /> : <p style={{ margin: 'auto', fontSize: 14, lineHeight: '20px', color: NB.soft }}>{COPY.nothing}</p>}
       </motion.div>
       <div style={{ flex: 'none', display: 'flex', alignItems: 'center', height: 46 }}>
-        {places.length > 1 ? (
+        {places.length > 1 || steady ? (
           <>
             <Square label={COPY.before} onClick={() => onStep(-1)} data-notebook-step="-1" style={{ marginLeft: -14 }}><Icon name="back" /></Square>
             <Places places={places} at={at} ink={ink} />
