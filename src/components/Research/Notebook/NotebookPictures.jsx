@@ -80,13 +80,14 @@ function Year({ notebook: { since, today, plans, notes }, prices: { dates, close
       {picture.results.filter((result) => result.to <= day).map(({ id, from, pct, left, top }) => (
         <span key={id} role="img" aria-label={COPY.planCame(dayText(from, today), signed(pct))} data-notebook-came={id} style={{ ...number, ...halo(NB.bg), fontSize: 12.5, left, top, color: signOf(pct) < 0 ? NB.downWords : inkOf(pct) }}>{signed(pct)}</span>
       ))}
-      <Dot x={lines.at[0]} y={lines.at[1]} ink={NB.ink} glow />
       {picture.cap ? (
         <>
           <Dot x={picture.cap.x} y={picture.cap.y} ink={NB.ink} size={7} />
           <span style={{ ...halo(NB.bg), position: 'absolute', left: picture.cap.left, top: picture.cap.top, fontSize: 12, lineHeight: '15px', fontWeight: 700, color: NB.ink, whiteSpace: 'nowrap' }}>{picture.cap.text}</span>
         </>
       ) : null}
+      {/* As long as we own it the day it is has the color of that line, which is no longer than this dot at first. */}
+      <Dot x={lines.at[0]} y={lines.at[1]} ink={lines.owned ? NB.violet : NB.ink} glow />
       {pins.map((pin) => {
         const note = noteOf(pin.id);
         const { ink, shape } = SHELF_LOOK[note.shelf];
@@ -168,7 +169,7 @@ const inkOf = (pct) => ({ 1: NB.up, [-1]: NB.down, 0: NB.flat })[signOf(pct)];
 
 /** A bar inside its part, with its number over or under it and its name at the foot. */
 const Bar = ({ bar, ink, up = true }) => <span aria-hidden="true" style={{ position: 'absolute', left: bar.left, width: bar.wide, top: bar.top, height: bar.tall, background: ink, borderRadius: up ? '4px 4px 0 0' : '0 0 4px 4px' }} />;
-const across = { left: 0, right: 0, textAlign: 'center' };
+const across = { left: '50%', transform: 'translateX(-50%)' };
 
 function Moves({ proof, notebook, probe, onSay, w, h }) {
   const picture = moveColumns(proof.moves, w, h);
@@ -194,7 +195,7 @@ function YearColumns({ proof, now, probe, onSay, w, h }) {
       {picture.columns.map((column) => (
         <Part key={column.year} probe={probe} says={yearSays(column)} onSay={onSay} style={{ left: column.left, width: column.wide }}>
           <Bar bar={column.bar} ink={column.last ? now : tint(NB.ink2, 62)} />
-          <span aria-hidden="true" style={{ ...number, ...across, top: column.number, fontSize: 12, color: column.last ? NB.ink : NB.soft }}>{column.value}</span>
+          {column.number === null ? null : <span aria-hidden="true" style={{ ...number, ...across, top: column.number, fontSize: 12, color: column.last ? NB.ink : NB.soft }}>{column.value}</span>}
           <span aria-hidden="true" style={{ ...small, ...across, top: picture.bottom + 4, fontFamily: MONO, fontSize: 10.5 }}>{column.name}</span>
         </Part>
       ))}

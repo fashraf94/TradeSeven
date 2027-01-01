@@ -74,7 +74,10 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
   const fill = useMemo(() => fillOf(notebook, prices.dates), [notebook, prices]);
   const go = (nextShelf, next) => { setShelf(nextShelf); setAwaited(null); setPart(null); if (next) setChosen((was) => ({ ...was, [nextShelf]: next })); };
   const pick = (id) => { const note = notebook.notes.find((one) => one.id === id); if (note) go(note.shelf, id); };
-  const year = useYearPlay(fill, { reducedMotion, clock, onRest: pick });
+  const book = useRef(null);                              // the notebook: the left page, or the phone's whole form
+  const right = useRef(null);                             // the page beside it
+  const page = useRef(null);                              // the page that lies over it on the phone
+  const year = useYearPlay(fill, { reducedMotion, clock, onRest: pick, reading: () => Boolean(right.current?.contains(document.activeElement)) });
 
   // Everything below is drawn from the notebook as it stands at this moment: today's, or as it stood on a day of the year while that is played.
   const now = year.t === null ? null : fillAt(fill, year.t);
@@ -100,35 +103,29 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
     if (note && chosen[onShelf] !== place) setChosen((was) => (was[onShelf] === chosen[onShelf] ? { ...was, [onShelf]: place } : was));
   }, [playing, open, awaited, place, note, chosen, onShelf]);
 
-  const home = useRef(null);
-  const page = useRef(null);
-  const { from, hold, keep } = useKeptFocus(writing || laid, () => page.current ?? home.current);
+  const { from, hold, comes, keep } = useKeptFocus(writing || laid, (read) => page.current ?? (read ? right.current : null) ?? book.current);
   const { settle, still } = useSettle();
   // Whoever presses anything has gone on, and the note they saved waits on its shelf without taking them there.
   const goOn = () => setAwaited(null);
 
-  const choose = (nextShelf, next) => { year.stop(); go(nextShelf, next); };
-  const onPin = (id) => { year.stop(); pick(id); };
-  const onStep = (by) => choose(onShelf, places[(places.indexOf(place) + by + places.length) % places.length]);
-  const onOpen = (event) => { settle(event); from(event); year.stop(); setPart(null); setOpen(place); };
-  const onShut = (event) => { settle(event); hold(); setWriting(false); setOpen(null); };
+  // What ends the year brings today's notes under the finger, where others stood.
+  const stop = () => { if (playing) settle(); year.stop(); };
+  const choose = (nextShelf, next) => { stop(); go(nextShelf, next); };
+  const onPin = (id) => { stop(); pick(id); };
+  // Along today's shelf, also from a day of the year: it is today's notes that come.
+  const onStep = (by) => { const all = placesOn(notebook.notes, onShelf, notebook.unknown); choose(onShelf, all[(all.indexOf(place) + by + all.length) % all.length]); };
+  const onOpen = (event) => { settle(); from(event); year.stop(); setPart(null); setOpen(place); };
+  const onShut = () => { settle(); hold(); setWriting(false); setOpen(null); };
   // A note that was opened before the room got wide lies under these no more: it would come back over them in a narrow one.
-  const onAdd = (event) => { settle(event); from(event); year.stop(); setOpen(null); setWriting(true); };
-  const onFill = (event) => { if (!playing || !reducedMotion || year.last) settle(event); setOpen(null); setPart(null); year.press(); };
-  // A press that ends the year brings today's notes under the finger, where others stood. "Watch it fill" has a rule of its own.
-  const onPress = (event) => {
-    if (still(event)) return;
-    goOn();
-    if (playing && !event.target.closest('[data-notebook-fill]')) settle(event);
-  };
-  // Whoever presses anything on the page beside the year reads it, and whoever goes there with the keys: the year stops there.
-  const onReach = (event) => { if (event.target.matches(':focus-visible')) year.stop(); };
+  const onAdd = (event) => { settle(); from(event); year.stop(); setOpen(null); setWriting(true); };
+  // A press need not bring the focus along, and with the focus on a note's page the year would end before the next one.
+  const onFill = (event) => { if (!playing || !reducedMotion || year.last) settle(); arrive(event.currentTarget); setOpen(null); setPart(null); year.press(); };
   // The note stands on its shelf once the notebook it was saved in is handed back.
   const onKept = (id) => { setWriting(false); go('plays'); setAwaited(id); };
   const onKeyDown = (event) => {
     if (event.key !== 'Escape' || !(writing || laid)) return;
     event.stopPropagation();
-    onShut(event);
+    onShut();
   };
 
   const canAdd = onAddNote && notebook.notes.length > 0 && !playing;
@@ -153,7 +150,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
       onKeyDown={onKeyDown}
       onKeyDownCapture={goOn}
       onMouseDownCapture={still}
-      onClickCapture={onPress}
+      onClickCapture={(event) => { if (!still(event)) goOn(); }}
       {...keep}
       style={{ position: 'relative', flex: 1, width: '100%', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', color: NB.ink, ...PAPER }}
     >
@@ -162,7 +159,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
       <div inert={writing || laid} style={{ height: '100%' }}>
         {spread ? (
           <div style={{ height: '100%', display: 'grid', gridTemplateColumns: 'minmax(0, 1.62fr) minmax(384px, 1fr)' }}>
-            <section aria-label={COPY.title(name)} tabIndex={-1} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '14px 28px 18px' : '14px 22px 16px', display: 'flex', flexDirection: 'column', ...scrolls }}>
+            <section ref={book} aria-label={COPY.title(name)} tabIndex={-1} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '14px 28px 18px' : '14px 22px 16px', display: 'flex', flexDirection: 'column', ...scrolls }}>
               <Head {...head} big>{fillButton}{add}</Head>
               <div style={{ flex: 'none', height: pictureTall(room), margin: '4px 0 6px' }}>{picture}</div>
               <Key {...key} />
@@ -178,12 +175,12 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
                 </>
               )}
             </section>
-            <section key={place} ref={home} tabIndex={-1} aria-label={note ? note.short : COPY.unknown} data-notebook-right="" onClickCapture={year.stop} onKeyDownCapture={year.stop} onFocusCapture={onReach} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '20px 26px 18px 28px' : '18px 20px 16px 22px', borderLeft: `1px solid ${NB.line}`, background: `linear-gradient(90deg, ${tint(NB.bg, 75)} 0, transparent 26px), ${NB.page}`, display: 'flex', flexDirection: 'column', ...scrolls }}>
+            <section key={place} ref={right} tabIndex={-1} aria-label={note ? note.short : COPY.unknown} data-notebook-right="" onClickCapture={stop} onKeyDownCapture={stop} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '20px 26px 18px 28px' : '18px 20px 16px 22px', borderLeft: `1px solid ${NB.line}`, background: `linear-gradient(90deg, ${tint(NB.bg, 75)} 0, transparent 26px), ${NB.page}`, display: 'flex', flexDirection: 'column', ...scrolls }}>
               {note ? <NotePage note={note} {...pages} /> : ask ? <Unknown ask={ask} shelf={onShelf} act={act} figures={figures} big /> : null}
             </section>
           </div>
         ) : (
-          <div ref={home} tabIndex={-1} data-shell-scroll="notebook" style={{ height: '100%', ...scrolls }}>
+          <div ref={book} tabIndex={-1} data-shell-scroll="notebook" style={{ height: '100%', ...scrolls }}>
             <div style={{ height: `max(100%, ${LEAST}px)`, boxSizing: 'border-box', padding: `${tall ? 12 : 8}px ${narrow ? 14 : 16}px ${tall ? 16 : 12}px`, display: 'flex', flexDirection: 'column' }}>
               <Head {...head}>{tall ? null : fillButton}{add}</Head>
               <div style={{ flex: tall ? '1 1 176px' : '1 1 126px', minHeight: 112, maxHeight: 236, marginTop: tall ? 6 : 2 }}>{picture}</div>
@@ -212,7 +209,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
           style={{ position: 'absolute', inset: 0, zIndex: 6, ...PAPER, ...scrolls }}
         >
           <div style={{ minHeight: '100%', boxSizing: 'border-box', padding: '4px 16px 16px', display: 'flex', flexDirection: 'column' }}>
-            <Press ref={arrive} onClick={onShut} data-notebook-back="" style={{ alignSelf: 'flex-start', height: 44, marginLeft: -2, padding: '0 12px 0 2px', display: 'flex', alignItems: 'center', gap: 9, color: NB.soft }}>
+            <Press ref={comes} onClick={onShut} data-notebook-back="" style={{ alignSelf: 'flex-start', height: 44, marginLeft: -2, padding: '0 12px 0 2px', display: 'flex', alignItems: 'center', gap: 9, color: NB.soft }}>
               <Icon name="back" /><span style={{ fontSize: 14, lineHeight: '18px', fontWeight: 700 }}>{COPY.back(name)}</span>
             </Press>
             <div style={{ flex: 'none', height: tall ? 6 : 0 }} />

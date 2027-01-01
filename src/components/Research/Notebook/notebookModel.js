@@ -233,14 +233,13 @@ export function subtitlesOf({ notes, plans, since, today }) {
   return [COPY.counts(notes.length, plans.length, dayText(since, today)), COPY.counts(notes.length, 0, dayText(since, today))];
 }
 
-
-/** What a plan's line has to take of the picture's width to be seen as one: a shorter one is a dot, or lies under the dot of today. */
-const SEEN = 0.015;
+/** The plans that have a place among these days: one that was over before the first of them has none. */
+export const plansIn = (plans, dates) => plans.filter((plan) => !plan.to || plan.to >= dates[0]);
 
 /** The line under the picture: what its pins and its thick line are, where it has them. `dates` are the days it shows. */
 export function keyOf({ notes, plans, since, today }, dates) {
   if (!dates.length) return COPY.keyNoPrice;
-  const owned = plans.some(({ from, to }) => (placeOf(dates, to ?? dates.at(-1)) - placeOf(dates, from)) / dates.length > SEEN);
+  const owned = plansIn(plans, dates).length > 0;
   if (notes.length) return owned ? COPY.keyPlans : COPY.keyPins;
   return owned ? COPY.keyOwned : since === today ? COPY.keyNone : COPY.keyWaiting;
 }

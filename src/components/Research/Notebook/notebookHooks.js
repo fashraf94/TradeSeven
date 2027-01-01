@@ -45,57 +45,66 @@ export function useSaid(note) {
 
 /* ---- layers ---- */
 
-/**
- * Given to a control's ref, which React calls once as it comes: it takes the focus, in a box with words behind the last of them. It takes it from
- * nobody who is somewhere else on the page; what holds the notebook is not somewhere else.
- */
+/** Given to a control's ref, which React calls once as it comes: it takes the focus, in a box with words behind the last of them. */
 export const arrive = (el) => {
-  const at = document.activeElement;
-  if (!el || (at && !at.contains(el) && !el.closest('[data-notebook]').contains(at))) return;
-  el.focus({ preventScroll: true });
-  el.setSelectionRange?.(el.value.length, el.value.length);
+  el?.focus({ preventScroll: true });
+  el?.setSelectionRange?.(el.value.length, el.value.length);
 };
+
+/** What a note is read on: the page beside the notebook, or the one that lies over it. */
+const READ = '[data-notebook-right], [data-notebook-page]';
 
 /**
  * The focus stays in the notebook when what held it goes: a layer hands it back to what opened it, and everything else, or a layer whose opener is
- * gone too, to `rest()`. It is taken from nobody: what has it elsewhere on the page keeps it, and so does a page that nothing had it on.
- *   - Safari gives a button that is pressed no focus. So `from` is told of the opener at its press, and `hold` at the press that shuts a layer: that
- *     one was made in here. No other press counts, or each of them would take a reader's place on the page to the top of the notebook.
+ * gone too, to `rest(read)`, which hears whether it was on a note that is read. It is taken from nobody: what has it elsewhere on the page keeps
+ * it, and so does a page that nothing had it on.
+ *   - Safari gives a button that is pressed no focus, and a screen reader may press one from somewhere else. So `from` is told of the opener at its
+ *     press, and `hold` at the press that shuts a layer: those were made in here. No other press counts, or each of them would take a reader's
+ *     place on the page to the top of the notebook.
+ *   - A layer also comes when the room turns, and nobody pressed anything: `comes` is its `arrive`, and takes the focus only if it was in here.
  *   - React hears no blur from what it takes away itself, so `held` still says that the focus was in here.
  */
 export function useKeptFocus(layered, rest) {
   const held = useRef(false);
+  const read = useRef(false);
   const opener = useRef(null);
   const was = useRef(false);
   const hold = () => { held.current = true; };
+  const comes = useCallback((el) => { if (held.current) arrive(el); }, []);
   useLayoutEffect(() => {
     const back = was.current && !layered && opener.current?.isConnected ? opener.current : null;
     was.current = layered;
-    if (held.current && document.activeElement === document.body) (back ?? rest())?.focus({ preventScroll: true });
+    if (held.current && document.activeElement === document.body) (back ?? rest(read.current))?.focus({ preventScroll: true });
   });
   return {
-    from: (event) => { opener.current = event.currentTarget; },
+    from: (event) => { opener.current = event.currentTarget; hold(); },
     hold,
-    // A window that is left keeps its focus where it was, though that is a blur too.
-    keep: { onFocus: hold, onBlur: (event) => { held.current = event.currentTarget.contains(document.activeElement); } },
+    comes,
+    keep: {
+      onFocus: ({ target }) => { hold(); read.current = target.closest(READ) !== null; },
+      // A window that is left keeps its focus where it was, though that is a blur too.
+      onBlur: (event) => { held.current = event.currentTarget.contains(document.activeElement); },
+    },
   };
 }
 
 const SETTLE_MS = 400;
 
 /**
- * The second tap of a double one lands on what has just come, or on what was under it, and nobody meant that: for a moment no press is taken.
- * It is held from its start, or it would take the focus from the box that has just opened. `still` says whether it held one.
+ * The second tap of a double one lands on what has just come, or on what was under it, and nobody meant that: `settle` takes no press for a moment
+ * after the last one. `still` hears every press, and says whether it held it: from its start, or it would take the focus from the box that has
+ * just opened.
  */
 export function useSettle() {
+  const pressed = useRef(-Infinity);
   const until = useRef(-Infinity);
   const still = (event) => {
-    if (event.timeStamp >= until.current) return false;
+    if (event.timeStamp >= until.current) { pressed.current = event.timeStamp; return false; }
     event.preventDefault();
     event.stopPropagation();
     return true;
   };
-  return { settle: (event) => { until.current = event.timeStamp + SETTLE_MS; }, still };
+  return { settle: () => { until.current = pressed.current + SETTLE_MS; }, still };
 }
 
 /* ---- the clock ---- */
@@ -110,12 +119,14 @@ const FRAMES = Object.freeze({ next: (run) => requestAnimationFrame(run), cancel
  *   - With reduced motion no frame is asked for: each press goes on by one note, and the one after the last ends it. Turned on in the middle, it
  *     stops the frames where they are; turned off, they go on from there.
  *   - Another notebook ends it.
+ *   - It takes a note from nobody who reads it: with somebody on its page (`reading`) it ends there, and does not go on to the next one.
  *   - Tests hand in a clock and step it themselves (`clock`).
  * @param {object|null} fill   fillOf(notebook, dates); the same object as long as it is the same notebook
+ * @param {() => boolean} p.reading         whether somebody is on the page of the note that shows
  * @param {(id: string) => void} p.onRest   it ended, or was stopped, on this note
  * @returns {{ t: number|null, last: boolean, press: () => void, stop: () => void }}   `t` is null while nothing plays; `last`: no note comes after this one
  */
-export function useYearPlay(fill, { reducedMotion = false, onRest = null, clock = FRAMES } = {}) {
+export function useYearPlay(fill, { reducedMotion = false, reading = null, onRest = null, clock = FRAMES } = {}) {
   const [kept, setKept] = useState({ fill, t: null });
   const frame = useRef(null);
   const t = kept.fill === fill ? kept.t : null;
@@ -130,9 +141,11 @@ export function useYearPlay(fill, { reducedMotion = false, onRest = null, clock 
   const run = (from) => {
     let [at, was] = [from, null];
     const tick = (stamp) => {
-      at += was === null ? 0 : Math.min(MOST_MS, stamp - was);
+      const next = at + (was === null ? 0 : Math.min(MOST_MS, stamp - was));
       was = stamp;
-      if (at >= fill.end) { rest(fill, fill.end); return; }
+      if (next >= fill.end) { rest(fill, fill.end); return; }
+      if (reading?.() && fillAt(fill, next).id !== fillAt(fill, at).id) { rest(fill, at); return; }
+      at = next;
       setKept({ fill, t: at });
       frame.current = clock.next(tick);
     };

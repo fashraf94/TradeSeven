@@ -17,17 +17,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host;
 let root;
 let room;
-let keyed;
 let warned;
 let time = 0;
 const sizes = ['clientWidth', 'clientHeight'].map((side) => [side, Object.getOwnPropertyDescriptor(Element.prototype, side)]);
 
 beforeEach(() => {
   room = null;
-  keyed = false;
-  // Whether the focus is one that a browser shows, of the keys and not of the mouse: jsdom does not know, so the test says it.
-  const { matches } = Element.prototype;
-  vi.spyOn(Element.prototype, 'matches').mockImplementation(function read(query) { return query === ':focus-visible' ? keyed : matches.call(this, query); });
   warned = vi.spyOn(console, 'error');
   // The notebook has the room of the test; whatever else measures itself keeps its usual size.
   const size = (side) => function read() { return room && this.hasAttribute('data-notebook') ? room[side] : 0; };
@@ -92,8 +87,8 @@ const point = (name, x, y, its = {}) => {
   act(() => { one('card').dispatchEvent(event); });
 };
 const drag = (dx, dy = 0, pointerType = 'touch') => { point('pointerdown', 200, 300, { pointerType }); point('pointerup', 200 + dx, 300 + dy, { pointerType }); };
-/** A press, a second after whatever came before it; `soon`, the second tap of a double one. */
-const press = (el, { soon = false, ...at } = {}) => send(el, new MouseEvent('click', { bubbles: true, cancelable: true, ...at }), soon ? 150 : 1000);
+/** A press, a second after whatever came before it; `soon`, the second tap of a double one, or as many milliseconds as it says. */
+const press = (el, { soon = false, ...at } = {}) => send(el, new MouseEvent('click', { bubbles: true, cancelable: true, ...at }), soon === true ? 150 : soon || 1000);
 const key = (name, el = document.activeElement, its = {}) => send(el, new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...its }));
 const pin = (id) => one(`[data-notebook-pin="${id}"]`);
 const shelf = (id) => one(`button[data-notebook-shelf="${id}"]`);
@@ -108,9 +103,9 @@ const write = (words) => act(() => {
   box.dispatchEvent(new Event('input', { bubbles: true }));
 });
 const submit = async () => {
-  const event = new Event('submit', { bubbles: true, cancelable: true });
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true });
   Object.defineProperty(event, 'timeStamp', { value: time += 1000 });
-  await act(async () => { host.querySelector('form').dispatchEvent(event); });
+  await act(async () => { host.querySelector('form [type="submit"]').dispatchEvent(event); });
 };
 
 describe('the phone: one note at a time', () => {
@@ -383,22 +378,47 @@ describe('where the keys are', () => {
     expect([one('page'), document.activeElement]).toEqual([null, box]);
     box.remove();
   });
-  it('nor is it when the room turns back and a note lies open again; what holds the notebook is not somewhere else', () => {
+  it('nor is it when the room turns back and a note lies open again; what somebody opens takes it from wherever it was', () => {
     const box = document.body.appendChild(document.createElement('input'));
     const { resize } = roomOf();
-    show();
+    show({ onAddNote: vi.fn() });
     press(one('open'));
     resize(1080, 740);
     act(() => box.focus());
     resize(390, 735);
     expect([one('page') !== null, document.activeElement]).toEqual([true, box]);
-    box.remove();
     press(one('back'));
-    // The page's own window may have it, as it has when it has just come.
-    host.tabIndex = -1;
-    act(() => host.focus());
+    expect(document.activeElement).toBe(box);
+    // A screen reader presses a button without moving the focus to it.
     press(one('open'));
     expect(document.activeElement).toBe(one('back'));
+    press(one('back'));
+    act(() => box.focus());
+    press(one('add'));
+    expect(document.activeElement).toBe(host.querySelector('textarea'));
+    box.remove();
+  });
+  it('a row that goes with its shelf leaves it on the page it was on, and so does a room that turns: the year goes on', () => {
+    const { resize } = roomOf();
+    const clock = clockOf();
+    resize(900, 700);
+    show({ reducedMotion: false, clock });
+    press(one('fill'));
+    clock.frame();
+    // Where it was before that does not count.
+    for (const last of ['[data-notebook-part-tab="proof"]', '[data-notebook-row="average"]']) act(() => one(last).focus());
+    for (const id of ['phone', 'sold', 'reports']) {
+      clock.until(() => one('note').dataset.notebookNote === id);
+      expect(document.activeElement, id).toBe(one('right').previousElementSibling);
+    }
+    clock.toEnd();
+    expect(one('note').dataset.notebookNote).toBe('chips');
+    resize(390, 735);
+    act(() => one('fill').focus());
+    press(one('fill'));
+    clock.frame();
+    resize(900, 700);
+    expect([clock.asked, document.activeElement]).toEqual([true, one('right').previousElementSibling]);
   });
   it('a window that is left and comes back finds it where it was', () => {
     show();
@@ -673,6 +693,13 @@ describe('a note, opened', () => {
     expect(one('proof').textContent).not.toContain('2015');
     expect(one('proof').getAttribute('aria-label')).toContain('2015: 44 of 100; 2016: 45 of 100');
   });
+  it('a name stands in the middle of its column, also where it is wider than that', () => {
+    show();
+    press(pin('microsoft'));
+    const names = all('part').flatMap((part) => [...part.children]).filter((said) => /^(’|20)\d\d$/.test(said.textContent));
+    expect(names).toHaveLength(APPLE.notes.find((note) => note.id === 'microsoft').proof.years.length);
+    for (const { style } of names) expect([style.left, style.right, style.transform]).toEqual(['50%', '', 'translateX(-50%)']);
+  });
   it('a day the price did not move is neither up nor down', () => {
     const still = { ...APPLE.notes.find((note) => note.id === 'reports') };
     still.proof = { ...still.proof, moves: [{ day: '2026-01-29', pct: 1 }, { day: '2026-04-30', pct: 0 }, { day: '2026-07-30', pct: -1 }] };
@@ -801,6 +828,14 @@ describe('the year, played again', () => {
     press(one('fill'));
     press(one('fill'), { soon: true });
     expect([clock.asked, one('fill').textContent, card()]).toEqual([false, 'Watch it fill', 'phone']);
+    // Nor is it for a pin that stands there now. It makes the rest no longer: a press after it is heard.
+    press(one('fill'));
+    clock.until(() => card() === 'microsoft');
+    press(pin('average'));
+    press(pin('sold'), { soon: true });
+    expect([clock.asked, card()]).toEqual([false, 'average']);
+    press(pin('sold'), { soon: 300 });
+    expect(card()).toBe('sold');
     // Note by note each press counts, but for the one behind the first and the one behind the last.
     show({ clock });
     press(one('fill'));
@@ -826,6 +861,27 @@ describe('the year, played again', () => {
       expect([before > 0, asks(), one('unknown')], `${size}`).toEqual([true, 0, null]);
       // The one note of that day is the only place on its shelf: one dot, between two buttons that stay as long as the year is played.
       if (!size) expect(step(1).previousElementSibling.childElementCount).toBe(1);
+    }
+  });
+  it('a press that ends nothing holds no other one back: “Stop” is heard right behind it', () => {
+    const clock = clockOf();
+    show({ reducedMotion: false, clock });
+    press(one('fill'));
+    clock.frame();
+    press(one('key'));
+    press(one('fill'), { soon: true });
+    expect([clock.asked, one('fill').textContent]).toEqual([false, 'Watch it fill']);
+  });
+  it('a step or a swipe from a day of the year goes on along today’s shelf, also where one note stood alone', () => {
+    for (const goOn of [() => press(step(1)), () => drag(-80)]) {
+      const clock = clockOf();
+      act(() => root.render(null));
+      show({ reducedMotion: false, clock });
+      press(one('fill'));
+      clock.until(() => card() === 'phone');
+      expect(text('place')).toBe('1 of 1');
+      goOn();
+      expect([clock.asked, card(), text('place')]).toEqual([false, 'sales', '2 of 3']);
     }
   });
   it('goes on from where it was after the tab was away, and asks for nothing once the page is gone', () => {
@@ -1289,19 +1345,25 @@ describe('the desktop: two pages', () => {
     press(story, { soon: true });
     expect([clock.asked, story.getAttribute('aria-selected')]).toEqual([false, 'true']);
   });
-  it('going to that page with the keys stops the year there, before it goes on under them; the mouse does so with its press', () => {
+  it('the year takes a note from nobody who has gone to its page: it ends there, and does not go on to the next one', () => {
     room = [900, 700];
-    for (const keys of [true, false]) {
-      const clock = clockOf();
-      act(() => root.render(null));
-      show({ reducedMotion: false, clock });
-      press(one('fill'));
-      clock.frame();
-      keyed = keys;
-      const tab = one('[data-notebook-part-tab="proof"]');
-      act(() => tab.focus());
-      expect([clock.asked, one('note').dataset.notebookNote, document.activeElement], `${keys}`).toEqual([!keys, 'average', tab]);
-    }
+    const clock = clockOf();
+    show({ reducedMotion: false, clock });
+    press(one('fill'));
+    clock.frame();
+    const tab = one('[data-notebook-part-tab="proof"]');
+    act(() => tab.focus());
+    clock.toEnd();
+    expect([one('note').dataset.notebookNote, document.activeElement, one('fill').textContent, pinned().length]).toEqual(['average', tab, 'Watch it fill', 10]);
+    // To another day of the same note it does go on.
+    act(() => tab.blur());
+    press(one('fill'));
+    clock.until(() => one('note').dataset.notebookNote === 'microsoft');
+    act(() => one('[data-notebook-part-tab="proof"]').focus());
+    clock.until(() => text('chip') === 'Stopped');
+    expect(clock.asked).toBe(true);
+    clock.toEnd();
+    expect([one('note').dataset.notebookNote, document.activeElement]).toEqual(['microsoft', one('[data-notebook-part-tab="proof"]')]);
   });
   it('the second tap of a double one is not for the row that has come to stand there as the year stopped', () => {
     for (const size of [[1240, 700], [900, 700]]) for (const reducedMotion of [false, true]) {
@@ -1337,6 +1399,21 @@ describe('the desktop: two pages', () => {
     // One of another year has its year.
     show({ notebook: { ...APPLE, since: '2025-12-01', plans: [{ id: 'last', from: '2025-12-01', to: '2026-03-02', entry: 283.1, exit: 294.42, movePct: 4 }] } });
     expect(came().getAttribute('aria-label')).toBe('Our plan of Dec 1, 2025: +4.0%');
+  });
+  it('as long as we own it the dot of the day has the color of the thick line, which is no longer than that dot at first', () => {
+    const dot = () => [...one('year').querySelectorAll('span')].find((el) => el.style.boxShadow.includes('12px')).style.background;
+    const plans = [{ ...APPLE.plans[0], from: FIRST_LOOK.today, to: null, exit: null, movePct: null }];
+    show({ notebook: { ...FIRST_LOOK, plans } });
+    expect([text('key'), dot()]).toEqual(['The thick line is when we owned it. No notes yet.', NB.violet]);
+    show({ notebook: FIRST_LOOK });
+    expect(dot()).toBe(NB.ink);
+    // In the year as it was: we were in from March 23 to April 27, and again on July 27.
+    show();
+    expect(dot()).toBe(NB.ink);
+    for (const [day, ink] of [['Mar 20', NB.ink], ['Mar 23', NB.violet], ['Apr 8', NB.violet], ['May 13', NB.ink], ['May 28', NB.ink], ['Jun 10', NB.ink], ['Jun 10', NB.ink], ['Jul 27', NB.violet], ['Aug 5', NB.ink]]) {
+      press(one('fill'));
+      expect([text('key'), dot()]).toEqual([day, ink]);
+    }
   });
   it('a plan that began today is in the picture today, and not on the last day that has a price', () => {
     const plans = [{ id: 'new', from: '2026-12-31', to: null, entry: 341, exit: null, movePct: null }];

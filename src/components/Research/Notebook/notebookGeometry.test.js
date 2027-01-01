@@ -39,6 +39,13 @@ describe('placing words', () => {
     expect(placeWords([word('a', 3, 60)], { w: 200, bottom: 120 })[0].left).toBe(0);
     expect(placeWords([word('a', 198, 60)], { w: 200, bottom: 120 })[0].left).toBe(140);
   });
+  it('a word goes to the other side of its point where it would stand nearer to one that is not its own', () => {
+    const top = (others) => placeWords([{ ...word('a', 100, 60), others }], { w: 200, bottom: 120 })[0].top;
+    expect([top([]), top([[100, 90]]), top([[100, 52]]), top([[20, 60], [100, 52]])]).toEqual([38, 38, 67, 67]);
+    // Where every free place is nearer to another one it takes such a place: that is better than no word.
+    const others = Array.from({ length: 21 }, (_, i) => [i * 10, 84]);
+    expect(placeWords([{ ...word('a', 100, 60), others }], { w: 200, bottom: 120, taken: [{ left: 0, top: 0, right: 200, bottom: 58 }] })[0]).toEqual({ text: 'a', left: 70, top: 67, clash: false });
+  });
   it('keeps off the words before it, and off what was there already', () => {
     const [a, b] = placeWords([word('a', 100, 60), word('b', 104, 60)], { w: 200, bottom: 120 });
     expect(apart(boxOf(a, 60, 15), boxOf(b, 60, 15))).toBe(true);
@@ -259,6 +266,14 @@ describe('the year with its pins', () => {
     expect(pointsOf(on(day, day.last).inside)).toEqual([[x, y], [x, y]]);
     expect(pointsOf(on(apple, apple.last).inside)).toHaveLength(apple.spans.reduce((sum, span) => sum + span.b - span.a + 1, 0));
   });
+  it('says whether we own it on a day: from the one we came in on to the last one before we left', () => {
+    const { dates } = shownPrices(APPLE);
+    const owned = (picture, day) => linesTo(picture, placeOf(dates, day), day).owned;
+    // In on March 23 and out on April 28.
+    expect(['2026-03-20', '2026-03-23', '2026-04-27', '2026-04-28', '2026-12-30'].map((day) => owned(apple, day))).toEqual([false, true, true, false, false]);
+    const open = draw({ ...APPLE, plans: [{ ...APPLE.plans[2], to: null, exit: null, movePct: null }] });
+    expect([open.spans[0].from, '2026-12-30'].map((day) => owned(open, day))).toEqual([true, true]);
+  });
   it('a plan is there from the day it began, also where that day has no price', () => {
     // Followed on a Saturday: its place is Friday's, and on Friday it had not begun.
     const { dates } = shownPrices(APPLE);
@@ -374,6 +389,16 @@ describe('a habit’s own pictures', () => {
     expect(names(14, 260)).toEqual(['', '’12', '', '’14', '', '’16', '', '’18', '', '’20', '', '’22', '', '’24']);
     expect(names(27, 260).slice(-7)).toEqual(['’31', '', '', '’34', '', '', '’37']);
   });
+  it('where two numbers would touch, only a year with a name has its number', () => {
+    const columns = (count) => yearColumns(Array.from({ length: count }, (_, i) => ({ year: 2011 + i, value: 60 })), 50, 260, 150).columns;
+    // Two digits are 14.4 wide at their size: seventeen of them stand beside each other there.
+    expect(columns(17).filter(({ number }) => number === null)).toEqual([]);
+    for (const count of [18, 27, 40]) {
+      expect(columns(count).map(({ number }) => number !== null)).toEqual(columns(count).map(({ name }) => name !== ''));
+      const told = columns(count).filter(({ number }) => number !== null).map(({ left, wide }) => left + wide / 2);
+      for (const [i, at] of told.slice(1).entries()) expect(at - told[i]).toBeGreaterThan(14.5);
+    }
+  });
 });
 
 describe('the picture of one plan', () => {
@@ -421,20 +446,16 @@ describe('the picture of one plan', () => {
     const weekend = draw(APPLE.prices, { id: 'p', from: '2026-04-11', to: '2026-04-14', entry: 262, exit: 259 }, {});
     expect(pointsOf(weekend.inside)).toHaveLength(3);
   });
-  it('two prices that stand close together have each its own side: the higher one over its point, the lower one under it', () => {
+  it('no word stands nearer to the point of another one than to its own, however close together they are', () => {
     const { dates, closes } = APPLE.prices;
-    const far = ({ left, top, text }, { x, y }) => Math.hypot(Math.max(left - x, 0, x - left - text.length * 7), Math.max(top - y, 0, y - top - 15));
-    const at = (i, days, pct, w, h) => draw(APPLE.prices, { id: 'p', from: dates[i], to: dates[i + days], entry: closes[i] * (1 - pct / 200), exit: closes[i + days] * (1 + pct / 200) }, {}, w, h);
-    // In and out on one day: no word stands at the other's point.
-    for (const w of [258, 326]) for (const h of [110, 156]) for (let i = 10; i < dates.length; i += 9) for (const pct of [-3, -0.5, 0.5, 3]) {
-      const { words: [bought, sold], dots: [came, left] } = at(i, 0, pct, w, h);
-      expect([far(bought, came) <= far(bought, left), far(sold, left) <= far(sold, came)], `${dates[i]} ${pct} ${w}x${h}`).toEqual([true, true]);
+    const far = ({ left, top, text }, { x, y }) => Math.hypot(Math.max(left - x, 0, x - left - text.length * 7 - 2), Math.max(top - y, 0, y - top - 15));
+    const wrong = [];
+    for (const days of [0, 1, 2, 6]) for (const [w, h] of [[326, 156], [358, 190]]) for (let i = 10; i < dates.length - 20; i += 9) for (const pct of [-1.5, -0.5, 0.5, 1.5]) for (const later of [null, dates[i + days + 12]]) {
+      const plan = { id: 'p', from: dates[i], to: dates[i + days], entry: closes[i] * (1 - pct / 200), exit: closes[i + days] * (1 + pct / 200) };
+      const { words, dots } = draw(APPLE.prices, plan, { later }, w, h);
+      if (words.length !== dots.length || words.some((word, k) => dots.some((dot) => far(word, dots[k]) > far(word, dot) + 0.15))) wrong.push([plan.from, days, pct, `${w}x${h}`, later]);
     }
-    // Also where the price runs over it on that side, and for two days beside each other.
-    for (const [day, days, pct, h] of [['2026-10-29', 0, 0.5, 190], ['2025-11-17', 1, -0.5, 110], ['2025-12-29', 1, 0.5, 110], ['2026-08-27', 1, -0.5, 156]]) {
-      const { words: [bought, sold], dots: [came, left] } = at(placeOf(dates, day), days, pct, 258, h);
-      expect(Math.sign(bought.top - sold.top), day).toBe(Math.sign(came.y - left.y));
-    }
+    expect(wrong).toEqual([]);
   });
   it('leaves out no word that has a free place', () => {
     const plan = { id: 'p', from: '2026-07-02', to: '2026-07-31', entry: 308.63, exit: 308.91 };

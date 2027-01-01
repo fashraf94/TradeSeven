@@ -245,20 +245,21 @@ function CardNote({ note, notebook, shelf, figures, tall }) {
 
 /**
  * The card under the shelves: one note, or what is still unknown. It keeps one height, whatever stands in it; its picture takes the room the
- * words leave. A swipe of one finger goes on to the next one, as its buttons do. `steady`: they stay on a shelf with one note as well, so that
- * the year, which goes from shelf to shelf, takes them from under nobody's finger and nobody's focus.
+ * words leave. A swipe of one finger goes on to the next one, as its buttons do. `steady`: they are there on a shelf with one note as well, or the
+ * year, which goes from shelf to shelf, would take them away from whoever has the focus on them.
  */
 export function NoteCard({ note, notebook, shelf, places, at, onStep, onOpen, act, figures, tall, reducedMotion, steady = false }) {
   const [from, setFrom] = useState(null);
   const { ink } = SHELF_LOOK[shelf];
   const place = note?.id ?? ASK;
+  const more = places.length > 1 || steady;
   // A second finger is a pinch: what the first one began is over.
   const down = ({ isPrimary, pointerType, clientX, clientY }) => setFrom(isPrimary === false || pointerType === 'mouse' ? null : [clientX, clientY]);
   const up = (event) => {
     if (!from) return;
     const [dx, dy] = [event.clientX - from[0], event.clientY - from[1]];
     setFrom(null);
-    if (places.length > 1 && Math.abs(dx) > SWIPE && Math.abs(dx) > 1.6 * Math.abs(dy)) onStep(dx < 0 ? 1 : -1);
+    if (more && Math.abs(dx) > SWIPE && Math.abs(dx) > 1.6 * Math.abs(dy)) onStep(dx < 0 ? 1 : -1);
   };
   const ask = notebook.unknown?.[shelf];
   return (
@@ -276,7 +277,7 @@ export function NoteCard({ note, notebook, shelf, places, at, onStep, onOpen, ac
           : ask ? <Unknown ask={ask} shelf={shelf} act={act} figures={figures} /> : <p style={{ margin: 'auto', fontSize: 14, lineHeight: '20px', color: NB.soft }}>{COPY.nothing}</p>}
       </motion.div>
       <div style={{ flex: 'none', display: 'flex', alignItems: 'center', height: 46 }}>
-        {places.length > 1 || steady ? (
+        {more ? (
           <>
             <Square label={COPY.before} onClick={() => onStep(-1)} data-notebook-step="-1" style={{ marginLeft: -14 }}><Icon name="back" /></Square>
             <Places places={places} at={at} ink={ink} />
@@ -472,7 +473,7 @@ const OWN_LETTERS = 140;
  * A few words of the player's own. It is there while its form is closed, so the words are not lost with it: they go once they are saved. A save
  * goes on without its form, and what comes back later moves nobody: only a form that is still open is done with it (`onKept`).
  * @param {((words: string) => Promise<string>) | null} p.onSave   answers with the note's id. Without it a save fails: the page took it away
- * @param {(event: object) => void} p.onSend                       a save begins
+ * @param {() => void} p.onSend                                    a save begins
  * @param {(failed: boolean) => void} p.onFailed                   whether words of theirs wait here that could not be saved
  */
 export function OwnNote({ open, name, onSave, onSend, onKept, onFailed, onClose, big = false, reducedMotion = false }) {
@@ -487,7 +488,7 @@ export function OwnNote({ open, name, onSave, onSend, onKept, onFailed, onClose,
     event.preventDefault();
     const text = words.trim();
     if (!text || state === 'saving') return;
-    onSend(event);
+    onSend();
     turn('saving');
     let note;
     try { note = await onSave(text); } catch { turn('failed'); return; }
