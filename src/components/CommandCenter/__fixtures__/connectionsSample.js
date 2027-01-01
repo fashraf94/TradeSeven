@@ -5,7 +5,7 @@
 // built on it, and no file that ships may take it (hub/connectionsData.test.js holds that).
 // Changed from the drawing's sample in two ways:
 //   - THE ROWS WITHOUT A SOURCE have the made-up one below: in the real file every row has one, so the screens need one path only.
-//   - FOUR PLACES HAVE FEWER ROWS, so that the sample holds every case of "All places" (three rows or more): Pipelines has none, Hospitals one,
+//   - FOUR PLACES HAVE FEWER ROWS, so that the sample holds every case of a place to start from (three rows or more): Pipelines has none, Hospitals one,
 //     Nuclear fuel and Business software two. Natural gas's row to Pipelines is still in the list, and no screen shows it.
 
 /** The source of a row that has none in the drawing. */

@@ -110,7 +110,7 @@ export function createConnectionsPanel(load) {
                 <Body
                   kept={plans.walk}
                   bleed={phone ? 14 : 0}
-                  above={phone ? 0 : 64}
+                  above={phone ? 0 : 6}
                   onDirection={(place) => toBox(way, place.direction, place.offeredId)}
                   onCompany={(company) => toBox(way, company.symbol)}
                   reducedMotion={reducedMotion}

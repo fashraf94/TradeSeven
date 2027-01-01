@@ -1,11 +1,11 @@
 // src/components/CommandCenter/hub/connectionsModel.test.js
 //
-// Connections — what a place has around it, and the walk, on a small world made here (connectionsModel.js). The sample the screens are built on has its
-// own rows in connectionsData.test.js.
+// Connections — what a place has around it, the first screen's groups, and the walk, on a small world made here (connectionsModel.js). The sample the
+// screens are built on, and the real file, have their own rows in connectionsData.test.js.
 
 import { describe, expect, it } from 'vitest';
 import {
-  AT_FIRST, GROUPS, ROWS_TO_START, THINGS_TO_WALK, close, endWay, groupsIn, middleOf, openRowOf, pageDayOf, placeOf, press, rowsOf, shownGroupOf, startsOf, turnTo, walkTo,
+  AT_FIRST, GROUPS, KINDS, MOST_OF_A_KIND, ROWS_TO_START, THINGS_TO_WALK, close, endWay, groupsIn, kindsOf, middleOf, openRowOf, pageDayOf, placeOf, press, rowsOf, shownGroupOf, shownKindOf, startsOf, toKind, turnTo, walkTo,
 } from './connectionsModel';
 
 const row = (to) => ({ to, say: `On ${to}.`, fact: 'A fact.', source: 'Someone', day: '2026-05-06', url: 'https://example.com' });
@@ -52,7 +52,7 @@ describe('a source\'s day', () => {
   });
 });
 
-describe('"All places" holds the places with three rows or more', () => {
+describe('the places to start from are those with three rows or more', () => {
   it('three is the number', () => expect(ROWS_TO_START).toBe(3));
 
   it('in the file\'s order: one with exactly three is there; one with two, with one and with none is not', () => {
@@ -74,31 +74,89 @@ describe('"All places" holds the places with three rows or more', () => {
   });
 });
 
+describe('the first screen\'s groups', () => {
+  it('the five of the approved page, in its order, each with its places in theirs; the fifth\'s name is not approved', () => {
+    expect(KINDS.map(({ id, isApproved, places }) => [id, isApproved, places.join(' ')])).toEqual([
+      ['computers', true, 'chips memory data-centers phones fast-links cooling business-software'],
+      ['chipmaking', true, 'chip-factories chip-making-machines machine-parts testing-and-packaging design-software factory-robots'],
+      ['power', true, 'power-plants power-lines grid-equipment building-crews heavy-machines'],
+      ['materials', true, 'copper natural-gas water materials-and-gases nuclear-fuel pipelines'],
+      ['everyday', false, 'cars homes hospitals home-internet'],
+    ]);
+  });
+
+  /** `full` places with three rows each and `thin` ones with two, and what shows of them by these groups. */
+  const shownOf = (full, thin, kinds) => {
+    const world = ['a', 'b', 'c'];
+    const places = [...[...full].reverse().map((id) => place(id, { needs: world })), ...thin.map((id) => place(id, { needs: world.slice(0, 2) })), ...world.map((id) => place(id, { goesWith: world.filter((to) => to !== id) }))];
+    return kindsOf(places, kinds).map(({ id, places: its }) => [id, its.map((one) => one.id).join(' ')]);
+  };
+  const ofKind = (id, places, isApproved = true) => ({ id, isApproved, places: places.split(' ') });
+
+  it('a group shows its places with three rows or more, in the group\'s own order, whatever the file\'s is; one whose places all have fewer does not show', () => {
+    expect(shownOf(['one', 'two', 'three'], ['four', 'five'], [ofKind('first', 'three four one'), ofKind('thin', 'four five'), ofKind('last', 'two')])).toEqual([['first', 'three one'], ['last', 'two']]);
+    expect(shownOf([], ['four'], [ofKind('thin', 'four')])).toEqual([]);
+    // One that the file does not have is passed by.
+    expect(shownOf(['one'], [], [ofKind('first', 'gone one')])).toEqual([['first', 'one']]);
+  });
+
+  it('six at most: a seventh place waits, and it is the last in the group\'s order', () => {
+    expect(MOST_OF_A_KIND).toBe(6);
+    const seven = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'];
+    expect(shownOf(seven, [], [ofKind('many', seven.join(' '))])).toEqual([['many', 'p1 p2 p3 p4 p5 p6']]);
+    // One of the first six with too few rows makes room for it.
+    expect(shownOf(seven.filter((id) => id !== 'p2'), ['p2'], [ofKind('many', seven.join(' '))])).toEqual([['many', 'p1 p3 p4 p5 p6 p7']]);
+  });
+
+  it('a group whose name is not approved never shows, whatever the file holds; the yes alone shows it', () => {
+    const { places } = KINDS.at(-1);
+    const all = KINDS.flatMap((kind) => kind.places);
+    expect(shownOf(all, [], KINDS).map(([id]) => id)).toEqual(['computers', 'chipmaking', 'power', 'materials']);
+    expect(shownOf([...places], [], KINDS)).toEqual([]);
+    for (const mark of [false, undefined, null, 'yes', 1]) expect(shownOf([...places], [], [{ ...KINDS.at(-1), isApproved: mark }]), String(mark)).toEqual([]);
+    expect(shownOf([...places], [], [{ ...KINDS.at(-1), isApproved: true }])).toEqual([['everyday', 'cars homes hospitals home-internet']]);
+  });
+
+  it('the one that was asked for, and the first where that one does not show or none was', () => {
+    const kinds = [{ id: 'first', places: [] }, { id: 'second', places: [] }];
+    const shown = (kind) => shownKindOf({ ...AT_FIRST, kind }, kinds)?.id;
+    expect([shown(null), shown('second'), shown('everyday')]).toEqual(['first', 'second', 'first']);
+    expect(shownKindOf(AT_FIRST, [])).toBeNull();
+  });
+});
+
 describe('the walk', () => {
   const start = walkTo(AT_FIRST, 'mill');
   const on = walkTo(start, 'bakery');
 
   it('nothing picked: no place in the middle, and nothing seen', () => {
-    expect([middleOf(AT_FIRST), AT_FIRST.seen, AT_FIRST.open, AT_FIRST.group]).toEqual([null, [], null, null]);
+    expect([middleOf(AT_FIRST), AT_FIRST.seen, AT_FIRST.open, AT_FIRST.group, AT_FIRST.kind]).toEqual([null, [], null, null, null]);
     expect(Object.isFrozen(AT_FIRST)).toBe(true);
   });
 
   it('a step adds the place to the way, puts it in the middle and marks it seen, with no stop open', () => {
-    expect(start).toEqual({ way: ['mill'], open: null, group: null, seen: ['mill'] });
-    expect(walkTo({ ...start, open: 'bakery', group: 'goesWith' }, 'bakery')).toEqual({ way: ['mill', 'bakery'], open: null, group: null, seen: ['mill', 'bakery'] });
+    expect(start).toEqual({ way: ['mill'], open: null, group: null, seen: ['mill'], kind: null });
+    expect(walkTo({ ...start, open: 'bakery', group: 'goesWith' }, 'bakery')).toEqual({ way: ['mill', 'bakery'], open: null, group: null, seen: ['mill', 'bakery'], kind: null });
     expect(middleOf(on)).toBe('bakery');
   });
 
   it('a place already on the way is gone back to: the later ones fall away, and their ticks stay', () => {
     const far = walkTo(walkTo(on, 'town'), 'iron');
     expect(far.way).toEqual(['mill', 'bakery', 'town', 'iron']);
-    expect(walkTo(far, 'bakery')).toEqual({ way: ['mill', 'bakery'], open: null, group: null, seen: ['mill', 'bakery', 'town', 'iron'] });
+    expect(walkTo(far, 'bakery')).toEqual({ way: ['mill', 'bakery'], open: null, group: null, seen: ['mill', 'bakery', 'town', 'iron'], kind: null });
   });
 
   it('"All places" ends the way and keeps the ticks; the next one starts a new way', () => {
     const ended = endWay({ ...on, open: 'town', group: 'boughtBy' });
-    expect(ended).toEqual({ way: [], open: null, group: null, seen: ['mill', 'bakery'] });
-    expect(walkTo(ended, 'mill')).toEqual({ way: ['mill'], open: null, group: null, seen: ['mill', 'bakery'] });
+    expect(ended).toEqual({ way: [], open: null, group: null, seen: ['mill', 'bakery'], kind: null });
+    expect(walkTo(ended, 'mill')).toEqual({ way: ['mill'], open: null, group: null, seen: ['mill', 'bakery'], kind: null });
+  });
+
+  it('the first screen\'s group stays what it was when the way began, through every step and "All places"', () => {
+    const opened = toKind(AT_FIRST, 'power');
+    expect(opened).toEqual({ ...AT_FIRST, kind: 'power' });
+    const far = turnTo(walkTo(walkTo(opened, 'mill'), 'bakery'), 'boughtBy');
+    expect([walkTo(far, 'mill'), press(far, rowsOf(WORLD, 'bakery')[0]), close(far), far, endWay(far)].map(({ kind }) => kind)).toEqual(['power', 'power', 'power', 'power', 'power']);
   });
 
   it('a stop opens with a press and closes with the next; another one takes its place', () => {
@@ -123,9 +181,9 @@ describe('the walk', () => {
   });
 
   it('no step changes the walk it was handed', () => {
-    const held = Object.freeze({ way: Object.freeze(['mill']), open: 'river', group: 'needs', seen: Object.freeze(['mill']) });
+    const held = Object.freeze({ way: Object.freeze(['mill']), open: 'river', group: 'needs', seen: Object.freeze(['mill']), kind: 'power' });
     const rows = rowsOf(WORLD, 'mill');
-    expect(() => [walkTo(held, 'bakery'), walkTo(held, 'mill'), press(held, rows[1]), close(held), turnTo(held, 'boughtBy'), endWay(held)]).not.toThrow();
-    expect(held).toEqual({ way: ['mill'], open: 'river', group: 'needs', seen: ['mill'] });
+    expect(() => [walkTo(held, 'bakery'), walkTo(held, 'mill'), press(held, rows[1]), close(held), turnTo(held, 'boughtBy'), toKind(held, 'materials'), endWay(held)]).not.toThrow();
+    expect(held).toEqual({ way: ['mill'], open: 'river', group: 'needs', seen: ['mill'], kind: 'power' });
   });
 });

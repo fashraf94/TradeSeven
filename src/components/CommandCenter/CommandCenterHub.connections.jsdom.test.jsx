@@ -4,7 +4,7 @@
 //
 // Connections in the connected hub, at both sites (the plan thread's page of Dec 30, 2026): who has the tab at each value of its switch and what everyone
 // else sees; the way from a place, or from a company, into the box on Plans, and when nothing goes in; the focus there, with a board and without one; and
-// that the walk is kept over another tab and is not the next player's. The screens on their own are Connections.jsdom.test.jsx's. The sample's places
+// that the walk, and the first screen's open group, are kept over another tab and are not the next player's. The screens on their own are Connections.jsdom.test.jsx's. The sample's places
 // stand in for the data file here, so these rows hold whatever that file says.
 
 import React, { act } from 'react';
@@ -216,6 +216,25 @@ describe.each(SITES)('the tab, %s', (site) => {
     expect([part('first') !== null, way()]).toEqual([true, []]);
     await go('from="fast-links"');
     expect(ticks()).toEqual([]);
+  });
+
+  it('the group of the first screen that is open is kept over another section and another screen of the app; the next player has the first', async () => {
+    const shown = () => part('kind-places').dataset.hubConnectionsKindPlaces;
+    await enter(site, A.empty);
+    expect(shown()).toBe('computers');
+    await go('kind="chipmaking"', 'kind="power"');
+    for (const name of ['Plans', 'Connections']) await pickSection(name);
+    expect(shown()).toBe('power');
+    mounted.unmount();
+    mounted = await openHub(CommandCenterHub, site, layout);
+    await pickSection('Connections');
+    expect(shown()).toBe('power');
+    f.reads.identity = { resolved: true, uid: null, authEpoch: 3 };
+    await mounted.again();
+    f.reads.identity = { resolved: true, uid: 'uid-B', authEpoch: 4 };
+    await mounted.again();
+    await pickSection('Connections');
+    expect(shown()).toBe('computers');
   });
 
   it('a player who no longer has it is on Plans', async () => {

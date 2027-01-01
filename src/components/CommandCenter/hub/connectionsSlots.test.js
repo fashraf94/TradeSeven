@@ -1,10 +1,10 @@
 // src/components/CommandCenter/hub/connectionsSlots.test.js
 //
-// Connections — where everything stands on the map (connectionsSlots.js). The numbers are typed here from the approved drawing, and the 50 px of a map
-// with nothing below from the plan thread's page of Jan 1, 2027.
+// Connections — where everything stands, on the map and on the first screen (connectionsSlots.js). The numbers are typed here from the two approved
+// drawings, and the 50 px of a map with nothing below from the plan thread's page of Jan 1, 2027.
 
 import { describe, expect, it } from 'vitest';
-import { BOX_WIDTH, MAP_HEIGHTS, formOf, lineOf, mapHeightOf, pairOf, pathOf, pointsOn, slotsOf } from './connectionsSlots';
+import { BOX_WIDTH, MAP_HEIGHTS, formOf, isOutOfSight, lineOf, mapHeightOf, pairOf, pathOf, pointsOn, shelfOf, slotsOf } from './connectionsSlots';
 
 /** `n`, `b` and `w` rows, named by their group and number. */
 const rowsWith = (n, b, w) => [['needs', n], ['boughtBy', b], ['goesWith', w]].flatMap(([group, many]) => Array.from({ length: many }, (_, i) => ({ group, to: `${group}${i}` })));
@@ -12,13 +12,35 @@ const at = (slots, group) => Object.entries(slots.at).filter(([to]) => to.starts
 /** The wide map beside the box in the hub's widest panel, 932 px: 296 of them are the box, and 2 the edge. */
 const WIDE = 634;
 
-it('the three forms, by the tab\'s own width: the box beside the map from 900 px, under it from 620 px, and under that a phone\'s; 8, 4 and 3 places in a row', () => {
-  const is = (width) => { const { isBeside, isPhone, inARow, map } = formOf(width); return [isBeside ? 'beside' : isPhone ? 'phone' : 'under', inARow, map]; };
+it('the three forms, by the tab\'s own width: the box beside the map from 900 px, under it from 620 px, and under that a phone\'s', () => {
+  const is = (width) => { const { isBeside, isPhone, map } = formOf(width); return [isBeside ? 'beside' : isPhone ? 'phone' : 'under', map]; };
   expect([1200, 932, 900, 899, 786, 640, 636, 620, 619, 362, 332, 292].map((width) => [width, ...is(width)])).toEqual([
-    [1200, 'beside', 8, 902], [WIDE + 298, 'beside', 8, WIDE], [900, 'beside', 8, 602], [899, 'under', 4, 897], [786, 'under', 4, 784], [640, 'under', 4, 638], [636, 'under', 4, 634], [620, 'under', 4, 618],
-    [619, 'phone', 3, 617], [362, 'phone', 3, 360], [332, 'phone', 3, 330], [292, 'phone', 3, 290],
+    [1200, 'beside', 902], [WIDE + 298, 'beside', WIDE], [900, 'beside', 602], [899, 'under', 897], [786, 'under', 784], [640, 'under', 638], [636, 'under', 634], [620, 'under', 618],
+    [619, 'phone', 617], [362, 'phone', 360], [332, 'phone', 330], [292, 'phone', 290],
   ]);
   expect(BOX_WIDTH).toBe(296);
+});
+
+describe('a group of the first screen', () => {
+  it('stands in one row from 900 px; under that five and six are rows of three; a phone has rows of two', () => {
+    const inARow = (width) => [1, 2, 3, 4, 5, 6].map((count) => shelfOf(width, count).inARow);
+    expect([932, 900].map(inARow)).toEqual([[1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6]]);
+    expect([899, 620].map(inARow)).toEqual([[1, 2, 3, 4, 3, 3], [1, 2, 3, 4, 3, 3]]);
+    expect([619, 362, 292].map(inARow)).toEqual([[2, 2, 2, 2, 2, 2], [2, 2, 2, 2, 2, 2], [2, 2, 2, 2, 2, 2]]);
+  });
+
+  it('has pictures of 136, 120 and 94 px, whatever it holds, and smaller names on the narrowest phone', () => {
+    const sizes = (width) => [...new Set([3, 4, 5, 6].map((count) => { const { picture, name } = shelfOf(width, count); return `${picture} ${name}`; }))];
+    expect([932, 900, 899, 620, 619, 352, 351, 292].map((width) => [width, ...sizes(width)])).toEqual([
+      [932, '136 15.5'], [900, '136 15.5'], [899, '120 14.5'], [620, '120 14.5'], [619, '94 14'], [352, '94 14'], [351, '94 13'], [292, '94 13'],
+    ]);
+  });
+});
+
+it('after a step: out of sight is a walk that begins over the upper edge, or a heading that ends under the lower one; both wholly in view, or off by less than a pixel, is not', () => {
+  const sight = { top: 56, bottom: 780 };
+  expect([[56, 780], [300, 420], [55.2, 780.8]].map(([way, heading]) => isOutOfSight(sight, way, heading))).toEqual([false, false, false]);
+  expect([[54, 420], [-90, 420], [300, 782], [300, 900], [-90, 900]].map(([way, heading]) => isOutOfSight(sight, way, heading))).toEqual([true, true, true, true, true]);
 });
 
 describe('the wide map', () => {
@@ -63,6 +85,30 @@ describe('the wide map', () => {
     expect(d.needs0).toBe('M202 128C236 128 220.15 163.84 254.15 163.84');
     expect(d.boughtBy0).toBe('M383 184C417 184 398 184 432 184');
     expect(d.goesWith0).toBe('M317 284C317 318 241 315.6 241 363');
+  });
+});
+
+describe('a long name in the middle', () => {
+  const rows = rowsWith(2, 1, 2);
+  const down = (name, more = {}) => { const slots = slotsOf({ width: WIDE, rows, isPhone: false, name, ...more }); return [slots.isLong, slots.under, lineOf(rows.at(-1), slots, false).from[1]]; };
+
+  it('of more than 16 letters it stands on two lines, and the lines down begin 18 px lower; one of 16 does not', () => {
+    expect([down('Testing machine'), down('Sixteen letters.'), down('Seventeen letters'), down('Chip-making machines')]).toEqual([[false, 100, 284], [false, 100, 284], [true, 118, 302], [true, 118, 302]]);
+    expect(['Sixteen letters.', 'Seventeen letters'].map((name) => name.length)).toEqual([16, 17]);
+    expect(pathOf(lineOf(rows[3], slotsOf({ width: WIDE, rows, isPhone: false, name: 'Chip-making machines' }), false))).toBe('M317 302C317 336 241 326.4 241 363');
+  });
+
+  it('moves nothing else of the map', () => {
+    const [short, long] = ['Chips', 'Chip-making machines'].map((name) => slotsOf({ width: WIDE, rows, isPhone: false, name }));
+    expect(long).toEqual({ ...short, isLong: true, under: 118 });
+    for (const row of rows.slice(0, 3)) expect(lineOf(row, long, false), row.to).toEqual(lineOf(row, short, false));
+  });
+
+  it('is on one line on a phone, and its lines begin where they did', () => {
+    const shown = rowsWith(2, 0, 0);
+    const [short, long] = ['Chips', 'Chip-making machines'].map((name) => slotsOf({ width: 400, rows: shown, isPhone: true, name }));
+    expect(long).toEqual(short);
+    expect([long.isLong, lineOf(shown[0], long, true).from]).toEqual([false, [200, 152]]);
   });
 });
 

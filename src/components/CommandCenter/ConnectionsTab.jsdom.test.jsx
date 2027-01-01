@@ -71,7 +71,7 @@ describe('while the screens load', () => {
     show(async () => MODULE);
     await settle();
     expect(probe.props.kept).toBe(WALK);
-    expect([probe.props.bleed, probe.props.above, probe.props.reducedMotion, q('[data-hub-plans-strip]')]).toEqual([0, 64, true, null]);
+    expect([probe.props.bleed, probe.props.above, probe.props.reducedMotion, q('[data-hub-plans-strip]')]).toEqual([0, 6, true, null]);
     expect([panel().id, panel().getAttribute('aria-labelledby'), panel().tabIndex, panel().dataset.hubBookPanel]).toEqual(['panel', 'tab', 0, 'connections']);
     view.unmount();
     show(async () => MODULE, { phone: true });

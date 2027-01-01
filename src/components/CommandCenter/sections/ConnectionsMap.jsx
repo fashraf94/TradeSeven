@@ -2,8 +2,9 @@
 //
 // Connections — THE MAP: a place in the middle, what is tied to it around it, and a line to each. hub/connectionsSlots.js says where everything
 // stands, and hub/connectionsModel.js what there is.
-//   - WIDE: the three groups at once, each with its words. ON A PHONE one at a time: the row under the map names it, its arrows are named by the
-//     group they lead to, and a swipe does what they do. An arrow that leads nowhere is no button.
+//   - WIDE: the three groups at once, each with its words, and a long name in the middle on two lines. ON A PHONE one at a time: the row under the map
+//     names it, its arrows are named by the group they lead to, and a swipe does what they do. An arrow that leads nowhere is no button. The first
+//     screen's groups turn by the same row and the same swipe (`Turns`, `useSwipe`; ConnectionsView.jsx).
 //   - A STOP is a button, pressed while it is open. Its line is lit then and everything else steps back. On a phone only the two pictures and the
 //     line between them are left, and the stop that was pressed is the same button as before, so the focus stays on it.
 //   - A TICK marks a place that has been in the middle.
@@ -66,10 +67,10 @@ function Lines({ drawn, open, width, pops, reducedMotion }) {
 }
 
 /** The place in the middle and its name. `travel` is where its picture comes from: how far off, and how large it was there. */
-function Middle({ place, slots: { cx, cy, R }, isPhone, isPair, travel, reducedMotion }) {
+function Middle({ place, slots: { cx, cy, R, isLong }, isPhone, isPair, travel, reducedMotion }) {
   const name = isPair
     ? { width: 124, fontSize: 13.5, fontWeight: 600, lineHeight: 1.25, textAlign: 'center', textWrap: 'balance' }
-    : { whiteSpace: 'nowrap', fontSize: isPhone ? 15 : 16, fontWeight: 700, lineHeight: 1.5, textShadow: `0 0 8px ${C.surface}, 0 0 4px ${C.surface}` };
+    : { fontSize: isPhone ? 15 : 16, fontWeight: 700, textShadow: `0 0 8px ${C.surface}, 0 0 4px ${C.surface}`, ...(isLong ? { width: 132, lineHeight: 1.2, textAlign: 'center', textWrap: 'balance' } : { whiteSpace: 'nowrap', lineHeight: 1.5 }) };
   return (
     <motion.div
       data-hub-connections-middle={place.id} initial={travel ?? false} animate={{ x: 0, y: 0, scale: 1 }} transition={motionToken('smooth', { reducedMotion })}
@@ -120,18 +121,26 @@ function Stop({ row, place, slots, isPhone, isPair, isOpen, isDim, isSeen, turn,
 
 const round = () => ({ width: PHONE_TARGET, height: PHONE_TARGET, borderRadius: '50%', border: `1px solid ${HAIR_2}`, display: 'grid', placeItems: 'center', color: C.ink });
 
-/** The row under a phone's map: the group it shows by its words, the others as dots, and an arrow to the one before and the one after. */
-function Turns({ groups, shown, id, onTurn }) {
+/**
+ * A phone's groups in one row: the one that shows by its words, the others as dots, and an arrow to the one before and to the one after, each named by the
+ * group it leads to. It stands under the map for the groups of stops, and over the first screen's places for theirs.
+ * @param {string[]} p.groups  the groups that have something, in their order, and `shown` the one of them that shows
+ * @param {object} p.names     their words, by the group
+ * @param {function} p.onTurn  another group, and the arrow that was pressed
+ * @param {boolean} p.isOver   over the first screen's places
+ */
+export function Turns({ groups, names, shown, id, onTurn, isOver = false }) {
   const at = groups.indexOf(shown);
+  const marked = (name, group) => ({ [`data-hub-connections-${name}`]: group });
   const arrow = (to, mark) => (to
-    ? <button type="button" aria-label={COPY.groups[to]} onClick={(event) => onTurn(to, event.currentTarget)} data-hub-connections-turn={to} style={{ ...round(), appearance: 'none', font: 'inherit', padding: 0, background: 'transparent', cursor: 'pointer' }}><Mark name={mark} size={19} weight={2.2} /></button>
+    ? <button type="button" aria-label={names[to]} onClick={(event) => onTurn(to, event.currentTarget)} {...marked(isOver ? 'kind' : 'turn', to)} style={{ ...round(), appearance: 'none', font: 'inherit', padding: 0, background: 'transparent', cursor: 'pointer' }}><Mark name={mark} size={19} weight={2.2} /></button>
     : <span aria-hidden="true" style={{ ...round(), opacity: 0.28 }}><Mark name={mark} size={19} weight={2.2} /></span>);
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: `${PHONE_TARGET}px minmax(0, 1fr) ${PHONE_TARGET}px`, alignItems: 'center', padding: '4px 10px 8px', borderTop: `1px solid ${HAIR}` }}>
+    <div style={{ display: 'grid', gridTemplateColumns: `${PHONE_TARGET}px minmax(0, 1fr) ${PHONE_TARGET}px`, alignItems: 'center', ...(isOver ? { padding: '6px 10px', borderBottom: `1px solid ${HAIR}` } : { padding: '4px 10px 8px', borderTop: `1px solid ${HAIR}` }) }}>
       {arrow(groups[at - 1], 'back')}
-      <p id={id} aria-live="polite" data-hub-connections-group={shown} style={{ margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, fontSize: 14.5, fontWeight: 600, lineHeight: 1.3, color: C.ink, textAlign: 'center' }}>
+      <p id={id} aria-live="polite" {...marked(isOver ? 'kind-shown' : 'group', shown)} style={{ margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, fontSize: 14.5, fontWeight: 600, lineHeight: 1.3, color: C.ink, textAlign: 'center' }}>
         {groups.map((group) => (group === shown
-          ? <span key={group}>{COPY.groups[group]}</span>
+          ? <span key={group}>{names[group]}</span>
           : <span key={group} aria-hidden="true" style={{ flex: 'none', width: 7, height: 7, borderRadius: '50%', background: tint('scrim', 0.22) }} />))}
       </p>
       {arrow(groups[at + 1], 'on')}
@@ -141,8 +150,8 @@ function Turns({ groups, shown, id, onTurn }) {
 
 const SWIPE_PX = 50;
 
-/** A swipe over a phone's map: to the left goes on, to the right goes back. Two fingers are none, and one that goes down more than across scrolls. */
-function useSwipe(onSwipe) {
+/** A swipe over a phone's map, or over the first screen's places: to the left goes on, to the right goes back. Two fingers are none, and one that goes down more than across scrolls. */
+export function useSwipe(onSwipe) {
   const from = useRef(null);
   return {
     onTouchStart: ({ touches }) => { from.current = touches.length === 1 ? [touches[0].clientX, touches[0].clientY] : null; },
@@ -180,7 +189,7 @@ export default function ConnectionsMap({ places, place, rows, walk, isPhone, wid
   const shown = shownGroupOf(walk, rows);
   const swipe = useSwipe((by) => { const to = groups[groups.indexOf(shown) + by]; if (to) onTurn(to); });
   const drawn = isPair ? [openRow] : isPhone ? rows.filter((row) => row.group === shown) : rows;
-  const slots = isPair ? pairOf({ width, row: openRow }) : slotsOf({ width, rows: drawn, isPhone });
+  const slots = isPair ? pairOf({ width, row: openRow }) : slotsOf({ width, rows: drawn, isPhone, name: place.name });
   const lines = drawn.map((row) => ({ row, line: isPair ? slots.line : lineOf(row, slots, isPhone) }));
   return (
     <div style={{ minWidth: 0 }}>
@@ -202,7 +211,7 @@ export default function ConnectionsMap({ places, place, rows, walk, isPhone, wid
           </div>
         ))}
       </div>
-      {isPhone && !isPair ? <Turns groups={groups} shown={shown} id={`${id}-group`} onTurn={onTurn} /> : null}
+      {isPhone && !isPair ? <Turns groups={groups} names={COPY.groups} shown={shown} id={`${id}-group`} onTurn={onTurn} /> : null}
     </div>
   );
 }
