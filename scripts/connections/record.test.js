@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { RESEARCH_SESSION_UNIVERSE } from '../../api/_utils/sharedResearch/sessionUniverse.js';
-import { evenShown } from './checks.mjs';
+import { DOES_MAX, DOES_SHARED_MAX, MONTHS_BACK, evenShown, longestSharedRun, monthsBefore } from './checks.mjs';
 import { GROUPS, GROUP_MAX, LIST_FILE, pairsOf, readList } from './list.mjs';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
 import {
@@ -20,6 +20,7 @@ import {
 } from './record.mjs';
 import { TEST_TODAY, TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
 import { AGAIN_COMPANIES_MAX_PASSED, AGAIN_COMPANIES_PLANTED, AGAIN_NEEDS, AGAIN_ROWS_MIN_REFUSED, AGAIN_ROWS_PLANTED, companiesAgainCheckOk, rowsAgainCheckOk } from './record.mjs';
+import { RECORD_KEYS, lineFailsOf, lineRefusedByCodeLineOf } from './record.mjs';
 import { COMPANY_PLANTS, COMPANY_PLANT_MAX_PASSED, PLANT_EACH, PLANT_KINDS, PLANT_MIN_REFUSED } from './readers.mjs';
 import { AGAIN_LINES_MIN_REFUSED, AGAIN_LINES_PLANTED, linesAgainCheckOk, sourceNotTakenLineOf, unusedSourceLineOf } from './record.mjs';
 import { LINE_PLANTS, LINE_PLANT_MIN_REFUSED } from './readers.mjs';
@@ -426,6 +427,63 @@ describe('the record\'s rules', () => {
 });
 
 describe('the committed record, and the command', () => {
+  it('PLANTED (review K-2): refuse a key the record does not write: in the record itself, a row, a row\'s map line, a place\'s companies, a company', () => {
+    const record = make();
+    expect(failsOf(record)).toEqual([]);
+    const row = record.connections[0];
+    const entry = record.companies.find((c) => c.smaller.length > 0 && c.big.length > 0);
+    const withRow = (change) => ({ ...record, connections: [change(row), ...record.connections.slice(1)] });
+    const withFirms = (change) => ({ ...record, companies: record.companies.map((c) => (c === entry ? change(c) : c)) });
+    expect(failsOf({ ...record, shown: {} })).toEqual(['unknown_key:shown']);
+    expect(failsOf(withRow((r) => ({ ...r, extracts: ['made-up text'] })))).toEqual([`unknown_key:extracts:${idOf(row)}`]);
+    expect(failsOf(withRow((r) => ({ ...r, on: r.on.map((o, i) => (i === 0 ? { ...o, note: 'x' } : o)) })))).toEqual([`unknown_key:on.note:${idOf(row)}`]);
+    expect(failsOf(withFirms((c) => ({ ...c, spare: [] })))).toEqual([`unknown_key:spare:${entry.place}`]);
+    // a market value or a description beside a company: the vendor's, and never the record's
+    for (const key of ['value', 'shown']) {
+      expect(failsOf(withFirms((c) => ({ ...c, smaller: c.smaller.map((f, i) => (i === 0 ? { ...f, [key]: 7 } : f)) }))), key).toEqual([`unknown_key:${key}:${entry.smaller[0].symbol}:${entry.place}`]);
+      expect(failsOf(withFirms((c) => ({ ...c, big: c.big.map((f, i) => (i === 0 ? { ...f, [key]: 7 } : f)) }))), key).toEqual([`unknown_key:${key}:${entry.big[0].symbol}:${entry.place}`]);
+    }
+    // the keys are the ones recordOf writes, and the record in the repository holds no other
+    expect(Object.keys(record)).toEqual(RECORD_KEYS.top);
+    for (const r of [...record.connections, ...readRecord().connections]) expect(Object.keys(r).filter((k) => !RECORD_KEYS.row.includes(k))).toEqual([]);
+    for (const c of [...record.companies, ...readRecord().companies]) {
+      expect(Object.keys(c)).toEqual(RECORD_KEYS.entry);
+      for (const f of [...c.smaller, ...c.big]) expect(Object.keys(f).filter((k) => !RECORD_KEYS.company.includes(k))).toEqual([]);
+    }
+  });
+
+  it('PLANTED (reviews C-2, S-4): refuse a link that is not the very https address it is written as, a link to a site that is never a source, and a day outside the run\'s months', () => {
+    const record = make();
+    const row = record.connections[0];
+    const id = idOf(row);
+    const withRow = (change) => failsOf({ ...record, connections: [{ ...row, ...change }, ...record.connections.slice(1)] });
+    expect(withRow({})).toEqual([]);
+    // what a URL parser mends is not what the file would write
+    for (const url of [`https:${row.url.slice('https://'.length)}`, ` ${row.url}`, `${row.url}\n`, row.url.replace('https://', 'https://\t'), row.url.replace(/^https/, 'HTTPS'), row.url.replace(/^https/, 'http')]) expect(withRow({ url }), JSON.stringify(url)).toContain(`no_https_link:${id}`);
+    // a site that is never a source, as a run drops a result from it and the answer's door refuses a link to it
+    expect(withRow({ url: `${new URL(row.url).origin}/forum/a-made-up-thread` })).toEqual([`link_site_forum:${id}`]);
+    expect(withRow({ url: 'https://www.linkedin.com/posts/a-made-up-post' }).filter((f) => f.startsWith('link_site_'))).toEqual([`link_site_social:${id}`]);
+    // the day: not older than the run's months (one month more, for a row of an earlier run), and not from the days to come
+    const shift = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+    const dayFails = (day) => withRow({ day }).filter((f) => f.startsWith('day'));
+    const oldest = monthsBefore(TEST_TODAY, MONTHS_BACK + 1);
+    expect(dayFails(oldest)).toEqual([]);
+    expect(dayFails(shift(oldest, -1))).toEqual([`day_too_old:${id}`]);
+    expect(dayFails(shift(TEST_TODAY, 1))).toEqual([]);
+    expect(dayFails(shift(TEST_TODAY, 2))).toEqual([`day_ahead:${id}`]);
+    expect(dayFails('2026-02-30')).toEqual([`day:${id}`]);
+  });
+
+  it('PLANTED (review C-3): refuse a company that stands with another name than the list\'s', () => {
+    const record = make();
+    const entry = record.companies.find((c) => c.smaller.length > 0 && c.big.length > 0);
+    const renamed = (side) => failsOf({ ...record, companies: record.companies.map((c) => (c === entry ? { ...c, [side]: c[side].map((f, i) => (i === 0 ? { ...f, name: 'Another Firm' } : f)) } : c)) });
+    expect(renamed('smaller')).toEqual([`name_is_not_the_list_s:${entry.smaller[0].symbol}:${entry.place}`]);
+    expect(renamed('big')).toEqual([`name_is_not_the_list_s:${entry.big[0].symbol}:${entry.place}`]);
+    // every company of the record in the repository stands with the list's name
+    for (const c of readRecord().companies) for (const f of [...c.smaller, ...c.big]) expect(f.name, f.symbol).toBe(list.names[f.symbol]);
+  });
+
   it('the record in the repository keeps its rules', async () => {
     const record = readRecord();
     expect(recordFailsOf(record, { list, onLists })).toEqual([]);
@@ -510,7 +568,8 @@ describe('mended after the first review: the record', () => {
     expect(forRun({ maps: { [two.pair]: [{ place: 'Water', group: map.group, reader: { q3: 'yes' } }] } })).toThrow(/is no map that pair stands on/);
     expect(forRun({ maps: { [two.pair]: [] } })).toThrow(/is no map that pair stands on/);
     expect(forRun({ maps: { [two.pair]: { ...map, reader: { q3: 'yes' } } } })).toThrow(/is no map that pair stands on/); // one line, not in a list
-    for (const link of ['http://made-up-times.example/a', 'made-up-times.example/a', '', null, 7, ['https://made-up-times.example/a']]) expect(forRun({ link: { [two.pair]: link } }), String(link)).toThrow(/the link the answer gives .+ is no https link/);
+    // (review S-4) and what a URL parser would mend is no link either: the text itself is written, not the parsed one
+    for (const link of ['http://made-up-times.example/a', 'made-up-times.example/a', '', null, 7, ['https://made-up-times.example/a'], 'https:made-up-times.example/a', ' https://made-up-times.example/a', 'https://made-up-times.example/a\n', 'https://made-up-\ttimes.example/a']) expect(forRun({ link: { [two.pair]: link } }), String(link)).toThrow(/the link the answer gives .+ is no https link/);
     expect(forRun({ dropMaps: { [two.pair]: [{ place: 'Water', group: map.group }] } })).toThrow(/is no map that pair stands on/);
     expect(forRun({ dropMaps: { [two.pair]: [{ place: map.place, group: 'Needs' }] } })).toThrow(/is no map that pair stands on/);
     expect(forRun({ dropMaps: { [two.pair]: map } })).toThrow(/is no map that pair stands on/); // one map, not in a list
@@ -2007,6 +2066,50 @@ describe('the last step (the plan thread\'s page of 1 Jan 2027): the companies',
     expect(failsOf(yes)).toEqual([]);
     expect(livingOver({ runs: [earlier, later], decisions: lines({ c2: 'yes' }), list }).companies.get(place).get(symbol)).toMatchObject({ keptBy: 'dry-0', lineRead: true, does: line });
     expect(livingOver({ runs: [earlier, later], decisions: lines({ c2: 'yes' }), list }).companies.get(place).get(symbol).lineFrom).toBeUndefined();
+  });
+
+  it('PLANTED (review X-1): code\'s own checks of a line are not loosened for a line the list got after a run: a line code refuses counts as a "no", whatever its reader said, and is told', () => {
+    // the vendor's description, as the run read it, holds the list's line word for word: the line is the vendor's own text
+    const COPIED = `This made-up company ${line} And more beside.`;
+    expect(longestSharedRun(line, COPIED)).toBeGreaterThan(DOES_SHARED_MAX);
+    const copied = withCompany(runWith(), symbol, (c) => ({ ...c, does: OTHER_LINE, shown: COPIED }));
+    const clean = withCompany(runWith(), symbol, (c) => ({ ...c, does: OTHER_LINE }));
+    expect(lineFailsOf(line, COPIED)).toEqual(['does_is_the_vendors_text']);
+    // the border, as the run's own check has it: five words in a row with the description are the vendor's text, four are not
+    expect(DOES_SHARED_MAX).toBe(4);
+    expect(lineFailsOf('one two three four five', 'Zero one two three four five six.')).toEqual(['does_is_the_vendors_text']);
+    expect(lineFailsOf('one two three four nine', 'Zero one two three four five six.')).toEqual([]);
+    expect(lineFailsOf(line, clean.placeRecords.find((p) => p.id === place).companies.find((c) => c.symbol === symbol).shown)).toEqual([]);
+    // the reader's yes does not take it: the record is the one with no answer at all
+    const decisions = lines({ c2: 'yes' });
+    const notes = [];
+    const made = recordOf({ readOn: TEST_TODAY, list, runs: [copied], decisions, onNote: (l) => notes.push(l) });
+    expect(made).toEqual(makeWith({}, [copied]));
+    expect(entryOf(made)).toBeUndefined();
+    const over = livingOver({ runs: [copied], decisions, list });
+    expect(over.companies.get(place).get(symbol)).toMatchObject({ outcome: 'left_out', why: 'read_with_another_line' });
+    expect(over.linesRefusedByCode).toEqual([{ run: 'dry-1', place, symbol, fails: ['does_is_the_vendors_text'], reader: 'yes' }]);
+    // it is not counted as passed, and it is told, with no word of the description
+    expect(over.secondChecks).toEqual([{ run: 'dry-1', rowsRead: 0, companiesRead: 0, linesRead: 1, linesPassed: 0, rows: null, companies: null, lines: LINES_CHECK.lines }]);
+    expect(notes).toEqual([`the line the answer brings under the run "dry-1" for ${symbol} in ${place} counts as a "no", though its reader said yes: code's own check of a company's line refuses it (does_is_the_vendors_text)`]);
+    expect(notes).toEqual(over.linesRefusedByCode.map(lineRefusedByCodeLineOf));
+    // the same line against the description the run really read: taken, and nothing is told
+    expect(livingOver({ runs: [clean], decisions, list }).linesRefusedByCode).toEqual([]);
+    expect(entryOf(makeWith(decisions, [clean]))).toEqual({ symbol, name: expect.any(String), does: line });
+    // a reader's "no" to a line code refuses too: told without the reader's yes
+    expect(livingOver({ runs: [copied], decisions: lines({ c2: 'no' }), list }).linesRefusedByCode).toEqual([{ run: 'dry-1', place, symbol, fails: ['does_is_the_vendors_text'], reader: 'no' }]);
+    // a company kept on an earlier run's two readers' yes keeps that run's line, as with a reader's "no"
+    const earlier = { ...withCompany(runWith(), symbol, (c) => ({ ...c, does: OTHER_LINE })), name: 'dry-0' };
+    const later = withCompany(runWith(), symbol, (c) => ({ ...c, outcome: 'left_out', why: 'not_belonging', does: null, shown: COPIED }));
+    expect(entryOf(makeWith(lines({ c2: 'yes' }), [earlier, later]))).toEqual({ symbol, name: expect.any(String), does: OTHER_LINE, lineFrom: 'dry-0' });
+    // a line that is too long, or holds a word that may not stand: a "no" as well, and it need not be the list's line
+    const LONG = 'Builds made-up lines for made-up places in made-up towns.';
+    expect([...LONG].length).toBeGreaterThan(DOES_MAX);
+    for (const [bad, fail] of [[LONG, 'does_too_long'], ['The best made-up lines', 'does_word:best']]) {
+      const brought = lines({ c2: 'yes' }, bad);
+      expect(makeWith(brought, [clean]), fail).toEqual(makeWith({}, [clean]));
+      expect(livingOver({ runs: [clean], decisions: brought, list }).linesRefusedByCode, fail).toEqual([{ run: 'dry-1', place, symbol, fails: [fail], reader: 'yes' }]);
+    }
   });
 
   it('PLANTED: a company a later run\'s CODE left out stays on both readers\' yes of an earlier run, in the later run\'s order, with the earlier run\'s line unless a fresh reader passed the list\'s', () => {

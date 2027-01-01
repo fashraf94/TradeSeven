@@ -10,7 +10,7 @@ import path from 'node:path';
 import { evenShown } from './checks.mjs';
 import { companyItemsOf, itemsOf, packOf, plantedOf, scoreOf } from './readers.mjs';
 import { GROUP_MAX, lookUpsOf, pairsOf, readList, runOrderOf } from './list.mjs';
-import { cutLineOf, livingOver, notReadLineOf, orderOf, recordOf, recordTextOf, sourceNotTakenLineOf, unusedSayLineOf, unusedSourceLineOf } from './record.mjs';
+import { cutLineOf, livingOver, notReadLineOf, orderOf, readRecord, recordOf, recordTextOf, sourceNotTakenLineOf, unusedSayLineOf, unusedSourceLineOf } from './record.mjs';
 import { GROUP_WORDS, NO_LINK, ROWS_MIN, SMALLER_MIN, cell, finalSheetOf, linkCell, main, sheetOf } from './sheet.mjs';
 import { mapOf } from './build.mjs';
 import { TEST_VENDOR_WORDS, answersOf, dryRunForTests, idOfCompany, idOfPair, idOfPlant } from './testing.mjs';
@@ -275,6 +275,9 @@ describe('the sheet after the two readers', () => {
     const text = sheetOf({ run: world.run, score, list: world.list });
     expect(text).toContain('Reader 1 refused 0, reader 2 refused 0; 12 passed both. The readers DO NOT PASS their own check.');
     expect(text).toContain('- The readers disagree on 5 of 16 real rows: MORE than one in five.');
+    // PLANTED (review S-1): and in its first lines, before any count of rows that live
+    expect(text.split('\n').slice(0, 6)).toContain('**THE READERS DID NOT PASS THEIR OWN CHECK on the planted rows. No row and no company of this sheet counts, and the record takes none from this run.**');
+    expect(sheetOf({ run: world.run, score: null, list: world.list })).not.toContain('DID NOT PASS');
   });
 });
 
@@ -1618,9 +1621,45 @@ describe('the last step on the sheet (the plan thread\'s page of 1 Jan 2027)', (
     expect(cellsFor(kept, 'MYRG')[1]).toMatch(/\(MYRG\), smaller; kept, because both readers of the run "dry-1" passed it$/);
     expect(cellsFor(kept, 'MYRG')[2]).toBe(`${cell(OTHER_LINE)} In the file, the line the list got after this run, which one fresh reader passed: ${cell(lineFor('building-crews', 'MYRG'))}`);
   });
+
+  it('PLANTED (review X-1): a new line that code\'s own check refuses is told on the sheet as a no, and is not counted as passed', () => {
+    const theLine = lineFor('building-crews', 'MYRG');
+    const decisions = { companyLines: { 'dry-1': { 'building-crews': { MYRG: { does: theLine, reader: { c2: 'yes' } } } } }, againChecks: { 'dry-1': { lines: { planted: 4, refused: 3, passed: 1 } } } };
+    // the description the run read holds the line word for word: the vendor's own text
+    const copied = withCompany(world.run, 'building-crews', 'MYRG', (c) => ({ ...c, does: OTHER_LINE, shown: `This made-up company ${theLine} And more beside.` }));
+    const text = sheetOf({ run: copied, score: scoreWith(), list: world.list, decisions });
+    expect(lineOf(text, '- Counted as a no:')).toMatch(/^- Counted as a no: the line the answer brings under the run "dry-1" for MYRG in building-crews counts as a "no", though its reader said yes: code's own check of a company's line refuses it \(does.{1,2}is.{1,2}the.{1,2}vendors.{1,2}text\)\.$/);
+    expect(text).toContain('One more fresh reader has read 1 new line for companies of this run, and passed 0. Nothing on this sheet is approved.');
+    expect(cellsFor(text, 'MYRG')[1]).toMatch(/\(MYRG\), read with another line than the list has today \(not in the file\)$/);
+    // against the description the run really read, the line is taken and nothing is told
+    const clean = withCompany(world.run, 'building-crews', 'MYRG', (c) => ({ ...c, does: OTHER_LINE }));
+    const taken = sheetOf({ run: clean, score: scoreWith(), list: world.list, decisions });
+    expect(taken).not.toContain('- Counted as a no:');
+    expect(taken).toContain('and passed 1. Nothing on this sheet is approved.');
+    expect(taken).not.toContain('DID NOT PASS');
+  });
+
+  it('PLANTED (review R-1): a run that stopped on an error of its own says so in its first lines, and where it tells how it ended', () => {
+    const stopped = { ...world.run, summary: { ...world.run.summary, crashed: 'a made-up crash' } };
+    const text = sheetOf({ run: stopped, score: scoreWith(), list: world.list });
+    expect(text.split('\n').slice(0, 6)).toContain('**THIS RUN STOPPED ON AN ERROR OF ITS OWN, before its end. A pair or a place that was under way then is counted below as not run, though a call for it may have been sent.**');
+    expect(lineOf(text, '- Not run:')).toMatch(/The run ended: at its end\. It stopped there on an error of its own\.$/);
+    // the error's own words are not printed: they may hold anything
+    expect(text).not.toContain('a made-up crash');
+    const plain = sheetOf({ run: world.run, score: scoreWith(), list: world.list });
+    expect(world.run.summary.crashed ?? null).toBeNull();
+    expect(plain).not.toContain('ERROR OF ITS OWN');
+    expect(lineOf(plain, '- Not run:')).toMatch(/The run ended: at its end\.$/);
+  });
 });
 
 describe('the final sheet (the plan thread\'s page of 1 Jan 2027, section 5)', () => {
+  it('PLANTED (review S-2): the final sheet in the repository is the sheet of the record in the repository', () => {
+    const file = new URL('../../docs/audits/20270101_CONNECTIONS_FINAL_SHEET.md', import.meta.url);
+    const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    expect(text).toBe(`${finalSheetOf({ record: readRecord(), list: readList() })}\n`);
+  });
+
   const runOf = (name = 'dry-1', run = world.run) => ({ name, pairRecords: run.pairRecords, placeRecords: run.placeRecords, score: scoreWith() });
   const recordFrom = (runs = [runOf()], decisions = {}) => recordOf({ readOn: world.run.summary.today, list: world.list, runs, decisions });
   const sectionOf = (text, name) => text.split(`\n## ${cell(name)}\n`)[1].split('\n## ')[0];

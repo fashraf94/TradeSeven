@@ -907,8 +907,11 @@ describe('companies read a second time (the plan thread\'s page of 31 Dec 2026, 
     const some = companyAgainScoreOf({ key, answers: answered(key, { ...refusing(plantIds()), [idOfFirm(asked[0])]: ['c2'], [idOfFirm(asked[1])]: ['c1', 'c2'] }) });
     expect(some.companies.find((c) => c.place === asked[0].place && c.symbol === asked[0].symbol).no).toEqual(['c2']);
     expect(some.companies.find((c) => c.place === asked[1].place && c.symbol === asked[1].symbol).no).toEqual(['c1', 'c2']);
-    // a "no" to the line alone refuses a planted company too
-    expect(companyAgainScoreOf({ key, answers: answered(key, refusing(plantIds(), 'c2')) }).planted).toEqual({ planted: 4, refused: 4, passed: 0, ok: true });
+    // PLANTED (review D-4): a planted company does not belong to its place, and a big company comes back on a yes to
+    // the place's question alone. So a "no" to the place's question alone refuses one, and a "no" to the line alone
+    // does not: a reader that says yes to the place of all four has caught nothing, whatever it said of their lines
+    expect(companyAgainScoreOf({ key, answers: answered(key, refusing(plantIds(), 'c1')) }).planted).toEqual({ planted: 4, refused: 4, passed: 0, ok: true });
+    expect(companyAgainScoreOf({ key, answers: answered(key, refusing(plantIds(), 'c2')) }).planted).toEqual({ planted: 4, refused: 0, passed: 0, ok: false });
     // one planted company passed: the reader still counts. Two passed: it does not
     expect(companyAgainScoreOf({ key, answers: answered(key, refusing(plantIds().slice(1))) }).planted).toEqual({ planted: 4, refused: 3, passed: 1, ok: true });
     expect(companyAgainScoreOf({ key, answers: answered(key, refusing(plantIds().slice(2))) }).planted).toEqual({ planted: 4, refused: 2, passed: 2, ok: false });

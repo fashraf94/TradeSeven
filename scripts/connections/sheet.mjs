@@ -78,7 +78,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GROUPS, GROUP_MAX, pairsOf, readList } from './list.mjs';
 import { evenShown } from './checks.mjs';
-import { NOT_READ, cutLineOf, livingOf, livingOver, loadRunOver, notReadLineOf, orderOf, readRecord, readersOutOf, sourceNotTakenLineOf, unusedSayLineOf, unusedSourceLineOf } from './record.mjs';
+import {
+  NOT_READ, cutLineOf, lineRefusedByCodeLineOf, livingOf, livingOver, loadRunOver, notReadLineOf, orderOf, readRecord, readersOutOf, sourceNotTakenLineOf, unusedSayLineOf,
+  unusedSourceLineOf,
+} from './record.mjs';
 import { mapOf } from './build.mjs';
 
 export const GROUP_WORDS = Object.freeze({ needs: 'needs', boughtBy: 'bought by', goesWith: 'goes with' });
@@ -361,6 +364,8 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     `# Connections: the sheet of run "${cell(summary.name)}"${dry ? ' (A DRY RUN: every row below is made up)' : ''}`,
     '',
     `The run's day: ${cell(summary.today)}. ${score ? 'Two readers have read every row code let through.' : 'No reader has read these rows yet.'}${secondRows.length ? ` Two fresh readers have read ${secondRows.length} of the rows a second time.` : ''}${firmsReadAgain ? ` One fresh reader has read ${companiesReadHere} of the companies a second time.` : ''}${linesReadHere > 0 ? ` One more fresh reader has read ${linesWord}.` : ''} Nothing on this sheet is approved.`,
+    ...(score && score.planted.ok !== true ? ['', '**THE READERS DID NOT PASS THEIR OWN CHECK on the planted rows. No row and no company of this sheet counts, and the record takes none from this run.**'] : []),
+    ...(summary.crashed ? ['', '**THIS RUN STOPPED ON AN ERROR OF ITS OWN, before its end. A pair or a place that was under way then is counted below as not run, though a call for it may have been sent.**'] : []),
     '',
     `- Pairs looked up: ${summary.pairs.run} of ${summary.pairs.asked}. Code's checks let ${passed.length} through, refused ${o.refused ?? 0}, and the model itself said no to ${o.not_shown ?? 0}.`,
     `- Rows that live${score ? ' after both readers' : ''}: ${living.length} pairs, on ${living.reduce((n, l) => n + l.claims.length, 0)} map rows of the list's ${list.places.reduce((n, p) => n + GROUPS.reduce((m, g) => m + p[g].length, 0), 0)}.`,
@@ -438,6 +443,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     ...over.unusedSay.map((u) => `- Not used: ${cell(unusedSayLineOf(u))}.`),
     ...over.unusedSource.map((u) => `- Not used: ${cell(unusedSourceLineOf(u))}.`),
     ...over.sourcesNotTaken.map((s) => `- Not taken: ${cell(sourceNotTakenLineOf(s))}.`),
+    ...over.linesRefusedByCode.map((l) => `- Counted as a no: ${cell(lineRefusedByCodeLineOf(l))}.`),
     ...over.notRead.map((n) => `- Not taken under the list of today: ${cell(notReadLineOf(n))}.`),
     ...(over.linesNotRead.length ? [`- A map line of the list that nobody has read for a row that lives, or that a reader refused (the row keeps its other line): ${over.linesNotRead.map((l) => `${cell(l.pair)} on ${cell(nameOf(l.place))} (${GROUP_WORDS[l.group]}), of the run "${cell(l.run)}"`).join('; ')}.`] : []),
     ...(over.cut.length ? [`- Cut from a group that holds ${GROUP_MAX} rows already (the list names more; the first ${GROUP_MAX} that live are taken, in the list's order): ${over.cut.map((c) => cell(cutLineOf(c))).join('; ')}.`] : []),
@@ -447,7 +453,7 @@ export function sheetOf({ run, score = null, list, earlier = [], decisions = {} 
     `- Spares, left in between and not in the file${overNote}: ${inFile.flatMap((p) => overOrders.get(p.id).spare.map((s) => `${cell(s)} in ${cell(p.name)}`)).join('; ') || 'none'}.`,
     `- Too big for the smaller side: a smaller company that is bigger than its place's smallest big one, left out of the file${overNote}: ${inFile.flatMap((p) => overOrders.get(p.id).tooBig.map((s) => `${cell(s)} in ${cell(p.name)}`)).join('; ') || 'none'}. No company changes sides.`,
     ...(keptBefore.length ? [`- Read by an earlier run for a place this run read, and not asked for again: ${keptBefore.join('; ')}.`] : []),
-    `- Not run: ${summary.pairs.notRun.length} pairs, ${summary.places.notRun.length} places. The run ended: ${cell(summary.ended === 'to_the_end' ? 'at its end' : summary.ended === 'first_lookups' ? 'by itself after the first lookups' : summary.ended)}.`,
+    `- Not run: ${summary.pairs.notRun.length} pairs, ${summary.places.notRun.length} places. The run ended: ${cell(summary.ended === 'to_the_end' ? 'at its end' : summary.ended === 'first_lookups' ? 'by itself after the first lookups' : summary.ended)}.${summary.crashed ? ' It stopped there on an error of its own.' : ''}`,
     '',
     `## Places with fewer than ${ROWS_MIN} rows`,
     '',

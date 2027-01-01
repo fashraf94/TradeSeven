@@ -39,8 +39,10 @@
 // LINES THE LIST GOT AFTER A RUN (the plan thread's page of 1 Jan 2027). ONE fresh reader is shown each company's WHOLE
 // description as the run read it, and the new line, with the readers' own question about a line and no other. No place
 // is shown. Four planted lines stand among them: a real company, with its real description, beside the list's line of
-// another company that shares no word with that description. A reader that does not refuse three of the four with a
-// "no" of its own does not count. The pack says nothing of which lines are new, of what was planted, or of what an
+// another company that shares no word's start with that description (code compares the first four letters of each word
+// of three letters or more: it sees no other word for the same thing, and no three-letter word beside its plural, so a
+// planted line may still fit a description by chance). A reader that does not refuse three of the four with a "no" of
+// its own does not count. The pack says nothing of which lines are new, of what was planted, or of what an
 // answer does.
 //
 // THE BUILDER'S OWN READINGS, where the page left it open: question 3 is asked once for each map a pair stands on, and
@@ -520,8 +522,9 @@ export const companyReaderBriefOf = ({ packFile }) => [
 
 /**
  * The one fresh reader's answers scored against the key. A missing answer counts as "no" for a real company, and is NO
- * refusal of a planted one: a planted company counts as refused only with a "no" the reader wrote, and as passed only
- * with a yes to both questions.
+ * refusal of a planted one: a planted company counts as refused only with a "no" the reader wrote to the place's
+ * question (a planted company does not belong to its place, and a big company comes back on a yes to that question
+ * alone, so a "no" to the line alone shows nothing), and as passed only with a yes to both questions.
  * @returns {{
  *   companies: Array<{ place: string, symbol: string, no: string[] }>,   the real ones, each with the questions answered "no"
  *   planted: { planted: number, refused: number, passed: number, ok: boolean },   ok: all COMPANY_PLANTS stood in the
@@ -540,7 +543,7 @@ export function companyAgainScoreOf({ key, answers }) {
       if (!yes(answers, id, k)) no.push(k);
     }
     if (entry.kind === 'real') companies.push({ place: entry.place, symbol: entry.symbol, no });
-    else plants.push({ passed: no.length === 0, refused: COMPANY_KEYS.some((k) => saidNo(answers, id, k)) });
+    else plants.push({ passed: no.length === 0, refused: saidNo(answers, id, COMPANY_KEYS[0]) });
   }
   const planted = { planted: plants.length, refused: plants.filter((p) => p.refused).length, passed: plants.filter((p) => p.passed).length };
   const ok = planted.planted === COMPANY_PLANTS && planted.passed <= COMPANY_PLANT_MAX_PASSED && planted.refused >= COMPANY_PLANTS - COMPANY_PLANT_MAX_PASSED;
@@ -582,8 +585,8 @@ export const sharedLineWords = (line, description) => { const there = stemsOf(de
 /**
  * The planted lines, from a plan: `[{ symbol, from, line: { place, symbol } }]`, the company, the place the run read it
  * for, and the company of the list whose own line is set beside it. Each is a real company with its real description,
- * beside the list's line of ANOTHER company, and that line shares no word with the description: a line that is not true
- * to it. There are LINE_PLANTS of them, each another company with another line.
+ * beside the list's line of ANOTHER company, and that line shares no word's start with the description (sharedLineWords
+ * above; it sees no other word for the same thing): a line that is meant not to be true to it. There are LINE_PLANTS of them, each another company with another line.
  */
 export function plantedLinesOf(placeRecords, plan, list) {
   if (!Array.isArray(plan) || plan.length !== LINE_PLANTS) throw new Error(`connections readers: a reading of lines has ${LINE_PLANTS} planted lines`);

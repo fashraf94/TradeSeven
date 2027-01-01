@@ -92,7 +92,10 @@
 // of today is taken from that run on ONE FRESH READER'S YES to the list's line of today, read against the whole
 // description as that run read it. The answer file brings it with the line that was read (`companyLines`), and a yes
 // counts only for the list's line of today. A line the reader REFUSED is brought too, so that the answer tells every
-// line that was read: it changes nothing, and the list does not get it. With a yes the company is read as the run and its readers left it, but for
+// line that was read: it changes nothing, and the list does not get it. CODE'S OWN CHECKS OF A LINE ARE NOT LOOSENED
+// for such a line: its length, its words, and that it is not the vendor's own text, against the description that run
+// read (lineFailsOf). A line code refuses counts as a "no", whatever its reader said, and is told. With a yes the
+// company is read as the run and its readers left it, but for
 // the line: one that the run's readers passed stays with the new line; one that they took out and no earlier run's
 // readers both passed comes back on the yes of the second reading's reader to the place's question and this yes to the
 // line; one that an earlier run's two readers passed shows the list's line in place of the earlier run's.
@@ -125,7 +128,8 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  DOES_MAX, QUOTE_WORDS, evenShown, factFailsAgainstSource, factFailsOf, hostOf, isDay, noWordsIn, piecesOf, realWordsOf, sayFailsOf, siteKindOfLink, sourceFailsOf,
+  DOES_MAX, DOES_SHARED_MAX, MONTHS_BACK, QUOTE_WORDS, evenShown, factFailsAgainstSource, factFailsOf, hostOf, isDay, longestSharedRun, monthsBefore, noWordsIn, piecesOf,
+  realWordsOf, sayFailsOf, siteKindOfLink, sourceFailsOf,
 } from './checks.mjs';
 import { BIG_MAX, GROUPS, GROUP_MAX, SMALLER_MAX, fitsGroup, orderBySide, pairIdOf, pairsOf, readList, runOrderOf, sideOf } from './list.mjs';
 
@@ -134,7 +138,24 @@ export const RECORD_FILE = path.join(HERE, 'record.json');
 export const PLACES_MAX = 28;
 
 const isHttps = (url) => { try { return new URL(String(url)).protocol === 'https:'; } catch { return false; } };
+// a link as the file writes it: the text itself is an https address, with no blank and no control character in it, so
+// that the link that is checked is the very link that is written
+const isPlainHttps = (url) => typeof url === 'string' && /^https:\/\/[^\s\p{Cc}]+$/u.test(url) && isHttps(url);
+const dayAfter = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10); };
 const same = (a, b) => a.place === b.place && a.group === b.group;
+/**
+ * Code's own checks of a company's line, as a run makes them of the model's line (checks.mjs checkCompany): its
+ * length, its words, and that it is not the vendor's own text (it shares at most DOES_SHARED_MAX words in a row with
+ * the description). The checks of the words the model quotes are the run's, and are not a line's.
+ * @param {string} does          the line, evened out as it is shown
+ * @param {string} description   the vendor's description as the run read it
+ * @returns {string[]} the checks that refuse the line, or none
+ */
+export const lineFailsOf = (does, description) => [
+  ...([...does].length > DOES_MAX ? ['does_too_long'] : []),
+  ...noWordsIn(does).map((w) => `does_word:${w}`),
+  ...(longestSharedRun(does, description) > DOES_SHARED_MAX ? ['does_is_the_vendors_text'] : []),
+];
 
 // ── a run's folder, read under the list of today ────────────────────────────────────────────────────────────────────────
 
@@ -419,7 +440,7 @@ function answerOf(decisions, { runs, places, pairById }) {
       }
     }
     for (const [id, url] of Object.entries(link)) {
-      if (typeof url !== 'string' || !isHttps(url)) throw new Error(`connections record: the link the answer gives ${id} is no https link`);
+      if (!isPlainHttps(url)) throw new Error(`connections record: the link the answer gives ${id} is no https link`);
       const kind = siteKindOfLink(url);
       if (kind) throw new Error(`connections record: the link the answer gives ${id} is from a site that is never a source (${kind})`);
     }
@@ -505,6 +526,9 @@ function answerOf(decisions, { runs, places, pairById }) {
  *   unusedSay: Array<{ run: string, pair: string, held: string|null }>,   a fresh reader's answers under `run` for a
  *                                                   sentence whose row is not the one given: the run `held` has the
  *                                                   pair, or (null) that row is out
+ *   linesRefusedByCode: Array<{ run: string, place: string, symbol: string, fails: string[], reader: 'yes'|'no' }>,   a
+ *                                                   line the list got after `run` that code's own check of a company's
+ *                                                   line refuses: it counts as a "no", whatever its reader said
  *   notRead: Array<{ run: string, pair: string, why: string }>,   a row its own run's readers passed that is not read
  *                                                   under the list of today: its sentence, or who uses whom
  *   linesNotRead: Array<{ run: string, pair: string, place: string, group: string }>,   a map line of the list for a
@@ -546,6 +570,7 @@ export function livingOver({ runs, decisions = {}, list }) {
   const linesNotRead = [];
   const againRead = [];
   const sourcesNotTaken = [];
+  const linesRefusedByCode = [];
   runs.forEach((run, n) => {
     const name = answer.names[n];
     const { dropPairs, dropMaps, say, maps: reread, link, source: renamed, again } = answer.rowsOf(name);
@@ -704,15 +729,21 @@ export function livingOver({ runs, decisions = {}, list }) {
         // this run read it. A yes counts only for the list's line of today; a "no" is to whatever line was read, and
         // changes nothing
         const fresh = linesHere[c.symbol];
+        let lineYes = false;
         if (fresh !== undefined) {
           const bad = (what) => new Error(`connections record: the line the answer brings for ${c.symbol} in ${place.id} under the run "${name}" ${what}`);
           if (listed === null) throw bad('is for a company the list does not name in that place');
           if (typeof c.shown !== 'string' || c.shown.trim() === '') throw bad('was read against no description: that run keeps none of that company');
-          if (fresh.reader.c2 === 'yes' && evenShown(fresh.does) !== line) throw bad('is not the list\'s line of today; a yes counts only for the very line it was said to');
+          // code's own checks of a line are not loosened for a line the list got later (the page of 1 Jan 2027): a line
+          // a run's code would refuse of the model counts as a "no", whatever its reader said, and is told
+          const fails = lineFailsOf(evenShown(fresh.does), c.shown);
+          const readerYes = fresh.reader.c2 === 'yes';
+          lineYes = readerYes && fails.length === 0;
+          if (lineYes && evenShown(fresh.does) !== line) throw bad('is not the list\'s line of today; a yes counts only for the very line it was said to');
           if (evenShown(fresh.does) === c.does) throw bad('is the line that run read the company with; what a run read is read again as a second reading (companiesAgain)');
           usedLines.add(c.symbol);
+          if (fails.length > 0) linesRefusedByCode.push({ run: name, place: place.id, symbol: c.symbol, fails, reader: readerYes ? 'yes' : 'no' });
         }
-        const lineYes = fresh?.reader?.c2 === 'yes';
         const lineRead = lineYes ? { lineRead: true } : {};
         // the line a company kept on an earlier run's two readers' yes stands with: the list's, where those readers read
         // that very line or a fresh reader passed it; the earlier run's own where not, with that run named beside it
@@ -765,11 +796,12 @@ export function livingOver({ runs, decisions = {}, list }) {
     const companiesRead = Object.values(answer.companiesAgainOf(name)).reduce((sum, firms) => sum + Object.keys(firms).length, 0);
     const linesOf = Object.values(answer.companyLinesOf(name)).flatMap((firms) => Object.values(firms));
     const linesRead = linesOf.length;
-    const linesPassed = linesOf.filter((l) => l.reader.c2 === 'yes').length;
+    // passed: the reader's yes, and no check of code's against it
+    const linesPassed = linesOf.filter((l) => l.reader.c2 === 'yes').length - linesRefusedByCode.filter((l) => l.run === name && l.reader === 'yes').length;
     const check = answer.checksOf(name);
     return { run: name, rowsRead, companiesRead, linesRead, linesPassed, rows: check.rows ?? null, companies: check.companies ?? null, lines: check.lines ?? null };
   }).filter((c) => c.rowsRead > 0 || c.companiesRead > 0 || c.linesRead > 0);
-  return { pairs, outElsewhere, spares, unusedSay, unusedSource, sourcesNotTaken: namesRefused, notRead, linesNotRead, cut, companies, kept, dropCompanies: answer.dropCompanies, again: againRead, secondChecks };
+  return { pairs, outElsewhere, spares, unusedSay, unusedSource, sourcesNotTaken: namesRefused, linesRefusedByCode, notRead, linesNotRead, cut, companies, kept, dropCompanies: answer.dropCompanies, again: againRead, secondChecks };
 }
 
 // ── the record made ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -780,6 +812,8 @@ export const unusedSayLineOf = ({ run, pair, held }) => `the fresh reader's answ
 export const unusedSourceLineOf = ({ run, pair, held }) => `the short name the answer brings under the run "${run}" for the source of ${pair} is not used: ${held === null ? 'the file takes no row of that pair' : `the file takes that pair from the run "${held}"`}`;
 /** A changed short name the run's own check of a source's name refused, in words: the old name stays. */
 export const sourceNotTakenLineOf = ({ run, pair, fails }) => `the short name the answer brings under the run "${run}" for the source of ${pair} is not taken, and the old name stays: the check of a source's name refuses it (${fails.join(', ')})`;
+/** A line the list got after a run that code's own check of a company's line refuses, in words: it counts as a "no". */
+export const lineRefusedByCodeLineOf = ({ run, place, symbol, fails, reader }) => `the line the answer brings under the run "${run}" for ${symbol} in ${place} counts as a "no"${reader === 'yes' ? ', though its reader said yes' : ''}: code's own check of a company's line refuses it (${fails.join(', ')})`;
 /** A row its run's readers passed that is not read under the list of today, in words. */
 export const notReadLineOf = ({ run, pair, why }) => `the row of the run "${run}" for ${pair} is not taken: ${why}`;
 /** A row cut from a full group, in words. */
@@ -800,6 +834,7 @@ export function recordOf({ readOn, list, runs, decisions = {}, onNote = () => {}
   for (const unused of over.unusedSay) onNote(unusedSayLineOf(unused));
   for (const unused of over.unusedSource) onNote(unusedSourceLineOf(unused));
   for (const refused of over.sourcesNotTaken) onNote(sourceNotTakenLineOf(refused));
+  for (const refused of over.linesRefusedByCode) onNote(lineRefusedByCodeLineOf(refused));
   for (const row of over.notRead) onNote(notReadLineOf(row));
   for (const row of over.cut) onNote(cutLineOf(row));
   for (const run of runs) if (run.score?.planted?.ok !== true) throw new Error('connections record: a run\'s readers have not passed their own check on the planted rows; its rows are not taken');
@@ -834,11 +869,21 @@ export function recordOf({ readOn, list, runs, decisions = {}, onNote = () => {}
 
 // ── the record's rules ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The keys the record holds (recordOf writes them), and no other: the record itself, a row, a row's map line, a place's companies, a company. */
+export const RECORD_KEYS = Object.freeze({
+  top: Object.freeze(['readOn', 'places', 'connections', 'companies']),
+  row: Object.freeze(['first', 'second', 'buys', 'say', 'fact', 'quote', 'source', 'title', 'day', 'url', 'on', 'seen']),
+  on: Object.freeze(['place', 'group']),
+  entry: Object.freeze(['place', 'smaller', 'big']),
+  company: Object.freeze(['symbol', 'name', 'does', 'lineFrom']),
+});
+
 /**
  * What is wrong with a record, or nothing. Every check of the page's section 5 that the record's own texts allow (the
  * sentence, the fact against its quote, its title, its site and the names the run saw in the result's extracts, the
- * source's name, the quote's length), each row against the list (its sentence, who uses whom, its maps), the companies
- * against the list (the side, the line), and the limits of section 7.
+ * source's name, the quote's length, the link's site and the day's months), each row against the list (its sentence,
+ * who uses whom, its maps), the companies against the list (the side, the line, the name), the limits of section 7,
+ * and that it holds no key the record does not write.
  * @param {object} record
  * @param {object} p
  * @param {object} p.list                          the list
@@ -847,8 +892,12 @@ export function recordOf({ readOn, list, runs, decisions = {}, onNote = () => {}
 export function recordFailsOf(record, { list, onLists }) {
   const fails = [];
   const { places, names } = list;
+  // the record holds what recordOf writes and nothing beside it: a key no rule reads (a market value, a description)
+  // would stand in a committed file unseen
+  const otherKeys = (thing, keys) => (thing !== null && typeof thing === 'object' && !Array.isArray(thing) ? Object.keys(thing).filter((k) => !keys.includes(k)) : []);
   if (record === null || typeof record !== 'object' || !Array.isArray(record.places) || !Array.isArray(record.connections) || !Array.isArray(record.companies)) return ['record_shape'];
   const ids = places.map((p) => p.id);
+  for (const k of otherKeys(record, RECORD_KEYS.top)) fails.push(`unknown_key:${k}`);
   if (record.places.length > PLACES_MAX) fails.push('too_many_places');
   if (new Set(record.places).size !== record.places.length) fails.push('place_twice');
   for (const id of record.places) if (!ids.includes(id)) fails.push(`place_not_on_the_list:${id}`);
@@ -866,6 +915,8 @@ export function recordFailsOf(record, { list, onLists }) {
     if (seen.has(id)) fails.push(`pair_twice:${id}`);
     seen.add(id);
     const at = (what) => `${what}:${id}`;
+    for (const k of otherKeys(c, RECORD_KEYS.row)) fails.push(at(`unknown_key:${k}`));
+    for (const o of Array.isArray(c.on) ? c.on : []) for (const k of otherKeys(o, RECORD_KEYS.on)) fails.push(at(`unknown_key:on.${k}`));
     if (!record.places.includes(c.first) || !record.places.includes(c.second)) fails.push(at('row_to_a_place_not_in_the_file'));
     if (c.buys !== pair.uses) fails.push(at('buys_is_not_the_list_s'));
     if (!Array.isArray(c.on) || c.on.length === 0) { fails.push(at('on_no_map')); continue; }
@@ -889,8 +940,15 @@ export function recordFailsOf(record, { list, onLists }) {
     fails.push(...sourceFailsOf(c.source, { title: c.title, url: c.url, extracts }).map(at));
     const quoteWords = realWordsOf(c.quote).length;
     if (quoteWords < QUOTE_WORDS.min || quoteWords > QUOTE_WORDS.max) fails.push(at('quote_length'));
+    // the day, as a run holds a result's: not older than MONTHS_BACK months, and not from the days to come. The record
+    // holds the day of its last run alone, and a row of an earlier run was measured from that run's day: one month
+    // more is allowed at the old end
     if (!isDay(c.day)) fails.push(at('day'));
-    if (!isHttps(c.url)) fails.push(at('no_https_link'));
+    else if (isDay(record.readOn) && c.day < monthsBefore(record.readOn, MONTHS_BACK + 1)) fails.push(at('day_too_old'));
+    else if (isDay(record.readOn) && c.day > dayAfter(record.readOn)) fails.push(at('day_ahead'));
+    // the link, as a run holds a result's and the answer's door holds a changed one: https, and no site that is never a source
+    if (!isPlainHttps(c.url)) fails.push(at('no_https_link'));
+    else if (siteKindOfLink(c.url)) fails.push(at(`link_site_${siteKindOfLink(c.url)}`));
   }
   for (const place of places) {
     for (const group of GROUPS) {
@@ -902,6 +960,7 @@ export function recordFailsOf(record, { list, onLists }) {
   const placed = new Set();
   for (const entry of record.companies) {
     const at = (what) => `${what}:${entry?.place}`;
+    for (const k of otherKeys(entry, RECORD_KEYS.entry)) fails.push(at(`unknown_key:${k}`));
     if (!record.places.includes(entry?.place)) { fails.push(at('companies_of_a_place_not_in_the_file')); continue; }
     if (placed.has(entry.place)) fails.push(at('companies_twice'));
     placed.add(entry.place);
@@ -913,6 +972,10 @@ export function recordFailsOf(record, { list, onLists }) {
     for (const c of all) {
       if (typeof c?.symbol !== 'string' || !onLists(c.symbol)) fails.push(at(`ticker_not_on_our_lists:${String(c?.symbol)}`));
       if (typeof c?.name !== 'string' || !c.name.trim()) fails.push(at(`company_no_name:${String(c?.symbol)}`));
+      // a company the list names stands with the list's name
+      else if (Object.hasOwn(names, c.symbol) && c.name !== names[c.symbol]) fails.push(at(`name_is_not_the_list_s:${c.symbol}`));
+      // a big company with a line has its own words below
+      for (const k of otherKeys(c, RECORD_KEYS.company)) fails.push(at(`unknown_key:${k}:${String(c?.symbol)}`));
     }
     const place = places.find((p) => p.id === entry.place);
     for (const c of entry.smaller) {
