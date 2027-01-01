@@ -12,7 +12,7 @@
 
 import React, { act, useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, draw, has, isOn, key, lastChart, lastFigure, loaded, onScreen, press, render, reopen, said, scrolls, show, showAs, sound, text, until } from './__fixtures__/onScreen.js';
+import { DOCKED, PHONE, ROOMY, SCREENS, all, breakChart, buttons, caught, dialog, draw, has, isOn, key, lastChart, lastFigure, loaded, onScreen, press, render, reopen, said, scrolls, show, showAs, sound, text, until, wait } from './__fixtures__/onScreen.js';
 import { DRAFT } from '../../flagship/rules.js';
 import { createSampleGame } from '../../flagship/sample/sampleGame.js';
 import FlagshipGame from './FlagshipGame';
@@ -25,11 +25,12 @@ import { groupModel } from './model/groupModel';
 import { matchModel } from './model/matchModel';
 import { pageModel } from './model/pageModel';
 import { stageModel } from './model/stageModel';
-import { C, tint } from './gameStyle';
+import { C, ROOM, tint } from './gameStyle';
 import Wants from './draft/Wants';
 import LoadoutPage from './LoadoutPage';
 import PlansPart from './huddle/PlansPart';
 import Scene from './huddle/Scene';
+import ChartView from './page/ChartView';
 import { DirectionMark, Picked } from './parts/Direction';
 import { Figure } from './parts/Figure';
 import Fuse from './parts/Fuse';
@@ -312,6 +313,54 @@ describe('the marks of the week', () => {
     expect(even - edge()).toBeGreaterThan(5);
   });
 
+  /** The same week with other scores: the sample never gets to a thousand, and a live week will. */
+  function scored(mine, theirs) {
+    const game = createSampleGame({ startAt: 'wednesday' });
+    let of = null, told = null;
+    window.innerWidth = PHONE;
+    render(<FlagshipGame game={{ ...game, snapshot: () => { const facts = game.snapshot(); if (facts !== of) { of = facts; told = { ...facts, week: { ...facts.week, mine, theirs } }; } return told; } }} />);
+    return (...scores) => scores.map((score) => inside(document.querySelector('header'), 'div').find((el) => el.children.length === 0 && el.textContent === score).style.fontSize);
+  }
+  it('a long score is set smaller where it would run into the clock, and only there', () => {
+    const sizes = scored(1234, -1187);
+    expect(sizes('1,234', '\u22121,187')).toEqual(['43px', '43px']);
+    press('Lineup'); // the match folds to one line
+    expect(sizes('1,234', '\u22121,187')).toEqual(['20px', '17px']);
+    reopen();
+    const usual = scored(172, 85);
+    press('Lineup');
+    expect(usual('172', '85')).toEqual(['27px', '27px']);
+  });
+
+  it('a week on the road breaks its line between its words, and never in a score', () => {
+    show(PHONE, { startAt: 'wednesday' });
+    press('Group');
+    const won = inside(document.querySelector('main'), 'span').find((el) => el.textContent === 'Won 634\u2013521' && el.children.length);
+    expect([won.style.whiteSpace, [...won.childNodes].map((n) => [n.textContent, n.style?.whiteSpace])]).toEqual(['', [['Won', 'nowrap'], [' ', undefined], ['634\u2013521', 'nowrap']]]);
+  });
+
+  it.each(SCREENS)('the card the player asks about is the one that is on, also once the lineup is locked, on %s', (_, width) => {
+    show(width, { startAt: 'check' });
+    press('Lineup');
+    for (const card of [/^GEV, Star/, /^MU, Core/]) { press(card); expect(buttons().filter((b) => b.dataset.symbol && b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.symbol)).toEqual([String(card).slice(2, String(card).indexOf(','))]); }
+  });
+
+  it.each(SCREENS.slice(1))('the seconds of a pick stay in view while the player reads about a stock, on %s', async (_, width) => {
+    show(width, { startAt: 'draft' });
+    const clocks = () => all('[role="timer"]').map((el) => [el.getAttribute('aria-label'), !!el.closest('aside [data-scroll]')]);
+    expect(clocks()).toEqual([['45 seconds left', true]]); // in the ring between the two
+    press(/^GEV, /); // the stock takes the ring, so they go up into the Huddle's head
+    await wait(2000);
+    expect(clocks()).toEqual([['43 seconds left', false]]);
+    press(/^See the plan/);
+    await loaded();
+    await wait(3000);
+    expect(clocks()).toEqual([['40 seconds left', false]]);
+    press('Draft GEV');
+    press(/^MU, /);
+    expect(clocks()).toEqual([]); // the others pick
+  });
+
   it.each([['a phone', PHONE], ['a desktop', ROOMY]])('the table shows who goes through, and the player in it, on %s', (_, width) => {
     const facts = show(width, { startAt: 'wednesday' }).snapshot(), { rows, matches } = groupModel(facts);
     press('Group');
@@ -411,6 +460,17 @@ describe('the room the game has', () => {
     expect(measure()).toEqual(low);
     render(null);
     expect(listening()).toBe(0);
+  });
+
+  it('folds the match to one line on a phone on its side, and leaves a stock\'s sheet nearly all the rest', () => {
+    const { resize } = windowOf(481), head = () => document.querySelector('header').style.height;
+    show(PHONE, { startAt: 'monday' });
+    expect(head()).toBe('176px');
+    resize(480);
+    expect(head()).toBe('106px');
+    press('GEV, your Star');
+    const sheet = document.querySelector('section[aria-label="GEV"]').getAttribute('style');
+    expect(sheet).toContain('max-height: max(100% - 118px, min(100% - 16px, 300px))');
   });
 
   it('says in one line what the board opens with where a low window has no room for three cards', () => {
@@ -614,6 +674,49 @@ describe('the chart', () => {
     press(/^Coach checks/);
     expect(cards().map(([, on]) => on)).toEqual(['false', 'true']);
   });
+
+  it('takes nothing with it when it cannot be drawn, and can be tried again', async () => {
+    const game = show(PHONE, { startAt: 'monday' }), says = () => all('[role="status"]').map((el) => el.textContent).filter(Boolean);
+    breakChart();
+    [/^GEV, /, /^See the plan/, 'Chart'].forEach((name) => press(name));
+    for (const once of ['the first time', 'the second time']) {
+      await loaded();
+      expect([once, new Set(caught.splice(0)), says()]).toEqual([once, new Set(['this chart cannot be drawn']), ['The chart did not load']]);
+      expect(cards()).toHaveLength(2);
+      if (once === 'the second time') breakChart(false);
+      press('Try again');
+      expect(document.activeElement.getAttribute('aria-label')).toBe('Chart'); // the button is gone, the keyboard is still in the view
+    }
+    await loaded();
+    expect([says(), has('Try again')]).toEqual([[], false]);
+    expect(lastChart().ohlcvData).toEqual(chartModel(game.snapshot(), page(game, 'GEV'), '1D').bars);
+  });
+
+  it('says so when a stock has no candles yet', () => {
+    const facts = show(PHONE, { startAt: 'monday' }).snapshot(), view = draw(ChartView, { facts: { ...facts, candles: () => [] }, page: pageModel(facts, 'GEV', START) });
+    expect(said(view)).toMatch(/^No candles yet Levels/);
+    expect(has('Try again')).toBe(false);
+  });
+
+  it.each(SCREENS)('is not built anew while the seconds of a pick run, on %s', async (_, width) => {
+    show(width, { startAt: 'draft' });
+    if (width !== PHONE) press(/^GEV, /);
+    press(/^See the plan for GEV/);
+    if (width !== ROOMY) press('Chart');
+    await loaded();
+    const given = () => ['ohlcvData', 'rawData', 'levels', 'smaData', 'ruleMarks', 'priceLines'].map((name) => lastChart()[name]), first = given(), times = vi.fn();
+    expect(first[0].length).toBeGreaterThan(20);
+    for (let n = 0; n < 3; n += 1) { await wait(1000); given().forEach((value, k) => { if (value !== first[k]) times(k); }); }
+    expect(all('[role="timer"]').map((el) => el.getAttribute('aria-label'))).toContain('42 seconds left');
+    expect(times).not.toHaveBeenCalled();
+  });
+
+  it('is told everything in plain numbers and words, so it can be compared as text', () => {
+    for (const startAt of ['draft', 'monday', 'check', 'wednesday']) {
+      const facts = createSampleGame({ startAt }).snapshot();
+      for (const symbol of ['GEV', 'MU', 'NRG', 'TSLA']) for (const timeframe of ['1D', '1W']) { const model = chartModel(facts, pageModel(facts, symbol, START), timeframe); expect(JSON.parse(JSON.stringify(model))).toEqual(model); }
+    }
+  });
 });
 
 // ── A stock's page ──────────────────────────────────────────────────────────
@@ -642,6 +745,15 @@ describe('a stock\'s page', () => {
     expect([views(), shows()]).toEqual([quiet, [true, false]]);
     press('BaggerBomb');
     expect(shows()).toEqual([width === ROOMY, true]);
+  });
+
+  it.each([['a phone', PHONE, 1], ['a small desktop', DOCKED, 1], ['a desktop', ROOMY, 2]])('has each view as a part that the keyboard can stand on and scroll, on %s', async (_, width, parts) => {
+    show(width, { startAt: 'monday' });
+    open('GEV');
+    await loaded();
+    const views = () => inside(dialog(), '[role="region"]').map((el) => [el.getAttribute('aria-label'), el.tabIndex, 'scroll' in el.dataset, el.contains(inside(el, 'button, [data-chart], [role="img"]')[0])]), part = (name) => [name, 0, true, true];
+    expect(views()).toEqual(['Analysis', 'Chart'].slice(0, parts).map(part));
+    for (const name of ['BaggerBomb', 'Chart']) { press(name); await loaded(); expect(views()).toEqual(['Analysis', name].slice(-parts).map(part)); }
   });
 
   it.each(SCREENS)('says at its top which way the stock went, and whether it fits the direction, on %s', async (_, width) => {
@@ -817,6 +929,90 @@ describe('what the Huddle says about the week', () => {
     const at = ['You and the Trend Follower', '4\u20131', '0\u20135', 'Maya and the Contrarian'].map((what) => text().indexOf(what));
     expect(at).not.toContain(-1);
     expect(at).toEqual(at.toSorted((a, b) => a - b)); // each record beside its own team
+  });
+});
+
+// ── What stands around every page ───────────────────────────────────────────
+
+describe('the frame of every page', () => {
+  const LINE = 'Sample week. Prices and results are made up.';
+  /** The line that says so, and that nothing stands over it: it is the first thing in the game, or on the page that covers the game. */
+  const line = () => { const notes = all('[role="note"]'), [first] = all('[data-flagship] *').filter((el) => el.tagName !== 'STYLE' && el.textContent); return [notes.map((el) => el.textContent), !!first && (first === notes[0] || first.contains(notes[0]))]; };
+
+  it.each(SCREENS)('the preview says on top of each of them that it is a sample, on %s', async (_, width) => {
+    window.innerWidth = width;
+    const phone = width === PHONE, stops = [];
+    const look = (stop) => { stops.push([stop, ...line()]); }, at = async (...names) => { for (const name of names) press(name); await loaded(); look(String(names[names.length - 1])); };
+    render(<FlagshipPreview />);
+    look('the page before the draft');
+    await at(/^Coach: /);
+    key('Escape');
+    await at(/^Direction: /);
+    key('Escape');
+    await at('Enter the draft');
+    await until(() => has(/^Draft /));
+    look('the draft, on the player\'s pick');
+    if (phone) await at(buttons(/^See the plan for /)[0]); else await at(buttons(/, /)[0], /^See the plan/);
+    key('Escape');
+    reopen();
+    render(<FlagshipPreview startAt="check" />);
+    for (const tab of ['Lineup', 'Free agents', 'Group', ...(width === ROOMY ? [] : ['Cup']), 'Match']) await at(tab);
+    await at('GEV, your Star');
+    await at(/^See the|^See how/);
+    key('Escape');
+    if (phone) key('Escape');
+    if (phone) await at(/^Huddle\. /);
+    for (const part of ['Plans', 'Record', 'Now']) await at(part);
+    expect(stops.length).toBeGreaterThan(14);
+    expect(stops).toEqual(stops.map(([stop]) => [stop, [LINE], true]));
+  });
+
+  it('a game that is no sample says nothing there', () => {
+    show(PHONE, { startAt: 'monday' });
+    expect(all('[role="note"]')).toEqual([]);
+    press(/^GEV, /);
+    press(/^See the plan/);
+    expect(all('[role="note"]')).toEqual([]);
+  });
+
+  it('a page over everything covers the whole window, and stands in its middle where that is wider than a phone', () => {
+    show(PHONE, { startAt: 'monday' });
+    [/^GEV, /, /^See the plan/].forEach((name) => press(name));
+    const page = dialog(), [inner, ...others] = page.children;
+    expect([page.style.position, page.style.inset, page.style.maxWidth, page.style.background]).toEqual(['fixed', '0px', '', C.ground]);
+    expect(others).toEqual([]);
+    expect([inner.style.maxWidth, inner.style.margin, inner.style.height]).toEqual([`${ROOM.phone}px`, '0px auto', '100%']);
+  });
+
+  it('on a phone the game stands over what the app puts above its bar, and leaves a wide window as it is', () => {
+    const layer = () => document.querySelector('[data-flagship]').style.zIndex;
+    show(PHONE, { startAt: 'monday' });
+    expect(layer()).toBe('50'); // the app's Season strip has 49 (src/App.jsx), its bar 50 and comes later
+    reopen();
+    show(ROOMY, { startAt: 'monday', bar: false });
+    expect(layer()).toBe('');
+  });
+
+  it.each(SCREENS)('the figures a page lies over stop moving until it is gone, on %s', async (_, width) => {
+    const phone = width === PHONE, moving = (el) => inside(el, '[data-figure][data-rate="half"]'), paused = (el) => moving(el).filter((f) => f.dataset.paused).length, game = () => document.querySelector('[data-flagship]');
+    show(width, { startAt: 'loadout' });
+    const all1 = moving(game()).length;
+    expect([all1 > 0, paused(game())]).toEqual([true, 0]);
+    press(/^Coach: /);
+    const sheet = phone ? dialog() : null;
+    expect(paused(game())).toBe(all1);
+    if (phone) expect([moving(sheet).length > 0, paused(sheet)]).toEqual([true, 0]);
+    key('Escape');
+    expect(paused(game())).toBe(0);
+    reopen();
+    show(width, { startAt: 'monday' });
+    const all2 = moving(game()).length;
+    press(/^GEV, /);
+    press(/^See the plan/);
+    await loaded();
+    expect(paused(game())).toBe(phone ? all2 : 0); // a desktop shows the page beside them
+    key('Escape');
+    expect(paused(game())).toBe(0);
   });
 });
 

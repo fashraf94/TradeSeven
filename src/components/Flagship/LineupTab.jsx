@@ -52,9 +52,9 @@ const label = ({ symbol, role, note, plan, lifted, target }) => `${symbol}, ${ro
 const standing = ([size, right, top]) => ({ position: 'absolute', right, ...(top === undefined ? { top: '50%', marginTop: -size / 2 } : { top }) });
 
 function StarCard({ card, size, low, coach, onTap }) {
-  const { symbol, note, times, plan, star, lifted } = card, [words, ink] = STAR_OF[star], { radius, pad, top, foot, name } = size, fit = ([wide, right, at]) => (low && at === undefined ? [Math.round(wide * LOW_FIGURE), right] : [wide, right, at]), at = fit(size[star]);
+  const { symbol, note, times, plan, star, tapped } = card, [words, ink] = STAR_OF[star], { radius, pad, top, foot, name } = size, fit = ([wide, right, at]) => (low && at === undefined ? [Math.round(wide * LOW_FIGURE), right] : [wide, right, at]), at = fit(size[star]);
   return (
-    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={lifted} aria-label={`${label(card)}. ${words}`}
+    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={tapped} aria-label={`${label(card)}. ${words}`}
       style={{ position: 'relative', minWidth: 0, padding: 0, borderRadius: radius, border: `2px solid ${edgeOf(card)}`, background: `linear-gradient(165deg, ${C.starTop} 0%, ${C.card} 62%)`, textAlign: 'left', overflow: 'hidden', cursor: 'pointer', transition: glide('border-color', 0.2) }}>
       {star === 'you' ? <YouMark size={at[0]} style={standing(at)} /> : <Figure key={star} coach={star === 'coach' ? coach : null} size={at[0]} style={standing(at)} />}
       <span style={{ position: 'absolute', left: pad, top, ...type(...size.words, 700), color: ink }}>{words}</span>
@@ -71,9 +71,9 @@ function StarCard({ card, size, low, coach, onTap }) {
 }
 
 function Card({ card, size, onTap }) {
-  const { symbol, role, note, times, plan, lifted } = card, { radius, pad, name, under } = size;
+  const { symbol, role, note, times, plan, tapped } = card, { radius, pad, name, under } = size;
   return (
-    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={lifted} aria-label={label(card)}
+    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={tapped} aria-label={label(card)}
       style={{ minWidth: 0, padding: `0 ${pad}px`, borderRadius: radius, border: `2px solid ${edgeOf(card)}`, background: GROUND[role], textAlign: 'left', cursor: 'pointer', transition: glide('border-color', 0.2) }}>
       <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={type(...name)}>{symbol}</span><span style={{ ...type(size.times, 17, 800), color: TIMES[role] }}>{times}</span>

@@ -50,7 +50,7 @@ export function useDialog(box, onClose, modal = true) {
     const onKey = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); close.current?.(); return; }
       if (e.key !== 'Tab' || !modal) return;
-      const stops = [...node.querySelectorAll(STOPS)].filter((el) => el.getClientRects().length > 0), first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+      const stops = [...node.querySelectorAll('*')].filter((el) => el.matches(STOPS) && el.getClientRects().length > 0), first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
       if (!first) { e.preventDefault(); return; }
       if (e.shiftKey && (at === first || at === node)) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
     };

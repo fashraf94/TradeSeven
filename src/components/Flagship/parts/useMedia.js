@@ -16,6 +16,8 @@ export function useMedia(query) {
 
 /** A phone with its browser's bars showing, or a small one. */
 export const useLowScreen = () => useMedia('(max-height: 740px)');
+/** A phone on its side. */
+export const useShortScreen = () => useMedia('(max-height: 480px)');
 /** A computer's window with little height left under the browser's own bars. */
 export const useLowWindow = () => useMedia('(max-height: 799px)');
 

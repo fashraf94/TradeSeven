@@ -70,7 +70,7 @@ export default function Loadout({ facts, calm, roomy, on }) {
       <Poster facts={facts} page={page} roomy={roomy} calm={calm} />
       <Dock topic="loadout" foot={<Button onPress={on.enter}>Enter the draft</Button>}>
         <Scene scene={{ tint: 'you', fill: 1 }} coach={coach} calm={calm} docked><Tile size={62}><DirectionMark id={direction} size={34} style={{ color: C.ink }} /></Tile></Scene>
-        <Headline title="Your loadout" line={page.opens} said={false} />
+        <Headline title="Your loadout" line={page.opens} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 18 }}>
           <Part name="teal" ink={C.shadow} kind="Scout" title="Shadow" foot={page.studied} height={height} art={<Figure size={78} style={{ margin: -6 }} />} />
           <Part name="gold" ink={C.coach} kind="Coach" title={page.coach} height={height} onPress={() => on.edit('coach')} art={<Figure coach={coach} size={70} style={{ margin: -2 }} />} />

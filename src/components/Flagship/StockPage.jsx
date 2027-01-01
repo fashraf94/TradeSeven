@@ -8,6 +8,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { C, TWO_LINES, WAY, digits, glide, soft, tint, type, wash } from './gameStyle';
+import Spoken from './Spoken';
 import ActionButton from './parts/ActionButton';
 import { CloseButton } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
@@ -19,7 +20,7 @@ import BombView from './page/BombView';
 import ChartView from './page/ChartView';
 import { pageModel } from './model/pageModel';
 
-const VIEWS = [{ id: 'plan', text: 'Analysis', lit: C.teal }, { id: 'chart', text: 'Chart', lit: C.teal }, { id: 'bombs', text: '\ud83d\udca3', label: 'BaggerBomb', lit: C.amber }];
+const VIEWS = [{ id: 'plan', name: 'Analysis', lit: C.teal }, { id: 'chart', name: 'Chart', lit: C.teal }, { id: 'bombs', name: 'BaggerBomb', mark: '\ud83d\udca3', lit: C.amber }];
 
 /** What the stock did today. A move that reads 0.0% has no arrow and no color. */
 export const Change = ({ change: { text, way }, height = 26, pad = 9, size = 11.5 }) => (
@@ -43,11 +44,16 @@ function Header({ page, direction, onClose }) {
 /** The views of the same plan. On a wide screen the bombs have room for their name. */
 export const Views = ({ views = ['plan', 'chart', 'bombs'], named = false, view, onView, style }) => (
   <div role="group" aria-label="Views" style={{ flex: 'none', display: 'grid', gridTemplateColumns: `repeat(${views.length}, minmax(0, 1fr))`, gap: 8, padding: '0 14px 12px', borderBottom: `1px solid ${C.line}`, ...style }}>
-    {VIEWS.filter(({ id }) => views.includes(id)).map(({ id, text, label, lit }) => {
+    {VIEWS.filter(({ id }) => views.includes(id)).map(({ id, name, mark, lit }) => {
       const on = view === id;
-      return <button key={id} type="button" onClick={() => onView(id)} aria-pressed={on} aria-label={label} style={{ height: 44, padding: 0, borderRadius: 22, border: `1px solid ${on ? 'transparent' : tint('white', 13)}`, background: on ? lit : 'transparent', color: on ? C.onInk : C.ink2, cursor: 'pointer', transition: glide('background', 0.2) }}><span style={type(14, 18, 700)}>{text}{named && label ? ` ${label}` : ''}</span></button>;
+      return <button key={id} type="button" onClick={() => onView(id)} aria-pressed={on} aria-label={mark && name} style={{ height: 44, padding: 0, borderRadius: 22, border: `1px solid ${on ? 'transparent' : tint('white', 13)}`, background: on ? lit : 'transparent', color: on ? C.onInk : C.ink2, cursor: 'pointer', transition: glide('background', 0.2) }}><span style={type(14, 18, 700)}>{!mark ? name : named ? `${mark} ${name}` : mark}</span></button>;
     })}
   </div>
+);
+
+/** The part of a page that shows one of the views. The keyboard can stand on it and scroll it, because a view without a button has to be read to its end too. */
+export const ViewPart = ({ view, box, bar = true, style, children }) => (
+  <div ref={box} data-scroll={bar ? 'bar' : true} tabIndex={0} role="region" aria-label={VIEWS.find(({ id }) => id === view).name} style={{ minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', outlineOffset: -2, ...style }}>{children}</div>
 );
 
 /** The two agents wait for an answer about another stock: one tap to it. */
@@ -77,11 +83,12 @@ export default function StockPage({ facts, ui, on, calm = false, more = null }) 
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [symbol, tab]);
   return (
     <Over label={page.name ? `${symbol}, ${page.name}` : symbol} onClose={on.close} calm={calm}>
+      <Spoken facts={facts} ui={ui} />
       <Header page={page} direction={facts.loadout.direction} onClose={on.close} />
       <Views view={tab} onView={on.view} />
-      <div ref={scroller} data-scroll style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+      <ViewPart view={tab} box={scroller} bar={false} style={{ flex: 1 }}>
         {tab === 'chart' ? <ChartView facts={facts} page={page} /> : tab === 'bombs' ? <BombView facts={facts} page={page} /> : <AnalysisView facts={facts} page={page} opened={ui.opened} on={on} more={more} />}
-      </div>
+      </ViewPart>
       {alert && <Waiting text={alert.text} coach={facts.coach.id} onPress={() => on.see(alert.symbol)} />}
       {actions.length > 0 && <Actions actions={actions} onAct={(id) => on.act(id, page)} />}
     </Over>

@@ -69,8 +69,8 @@ export const TWO_LINES = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBox
 
 /** The smallest thing a thumb should have to hit. */
 export const TOUCH = 44;
-/** Layers inside the game, under the app's own bar (50) and over it (sheets and full pages). */
-export const LAYER = Object.freeze({ stage: 3, bar: 4, over: 1000 });
+/** Layers: inside the game; the game itself among what the app keeps at the foot of a phone, over its Season strip (49) and under its bar, which has 50 too and comes later; and full pages over all of it. */
+export const LAYER = Object.freeze({ stage: 3, bar: 4, game: 50, over: 1000 });
 
 /** The app's bottom bar on a phone. The game ends above it. */
 export const APP_BAR = 'calc(64px + env(safe-area-inset-bottom, 0px))';
@@ -104,13 +104,14 @@ ${ROOT} { font-family: ${FONT}; font-size: 14px; line-height: 20px; color: var(-
 ${ROOT} button { font-family: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
 ${ROOT} :focus-visible { outline: 2px solid var(--ft-ink); outline-offset: 2px; }
 ${ROOT}[tabindex="-1"]:focus, ${ROOT} [tabindex="-1"]:focus { outline: none; }
-${ROOT} button:active:not(:disabled) { transform: scale(.985); }
+${ROOT} button:active:not(:disabled, [aria-disabled]) { transform: scale(.985); }
 ${ROOT} [data-scroll] { scrollbar-width: none; }
 ${ROOT} [data-scroll]::-webkit-scrollbar { display: none; }
 ${ROOT} [data-scroll="bar"] { scrollbar-width: thin; scrollbar-color: ${tint('white', 16)} transparent; }
 ${ROOT} [data-scroll="bar"]::-webkit-scrollbar { display: block; }
 @keyframes fg-fade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes fg-sheet { from { transform: translateY(26px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes fg-rise { from { transform: translateY(26px) } to { transform: none } }
 @keyframes fg-nudge { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(4px) } }
 @keyframes fg-live { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
 @keyframes fg-burst { 0% { transform: scale(.2); opacity: 1 } 100% { transform: scale(1.5); opacity: 0 } }

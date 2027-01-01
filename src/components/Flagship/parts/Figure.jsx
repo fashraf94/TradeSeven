@@ -5,10 +5,11 @@
 // a rival's coach in copper and turned the other way, the other teams' in
 // pewter. The player is a ring with the word "You".
 
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import AgentForm from '../../AgentForm/AgentForm';
 import { UNLIT, hasWebGL } from '../../AgentForm/agentFormSpec';
 import { C, type, wash } from '../gameStyle';
+import { Covered } from './frame';
 
 const ALLEGIANCE = { you: 'player', rival: 'opponent', other: UNLIT };
 
@@ -23,10 +24,10 @@ const ALLEGIANCE = { you: 'player', rival: 'opponent', other: UNLIT };
  */
 export function Figure({ coach = null, size, owner = 'you', alive = false, calm = false, mood = 'idle', label = null, style }) {
   // hidden until the figure has drawn itself, so its placeholder never flashes
-  const [drawn, setDrawn] = useState(() => !hasWebGL());
+  const [drawn, setDrawn] = useState(() => !hasWebGL()), covered = useContext(Covered);
   return (
     <span style={{ display: 'block', flex: 'none', width: size, height: size, visibility: drawn ? undefined : 'hidden', pointerEvents: 'none', ...style }}>
-      <AgentForm archetype={coach || undefined} size={size} mood={mood} allegiance={ALLEGIANCE[owner]} rate={alive && !calm ? 'half' : 'still'} reducedMotion={calm} bloom="css" batched label={label} onStatus={() => setDrawn(true)} />
+      <AgentForm archetype={coach || undefined} size={size} mood={mood} allegiance={ALLEGIANCE[owner]} rate={alive && !calm ? 'half' : 'still'} paused={alive && covered} reducedMotion={calm} bloom="css" batched label={label} onStatus={() => setDrawn(true)} />
     </span>
   );
 }

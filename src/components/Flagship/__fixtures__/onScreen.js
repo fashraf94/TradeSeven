@@ -11,29 +11,32 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
-const drawn = vi.hoisted(() => ({ charts: [], figures: [] }));
+const drawn = vi.hoisted(() => ({ charts: [], figures: [], broken: false }));
 vi.mock('../../AgentForm/AgentForm', () => ({
   default: (props) => {
-    const { archetype, allegiance, size, mood, rate, reducedMotion, label } = props;
+    const { archetype, allegiance, size, mood, rate, paused, reducedMotion, label } = props;
     drawn.figures.push(props);
     return createElement('i', {
-      'data-figure': archetype || 'shadow', 'data-side': allegiance, 'data-mood': mood, 'data-size': size, 'data-rate': rate, 'data-calm': reducedMotion || undefined,
+      'data-figure': archetype || 'shadow', 'data-side': allegiance, 'data-mood': mood, 'data-size': size, 'data-rate': rate, 'data-paused': paused || undefined, 'data-calm': reducedMotion || undefined,
       role: label ? 'img' : undefined, 'aria-label': label || undefined, 'aria-hidden': label ? undefined : true,
     });
   },
 }));
-vi.mock('../../Research/StockChart', () => ({ default: (props) => { drawn.charts.push(props); return createElement('div', { 'data-chart': true }); } }));
+vi.mock('../../Research/StockChart', () => ({ default: (props) => { if (drawn.broken) throw new Error('this chart cannot be drawn'); drawn.charts.push(props); return createElement('div', { 'data-chart': true }); } }));
 
 import { coachOf } from '../../../flagship/coaches.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import FlagshipGame from '../FlagshipGame';
 import { C } from '../gameStyle';
+import { strangeColors } from './colors.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 /** What the chart, or an agent's figure, was asked to draw last. */
 export const lastChart = () => drawn.charts[drawn.charts.length - 1];
 export const lastFigure = () => drawn.figures[drawn.figures.length - 1];
+/** From now on the chart cannot be drawn, or it can again. */
+export const breakChart = (broken = true) => { drawn.broken = broken; };
 /** Where the game scrolled by itself, as { how, el, to }. jsdom lays nothing out and cannot scroll, so that is only noted. */
 export const scrolls = [];
 const SCROLLS = ['scrollTo', 'scrollBy', 'scrollIntoView'];
@@ -43,12 +46,16 @@ const SCROLLS = ['scrollTo', 'scrollBy', 'scrollIntoView'];
 export const PHONE = 390, DOCKED = 1000, ROOMY = 1440;
 export const SCREENS = [['a phone', PHONE], ['a small desktop', DOCKED], ['a desktop', ROOMY]];
 
+/** What the game caught itself so that it goes on. React would write it into the console, where a test takes it for a complaint; here a test takes it out of the list, or fails. */
+export const caught = [];
+const rootOn = (el) => createRoot(el, { onCaughtError: ({ message }) => { caught.push(message); } });
+
 let host, root;
 export const render = (element) => act(() => { root.render(element); });
 /** One part of the screen drawn alone, from numbers written by hand. */
 export const draw = (part, props) => { render(createElement(part, props)); return host.firstElementChild; };
 /** The player leaves, and somebody opens the game afresh. */
-export const reopen = () => { act(() => root.unmount()); root = createRoot(host); };
+export const reopen = () => { act(() => root.unmount()); root = rootOn(host); };
 
 /** Every test of a file starts with an empty screen and leaves nothing behind: no call, nothing saved, no clock, no complaint of React's. */
 export function onScreen() {
@@ -58,10 +65,9 @@ export function onScreen() {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     host = document.createElement('div');
     document.body.append(host);
-    root = createRoot(host);
-    drawn.charts.length = 0;
-    drawn.figures.length = 0;
-    scrolls.length = 0;
+    root = rootOn(host);
+    [drawn.charts, drawn.figures, scrolls, caught].forEach((list) => { list.length = 0; });
+    drawn.broken = false;
     SCROLLS.forEach((how) => { Element.prototype[how] = function note(to) { scrolls.push({ how, el: this, to }); }; });
     problems = vi.spyOn(console, 'error').mockImplementation(() => {});
     calls = vi.fn(() => Promise.reject(new Error('the game asks nobody')));
@@ -72,13 +78,13 @@ export function onScreen() {
     act(() => root.unmount());
     host.remove();
     vi.advanceTimersByTime(0); // jsdom tells about a new focus a moment later
-    const left = { complaints: problems.mock.calls, calls: calls.mock.calls, saved: Storage.prototype.setItem.mock.calls, clocks: vi.getTimerCount() };
+    const left = { complaints: problems.mock.calls, caught: [...caught], calls: calls.mock.calls, saved: Storage.prototype.setItem.mock.calls, clocks: vi.getTimerCount() };
     SCROLLS.forEach((how) => { delete Element.prototype[how]; });
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.clearAllTimers();
     vi.useRealTimers();
-    expect(left).toEqual({ complaints: [], calls: [], saved: [], clocks: 0 });
+    expect(left).toEqual({ complaints: [], caught: [], calls: [], saved: [], clocks: 0 });
   });
 }
 
@@ -129,9 +135,16 @@ export const isOn = (name) => buttons(name)[0]?.getAttribute('aria-pressed') ===
 export function press(name) {
   const button = name instanceof Element ? name : buttons(name)[0];
   if (!button) throw new Error(`there is no button ${name}, only: ${buttons().map(said).join(' | ')}`);
-  if (button.disabled) throw new Error(`${said(button)} cannot be pressed`);
+  if (button.disabled || button.getAttribute('aria-disabled')) throw new Error(`${said(button)} cannot be pressed`);
   act(() => { button.focus(); button.click(); });
   expect(document.activeElement, `after ${name}`).not.toBe(document.body);
+}
+/** A finger or a mouse, at a place and a moment (px and ms). To the game a press by name is a key's, which has neither. */
+export function touch(name, { at, x = 200, y = 600 }) {
+  const el = name instanceof Element ? name : buttons(name)[0], click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y });
+  if (!el) throw new Error(`there is no button ${name}, only: ${buttons().map(said).join(' | ')}`);
+  Object.defineProperty(click, 'timeStamp', { value: at });
+  act(() => { el.dispatchEvent(click); });
 }
 /** Presses a key where the keyboard is. True when the game kept it, so that the browser does nothing with it. */
 export function key(name, { shift = false } = {}) {
@@ -174,7 +187,12 @@ function unsaid(button) {
   return (words.match(/[+\u2212]\d[\d,]*(\.\d+)?%?|\d+\.\d%|\$[\d,]+(\.\d+)?/g) || []).filter((number) => !said(button).includes(number));
 }
 
-/** What has to be true of every screen: each button has a name that says every number on it, nothing is broken, no gain is written in red, and the score is the week's own. */
+/** What each way of drawing an element has in it that is no color of the app's. Most elements are drawn alike, so each way is looked at once. */
+const strange = new Map();
+const looked = (css) => { if (!strange.has(css)) strange.set(css, strangeColors(css)); return strange.get(css); };
+const paints = (el) => [el.getAttribute('style'), ...['fill', 'stroke'].map((name) => el.hasAttribute(name) && `${name}: ${el.getAttribute(name)}`)].filter(Boolean);
+
+/** What has to be true of every screen: each button has a name that says every number on it, nothing is broken, no gain is written in red, every color is the app's, and the score is the week's own. */
 export function sound(game) {
   const facts = game.snapshot();
   for (const b of all('button')) {
@@ -189,6 +207,7 @@ export function sound(game) {
   const wrong = [], look = (el) => el.childNodes.forEach((node) => { if (node.nodeType === 1) look(node); else if (node.nodeType === 3) { const n = signed(node); if (n && (n.up ? n.loss : n.gain)) wrong.push(n.words); } });
   look(scope());
   expect(wrong).toEqual([]);
+  expect([...new Set([...document.body.querySelectorAll('*')].flatMap(paints).flatMap(looked))]).toEqual([]);
   if (facts.stage === 'week' && !over()) {
     const [mine, theirs] = [facts.me.name, facts.rival.name].map((name) => all('div').find((el) => el.children.length === 0 && el.textContent === name)?.nextElementSibling.textContent);
     expect([mine, theirs]).toEqual([points(facts.week.mine), points(facts.week.theirs)]);

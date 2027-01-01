@@ -8,7 +8,7 @@ import React from 'react';
 import { ChevronsRightLeft, Trophy, ZoomIn } from 'lucide-react';
 import { GROUP } from '../../../flagship/rules.js';
 import { C, LAYER, glide, tint, type } from '../gameStyle';
-import { Clock, Corners, Ground, Score, Side } from '../Stage';
+import { Clock, ClockButton, Corners, Ground, Score, Side } from '../Stage';
 import { stageModel } from '../model/stageModel';
 import { useLowWindow } from '../parts/useMedia';
 import { TABS } from '../uiState';
@@ -46,7 +46,7 @@ function Tabs({ tab, icons, onGo }) {
  */
 export default function Stage({ facts, tab, folded = false, roomy, calm, hint, onGo, onClock }) {
   const low = useLowWindow(), full = low ? LOW : LARGE, large = tab === 'match' && !folded, at = large ? full : SMALL, { mine, theirs, result, mineShape, seamShape, clock } = stageModel(facts, large, 'wide');
-  const { me, rival, coach, group } = facts, face = <Clock clock={clock} onTap={onClock} height={46} size={15} />;
+  const { me, rival, coach, group } = facts, clockAt = { height: 46, size: 15 };
   return (
     <header style={{ position: 'relative', zIndex: LAYER.stage, flex: 'none', height: at.height, transition: glide('height', 0.42) }}>
       <Ground mineShape={mineShape} seamShape={seamShape} />
@@ -60,7 +60,7 @@ export default function Stage({ facts, tab, folded = false, roomy, calm, hint, o
         {roomy && <div style={{ minWidth: 0, whiteSpace: 'nowrap' }}><div style={type(17, 21, 700)}>{group.name}</div><div style={{ ...type(13.5, 17), color: C.mineInk }}>Week {group.week} of {GROUP.weeks}</div></div>}
         <Tabs tab={tab} icons={roomy} onGo={onGo} />
         <div style={{ position: 'relative', justifySelf: 'end' }}>
-          {onClock ? <button type="button" onClick={onClock} aria-label={`${clock.text}. ${clock.label}`} style={{ display: 'block', height: 46, padding: 0, border: 0, borderRadius: 23, background: 'transparent', cursor: 'pointer' }}>{face}</button> : face}
+          {onClock ? <ClockButton clock={clock} onTap={onClock} {...clockAt} style={{ display: 'block', height: 46, borderRadius: 23 }} /> : <Clock clock={clock} {...clockAt} />}
           {hint && (
             <div style={{ position: 'absolute', zIndex: 2, right: 6, top: 58, padding: '10px 15px', borderRadius: 13, background: C.ink, color: C.onInk, ...type(14, 18, 600), whiteSpace: 'nowrap', boxShadow: `0 10px 30px ${C.drop}`, animation: 'fg-nudge 1.8s ease-in-out infinite', pointerEvents: 'none' }}>
               <span aria-hidden="true" style={{ position: 'absolute', right: 30, top: -5, width: 12, height: 12, background: C.ink, transform: 'rotate(45deg)', borderRadius: 2 }} />

@@ -74,7 +74,7 @@ const Small = ({ small, size: { height, text: words }, wide, onAsk }) => (
 function Looking({ title, line, coach, calm, size, style }) {
   const { height, figure, line: bar, title: big, text } = size;
   return (
-    <div role="status" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height, padding: '0 26px 8px', borderRadius: 22, background: BOTH, textAlign: 'center', animation: 'fg-fade .2s ease-out both', ...style }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height, padding: '0 26px 8px', borderRadius: 22, background: BOTH, textAlign: 'center', animation: 'fg-fade .2s ease-out both', ...style }}>
       <div style={{ display: 'flex', alignItems: 'center' }}><Figure size={figure} alive calm={calm} mood="researching" style={{ marginRight: -6 }} /><Figure coach={coach} size={figure} alive calm={calm} mood="researching" /></div>
       <div style={{ width: '100%', maxWidth: 380, marginTop: 18 }}><EmptyPlan height={bar} working /></div>
       <div style={{ marginTop: 16, ...type(...big, 800, -0.02) }}>{title}</div>
@@ -169,7 +169,7 @@ function AnswerCard({ model, coach, direction, size, wide, on, boxRef }) {
         )}
       </div>
       <div style={{ marginTop: set.under }}>
-        {plan ? <PlanCard plan={plan} {...set.ends} /> : <div role={making ? 'status' : undefined}><EmptyPlan working={!!making} /><div style={{ marginTop: 10, ...type(...set.none, 600) }}>{making || `Nobody has written a plan for ${symbol} yet.`}</div></div>}
+        {plan ? <PlanCard plan={plan} {...set.ends} /> : <div><EmptyPlan working={!!making} /><div style={{ marginTop: 10, ...type(...set.none, 600) }}>{making || `Nobody has written a plan for ${symbol} yet.`}</div></div>}
       </div>
       {!wide && <BothSay coach={coach} shadow={shadow} coachSays={gold} size={13} line={17} style={{ marginTop: 13 }} />}
       <CardActions card={card} room={room} left={wide ? null : left} size={size} on={on} />

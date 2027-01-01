@@ -10,7 +10,7 @@
 
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, isOn, key, lastChart, loaded, onScreen, press, reopen, said, scrolls, show, showAs, sound, text, until, wait } from './__fixtures__/onScreen.js';
+import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, isOn, key, lastChart, loaded, onScreen, press, reopen, said, scrolls, seen, show, showAs, sound, text, touch, until, wait } from './__fixtures__/onScreen.js';
 import { coachOf } from '../../flagship/coaches.js';
 import { LOADOUT } from '../../flagship/sample/people.js';
 
@@ -618,5 +618,103 @@ describe('the clock', () => {
     expect(all('[aria-current="page"]').map(said)).toEqual(['Match']);
     expect(text()).toContain('the clock to play the day');
     return game;
+  });
+
+  it.each(SCREENS)('has nothing to press while a day runs, and keeps the keyboard until then, on %s', async (_, width) => {
+    const game = go(width, 'monday', /Start Monday$/), clock = document.activeElement, before = game.snapshot();
+    expect([clock.tagName, said(clock), clock.getAttribute('aria-disabled')]).toEqual(['BUTTON', 'Monday is on', 'true']);
+    act(() => { clock.click(); });
+    expect(game.snapshot()).toBe(before);
+    await until(() => game.snapshot().phase === 'check');
+    expect(document.activeElement).toBe(clock);
+    expect([said(clock), clock.getAttribute('aria-disabled')]).toEqual(['Mon 2:00 PM. Open the Huddle', null]);
+    press(clock);
+    expect(has(/^Side with Shadow/)).toBe(true);
+  });
+});
+
+describe('a tap', () => {
+  it.each(SCREENS.slice(1))('on a stock counts until the day goes on, and does not come back later, on %s', async (_, width) => {
+    const game = go(width, 'monday', /Start Monday$/, 'MU, your Core'), { phase } = game.snapshot(), shown = () => document.querySelectorAll('button[data-symbol][aria-pressed="true"]').length;
+    expect([phase, shown()]).toEqual(['open', 1]);
+    await until(() => game.snapshot().phase === 'check');
+    expect(shown()).toBe(0);
+    press(/^Side with Coach/);
+    expect([game.snapshot().phase, shown()]).toEqual(['open', 0]); // the day is open again, as it was when the stock was tapped
+  });
+});
+
+// ── Two presses in one ──────────────────────────────────────────────────────
+
+describe('the second half of a double tap', () => {
+  const FINISH = 'Let the team finish my draft';
+  /** Presses whatever there is, all in the place of the press before and right after it. What the week and the screen were before is what they are after. */
+  function again(game, ...moments) {
+    const before = [game.snapshot(), seen()];
+    for (const at of moments) buttons().forEach((b) => touch(b, { at }));
+    expect([game.snapshot(), seen()]).toEqual(before);
+    expect(game.snapshot()).toBe(before[0]);
+  }
+
+  on(ALL, 'leaves the draft alone that came up under the finger', (width) => {
+    const game = go(width, 'loadout'), finishing = () => !!game.snapshot().state.draft.finishing;
+    touch('Enter the draft', { at: 1000 });
+    expect(game.snapshot().stage).toBe('draft');
+    again(game, 1060, 1250, 1399, 1700, 2000); // each one soon after the one before it: still the same tap
+    expect([has(FINISH), finishing()]).toEqual([true, false]);
+    touch(FINISH, { at: 2400 });
+    expect(finishing()).toBe(true);
+    return game;
+  });
+
+  on(ALL, 'does nothing more after a pick, a call, a signing or a change of the loadout', (width) => {
+    const draft = go(width, 'draft'), { length } = draft.snapshot().state.picks;
+    touch('Draft GEV', { at: 1000 });
+    expect(draft.snapshot().state.picks).toHaveLength(length + 1);
+    again(draft, 1150);
+    reopen();
+    const day = go(width, 'check', HUDDLE);
+    touch(/^Side with Coach/, { at: 1000 });
+    expect(day.snapshot().state.calls[0]).toBeDefined();
+    again(day, 1150);
+    reopen();
+    const wednesday = go(width, 'wednesday', 'Free agents');
+    touch(/^Sign NRG/, { at: 1000 });
+    expect(wednesday.snapshot().signed.symbol).toBe('NRG');
+    again(wednesday, 1150);
+    reopen();
+    const before = go(width, 'loadout', /^Coach: /, 'Speculator');
+    touch('Use this coach', { at: 1000 });
+    expect(before.snapshot().loadout.coach).toBe('degen');
+    again(before, 1150);
+    return before;
+  });
+
+  it('does nothing on a phone\'s page over everything, nor once that page is gone', () => {
+    const game = go(PHONE, 'draft', 'See the plan for GEV'), { length } = game.snapshot().state.picks;
+    touch('Chart', { at: 1000 });
+    again(game, 1200);
+    touch('Draft GEV with this plan', { at: 2000 });
+    expect([dialog().getAttribute('aria-label'), game.snapshot().state.picks.length]).toEqual(['The draft', length + 1]);
+    again(game, 2200);
+  });
+
+  it('is only what comes at once and in the same place: a press beside it, a key and a press after a miss all count', () => {
+    const tab = () => all('[aria-current="page"]').map(said)[0];
+    go(PHONE, 'monday');
+    touch('Lineup', { at: 1000, x: 100, y: 20 });
+    touch('Group', { at: 1100, x: 124, y: 20 });
+    expect(tab()).toBe('Group');
+    touch('Lineup', { at: 1200, x: 124, y: 43 });
+    expect(tab()).toBe('Group');
+    ['Match', 'Lineup'].forEach((name) => press(name)); // a key has no second half
+    expect(tab()).toBe('Lineup');
+    touch(document.querySelector('main'), { at: 5000 });
+    touch('Group', { at: 5100 }); // the first one missed every button
+    expect(tab()).toBe('Group');
+    touch('Match', { at: 5499 });
+    expect(tab()).toBe('Group');
+    touch('Match', { at: 5899 });
+    expect(tab()).toBe('Match');
   });
 });

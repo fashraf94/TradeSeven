@@ -11,7 +11,7 @@ import { Button } from '../parts/Buttons';
 import { YouMark } from '../parts/Figure';
 
 /** What it is about, and one line more. `said` reads it out when it changes. */
-export const Headline = ({ title, line, ink = C.ink, said = true }) => (
+export const Headline = ({ title, line, ink = C.ink, said = false }) => (
   <div role={said ? 'status' : undefined} style={{ padding: '0 6px', textAlign: 'center' }}>
     <h2 style={{ margin: 0, ...type(24, 29, 800, -0.03), color: ink, transition: glide('color', 0.3) }}>{title}</h2>
     <div style={{ marginTop: 3, ...type(14, 19), color: C.ink2, textWrap: 'balance' }}>{line}</div>

@@ -101,7 +101,7 @@ function Direction({ sheet, roomy, calm, on }) {
       </main>
       <Dock topic="direction" side={<Close onPress={on.close} />} foot={<Done what="direction" done={done} onPress={on.done} />}>
         <Scene scene={{ tint: 'you', fill: 1 }} coach={coach} calm={calm} docked><Tile size={62}><DirectionMark id={id} size={34} style={{ color: C.ink }} /></Tile></Scene>
-        <Headline title={name} line={words} />
+        <Headline title={name} line={words} said />
         <div style={{ ...OPENS, marginTop: 30 }}>Your board opens with</div>
         <ul style={{ margin: '4px 0 0', padding: 0, listStyle: 'none' }}>{board.map((s) => <li key={s.symbol} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 50, borderTop: `1px solid ${tint('white', 8)}` }}><span style={{ flex: 'none', width: 74, ...type(19, 24, 800, -0.02) }}>{s.symbol}</span><span style={{ ...type(14, 19), color: C.ink2 }}>{s.name}</span></li>)}</ul>
       </Dock>

@@ -38,7 +38,7 @@ const NEXT_STOP = 2;
 function clockModel(facts) {
   const { phase, day, now } = facts, plays = {
     before: { icon: 'play', label: `Start ${dayName(facts, day)}` },
-    open: { icon: 'live', label: 'The clock' },
+    open: { icon: 'live', label: `${dayName(facts, day)} is on` },
     check: { icon: null, label: 'Open the Huddle' },
     after: { icon: 'play', label: `Go to ${dayName(facts, NEXT_STOP)}` },
     over: { icon: 'again', label: 'Play the week again' },

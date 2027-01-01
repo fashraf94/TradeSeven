@@ -39,7 +39,7 @@ async function around(game, width, symbol = 'GEV') {
 async function runUntil(words, width, game) {
   press(/^Tue 9:10 AM/);
   if (width === PHONE) press(/^Huddle\. /);
-  await until(() => words.test(text()));
+  await until(() => words.test(document.body.textContent)); // the time too, which a screen reader is not told while a day runs
   sound(game);
 }
 async function runToTheClose(width, game) { await until(() => game.snapshot().phase === 'after'); if (width === PHONE) press('Close the Huddle'); }

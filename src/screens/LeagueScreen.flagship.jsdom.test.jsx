@@ -10,7 +10,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const seen = vi.hoisted(() => ({ loaded: 0, redesign: false }));
+const seen = vi.hoisted(() => ({ loaded: 0, redesign: false, comes: null }));
 vi.mock('../config/featureFlags', async (original) => ({ ...await original(), get LEAGUE_REDESIGN_ENABLED() { return seen.redesign; } }));
 vi.mock('../contexts/ThemeContext', () => ({ useTheme: () => ({ tokens: {} }) }));
 vi.mock('./LeagueParticipantView', () => ({ default: () => <p>today&apos;s League</p> }));
@@ -18,7 +18,6 @@ vi.mock('../components/League/LeagueHome', () => ({ default: () => <p>the lobby 
 vi.mock('../components/League/LeagueLobbyDesktop', () => ({ default: () => <p>the lobby on a desktop</p> }));
 vi.mock('../components/League/LeagueClimb', () => ({ default: () => <p>the climb</p> }));
 vi.mock('../components/League/battleArena/LeagueBattleArena', () => ({ default: () => <p>the arena</p> }));
-vi.mock('../components/Flagship/FlagshipPreview', () => { seen.loaded += 1; return { default: ({ isDesktop }) => <p>the flagship game {isDesktop ? 'beside the sidebar' : 'above the bar'}</p> }; });
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
@@ -27,20 +26,34 @@ let host, root;
 async function league(search, props) {
   window.history.replaceState(null, '', `/${search}`);
   vi.resetModules();
+  // told anew each time, or a game that was loaded once would not be counted again
+  vi.doMock('../components/Flagship/FlagshipPreview', async () => { seen.loaded += 1; await seen.comes; return { default: ({ isDesktop }) => <p>the flagship game {isDesktop ? 'beside the sidebar' : 'above the bar'}</p> }; });
   const { default: LeagueScreen } = await import('./LeagueScreen');
   await act(async () => { root.render(<LeagueScreen {...props} />); });
   await act(async () => { await vi.dynamicImportSettled(); });
   return host.textContent;
 }
 
-beforeEach(() => { seen.loaded = 0; seen.redesign = false; host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { Object.assign(seen, { loaded: 0, redesign: false, comes: null }); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); window.history.replaceState(null, '', '/'); });
 
 describe('League with ?flagship=1', () => {
   it('shows the game, and tells it whether the app\'s bar stands under it', async () => {
     expect(await league('?flagship=1')).toBe('the flagship game above the bar');
     expect(await league('?flagship=1&at=wednesday', { isDesktop: true })).toBe('the flagship game beside the sidebar');
-    expect(seen.loaded).toBeGreaterThan(0);
+    expect(seen.loaded).toBe(2);
+  });
+
+  it('says so while the game is still on its way', async () => {
+    let arrive;
+    seen.comes = new Promise((done) => { arrive = done; });
+    const there = league('?flagship=1');
+    await vi.waitFor(() => expect(seen.loaded).toBe(1));
+    expect([host.textContent, host.querySelector('[role="status"]')?.textContent]).toEqual(['Opening the sample week', 'Opening the sample week']);
+    arrive();
+    await there;
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(host.textContent).toBe('the flagship game above the bar');
   });
 });
 

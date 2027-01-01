@@ -43,7 +43,7 @@ export function CloseButton({ onPress, label = 'Close', style }) {
 }
 
 /**
- * A few choices on one line, one of them on: Safe, Balanced, Bold; Group, Cup, Backing.
+ * A few choices on one line, one of them on: Safe, Balanced, Bold; Group, Cup.
  * @param {Array<{ id: string, label: string, color?: string, onColor?: string, before?: Function }>} options
  */
 export function Choices({ options, value, onPick, label, height = 38, size = 13, on = tint('white', 14), onInk = C.ink, radius = 13, style }) {

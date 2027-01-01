@@ -10,6 +10,7 @@ import FreeTab from '../FreeTab';
 import GroupTab from '../GroupTab';
 import LineupTab from '../LineupTab';
 import MatchTab from '../MatchTab';
+import Spoken from '../Spoken';
 import { BODY, PARTS } from '../huddle/parts';
 import { aboutModel, aboutWhom } from '../model/aboutModel';
 import { momentOf } from '../model/huddleModel';
@@ -47,6 +48,7 @@ export default function Week({ facts, act, ui, go, calm, roomy, onEdit, onPage, 
 
   return (
     <div onKeyDown={(e) => { if (e.key === 'Escape' && tapped && !page) go.untap(); }} style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+      <Spoken facts={facts} ui={ui} tapped={tapped} />
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Stage facts={facts} tab={ui.tab} folded={!!page} roomy={roomy} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
         <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>

@@ -15,9 +15,9 @@ import { stageModel } from './model/stageModel';
 const TAB_ROW = 46;
 /** How long the stage takes to fold, in seconds. */
 const MOVE = 0.42;
-/** Where everything stands on the large stage and on the small one, in px. */
+/** Where everything stands on the large stage and on the small one, in px. On the small one a score of more than three digits is set smaller, or it runs into the clock: its third number says how many characters have room. */
 const LARGE = { height: 176, radius: 24, mine: [128, 68, 47], theirs: [92, 88, 84], score: [43, 40], inset: 18, bottom: 8 };
-const SMALL = { height: 106, radius: 20, mine: [54, 4, 49], theirs: [47, 9, 53], score: [27, 30], inset: 62, bottom: 15 };
+const SMALL = { height: 106, radius: 20, mine: [54, 4, 49], theirs: [47, 9, 53], score: [27, 30, 3.75], inset: 62, bottom: 15 };
 
 /** The game's sections: the same row, height and lit line as the app's own phone tabs. */
 export function Tabs({ tab, onGo }) {
@@ -51,6 +51,12 @@ export function Clock({ clock, onTap, height = 34, size = 13 }) {
   );
 }
 
+/** The clock where it plays the sample week. While a day runs there is nothing to press, and it only keeps its place, for a keyboard that stands on it. */
+export function ClockButton({ clock, onTap, style, ...size }) {
+  const runs = clock.phase === 'open';
+  return <button type="button" onClick={runs ? undefined : onTap} aria-disabled={runs || undefined} aria-label={runs ? clock.label : `${clock.text}. ${clock.label}`} style={{ padding: 0, border: 0, background: 'transparent', cursor: runs ? 'default' : 'pointer', ...style }}><Clock clock={clock} onTap={onTap} {...size} /></button>;
+}
+
 /** The two sides and the seam between them (model/stageModel.js splitAt). */
 export const Ground = ({ mineShape, seamShape, style }) => (
   <div aria-hidden="true" style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: `linear-gradient(200deg, ${C.theirs} 0%, ${C.theirsMid} 42%, ${C.theirsDeep} 100%)`, ...style }}>
@@ -63,11 +69,11 @@ export const Ground = ({ mineShape, seamShape, style }) => (
 
 /** A side's name and its score. `at` says where it stands and how large it is. */
 export const Score = ({ side, name, value, at, ink, large }) => {
-  const [size, line] = at.name || [13.5, 16];
+  const [size, line] = at.name || [13.5, 16], [digit, high, room = Infinity] = at.score;
   return (
     <div style={{ position: 'absolute', [side]: at.inset, bottom: at.bottom, textAlign: side, transition: glide(`${side}, bottom`, MOVE), pointerEvents: 'none' }}>
       <div style={{ height: line, ...type(size, line, 600), color: ink, opacity: large ? 1 : 0, transition: glide('opacity', 0.3) }}>{name}</div>
-      <div style={{ ...DIGITS_TIGHT, fontSize: at.score[0], lineHeight: `${at.score[1]}px`, transition: glide('font-size, line-height', MOVE) }}>{value}</div>
+      <div style={{ ...DIGITS_TIGHT, fontSize: Math.round(digit * Math.min(1, room / value.length)), lineHeight: `${high}px`, transition: glide('font-size, line-height', MOVE) }}>{value}</div>
     </div>
   );
 };
@@ -88,7 +94,7 @@ export default function Stage({ facts, tab, folded = false, calm, hint, onGo, on
   const { me, rival, coach, group } = facts, ground = { inset: `${TAB_ROW}px 0 0`, borderRadius: `0 0 ${at.radius}px ${at.radius}px` };
   const clockAt = large ? { height: 34, size: 13 } : { height: 28, size: 12.5 };
   const pill = onClock
-    ? <button type="button" onClick={onClock} aria-label={`${clock.text}. ${clock.label}`} style={{ height: 44, padding: 0, border: 0, background: 'transparent', cursor: 'pointer' }}><Clock clock={clock} onTap={onClock} {...clockAt} /></button>
+    ? <ClockButton clock={clock} onTap={onClock} {...clockAt} style={{ height: 44 }} />
     : <Clock clock={clock} {...clockAt} />;
   return (
     <header style={{ position: 'relative', zIndex: LAYER.stage, flex: 'none', height: at.height, transition: glide('height', MOVE) }}>

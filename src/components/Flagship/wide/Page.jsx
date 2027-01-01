@@ -7,7 +7,7 @@
 
 import React, { useLayoutEffect, useRef } from 'react';
 import { C, ONE_LINE, PAGE, TWO_LINES, digits, tint, type } from '../gameStyle';
-import { Change, Views } from '../StockPage';
+import { Change, ViewPart, Views } from '../StockPage';
 import AnalysisView from '../page/AnalysisView';
 import BombView from '../page/BombView';
 import ChartView from '../page/ChartView';
@@ -32,7 +32,7 @@ function Header({ page, direction, roomy, onClose }) {
 }
 
 const VIEWS = { padding: '10px 14px' };
-const COLUMN = { minWidth: 0, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain' };
+const COLUMN = { minWidth: 0, overflowX: 'hidden' };
 
 export default function Page({ facts, ui, on, roomy, more = null }) {
   const box = useRef(null), left = useRef(null), right = useRef(null), { symbol, tab } = ui.page, page = pageModel(facts, symbol, ui);
@@ -48,11 +48,11 @@ export default function Page({ facts, ui, on, roomy, more = null }) {
       <Header page={page} direction={facts.loadout.direction} roomy={roomy} onClose={on.close} />
       {roomy ? (
         <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(360px, 46fr) minmax(0, 54fr)' }}>
-          <div ref={left} data-scroll="bar" style={{ ...COLUMN, borderRight: `1px solid ${C.line}` }}>{plan()}</div>
-          <div style={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}><Views views={['chart', 'bombs']} named view={view} onView={on.view} style={VIEWS} /><div ref={right} data-scroll="bar" style={{ ...COLUMN, flex: 1 }}>{proof()}</div></div>
+          <ViewPart view="plan" box={left} style={{ ...COLUMN, borderRight: `1px solid ${C.line}` }}>{plan()}</ViewPart>
+          <div style={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}><Views views={['chart', 'bombs']} named view={view} onView={on.view} style={VIEWS} /><ViewPart view={view} box={right} style={{ ...COLUMN, flex: 1 }}>{proof()}</ViewPart></div>
         </div>
       ) : (
-        <><Views named view={view} onView={on.view} style={VIEWS} /><div ref={right} data-scroll="bar" style={{ ...COLUMN, flex: 1 }}>{view === 'plan' ? plan() : proof()}</div></>
+        <><Views named view={view} onView={on.view} style={VIEWS} /><ViewPart view={view} box={right} style={{ ...COLUMN, flex: 1 }}>{view === 'plan' ? plan() : proof()}</ViewPart></>
       )}
     </section>
   );

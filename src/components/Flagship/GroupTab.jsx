@@ -68,6 +68,9 @@ const Match = ({ m, last, size: { height, columns, text, points } }) => (
   </div>
 );
 
+/** A few words that may take a second row, and break only between them: a score stays whole. */
+const Words = ({ children }) => children.split(' ').map((word, k) => <React.Fragment key={word}>{k > 0 && ' '}<span style={{ whiteSpace: 'nowrap' }}>{word}</span></React.Fragment>);
+
 const STEP = { won: C.teal, lost: C.rival, tied: C.ink2, live: C.gold, next: C.ink2, cup: C.gold };
 /** The player's way: the weeks of the group, then the cup. A full dot is a week that has begun. */
 function Road({ road, size: { dot, line, below, title: words, text: small } }) {
@@ -81,7 +84,7 @@ function Road({ road, size: { dot, line, below, title: words, text: small } }) {
           <li key={week} style={{ position: 'relative', minWidth: 0 }}>
             <span aria-hidden="true" style={{ display: 'block', width: dot, height: dot, borderRadius: '50%', border: ahead ? `2.5px solid ${ink}` : 0, background: ahead ? C.ground : ink }} />
             <span style={{ display: 'block', marginTop: below, ...type(...words, 700), color: state === 'cup' ? C.gold : C.ink }}>{title}</span>
-            <span style={{ display: 'block', ...type(...small), color: ahead ? C.ink2 : ink, whiteSpace: 'nowrap' }}>{text}</span><span style={{ display: 'block', ...type(...small), color: C.ink3, ...ONE_LINE }}>{foe}</span>
+            <span style={{ display: 'block', ...type(...small), color: ahead ? C.ink2 : ink }}><Words>{text}</Words></span><span style={{ display: 'block', ...type(...small), color: C.ink3, ...ONE_LINE }}>{foe}</span>
           </li>
         );
       })}

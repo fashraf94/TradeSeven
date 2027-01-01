@@ -18,6 +18,7 @@ import { Button, CloseButton } from '../parts/Buttons';
 import { DirectionMark } from '../parts/Direction';
 import { Figure } from '../parts/Figure';
 import { Likes, LikesHead, PlanEnds } from '../parts/ListParts';
+import PickClock from '../parts/PickClock';
 import { PlanLine } from '../parts/PlanParts';
 import { useRoom } from '../parts/useMedia';
 import Dock from './Dock';
@@ -124,7 +125,7 @@ function BothTeams({ facts, team, calm }) {
  * @param {Object} onPage what can be done on a stock's page (../FlagshipGame.jsx)
  */
 export default function Draft({ facts, ui, calm, roomy, on, onPage, more }) {
-  const { full, mine, count, slots, round, wants, rows, team, finish } = draftModel(facts, ui, BOARD), talk = draftTalk(facts, ui), { about, title, line: words, ink, scene, moods, symbol } = talk;
+  const { full, mine, seconds, count, slots, round, wants, rows, team, finish } = draftModel(facts, ui, BOARD), talk = draftTalk(facts, ui), { about, title, line: words, ink, scene, moods, symbol } = talk;
   const coach = facts.coach.id, { page } = ui, looks = about === 'stock', board = useRef(null), turn = mine && facts.state.picks.length, seen = useRef(turn);
   // when the turn changes the best of what is left stands on top again
   useEffect(() => { if (seen.current !== turn) { seen.current = turn; board.current?.querySelector('[data-scroll]')?.scrollTo?.({ top: 0, behavior: calm ? 'auto' : 'smooth' }); } }, [turn, calm]);
@@ -144,11 +145,11 @@ export default function Draft({ facts, ui, calm, roomy, on, onPage, more }) {
           </>
         )}
       </main>
-      <Dock topic={`${about}:${symbol ?? ''}`} foot={foot}>
-        <span role="status" style={HIDDEN}>{looks ? title : mine || full ? `${title}. ${words}` : ''}</span>
+      <Dock topic={`${about}:${symbol ?? ''}`} side={mine && looks && <PickClock seconds={seconds} size={44} />} foot={foot}>
+        <span role="status" style={HIDDEN}>{looks ? (facts.state.writing[symbol] ? 'They are writing a plan.' : title) : mine || full ? `${title}. ${words}` : ''}</span>
         <Scene scene={scene} coach={coach} moods={moods} calm={calm} docked onSee={talk.see ? () => on.see(symbol) : null} />
         {looks && <CloseButton onPress={on.back} label="Back to what they want" style={{ position: 'absolute', right: 4, top: 2 }} />}
-        <Headline title={title} line={words} ink={inkOf(ink)} said={false} />
+        <Headline title={title} line={words} ink={inkOf(ink)} />
         {about === 'wants' ? <Wants wants={wants} coach={coach} calm={calm} docked on={on} style={{ marginTop: 18 }} /> : <Bubbles shadow={talk.shadow} coach={talk.coach} />}
         {looks && (
           <>

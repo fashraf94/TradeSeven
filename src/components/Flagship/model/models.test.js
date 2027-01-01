@@ -203,7 +203,7 @@ describe('the dozen weeks', () => {
         "week: record": "702 looks, 94342c88",
         "week: seven": "702 looks, 6811c6dd",
         "week: sheet": "702 looks, c03953b7",
-        "week: stage": "702 looks, 6b383306",
+        "week: stage": "702 looks, b1881086",
       }
     `);
   });

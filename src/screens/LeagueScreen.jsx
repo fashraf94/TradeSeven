@@ -64,7 +64,7 @@ export default function LeagueScreen({ onOpenTrainingPod, hasAgent, agentLoadout
   const [climb, setClimb] = React.useState(CLIMB_PREVIEW);
   const [arena, setArena] = React.useState(ARENA_PREVIEW);
 
-  if (FLAGSHIP_PREVIEW) return <React.Suspense fallback={null}><FlagshipPreview isDesktop={isDesktop} /></React.Suspense>;
+  if (FLAGSHIP_PREVIEW) return <React.Suspense fallback={<p role="status" style={{ margin: 0, padding: 32, textAlign: 'center', color: tokens.textMuted }}>Opening the sample week</p>}><FlagshipPreview isDesktop={isDesktop} /></React.Suspense>;
 
   // Battle View V2 dev/dark preview — the desktop arena, fixtures-backed.
   // Reachable only via ?battleViewV2=1; "League" (onBack) returns to the normal surface.

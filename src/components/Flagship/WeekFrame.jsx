@@ -12,6 +12,7 @@ import Huddle from './Huddle';
 import HuddleButton from './HuddleButton';
 import LineupTab from './LineupTab';
 import MatchTab from './MatchTab';
+import Spoken from './Spoken';
 import Stage from './Stage';
 import StockSheet from './StockSheet';
 import { freeLine } from './model/freeModel';
@@ -19,6 +20,7 @@ import { groupLine } from './model/groupModel';
 import { huddleLine } from './model/huddleLine';
 import { lineupDay } from './model/lineupModel';
 import { sheetModel } from './model/sheetModel';
+import { useShortScreen } from './parts/useMedia';
 import { weekMoves } from './weekMoves';
 
 /** The room the Huddle's button takes at the foot of a tab. */
@@ -41,7 +43,7 @@ function useSheetRoom(scroller, sheet, symbol, calm) {
 export default function WeekFrame({ facts, act, ui, go, calm, onEdit }) {
   const does = weekMoves({ facts, act, ui, go, onEdit }), { tapped } = does, onSheet = tapped && tapped.side !== 'free' ? tapped : null; // a free agent opens on its own tab's card
   const scroller = useRef(null), sheetBox = useRef(null), room = useSheetRoom(scroller, sheetBox, onSheet?.symbol, calm);
-  const { shown } = lineupDay(facts, ui), looked = ui.tab === 'lineup' ? shown : facts.day;
+  const { shown } = lineupDay(facts, ui), looked = ui.tab === 'lineup' ? shown : facts.day, short = useShortScreen();
 
   // a new tab starts at its top
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [ui.tab]);
@@ -56,7 +58,8 @@ export default function WeekFrame({ facts, act, ui, go, calm, onEdit }) {
 
   return (
     <div onKeyDown={(e) => { if (e.key === 'Escape' && tapped) go.untap(); }} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <Stage facts={facts} tab={ui.tab} folded={ui.huddle} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
+      {!ui.page && <Spoken facts={facts} ui={ui} tapped={tapped} />}
+      <Stage facts={facts} tab={ui.tab} folded={ui.huddle || short} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
       <main style={{ position: 'relative', flex: 1, minHeight: 0 }}>
         {/* the tab stays as it was under the Huddle, out of sight and out of reach */}
         <div ref={scroller} tabIndex={-1} data-scroll style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', ...(ui.huddle && AWAY) }}>

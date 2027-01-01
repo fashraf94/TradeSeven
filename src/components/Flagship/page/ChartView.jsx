@@ -5,34 +5,51 @@
 // the app draws a plan's stop and target. Under it, what those two prices risk
 // and pay, and what the coach looks for.
 
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Component, Suspense, lazy, useMemo, useState } from 'react';
 import { readToken } from '../../../theme/cssTokens';
 import { planRoomPx } from '../../Research/ChartRead/ruleMarksPrimitive.js';
 import { C, EYEBROW, MONO, digits, type } from '../gameStyle';
+import { Button } from '../parts/Buttons';
 import { useLowWindow, useMedia } from '../parts/useMedia';
 import { Heading } from '../parts/Voice';
 import { chartModel, levelsModel } from '../model/chartModel';
 import { Checks } from './AnalysisView';
 
-// the chart's library is large, and most visits never open this view
-const StockChart = lazy(() => import('../../Research/StockChart'));
+/** The chart's library is large and most visits never open this view, so it comes in a file of its own. A file that did not come has to be asked for again. */
+const askForChart = () => lazy(() => import('../../Research/StockChart'));
+const chartFile = { StockChart: askForChart() };
 /** How high the candles stand: on a wide screen they take what the window has left under the match. */
 const HEIGHT = 340, LOW = 280, TALL = 420;
 /** The room the chart keeps at the right for the plan's own words. */
 const PLAN_ROOM = planRoomPx(['Get out', 'Bank']);
 
 /** What stands in the chart's place while there is none. */
-const NoChart = ({ height, children }) => <div role="status" style={{ height: height + 50, display: 'flex', alignItems: 'center', justifyContent: 'center', ...type(14, 20), color: C.ink2 }}>{children}</div>;
+const NoChart = ({ height, words, children }) => <div style={{ height: height + 50, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, ...type(14, 20), color: C.ink2 }}><span role="status">{words}</span>{children}</div>;
+
+/** A chart that does not load or cannot be drawn leaves the rest of the page, and the game, as they are. */
+class Guard extends Component {
+  state = { broken: false };
+
+  static getDerivedStateFromError() { return { broken: true }; }
+
+  render() { return this.state.broken ? this.props.instead : this.props.children; }
+}
 
 function Candles({ facts, page, height }) {
-  const [timeframe, setTimeframe] = useState('1D'), chart = useMemo(() => chartModel(facts, page, timeframe), [facts, page, timeframe]), waitsFor = chart?.waitsFor ?? null;
+  const [timeframe, setTimeframe] = useState('1D'), [tries, setTries] = useState(0), { StockChart } = chartFile;
+  /** The button goes away with it, so the keyboard goes to the view it stands in. */
+  const again = ({ currentTarget }) => { currentTarget.closest('[tabindex]')?.focus({ preventScroll: true }); chartFile.StockChart = askForChart(); setTries(tries + 1); };
+  // the app's chart is built anew for every new object it is given, so it gets one only when something in it has changed: the pick clock ticks every second
+  const now = JSON.stringify(chartModel(facts, page, timeframe)), chart = useMemo(() => JSON.parse(now), [now]), waitsFor = chart?.waitsFor ?? null;
   const lines = useMemo(() => (waitsFor === null ? null : [{ id: 'starts', price: waitsFor, color: readToken('gold'), title: 'Starts', group: 'record', emphasis: true }]), [waitsFor]);
-  if (!chart) return <NoChart height={height}>No candles yet</NoChart>;
+  if (!chart) return <NoChart height={height} words="No candles yet" />;
   const { bars, newestFirst, average, levels, marks } = chart;
   return (
-    <Suspense fallback={<NoChart height={height}>Loading the chart</NoChart>}>
-      <StockChart ohlcvData={bars} rawData={newestFirst} timeframe={timeframe} onTimeframeChange={setTimeframe} levels={levels} smaData={average} height={height} readPath recentBars planRoom={marks ? PLAN_ROOM : undefined} ruleMarks={marks} priceLines={lines} />
-    </Suspense>
+    <Guard key={tries} instead={<NoChart height={height} words="The chart did not load"><Button kind="ghost" onPress={again} style={{ width: 132 }}>Try again</Button></NoChart>}>
+      <Suspense fallback={<NoChart height={height} words="Loading the chart" />}>
+        <StockChart ohlcvData={bars} rawData={newestFirst} timeframe={timeframe} onTimeframeChange={setTimeframe} levels={levels} smaData={average} height={height} readPath recentBars planRoom={marks ? PLAN_ROOM : undefined} ruleMarks={marks} priceLines={lines} />
+      </Suspense>
+    </Guard>
   );
 }
 
