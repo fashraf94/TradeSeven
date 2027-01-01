@@ -61,11 +61,12 @@ export function nightLine(facts, symbol) {
 }
 
 function cardModel(facts, symbol, room) {
-  const { signed, canSign, state, joinDay, day, step, started } = facts, { shadow, coach } = facts.answer(), { drop } = signed || room;
+  const { signed, canSign, state, day, step, started, phase } = facts, { shadow, coach } = facts.answer(), { drop } = signed || room;
+  // the card's plan is for the day somebody new would join; a newcomer that plays already has today's, as on its own page
+  const plays = !!signed && signed.from <= day && started && phase !== 'after', on = plays ? day : facts.joinDay;
   const making = state.writing[symbol] || null, has = !making && facts.hasPlan(symbol), wait = has && !signed ? facts.waits(symbol, room.drop) : null;
-  const place = signed ? Math.max(0, facts.lineup(joinDay).indexOf(symbol)) : facts.joinPlace(symbol, drop), says = voicesOf(facts, { symbol, side: 'free', drop }), quiet = ({ line }) => ({ line });
-  // the day somebody new would join is on already only on the last one
-  const plan = !has ? null : signed ? ownPlan(facts, { symbol, place, day: joinDay, live: started && joinDay === day ? facts.stockDay(symbol, day, step, place) : null }) : planFor(facts, symbol, wait, drop);
+  const place = signed ? Math.max(0, facts.lineup(on).indexOf(symbol)) : facts.joinPlace(symbol, drop), says = voicesOf(facts, { symbol, side: 'free', drop }), quiet = ({ line }) => ({ line });
+  const plan = !has ? null : signed ? ownPlan(facts, { symbol, place, day: on, live: plays ? facts.stockDay(symbol, day, step, place) : null }) : planFor(facts, symbol, wait, drop);
   const goldCard = canSign && symbol === coach && symbol !== shadow, named = canSign && (symbol === shadow || symbol === coach), joins = signed && (signed.from > day || (signed.from === day && !started));
   const made = signed && !joins ? facts.made(symbol) : null;
   return {

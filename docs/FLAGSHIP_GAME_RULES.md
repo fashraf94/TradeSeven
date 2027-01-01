@@ -96,7 +96,7 @@ Every stock plays by a plan. It lasts one day and gets new prices every morning.
 | Each morning the team sets it: Shadow names one Star, the coach names the other, and the coach orders the rest. The player can move anyone, for that day. | |
 | A Star must be a stock the team has studied. If a team has studied fewer than two of its seven, another stock may stand in, and the player may change which one. As soon as a second stock is studied, it takes the stand-in's place. | **choice** on all but the first part |
 | Standing order for the day after a hard fall (a close one normal day or more down): move it to Support, or leave it. | |
-| If the player had already set the lineup of the day after the fall, the order still holds: every stock that fell goes to its end and the others move up, in the player's own order. The same when the order is only given on the morning after. A fallen stock stays a Star only when nobody else was studied. | **choice** |
+| If the player had already set the lineup of the day after the fall, the order still holds: every stock that fell goes to its end and the others move up, in the player's own order. The same when the order is only given on the morning after; taken back before the bell, it gives the player's lineup back. A fallen stock stays a Star only when nobody else was studied. | **choice** |
 
 ## Signing a free agent (`lineup.js`)
 

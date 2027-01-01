@@ -34,7 +34,9 @@ function sheet(facts, { when, loadout }) {
 export function coachSheet(facts, edit) {
   const { loadout } = edit, { id, name, line, drafts, atTwo, push, habits } = coachOf(loadout.coach), { when, changed } = sheet(facts, edit), missing = HABITS_AT_ONCE - loadout.habits.length;
   return {
-    when, id, name, line, drafts, atTwo, coaches: COACHES.map((c) => ({ id: c.id, name: c.name, on: c.id === id, habits: c.starts })),
+    when, id, name, line, drafts, atTwo,
+    /** Another coach brings its own two habits; the one that is picked keeps those the player gave it. */
+    coaches: COACHES.map((c) => ({ id: c.id, name: c.name, on: c.id === id, habits: c.id === id ? loadout.habits : c.starts })),
     pushes: PUSHES.map((p) => ({ id: p.id, label: p.name })), push: loadout.push, pushLine: push[loadout.push], plans: `Its plans start out ${STYLES[STYLE_BY_PUSH[loadout.push]].label}.`,
     habits: habits.map((h) => ({ ...h, on: loadout.habits.includes(h.id) })), opens: listOf(facts.opensWith(loadout)), board: boardOf(facts, loadout),
     done: missing > 0 ? { text: missing === 1 ? 'Pick one more habit' : 'Pick two habits', off: true } : { text: changed ? 'Use this coach' : 'Keep this coach', off: false },

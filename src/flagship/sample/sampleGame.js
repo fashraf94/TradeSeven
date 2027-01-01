@@ -49,7 +49,7 @@ function weekAt(startAt, loadout = LOADOUT) {
     startAt, stage: drafted ? 'week' : startAt, loadout, nextLoadout: null,
     picks: drafted ? finishDraft(FIRST_TWO, loadout) : FIRST_TWO, chosen: drafted ? everyOwnPick() : [], draft: freshDraft(),
     phase: 'before', day: 0, step: 0,
-    lineups: {}, named: {}, setAt: {}, lowered: {}, locked: {}, styles: {}, written: {}, writing: {}, signed: null, passed: false,
+    lineups: {}, named: {}, setAt: {}, lowered: {}, asSet: {}, locked: {}, styles: {}, written: {}, writing: {}, signed: null, passed: false,
     study: {}, watching: {}, carried: {}, question: null, looking: false,
     orders: { check: 'ask', fell: 'support', away: 'coach' }, calls: {}, notes: {},
   };
@@ -73,14 +73,20 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     listeners.forEach((listen) => listen());
   };
   const closedDays = () => (state.stage !== 'week' ? 0 : state.day + (state.phase === 'after' || state.phase === 'over' ? 1 : 0));
-  /** A lineup the player set for tomorrow while today was still on: once today has closed, the standing order for a hard fall counts in it too, and in what the agents had named. */
+  /**
+   * A lineup the player set for tomorrow while today was still on: once today has closed, the standing order for a hard fall
+   * counts in it too, and in what the agents had named. Taken back before the bell, the order leaves both as they were
+   * (`asSet`), unless the player has changed that lineup since.
+   */
   function afterFall(day) {
-    if (!state.lineups[day] || state.orders.fell !== 'support') return;
+    const { lineups, named, lowered, asSet, orders } = state;
+    if (!lineups[day] || (orders.fell !== 'support' && !asSet[day])) return;
+    const put = (own, names, low, before) => { state = { ...state, lineups: { ...lineups, [day]: own }, named: { ...named, [day]: names }, lowered: { ...lowered, [day]: low }, asSet: { ...asSet, [day]: before } }; facts = null; };
+    if (orders.fell !== 'support') { put(asSet[day].own, asSet[day].names, [], null); return; }
     const { lineup, planned, roster, studied, fellOn } = snapshot(), own = lineup(day), fell = fellOn(day), low = fell.filter((s) => own.indexOf(s) < SUPPORT);
     if (!low.length) return;
     const after = (list) => lineupAfterFall({ lineup: list, fell, studied: roster(day).filter((s) => studied(s, day)) });
-    state = { ...state, lineups: { ...state.lineups, [day]: after(own) }, named: { ...state.named, [day]: after(planned(day)) }, lowered: { ...state.lowered, [day]: low } };
-    facts = null;
+    put(after(own), after(planned(day)), low, { own: lineups[day], names: named[day] });
   }
   /** The team settles a day's lineup at its bell. What the player asks for or orders later counts from the next one. */
   function lockDays() {
@@ -255,12 +261,12 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
       const { openDay, lineup, planned, roster, studied, now } = snapshot();
       if (openDay === null || state.stage !== 'week') return { ok: false, why: 'locked', symbol: a };
       const answer = tradePlaces({ lineup: lineup(openDay), a, b, studied: roster(openDay).filter((s) => studied(s, openDay)) }), named = planned(openDay);
-      if (answer.ok) set((s) => ({ lineups: { ...s.lineups, [openDay]: answer.lineup }, named: { ...s.named, [openDay]: named }, setAt: { ...s.setAt, [openDay]: now } }));
+      if (answer.ok) set((s) => ({ lineups: { ...s.lineups, [openDay]: answer.lineup }, named: { ...s.named, [openDay]: named }, setAt: { ...s.setAt, [openDay]: now }, asSet: { ...s.asSet, [openDay]: null } }));
       return answer;
     },
     undoLineup() {
       const { openDay } = snapshot(), without = (days) => Object.fromEntries(Object.entries(days).filter(([day]) => Number(day) !== openDay));
-      set((s) => ({ lineups: without(s.lineups), named: without(s.named), setAt: without(s.setAt), lowered: without(s.lowered) }));
+      set((s) => ({ lineups: without(s.lineups), named: without(s.named), setAt: without(s.setAt), lowered: without(s.lowered), asSet: without(s.asSet) }));
     },
     /** Shadow reads up on a stock tonight; one it knows, or is reading already, it does not start again. */
     study: (symbol) => { if (!stockOf(symbol).studied && state.study[symbol] == null) set((s) => ({ study: { ...s.study, [symbol]: s.day + 1 } })); },

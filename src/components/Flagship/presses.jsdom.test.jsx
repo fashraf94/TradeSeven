@@ -56,6 +56,8 @@ describe('what the player brings', () => {
     expect(buttons('Pick one more habit')[0].disabled).toBe(true);
     press(/^Strongest Sectors/);
     expect(isOn(/^Strongest Sectors/)).toBe(true);
+    press(coachOf(LOADOUT.coach).name); // it is picked already: the two habits stay as the player wants them
+    expect([isOn(/^Strongest Sectors/), isOn(/^Confirm First/)]).toEqual([true, false]);
     press('Use this coach');
     expect(game.snapshot().loadout).toEqual({ ...LOADOUT, push: 'aggressive', habits: ['TF-04', 'TF-03'] });
     return game;

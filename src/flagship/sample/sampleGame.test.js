@@ -418,6 +418,23 @@ describe('a lineup the player set before a day closed', () => {
     expect(facts().lineup(2).indexOf('VST')).toBe(3);
   });
 
+  it('is the player\'s own again when they take the order back before the bell, unless they changed it since', () => {
+    const { act, facts, state } = tuesday(['ETN', 'MU']), own = facts().lineup(2), named = facts().planned(2);
+    until(() => facts().day === 2);
+    const moved = facts().lineup(2), agreed = facts().planned(2);
+    expect(moved).not.toEqual(own);
+    act.setOrder('fell', 'leave');
+    expect([facts().lineup(2), facts().planned(2), state().lowered[2]]).toEqual([own, named, []]);
+    act.setOrder('fell', 'support'); // and there again
+    expect([facts().lineup(2), facts().planned(2), state().lowered[2]]).toEqual([moved, agreed, ['VST']]);
+    act.trade(moved[3], moved[4]);
+    const last = facts().lineup(2);
+    act.setOrder('fell', 'leave');
+    expect(facts().lineup(2)).toEqual(last);
+    act.undoLineup();
+    expect(state().asSet).toEqual({});
+  });
+
   it('remembers when it was set', () => {
     const { facts, state } = tuesday(['ETN', 'MU']);
     expect(state().setAt).toEqual({ 2: facts().now });

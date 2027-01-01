@@ -221,6 +221,12 @@ export const TRUTHS = {
     if (!facts.cameTo(symbol) && facts.coachLine(symbol) !== null && coach.line !== then.coachLine(symbol, from)) wrong(`${symbol} for ${room.drop}: ${coach.line} ${then.coachLine(symbol, from)}`);
     return place < 4;
   })],
+  'the card of a newcomer shows the same plan as its own page': [60, inWeek(({ facts, tabs: { free: { card } }, stocks }, wrong) => {
+    if (!facts.signed || !card?.plan) return 0;
+    const { symbol, page: { plan, planDay } } = stocks.find((s) => s.symbol === facts.signed.symbol), look = (p) => p && JSON.stringify([p.style, p.start, p.bank, p.out, p.win, p.lose, p.done, p.off]);
+    if (card.symbol !== symbol || look(card.plan) !== look(plan)) wrong(`${symbol}, ${dayName(facts, planDay)}: ${look(card.plan)} ${look(plan)}`);
+    return 1;
+  })],
   'who is moving stands in the order of its own numbers': [7, inWeek(({ facts, tabs: { free } }, wrong) => {
     if (!facts.canSign || facts.answer().asks !== 'move' || facts.closed === 0) return 0;
     const moves = free.rows.map((r) => Number(r.read.split('%')[0].replace('\u2212', '-')));
