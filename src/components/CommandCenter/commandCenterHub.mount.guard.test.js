@@ -675,7 +675,8 @@ const PERMITTED_TERMINALS = Object.freeze({
   'src/hooks/useHubPlans.js': 'the Plans tab\'s one read, keyed by owner and epoch: on mount and on a return to the app, Try again, no poll; the notice\'s acceptance; and, for session 2, a run\'s start and its steps (one at a time, one timer) and one plan\'s read, Follow and Stop',
   // Monitoring in tabs, the screens (the go of Dec 28, 2026, ruling 9): the pictures of what a followed plan's idea is about, reached only from behind
   // the form switch's literal. Data alone, with colors of its own: src/theme/tokens.guard.test.js holds them, and who may take the drawings.
-  'src/data/ideaPictures.js': 'IDEA_PICTURES — the 54 approved drawings, their names, and the words, industries and stocks that call them (Monitoring, session 2)',
+  // The Connections tab's eight (the plan thread's page of Dec 30, 2026) stand in the same file and load with it.
+  'src/data/ideaPictures.js': 'IDEA_PICTURES — the 54 approved drawings, their names, and the words, industries and stocks that call them (Monitoring, session 2); PLACE_PICTURES — the eight of the places on Connections',
   // Practice Field build B3 (B3 §4): the idea book's entry card — the hub's ONE import of it, rendered at ONE site
   // (sections/ActivitySection.jsx) behind its switch's literal (PRACTICE_FIELD_SCREEN_ENABLED, off on merge, so the site folds
   // away). The card owns its one read (GET /api/practice-field/book, keyed by uid and auth epoch; on mount, on open and on
@@ -712,6 +713,9 @@ const PERMITTED_TERMINALS = Object.freeze({
   // The onboarding guide (the go of Dec 24, 2026): its switch, a file of its own so the entry chunk stays as it is. Read as the literal
   // ONBOARDING_GUIDE_ENABLED at each of its sites on the Plans tab, so with it off the guide folds away. It imports nothing: the row below reads inside it.
   'src/config/onboardingGuideFlags.js': 'ONBOARDING_GUIDE_ENABLED — the onboarding guide, read as a literal so flag-off folds away (the go of Dec 24, 2026)',
+  // The Connections tab (the plan thread's page of Dec 30, 2026, section 5): its switch, a file of its own, read as the literal CONNECTIONS_MODE at each of
+  // its sites, so at 'off' the tab, its words, its data and its pictures are in no build. It imports nothing: src/config/connectionsFlags.test.js reads inside it.
+  'src/config/connectionsFlags.js': 'CONNECTIONS_MODE — who has the Connections tab, read as a literal so \'off\' folds away (the page of Dec 30, 2026)',
 });
 /** framer-motion: motion.div and useReducedMotion (the house precedent for OS reduced motion); react-dom: createPortal for the sheet. */
 const PERMITTED_PACKAGES = Object.freeze(['framer-motion', 'react', 'react-dom']);
@@ -789,8 +793,13 @@ const ENGINE_EDGE = `${AGENT_FORM_DIR}/loadEngine.js -> lazy ${AGENT_FORM_DIR}/e
  * Shared Research sheet's body. The body, its screens and its service load as their own chunk, when the sheet first opens.
  */
 const RESEARCH_EDGE = `${HUB_DIR}/hub/loadSharedResearch.js -> lazy src/components/SharedResearch/SharedResearchSheetBody.jsx`;
-/** The two load-time edges the hub graph holds, by path, sorted as lazyEdgesOf sorts them. */
-const LOAD_TIME_EDGES = Object.freeze([ENGINE_EDGE, RESEARCH_EDGE].sort());
+/**
+ * The Connections tab (the plan thread's page of Dec 30, 2026, section 5, which rules it in): the THIRD load-time edge — the tab's screens, with their
+ * words and their data, when a player first opens it.
+ */
+const CONNECTIONS_EDGE = `${HUB_DIR}/hub/loadConnections.js -> lazy ${HUB_DIR}/sections/Connections.jsx`;
+/** The three load-time edges the hub graph holds, by path, sorted as lazyEdgesOf sorts them. */
+const LOAD_TIME_EDGES = Object.freeze([ENGINE_EDGE, RESEARCH_EDGE, CONNECTIONS_EDGE].sort());
 /**
  * R6d (S1 review SR-1): what a device reports, which the hub view and the wrapper never name, so no rate is chosen
  * from it — ShadowCanvas.contract.jsdom.test.jsx's ban for the canvas, less the frame tokens FRAME_READ holds.
@@ -930,16 +939,42 @@ describe('S1 hub side — nothing reads, waits, listens or subscribes beyond the
     expect(users).toEqual([HUB_FILE('CommandCenterHub.jsx')]);
   });
 
-  it('the hub side loads exactly two modules later: the agent form wrapper\'s one import() of the engine (ruling R6a) and the research loader\'s one import() of the Shared Research body (Amendment E §3.2, R-D3)', () => {
+  it('the hub side loads exactly three modules later: the agent form wrapper\'s one import() of the engine (ruling R6a), the research loader\'s one import() of the Shared Research body (Amendment E §3.2, R-D3) and the Connections loader\'s one import() of that tab\'s screens (the page of Dec 30, 2026)', () => {
     // A dynamic import is an edge the static walk cannot follow (firebase/auth loaded at render, say), so the hub side
     // had none. Agent form build S1 (ruling R6a): one, loadEngine.js's import() of the engine's lazy entry, which is where
-    // three.js lives. Amendment E V1.1 (E-2): a second, hub/loadSharedResearch.js's import() of the sheet's body. Exactly these
-    // two files and these two edges, by path; any other import() or require() anywhere in the graph fails.
+    // three.js lives. Amendment E V1.1 (E-2): a second, hub/loadSharedResearch.js's import() of the sheet's body. The Connections
+    // tab (the plan thread's page of Dec 30, 2026, section 5): a third, hub/loadConnections.js's import() of its screens. Exactly
+    // these three files and these three edges, by path; any other import() or require() anywhere in the graph fails.
     const { seen } = graph(HUB_FILE('CommandCenterHub.jsx'));
     const lazy = seen.filter((rel) => /\b(?:import|require)\s*\(/.test(stripComments(read(rel))));
-    expect(lazy.sort()).toEqual([`${AGENT_FORM_DIR}/loadEngine.js`, HUB_FILE('hub/loadSharedResearch.js')].sort());
+    expect(lazy.sort()).toEqual([`${AGENT_FORM_DIR}/loadEngine.js`, HUB_FILE('hub/loadSharedResearch.js'), HUB_FILE('hub/loadConnections.js')].sort());
     expect(lazyEdgesOf(seen)).toEqual(LOAD_TIME_EDGES);
-    expect(LOAD_TIME_EDGES).toHaveLength(2);
+    expect(LOAD_TIME_EDGES).toHaveLength(3);
+  });
+
+  it('Connections (the page of Dec 30, 2026, section 5): its loader makes exactly one import(); the tab\'s words, its model, its drawing and its one data file are in no static import of the hub\'s; and its screens reach nothing else of the app', () => {
+    const loader = stripComments(read(HUB_FILE('hub/loadConnections.js')));
+    expect(lazyImportsOfCode(loader)).toEqual(['../sections/Connections.jsx']);
+    expect(importsOf(HUB_FILE('hub/loadConnections.js'))).toEqual([]);
+    // the promise is kept and reset on failure, as the two other loaders do
+    expect(loader).toMatch(/if \(!pending\) pending = import\('\.\.\/sections\/Connections\.jsx'\)\.catch\(\(error\) => \{ pending = null; throw error; \}\);/);
+    // the panel reaches the screens only through the loader
+    expect(importsOf(HUB_FILE('sections/ConnectionsTab.jsx'))).toContain('../hub/loadConnections');
+    // Past the edge: what only the later part takes. The data is one file, whichever it is: hub/connectionsData.test.js says which it has to be.
+    const hub = graph(HUB_FILE('CommandCenterHub.jsx'));
+    const later = graph(HUB_FILE('sections/Connections.jsx'));
+    const isData = (rel) => !rel.startsWith(`${HUB_DIR}/`) || rel.includes('/__fixtures__/');
+    const own = later.seen.filter((rel) => !hub.seen.includes(rel));
+    expect(own.filter((rel) => !isData(rel)).sort()).toEqual([
+      'hub/connectionsCopy.js', 'hub/connectionsModel.js', 'hub/connectionsSlots.js',
+      'sections/Connections.jsx', 'sections/ConnectionsBox.jsx', 'sections/ConnectionsMap.jsx', 'sections/ConnectionsView.jsx', 'sections/PlacePicture.jsx',
+    ].map(HUB_FILE));
+    expect(own.filter(isData)).toHaveLength(1);
+    expect(importsOf(own.find(isData))).toEqual([]);
+    expect(own.flatMap(activityIn)).toEqual([]);
+    expect(lazyEdgesOf(later.seen)).toEqual([]);
+    expect(later.terminals.filter((rel) => !hub.terminals.includes(rel))).toEqual([]);
+    expect(later.bare.filter((name) => !PERMITTED_PACKAGES.includes(name))).toEqual([]);
   });
 
   it('Amendment E §3.2: each loader makes exactly one import() — the wrapper and the loader hold no read, effect, timer or listener, and the body is reached only through its loader', () => {
@@ -1005,6 +1040,9 @@ describe('S1 hub side — nothing reads, waits, listens or subscribes beyond the
     expect(lazyEdgesOf(seen, code({ [HUB_FILE('SharedResearchSheet.jsx')]: "const B = () => import('../SharedResearch/SharedResearchSheetBody.jsx');" }))).not.toEqual(LOAD_TIME_EDGES);
     expect(lazyEdgesOf(seen, code({ [HUB_FILE('CommandCenterHub.jsx')]: "const B = () => import('../SharedResearch/screens/Start.jsx');" }))).not.toEqual(LOAD_TIME_EDGES);
     expect(lazyEdgesOf(seen, code({ [HUB_FILE('hub/loadSharedResearch.js')]: "require('../../SharedResearch/useSharedResearch.js');" }))).not.toEqual(LOAD_TIME_EDGES);
+    // Connections: the screens asked for from the panel itself, and a second module asked for by the loader.
+    expect(lazyEdgesOf(seen, code({ [HUB_FILE('sections/ConnectionsTab.jsx')]: "const B = () => import('./Connections.jsx');" }))).not.toEqual(LOAD_TIME_EDGES);
+    expect(lazyEdgesOf(seen, code({ [HUB_FILE('hub/loadConnections.js')]: "export const data = () => import('../../../data/ideaPictures.js');" }))).not.toEqual(LOAD_TIME_EDGES);
     // ...and a STATIC import of the body anywhere in the hub graph puts it in the walk, which the walk then fails on (it is no
     // permitted terminal, and a module outside the directory the walk enters is the agent form wrapper's alone).
     expect(importsOfCode("import SharedResearchSheetBody from '../SharedResearch/SharedResearchSheetBody';")).toEqual(['../SharedResearch/SharedResearchSheetBody']);
@@ -1702,6 +1740,8 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     '/config/exploreFlags': ['exploreMode'],
     // The onboarding guide (the go of Dec 24, 2026): its switch, read as a literal at each of its sites.
     '/config/onboardingGuideFlags': ['ONBOARDING_GUIDE_ENABLED'],
+    // The Connections tab (the plan thread's page of Dec 30, 2026): its switch, read as a literal at each of its sites.
+    '/config/connectionsFlags': ['CONNECTIONS_MODE'],
   });
 
   it('across every file of the directory, exactly these names and no others', () => {

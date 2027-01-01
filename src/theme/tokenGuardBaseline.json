@@ -302,6 +302,18 @@
     "src/components/AgentForm/agentGrowth.js": {},
     "src/components/AgentForm/loadEngine.js": {},
     "src/screens/AgentFormLab.jsx": {},
-    "src/screens/agentFormLabReadout.js": {}
+    "src/screens/agentFormLabReadout.js": {},
+    "src/components/CommandCenter/__fixtures__/connectionsSample.js": {},
+    "src/components/CommandCenter/hub/connectionsCopy.js": {},
+    "src/components/CommandCenter/hub/connectionsModel.js": {},
+    "src/components/CommandCenter/hub/connectionsSlots.js": {},
+    "src/components/CommandCenter/hub/loadConnections.js": {},
+    "src/components/CommandCenter/hub/slidingRow.js": {},
+    "src/components/CommandCenter/sections/Connections.jsx": {},
+    "src/components/CommandCenter/sections/ConnectionsBox.jsx": {},
+    "src/components/CommandCenter/sections/ConnectionsMap.jsx": {},
+    "src/components/CommandCenter/sections/ConnectionsTab.jsx": {},
+    "src/components/CommandCenter/sections/ConnectionsView.jsx": {},
+    "src/components/CommandCenter/sections/PlacePicture.jsx": {}
   }
 }

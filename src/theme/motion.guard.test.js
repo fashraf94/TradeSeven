@@ -377,6 +377,19 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/sections/MonitorPlan.jsx',
   'src/components/CommandCenter/sections/MonitorReplay.jsx',
   'src/components/CommandCenter/sections/Monitoring.jsx',
+  // The Connections tab (the plan thread's page of Dec 30, 2026): its new files, each at zero.
+  'src/components/CommandCenter/__fixtures__/connectionsSample.js',
+  'src/components/CommandCenter/hub/connectionsCopy.js',
+  'src/components/CommandCenter/hub/connectionsModel.js',
+  'src/components/CommandCenter/hub/connectionsSlots.js',
+  'src/components/CommandCenter/hub/loadConnections.js',
+  'src/components/CommandCenter/hub/slidingRow.js',
+  'src/components/CommandCenter/sections/Connections.jsx',
+  'src/components/CommandCenter/sections/ConnectionsBox.jsx',
+  'src/components/CommandCenter/sections/ConnectionsMap.jsx',
+  'src/components/CommandCenter/sections/ConnectionsTab.jsx',
+  'src/components/CommandCenter/sections/ConnectionsView.jsx',
+  'src/components/CommandCenter/sections/PlacePicture.jsx',
 ];
 
 /**

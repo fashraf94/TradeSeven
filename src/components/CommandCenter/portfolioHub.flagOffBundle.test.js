@@ -29,6 +29,8 @@ import { Parser } from 'acorn';
 import acornJsx from 'acorn-jsx';
 import postcss from 'postcss';
 import { build } from 'vite';
+import { PLACES as CONNECTIONS_PLACES } from './__fixtures__/connectionsSample';
+import { CONNECTIONS_COPY } from './hub/connectionsCopy';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..', '..');
@@ -498,12 +500,13 @@ function withoutForm(code) {
   for (let next = withoutSwitch(code, readsFormFirst); next.count > 0; next = withoutSwitch(next.text, readsFormFirst)) out = { text: next.text, count: out.count + next.count };
   return out;
 }
-const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|SectionName|FollowingLine|OverviewFollowed|BookFinding|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|\/(?:plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards|followedIdea|monitorCopy|monitorModel|monitorCalendarModel|monitorDigModel|monitorDrawings|monitorNotesModel|monitorPictures|ideaPictures|replayModel|replayDrawings|MonitorCalendar|MonitorDig|MonitorNotes|MonitorParts|MonitorPicture|MonitorPlan|MonitorReplay|Monitoring|MonitoringSection|FollowedRows|FollowedShort)(?:\.jsx?)?["']/;
+const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|SectionName|FollowingLine|OverviewFollowed|BookFinding|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|CONNECTIONS_|hasConnections|ConnectionsPanel|bringOpenTab|\/(?:connectionsFlags|slidingRow|ConnectionsTab|plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards|followedIdea|monitorCopy|monitorModel|monitorCalendarModel|monitorDigModel|monitorDrawings|monitorNotesModel|monitorPictures|ideaPictures|replayModel|replayDrawings|MonitorCalendar|MonitorDig|MonitorNotes|MonitorParts|MonitorPicture|MonitorPlan|MonitorReplay|Monitoring|MonitoringSection|FollowedRows|FollowedShort)(?:\.jsx?)?["']/;
 const FORM_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the form switch's sites it holds]
   [SCOPE, ['default'], 1],
   [HUB, ['default'], 2],
-  ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 27],
+  // The Connections tab (the plan thread's page of Dec 30, 2026): three more, its panel at both sites and the row that slides.
+  ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 30],
   // Monitoring as its own section (the go of Dec 28, 2026): the agent sheet's door, which says Plans for a player with the five.
   ['src/components/CommandCenter/BookSheets.jsx', ['BookAgentSheet', 'BookArchetypeSheet', 'BookResultSheet'], 3],
   ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 8],
@@ -638,16 +641,136 @@ describe('the guide\'s switch off: the onboarding guide folds away', () => {
   }, 60000);
 });
 
+// ── Connections (the plan thread's page of Dec 30, 2026, section 5): its switch's sites fold away, and nothing of the tab is in the build ──────
+//
+// CONNECTIONS_MODE is one of three words, read at every site as the literal `CONNECTIONS_MODE !== 'off'`, alone or beside the form switch's. 'off' is the
+// way back, so three things hold it: each file with its sites is the same code as the file with each site turned to its off arm; each new module,
+// imported and unused, leaves nothing; and the hub's panels, built with everything of the app's under them, hold no word, place, picture or part of the
+// tab. The form switch is read as it ships: without the Plans tab there is no Connections at all, which the rows above hold.
+const CONNECTIONS_FLAGS = 'src/config/connectionsFlags.js';
+const connectionsAt = (mode) => (code) => replaceOnce(code, code.match(/^export const CONNECTIONS_MODE = '[a-z]+';$/m)?.[0] ?? '(no Connections switch)', `export const CONNECTIONS_MODE = '${mode}';`, 'connectionsFlags.js');
+const CONNECTIONS_SWITCH = { file: CONNECTIONS_FLAGS, spec: /(^|\/)connectionsFlags(\.js)?$/, off: connectionsAt('off') };
+const CONNECTIONS_SWITCH_ON = { ...CONNECTIONS_SWITCH, off: connectionsAt('listed') };
+/** A test that holds `CONNECTIONS_MODE !== 'off'` among its operands: one of them false, and the whole of it is. */
+function readsConnections(test) {
+  const isIt = (node) => node?.type === 'BinaryExpression' && node.operator === '!==' && node.left.type === 'Identifier' && node.left.name === 'CONNECTIONS_MODE' && node.right.value === 'off';
+  let node = test;
+  while (node?.type === 'LogicalExpression' && node.operator === '&&') {
+    if (isIt(node.right)) return true;
+    node = node.left;
+  }
+  return isIt(node);
+}
+const withForm = (code) => code.replaceAll("SHARED_RESEARCH_FORM_MODE === 'allowlist'", 'true');
+const CONNECTIONS_NAMES = /CONNECTIONS_|hasConnections|ConnectionsPanel|bringOpenTab|sliding(?:Row|Tab)Style|PLACE_PICTURES|\/(?:[cC]onnections\w*|loadConnections|slidingRow|PlacePicture)(?:\.jsx?)?["']/;
+const CONNECTIONS_SITES = Object.freeze([
+  // [file, the exports the switch-off graph takes from it, the sites it holds]
+  ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 4],
+  ['src/components/CommandCenter/hub/plansTabs.js', ['MONITORING_TAB', 'NOTICE_STATES', 'PLANS_SHEETS', 'PLANS_TAB', 'PLANS_TAB_ORDER', 'STRIP_STAYS', 'hubTabOrderOf', 'isPlansSection', 'noticeStateOf', 'openingTabOf', 'plansAnyYet', 'plansCountOf', 'plansLoaded', 'plansNoneYet', 'plansSheetLapsed', 'shownTabOf', 'stripAsideCss'], 2],
+  ['src/components/CommandCenter/sections/PlansTab.jsx', ['default', 'SectionName'], 2],
+]);
+const CONNECTIONS_MODULES = Object.freeze(['hub/connectionsCopy.js', 'hub/connectionsModel.js', 'hub/connectionsSlots.js', 'hub/loadConnections.js', 'hub/slidingRow.js',
+  'sections/Connections.jsx', 'sections/ConnectionsBox.jsx', 'sections/ConnectionsMap.jsx', 'sections/ConnectionsTab.jsx', 'sections/ConnectionsView.jsx', 'sections/PlacePicture.jsx']
+  .map((name) => `src/components/CommandCenter/${name}`));
+
+/** A module bundled with everything of the app's under it, each part that loads later too: only the packages stay outside. `mode` is the switch's. */
+async function wholeOf(rel, used, mode) {
+  const result = await build({
+    configFile: false, envFile: false, publicDir: false, logLevel: 'silent', root: REPO, css: { postcss: {} },
+    define: { 'process.env.NODE_ENV': '"production"' }, esbuild: { jsx: 'automatic', jsxDev: false },
+    plugins: [{
+      name: 'connections-off-graph',
+      enforce: 'pre',
+      resolveId: (spec) => (spec === ENTRY ? ENTRY : /^(?:\.|\/|[A-Za-z]:)/.test(spec) ? null : { id: spec, external: true }),
+      load: (id) => (id === ENTRY ? `export { ${used.join(', ')} } from ${JSON.stringify(idOf(rel))};` : id === idOf(CONNECTIONS_FLAGS) ? connectionsAt(mode)(read(CONNECTIONS_FLAGS)) : null),
+    }],
+    build: {
+      write: false, minify: false, sourcemap: false, modulePreload: false, copyPublicDir: false, reportCompressedSize: false, emptyOutDir: false,
+      rollupOptions: { input: ENTRY, preserveEntrySignatures: 'strict', treeshake: { moduleSideEffects: 'no-external' }, onwarn() {} },
+    },
+  });
+  return (Array.isArray(result) ? result[0] : result).output.filter((part) => part.type === 'chunk');
+}
+
+describe('Connections\' switch off: the tab folds away, its words, its data and its pictures with it', () => {
+  it.each(CONNECTIONS_SITES)('%s: the same code as the file without the switch (%j used; %i sites)', async (rel, used, sites) => {
+    const source = withForm(read(rel));
+    const without = withoutSwitch(source, readsConnections);
+    expect(without.count, `${rel}: the Connections switch's sites. If you added or removed one on purpose, update this count (CONNECTIONS_SITES)`).toBe(sites);
+    const [now, today] = [await bundle(rel, used, source, CONNECTIONS_SWITCH), await bundle(rel, used, without.text, CONNECTIONS_SWITCH)];
+    expect(now).toBe(today);
+    expect(now).not.toMatch(CONNECTIONS_NAMES);
+    // The control: with the switch on, the same file does reach the tab.
+    expect(await bundle(rel, used, source, CONNECTIONS_SWITCH_ON)).toMatch(CONNECTIONS_NAMES);
+  }, 60000);
+
+  it.each(CONNECTIONS_MODULES)('%s, imported and unused: nothing', async (rel) => {
+    expect((await bundle(rel, [], read(rel), CONNECTIONS_SWITCH)).trim()).toBe('');
+  }, 30000);
+
+  it.each([
+    ['src/components/CommandCenter/hub/hubCopy.js', ['HUB_COPY', 'AGENT_FORM_COPY', 'ARMORY_COPY', 'PORTFOLIO_HUB_COPY', 'PLANS_HUB_COPY'], 'CONNECTIONS_TAB_NAME'],
+    ['src/data/ideaPictures.js', ['IDEA_PICTURES'], 'PLACE_PICTURES'],
+  ])('%s, as the switch-off graph takes it (%j): the same code as without %s', async (rel, used, mine) => {
+    const source = read(rel);
+    const decl = JSX_PARSER.parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
+      .filter((node) => node.type === 'ExportNamedDeclaration' && node.declaration?.declarations?.[0]?.id?.name === mine);
+    expect(decl).toHaveLength(1);
+    expect(await bundle(rel, used, source, CONNECTIONS_SWITCH)).toBe(await bundle(rel, used, source.slice(0, decl[0].start) + source.slice(decl[0].end), CONNECTIONS_SWITCH));
+  }, 30000);
+
+  it('every file of the app that reads the switch or imports one of its modules is on one of the two lists', () => {
+    const named = CONNECTIONS_MODULES.map((rel) => rel.split('/').pop().replace(/\.jsx?$/, ''));
+    const reaches = new RegExp(`(?:from|import)\\s*\\(?\\s*['"][^'"]*/(?:connectionsFlags|${named.join('|')})(?:\\.jsx?)?['"]`);
+    const files = readdirSync(path.join(REPO, 'src'), { recursive: true }).map((name) => `src/${name.split(path.sep).join('/')}`)
+      .filter((rel) => /\.(?:jsx?|tsx?)$/.test(rel) && !/\.test\.|\/__(?:tests|fixtures|testsupport)__\//.test(rel));
+    expect(files.length).toBeGreaterThan(500);
+    const found = files.filter((rel) => reaches.test(read(rel)));
+    expect(found.filter((rel) => ![...CONNECTIONS_SITES.map(([site]) => site), ...CONNECTIONS_MODULES].includes(rel))).toEqual([]);
+    expect(CONNECTIONS_SITES.map(([rel]) => rel).filter((rel) => !found.includes(rel))).toEqual([]);
+  });
+
+  it('the hub\'s panels with everything under them: no word of the tab, none of its places, none of the eight pictures and no part that loads later; at \'listed\' all of it is there', async () => {
+    const [rel, used] = CONNECTIONS_SITES[0];
+    // Its sentences: "seen" alone is a word of the code too.
+    const words = (value) => (typeof value === 'string' ? [value] : typeof value === 'function' ? [] : Object.values(value).flatMap(words));
+    const signs = [
+      ...words(CONNECTIONS_COPY).filter((line) => line.includes(' ')),
+      ...CONNECTIONS_PLACES.map((place) => place.direction),
+      // The five colors that only the eight pictures have, and what the parts are found by.
+      '#1f5b4c', '#2b7a66', '#12201f', '#bfe6ff', '#c56f3a', 'data-hub-connections', 'data-hub-place-picture',
+    ];
+    expect(signs.length).toBeGreaterThan(40);
+    const [off, on] = [await wholeOf(rel, used, 'off'), await wholeOf(rel, used, 'listed')];
+    const textOf = (chunks) => chunks.map((chunk) => chunk.code).join('\n');
+    expect(signs.filter((sign) => textOf(off).includes(sign))).toEqual([]);
+    expect(signs.filter((sign) => !textOf(on).includes(sign))).toEqual([]);
+    const modulesOf = (chunks) => chunks.flatMap((chunk) => Object.entries(chunk.modules).filter(([, module]) => module.renderedLength > 0).map(([id]) => id.replaceAll('\\', '/').slice(idOf('').length + 1)));
+    const isOfTheTab = (module) => CONNECTIONS_MODULES.includes(module) || /connections/i.test(module);
+    expect(modulesOf(off).filter(isOfTheTab)).toEqual([]);
+    expect(CONNECTIONS_MODULES.filter((module) => !modulesOf(on).includes(module))).toEqual([]);
+    expect(on.length - off.length).toBe(1);
+  }, 120000);
+
+  it('the check bites: a site that does not fold differs, and a top-level read of the words survives', async () => {
+    const [rel, used] = CONNECTIONS_SITES[0];
+    const unfolded = replaceOnce(withForm(read(rel)), "const slides = true && CONNECTIONS_MODE !== 'off' ? ", "const slides = plans || CONNECTIONS_MODE !== 'off' ? ", 'BookLayout.jsx');
+    expect(await bundle(rel, used, unfolded, CONNECTIONS_SWITCH)).toMatch(CONNECTIONS_NAMES);
+    const box = 'src/components/CommandCenter/sections/ConnectionsBox.jsx';
+    expect((await bundle(box, [], `${read(box)}\nconst LINES = COPY.box;\n`, CONNECTIONS_SWITCH)).trim()).not.toBe('');
+  }, 60000);
+});
+
 // ── the stylesheet ──────────────────────────────────────────────────────────
 //
 // Tailwind reads the text of every file for its own class names, comments too, whatever a switch says. One such word in a file that is drawn only with
-// a switch on, be it a style's value or a word of a sentence, and the app's stylesheet has a rule more with both off. So the sheet is made the way the
-// build makes it (postcss.config.js), once from the files of the two lists above alone and once from every other file: what the first has, the second
+// a switch on, be it a style's value or a word of a sentence, and the app's stylesheet has a rule more with each off. So the sheet is made the way the
+// build makes it (postcss.config.js), once from the files of the three lists above alone and once from every other file: what the first has, the second
 // has too. The tests' own words are left out of it, or one that stands in a test too would hide it. The exams' folder is left out as well: it has no
 // screen. The whole build's stylesheet is compared with main's once, in the build report.
 
-describe('the two switches off: no file of the Plans tab or of the guide adds a rule to the stylesheet', () => {
-  const FILES = [...FORM_MODULES, ...GUIDE_MODULES];
+describe('the three switches off: no file of the Plans tab, of the guide or of Connections adds a rule to the stylesheet', () => {
+  const FILES = [...FORM_MODULES, ...GUIDE_MODULES, ...CONNECTIONS_MODULES];
   const LEFT_OUT = ['src/**/*.test.*', 'src/**/__fixtures__/**', 'src/**/__tests__/**', 'src/**/__testsupport__/**', 'scripts/experiments/**'];
   const INDEX = read('src/index.css');
   let sheets = 0;
