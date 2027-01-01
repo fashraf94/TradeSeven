@@ -30,10 +30,17 @@ const isBar = (b) => !!b && Number.isFinite(b.at) && [b.open, b.high, b.low, b.c
 // normal day, so a price that touches a level counts as touching it.
 const moveOf = (price, start) => Math.round((price / start - 1) * 1e8) / 1e6;
 const daysOf = (pct, normalDayPct) => Math.round((pct / normalDayPct) * 1e9) / 1e9;
+/** A price as the player reads it. A plan's prices are whole cents, and so is whatever is held against them. */
+const cents = (price) => Math.round(price * 100) / 100;
+
+/** What a price does to a plan that is running: it banks at its bank price or better, gets out at its get-out price or worse, or neither (null). */
+const endsAt = (price, { bank, out }) => (bank !== null && cents(price) >= bank ? { why: 'bank', price: Math.max(price, bank) } : cents(price) <= out ? { why: 'out', price: Math.min(price, out) } : null);
 
 /** The app's own score for a stock that counts at `pct` and was as high as `hi` and as low as `lo`, in normal days. */
-const score = ({ symbol, role, normalDayPct }, pct, hi, lo) =>
-  calculateAssetScoreV3({ symbol, tier: role, baseATR: normalDayPct }, pct, { maxMultiplier: hi, minMultiplier: lo });
+function score({ symbol, role, normalDayPct }, pct, hi, lo) {
+  const s = calculateAssetScoreV3({ symbol, tier: role, baseATR: normalDayPct }, pct, { maxMultiplier: hi, minMultiplier: lo });
+  return { ...s, totalPoints: s.totalPoints || 0 }; // a hair below the start comes out as -0, and no points are just no points
+}
 
 /**
  * A plan's prices, in whole cents: what the player reads is what decides. The
@@ -55,7 +62,7 @@ export function planPrices({ start, normalDayPct, style = DEFAULT_STYLE, raiseTo
  * What a plan is worth in a role, at the very prices it shows: its points if it works (null when it runs to the close),
  * and if it fails. While its day is on, say how far the stock has been (`hi` and `lo`, in normal days, as playDay gives
  * them) and where it is (`now`, a price): a bomb or a bust that was reached stays, and a plan that already has one of its
- * prices behind it ends at the price of the moment.
+ * prices behind it ends at the price of the moment, so then both are the same.
  */
 export function planWorth({ symbol, role, normalDayPct, hi = 0, lo = 0, now = null, ...plan }) {
   const { start, bank, out } = planPrices({ normalDayPct, ...plan });
@@ -63,11 +70,14 @@ export function planWorth({ symbol, role, normalDayPct, hi = 0, lo = 0, now = nu
     const pct = moveOf(price, start), x = daysOf(pct, normalDayPct);
     return score({ symbol, role, normalDayPct }, pct, Math.max(hi, x), Math.min(lo, x)).totalPoints;
   };
-  return { works: bank === null ? null : at(Math.max(bank, now ?? bank)), fails: at(Math.min(out, now ?? out)) };
+  const ends = now === null ? null : endsAt(now, { bank, out })?.price ?? null;
+  return { works: bank === null ? null : at(ends ?? bank), fails: at(ends ?? out) };
 }
 
 /** The last word on a plan's style at a moment. `styles` is [{ at, style }] in order; the first one stands from the bell. */
-const styleAt = (styles, at) => styles.reduce((now, s) => (s.at <= at ? s : now), { at: -Infinity, style: DEFAULT_STYLE });
+const styleAt = (styles, at) => styles.reduce((now, s) => (s.at <= at ? s : now), { at: -Infinity, style: DEFAULT_STYLE }).style;
+/** How bold a plan was when it was raised at `at`. The raised price belongs to that style: another one goes by its own price, and back on this one the raised price is back. */
+export const raisedFrom = (styles, at) => styleAt(styles.filter((s) => s.at < at || !s.after), at);
 
 /**
  * Play one stock through (part of) a day.
@@ -103,7 +113,7 @@ export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = fals
     const { how, at, by, reached, raiseTo } = waiting;
     waiting = null;
     const held = reached && end?.why === 'bank'; // it had reached its price before the check: still ours to bank or raise
-    if (how === 'raise' && held) { end = null; raised = { at, to: raiseTo }; }
+    if (how === 'raise' && held) { end = null; raised = { to: raiseTo, from: raisedFrom(styles, at) }; }
     if (how === 'bank' && by === 'order' && price <= start) return; // a standing order only ever banks a gain
     if (how === 'bank' && (!end || (held && price > end.price))) finish('call', at, price);
   };
@@ -111,15 +121,11 @@ export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = fals
   for (const bar of day) {
     if (waiting && bar.at >= waiting.at) decide(bar.open);
     if (end) continue;
-    // the newest word wins: a change of style after a raise puts the plan back on its style's own price
-    const now = styleAt(styles, bar.at);
-    const stands = !!raised && (raised.at > now.at || (raised.at === now.at && !now.after));
-    const plan = planPrices({ start, normalDayPct, style: now.style, raiseTo: stands ? raised.to : undefined });
-    const bank = plan.bank ?? Infinity;
-    if (bar.open >= bank) finish('bank', bar.at, bar.open);
-    else if (bar.open <= plan.out) finish('out', bar.at, bar.open);
-    else if (bar.low <= plan.out) { see(bar.open); finish('out', bar.at, plan.out); }
-    else if (bar.high >= bank) { see(bar.open); see(bar.low); finish('bank', bar.at, plan.bank); }
+    const style = styleAt(styles, bar.at), plan = planPrices({ start, normalDayPct, style, raiseTo: raised?.from === style ? raised.to : undefined });
+    const opens = endsAt(bar.open, plan);
+    if (opens) finish(opens.why, bar.at, opens.price);
+    else if (endsAt(bar.low, plan)?.why === 'out') { see(bar.open); finish('out', bar.at, plan.out); }
+    else if (endsAt(bar.high, plan)?.why === 'bank') { see(bar.open); see(bar.low); finish('bank', bar.at, plan.bank); }
     else { see(bar.high); see(bar.low); }
   }
   const last = day[day.length - 1].close;
@@ -129,7 +135,7 @@ export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = fals
   const price = end ? end.price : last, pct = moveOf(price, start), s = score({ symbol, role, normalDayPct }, pct, hi, lo);
   return { // x, hi and lo are distances from the start, in normal days
     symbol, role, status: end ? 'ended' : 'open',
-    style: styleAt(styles, day[day.length - 1].at).style,
+    style: styleAt(styles, day[day.length - 1].at),
     start, end, // how the plan ended, or null: { why: 'bank' | 'out' | 'call', at, price }
     price, pct, x: x(price), // what counts for the player
     now: { price: last, x: x(last) }, // where the stock itself is
@@ -149,11 +155,11 @@ export function planAtCheck(seven, checkMs) {
   const found = seven.map((day, place) => {
     const p = playDay({ ...day, call: null, close: null, bars: (day.bars || []).filter((b) => b?.at < checkMs) });
     if (p.status === 'no_data') return null;
-    const reached = p.end?.why === 'bank' && p.end.at >= checkMs - CHECK.reachedWithinMs && p.now.price >= p.end.price;
+    const reached = p.end?.why === 'bank' && p.end.at >= checkMs - CHECK.reachedWithinMs && cents(p.now.price) >= cents(p.end.price);
     if (p.end && !reached) return null;
     return {
       symbol: day.symbol, place, x: p.now.x, reached,
-      raiseTo: reached ? BOMBS.find((k) => k > p.now.x) ?? null : null,
+      raiseTo: reached ? BOMBS.find((k) => k > Math.max(p.now.x, p.x)) ?? null : null,
       choices: reached ? ['raise', 'bank'] : ['keep', 'bank'],
     };
   }).filter(Boolean);

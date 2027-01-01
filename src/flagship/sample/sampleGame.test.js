@@ -7,8 +7,8 @@
 // The acceptance test is the mockup's usual week: 709 to 612, once in jumps
 // (motion turned down) and once on the week's own clocks. Ten weeks of dice
 // are written down as they ended on December 31, 2026, after 200 such weeks had
-// been compared with the mockup's own engine. (The review of that night mended
-// what three of them had run into.) A change anywhere in the sample moves one.
+// been compared with the mockup's own engine. (The two reviews after that mended
+// what five of them had run into.) A change anywhere in the sample moves one.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECK as CHECK_RULE, STARS } from '../rules.js';
@@ -150,12 +150,12 @@ describe('ten weeks of dice', () => {
       [
         "degen | aggressive | steady | nobody signed | 0 keep COIN (you), 4 bank DECK (you) | 89:112 -18:173 256:50 5:87 264:190",
         "analyst | aggressive | shop | ANET for AVGO | 0 bank ETN (you), 4 keep SHOP (you) | 107:112 47:173 75:50 91:87 224:190",
-        "analyst | measured | steady | nobody signed | 0 bank XOM (you), 4 bank KO (away) | 95:112 0:173 85:50 27:87 209:190",
+        "analyst | measured | steady | nobody signed | 0 bank XOM (you), 4 bank KO (away) | 95:112 0:173 85:50 27:87 208:190",
         "guardian | measured | power | nobody signed | 0 keep GEV (you), 4 bank COST (you) | 124:112 27:173 157:50 -26:87 221:190",
         "analyst | standard | power | VST for V | 0 bank GEV (order), 4 bank AMZN (order) | 102:112 -54:173 222:50 33:87 170:190",
         "degen | measured | shop | GEV for COST | 0 bank COIN (you), 4 bank SHOP (you) | 196:112 -98:173 179:50 -23:87 325:190",
         "momentum_chaser | aggressive | shop | DECK for ANET | 0 keep GEV (away), 4 keep SHOP (order) | 193:112 48:173 95:50 103:87 286:190",
-        "momentum_chaser | aggressive | shop | PLTR for AMZN | 0 keep GEV (you), 4 bank SHOP (away) | 270:112 -112:173 144:50 1:87 304:190",
+        "momentum_chaser | aggressive | shop | ETN for AMZN | 0 keep GEV (you), 4 bank SHOP (away) | 270:112 -112:173 121:50 24:87 236:190",
         "contrarian | aggressive | steady | nobody signed | 0 keep CAT (you), 4 keep KO (you) | 85:104 89:97 46:89 137:55 206:254",
         "degen | aggressive | shop | nobody signed | 0 bank COIN (you), 4 keep DECK (you) | 98:112 -7:173 250:50 6:87 292:190",
       ]
@@ -388,6 +388,36 @@ describe('a lineup the player set before a day closed', () => {
     expect([low.facts().lineup(2), low.state().lowered]).toEqual([set, {}]);
   });
 
+  it('moves every stock that fell hard to the end, also one that played as a Support already', () => {
+    const { act, facts, state } = open({ startAt: 'check' });
+    act.sign('AMD', 'HOOD', 'balanced'); // it joins on Tuesday, and falls hard that day, as VST does
+    act.answer('coach');
+    until(() => facts().phase === 'after');
+    act.play();
+    until(() => facts().day === 1 && facts().step === 3);
+    const at = () => ['VST', 'AMD'].map((s) => facts().lineup(2).indexOf(s)), swap = (symbol, place) => { if (facts().lineup(2)[place] !== symbol) act.trade(symbol, facts().lineup(2)[place]); };
+    swap('VST', 2); swap('AMD', 4);
+    expect(at()).toEqual([2, 4]);
+    until(() => facts().day === 2);
+    expect(facts().fellOn(2).slice().sort()).toEqual(['AMD', 'VST']);
+    expect(at()).toEqual([5, 6]); // and nobody that fell moves up into the place the other one left
+    expect(state().lowered).toEqual({ 2: ['VST'] });
+    expect(facts().planned(2).slice(5).sort()).toEqual(['AMD', 'VST']); // the agents' own word goes the same way
+  });
+
+  it('follows the order on the morning after too, when that is when the player gives it', () => {
+    const { act, facts, state } = tuesday(['ETN', 'MU']), own = facts().lineup(2);
+    act.setOrder('fell', 'leave');
+    until(() => facts().day === 2);
+    expect(facts().lineup(2)).toEqual(own);
+    act.setOrder('fell', 'support');
+    expect(facts().lineup(2)).toEqual([...own.filter((s) => s !== 'VST'), 'VST']);
+    expect(state().lowered).toEqual({ 2: ['VST'] });
+    act.trade('VST', facts().lineup(2)[3]);
+    act.setOrder('away', 'shadow'); // another order does not ask again
+    expect(facts().lineup(2).indexOf('VST')).toBe(3);
+  });
+
   it('remembers when it was set', () => {
     const { facts, state } = tuesday(['ETN', 'MU']);
     expect(state().setAt).toEqual({ 2: facts().now });
@@ -407,6 +437,14 @@ describe('a Star for want of homework', () => {
     expect(act.trade(standIn, other)).toMatchObject({ ok: true });
     expect(facts().lineup(0).slice(0, STARS)).toContain(other);
     expect(act.trade(known[0], standIn)).toMatchObject({ ok: false, why: 'star_not_studied' });
+    // one night later a second one has been studied, and the player's own lineup follows: it takes the stand-in's place
+    act.play();
+    const mine = facts().lineup(1), { openDay } = facts(), [low] = mine.slice(STARS + 2).filter((s) => !facts().studied(s, 1)), stand = mine.slice(0, STARS).find((s) => !facts().studied(s, 1));
+    expect([openDay, act.trade(mine[3], mine[6]).ok]).toEqual([1, true]);
+    act.study(low);
+    expect(facts().studied(low, 1)).toBe(true);
+    expect(facts().lineup(1).slice(0, STARS)).toContain(low);
+    expect(facts().lineup(1).indexOf(stand)).toBeGreaterThanOrEqual(STARS);
   });
 });
 
@@ -615,6 +653,21 @@ describe('the 2:00 PM check', () => {
   it('is settled a quarter of an hour later when nobody answers, and the clock never runs behind that', () => {
     const late = (who, step) => factsOf({ ...answered(who).state, phase: 'open', step }).now - WEEK[0].checkMs;
     expect([late('coach', CHECK), late('away', CHECK), late('away', CHECK + 1)]).toEqual([0, CHECK_RULE.answerWithinMs, HALF_HOUR]);
+  });
+
+  it('goes on from half past two when nobody answered, and never turns the clock back', () => {
+    const away = open({ startAt: 'check' }), spoke = open({ startAt: 'check' });
+    away.act.answer('away'); spoke.act.answer('coach');
+    expect([away.facts().step, away.facts().now, spoke.facts().step]).toEqual([CHECK + 1, timeOf(MONDAY, CHECK + 1), CHECK]);
+    for (const who of ['away', 'coach']) for (const calm of [true, false]) {
+      const { game, act, facts } = open({ startAt: 'monday', calm }), times = [];
+      game.subscribe(() => times.push(facts().now));
+      act.play();
+      until(() => facts().phase === 'check');
+      act.answer(who);
+      until(() => facts().phase === 'after');
+      expect(times, `${who}, ${calm ? 'in jumps' : 'on its clocks'}`).toEqual(times.slice().sort((a, b) => a - b));
+    }
   });
 
   it('follows the player, not an order the player gave while the week waited: that one counts from the next check', () => {

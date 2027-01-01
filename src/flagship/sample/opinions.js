@@ -12,7 +12,7 @@
 
 import { PUSHES, coachOf } from '../coaches.js';
 import { GROUPS, SLATE, stockOf } from './slate.js';
-import { monthPrices } from './market.js';
+import { chartOf, monthPrices } from './market.js';
 
 const score = (v) => Math.max(1, Math.min(99, Math.round(v)));
 /** The push as a number: -1 for a measured coach, 0 for a standard one, 1 for an aggressive one. */
@@ -87,11 +87,11 @@ export function coachMood(symbol, loadout, team) {
   }[loadout.coach]();
 }
 
-/** What the coach says about a stock, in one line. */
-export function coachLine(symbol, loadout, team) {
+/** What the coach says about a stock, in one line. `up` says that it rose over the last days that closed, so nobody calls it "still falling" then. */
+export function coachLine(symbol, loadout, team, up = false) {
   const { setup, normalDayPct: usual, quality } = stockOf(symbol), group = GROUPS[groupOf(symbol)], held = mates(symbol, team).length;
   return {
-    momentum_chaser: () => ({ up: 'Climbing for weeks. My kind of stock.', breakout: 'It just broke out. I want in early.', turning: 'It dipped and is turning back up.', sideways: 'Going nowhere right now.', falling: 'Still falling. I stay away.' })[setup],
+    momentum_chaser: () => ({ up: 'Climbing for weeks. My kind of stock.', breakout: 'It just broke out. I want in early.', turning: 'It dipped and is turning back up.', sideways: 'Going nowhere right now.', falling: up ? 'Up lately, but its trend still points down.' : 'Still falling. I stay away.' })[setup],
     contrarian: () => ({ falling: 'Everyone gave up on it. I like that.', turning: 'It dipped. A fair place to start.', sideways: 'Quiet and ignored. It could work.', up: 'Everyone already loves it.', breakout: 'Too late to chase this one.' })[setup],
     degen: () => `Moves ${usual.toFixed(1)}% a day. ${usual >= 4.4 ? 'That is what I want.' : usual >= 3 ? 'Big enough for me.' : usual >= 2 ? 'A bit slow for me.' : 'It will not win us a week.'}`,
     analyst: () => (quality >= 90 ? 'One of the best businesses here.' : quality >= 84 ? 'A strong business. I can hold it.' : quality >= 74 ? 'A decent business, not my favorite.' : 'The business is not there yet.'),
@@ -100,15 +100,15 @@ export function coachLine(symbol, loadout, team) {
   }[loadout.coach]();
 }
 
-/** What the coach looks at before it says yes, in its own style. How many of the three it finds goes the same way as its verdict. */
-export function coachChecks(symbol, loadout, team) {
-  const { setup, normalDayPct: usual, quality } = stockOf(symbol), held = mates(symbol, team).length, chart = (...setups) => setups.includes(setup), look = (text, ok) => ({ text, ok });
+/** What the coach looks at before it says yes, in its own style. What it reads off the chart (market.js chartOf) is true of the candles on the screen, up to the last close. */
+export function coachChecks(symbol, loadout, team, closed = 0) {
+  const { normalDayPct: usual, quality } = stockOf(symbol), held = mates(symbol, team).length, chart = chartOf(symbol, closed), look = (text, ok) => ({ text, ok });
   return {
-    momentum_chaser: () => [look('Above its average', chart('up', 'breakout', 'turning')), look('Making higher lows', chart('up', 'turning')), look('Near its high', chart('up', 'breakout'))],
-    contrarian: () => [look('Well below its high', chart('falling', 'turning')), look('Out of favor', chart('falling', 'sideways')), look('Starting to turn', chart('turning'))],
+    momentum_chaser: () => [look('Above its average', chart.above), look('Higher than four weeks ago', chart.higher), look('Near its high', chart.near)],
+    contrarian: () => [look('It had a real dip', chart.dropped), look('Below its average', !chart.above), look('Starting to turn', chart.turned)],
     diversifier: () => [look('A group we are short of', held === 0), look('No more than two alike', held <= 1), look('A sound business', quality >= 74)],
-    degen: () => [look('Moves 3% or more a day', usual >= 3), look('One big day can win a week', usual >= 2), look('On the move now', chart('up', 'breakout', 'turning'))],
-    analyst: () => [look('A top business', quality >= 84), look('A sound business', quality >= 74), look('The chart agrees', !chart('falling'))],
+    degen: () => [look('Moves 3% or more a day', usual >= 3), look('One big day can win a week', usual >= 2), look('Up over the last five days', chart.climbs)],
+    analyst: () => [look('A top business', quality >= 84), look('A sound business', quality >= 74), look('Not far below its high', !chart.far)],
     guardian: () => [look('Moves less than 2.5% a day', usual < 2.5), look('Dips stay shallow', usual < 3.5), look('A sound business', quality >= 74)],
   }[loadout.coach]();
 }
@@ -121,24 +121,27 @@ export function studyLine(symbol, day, study) {
 }
 
 /**
- * What a coach waits for when a stock does not fit its style yet: the price
- * that starts the plan, and why that price. Null when it can start now.
- * @param {number} price the stock's price now
+ * What a coach waits for when a stock does not fit its style yet: the price it
+ * has to close beyond, in whole cents, and why that price. Null when it can
+ * start now. A diversifier waits for no price (null) but for its only other
+ * stock of the group to leave; where two or more would stay, no single one
+ * makes room, so nothing is worth waiting for.
+ * @param {number} price the close the week started from
  */
 export function waitFor(symbol, loadout, team, price) {
-  if (coachMood(symbol, loadout, team) > 0) return null;
+  if (coachMood(symbol, loadout, team) > 0 || (loadout.coach === 'diversifier' && mates(symbol, team).length > 1)) return null;
   const { setup, normalDayPct } = stockOf(symbol), month = monthPrices(symbol), days = (k) => price * (1 + (k * normalDayPct) / 100);
   const average = month.reduce((a, b) => a + b, 0) / month.length, high = Math.max(...month.slice(0, 26)), low = Math.min(...month);
-  const above = (at, why) => ({ above: true, price: at, why }), below = (at, why) => ({ above: false, price: at, why });
-  // a level of the last four weeks, when it lies far enough away; else a step from here, and then it says so
+  const above = (at, why) => ({ above: true, price: Math.ceil(at * 100 - 1e-6) / 100, why }), below = (at, why) => ({ above: false, price: Math.floor(at * 100 + 1e-6) / 100, why });
+  // a level of the last four weeks, when it lies far enough away; else a step from that close, and then it says so
   const over = (level, name, step, far) => (level >= step ? above(level, name) : above(step, far)), under = (level, name, step, far) => (level <= step ? below(level, name) : below(step, far));
   return {
-    momentum_chaser: () => (setup === 'falling' ? over(average, 'its four week average', days(1), 'a normal day up from here') : over(high, 'its old high', days(0.6), 'a clear step up from here')),
-    contrarian: () => (setup === 'sideways' ? under(low, 'its four week low', days(-0.8), 'one more drop from here') : under(average, 'its four week average', days(-1.2), 'a good dip from here')),
+    momentum_chaser: () => (setup === 'falling' ? over(average, 'its four week average', days(1), 'a normal day up from last week') : over(high, 'its old high', days(0.6), 'a clear step up from last week')),
+    contrarian: () => (setup === 'sideways' ? under(low, 'its four week low', days(-0.8), 'one more drop from last week') : under(average, 'its four week average', days(-1.2), 'a good dip from last week')),
     degen: () => above(days(1.2), 'a move worth chasing'),
     analyst: () => below(days(-2), 'a fairer price'),
     guardian: () => below(days(-1.5), 'a calmer place to start'),
-    diversifier: () => above(null, mates(symbol, team)[0] || ''),
+    diversifier: () => ({ above: true, price: null, why: mates(symbol, team)[0] || '' }),
   }[loadout.coach]();
 }
 
@@ -178,12 +181,12 @@ export function reasonsAtCheck({ x }, views, day, loadout, known) {
     const slow = (who) => (banks(who) ? 'Get out here and keep the loss small.' : 'One slow day changes nothing. The plan holds.');
     return { shadow: slow('shadow'), coach: slow('coach') };
   }
-  const shadow = known ? (banks('shadow') ? 'My notes do not explain a jump this fast. Take the points.' : 'My notes say the reason is still there.')
+  const shadow = known ? (banks('shadow') ? `My notes do not explain ${x < 1 ? 'a move like this' : 'a jump this fast'}. Take the points.` : 'My notes say the reason is still there.')
     : banks('shadow') ? 'Nobody has studied it, so I cannot say why it is up. Take the points.' : 'I have no notes against it.';
   const goesOn = { momentum_chaser: 'The trend is strong. I let winners run.', degen: 'It is moving. Let it move.', analyst: 'The business earned this. Hold it.' }[coach] || 'Let it run.';
   // the coaches that let winners run only bank on Friday: the week ends with the bell
   const takes = x < 1 && coach !== 'guardian' ? (LETS_RUN.includes(coach) ? 'The week ends today. I take what it gave us.' : 'A small gain is still a gain. Take it.') : {
-    momentum_chaser: `It ran ${x.toFixed(1)} times its normal day. That is a lot.`, degen: 'Even I take some off the table here.', analyst: 'The price got ahead of the business today.',
+    momentum_chaser: x < 1.05 ? 'It ran its whole normal day. That is a lot.' : `It ran ${x.toFixed(1)} times its normal day. That is a lot.`, degen: 'Even I take some off the table here.', analyst: 'The price got ahead of the business today.',
     contrarian: 'The crowd is excited now. That is when I sell.', diversifier: 'One stock should not carry us. Take it.', guardian: 'Points in hand beat a maybe.',
   }[coach];
   return { shadow, coach: banks('coach') ? takes : goesOn };

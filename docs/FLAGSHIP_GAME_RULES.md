@@ -1,6 +1,6 @@
 # The flagship game: the rules
 
-Version 2, January 1, 2027. These are the rules of the mockup Flash approved on December 31, 2026 ("I want to build this"). The tests play the mockup's sample week and end where the mockup ends, 709 to 612.
+Version 3, January 1, 2027. These are the rules of the mockup Flash approved on December 31, 2026 ("I want to build this"). The tests play the mockup's sample week and end where the mockup ends, 709 to 612.
 
 A rule changes here, in the code and in a test, all in one commit. Rows marked **choice** were not visible in the mockup. They were decided while writing the code and are Flash's to change.
 
@@ -51,8 +51,9 @@ To see it, open League with `?flagship=1` at the end of the web address. `&at=dr
 | The app's own BaggerBomb points: 10 for every 1%, doubled for a Star and 1.5 times for a Core, plus the bombs (+15, +30, +50) and the busts (-10, -20, -35). The numbers live in `src/constants/baggerBombScoring.js` and are not repeated in the code. | |
 | Bombs and busts are measured in a stock's **normal day**: how far it moves on an ordinary day, in percent. | |
 | A stock's day counts from the last close. | |
-| On its first day on a team (the draft's Monday, or the day after a signing) it counts from the opening price. Otherwise the best move every week would be to sign a stock that already jumped overnight. The league works this way today: a pick counts from its first open. | **choice** |
+| On its first day on a team (the draft's Monday, or the first bell after a signing) it counts from the opening price. Otherwise the best move every week would be to sign a stock that already jumped overnight. The league works this way today: a pick counts from its first open. | **choice** |
 | Only what happens while the plan is running counts. | |
+| A stock without a price on a day makes 0 points that day. | **choice** |
 | A day runs from the opening bell to the official close. Prices before and after hours do nothing on their own; a stock that moved overnight opens there. | **choice** |
 
 ## A plan (`plan.js`)
@@ -69,8 +70,8 @@ Every stock plays by a plan. It lasts one day and gets new prices every morning.
 |---|---|
 | A plan ends at its bank price, at its get-out price, at the 2:00 PM check, or at the close. Once it has ended, the rest of the day counts for nothing. | |
 | The coach's push sets where a plan starts on the dial: Measured is Safe, Standard is Balanced, Aggressive is Bold. | |
-| The player can change a plan at any moment. It counts from then on, on the next days too. If the price is already past the new price, the plan ends right away at the current one. | |
-| Prices are whole cents, and the price on the screen is the price that decides. | **choice** |
+| The player can change a plan at any moment, but not the one the two agents are arguing about at 2:00 PM. It counts from then on, on the next days too. If the price is already past the new price, the plan ends right away at the current one. A change after the plan has ended is about the next day. | |
+| Prices are whole cents, and the price on the screen is the price that decides: a stock whose price reads the same as its plan's price has reached it. | **choice** |
 | A stock that opens past one of its plan's prices ends at the opening price. | **choice** |
 | When one price bar touched both prices, the plan got out. A bar does not say which came first, so the careful reading wins. In the same way, a bar that touched a bust and the bank price had the bust first. | **choice** |
 
@@ -79,9 +80,10 @@ Every stock plays by a plan. It lasts one day and gets new prices every morning.
 | Rule | |
 |---|---|
 | On the first and the last trading day of the week, the team talks about one plan: the stock furthest along that is still running. | |
-| Both agents agree: they do it. They split: the player breaks the tie, with 15 minutes to answer. Nobody answers: the agent the player named for that decides. | |
+| A standing order comes first, if the player has set one. Without one: both agents agree, and they do it. They split, and the player breaks the tie, with 15 minutes to answer. Nobody answers: the agent the player named for that decides. | |
 | The choice is to keep the plan or to bank now, at the first price after the answer. | |
 | A plan that reached its bank price in the half hour before, and is still there, can also be raised to the next bomb. If there is none left, it runs to the close. Banking it never pays less than the price it had already reached. | **choice** |
+| The raised price belongs to the kind of plan it was raised from. Another kind goes by its own price, and back on the first one the raised price is back. | **choice** |
 | Standing orders, set ahead: "Ask me", "Keep the plan" or "Bank early". Bank early only ever banks a gain: if the price is at or below where the stock started, the plan goes on. | **choice** on the last part |
 | When an agent has nothing to say, because its call failed, nothing changes. | **choice** |
 | On a day that closes at 1:00 PM, the check is at 11:00 AM: two hours before the close, as always. | **choice** |
@@ -92,9 +94,9 @@ Every stock plays by a plan. It lasts one day and gets new prices every morning.
 |---|---|
 | Two Stars, two Cores, three Supports. It can change until the opening bell at 9:30 AM ET. | |
 | Each morning the team sets it: Shadow names one Star, the coach names the other, and the coach orders the rest. The player can move anyone, for that day. | |
-| A Star must be a stock the team has studied. If a team has studied fewer than two of its seven, another stock may stand in, and the player may change which one. | **choice** on the second part |
+| A Star must be a stock the team has studied. If a team has studied fewer than two of its seven, another stock may stand in, and the player may change which one. As soon as a second stock is studied, it takes the stand-in's place. | **choice** on all but the first part |
 | Standing order for the day after a hard fall (a close one normal day or more down): move it to Support, or leave it. | |
-| If the player had already set the lineup of the day after the fall, the order still holds: the fallen stocks go to its end and the others move up, in the player's own order. A fallen stock stays a Star only when nobody else was studied. | **choice** |
+| If the player had already set the lineup of the day after the fall, the order still holds: every stock that fell goes to its end and the others move up, in the player's own order. The same when the order is only given on the morning after. A fallen stock stays a Star only when nobody else was studied. | **choice** |
 
 ## Signing a free agent (`lineup.js`)
 
@@ -102,6 +104,7 @@ Every stock plays by a plan. It lasts one day and gets new prices every morning.
 |---|---|
 | One a week, first come first served, at any hour. | |
 | The new stock plays from the next opening bell and brings its plan along. The stock it replaces plays until then. | |
+| In a lineup the player set, the new stock takes the place of the one that left, but a Star's place only if it has been studied: else the first studied stock below the Stars moves up, and the new one takes its place. | **choice** |
 | After the last bell of the week there is nothing left to sign for. | **choice** |
 
 ## The group and the cup (`cup.js`)

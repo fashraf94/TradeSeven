@@ -93,6 +93,22 @@ export function monthPrices(symbol) {
   return heights.map((h) => close * (1 + ((h - heights[MONTH]) * size) / 100));
 }
 
+/**
+ * What a stock's chart says after some days of the week have closed, worked out from the closes the chart draws: the four
+ * weeks before and the days since. Distances are in its normal days.
+ */
+export function chartOf(symbol, closed) {
+  const closes = [...monthPrices(symbol).slice(1), ...WEEK.slice(0, closed).map((_, day) => closeBefore(symbol, day + 1))], last = closes[closes.length - 1], recent = closes.slice(-20);
+  const days = (from, to) => ((to / from - 1) * 100) / stockOf(symbol).normalDayPct, high = Math.max(...closes), week = closes.slice(-6), low = Math.min(...week);
+  const dropped = recent.some((c, k) => days(Math.max(...recent.slice(0, k + 1)), c) <= -1.5);
+  return {
+    above: last > recent.reduce((a, b) => a + b, 0) / recent.length, higher: last > closes[closes.length - MONTH], // than its 20 day average, and than four weeks ago
+    near: days(high, last) >= -0.5, far: days(high, last) <= -2, // from its high
+    dropped, turned: dropped && days(low, last) >= 0.75 && last > week[week.length - 3], // a real dip in the last four weeks, and up from it now
+    climbs: days(week[0], last) >= 0.5, // over the last five days
+  };
+}
+
 /** The weekdays before the week, oldest first. (A holiday among them would not matter: the prices are made up.) */
 const DAYS_BEFORE = (() => {
   const day = new Date(`${WEEK[0].date}T12:00:00Z`), list = [];

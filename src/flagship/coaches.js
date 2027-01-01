@@ -24,7 +24,7 @@ const coach = ({ opposites = null, ...o }) => Object.freeze({ ...o, opposites: O
 
 export const COACHES = Object.freeze([
   coach({
-    id: 'momentum_chaser', name: 'Trend Follower', line: 'Goes where the momentum is.', drafts: 'Stocks already climbing', atTwo: 'Lets the plan run, until Friday',
+    id: 'momentum_chaser', name: 'Trend Follower', line: 'Goes where the momentum is.', drafts: 'Stocks already climbing', atTwo: 'Lets the plan run until the last day',
     push: { measured: 'Lets the trend prove itself first.', standard: 'Buys strength once the trend is clear.', aggressive: 'Reaches for younger moves and moves on sooner.' },
     habits: [
       habit('TF-04', 'Let Winners Run', 'Gives a winner more room.'), habit('TF-02', 'Confirm First', 'Waits for stronger proof.'),
@@ -48,7 +48,7 @@ export const COACHES = Object.freeze([
     ],
   }),
   coach({
-    id: 'degen', name: 'Speculator', line: 'Chases the biggest moves.', drafts: 'The widest daily swings', atTwo: 'Lets almost anything run, until Friday',
+    id: 'degen', name: 'Speculator', line: 'Chases the biggest moves.', drafts: 'The widest daily swings', atTwo: 'Lets almost anything run until the last day',
     push: { measured: 'Fast and bold, with one eye on the exit.', standard: 'Goes where the swings are widest.', aggressive: 'Reaches for the wildest names on the board.' },
     opposites: ['SP-04', 'SP-05'],
     habits: [
@@ -57,7 +57,7 @@ export const COACHES = Object.freeze([
     ],
   }),
   coach({
-    id: 'analyst', name: 'Fundamental Investor', line: 'Lets the fundamentals do the work.', drafts: 'The strongest businesses', atTwo: 'Holds what it believes in, until Friday',
+    id: 'analyst', name: 'Fundamental Investor', line: 'Lets the fundamentals do the work.', drafts: 'The strongest businesses', atTwo: 'Holds what it believes in until the last day',
     push: { measured: 'Waits for a better price.', standard: 'Buys good businesses and holds.', aggressive: 'Acts on its conviction sooner.' },
     opposites: ['FI-03', 'FI-04'],
     habits: [

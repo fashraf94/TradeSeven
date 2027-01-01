@@ -34,7 +34,7 @@ export function standings(teams, matches) {
 }
 const byRecord = (p, q) => (q.wins + q.ties / 2) - (p.wins + p.ties / 2) || q.points - p.points || q.best - p.best;
 
-/** Which places of which groups meet in the first round: [group, place]. Two teams of one group can only meet again in the final. */
+/** Which places of which groups meet in the first round: [group, place]. Two teams of one group can only meet again in the last week: in the final, or in the match for third. */
 const FIRST_ROUND = [[[0, 0], [1, 1]], [[2, 0], [3, 1]], [[1, 0], [0, 1]], [[3, 0], [2, 1]]];
 
 /**

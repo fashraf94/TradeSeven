@@ -49,7 +49,7 @@ function weekAt(startAt, loadout = LOADOUT) {
     startAt, stage: drafted ? 'week' : startAt, loadout, nextLoadout: null,
     picks: drafted ? finishDraft(FIRST_TWO, loadout) : FIRST_TWO, chosen: drafted ? everyOwnPick() : [], draft: freshDraft(),
     phase: 'before', day: 0, step: 0,
-    lineups: {}, setAt: {}, lowered: {}, locked: {}, styles: {}, written: {}, writing: {}, signed: null, passed: false,
+    lineups: {}, named: {}, setAt: {}, lowered: {}, locked: {}, styles: {}, written: {}, writing: {}, signed: null, passed: false,
     study: {}, watching: {}, carried: {}, question: null, looking: false,
     orders: { check: 'ask', fell: 'support', away: 'coach' }, calls: {}, notes: {},
   };
@@ -64,20 +64,22 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
 
   const snapshot = () => (facts ??= factsOf(state));
   const set = (change) => {
-    const closed = closedDays();
+    const closed = closedDays(), { fell } = state.orders;
     state = { ...state, ...(typeof change === 'function' ? change(state) : change) };
     facts = null;
-    for (let d = closed + 1; d <= closedDays(); d += 1) afterFall(d);
+    // a day has closed, or the order for a hard fall was only given once one had
+    for (let d = state.orders.fell === fell || state.phase === 'open' || state.phase === 'check' ? closed + 1 : closed; d <= closedDays(); d += 1) afterFall(d);
     lockDays();
     listeners.forEach((listen) => listen());
   };
   const closedDays = () => (state.stage !== 'week' ? 0 : state.day + (state.phase === 'after' || state.phase === 'over' ? 1 : 0));
-  /** A lineup the player set for tomorrow while today was still on: once today has closed, the standing order for a hard fall counts in it too. */
+  /** A lineup the player set for tomorrow while today was still on: once today has closed, the standing order for a hard fall counts in it too, and in what the agents had named. */
   function afterFall(day) {
     if (!state.lineups[day] || state.orders.fell !== 'support') return;
-    const { lineup, roster, studied, fellOn } = snapshot(), own = lineup(day), low = fellOn(day).filter((s) => own.indexOf(s) < SUPPORT);
+    const { lineup, planned, roster, studied, fellOn } = snapshot(), own = lineup(day), fell = fellOn(day), low = fell.filter((s) => own.indexOf(s) < SUPPORT);
     if (!low.length) return;
-    state = { ...state, lineups: { ...state.lineups, [day]: lineupAfterFall({ lineup: own, fell: low, studied: roster(day).filter((s) => studied(s, day)) }) }, lowered: { ...state.lowered, [day]: low } };
+    const after = (list) => lineupAfterFall({ lineup: list, fell, studied: roster(day).filter((s) => studied(s, day)) });
+    state = { ...state, lineups: { ...state.lineups, [day]: after(own) }, named: { ...state.named, [day]: after(planned(day)) }, lowered: { ...state.lowered, [day]: low } };
     facts = null;
   }
   /** The team settles a day's lineup at its bell. What the player asks for or orders later counts from the next one. */
@@ -190,8 +192,9 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
 
   /** With motion turned down the week jumps: to the open question, else to the end of the day. */
   function jump() {
-    set({ day: state.day === 0 ? 0 : LAST, step: CHECK });
-    if (!reachCheck()) set({ step: CLOSE, phase: state.day === 0 ? 'after' : 'over' });
+    const day = state.day === 0 ? 0 : LAST;
+    if (!(day in state.calls)) { set({ day, step: CHECK }); if (reachCheck()) return; }
+    set({ step: CLOSE, phase: day === 0 ? 'after' : 'over' });
   }
 
   // ── The agents at work ────────────────────────────────────────────────────
@@ -249,15 +252,15 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     // the lineup
     /** Trade two places. Returns the rules' answer, so the screen can say why not. */
     trade(a, b) {
-      const { openDay, lineup, roster, studied, now } = snapshot();
+      const { openDay, lineup, planned, roster, studied, now } = snapshot();
       if (openDay === null || state.stage !== 'week') return { ok: false, why: 'locked', symbol: a };
-      const answer = tradePlaces({ lineup: lineup(openDay), a, b, studied: roster(openDay).filter((s) => studied(s, openDay)) });
-      if (answer.ok) set((s) => ({ lineups: { ...s.lineups, [openDay]: answer.lineup }, setAt: { ...s.setAt, [openDay]: now } }));
+      const answer = tradePlaces({ lineup: lineup(openDay), a, b, studied: roster(openDay).filter((s) => studied(s, openDay)) }), named = planned(openDay);
+      if (answer.ok) set((s) => ({ lineups: { ...s.lineups, [openDay]: answer.lineup }, named: { ...s.named, [openDay]: named }, setAt: { ...s.setAt, [openDay]: now } }));
       return answer;
     },
     undoLineup() {
       const { openDay } = snapshot(), without = (days) => Object.fromEntries(Object.entries(days).filter(([day]) => Number(day) !== openDay));
-      set((s) => ({ lineups: without(s.lineups), setAt: without(s.setAt), lowered: without(s.lowered) }));
+      set((s) => ({ lineups: without(s.lineups), named: without(s.named), setAt: without(s.setAt), lowered: without(s.lowered) }));
     },
     /** Shadow reads up on a stock tonight; one it knows, or is reading already, it does not start again. */
     study: (symbol) => { if (!stockOf(symbol).studied && state.study[symbol] == null) set((s) => ({ study: { ...s.study, [symbol]: s.day + 1 } })); },
@@ -306,7 +309,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
       if (state.phase !== 'check') return;
       const { day } = state, { checkMs, views } = snapshot().check(day);
       const call = decided(day, { order: 'ask', ...(who === 'away' ? { now: checkMs + CHECK_RULE.answerWithinMs } : { answer: { how: views[who], at: checkMs } }) });
-      set((s) => ({ calls: { ...s.calls, [day]: call }, phase: 'open' }));
+      set((s) => ({ calls: { ...s.calls, [day]: call }, phase: 'open', ...(who === 'away' && { step: CHECK + 1 }) })); // nobody spoke for fifteen minutes, so the week is past them
       if (calm) jump(); else later('week', WAIT.afterCheck, weekStep);
     },
     setOrder: (id, value) => set((s) => ({ orders: { ...s.orders, [id]: value } })),

@@ -11,9 +11,9 @@
 // own (../plan.js, ../lineup.js, ../week.js); nothing here works out a point.
 
 import { GROUP as GROUP_RULE, PLACES, STYLES, STYLE_BY_PUSH } from '../rules.js';
-import { planAtCheck, planPrices, planWorth, playDay } from '../plan.js';
+import { planAtCheck, planPrices, planWorth, playDay, raisedFrom } from '../plan.js';
 import { PICKS, byPlayer, ideaOf, rosterOf, seatOf, teamPick } from '../draft.js';
-import { fellHard, lineupAfterSigning, teamLineup } from '../lineup.js';
+import { fellHard, lineupAfterSigning, teamLineup, withHomework } from '../lineup.js';
 import { GROUP_MATCHES, firstRound, standings } from '../cup.js';
 import { coachOf } from '../coaches.js';
 import { GROUPS, SLATE, stockOf } from './slate.js';
@@ -119,7 +119,9 @@ export function factsOf(state) {
   const fell = (stocks, d) => (orders.fell === 'support' && d > 0 && d <= closed ? stocks.filter((s) => fellHard(moveOn(s, d - 1), stockOf(s).normalDayPct)) : []);
   // a day that has started keeps what its team settled at the bell (sampleGame.js lockDays)
   const { locked } = state, fellOn = (d) => locked[d]?.fell ?? fell(roster(d), d);
-  const planned = remember((d) => locked[d]?.planned ?? teamLineup({ roster: roster(d), studied: known(d), ...ordersOf(roster(d), d), fell: fell(roster(d), d) }));
+  /** What the agents had named when the player set a day's lineup: their word on it stays what it was, whatever a close brings. Not once a signing has changed the seven. */
+  const namedFor = (d) => { const named = state.lineups[d] && state.named[d]; return named && roster(d).every((s) => named.includes(s)) ? named : null; };
+  const planned = remember((d) => locked[d]?.planned ?? namedFor(d) ?? teamLineup({ roster: roster(d), studied: known(d), ...ordersOf(roster(d), d), fell: fell(roster(d), d) }));
   /** The place each agent would give one of the team's stocks on a day, 0 to 6. It knows the rules too: no Star without homework. */
   const placeFor = (symbol, d) => {
     const stocks = roster(d).includes(symbol) ? roster(d) : [...roster(d), symbol], low = fell(stocks, d), { shadow, coach: gold } = ordersOf(stocks, d);
@@ -129,7 +131,7 @@ export function factsOf(state) {
   const lineup = remember((d) => {
     const own = state.lineups[d];
     if (!own) return planned(d);
-    return signed && own.includes(signed.drop) && d >= signed.from ? lineupAfterSigning({ lineup: own, add: signed.symbol, drop: signed.drop, studied: known(d) }) : own;
+    return signed && d >= signed.from ? lineupAfterSigning({ lineup: own, add: signed.symbol, drop: signed.drop, studied: known(d) }) : withHomework({ lineup: own, studied: known(d) });
   });
   /** A rival's seven: its own coach's order, moved a little by the last two days. */
   const rivalLineup = remember((d, seat = RIVAL) => {
@@ -141,8 +143,10 @@ export function factsOf(state) {
 
   // the plans
   const startStyle = STYLE_BY_PUSH[loadout.push];
+  /** Was a stock banked by a decision before a word on its plan: then that word is about its next day. */
+  const isBanked = (symbol, { day: d, step: at, after }) => calls[d]?.symbol === symbol && calls[d].how === 'bank' && (after || at > CHECK);
   /** How bold a stock's plan is at a moment: the last word on it, else the coach's push. With no moment: right now. */
-  const wordsOn = (symbol) => state.styles[symbol] || [];
+  const wordsOn = (symbol) => (state.styles[symbol] || []).map((c) => (isBanked(symbol, c) ? { ...c, day: c.day + 1, step: 0, after: false } : c));
   const styleAt = (symbol, d = Infinity, at = CLOSE) => {
     const words = wordsOn(symbol).filter((c) => c.day < d || (c.day === d && c.step <= at));
     return words.length ? words[words.length - 1].style : startStyle;
@@ -170,11 +174,10 @@ export function factsOf(state) {
     const open = d === day && phase === 'check' ? check(d) : null;
     return open?.symbol === symbol && open.reached ? { how: 'raise', at: WEEK[d].checkMs, reached: true, raiseTo: open.raiseTo } : null;
   };
-  /** Where a plan banks and gets out at a moment, in normal days. A raised plan aims at the next bomb, or at none (null: it runs to the close), until its style is changed again. */
+  /** Where a plan banks and gets out at a moment, in normal days. A raised plan aims at the next bomb, or at none (null: it runs to the close), while it is as bold as it was when it was raised. */
   const aimsOf = (symbol, d, upTo = CLOSE) => {
-    const { bank, out } = STYLES[styleAt(symbol, d, upTo)], call = upTo >= CHECK && calls[d]?.symbol === symbol ? calls[d] : null;
-    const stands = call?.how === 'raise' && !wordsOn(symbol).some((c) => c.day === d && c.step <= upTo && (timeOf(d, c.step) > call.at || (timeOf(d, c.step) === call.at && c.after)));
-    return { bank: stands ? call.raiseTo : bank, out };
+    const style = styleAt(symbol, d, upTo), { bank, out } = STYLES[style], call = upTo >= CHECK && calls[d]?.symbol === symbol ? calls[d] : null;
+    return { bank: call?.how === 'raise' && raisedFrom(stylesOn(symbol, d), call.at) === style ? call.raiseTo : bank, out };
   };
   /** When a plan was seen to end. A bar carries the time it starts and the player hears of it once it is over; a call and the close count at their own moment. */
   const seenAt = ({ why, at }, d) => (why === 'call' || at === WEEK[d].closeMs ? at : at + HALF_HOUR);
@@ -272,14 +275,25 @@ export function factsOf(state) {
   const dayMove = (symbol) => (started ? moveOn(symbol, day, step) : day > 0 ? moveOn(symbol, day - 1) : null);
   /** What a day's plan starts from, as far as anyone knows now: the last close before that day, else the price of the moment. (No stock of the sample opens away from its last close, so a first day starts there too.) */
   const startOn = (symbol, d) => (d <= closed ? closeBefore(symbol, d) : price(symbol));
-  /** What the coach waits for before a plan starts, worked out from the last close, so it does not run away from the price of the moment. `without` is the stock that would leave for it. */
-  const waits = (symbol, without) => waitFor(symbol, loadout, roster(day).filter((s) => s !== without), closeBefore(symbol, Math.min(closed, LAST)));
+  /** What the coach wants to see before a plan starts. A price is worked out once, from the close before the week: one that moved along with the stock would never be reached. */
+  const wants = (symbol, team) => waitFor(symbol, loadout, team, closeBefore(symbol, 0));
+  /** The day a stock closed beyond the price its plan was waiting for, and that price; null while it has not, or when it never waited for one. */
+  const cameTo = remember((symbol) => {
+    const wait = wants(symbol, []);
+    if (!wait?.price) return null;
+    const d = WEEK.slice(0, closed).findIndex((_, k) => { const last = Math.round(closeBefore(symbol, k + 1) * 100) / 100; return wait.above ? last >= wait.price : last <= wait.price; });
+    return d < 0 ? null : { day: d, at: WEEK[d].closeMs, price: wait.price, above: wait.above };
+  });
+  /** What a stock's plan still waits for: a price, or (price null) room among the team's own. `without` is the stock that would leave for it. Null when the plan can start. */
+  const waits = (symbol, without) => { const wait = wants(symbol, roster(day).filter((s) => s !== without)); return wait?.price && cameTo(symbol) ? null : wait; };
   const likes = (symbol) => coachMood(symbol, loadout, roster(day)) > 0;
 
   // the team's answer
   const behind = lead <= -BIG_LEAD, ahead = lead >= BIG_LEAD, canSign = !signed && !over && (!started || day < LAST);
+  /** The lead at the last close. What the score asks of the free agents goes by it, so that the answer, and the stock on the card, hold while a day is on. */
+  const stood = live ? lead - today.mine + today.theirs : lead, stoodAhead = stood >= BIG_LEAD;
   /** What the team is asked about the free agents: the player's own question, else the one the score asks for. */
-  const question = state.question ?? (behind ? 'up' : ahead ? 'safe' : 'beat');
+  const question = state.question ?? (stood <= -BIG_LEAD ? 'up' : stoodAhead ? 'safe' : 'beat');
   /** How fast a stock moves, by the days that have closed. Before the first one has, its chart has to say it. */
   const pace = (symbol) => (closed === 0 ? { breakout: 3, up: 2, turning: 1, sideways: 0, falling: -1 }[stockOf(symbol).setup] : Math.round(lastDays(symbol, closed) * 10) / 10);
   const answer = remember(() => scout({ question: canSign ? question : null, free: free(), likes, fits: (s) => fitsDirection(s, loadout), pace }));
@@ -290,11 +304,17 @@ export function factsOf(state) {
     question: asked, lineup: lineup(joinDay), studied: (s) => studied(s, joinDay), likes, runs: (symbol, place) => runs(symbol, place) && cameAs(symbol) !== styleAsked(asked),
     worth: (symbol, place, style = cameAs(symbol)) => planOf(symbol, { style, place, start: startOn(symbol, joinDay) }),
   })));
-  /** Who would leave for somebody new: the stock each agent rates lowest, and up to three to choose from. */
-  const makesRoom = remember(() => {
-    const team = roster(joinDay), read = { shadow: reads.shadow(joinDay), coach: reads.coach(joinDay) };
-    const weakest = (of) => bestFirst(team, (s) => -of(s)), [shadow] = weakest(read.shadow), [gold] = weakest(read.coach);
-    return { shadow, coach: gold, choices: [...new Set([shadow, gold, ...weakest((s) => read.shadow(s) + read.coach(s))])].slice(0, 3) };
+  /** Who would leave for somebody new: the stock each agent rates lowest, and up to three to choose from. The one `symbol` waits for is among them. */
+  const makesRoom = remember((symbol) => {
+    const team = roster(joinDay), read = { shadow: reads.shadow(joinDay), coach: reads.coach(joinDay) }, wait = symbol ? wants(symbol, team) : null;
+    const weakest = (of) => bestFirst(team, (s) => -of(s)), [shadow] = weakest(read.shadow), [gold] = weakest(read.coach), held = wait && !wait.price ? [wait.why] : [];
+    return { shadow, coach: gold, choices: [...new Set([shadow, gold, ...held, ...weakest((s) => read.shadow(s) + read.coach(s))])].slice(0, 3) };
+  });
+
+  /** The place in which somebody new would start, in exchange for one of ours: worked out the way the day's lineup itself is. */
+  const joinPlace = remember((symbol, drop) => {
+    const stocks = roster(joinDay).map((s) => (s === drop ? symbol : s)), ready = stocks.filter((s) => studied(s, joinDay)), own = state.lineups[joinDay];
+    return (own ? lineupAfterSigning({ lineup: own, add: symbol, drop, studied: ready }) : teamLineup({ roster: stocks, studied: ready, ...ordersOf(stocks, joinDay), fell: fell(stocks, joinDay) })).indexOf(symbol);
   });
 
   /** Whose a stock is right now. In the draft: gone to another team, or on the board with ours. */
@@ -333,16 +353,17 @@ export function factsOf(state) {
     stock: stockOf, closeBefore, drafted, roster, studied, planned, placeFor, lineup, rivalLineup, openDay, sideOf,
     startStyle, styleAt, cameAs, styleBefore, isFirst, stockDay, rivalDay, planOf, levelAt,
     today, week, lead, chance,
-    /** Is the gap big enough for both agents to change how bold they play. */
-    behind, ahead,
+    /** Is the gap big enough for both agents to change how bold they play; and was the lead that big at the last close. */
+    behind, ahead, stoodAhead,
     /** Each day's points for both sides; null for a day that has not opened. */
     days: WEEK.map((_, d) => (d < day ? { mine: myPoints(d, CLOSE), theirs: seatPoints(d, CLOSE) } : d === day && started ? today : null)),
     /** What the two agents say about a stock, and whether the coach likes it (1, 0 or -1), next to the team the player has on a day. */
-    coachLine: (symbol, d = day) => coachLine(symbol, loadout, beside(d)), studyLine: (symbol, d = day) => studyLine(symbol, d, study), coachMood: (symbol, d = day) => coachMood(symbol, loadout, beside(d)),
+    coachLine: (symbol, d = day) => coachLine(symbol, loadout, beside(d), lastDays(symbol, closed) > 0), studyLine: (symbol, d = day) => studyLine(symbol, d, study), coachMood: (symbol, d = day) => coachMood(symbol, loadout, beside(d)),
     fitsDirection: (symbol) => fitsDirection(symbol, loadout),
     /** The group a stock belongs to, in words: 'power', 'chips'. */
     groupName: (symbol) => GROUPS[stockOf(symbol).groups[0]],
-    coachChecks: (symbol, d = day) => coachChecks(symbol, loadout, beside(d)),
+    /** What its coach reads off a stock for the team of a day; the chart as it stood at the last close. */
+    coachChecks: (symbol, d = day) => coachChecks(symbol, loadout, beside(d), closed),
     /** What is on file about a stock from the weeks before, newest first. */
     notebook: (symbol) => (LAST_WEEK[symbol] ? [LAST_WEEK[symbol]] : []),
     /** The times the two agents split in the weeks before, newest first. */
@@ -353,8 +374,8 @@ export function factsOf(state) {
     /** Daily candles up to now, oldest first, or five days in one. */
     candles: (symbol, byWeek = false) => { const days = candlesOf(symbol, started ? { day, step } : day > 0 ? { day: day - 1, step: CLOSE } : null); return byWeek ? weekly(days) : days; },
     session: WEEK[day], checkStep: CHECK, closeStep: CLOSE, made,
-    check, callWorth, closed, moved, moveOn, dayMove, rate, free, freeOrder, price, startOn, waits,
-    canSign, joinDay, question, answer, ours, makesRoom, styleFor, hasPlan, stylesOf,
+    check, callWorth, closed, moved, moveOn, dayMove, rate, free, freeOrder, price, startOn, waits, cameTo,
+    canSign, joinDay, joinPlace, question, answer, ours, makesRoom, styleFor, hasPlan, stylesOf,
     /** When a day opens and when its plan check is, in epoch ms; null for a day without one. */
     bellOf: (d) => WEEK[d].openMs, checkOf: (d) => WEEK[d]?.checkMs ?? null,
     /** The stocks that start a day in Support because they fell hard the day before. */

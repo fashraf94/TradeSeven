@@ -61,14 +61,18 @@ export function tradePlaces({ lineup, a, b, studied }) {
  */
 export const lineupAfterFall = ({ lineup, fell, studied }) => teamLineup({ roster: lineup, shadow: lineup, coach: lineup, studied, fell });
 
-/** The player's own lineup after a signing: the new stock takes the place of the one that left, but never a Star's without homework. */
-export function lineupAfterSigning({ lineup, add, drop, studied }) {
-  const next = lineup.map((s) => (s === drop ? add : s)), place = next.indexOf(add);
-  const stand = next.findIndex((s, k) => k >= STARS && studied.includes(s));
-  if (place < 0 || place >= STARS || studied.includes(add) || stand < 0) return next;
-  [next[place], next[stand]] = [next[stand], next[place]];
+/** A lineup in which no stock without homework keeps a Star's place from one that has been studied: the two trade places. */
+export function withHomework({ lineup, studied }) {
+  const next = [...lineup];
+  for (let place = 0; place < STARS; place += 1) {
+    const stand = studied.includes(next[place]) ? -1 : next.findIndex((s, k) => k >= STARS && studied.includes(s));
+    if (stand >= 0) [next[place], next[stand]] = [next[stand], next[place]];
+  }
   return next;
 }
+
+/** The player's own lineup after a signing: the new stock takes the place of the one that left, but never a Star's without homework. */
+export const lineupAfterSigning = ({ lineup, add, drop, studied }) => withHomework({ lineup: lineup.map((s) => (s === drop ? add : s)), studied });
 
 /**
  * Sign a free agent. One a week, first come first served, at any hour. It
