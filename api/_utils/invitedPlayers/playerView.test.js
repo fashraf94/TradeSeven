@@ -168,9 +168,11 @@ describe('a field added later never reaches a player until it is named', () => {
       // (`cameFrom` and `sells`, plain plan ideas, Part A; the plan thread's go of 27 Dec 2026: "The invited players' list names `cameFrom` and `sells`")
       // (`span.why` and `checkLine`, how long to follow a plan; the build page of 30 Dec 2026: "Each new field a screen needs
       // (the reason, the next check's line), and the same field named for an invited player in playerView.js")
+      // (`pattern`, the pattern's state on a followed plan's short row; the plan thread's page of 31 Dec 2026, part 1: the piece is drawn on both
+      // Overviews, and lines A4 and A7 on the pilot's Overview alone, so a pilot player must be sent it)
       rows: `[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,startedFrom{place,thought},cameFrom{kind,offerId},sells,plainTest${PLAIN_TEST},`
         + 'evidence{level,words,counts},span{group,words,why},risk{word,usualMove},test{line,percent},answerBy,checkDay,checkLine,'
-        + `archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended,check${CHECK}}]`,
+        + `archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended,check${CHECK},pattern{archetype,answer,night,nightWords,why}}]`,
       counts: '{toChoose,following,max}',
       blocked: '{code,message}',
       // the plan page, session 2 (3.2): what the picture's parts draw and say. Its versions, our name of the rule family, a
@@ -228,6 +230,8 @@ describe('the Plans tab\'s read, through the view', () => {
     health: { state: 'not_checked', words: 'Not checked yet' }, lastLine: { day: 'Dec 21', text: 'You started following Eaton (ETN).' },
     // beta task 3.3, the update panel: the row's "last check" state
     check: { code: 'quiet', day: '2026-12-22', words: 'Dec 22', next: { day: '2026-12-30', words: 'Dec 30', due: false }, on: true },
+    // the pattern's state on a followed row, with that switch on
+    pattern: { archetype: 'momentum_chaser', answer: 'waiting', night: '2026-12-22', nightWords: 'Tue Dec 22', why: null },
   };
   delete followed.sessionId;
   const tab = {

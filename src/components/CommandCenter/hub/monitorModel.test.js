@@ -4,6 +4,8 @@
 // answers as an invited player is sent them (__fixtures__/monitoringAnswers.json, read through the service). The sentences are typed out here
 // from the approved pages, never taken from the words file, so a line put in the wrong place is seen.
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 const net = vi.hoisted(() => ({ next: null }));
@@ -13,7 +15,7 @@ import * as service from '../../../services/directionPlansService';
 import { readWorlds } from '../__fixtures__/monitoringWorlds';
 import { agentOf, MONITOR_COPY } from './monitorCopy';
 import {
-  besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, headOf, ideaSlideOf, isBefore, isKept, marketDaysOn, mindOf, nextCheckOf, partLineOf, partsOf, planSlidesOf, priceSlideOf, rowStateOf, shortDay, tabsOf, tenthsText, wrongSlideOf,
+  besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, headOf, ideaSlideOf, isBefore, isKept, marketDaysOn, mindOf, nextCheckOf, partLineOf, partsOf, patternLeadOf, patternLineOf, planSlidesOf, priceSlideOf, rowStateOf, shortDay, tabsOf, tenthsText, wrongSlideOf,
 } from './monitorModel';
 import { openingOf } from './planBoardModel';
 
@@ -495,5 +497,90 @@ describe('every example, every part', () => {
   });
   it('the day a plan was followed is the plan\'s own, and "Dec 22" is how a picture says it', () => {
     expect([followedDayOf(W.quiet.panel), followedDayOf(W.not_read.panel), followedDayOf(W.diversifier.panel), shortDay('2026-12-22'), shortDay(null)]).toEqual(['2026-12-22', null, '2026-12-21', 'Dec 22', '']);
+  });
+});
+
+// What the archetype's pattern is doing, on a followed plan's row (the plan thread's page of Dec 31, 2026, part 1): the row's one line and the
+// line under the pilot Overview's heading. The lines are typed here from the page's section 10. In the hub, at both sites, they are
+// CommandCenterHub.planPattern.jsdom.test.jsx's. THE MODEL READS NO SWITCH: the screen's gate stands where the hub takes the tab's answer
+// (src/hooks/useHubPlans.js; the hub's own test holds it), so a row reaches these rules with a piece only while the switch is on.
+describe('the row\'s pattern line', () => {
+  const answered = (answer, archetype = 'momentum_chaser') => ({ pattern: { archetype, answer, night: '2027-01-11', nightWords: 'Mon Jan 11', why: null } });
+  const without = (why, archetype) => ({ pattern: { archetype, answer: null, night: null, nightWords: null, why } });
+  const EVERY = [answered('found'), answered('waiting'), answered('nothing_yet'), without('no_read', 'momentum_chaser'), answered('not_judged')];
+  const A7 = { kind: 'looks', text: 'After each market day, your archetype looks for its pattern on the stock of each plan you follow.' };
+  const A4 = { kind: 'none', text: 'Your agent\'s archetype has no pattern to show here yet.' };
+
+  it('the model names no switch and no switch module: it draws what the row holds', () => {
+    const text = readFileSync(fileURLToPath(new URL('./monitorModel.js', import.meta.url)), 'utf8');
+    expect(text).not.toMatch(/PLAN_PATTERN_STATE_ENABLED|planPatternStateFlags|config\//);
+  });
+  it('lines A1, A2, A3, A5 and A6, each by its answer', () => {
+    expect(EVERY.map(patternLineOf)).toEqual([
+      'Trend Follower\'s pattern, Mon Jan 11: Found',
+      'Trend Follower\'s pattern, Mon Jan 11: Waiting',
+      'Trend Follower\'s pattern, Mon Jan 11: Nothing yet',
+      'Trend Follower\'s pattern: No read for this stock',
+      'Trend Follower\'s pattern, Mon Jan 11: Not judged',
+    ]);
+  });
+  it('the archetype by the name the hub gives its id, the day in the server\'s own words', () => {
+    expect(patternLineOf(answered('found', 'diversifier'))).toBe('Diversifier\'s pattern, Mon Jan 11: Found');
+    expect(patternLineOf(without('no_read', 'contrarian'))).toBe('Contrarian\'s pattern: No read for this stock');
+    expect(patternLineOf({ pattern: { ...answered('waiting').pattern, nightWords: 'Thu Dec 31' } })).toBe('Trend Follower\'s pattern, Thu Dec 31: Waiting');
+  });
+  it('no line: a row sent no piece, an archetype with no pattern, a player whose agent has no archetype', () => {
+    expect([{}, { pattern: null }, null, undefined, without('no_pattern', 'degen'), without('no_archetype', null)].map(patternLineOf)).toEqual([null, null, null, null, null, null]);
+  });
+  it('no line, never half of one: an answer or a reason this build has no line for, an archetype id it has no name for, a night with no words, a piece that is no object', () => {
+    const broken = [
+      answered('forming'), answered('toString'), answered('found', 'someone_new'), answered('found', ''), answered('found', null), without('some_new_reason', 'momentum_chaser'),
+      { pattern: { ...answered('found').pattern, nightWords: null } }, { pattern: { ...answered('found').pattern, nightWords: '' } }, { pattern: 'found' }, { pattern: [] },
+      // both an answer and a reason: the reason stands, and it is one with no line
+      { pattern: { ...answered('found').pattern, why: 'no_pattern' } },
+    ];
+    expect(broken.map(patternLineOf)).toEqual(broken.map(() => null));
+    expect(patternLeadOf(broken.slice(0, -1))).toBeNull();
+  });
+  it('the lead: A7 when a row draws its line, A4 in its place when the archetype has no pattern, none otherwise', () => {
+    expect(patternLeadOf(EVERY)).toEqual(A7);
+    expect(patternLeadOf([{}, without('no_read', 'contrarian')])).toEqual(A7);
+    expect(patternLeadOf([without('no_pattern', 'degen'), without('no_pattern', 'degen')])).toEqual(A4);
+    // no plan followed, no piece yet, a player whose agent has no archetype
+    expect([patternLeadOf([]), patternLeadOf([{}, {}]), patternLeadOf([without('no_archetype', null)])]).toEqual([null, null, null]);
+    // rows read a moment apart by two archetypes (the player changed it between two reads): the rows that draw a line decide
+    expect(patternLeadOf([without('no_pattern', 'degen'), answered('found')])).toEqual(A7);
+  });
+  // The review's one round of mends (finding PC-2). "An ended plan has none." The server sends an ended plan's row no piece; but a row that was
+  // read before its plan ended still holds the one it was sent, until the tab is read again, while its open panel already says how it ended.
+  describe('a plan that has ended', () => {
+    const ENDED = { following: false, ended: { by: 'player', reason: 'player_stopped', day: '2027-01-12', words: 'Jan 12' } };
+    const GOING = { following: true, ended: null };
+    const held = (planId, pattern = answered('found').pattern) => ({ planId, ended: null, pattern });
+    it('no line by the row\'s own word, and none by its open panel\'s: the row\'s last cell says it ended, and no pattern line stands under that', () => {
+      expect(patternLineOf({ ...held('p1'), ended: 'You stopped following it on Jan 12' })).toBeNull();
+      expect(patternLineOf(held('p1'), ENDED)).toBeNull();
+      expect(rowStateOf(held('p1'), ENDED).line).toBe('Ended Jan 12');
+      // the panel's word wins, as it does for the row's last cell: a panel that says the plan goes on leaves the line
+      expect(patternLineOf(held('p1'), GOING)).toBe('Trend Follower\'s pattern, Mon Jan 11: Found');
+      expect(patternLineOf(held('p1'), null)).toBe('Trend Follower\'s pattern, Mon Jan 11: Found');
+      expect(patternLineOf(held('p1'))).toBe('Trend Follower\'s pattern, Mon Jan 11: Found');
+    });
+    it('the lead counts no ended plan: the one followed plan stopped leaves no lead, and one of two leaves it', () => {
+      const open = (id, panel) => ({ id, status: 'ready', panel });
+      expect(patternLeadOf([held('p1')], open('p1', ENDED))).toBeNull();
+      expect(patternLeadOf([held('p1'), held('p2')], open('p1', ENDED))).toEqual(A7);
+      expect(patternLeadOf([{ ...held('p1'), ended: 'It ended on Jan 12' }])).toBeNull();
+      // an archetype with no pattern: line A4 goes with the last followed plan too
+      const none = without('no_pattern', 'degen').pattern;
+      expect(patternLeadOf([held('p1', none)], open('p1', ENDED))).toBeNull();
+      expect(patternLeadOf([held('p1', none), held('p2', none)], open('p1', ENDED))).toEqual(A4);
+      // the open plan is another one, its panel has not come, or it could not be read: the rows' own word stands
+      expect(patternLeadOf([held('p1')], open('p2', ENDED))).toEqual(A7);
+      expect(patternLeadOf([held('p1')], { id: 'p1', status: 'loading', panel: null })).toEqual(A7);
+      expect(patternLeadOf([held('p1')], null)).toEqual(A7);
+      // a row with no id is never taken for the open plan
+      expect(patternLeadOf([{ ended: null, pattern: answered('found').pattern }], { status: 'ready', panel: ENDED })).toEqual(A7);
+    });
   });
 });

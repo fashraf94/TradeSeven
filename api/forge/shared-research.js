@@ -128,6 +128,7 @@ import { advanceRun } from '../_utils/directionPlans/advance.js';
 import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
 import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
 import { readTabOffers } from '../_utils/directionPlans/offers.js';
+import { planPatternStateOn } from '../_utils/directionPlans/rowPatterns.js';
 import { planRowOf, ownReportDaysOf, longerReadNeededOf, SPAN_REPORT_READ_DAYS } from '../_utils/directionPlans/row.js';
 import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
 import { pageFormOf, pagePictureOf, pagePlanOf, pageReplayOf } from '../_utils/directionPlans/pageCheckDay.js';
@@ -139,7 +140,7 @@ import { runPlainStage } from '../_utils/plainLines/stage.js';
 import { plainViewOf } from '../_utils/plainLines/view.js';
 import { reservePlainLines, recordPlainLines } from '../_utils/sharedResearch/store.js';
 import { pictureAnswerOf } from '../_utils/planPicture/answer.js';
-import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf, atFollowOf } from '../_utils/planUpdates/answer.js';
+import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf, atFollowOf, readRowPattern } from '../_utils/planUpdates/answer.js';
 
 export const config = { maxDuration: 30 };
 
@@ -1830,7 +1831,13 @@ async function readTabOp(res, { db, uid, invited, nowMs }) {
   if (notice && notice.accepted !== true) return res.status(200).json({ ...head, runs: await readTabDay(db, { uid, nowMs }) });
   const offers = readTabOffers(db, { nowMs, keepAlive });
   // each followed row's "last check" state is the update panel's own rule (beta task 3.3), read from the plan the tab holds
-  return res.status(200).json({ ...head, ...(await readPlansTab(db, { uid, nowMs, checkOf: rowCheckOf, offers })) });
+  const tab = await readPlansTab(db, {
+    uid, nowMs, checkOf: rowCheckOf, offers,
+    // the pattern's state on each followed row (the plan thread's page of 31 Dec 2026, part 1): the panel's own read
+    // of it, handed only while its switch is on. Off, the tab is handed no rule: it reads nothing more and sets no timer.
+    patternOf: planPatternStateOn() ? (plan, { todayEt }) => readRowPattern(db, { uid, plan, todayEt }) : null,
+  });
+  return res.status(200).json({ ...head, ...tab });
 }
 
 // ── the update panel (beta task 3.3) ─────────────────────────────────────────

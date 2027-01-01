@@ -8,6 +8,8 @@
 // words and its levels' names are read from PLANS_HUB_COPY. The scan's word and line, a check's own line, the plan's test and the steps are the server's, as sent.
 //   - `agent` is what the research agent is called where the word stands: `agentOf` below.
 //   - A date, a count, a percent, a price and a name are handed in and never written here, the length of an average too.
+//   - `pattern` is the one part no card holds yet: the plan thread's lines A1 to A7 of Dec 31, 2026, letter for letter. They are drawn only while
+//     their switch is on (src/config/planPatternStateFlags.js), and the founder reads them on the screen before it is.
 // Pinned to the letter by hub/monitorCopy.test.js.
 
 /** The research agent's name; without one, the hub's own words for it, small inside a sentence. The guide's own rule (guideCopy.js agentCalled), which may not be read while the guide is off; a test holds the two equal. */
@@ -34,6 +36,23 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     strained: 'Strained · your call',
     gap: (day) => `Checked ${day} · could not read everything`,
     ended: (day) => `Ended ${day}`,
+  }),
+  /**
+   * The archetype's pattern on the stock of a followed plan (the plan thread's page of Dec 31, 2026, lines A1 to A7). A row says one line: the read's
+   * answer for the read's own night, by the answer's code as the server sent it, or that there is no read for the stock. Each answer is for one
+   * night: `day` is that night in the server's own words ("Mon Jan 11"). `archetype` is the archetype's name. `lead` stands under the pilot
+   * Overview's heading, after its own lead, while the archetype has a pattern and a plan is followed. An archetype with no pattern has the plan
+   * page's own line there (PLANS_HUB_COPY.chart.none), which is not written twice.
+   */
+  pattern: Object.freeze({
+    answers: Object.freeze({
+      found: (archetype, day) => `${possessiveOf(archetype)} pattern, ${day}: Found`,
+      waiting: (archetype, day) => `${possessiveOf(archetype)} pattern, ${day}: Waiting`,
+      nothing_yet: (archetype, day) => `${possessiveOf(archetype)} pattern, ${day}: Nothing yet`,
+      not_judged: (archetype, day) => `${possessiveOf(archetype)} pattern, ${day}: Not judged`,
+    }),
+    noRead: (archetype) => `${possessiveOf(archetype)} pattern: No read for this stock`,
+    lead: 'After each market day, your archetype looks for its pattern on the stock of each plan you follow.',
   }),
   /** The head: one line chosen by the server's code, and the two days under it. */
   head: Object.freeze({

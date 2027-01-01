@@ -241,7 +241,7 @@ describe('no spend: the folder calls no model, no search and no vendor', () => {
 describe('one way in: the research route, through answer.js', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planupdates') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
-  it('outside the folder only the route imports it, and the route its five functions', () => {
+  it('outside the folder only the route imports it, and the route its six functions', () => {
     // the route; and two tests (no file the app runs but the route loads this folder): the player's copy's, which holds every stored field
     // the panel shows in the file (ruling 12 of 27 Dec 2026), and the route's own panel test, which holds the route's answer equal to the panel's
     expect(importersIn(FILES)).toEqual(['api/_utils/playerExport/model.test.js', ROUTE, 'api/forge/shared-research.panel.route.test.js']);
@@ -251,12 +251,15 @@ describe('one way in: the research route, through answer.js', () => {
     // night and the price line's first day are one (monitoring in tabs, the server half, Part E; ruling 6 of 25 Dec 2026)
     // the fifth is a rule and no reader too: what a plan keeps from the moment it is followed, which the route hands to the
     // follow's own save (the plan thread's page of 31 Dec 2026, part 2; its ruling 1 of that day allows these lines)
-    expect(route.match(/import[^;]*planUpdates[^;]*;/g)).toEqual(["import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf, atFollowOf } from '../_utils/planUpdates/answer.js';"]);
+    // the sixth is a reader: the pattern's state on a followed plan's short row, which the route hands to the tab's read
+    // while that switch is on (the same page, part 1, and the plan thread's answer of that day: names and counts may be added)
+    expect(route.match(/import[^;]*planUpdates[^;]*;/g)).toEqual(["import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf, atFollowOf, readRowPattern } from '../_utils/planUpdates/answer.js';"]);
     expect(route.match(/\bstartDayOf\b/g)).toHaveLength(2); // its import and the replay's read
     expect(route.match(/\bpanelAnswerOf\(/g)).toHaveLength(1);
     expect(route.match(/\bpanelActionOf\(/g)).toHaveLength(1);
     expect(route.match(/\browCheckOf\b/g)).toHaveLength(2); // its import and the tab's read
     expect(route.match(/\batFollowOf\b/g)).toHaveLength(2); // its import and the follow's save
+    expect(route.match(/\breadRowPattern\b/g)).toHaveLength(2); // its import and the tab's read
   });
   it.each([
     ['a route', 'api/forge/zz.js', "import { readPanel } from '../_utils/planUpdates/reader.js';"],
