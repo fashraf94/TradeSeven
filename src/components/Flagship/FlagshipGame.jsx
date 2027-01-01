@@ -22,6 +22,7 @@ import { roomFor } from './model/freeModel';
 import { loadoutFor } from './model/loadoutModel';
 import { useLayout } from './parts/useMedia';
 import { useGameUi } from './uiState';
+import WideDraft from './wide/Draft';
 import WideWeek from './wide/Week';
 
 const FILL = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' };
@@ -61,7 +62,11 @@ export default function FlagshipGame({ game, calm = false, bar = true, more = nu
       {ui.page && <StockPage facts={facts} ui={ui} on={onPage} calm={calm} more={more} />}
     </div>
   );
-  const wideScreens = () => (stage === 'week' ? <WideWeek facts={facts} act={act} ui={ui} go={go} calm={calm} roomy={roomy} onEdit={openSheet} onPage={onPage} more={more} /> : phoneScreens());
+  const wideScreens = () => {
+    if (stage === 'week') return <WideWeek facts={facts} act={act} ui={ui} go={go} calm={calm} roomy={roomy} onEdit={openSheet} onPage={onPage} more={more} />;
+    if (stage === 'draft') return <WideDraft facts={facts} ui={ui} calm={calm} roomy={roomy} on={{ ...onDraft, back: go.clearBoard }} onPage={onPage} more={more} />;
+    return phoneScreens();
+  };
 
   return (
     <div ref={box} data-flagship data-layout={layout || undefined} data-calm={calm || undefined} style={{ position: 'relative', height: '100dvh', display: 'flex', flexDirection: 'column', paddingBottom: bar ? APP_BAR : 0, background: C.ground, overflow: 'hidden' }}>
