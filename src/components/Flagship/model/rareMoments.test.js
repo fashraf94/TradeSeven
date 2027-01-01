@@ -6,15 +6,13 @@
 // truths.test.js throw once in a hundred weeks. Each is set up here by hand.
 
 import { describe, expect, it } from 'vitest';
-import { coachOf } from '../../../flagship/coaches.js';
 import { factsOf } from '../../../flagship/sample/facts.js';
-import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { USUAL } from '../../../flagship/__fixtures__/weeks.js';
-import { START, tappedNow, uiReducer } from '../uiState';
+import { answer, during, pageOf, play, ui, week, weekAs } from '../__fixtures__/moments.js';
+import { START, tappedNow } from '../uiState';
 import { aboutModel } from './aboutModel';
 import { analysisModel } from './analysisModel';
 import { bombModel } from './bombModel';
-import { levelsModel } from './chartModel';
 import { tieModel } from './checkModel';
 import { faceLabel, faceOf, onFuse, standsText } from './faceModel';
 import { freeHero, freeLine, freeModel, roomFor } from './freeModel';
@@ -31,18 +29,9 @@ import { spokenModel } from './spokenModel';
 import { teamLog } from './teamLog';
 import { money, percent } from '../words';
 
-const ui = (...moves) => moves.reduce(uiReducer, START);
-/** The sample week in jumps, up to a moment. */
-const week = (startAt, ...moves) => { const game = createSampleGame({ startAt, calm: true }); moves.forEach((move) => move(game.act)); return game.snapshot(); };
-const answer = (who) => (act) => act.answer(who), play = (act) => act.play();
-/** On Monday morning with another loadout, its draft left to that team. */
-const weekAs = (coach, push, direction, ...moves) => week('loadout', (act) => { act.setLoadout({ coach, push, direction, habits: coachOf(coach).starts }); act.enterDraft(); act.leaveDraftToTeam(); act.toWeek(); }, ...moves);
-/** A stock's own page, with its views. */
-const pageOf = (facts, symbol) => { const page = pageModel(facts, symbol, ui(['see', symbol])); return { page, analysis: analysisModel(facts, page), bombs: bombModel(facts, page), levels: levelsModel(facts, page) }; };
 /** The same week with another decision on its last day. */
 const withCall = ({ state, day }, change, more) => factsOf({ ...state, ...more, calls: { ...state.calls, [day]: { ...state.calls[day], ...change } } });
-/** The same day at another moment of it, while the plans still run: half an hour after the check, if nothing else is said. */
-const during = ({ state }, step, more) => factsOf({ ...state, phase: 'open', step, ...more });
+/** Half an hour after the check, while the plans still run. */
 const halfPastTwo = (facts) => during(facts, 10);
 
 /** Everything the screens tell about a plan that was decided at 2:00 PM, once its day is over, and the Huddle's headline from before that. */
