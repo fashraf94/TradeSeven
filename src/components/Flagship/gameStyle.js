@@ -77,7 +77,7 @@ export const APP_BAR = 'calc(64px + env(safe-area-inset-bottom, 0px))';
  * Huddle stands beside every screen; from `roomy` on what is left beside it
  * takes two columns.
  */
-export const ROOM = Object.freeze({ phone: 560, docked: 940, roomy: 1200 });
+export const ROOM = Object.freeze({ phone: 560, docked: 940, roomy: 1260 });
 /** How wide the docked Huddle is. Beside it a roomy screen keeps 820 px or more. */
 export const DOCK = 'clamp(380px, 31%, 440px)';
 /** The widest the screens beside it grow on a very wide window. */

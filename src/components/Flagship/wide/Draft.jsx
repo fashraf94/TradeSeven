@@ -45,16 +45,16 @@ const Head = ({ title, count, round }) => (
   </div>
 );
 
-/** The player's seven places: who fills each one, and with what. */
+/** The player's seven places: who fills each one, and with what. The company's name stands there only where it fits. */
 const Slots = ({ slots, roomy }) => (
-  <ol aria-label="Your seven" style={{ flex: 'none', ...COLUMN, display: 'grid', gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))`, gap: 8, listStyle: 'none' }}>
+  <ol aria-label="Your seven" style={{ flex: 'none', ...COLUMN, display: 'grid', gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))`, gap: roomy ? 8 : 6, listStyle: 'none' }}>
     {slots.map(({ round, symbol, name, now, ink, who }) => {
       const color = inkOf(ink);
       return (
-        <li key={round} style={{ minWidth: 0, height: 96, padding: roomy ? '10px 12px' : '10px 8px', borderRadius: 20, border: `2px solid ${now ? color : symbol ? soft(color, 55) : tint('white', 12)}`, background: symbol ? soft(color, 15) : tint('white', 2.5), boxShadow: now ? `0 0 18px ${soft(color, 45)}` : 'none', transition: glide('background, border-color', 0.3) }}>
+        <li key={round} style={{ minWidth: 0, height: 96, padding: roomy ? '10px 12px' : '10px 6px', borderRadius: 20, border: `2px solid ${now ? color : symbol ? soft(color, 55) : tint('white', 12)}`, background: symbol ? soft(color, 15) : tint('white', 2.5), boxShadow: now ? `0 0 18px ${soft(color, 45)}` : 'none', transition: glide('background, border-color', 0.3) }}>
           <span style={{ display: 'block', ...type(13, 16, 700), color }}>{who}</span>
           <span style={{ display: 'block', marginTop: 7, ...type(roomy ? 23 : 19, 27, 800, -0.02), color: symbol ? C.ink : now ? color : C.ink3 }}>{symbol || round}</span>
-          <span style={{ display: 'block', height: 16, ...type(12.5, 16), color: C.ink3, ...ONE_LINE }}>{name}</span>
+          <span style={{ display: 'block', height: 16, ...type(roomy ? 12.5 : 11, 16), color: C.ink3, ...ONE_LINE }}>{(roomy || now) && name}</span>
         </li>
       );
     })}
