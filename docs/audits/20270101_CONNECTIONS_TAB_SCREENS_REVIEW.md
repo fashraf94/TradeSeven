@@ -1,6 +1,6 @@
 # Review record: the Connections tab, its screens
 
-**Date:** Friday, January 1, 2027, 7:40 AM CT. **Branch:** `claude/connections-screens`. **Read:** `a7264c18ff072eb658558062af31725d0ddbfa7b`, the whole change against main `ea2b6b53c7100987642d17f19e3f6c1ff7571f03`: 47 files, 3,775 lines added and 75 removed. **The mends read:** `a792d32890051c166e6144730893aeec1bffabe0`. **The code is frozen at** `3f9c9f2d81ae7023c0eff7ff2222226f3b4144d0`. What was built is in `20270101_CONNECTIONS_TAB_SCREENS_BUILD.md`.
+**Date:** Friday, January 1, 2027, 7:40 AM CT. **Branch:** `claude/connections-screens`. **Read:** `a7264c18ff072eb658558062af31725d0ddbfa7b`, the whole change against main `ea2b6b53c7100987642d17f19e3f6c1ff7571f03`: 47 files, 3,775 lines added and 75 removed. **The mends read:** `a792d32890051c166e6144730893aeec1bffabe0`. **The code is frozen at** `3f9c9f2d81ae7023c0eff7ff2222226f3b4144d0`. The last commit, by which the tab reads the real file, came after this review, and no reader has read it. What was built is in `20270101_CONNECTIONS_TAB_SCREENS_BUILD.md`.
 
 ## In plain words
 
@@ -102,5 +102,5 @@ No player can get to what the three others change. Section 7 of the build record
 
 - A real phone, a real screen reader, Firefox and Safari. Everything was in headless Edge.
 - The app's own frame around the hub: the local page has the hub, the bottom bar and the ground, not the rest of the app.
-- The real sentences. They come with the last commit, and every place and stop is looked at again then.
+- The real sentences. They came with the last commit. The builder looked at every place and stop again then, in a browser and against the file, word for word (section 9 of the build record).
 - **The two corrections after the mends (N1, N2), and the test rows written after the review.** Page 2 allows one round of mends and two looks at one question, so no reader read them. Each was tried with its own fault planted.
