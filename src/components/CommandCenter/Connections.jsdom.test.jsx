@@ -4,8 +4,9 @@
 //
 // Connections — THE SCREENS (sections/ConnectionsView.jsx) on their own, over the sample's places and over made-up ones, in each of the three forms: what
 // a player can start from, a place with what is tied to it, a stop opened and closed, the walk, a phone's groups, the focus and the keys, and what is
-// said about every place and every stop of the sample. How it is held by the hub, and the way into the box on Plans, are ConnectionsTab.jsdom.test.jsx's
-// and CommandCenterHub.connections.jsdom.test.jsx's. Where things stand is hub/connectionsSlots.test.js's, and what they look like was measured in a browser.
+// said about every place and every stop of the sample. One row draws them as they ship, with the real file (sections/Connections.jsx). How they are held by
+// the hub, and the way into the box on Plans, are ConnectionsTab.jsdom.test.jsx's and CommandCenterHub.connections.jsdom.test.jsx's. Where things stand is
+// hub/connectionsSlots.test.js's, and what they look like was measured in a browser.
 
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,8 +18,11 @@ vi.mock('./sections/MonitorParts', async (importOriginal) => {
   return { ...real, Light: (props) => { const light = real.Light(props); if (light) f.delays.push(light.props.transition.delay); return light; } };
 });
 
+import Connections from './sections/Connections';
 import ConnectionsView from './sections/ConnectionsView';
+import { rowsOf, startsOf } from './hub/connectionsModel';
 import { formOf } from './hub/connectionsSlots';
+import { PLACES as REAL } from '../../data/connectionsMap';
 import { PLACES } from './__fixtures__/connectionsSample';
 import { click, installFakeLayout, mount, press } from './__fixtures__/hubTestKit';
 
@@ -592,6 +596,22 @@ describe('every place and every stop of the sample', () => {
       expect(lines(), place.id).toEqual([`Back to ${inside(place.name)}`, ...ofRow(row)]);
     }
   }, 60_000);
+});
+
+describe('as the hub loads it (sections/Connections.jsx)', () => {
+  it('the screens have the real file: its own places to start from, and a stop says that file\'s sentence and its fact', () => {
+    layout.state.connectionsWidth = WIDTHS.beside;
+    view = mount(<Connections kept={{ current: null }} onDirection={() => {}} onCompany={() => {}} reducedMotion />);
+    const starts = startsOf(REAL);
+    expect(starts.length).toBeGreaterThan(0);
+    expect(all('[data-hub-connections-from]').map((el) => el.textContent)).toEqual(starts.map(({ name }) => name));
+    const [place] = starts;
+    const [row] = rowsOf(REAL, place.id);
+    tap(`from="${place.id}"`);
+    tap(`stop="${row.to}"`);
+    expect(lines()).toContain(row.say);
+    expect(lines().filter((line) => line.startsWith(`${row.fact} ${row.source}, `))).toHaveLength(1);
+  });
 });
 
 describe('motion', () => {

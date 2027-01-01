@@ -1,20 +1,20 @@
 // src/components/CommandCenter/hub/connectionsData.test.js
 //
 // Connections — THE DATA THE TAB READS: its form, what "All places" makes of it, and where it comes from.
-//   - The rows on the form run on every file in FILES: the sample, and the real one (src/data/connectionsMap.js) from the day it is there.
-//   - ONE ROW IS RED ON PURPOSE until then, the last one: the tab still reads the sample, and the row keeps the sample off main.
+//   - The rows on the form run on both files: the real one (src/data/connectionsMap.js), and the sample the screens were built on and are tested with.
+//   - The last rows hold that the tab reads the real one, and that the sample is in nothing that ships.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import * as realFile from '../../../data/connectionsMap';
 import { IDEA_PICTURES, PLACE_PICTURES } from '../../../data/ideaPictures';
 import * as sample from '../__fixtures__/connectionsSample';
 import { formatHubMarketDate } from './activityDates';
 import { GROUPS, ROWS_TO_START, placeOf, rowsOf, startsOf } from './connectionsModel';
 
-const REAL = Object.values(import.meta.glob('../../../data/connectionsMap.js', { eager: true }));
-const FILES = [['the sample', sample], ...REAL.map((file) => ['the real file', file])];
+const FILES = [['the real file', realFile], ['the sample', sample]];
 
 /** The longest texts the screens were measured with in a browser. A file that says more has to be looked at again. */
 const MOST = { rowsOfAGroup: 4, sayWords: 13, factWords: 14, sourceLetters: 30, doesLetters: 40, smaller: 3, big: 4 };
@@ -113,7 +113,8 @@ describe('the sample holds every case of "All places"', () => {
 describe('where the tab\'s data comes from', () => {
   const shipped = readdirSync(SRC, { recursive: true }).map((name) => name.split(path.sep).join('/'))
     .filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$/.test(name) && !/(?:^|\/)__\w+__\//.test(name));
-  const takers = (file) => shipped.filter((name) => new RegExp(`(?:from|import\\()\\s*['"][^'"]*/${file}(?:\\.js)?['"]`).test(readFileSync(path.join(SRC, name), 'utf8')));
+  // Taken by its path in quotes, whatever takes it: an import, an import(), a glob. A comment that names it takes nothing.
+  const takers = (file) => shipped.filter((name) => new RegExp(`['"\`][^'"\`\\n]*/${file}(?:\\.js)?['"\`]`).test(readFileSync(path.join(SRC, name), 'utf8')));
   const [real, made] = [takers('connectionsMap'), takers('connectionsSample')];
 
   it('one file reads it, and hands it on', () => {
@@ -121,7 +122,7 @@ describe('where the tab\'s data comes from', () => {
     expect([...real, ...made]).toEqual(['components/CommandCenter/sections/Connections.jsx']);
   });
 
-  it('RED UNTIL THE REAL FILE IS ON MAIN: the tab reads src/data/connectionsMap.js, and no file that ships takes a sample', () => {
+  it('the tab reads src/data/connectionsMap.js, and no file that ships takes a sample', () => {
     expect({ readsTheRealFile: real, takesTheSample: made }).toEqual({ readsTheRealFile: ['components/CommandCenter/sections/Connections.jsx'], takesTheSample: [] });
   });
 });

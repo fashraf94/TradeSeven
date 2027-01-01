@@ -1,7 +1,8 @@
 // scripts/connections/build.test.js
 //
 // Connections, first build: the file the screens read, and the rules the page's section 7 holds it to. The made file is
-// what the record makes, byte for byte; a hand edit of it is a difference; and nothing under src/ or api/ imports it yet.
+// what the record makes, byte for byte; a hand edit of it is a difference; and of the app's files one reads it, the
+// Connections tab's (the second build, the plan thread's page of Dec 30, 2026, section 7).
 
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -424,19 +425,21 @@ describe('the file in the repository', () => {
     }
   });
 
-  it('nothing under src/ or api/ imports it yet', () => {
+  it('of the files under src/ and api/ that ship, one reads it: the Connections tab\'s', () => {
     const CODE = /\.(?:js|jsx|mjs|cjs|ts|tsx)$/;
-    const holders = [];
+    // Taken by its path in quotes, whatever takes it: an import, an import(), a glob. A comment that names it takes nothing, and a test may read it.
+    const TAKES = /['"`][^'"`\n]*\/connectionsMap(?:\.js)?['"`]/;
+    const readers = [];
     let read = 0;
     for (const top of ['src', 'api']) {
       for (const entry of readdirSync(path.join(REPO, top), { recursive: true, withFileTypes: true })) {
         if (!entry.isFile() || !CODE.test(entry.name)) continue;
         const file = path.join(entry.parentPath ?? entry.path, entry.name);
         read += 1;
-        if (/connectionsMap/.test(readFileSync(file, 'utf8'))) holders.push(path.relative(REPO, file).replace(/\\/g, '/'));
+        if (!/\.test\.\w+$/.test(entry.name) && TAKES.test(readFileSync(file, 'utf8'))) readers.push(path.relative(REPO, file).replace(/\\/g, '/'));
       }
     }
     expect(read).toBeGreaterThan(1000); // the walk did reach the code
-    expect(holders).toEqual([MADE_FILE_NAME]); // the file's own head names it, and no other file does
+    expect(readers).toEqual(['src/components/CommandCenter/sections/Connections.jsx']);
   }, 60_000);
 });
