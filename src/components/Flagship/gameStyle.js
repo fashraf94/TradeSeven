@@ -32,10 +32,12 @@ export const C = Object.freeze({
 });
 /** Any of the colors above at part strength. */
 export const soft = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
-/** The color of a side by name: 'shadow', 'coach', 'you', 'both'. */
-export const inkOf = (who) => ({ shadow: C.shadow, coach: C.coach, you: C.you, rival: C.rival }[who] || C.ink);
+/** The color of a side by name: 'shadow', 'coach', 'you', 'rival', 'pewter' for the other teams, and plain ink for both agents together. */
+export const inkOf = (who) => ({ shadow: C.shadow, coach: C.coach, you: C.you, rival: C.rival, pewter: C.pewter }[who] || C.ink);
 /** A ground washed with a color: the cards of Shadow, the coach and the player. */
 export const wash = (name, pct = 12) => mix(name, pct, C.ground);
+/** The ground both agents stand on together: Shadow's side teal, the coach's gold. */
+export const BOTH = `linear-gradient(112deg, ${wash('teal', 16)} 0%, ${wash('white', 3)} 48%, ${wash('gold', 17)} 100%)`;
 
 export const FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 export const MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -50,6 +52,8 @@ export const DIGITS_TIGHT = { ...figures, fontWeight: 800, letterSpacing: '-0.04
 export const EYEBROW = { ...digits(10.5, 14, 700, 0.11), textTransform: 'uppercase', whiteSpace: 'nowrap' };
 /** A few words beside a heading. */
 export const META = { ...digits(11, 14, 500), color: C.ink3, whiteSpace: 'nowrap' };
+/** Said to a screen reader, seen by nobody. */
+export const HIDDEN = { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, border: 0, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
 export const ONE_LINE = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 
 /** The smallest thing a thumb should have to hit. */

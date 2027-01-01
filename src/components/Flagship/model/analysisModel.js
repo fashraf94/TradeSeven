@@ -26,9 +26,9 @@ function endsOf(facts, plan, live) {
 }
 
 /** Is a plan bolder or safer than the coach starts it, by the player's own word. A stock that came with its plan was not changed. */
-function changedByYou({ state, signed, startStyle, styleAt }, { symbol, mine }) {
+function changedByYou({ state, signed, startStyle, styleAt }, { symbol, mine, board }) {
   const words = state.styles[symbol] || [];
-  return mine && words.length > 0 && !(signed?.symbol === symbol && words.length === 1) && styleAt(symbol) !== startStyle;
+  return (mine || board) && words.length > 0 && !(signed?.symbol === symbol && words.length === 1) && styleAt(symbol) !== startStyle;
 }
 
 /** The plan as the page draws it: whose day, how bold, the three prices, the points at both ends and where it stands. */
@@ -61,7 +61,7 @@ function sayPart(facts, page) {
 
 /** What a rival's stock can do to the player: what each bomb would pay them. Their plan stays theirs. */
 function theirsPart(facts, { symbol, side, place }) {
-  if (side === 'mine' || side === 'free') return null;
+  if (['mine', 'free', 'board'].includes(side)) return null;
   const rival = side === 'rival', pays = (at) => points(facts.planOf(symbol, { style: 'balanced', place: Math.max(0, place), start: facts.startOn(symbol, facts.day), raiseTo: at }).works);
   return {
     title: rival ? `${facts.rival.manager}'s plan` : 'Their plan', line: rival ? 'We cannot see their plan. This is what it can do to us.' : 'We cannot see their plan.',
@@ -111,10 +111,11 @@ function askPart(facts, { symbol, side, mine, planDay }) {
   ];
 }
 
-/** Where the same plan goes on once the week is over. */
-function ideaPart(facts, { symbol, mine, free }) {
-  if (!mine && !free) return null;
-  const linked = facts.inIdeas(symbol), carried = !!facts.state.carried[symbol];
+/** Where the same plan goes on once the week is over. On the draft board it only says that the player follows the stock there already. */
+function ideaPart(facts, { symbol, mine, free, board }) {
+  const linked = facts.inIdeas(symbol);
+  if (!mine && !free && !(board && linked)) return null;
+  const carried = !!facts.state.carried[symbol];
   return { linked, on: linked || carried, text: linked ? `You follow ${symbol} in Ideas too` : carried ? 'It goes on in Ideas after Friday' : 'Carry this plan on in Ideas', line: carried && !linked ? 'Shadow keeps watching the reason' : 'Same reason, longer clock' };
 }
 

@@ -63,7 +63,7 @@ function spotFor(x, y) {
 function storyOf(facts, page, { played, plan }) {
   const { symbol, side, has, wait, planDay, nextWeek } = page, { day, started, step, closeStep, state } = facts, usual = `A normal day for ${symbol} is ${facts.stock(symbol).normalDayPct.toFixed(1)}%.`;
   if (side === 'rival') return `${usual} Each bomb pays them on top of the move.`;
-  if (!has) return `${usual}${side === 'free' ? ' There is no plan for it yet.' : ''}`;
+  if (!has) return `${usual}${side === 'free' || side === 'board' ? ' There is no plan for it yet.' : ''}`;
   if (!plan) return `${usual} Its plan ${nextWeek ? 'is for next week' : !wait ? `starts on ${DAYS[planDay]}` : wait.price === null ? `waits until ${wait.why || 'another one'} leaves` : `starts ${wait.above ? 'above' : 'below'} ${money(wait.price)}`}.`;
   const end = played?.end, next = day < DAYS.length - 1 ? ' New prices tomorrow at 8:00 AM.' : '';
   if (end) {

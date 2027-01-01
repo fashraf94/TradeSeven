@@ -6,13 +6,15 @@
 
 import React, { useRef } from 'react';
 import { Shield, TrendingUp } from 'lucide-react';
-import { C, ONE_LINE, digits, glide, inkOf, soft, tint, type, wash } from './gameStyle';
+import { BOTH, C, ONE_LINE, glide, inkOf, soft, tint, type, wash } from './gameStyle';
 import { Button } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
 import { BothSay, Figure } from './parts/Figure';
+import { Likes, LikesHead, PlanEnds } from './parts/ListParts';
 import OurPlay from './parts/OurPlay';
 import { Boldness, EmptyPlan, PlanCard } from './parts/PlanParts';
 import { freeModel } from './model/freeModel';
+import { likedText } from './words';
 
 const ICONS = { up: TrendingUp, safe: Shield };
 const asked = (on) => ({ border: `1.5px solid ${on ? C.you : tint('white', 14)}`, background: on ? soft(C.you, 17) : 'transparent', color: on ? C.ink : C.ink2, transition: glide('border-color, background', 0.2), cursor: 'pointer' });
@@ -44,7 +46,7 @@ function Questions({ big, small, onAsk }) {
 /** Both agents, looking through every free agent. */
 function Looking({ title, line, coach, calm }) {
   return (
-    <div role="status" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: 330, marginTop: 10, padding: '26px 26px 0', borderRadius: 22, background: `linear-gradient(112deg, ${wash('teal', 16)} 0%, ${wash('white', 3)} 48%, ${wash('gold', 17)} 100%)`, textAlign: 'center', animation: 'fg-fade .2s ease-out both' }}>
+    <div role="status" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: 330, marginTop: 10, padding: '26px 26px 0', borderRadius: 22, background: BOTH, textAlign: 'center', animation: 'fg-fade .2s ease-out both' }}>
       <div style={{ display: 'flex', alignItems: 'center' }}><Figure size={136} alive calm={calm} mood="researching" style={{ marginRight: -6 }} /><Figure coach={coach} size={136} alive calm={calm} mood="researching" /></div>
       <div style={{ width: '100%', marginTop: 18 }}><EmptyPlan height={10} working /></div>
       <div style={{ marginTop: 16, ...type(18, 23, 700, -0.02) }}>{title}</div>
@@ -150,12 +152,10 @@ function AnswerCard({ model, coach, direction, on, boxRef }) {
 }
 
 const READ = { up: C.up, down: C.down, wait: C.gold };
-const Dot = ({ lit, color }) => <span style={{ flex: 'none', width: 28, display: 'flex', justifyContent: 'center' }}><span style={{ width: 11, height: 11, borderRadius: '50%', background: lit ? color : tint('white', 13), boxShadow: lit ? `0 0 8px ${soft(color, 70)}` : 'none' }} /></span>;
 
 /** One stock of the list. The one of ours that would go is dashed, so what stands above it beats ours. */
 function Row({ row, onPress }) {
-  const { symbol, ours, read, ink, has, win, lose, likes } = row, both = likes && likes.shadow && likes.coach;
-  const liked = !likes ? '' : both ? ', both like it' : likes.shadow ? ', Shadow likes it' : likes.coach ? ', Coach likes it' : '';
+  const { symbol, ours, read, ink, has, win, lose, likes } = row, liked = likes ? likedText(likes) : '';
   return (
     <button type="button" onClick={onPress} aria-label={`${symbol}, ${read}${has ? `, ${win} if it works, ${lose} if it fails` : ', no plan yet'}${liked}`}
       style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 46, textAlign: 'left', cursor: 'pointer', background: 'transparent', ...(ours
@@ -163,8 +163,8 @@ function Row({ row, onPress }) {
         : { width: '100%', padding: '0 4px', border: 0, borderBottom: `1px solid ${tint('white', 7)}` }) }}>
       <span style={{ flex: 'none', width: 54, ...type(16, 21, 700) }}>{symbol}</span>
       <span style={{ flex: 1, minWidth: 0, ...type(13, 17, ours ? 600 : 500), color: ours ? C.ink : READ[ink] || C.ink2, ...ONE_LINE }}>{read}</span>
-      {has ? <span style={{ flex: 'none', ...digits(12.5, 17, 700, -0.04), whiteSpace: 'nowrap', color: C.out }}>{lose}<span style={{ marginLeft: 7, color: C.bank }}>{win}</span></span> : <span style={{ flex: 'none', ...type(13, 17, 700), color: C.you, whiteSpace: 'nowrap' }}>+ Plan</span>}
-      {ours ? <span style={{ flex: 'none', width: 64 }} /> : <><Dot lit={likes.shadow} color={C.shadow} /><Dot lit={likes.coach} color={C.coach} /></>}
+      <PlanEnds plan={has ? { win, lose } : null} />
+      {ours ? <span style={{ flex: 'none', width: 64 }} /> : <Likes {...likes} />}
     </button>
   );
 }
@@ -189,7 +189,7 @@ export default function FreeTab({ facts, ui, calm = false, on }) {
           {ours.length > 0 && <div style={{ marginTop: 18 }}><h2 style={{ ...H2, margin: '0 4px' }}>{oursTitle}</h2>{ours.map((play) => <OurPlay key={play.symbol} play={play} coach={coach} onSee={() => on.see(play.symbol)} onPlay={() => on.play(play.symbol, play.to)} />)}</div>}
           <div style={{ display: 'flex', alignItems: 'center', height: 40, marginTop: 10, padding: '0 4px' }}>
             <h2 style={H2}>{title}</h2>
-            <span style={{ marginLeft: 'auto', width: 28, display: 'flex', justifyContent: 'center' }}><Figure size={34} label="Shadow" /></span><span style={{ width: 28, display: 'flex', justifyContent: 'center' }}><Figure coach={coach} size={30} label="Your coach" /></span>
+            <span style={{ flex: 1 }} /><LikesHead coach={coach} />
           </div>
           {rows.map((row) => (
             <React.Fragment key={row.symbol}>

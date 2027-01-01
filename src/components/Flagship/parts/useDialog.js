@@ -8,7 +8,10 @@ import { useEffect, useRef } from 'react';
 
 const STOPS = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
 
-/** @param {{ current: HTMLElement|null }} box an element with tabIndex -1 */
+/**
+ * @param {{ current: HTMLElement|null }} box an element with tabIndex -1
+ * @param {(() => void)|null} onClose what Escape does
+ */
 export function useDialog(box, onClose) {
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
@@ -17,7 +20,7 @@ export function useDialog(box, onClose) {
     if (!node) return undefined;
     node.focus({ preventScroll: true });
     const onKey = (e) => {
-      if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
+      if (e.key === 'Escape') { e.stopPropagation(); close.current?.(); return; }
       if (e.key !== 'Tab') return;
       const stops = [...node.querySelectorAll(STOPS)].filter((el) => el.getClientRects().length > 0), first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
       if (!first) { e.preventDefault(); return; }

@@ -6,13 +6,13 @@
 // at the foot.
 
 import React, { useLayoutEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
-import { C, LAYER, ONE_LINE, digits, glide, soft, tint, type, wash } from './gameStyle';
+import { C, ONE_LINE, digits, glide, soft, tint, type, wash } from './gameStyle';
 import { CloseButton } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
 import { Figure } from './parts/Figure';
-import { useDialog } from './parts/useDialog';
+import Over from './parts/Over';
+import PickClock from './parts/PickClock';
 import AnalysisView from './page/AnalysisView';
 import BombView from './page/BombView';
 import ChartView from './page/ChartView';
@@ -25,13 +25,14 @@ const ACTIONS = {
 };
 
 function Header({ page, direction, onClose }) {
-  const { symbol, name, inDirection, price, change } = page, ink = change?.up ? C.up : C.down;
+  const { symbol, name, inDirection, price, change, clock } = page, ink = change?.up ? C.up : C.down;
   return (
     <header style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8, height: 54, padding: '0 4px 0 16px' }}>
       <h1 style={{ margin: 0, ...type(18, 24, 800, -0.01) }}>{symbol}</h1>
       <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ minWidth: 0, ...type(14, 20), color: C.ink2, ...ONE_LINE }}>{name}</span>{inDirection && <DirectionMark id={direction} size={15} label="Fits your direction" />}</span>
       <span style={{ flex: 'none', ...digits(14, 20, 700, -0.02) }}>{price}</span>
       {change && <span style={{ flex: 'none', height: 26, padding: '0 9px', borderRadius: 13, background: soft(ink, 14), color: ink, ...digits(11.5, 26) }}><span role="img" aria-label={change.up ? 'up' : 'down'}>{change.up ? '\u25b2' : '\u25bc'}</span> {change.text}</span>}
+      {clock !== null && <PickClock seconds={clock} size={38} style={{ marginLeft: 4 }} />}
       <CloseButton onPress={onClose} />
     </header>
   );
@@ -73,12 +74,10 @@ const Actions = ({ actions, onAct }) => (
  * @param {React.ReactNode} [o.more]  what follows at the end of Analysis
  */
 export default function StockPage({ facts, ui, on, calm = false, more = null }) {
-  const box = useRef(null), scroller = useRef(null), { symbol, tab } = ui.page, page = pageModel(facts, symbol, ui), { alert, actions } = page;
-  useDialog(box, on.close);
+  const scroller = useRef(null), { symbol, tab } = ui.page, page = pageModel(facts, symbol, ui), { alert, actions } = page;
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [symbol, tab]);
-  return createPortal(
-    <div ref={box} data-flagship data-calm={calm || undefined} role="dialog" aria-modal="true" aria-label={page.name ? `${symbol}, ${page.name}` : symbol} tabIndex={-1}
-      style={{ position: 'fixed', inset: 0, zIndex: LAYER.over, display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top, 0px)', background: C.panel, outline: 'none', animation: 'fg-sheet .24s ease-out both' }}>
+  return (
+    <Over label={page.name ? `${symbol}, ${page.name}` : symbol} onClose={on.close} calm={calm}>
       <Header page={page} direction={facts.loadout.direction} onClose={on.close} />
       <Views view={tab} onView={on.view} />
       <div ref={scroller} data-scroll style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
@@ -86,7 +85,6 @@ export default function StockPage({ facts, ui, on, calm = false, more = null }) 
       </div>
       {alert && <Waiting text={alert.text} coach={facts.coach.id} onPress={() => on.see(alert.symbol)} />}
       {actions.length > 0 && <Actions actions={actions} onAct={(id) => on.act(id, page)} />}
-    </div>,
-    document.body,
+    </Over>
   );
 }

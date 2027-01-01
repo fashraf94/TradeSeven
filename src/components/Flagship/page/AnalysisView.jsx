@@ -6,8 +6,9 @@
 
 import React from 'react';
 import { Check, ChevronRight, Lightbulb, Plus, X } from 'lucide-react';
-import { C, DIGITS_TIGHT, EYEBROW, META, digits, glide, inkOf, soft, tint, type, wash } from '../gameStyle';
+import { C, DIGITS_TIGHT, EYEBROW, META, digits, glide, inkOf, soft, tint, type } from '../gameStyle';
 import { Link } from '../parts/Buttons';
+import { Tile } from '../parts/Direction';
 import { Figure } from '../parts/Figure';
 import { Boldness, EmptyPlan, PlanBar } from '../parts/PlanParts';
 import Voice, { Heading } from '../parts/Voice';
@@ -168,7 +169,7 @@ function IntoIdeas({ idea, onCarry }) {
   const Row = idea.linked ? 'div' : 'button', press = idea.linked ? null : { type: 'button', onClick: onCarry, 'aria-pressed': idea.on };
   return (
     <Row {...press} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 62, marginTop: 16, padding: '8px 14px 8px 12px', borderRadius: 14, border: `1.5px solid ${soft(C.you, 30)}`, background: `linear-gradient(120deg, ${soft(C.you, 14)} 0%, ${soft(C.you, 3)} 100%)`, color: C.ink, textAlign: 'left', cursor: press ? 'pointer' : 'default' }}>
-      <span aria-hidden="true" style={{ flex: 'none', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 12, background: `linear-gradient(150deg, ${tint('purple', 88)}, ${wash('purple', 50)})` }}><Lightbulb size={20} strokeWidth={2} /></span>
+      <Tile size={36}><Lightbulb size={20} strokeWidth={2} /></Tile>
       <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', ...type(14.5, 19, 700) }}>{idea.text}</span><span style={{ display: 'block', ...type(12.5, 16), color: C.ink2 }}>{idea.line}</span></span>
       {idea.on ? <span aria-hidden="true" style={{ flex: 'none', width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: C.teal, color: C.onTeal }}><Check size={13} strokeWidth={3.6} /></span> : <Plus aria-hidden="true" size={20} strokeWidth={2.6} style={{ flex: 'none', color: C.you }} />}
     </Row>

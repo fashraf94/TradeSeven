@@ -41,5 +41,8 @@ export const SETUPS = Object.freeze({
   falling: { line: 'Still falling', short: 'Falling' },
 });
 
+/** Who likes a stock, for a screen reader: the lists show it as two dots. */
+export const likedText = ({ shadow, coach }) => (shadow && coach ? ', both like it' : shadow ? ', Shadow likes it' : coach ? ', Coach likes it' : '');
+
 /** 'a', 'a and b', 'a, b and c'. */
 export const listOf = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);

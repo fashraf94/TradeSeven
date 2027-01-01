@@ -11,8 +11,11 @@ export const TEAMS = Object.freeze([
   { name: 'Steady Hands', manager: 'House team', coach: 'guardian', wants: ['COST', 'WMT', 'JNJ', 'MCD', 'V', 'KO', 'ISRG', 'NOW', 'JPM', 'XOM', 'LLY'] },
 ]);
 
-/** The group they play in, and which of its three weeks this is. */
-export const GROUP = Object.freeze({ name: 'Harbor Group', week: 2 });
+/** The group they play in, which of its three weeks this is, when it drafts, and how its first week ended (by seat). */
+export const GROUP = Object.freeze({
+  name: 'Harbor Group', week: 2, draft: { time: '7:00 PM', day: 'tonight' },
+  played: [{ a: 0, b: 1, aPoints: 598, bPoints: 540 }, { a: 2, b: 3, aPoints: 634, bPoints: 521 }],
+});
 
 export const YOU = 2;
 export const RIVAL = 0;
@@ -26,6 +29,9 @@ export const DIRECTIONS = Object.freeze([
 ]);
 
 export const directionOf = (id) => DIRECTIONS.find((d) => d.id === id);
+
+/** A direction Shadow is still reading up on. It cannot be equipped yet. */
+export const NEXT_DIRECTION = Object.freeze({ name: 'Weight loss shots', ready: 'Thursday' });
 
 /** The stocks the player already follows in Ideas, on a longer clock than a week. */
 export const IN_IDEAS = Object.freeze(['GEV', 'VST', 'RCL', 'COST']);

@@ -30,16 +30,26 @@ function onFree(facts, symbol) {
   };
 }
 
+/** On the draft board: whose first choice it is, and who would still be glad to have it. */
+function onBoard(facts, symbol) {
+  const { shadow, coach, first } = facts.wantedBy(symbol), ours = facts.draftBoard().team.includes(symbol), verdict = (top, near, other) => (ours ? 'One of ours' : top ? 'My pick' : near ? 'I like it' : other);
+  return {
+    shadow: say(verdict(first.shadow, shadow, 'Not first for me'), `${facts.stock(symbol).fact} ${facts.studyLine(symbol)}`),
+    coach: say(verdict(first.coach, coach, facts.coachMood(symbol) > 0 ? 'It could work' : 'Not for me'), facts.coachLine(symbol)),
+  };
+}
+
 /**
  * @param {Object} facts
  * @param {Object} o
  * @param {string} o.symbol
- * @param {string} o.side  'mine', 'rival', 'free' or 'taken' (facts.sideOf)
+ * @param {string} o.side  'mine', 'rival', 'free' or 'taken', and in the draft 'board' or 'gone' (facts.sideOf)
  * @param {number} [o.day] the day the player is looking at
  */
 export function voicesOf(facts, { symbol, side, day = facts.day }) {
   const { fact, setup } = facts.stock(symbol);
   if (side === 'free') return onFree(facts, symbol);
+  if (side === 'board') return onBoard(facts, symbol);
   if (side === 'mine') {
     const place = facts.placeFor(symbol, day);
     return { shadow: say(`${placeName(place.shadow)} for me`, `${fact} ${facts.studyLine(symbol, day)}`), coach: say(`${placeName(place.coach)} for me`, facts.coachLine(symbol, day)) };

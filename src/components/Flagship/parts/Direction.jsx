@@ -5,7 +5,12 @@
 
 import React from 'react';
 import { Compass, Shield, ShoppingBag, Zap } from 'lucide-react';
-import { C } from '../gameStyle';
+import { C, tint, wash } from '../gameStyle';
+
+/** The violet tile an idea stands on. */
+export const Tile = ({ size, glow = false, children }) => (
+  <span aria-hidden="true" style={{ flex: 'none', width: size, height: size, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: size / 3, background: `linear-gradient(150deg, ${tint('purple', 88)}, ${wash('purple', 50)})`, boxShadow: glow ? `0 0 26px ${tint('purple', 45)}` : undefined, color: C.ink }}>{children}</span>
+);
 
 const MARKS = { power: Zap, shop: ShoppingBag, steady: Shield };
 

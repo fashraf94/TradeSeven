@@ -14,10 +14,11 @@ import { PLACES, STYLES, STYLE_BY_PUSH } from '../rules.js';
 import { planAtCheck, planPrices, planWorth, playDay } from '../plan.js';
 import { PICKS, byPlayer, ideaOf, rosterOf, seatOf, teamPick } from '../draft.js';
 import { fellHard, lineupAfterSigning, teamLineup } from '../lineup.js';
+import { standings } from '../cup.js';
 import { coachOf } from '../coaches.js';
 import { GROUPS, SLATE, stockOf } from './slate.js';
 import { CHECK, CLOSE, HALF_HOUR, WEEK, barsOf, candlesOf, closeBefore, lastDays, pathOf, priceAt, timeOf, weekly } from './market.js';
-import { GROUP, HOUSE, IN_IDEAS, LAST_WEEK, RIVAL, TEAMS, YOU, directionOf } from './people.js';
+import { DIRECTIONS, GROUP, HOUSE, IN_IDEAS, LAST_WEEK, NEXT_DIRECTION, RIVAL, TEAMS, YOU, directionOf } from './people.js';
 import { BIG_LEAD, boardFor, coachChecks, coachLine, coachMood, coachReads, coachScore, fitsDirection, isStudied, reasonsAtCheck, shadowReads, shadowScore, studyLine, stylesFor, viewsAtCheck, waitFor } from './opinions.js';
 import { bestFirst, playOurs, scout, styleAsked } from './scouting.js';
 
@@ -57,6 +58,13 @@ export function finishDraft(picks, loadout) {
   return all;
 }
 
+/** How far down its own list an agent still says it wants a stock, and has written a plan for it. */
+const SHORTLIST = 5;
+/** The three stocks a draft opens with for a loadout: the top of both lists together, before anybody has picked. */
+const opensWith = (loadout) => boardFor(loadout, [], []).board.slice(0, 3);
+/** The stocks Shadow has studied before the week, in one direction or in all of them. */
+const studiedIn = (direction) => SLATE.filter((s) => s.studied > 0 && (!direction || s.groups.includes(direction))).map((s) => s.symbol);
+
 export const onTheClock = (picks) => picks.length < PICKS && seatOf(picks.length) === YOU && byPlayer(picks.length);
 export const teamsTurn = (picks) => picks.length < PICKS && seatOf(picks.length) === YOU && !byPlayer(picks.length);
 
@@ -70,14 +78,30 @@ const sum = (list) => list.reduce((a, b) => a + b, 0);
 const remember = (fn) => { const seen = new Map(); return (...args) => { const key = args.join('|'); if (!seen.has(key)) seen.set(key, fn(...args)); return seen.get(key); }; };
 
 export function factsOf(state) {
-  const { phase, day, step, loadout, study, orders, signed, calls } = state;
+  const { stage, phase, day, step, loadout, study, orders, signed, calls } = state, drafting = stage === 'draft';
   const coach = coachOf(loadout.coach), started = phase !== 'before', over = phase === 'over', live = phase === 'open' || phase === 'check';
   const seen = started ? step : 0;
+
+  // the draft
+  /** The draft right now: the player's picks so far with who made each, and what is left, best first, by both agents together and by each. */
+  const draftBoard = remember(() => {
+    const mine = draftHistory(state.picks, loadout).map((m) => ({ ...m, byYou: state.chosen.includes(m.pick) })), team = mine.map((m) => m.symbol);
+    return { mine, team, ...boardFor(loadout, state.picks, team) };
+  });
+  /** Which agents have a stock on the short list they draft from, and whose first choice it is. */
+  const wantedBy = (symbol) => {
+    const { shadow, coach: gold } = draftBoard(), at = (list) => list.indexOf(symbol), near = (n) => n >= 0 && n < SHORTLIST;
+    return { shadow: near(at(shadow)), coach: near(at(gold)), first: { shadow: at(shadow) === 0, coach: at(gold) === 0 } };
+  };
+  /** What both agents would want next if the player drafted this stock now. */
+  const wantsAfter = (symbol) => { const { shadow, coach: gold } = boardFor(loadout, [...state.picks, symbol], [...draftBoard().team, symbol]); return { shadow: shadow[0], coach: gold[0] }; };
 
   // the teams
   const everyPick = remember(() => finishDraft(state.picks, loadout));
   const drafted = remember((seat) => rosterOf(everyPick(), seat));
   const roster = remember((d) => (signed && d >= signed.from ? drafted(YOU).map((s) => (s === signed.drop ? signed.symbol : s)) : drafted(YOU)));
+  /** The stocks the agents weigh a new one against: the team on a day, and in the draft the picks made so far. */
+  const beside = (d) => (drafting ? draftBoard().team : roster(d));
   const studied = (symbol, d) => isStudied(symbol, d, study);
   const known = (d) => roster(d).filter((s) => studied(s, d));
 
@@ -239,24 +263,35 @@ export function factsOf(state) {
     return { shadow, coach: gold, choices: [...new Set([shadow, gold, ...weakest((s) => read.shadow(s) + read.coach(s))])].slice(0, 3) };
   });
 
-  /** Whose a stock is right now. */
-  const sideOf = (symbol) => (roster(day).includes(symbol) || signed?.symbol === symbol ? 'mine' : drafted(RIVAL).includes(symbol) ? 'rival' : free().some((f) => f.symbol === symbol) ? 'free' : 'taken');
+  /** Whose a stock is right now. In the draft: gone to another team, or on the board with ours. */
+  const sideOf = (symbol) => (drafting ? (state.picks.includes(symbol) && !draftBoard().team.includes(symbol) ? 'gone' : 'board') : roster(day).includes(symbol) || signed?.symbol === symbol ? 'mine' : drafted(RIVAL).includes(symbol) ? 'rival' : free().some((f) => f.symbol === symbol) ? 'free' : 'taken');
 
   // a stock's plan, whoever has it
   /** How bold it is: the player's last word on it, else what the question on the table asks for, else the coach's push. */
   const styleFor = (symbol) => (state.styles[symbol]?.length || sideOf(symbol) !== 'free' ? styleAt(symbol) : styleAsked(answer().asks) ?? startStyle);
-  /** Has somebody written it: all of ours have one, and so do the free agents the team would name first. The others get one when the player asks. */
-  const hasPlan = (symbol) => !!state.written[symbol] || !!state.styles[symbol]?.length || sideOf(symbol) === 'mine' || (sideOf(symbol) === 'free' && answer().ready.includes(symbol));
+  /** Has somebody written it: all of ours have one, and so do the stocks the agents would draft or sign first. The others get one when the player asks. */
+  const hasPlan = (symbol) => {
+    const side = sideOf(symbol), wanted = side === 'board' ? wantedBy(symbol) : null;
+    return !!state.written[symbol] || !!state.styles[symbol]?.length || side === 'mine' || (side === 'free' && answer().ready.includes(symbol)) || (!!wanted && (wanted.shadow || wanted.coach || draftBoard().team.includes(symbol)));
+  };
   /** How bold each agent would play it now. The one who named it for the question plays it the way the question asks. */
   const stylesOf = (symbol) => {
-    const { asks, ...named } = answer(), views = stylesFor(symbol, loadout, { team: roster(day), known: studied(symbol, day), lead }), asked = styleAsked(asks);
+    const views = stylesFor(symbol, loadout, { team: beside(day), known: studied(symbol, day), lead });
+    if (drafting) return views;
+    const { asks, ...named } = answer(), asked = styleAsked(asks);
     return { shadow: asked && named.shadow === symbol ? asked : views.shadow, coach: asked && named.coach === symbol ? asked : views.coach };
   };
 
   return {
-    state, loadout, coach, direction: directionOf(loadout.direction), study, orders, signed, phase, day, step: seen, started, over, live,
+    state, stage, loadout, coach, direction: directionOf(loadout.direction), study, orders, signed, phase, day, step: seen, started, over, live,
+    /** What the player can equip: their directions from Ideas, the one still being studied, the stocks Shadow knows, and the board a loadout opens. */
+    directions: DIRECTIONS, nextDirection: NEXT_DIRECTION, studiedIn, opensWith,
+    /** The draft: see draftBoard, wantedBy and wantsAfter above. */
+    draftBoard, wantedBy, wantsAfter,
     /** The four teams of the group by seat, the player's own and this week's rival. */
     teams: TEAMS, seats: SEATS, me: TEAMS[YOU], rival: TEAMS[RIVAL], group: GROUP,
+    /** A team's wins and losses before this week, by seat. */
+    recordOf: (seat) => standings(TEAMS.map((_, k) => k), GROUP.played).find((row) => row.team === seat),
     /** What time it is, in epoch ms. Before the bell the player looks in on Monday at 9:10 AM ET, on other days at 8:30. */
     now: started ? timeOf(day, step) : WEEK[day].openMs - (day === 0 ? 20 : 60) * 60_000,
     stock: stockOf, closeBefore, everyPick, drafted, roster, studied, planned, placeFor, lineup, rivalLineup, openDay, sideOf,
@@ -267,11 +302,11 @@ export function factsOf(state) {
     /** Each day's points for both sides; null for a day that has not opened. */
     days: WEEK.map((_, d) => (d < day ? { mine: myPoints(d, CLOSE), theirs: seatPoints(d, CLOSE) } : d === day && started ? today : null)),
     /** What the two agents say about a stock, and whether the coach likes it (1, 0 or -1), next to the team the player has on a day. */
-    coachLine: (symbol, d = day) => coachLine(symbol, loadout, roster(d)), studyLine: (symbol, d = day) => studyLine(symbol, d, study), coachMood: (symbol, d = day) => coachMood(symbol, loadout, roster(d)),
+    coachLine: (symbol, d = day) => coachLine(symbol, loadout, beside(d)), studyLine: (symbol, d = day) => studyLine(symbol, d, study), coachMood: (symbol, d = day) => coachMood(symbol, loadout, beside(d)),
     fitsDirection: (symbol) => fitsDirection(symbol, loadout),
     /** The group a stock belongs to, in words: 'power', 'chips'. */
     groupName: (symbol) => GROUPS[stockOf(symbol).groups[0]],
-    coachChecks: (symbol, d = day) => coachChecks(symbol, loadout, roster(d)),
+    coachChecks: (symbol, d = day) => coachChecks(symbol, loadout, beside(d)),
     /** What is on file about a stock from the weeks before, newest first. */
     notebook: (symbol) => (LAST_WEEK[symbol] ? [LAST_WEEK[symbol]] : []),
     inIdeas: (symbol) => IN_IDEAS.includes(symbol),
