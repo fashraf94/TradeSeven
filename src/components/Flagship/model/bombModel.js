@@ -5,7 +5,7 @@
 // day. A plan for another day is not drawn on it: its prices are other ones.
 
 import { BOMBS, BUSTS, DAYS, marketTime, money, percent, signed as points } from '../words';
-import { planPicture } from './planModel';
+import { drawPlan } from './planModel';
 
 const EPS = 1e-9;
 /** How tall the plot is, in px: the price of the moment has to find a place between the others. */
@@ -22,7 +22,7 @@ function dayOf(facts, { symbol, side, mine, place, today, plan, wait, planDay, s
   if (!started) return { base: wait ? facts.price(symbol) : start, xs: [], played: null, plan: !wait && planDay === day ? plan : null };
   const base = facts.closeBefore(symbol, day), played = today || { x: facts.moveOn(symbol, day, step) / normalDayPct, end: null };
   const xs = facts.track(symbol).map((t) => t.pct / normalDayPct), own = mine && today;
-  return { base, xs, played: { hi: Math.max(0, ...xs), lo: Math.min(0, ...xs), ...played }, plan: own ? planPicture(facts, { symbol, style: today.style, place, day, start: base, raiseTo: today.aims.bank }) : null, side };
+  return { base, xs, played: { hi: Math.max(0, ...xs), lo: Math.min(0, ...xs), ...played }, plan: own ? drawPlan(facts, { symbol, style: today.style, place, day, start: base, raiseTo: today.aims.bank }) : null, side };
 }
 
 /** Where the line of the day stops counting: a whole number of half hours, or the moment between two at which it crossed the plan's price. */

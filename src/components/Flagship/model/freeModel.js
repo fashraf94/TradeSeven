@@ -8,7 +8,7 @@
 import { DAYS, SETUPS, money, percent, placeName } from '../words';
 import { tappedNow } from '../uiState';
 import { canStudy } from './huddleLine';
-import { planPicture } from './planModel';
+import { drawPlan } from './planModel';
 import { likedBy, voicesOf } from './voicesModel';
 
 const QUESTIONS = Object.freeze([
@@ -42,7 +42,7 @@ export function lately(facts, symbol) {
 }
 
 /** The plan a free agent comes with: as a Support, from the price it waits for or from the price of the moment. */
-const planFor = (facts, symbol, wait) => planPicture(facts, { symbol, style: facts.styleFor(symbol), place: LAST_PLACE, day: facts.joinDay, start: wait?.price ?? facts.price(symbol) });
+const planFor = (facts, symbol, wait) => drawPlan(facts, { symbol, style: facts.styleFor(symbol), place: LAST_PLACE, day: facts.joinDay, start: wait?.price ?? facts.price(symbol) });
 
 /** Who leaves for somebody new: the player's pick, else the first one the team would let go. */
 export function roomFor(facts, ui) {
@@ -64,7 +64,7 @@ function cardModel(facts, symbol, room) {
   const { signed, canSign, state, joinDay, day, started, study } = facts, { shadow, coach } = facts.answer(), { name } = facts.stock(symbol);
   const making = state.writing?.symbol === symbol ? state.writing.by : null, has = !making && facts.hasPlan(symbol), wait = has && !signed ? facts.waits(symbol) : null;
   const place = signed ? Math.max(0, facts.lineup(joinDay).indexOf(symbol)) : LAST_PLACE, says = voicesOf(facts, { symbol, side: 'free' }), quiet = ({ line }) => ({ line });
-  const plan = !has ? null : signed ? planPicture(facts, { symbol, style: facts.styleFor(symbol), place, day: joinDay }) : planFor(facts, symbol, wait);
+  const plan = !has ? null : signed ? drawPlan(facts, { symbol, style: facts.styleFor(symbol), place, day: joinDay }) : planFor(facts, symbol, wait);
   const goldCard = canSign && symbol === coach && symbol !== shadow, named = canSign && (symbol === shadow || symbol === coach);
   return {
     symbol, name: name === symbol ? '' : name, inDirection: facts.fitsDirection(symbol), lately: lately(facts, symbol), tint: goldCard ? 'coach' : 'shadow',
@@ -86,7 +86,7 @@ function cardModel(facts, symbol, room) {
 /** The other half of the answer: two of ours with a bolder or a safer plan, and what that changes. */
 export function oursModel(facts, question) {
   return facts.ours(question).map(({ symbol, by, style }) => {
-    const { joinDay, startStyle } = facts, place = facts.lineup(joinDay).indexOf(symbol), own = facts.styleAt(symbol), on = own === style, picture = (s) => planPicture(facts, { symbol, style: s, place, day: joinDay });
+    const { joinDay, startStyle } = facts, place = facts.lineup(joinDay).indexOf(symbol), own = facts.styleAt(symbol), on = own === style, picture = (s) => drawPlan(facts, { symbol, style: s, place, day: joinDay });
     const now = picture(style), was = picture(on ? startStyle : own);
     return { symbol, by, on, role: placeName(place), win: now.win, lose: now.lose, winWas: was.win, loseWas: was.lose, text: on ? 'Undo' : `Make it ${now.label.toLowerCase()}`, to: on ? startStyle : style };
   });
@@ -103,7 +103,7 @@ function rowsOf(facts, hero, drop) {
   });
   if (asks === 'beat') { // the one of ours that would go stands where it would, so everything above it beats ours
     const team = facts.roster(joinDay), own = facts.rate(drop, team.filter((s) => s !== drop)), sum = own.shadow + own.coach, at = rows.findIndex((r) => r.sum < sum);
-    const { win, lose } = planPicture(facts, { symbol: drop, style: facts.styleFor(drop), place: Math.max(0, facts.lineup(joinDay).indexOf(drop)), day: joinDay });
+    const { win, lose } = drawPlan(facts, { symbol: drop, style: facts.styleFor(drop), place: Math.max(0, facts.lineup(joinDay).indexOf(drop)), day: joinDay });
     rows.splice(at < 0 ? rows.length : at, 0, { symbol: drop, ours: true, has: true, win, lose, read: 'Ours. First to go.' });
   }
   const bare = PLANS_FIRST.includes(asks) ? rows.findIndex((r) => !r.has) : -1;

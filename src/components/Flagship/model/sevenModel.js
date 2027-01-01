@@ -10,7 +10,7 @@ import { faceOf } from './faceModel';
 import { oursModel } from './freeModel';
 import { SIGNING_DAY } from './huddleLine';
 import { loadoutFor } from './loadoutModel';
-import { planPicture } from './planModel';
+import { drawPlan } from './planModel';
 
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 
@@ -18,7 +18,7 @@ const sum = (list) => list.reduce((a, b) => a + b, 0);
 function rowsOf(facts) {
   const { phase, started, over } = facts, day = phase === 'after' ? facts.day + 1 : facts.day, live = started && phase !== 'after';
   return facts.lineup(day).map((symbol, place) => {
-    const face = live ? faceOf(facts, { symbol, place }) : null, plan = planPicture(facts, { symbol, style: face ? face.style : facts.styleAt(symbol), place, day, live: face && { x: face.x, hi: face.hi }, raiseTo: face?.aims.bank });
+    const face = live ? faceOf(facts, { symbol, place }) : null, plan = drawPlan(facts, { symbol, style: face ? face.style : facts.styleAt(symbol), place, day, live: face && { x: face.x, hi: face.hi }, raiseTo: face?.aims.bank });
     const done = !!face && (!!face.end || over), made = face?.points ?? 0;
     return { symbol, place, times: placeTimes(place), plan, done, made, out: face?.state === 'out', text: done ? `${face.end ? face.word : 'At the close'} ${points(made)}` : '' };
   });

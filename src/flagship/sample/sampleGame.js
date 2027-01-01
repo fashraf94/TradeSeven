@@ -193,7 +193,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
         set(quiet ? { day: 2, step: 0, phase: 'before' } : { day: 1, step: 0, phase: 'open' });
         if (!quiet) later('week', WAIT.tuesday, weekStep);
       } else if (phase === 'over') {
-        clearTimeout(timers.agents);
+        clearTimeout(timers.team);
         set((s) => weekAt(STARTS.indexOf(s.startAt) > 1 ? 'monday' : 'loadout', s.nextLoadout || s.loadout));
       }
     },
@@ -222,7 +222,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
       const done = () => set((s) => ({ written: { ...s.written, [symbol]: true }, writing: null }));
       if (quiet) { done(); return; }
       set({ writing: { symbol, by: 'coach' } });
-      later('agents', WAIT.writeTrade, () => { set({ writing: { symbol, by: 'shadow' } }); later('agents', WAIT.checkReason, done); });
+      later('team', WAIT.writeTrade, () => { set({ writing: { symbol, by: 'shadow' } }); later('team', WAIT.checkReason, done); });
     },
     watch: (symbol) => set((s) => ({ watching: { ...s.watching, [symbol]: !s.watching[symbol] } })),
     carry: (symbol) => set((s) => ({ carried: { ...s.carried, [symbol]: !s.carried[symbol] } })),
@@ -232,7 +232,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     ask(question) {
       const look = !quiet && (question === 'up' || question === 'safe');
       set({ question, looking: look });
-      if (look) later('agents', WAIT.look, () => set({ looking: false }));
+      if (look) later('team', WAIT.look, () => set({ looking: false }));
     },
     /** A signing brings its plan along, as bold as it was. */
     sign(symbol, drop, style) {

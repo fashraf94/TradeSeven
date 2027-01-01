@@ -8,7 +8,7 @@ import { DAYS, marketTime, money, percent, placeName, placeTimes, signed as poin
 import { tieModel } from './checkModel';
 import { turnOf, whoTook } from './draftModel';
 import { lately, roomFor } from './freeModel';
-import { planPicture } from './planModel';
+import { drawPlan } from './planModel';
 
 const LAST_PLACE = 6;
 
@@ -26,7 +26,7 @@ export function standing(facts, symbol) {
   return {
     symbol, side, mine, free, board, drafted: board && facts.draftBoard().team.includes(symbol), place, joins, today, live, making, has, wait, planDay, planPlace, start, style,
     nextWeek: free && started && lastDay, // too late for this week: nobody new plays after Friday's bell
-    plan: has ? planPicture(facts, { symbol, style, place: planPlace, day: planDay, start, live: live && { x: live.x, hi: live.hi }, raiseTo: live?.aims.bank }) : null,
+    plan: has ? drawPlan(facts, { symbol, style, place: planPlace, day: planDay, start, live: live && { x: live.x, hi: live.hi }, raiseTo: live?.aims.bank }) : null,
     tie: tie?.symbol === symbol ? tie : null, otherTie: tie && tie.symbol !== symbol ? tie : null,
   };
 }

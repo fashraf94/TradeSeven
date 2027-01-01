@@ -9,7 +9,7 @@
 import { PICKS, byPlayer, roundOf, seatOf } from '../../../flagship/draft.js';
 import { DRAFT } from '../../../flagship/rules.js';
 import { SETUPS, likedText } from '../words';
-import { planPicture } from './planModel';
+import { drawPlan } from './planModel';
 
 /** How many stocks the board shows, best first. */
 const BOARD = 14;
@@ -69,7 +69,7 @@ function wantsOf(facts, turn) {
 }
 
 /** A stock's plan on Monday, in a Star's place: what the draft compares stocks by. */
-export const starPlan = (facts, symbol) => planPicture(facts, { symbol, style: facts.styleFor(symbol), place: 0 });
+export const starPlan = (facts, symbol) => drawPlan(facts, { symbol, style: facts.styleFor(symbol), place: 0 });
 
 /** What the team would want in its own next round if the player took this one now. */
 export function afterIt(facts, turn, symbol) {

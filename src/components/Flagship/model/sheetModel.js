@@ -4,7 +4,7 @@
 // opinions, and the one thing the player can do about it from there.
 
 import { DAYS } from '../words';
-import { planPicture } from './planModel';
+import { drawPlan } from './planModel';
 import { notYet, voicesOf } from './voicesModel';
 
 /**
@@ -38,7 +38,7 @@ function planOn(facts, symbol, looked) {
   if (place < 0) return null;
   const now = on || (over && day === facts.day) ? facts.stockDay(symbol, day, step, place) : null, picked = facts.styleAt(symbol);
   return {
-    ...planPicture(facts, { symbol, style: now ? now.style : picked, place, day, live: now && { x: now.x, hi: now.hi }, raiseTo: now?.aims.bank }),
+    ...drawPlan(facts, { symbol, style: now ? now.style : picked, place, day, live: now && { x: now.x, hi: now.hi }, raiseTo: now?.aims.bank }),
     when: day === facts.day ? null : `${DAYS[day]}'s plan`, ...sayOn(facts, symbol, now?.end),
   };
 }

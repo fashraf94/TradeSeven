@@ -2,7 +2,7 @@
 //
 // A plan drawn small: how bold it is, one line of it, the way between its two
 // prices, and the three styles to pick from. All of it reads one picture
-// (../model/planModel.js planPicture).
+// (../model/planModel.js drawPlan).
 
 import React from 'react';
 import { STYLES } from '../../../flagship/rules.js';

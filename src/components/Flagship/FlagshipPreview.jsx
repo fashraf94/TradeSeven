@@ -15,9 +15,17 @@ const askedStart = () => {
   return STARTS.includes(at) ? at : STARTS[0];
 };
 
+/** The app's floating bug button stands where the Huddle's own button is. The live game will ask App.jsx to withhold it, as the battle view does. */
+const NO_BUG_BUTTON = 'button[aria-label="Report a bug"] { display: none !important; }';
+
 /** @param {boolean} [o.isDesktop] the app shows its sidebar, and no bar at the bottom */
 export default function FlagshipPreview({ startAt, isDesktop = false }) {
   const calm = !!useReducedMotion(), [game] = useState(() => createSampleGame({ startAt: startAt || askedStart(), calm }));
   useEffect(() => { game.setCalm(calm); }, [game, calm]);
-  return <FlagshipGame game={game} calm={calm} bar={!isDesktop} more="What's moving, Ranks, Smart Money and Sector follow here, as today." />;
+  return (
+    <>
+      <style>{NO_BUG_BUTTON}</style>
+      <FlagshipGame game={game} calm={calm} bar={!isDesktop} more="What's moving, Ranks, Smart Money and Sector follow here, as today." />
+    </>
+  );
 }

@@ -21,7 +21,7 @@ const clamp = (v) => Math.max(0, Math.min(100, v));
  * @param {{ x: number, hi: number }|null} [o.live] where the stock is, in normal days, when the day is on
  * @param {number|null} [o.raiseTo] the bomb a raised plan aims at; null = none left, it runs to the close
  */
-export function planPicture(facts, { symbol, style, place, day = facts.day, start = facts.startOn(symbol, day), live = null, raiseTo }) {
+export function drawPlan(facts, { symbol, style, place, day = facts.day, start = facts.startOn(symbol, day), live = null, raiseTo }) {
   const { normalDayPct } = facts.stock(symbol), { bank, out, works, fails } = facts.planOf(symbol, { style, place, start, raiseTo });
   const down = STYLES[style].out, up = raiseTo === undefined ? STYLES[style].bank : raiseTo ?? BOMBS[BOMBS.length - 1].at, on = (days) => clamp(((days + down) / (down + up)) * 100);
   const x = live?.x ?? 0;

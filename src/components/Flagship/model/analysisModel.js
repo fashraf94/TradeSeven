@@ -9,7 +9,7 @@ import { STYLES } from '../../../flagship/rules.js';
 import { BOMBS, DAYS, SHORT, marketTime, money, percent, signed as points } from '../words';
 import { decidedVoices } from './checkModel';
 import { noteBeside } from './notesModel';
-import { STYLE_IDS, planPicture } from './planModel';
+import { STYLE_IDS, drawPlan } from './planModel';
 import { sayOn } from './sheetModel';
 import { voicesOf } from './voicesModel';
 
@@ -54,7 +54,7 @@ function sayPart(facts, page) {
   if (!canChange) return null;
   return {
     hint: votes.shadow === votes.coach ? `Both say ${name(votes.shadow)}` : `Shadow says ${name(votes.shadow)}, Coach says ${name(votes.coach)}`,
-    cards: STYLE_IDS.map((id) => { const { win, lose } = planPicture(facts, { symbol, style: id, place: planPlace, day: planDay, start }); return { id, name: name(id), win, lose, on: id === picked, shadow: votes.shadow === id, coach: votes.coach === id }; }),
+    cards: STYLE_IDS.map((id) => { const { win, lose } = drawPlan(facts, { symbol, style: id, place: planPlace, day: planDay, start }); return { id, name: name(id), win, lose, on: id === picked, shadow: votes.shadow === id, coach: votes.coach === id }; }),
     line: from || STYLE_LINES[picked], undo: changedByYou(facts, page) ? facts.startStyle : null,
   };
 }

@@ -47,6 +47,10 @@ const ARENA_PREVIEW = SP.get('battleViewV2') === '1';
 const ARENA_STATE = ['awaiting', 'live', 'complete'].includes(SP.get('s')) ? SP.get('s') : 'live';
 const ARENA_MODE = ['training', 'ranked'].includes(SP.get('c')) ? SP.get('c') : 'ranked';
 
+// The flagship game on a made-up sample week: reachable only via ?flagship=1, loaded only then. It saves nothing and calls nothing.
+const FLAGSHIP_PREVIEW = SP.get('flagship') === '1';
+const FlagshipPreview = React.lazy(() => import('../components/Flagship/FlagshipPreview'));
+
 // Desktop lobby: the redesigned 3-column League surface (bracket-funnel hero +
 // side rails + Training Pod tab). Rendered when the viewport is desktop (App's
 // isDesktop), or forced/suppressed for smoke via ?leagueLobbyDesktop=1|0. The
@@ -59,6 +63,8 @@ export default function LeagueScreen({ onOpenTrainingPod, hasAgent, agentLoadout
   const [view, setView] = React.useState('home');
   const [climb, setClimb] = React.useState(CLIMB_PREVIEW);
   const [arena, setArena] = React.useState(ARENA_PREVIEW);
+
+  if (FLAGSHIP_PREVIEW) return <React.Suspense fallback={null}><FlagshipPreview isDesktop={isDesktop} /></React.Suspense>;
 
   // Battle View V2 dev/dark preview — the desktop arena, fixtures-backed.
   // Reachable only via ?battleViewV2=1; "League" (onBack) returns to the normal surface.

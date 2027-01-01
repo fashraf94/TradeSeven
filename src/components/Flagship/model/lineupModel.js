@@ -6,7 +6,7 @@
 import { STARS } from '../../../flagship/rules.js';
 import { DAYS, SETUPS, SHORT, marketTime, placeName, placeTimes, signed } from '../words';
 import { faceOf } from './faceModel';
-import { planPicture } from './planModel';
+import { drawPlan } from './planModel';
 import { tappedNow } from '../uiState';
 
 const bigCard = (place) => place < 4;
@@ -40,7 +40,7 @@ export function lineupModel(facts, ui) {
       : studied(symbol, shown) ? words : study[symbol] != null ? 'Being studied' : 'Not studied';
     return {
       symbol, place, role: placeName(place), times: placeTimes(place), note, star: starOf(symbol, place),
-      plan: planPicture(facts, { symbol, style, place, day: shown, live: face && { x: face.x, hi: face.hi }, raiseTo: face?.aims.bank }),
+      plan: drawPlan(facts, { symbol, style, place, day: shown, live: face && { x: face.x, hi: face.hi }, raiseTo: face?.aims.bank }),
       tapped: tapped?.symbol === symbol, lifted: lifted === symbol, target: !!lifted && lifted !== symbol,
     };
   });
