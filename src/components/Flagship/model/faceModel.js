@@ -27,7 +27,7 @@ const NO_PRICE = { pct: 0, x: 0, hi: 0, lo: 0 };
 export function faceOf(facts, { symbol, place, mine = true, day = facts.day, step = facts.step }) {
   const { name, normalDayPct } = facts.stock(symbol), at = (s) => ({ ...NO_PRICE, ...(mine ? facts.stockDay : facts.rivalDay)(symbol, day, s, place) });
   const now = at(step), waiting = now.status === 'no_data', was = step > 0 ? at(step - 1) : now;
-  const hits = reached(now.hi), falls = fell(now.lo), grew = facts.phase === 'open' && day === facts.day && hits > reached(was.hi);
+  const hits = reached(now.hi), falls = fell(now.lo), live = facts.phase === 'open' && day === facts.day;
   const state = waiting ? 'waiting' : now.end ? (now.end.why === 'out' ? 'out' : 'banked') : 'open';
   const next = BOMBS[hits], under = BUSTS[falls];
   // how the day stands in one short line: an end, a bomb, or how far the next one is
@@ -38,7 +38,7 @@ export function faceOf(facts, { symbol, place, mine = true, day = facts.day, ste
   return {
     symbol, name, place, mine, state, stands, points: now.points, pct: now.pct, x: now.x, hi: now.hi, end: now.end,
     word: waiting ? '' : state === 'banked' ? 'Banked' : state === 'out' ? 'Got out' : percent(now.pct),
-    hits, falls, grew: grew ? upTo(BOMBS, hits) - upTo(BOMBS, reached(was.hi)) : 0,
+    hits, falls, grew: live ? upTo(BOMBS, hits) - upTo(BOMBS, reached(was.hi)) : 0, // the points of the bombs it reached just now
     style: mine ? now.style : null, aims: mine ? now.aims : null, // the player sees where their own plans bank and get out
   };
 }

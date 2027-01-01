@@ -16,7 +16,9 @@ export const signed = (n) => `${n > 0 ? '+' : n < 0 ? MINUS : ''}${Math.abs(n).t
 export const score = (n) => `${n < 0 ? MINUS : ''}${Math.abs(n).toLocaleString('en-US')}`;
 /** A move, one decimal: +2.9%, −0.5%, 0.0%. */
 export const percent = (n) => { const tenths = Math.round((n + Math.sign(n) * 1e-9) * 10) / 10; return `${tenths > 0 ? '+' : tenths < 0 ? MINUS : ''}${Math.abs(tenths).toFixed(1)}%`; };
-export const money = (n) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** One for all: making a new one for every price took longer than everything else a screen works out. */
+const CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const money = (n) => `$${CENTS.format(n)}`;
 
 const NEW_YORK = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
 /** A moment in the market's own time: 2:00 PM. */

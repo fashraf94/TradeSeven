@@ -1,0 +1,159 @@
+// src/components/Flagship/__fixtures__/onScreen.js
+//
+// THE GAME ON A SCREEN, for its tests. It is put into jsdom, as wide as a phone
+// or a desktop, pressed by the names a screen reader says, and read back: what
+// is written, how every button stands, who is drawn, and whether a number has
+// the color of a gain or of a loss. The agents' figures (WebGL) and the app's
+// chart (canvas) are stand-ins that note what they were asked to draw. The
+// clocks are vitest's.
+
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
+
+const drawn = vi.hoisted(() => ({ charts: [] }));
+vi.mock('../../AgentForm/AgentForm', () => ({
+  default: ({ archetype, allegiance, size, mood, rate, reducedMotion, label }) => createElement('i', {
+    'data-figure': archetype || 'shadow', 'data-side': allegiance, 'data-mood': mood, 'data-size': size, 'data-rate': rate, 'data-calm': reducedMotion || undefined,
+    role: label ? 'img' : undefined, 'aria-label': label || undefined, 'aria-hidden': label ? undefined : true,
+  }),
+}));
+vi.mock('../../Research/StockChart', () => ({ default: (props) => { drawn.charts.push(props); return createElement('div', { 'data-chart': true }); } }));
+
+import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
+import FlagshipGame from '../FlagshipGame';
+import { C } from '../gameStyle';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+/** What the chart was asked to draw last. */
+export const lastChart = () => drawn.charts[drawn.charts.length - 1];
+
+// ── The three screens ───────────────────────────────────────────────────────
+
+export const PHONE = 390, DOCKED = 1000, ROOMY = 1440;
+export const SCREENS = [['a phone', PHONE], ['a small desktop', DOCKED], ['a desktop', ROOMY]];
+
+let host, root;
+export const render = (element) => act(() => { root.render(element); });
+/** The player leaves, and somebody opens the game afresh. */
+export const reopen = () => { act(() => root.unmount()); root = createRoot(host); };
+
+/** Every test of a file starts with an empty screen and leaves nothing behind: no call, nothing saved, no clock, no complaint of React's. */
+export function onScreen() {
+  let problems, calls;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    drawn.charts.length = 0;
+    problems = vi.spyOn(console, 'error').mockImplementation(() => {});
+    calls = vi.fn(() => Promise.reject(new Error('the game asks nobody')));
+    vi.stubGlobal('fetch', calls);
+    vi.spyOn(Storage.prototype, 'setItem');
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    expect(problems.mock.calls).toEqual([]);
+    expect(calls).not.toHaveBeenCalled();
+    expect(Storage.prototype.setItem).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(0); // jsdom tells about a new focus a moment later
+    expect(vi.getTimerCount()).toBe(0);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+}
+
+/** Opens the game on a screen so wide, where the sample week starts. */
+export function show(width, { startAt = 'loadout', calm = false, ...props } = {}) {
+  window.innerWidth = width;
+  const game = createSampleGame({ startAt, calm });
+  render(createElement(FlagshipGame, { game, calm, ...props }));
+  return game;
+}
+export const wait = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+export async function until(done) { for (let n = 0; !done(); n += 1) { if (n > 600) throw new Error(`it never came; the screen says: ${text().slice(0, 400)}`); await wait(100); } }
+
+// ── A screen reader, more or less ───────────────────────────────────────────
+
+const unseen = (el) => { for (let n = el; n?.nodeType === 1; n = n.parentElement) if (n.style.visibility === 'hidden' || n.getAttribute('aria-hidden') === 'true') return true; return false; };
+/** What it says: a button or a picture its label, else the words inside; any other part its label and then what is in it. */
+export function said(el) {
+  const label = el.getAttribute('aria-label'), within = () => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.data : n.nodeType !== 1 || n.tagName === 'STYLE' || unseen(n) ? '' : said(n))).join(' ').replace(/\s+/g, ' ').trim();
+  return label !== null && (el.tagName === 'BUTTON' || el.getAttribute('role') === 'img') ? label : [label, within()].filter(Boolean).join(': ');
+}
+/** What can be reached: a page over everything takes the whole screen. */
+export const over = () => [...document.querySelectorAll('[aria-modal="true"]')].pop();
+const scope = () => over() || document.body;
+export const all = (selector) => [...scope().querySelectorAll(selector)].filter((el) => !unseen(el));
+/** The buttons of a name; some are found by a word of it. */
+export const buttons = (name) => all('button').filter((b) => name === undefined || (typeof name === 'string' ? said(b) === name : name.test(said(b))));
+export const has = (name) => buttons(name).length > 0;
+export const text = () => said(scope());
+export const dialog = () => over() || all('[role="dialog"]').pop();
+/** Whether a button is the one that is on. */
+export const isOn = (name) => buttons(name)[0]?.getAttribute('aria-pressed') === 'true';
+
+/**
+ * Presses a button the way a person does: it has the keyboard first. Whatever becomes of the button, the keyboard is somewhere in the game afterwards.
+ * @param {string|RegExp|HTMLElement} name what it says; the first one of that name is pressed
+ */
+export function press(name) {
+  const button = name instanceof Element ? name : buttons(name)[0];
+  if (!button) throw new Error(`there is no button ${name}, only: ${buttons().map(said).join(' | ')}`);
+  if (button.disabled) throw new Error(`${said(button)} cannot be pressed`);
+  act(() => { button.focus(); button.click(); });
+  expect(document.activeElement, `after ${name}`).not.toBe(document.body);
+}
+export const key = (name, { shift = false } = {}) => act(() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: name, shiftKey: shift, bubbles: true, cancelable: true })); });
+
+// ── Everything that is there to see ─────────────────────────────────────────
+
+const inkOf = (el) => { for (let n = el; n?.nodeType === 1; n = n.parentElement) if (n.style.color) return n.style.color; return ''; };
+const GAIN = [C.up, C.bank], LOSS = [C.down, C.out];
+/** A number that says which way it goes, with the color it is written in. */
+const signed = (node) => { const words = node.data.trim(), ink = /^[+\u2212]\d/.test(words) && inkOf(node.parentElement); return ink ? { words, up: words[0] === '+', gain: GAIN.includes(ink), loss: LOSS.includes(ink) } : null; };
+const HOW = ['role', 'aria-label', 'aria-pressed', 'aria-expanded', 'aria-current', 'aria-modal'];
+
+/**
+ * The whole screen as a list of words, in its order: every text, how every button stands, every icon and every figure,
+ * and how a number is colored. It leaves out what is only design: sizes, places and the other colors.
+ */
+export function seen(el = scope(), found = []) {
+  if (el.tagName === 'STYLE' || el.style.visibility === 'hidden') return found;
+  const how = HOW.filter((name) => el.hasAttribute(name)).map((name) => `${name} ${el.getAttribute(name)}`);
+  if (el.disabled) how.push('off');
+  if (el.dataset.figure) how.push(el.dataset.figure, el.dataset.side, el.dataset.mood);
+  if (el.tagName === 'svg' && el.classList.contains('lucide')) how.push([...el.classList].find((name) => name.startsWith('lucide-')));
+  if (how.length) found.push(`{${how.join(', ')}}`);
+  for (const node of el.childNodes) {
+    if (node.nodeType === 1) seen(node, found);
+    else if (node.nodeType === 3 && node.data.trim()) { const n = signed(node); found.push(n ? `${n.words}${n.gain ? ' (gain)' : n.loss ? ' (loss)' : ''}` : node.data.trim()); }
+  }
+  return found;
+}
+
+const points = (n) => `${n < 0 ? '\u2212' : ''}${Math.abs(n).toLocaleString('en-US')}`;
+
+/** What has to be true of every screen: each button has a name, nothing is broken, no gain is written in red, and the score is the week's own. */
+export function sound(game) {
+  const facts = game.snapshot();
+  for (const b of all('button')) {
+    expect(said(b), b.outerHTML.slice(0, 200)).not.toBe('');
+    expect(b.parentElement.closest('button')).toBeNull();
+    expect(b.getAttribute('type')).toBe('button');
+  }
+  const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(text()).not.toMatch(/undefined|NaN|\[object|null/);
+  const wrong = [], look = (el) => el.childNodes.forEach((node) => { if (node.nodeType === 1) look(node); else if (node.nodeType === 3) { const n = signed(node); if (n && (n.up ? n.loss : n.gain)) wrong.push(n.words); } });
+  look(scope());
+  expect(wrong).toEqual([]);
+  if (facts.stage === 'week' && !over()) {
+    const [mine, theirs] = [facts.me.name, facts.rival.name].map((name) => all('div').find((el) => el.children.length === 0 && el.textContent === name)?.nextElementSibling.textContent);
+    expect([mine, theirs]).toEqual([points(facts.week.mine), points(facts.week.theirs)]);
+  }
+}

@@ -2,177 +2,199 @@
 //
 // src/components/Flagship/FlagshipGame.jsdom.test.jsx
 //
-// THE GAME, RENDERED AND CLICKED. The sample week is played on a phone and on
-// two widths of a desktop, from the loadout to the record, by pressing buttons
-// by the names a screen reader says. At every stop the screen has to hold
-// together: every button has a name, every score is the week's own, nothing is
-// broken. The agents' figures (WebGL) and the app's chart (canvas) are
-// replaced by stand-ins; the clocks are vitest's.
+// THE GAME, PLAYED ON A SCREEN. The sample week is pressed through on a phone
+// and on two widths of a desktop, from the loadout to the record, and at every
+// stop the screen has to hold together (__fixtures__/onScreen.js sound) and to
+// read the way it was written down. After it the longer ways through the game:
+// a stock's own page, the lineup, the Huddle, the loadout, the draft and the
+// preview. What every single press does stands in presses.jsdom.test.jsx.
 
 import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-const charts = vi.hoisted(() => []);
-vi.mock('../AgentForm/AgentForm', () => ({ default: ({ archetype, allegiance, label }) => <i data-figure={archetype || 'shadow'} data-side={allegiance} role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true} /> }));
-vi.mock('../Research/StockChart', () => ({ default: (props) => { charts.push(props); return <div data-chart />; } }));
-
-import { createSampleGame } from '../../flagship/sample/sampleGame.js';
-import FlagshipGame from './FlagshipGame';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DOCKED, PHONE, ROOMY, SCREENS, all, buttons, dialog, has, key, lastChart, onScreen, press, render, reopen, said, seen, show, sound, text, until, wait } from './__fixtures__/onScreen.js';
+import { fingerprint } from '../../flagship/__fixtures__/weeks.js';
 import FlagshipPreview from './FlagshipPreview';
 import { pageModel } from './model/pageModel';
 import { START } from './uiState';
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+onScreen();
 
-const PHONE = 390, DOCKED = 1000, ROOMY = 1440;
-const MINUS = '\u2212';
-const points = (n) => `${n < 0 ? MINUS : ''}${Math.abs(n).toLocaleString('en-US')}`;
+/** What every screen of the usual week says: by stop, on each of the three widths. */
+const SAID = {};
 
-// ── A screen reader, more or less ───────────────────────────────────────────
+describe('the whole week, pressed through', () => {
+  it.each(SCREENS)('goes from the loadout to the record on %s, 709 to 612', async (_, width) => {
+    const game = show(width), facts = () => game.snapshot(), phone = width === PHONE, phase = (name) => until(() => facts().phase === name);
+    const stop = (name) => { sound(game); (SAID[name] ??= {})[width] = fingerprint(seen()); };
+    /** Presses something, looks at what opens, and goes back. */
+    const visit = (name, what, back = what) => { press(what); stop(name); press(back); };
+    const huddle = (open = true) => { if (phone) press(open ? /^Huddle\. / : 'Close the Huddle'); };
 
-const unseen = (el) => { for (let n = el; n?.nodeType === 1; n = n.parentElement) if (n.style.visibility === 'hidden' || n.getAttribute('aria-hidden') === 'true') return true; return false; };
-/** What it says: a button or a picture its label, else the words inside; any other part its label and then what is in it. */
-function said(el) {
-  const label = el.getAttribute('aria-label'), within = () => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.data : n.nodeType !== 1 || n.tagName === 'STYLE' || unseen(n) ? '' : said(n))).join(' ').replace(/\s+/g, ' ').trim();
-  return label !== null && (el.tagName === 'BUTTON' || el.getAttribute('role') === 'img') ? label : [label, within()].filter(Boolean).join(': ');
-}
-/** What can be reached: a page over everything takes the whole screen. */
-const over = () => [...document.querySelectorAll('[aria-modal="true"]')].pop();
-const scope = () => over() || document.body;
-const all = (selector) => [...scope().querySelectorAll(selector)].filter((el) => !unseen(el));
-const buttons = (name) => all('button').filter((b) => name === undefined || (typeof name === 'string' ? said(b) === name : name.test(said(b))));
-const has = (name) => buttons(name).length > 0;
-const text = () => said(scope());
-const dialog = () => over() || all('[role="dialog"]').pop();
+    stop('the loadout');
+    visit('the coaches', /^Coach: /, 'Close');
+    visit('the directions', /^Direction: /, 'Close');
 
-/** Presses a button the way a person does: it has the keyboard first. Whatever becomes of the button, the keyboard is somewhere in the game afterwards. */
-function press(name) {
-  const [button] = buttons(name);
-  if (!button) throw new Error(`there is no button ${name}, only: ${buttons().map(said).join(' | ')}`);
-  if (button.disabled) throw new Error(`${said(button)} cannot be pressed`);
-  act(() => { button.focus(); button.click(); });
-  expect(document.activeElement, `after ${name}`).not.toBe(document.body);
-}
-const key = (name, { shift = false } = {}) => act(() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: name, shiftKey: shift, bubbles: true, cancelable: true })); });
-
-// ── The game on a screen ────────────────────────────────────────────────────
-
-let host, root, problems, asked;
-
-function show(width, { startAt = 'loadout', calm = false, ...props } = {}) {
-  window.innerWidth = width;
-  const game = createSampleGame({ startAt, calm });
-  act(() => { root.render(<FlagshipGame game={game} calm={calm} {...props} />); });
-  return game;
-}
-const wait = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-async function until(done) { for (let n = 0; !done(); n += 1) { if (n > 600) throw new Error(`it never came; the screen says: ${text().slice(0, 400)}`); await wait(100); } }
-
-/** What has to be true of every screen. */
-function sound(game) {
-  const facts = game.snapshot(), seen = text();
-  for (const b of all('button')) {
-    expect(said(b), b.outerHTML.slice(0, 200)).not.toBe('');
-    expect(b.parentElement.closest('button')).toBeNull();
-    expect(b.getAttribute('type')).toBe('button');
-  }
-  const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
-  expect(new Set(ids).size).toBe(ids.length);
-  expect(seen).not.toMatch(/undefined|NaN|\[object|null/);
-  if (facts.stage === 'week' && !over()) {
-    const [mine, theirs] = [facts.me.name, facts.rival.name].map((name) => all('div').find((el) => el.children.length === 0 && el.textContent === name)?.nextElementSibling.textContent);
-    expect([mine, theirs]).toEqual([points(facts.week.mine), points(facts.week.theirs)]);
-  }
-}
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  host = document.createElement('div');
-  document.body.append(host);
-  root = createRoot(host);
-  charts.length = 0;
-  problems = vi.spyOn(console, 'error').mockImplementation(() => {});
-  asked = vi.fn(() => Promise.reject(new Error('the game asks nobody')));
-  vi.stubGlobal('fetch', asked);
-  vi.spyOn(Storage.prototype, 'setItem');
-});
-afterEach(() => {
-  act(() => root.unmount());
-  host.remove();
-  expect(problems.mock.calls).toEqual([]); // React has nothing to complain about
-  expect(asked).not.toHaveBeenCalled();
-  expect(Storage.prototype.setItem).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(0); // jsdom tells about a new focus a moment later
-  expect(vi.getTimerCount()).toBe(0); // no clock runs on after the game has left the screen
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-});
-
-describe.each([['a phone', PHONE], ['a small desktop', DOCKED], ['a desktop', ROOMY]])('the whole week, pressed through on %s', (_, width) => {
-  const phone = width === PHONE;
-
-  it('goes from the loadout to the record, 709 to 612', async () => {
-    const game = show(width), facts = () => game.snapshot(), phase = (name) => until(() => facts().phase === name), stop = () => sound(game);
-    const huddle = () => { if (phone) press(/^Huddle\. /); };
-    stop();
     press('Enter the draft');
-    for (let k = 0; k < 4; k += 1) {
+    for (let round = 1; round <= 7; round += 2) {
       await until(() => !facts().state.draft.running);
-      stop();
+      stop(`pick ${round}, yours`);
+      if (round === 1) { visit('a stock of the board', /^VST, /); visit('a stock nobody studied', /^COST, /); visit('a plan in the draft', 'See the plan for GEV', /^Close/); }
       press(/^Draft /);
       await wait(900);
-      stop();
+      stop(`pick ${round}, and the others`);
     }
     await until(() => has('Go to your match'));
-    stop();
     press('Go to your match');
-    stop();
 
+    stop('Monday morning');
+    visit('one of ours', 'RCL, your Star');
+    visit('one of theirs', 'TSLA, Maya\'s Star');
+    press('Lineup');
+    stop('the lineup');
+    visit('a stock picked up', /^GEV, Star/);
+    press('Free agents');
+    stop('the free agents');
+    press(/^CEG, /);
+    stop('one from the list');
+    press('Group');
+    stop('the group');
+    if (has('Cup')) { press('Cup'); stop('the cup'); press(buttons('Group').pop()); }
+    huddle();
+    visit('a question to both', 'Who worries you?');
+    for (const part of ['Plans', 'Record', 'Now']) { press(part); stop(`the Huddle, ${part}`); }
+    huddle(false);
+
+    press('Match');
     press(/9:10 AM/);
+    await until(() => facts().started);
+    stop('the first bell');
     await wait(2500);
-    stop();
+    stop('Monday runs');
     await phase('check');
-    stop();
-    if (phone) press(/2:00 PM/);
+    stop('2:00 PM');
+    press('Lineup');
+    stop('the lineup, locked');
+    visit('tomorrow', 'Tue', 'Mon');
+    press(phone ? /2:00 PM/ : 'Match');
+    for (const part of ['Plans', 'Record', 'Now']) { press(part); stop(`they split, ${part}`); }
     press(/^Side with Coach/);
-    stop();
+    stop('the player\'s word');
     await phase('after');
-    stop();
+    stop('Monday\'s close');
     expect(facts().week).toEqual({ mine: 215, theirs: 112 });
-    if (phone) press('Close the Huddle');
-    for (const tab of ['Lineup', 'Free agents', 'Group', 'Match']) { press(tab); stop(); }
+    huddle(false);
+    for (const tab of ['Lineup', 'Free agents', 'Group', 'Match']) { press(tab); stop(`Monday's close, ${tab}`); }
     press(/4:00 PM/);
     await phase('before');
-    stop();
+    stop('Wednesday morning');
 
     huddle();
-    stop();
+    stop('113 behind');
     press('How can we catch up?');
     expect(text()).toContain(`Looking at ${facts().free().length} free agents`);
+    stop('they look');
     await until(() => !facts().state.looking);
-    stop();
+    stop('what they found');
+    press(/^PLTR, /);
+    stop('no plan yet');
+    press('Make a plan');
+    stop('they write one');
+    await until(() => facts().hasPlan('PLTR'));
+    stop('their plan');
+    press('Shadow says NRG');
     press(/^Sign NRG/);
+    stop('signed');
     press('Dig deeper on NRG');
-    stop();
+    stop('studied tonight');
     expect(facts().signed).toMatchObject({ symbol: 'NRG', drop: 'HOOD' });
     press('Match');
     press(/8:30 AM/);
     await phase('check');
     huddle();
+    stop('Friday, 2:00 PM');
     press(/^Side with Shadow/);
     await phase('over');
-    stop();
+    stop('the last bell');
     press('See what each of you added');
-    stop();
+    stop('the record');
+    press('Plans');
+    stop('the last seven plans');
     expect(facts().week).toEqual({ mine: 709, theirs: 612 });
     for (const words of ['709', '612', 'You won']) expect(text()).toContain(words);
+    huddle(false);
+    for (const tab of ['Lineup', 'Free agents', 'Group', 'Match']) { press(tab); stop(`the end, ${tab}`); }
 
-    if (phone) press('Close the Huddle');
     press(/Final/); // and again from the start
     expect(facts().stage).toBe('loadout');
-    stop();
+  });
+
+  /**
+   * Every word, button, icon and figure at every stop, on December 31, 2026, after the screens had been compared with the
+   * mockup. Changed on purpose? Then `npx vitest run src/components/Flagship -u` writes the new ones down.
+   */
+  it('says what it said on December 31, 2026, on all three', () => {
+    expect(Object.fromEntries(Object.entries(SAID).map(([stop, by]) => [stop, [PHONE, DOCKED, ROOMY].map((width) => by[width] ?? 'not there').join(', ')]))).toMatchInlineSnapshot(`
+      {
+        "113 behind": "9f2908b0, 9f4f5a0b, 885f2e4b",
+        "2:00 PM": "ffccaef0, ac8ef135, aa1fa5f8",
+        "Friday, 2:00 PM": "417e2dfb, da76ec71, 2414f28f",
+        "Monday morning": "062bc959, 62d96352, a53a825c",
+        "Monday runs": "043939c0, f20fac78, e1e286da",
+        "Monday's close": "6555428e, ff723763, 964021fb",
+        "Monday's close, Free agents": "99aa51f6, 861672f0, c86cc0d6",
+        "Monday's close, Group": "a0220367, 0b48148e, 46d7144d",
+        "Monday's close, Lineup": "f1320130, 7c4588f7, f20748c9",
+        "Monday's close, Match": "24543c97, ff723763, 964021fb",
+        "Wednesday morning": "7219b990, 9f4f5a0b, 885f2e4b",
+        "a plan in the draft": "1c8f6452, d7383bd0, 08a9d1d8",
+        "a question to both": "50be0f9a, 5fc55db1, 7b3f7498",
+        "a stock nobody studied": "6d00c75f, 5091c7b6, 0aa0542c",
+        "a stock of the board": "e2463c2a, 20cd26b1, e594b007",
+        "a stock picked up": "0220cf83, ee0f6075, c63f858b",
+        "no plan yet": "a7906425, c39a05cc, d9506132",
+        "one from the list": "5e1d1042, 05a49b61, 7a6f1543",
+        "one of ours": "1a103351, 13bf9793, 7fc85c2d",
+        "one of theirs": "465641c2, 9283644a, 6c371dd6",
+        "pick 1, and the others": "4a0d2f96, 01e6f92d, c29c6f4c",
+        "pick 1, yours": "356a9d24, 31fc6e41, daec51a3",
+        "pick 3, and the others": "a6fdb0cd, 5866cbb4, 47d812ad",
+        "pick 3, yours": "5f93cccf, 93df8b80, e3298cd9",
+        "pick 5, and the others": "4d852f32, 54bf228b, 63c82cf7",
+        "pick 5, yours": "22010601, fc3c185c, ecd2c20a",
+        "pick 7, and the others": "860b821c, fbd19dd7, fbd19dd7",
+        "pick 7, yours": "23dbfb23, 04bf93b6, 8e89a416",
+        "signed": "d742eae8, bd364e03, 61475f85",
+        "studied tonight": "8982e3aa, 2e146793, 7d760371",
+        "the Huddle, Now": "66d05cb1, ca8e0436, 44cdc8a7",
+        "the Huddle, Plans": "009e885e, 8fffb0d3, 46513d24",
+        "the Huddle, Record": "566882fb, 46578178, 5df54d81",
+        "the coaches": "ca69241b, 26e38397, 26e38397",
+        "the cup": "4e616943, 3590a556, not there",
+        "the directions": "f2e5aa82, d77df078, d77df078",
+        "the end, Free agents": "63d5a5b6, 6aa0b309, 8ae24893",
+        "the end, Group": "957ac9c5, 3c2529bd, e3930d84",
+        "the end, Lineup": "4cc34cea, e175d92d, 48d24dbf",
+        "the end, Match": "7f916b35, d0cf842e, 6ce25459",
+        "the first bell": "459530ba, f7bd9d44, e4cbb35c",
+        "the free agents": "fa72ae68, 469e6484, b5c0bfde",
+        "the group": "81172e63, ca8e0436, 44cdc8a7",
+        "the last bell": "7c6bac54, 88b77454, 0edd3ec5",
+        "the last seven plans": "dd55f8a0, d0cf842e, 6ce25459",
+        "the lineup": "f51dd439, 1612b1c2, 51236d84",
+        "the lineup, locked": "a12de19a, 6dc47516, 13676142",
+        "the loadout": "0ecdac62, f7d2755b, f7d2755b",
+        "the player's word": "1e8fd48f, 83cfe1e1, e2906bc8",
+        "the record": "937e2302, ac0e21d4, d91061d3",
+        "their plan": "c7e9de65, de5395c8, 69fe7276",
+        "they look": "1467b196, 40687d9b, d422c9f1",
+        "they split, Now": "84734679, ac8ef135, aa1fa5f8",
+        "they split, Plans": "c1b5a030, a7d2bfcc, 711c07ad",
+        "they split, Record": "c30564af, b5669fd3, e37249fe",
+        "they write one": "0d8c1add, d6144bbc, 73e21236",
+        "tomorrow": "b488f5ae, ac121d76, 7f8c34fa",
+        "what they found": "8561567a, 8811ed27, 625ba935",
+      }
+    `);
   });
 });
 
@@ -224,7 +246,7 @@ describe('a stock\'s own page', () => {
     press('Chart');
     await act(async () => { await vi.dynamicImportSettled(); });
     expect(document.querySelector('[data-chart]')).not.toBeNull();
-    const { ruleMarks } = charts[charts.length - 1];
+    const { ruleMarks } = lastChart();
     expect(ruleMarks.plan).toMatchObject({ target: gev().bank, stop: gev().out });
     press('BaggerBomb');
     sound(game);
@@ -341,13 +363,12 @@ describe('the draft', () => {
 
 describe('the preview', () => {
   afterEach(() => { window.history.replaceState(null, '', '/'); });
-  const preview = (search, props) => { window.innerWidth = PHONE; window.history.replaceState(null, '', `/${search}`); act(() => { root.render(<FlagshipPreview {...props} />); }); };
+  const preview = (search, props) => { window.innerWidth = PHONE; window.history.replaceState(null, '', `/${search}`); render(<FlagshipPreview {...props} />); };
 
   it('opens where the address says, or at the start', () => {
     preview('?flagship=1&at=wednesday');
     expect(has(/8:30 AM/)).toBe(true);
-    act(() => root.unmount());
-    root = createRoot(host);
+    reopen();
     preview('?flagship=1&at=nowhere');
     expect(has('Enter the draft')).toBe(true);
   });
@@ -357,7 +378,7 @@ describe('the preview', () => {
     const game = document.querySelector('[data-flagship]');
     expect(game.style.paddingBottom).toContain('64px');
     expect(document.querySelector('style').textContent).toContain('button[aria-label="Report a bug"]');
-    act(() => { root.render(<FlagshipPreview isDesktop />); });
+    render(<FlagshipPreview isDesktop />);
     expect(game.style.paddingBottom).toBe('0px');
   });
 });
