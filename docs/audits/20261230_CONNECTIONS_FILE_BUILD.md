@@ -764,7 +764,7 @@ The reader's finding LA-3 was run again here and stands: the pack command with `
 
 ## 17. The second reading, the last step at no cost, and the record as it is written
 
-Added Friday, January 1, 2027, 3:34 AM US Central. **No run was made for this section and nothing was sent: $0.** No search, no model call through the script, no key read. **$1.5997 of the $6.00 cap stays unspent, and no go covers any run.** Counts only: no sentence, no site's name and no text of the price vendor's stands here. Companies are named by their tickers and rows by their pair ids. Lines are those of `8c8b4e382`, set by a script from the committed files (VERIFIED).
+Added Friday, January 1, 2027, 5:45 AM US Central. **No run was made for this section and nothing was sent: $0.** No search, no model call through the script, no key read. **$1.5997 of the $6.00 cap stays unspent, and no go covers any run.** Counts only: no sentence and no text of the price vendor's stands here, and no site's name but sec.gov, which the page itself names. Companies are named by their tickers and rows by their pair ids. Lines are those of `b1b155085`, set by a script from the committed files (VERIFIED).
 
 **Writing the record was not an approval.** Nothing in the record, in the file the screens will read or on the final sheet is approved. The founder approves the sentences and the company lines from the final sheet (`docs/audits/20270101_CONNECTIONS_FINAL_SHEET.md`) before anything merges.
 
@@ -793,8 +793,8 @@ The plan thread's page of Friday, January 1, 2027, 2:35 AM accepts the second re
 |---|---|---|
 | 1. The link of `fast-links__copper` changes to the filing | **Changed.** The filing was opened on sec.gov with the chat's own browser, never with the script. Every word of the quote stands there once; one apostrophe is typographic there and straight in the stored quote, which is the tool's own way of storing such marks | the answer's `link` under run 2 |
 | 2. `data-centers__grid-equipment`: open the Eaton filing; change the link only if the quote stands there | **The link stays.** The quote does not stand in that filing: not in its main document, and not in the whole text of the submission. Two looks, then written down. Nothing else was opened on the web | section 17.8 |
-| 3. AR, AXTI and OSK come back, each in the place both readers of run 1b passed it for | **Back**, by a rule and not by hand: a company that both readers of an earlier run passed for a place stays when a later run's code left it out. Its value is the later run's where that run has one, else the earlier run's | `scripts/connections/record.mjs:724` |
-| 4. ETN comes back: a big company shows no line | **Back**, by a rule: a company on the big side that a run's readers took out comes back on the fresh reader's yes to the place's question alone | `scripts/connections/record.mjs:743` |
+| 3. AR, AXTI and OSK come back, each in the place both readers of run 1b passed it for | **Back**, by a rule and not by hand: a company that both readers of an earlier run passed for a place stays when a later run's code left it out. Its value is the later run's where that run has one, else the earlier run's | `scripts/connections/record.mjs:755` |
+| 4. ETN comes back: a big company shows no line | **Back**, by a rule: a company on the big side that a run's readers took out comes back on the fresh reader's yes to the place's question alone | `scripts/connections/record.mjs:774` |
 | 5. ENSG and MKSI stay out | They stay out, with no change of code: ENSG is too big for the smaller side of its place, and the fresh reader said no to both questions for MKSI | |
 | 6. The stricter check of the readers stands, with the six answers of yes, the one line question and the refusal of a failed reading whole | No change | |
 | 7. The source refused on `water__power-plants` stays held out | No change | |
@@ -804,11 +804,11 @@ The plan thread's page of Friday, January 1, 2027, 2:35 AM accepts the second re
 
 The design thread wrote twelve new lines (`companies.newLines`): eleven companies, one of them in two places.
 
-**Code first.** The tool's own checks of a line were run on all twelve before any reader saw them: the length, the words a line may not hold, and that it is not the vendor's text. **All twelve pass; code refused none.**
+**Code first.** The tool's own checks of a line were run on all twelve before any reader saw them: the length, the words a line may not hold, and that it is not the vendor's text. **All twelve pass; code refused none.** At that time the check was made by a script of this chat's, outside the tool: the review found that the tool itself did not make it at the door a later line comes in by (finding X-1, section 17.9). Since the mend the tool makes it there, against the description the run read (`scripts/connections/record.mjs:154`). A line code refuses counts as a no, whatever its reader said, and the command and the sheet tell it. The mended tool made the record again from both runs: the same bytes, and it refuses none of the twelve.
 
 **One fresh Sonnet 5.6 reader, alone.** It was shown each company's whole description as run 2 read it, and the new line, and asked the tool's own line question, the one all 42 were asked in the second reading: is the line true to the description and plain. It was told that an easier word for the same thing counts as a yes. It was shown no place. It was not told which lines are new, which are planted, or what a no does. The pack's folder has a name that tells nothing.
 
-**Four planted lines.** Each is the list's own line of a company of an unrelated trade, set beside another company's description. Code checks that a planted line shares no word with the description it stands beside (`scripts/connections/readers.mjs:580`), so that it cannot be true by chance. The order of the sixteen comes from a random seed. Which lines were planted was written into a file in run 2's folder before the reader started (3:11 AM).
+**Four planted lines.** Each is the list's own line of a company of an unrelated trade, set beside another company's description. Code checks that a planted line shares no word's start with the description it stands beside (`scripts/connections/readers.mjs:583`): the first four letters of each word of three letters or more. That makes a fit by chance unlikely, not impossible: code sees no other word for the same thing, and no three-letter word beside its plural (finding D-2). The measure is the reader's own four refusals. The order of the sixteen comes from a random seed. Which lines were planted was written into a file in run 2's folder before the reader started (3:11 AM).
 
 | | |
 |---|---|
@@ -820,13 +820,13 @@ The design thread wrote twelve new lines (`companies.newLines`): eleven companie
 | Companies that stay out on a no | None |
 | AR, AXTI and OSK | Back whatever the reader says; it passed all three lines, so each shows its new line |
 
-**What a yes does.** The list takes the line: the eleven passed lines are set into `scripts/connections/list.json` byte for byte, and no other byte of the list changed (74,021 bytes before, 74,011 after). A test holds them under their own place and ticker by a hash taken from the design thread's file, and holds that the refused one is not set in (`scripts/connections/list.test.js:59`). The record takes a line the list got after a run only with the reader's yes to that very line and with the reader's own check passed (`scripts/connections/record.mjs:711`, `scripts/connections/record.mjs:308`). The answer brings all twelve answers, the no too; a no changes nothing.
+**What a yes does.** The list takes the line: the eleven passed lines are set into `scripts/connections/list.json` byte for byte, and no other byte of the list changed (74,021 bytes before, 74,011 after). A test holds them under their own place and ticker by a hash taken from the design thread's file, and holds that the refused one is not set in (`scripts/connections/list.test.js:59`). The record takes a line the list got after a run only with the reader's yes to that very line, where code's own checks of a line pass, and with the reader's own check passed (`scripts/connections/record.mjs:742`, `scripts/connections/record.mjs:329`). The answer brings all twelve answers, the no too; a no changes nothing.
 
-The code for the reader: the planted lines (`scripts/connections/readers.mjs:588`), the pack (`scripts/connections/readers.mjs:609`) and the score (`scripts/connections/readers.mjs:678`).
+The code for the reader: the planted lines (`scripts/connections/readers.mjs:591`), the pack (`scripts/connections/readers.mjs:612`) and the score (`scripts/connections/readers.mjs:681`).
 
 ### 17.4 The eleven source names
 
-The design thread gave a new short name for the source of eleven rows (`sourceNames`; its twelfth key, `__note`, is its own comment and no name). A name is taken only where the tool's own check of a source's name passes it, with the row's title, the link the record holds and the extracts of the same result (`scripts/connections/record.mjs:633`). **All eleven were taken; the check refused none, and none was left unused.**
+The design thread gave a new short name for the source of eleven rows (`sourceNames`; its twelfth key, `__note`, is its own comment and no name). A name is taken only where the tool's own check of a source's name passes it, with the row's title, the link the record holds and the extracts of the same result (`scripts/connections/record.mjs:658`). **All eleven were taken; the check refused none, and none was left unused.**
 
 **Only the name changed.** The record as the second reading left it, made in memory by the code of `03763209f`, was set beside the written record, field by field: the same 50 pairs in the same order; 39 rows are the same in every field; `source` differs on exactly the eleven named rows; `url` differs on exactly one, `fast-links__copper`; and on one row the words the record keeps as seen for its name changed with the name. No fact, quote, sentence, title or day differs.
 
@@ -841,8 +841,8 @@ The answers of run 1b, run 2, the second reading and this page stand in one answ
 | `record.mjs --check` and `build.mjs --check` | The record keeps its rules. The made file matches |
 | What the command told while it wrote | Two map rows cut from a full group, as before (`materials-and-gases__nuclear-fuel`, `power-plants__building-crews`; each pair stands on its other place's map), and that run 1b holds pages of 7 pairs the list no longer has. Nothing else: no name refused, no name unused, no row left unread |
 | Who reads the made file | No app file and no server file imports it |
-| The final sheet | `docs/audits/20270101_CONNECTIONS_FINAL_SHEET.md`, made by code from the written record the way the build makes the file (`scripts/connections/sheet.mjs:497`): by place, every living row's sentence, fact, source name, day and link, every smaller company with its line, the big ones by name. Its first lines say that the founder has not approved it |
-| No vendor's description on it | Checked the way the last sheet was: the final sheet, the record and the made file against every description of both runs, in runs of 45 letters. No company's line and no company's name shares such a run. The only shared runs stand in a row's fact or quote, which the record's own check holds to the web source's page; the sheets that are already committed hold the same ones. No market value stands in any of the three |
+| The final sheet | `docs/audits/20270101_CONNECTIONS_FINAL_SHEET.md`, made by code from the written record the way the build makes the file (`scripts/connections/sheet.mjs:503`): by place, every living row's sentence, fact, source name, day and link, every smaller company with its line, the big ones by name. Its first lines say that the founder has not approved it |
+| No vendor's description on it | Checked the way the last sheet was: the final sheet, the record and the made file against every description of both runs, in runs of 45 letters. No company's line and no company's name shares such a run. That comparison can show nothing about a line, which has 40 letters at most (finding X-2): the lines are held by the rule of four words in a row, by code during a run and, for a line the list got later, by the same check at the record's door (section 17.3). The only shared runs stand in a row's fact or quote, which the record's own check holds to the web source's page; the sheets that are already committed hold the same ones. No market value stands in any of the three |
 
 ### 17.6 The final counts
 
@@ -879,10 +879,144 @@ The answers of run 1b, run 2, the second reading and this page stand in one answ
 3. That the readers were Sonnet 5.6 is what this chat's tool for starting them says.
 4. Which answers stand in the answer file is my script's work from the design thread's file, the reader's score and the earlier answer file. Nothing in the tool holds the answer file to the design thread's file; the tests of the list hold the eleven lines to it.
 5. The record's own check of a written record cannot tell whether the run named beside an earlier line was a real run (as before).
-6. No permanent test holds the final sheet document to the record. It was compared by command: the command prints the committed document byte for byte.
+6. (Closed in the review.) A test now holds the final sheet document to the record (`scripts/connections/sheet.test.js:1667`).
 7. The limits of section 16 and of the second reading's report stand as they were: how many readers' yes a row needs comes from the answer file alone; nothing in the tool stops a second reading of a row the design thread said stays out; reader A is known by its place in the answer file.
 8. No screen reads the file yet, so nothing was looked at in the app.
 9. I did not read the 50 quotes against the web myself, but for the two filings.
+
+### 17.9 The build rules' review, once (Friday, January 1, 2027)
+
+The review the build rules ask of a change this size was run once, after the record was written, over the branch's whole change against main, on commit `46c495b75`.
+
+**Who read.** Seven readers, each alone on its own copy of that commit (an archive of the commit without the experiments folder, the packages linked, its files matched to the commit by hash), each with one lens: the money, the keys, the hosts and the go (M); the run (R); the checks, "no source, no connection" (C); the readers' tool (D); the record (K); the sheets and the made file (S); and the whole across: the allowed files, the documents, what is private (X). Then an eighth, the tests (T), the one reader that changes code, last and on its own copy: it planted faults of its own. **Every finding was then handed to a second reader on a copy of its own, told to refute it with a concrete case.** The readers got the seven pages word for word. All were Sonnet 5.6, by what this chat's tool for starting them says.
+
+**What the readers were forbidden, counted from their own logs.** Twenty-two helpers worked on this review in all: the eight readers, their eight second readers, three readers of the mends and their three second readers (17.10). None opened the web and none started a helper. One reader (lens C) called the advisor tool once, against its rules; by its own word it asked how to go about the work, and each of its eight findings was tried by a second reader who did not call it. One reader (lens M) made an empty file beside its copy and removed it. None opened the runs' folder or any folder it was forbidden: where a log names one, it is a search for the word inside the helper's own copy. The tests' reader noted that one older row asks whether the runs' folder exists, and reads nothing in it.
+
+**The findings, by grade** (counted by script from the readers' own reports):
+
+| Grade given by the reader | Findings | Confirmed by the second reader | Refuted |
+|---|---|---|---|
+| Blocker | 0 | 0 | 0 |
+| Major | 1 | 1 | 0 |
+| Minor | 21 | 20 | 1 |
+| Note | 14 | 12 | 2 |
+| **All** | **36** | **33** | **3** |
+
+The second readers graded the confirmed ones themselves: one major (X-1), 17 minor and 15 notes.
+
+**What was mended, in one round** (each with a test row; the row's name holds the finding's id). The mends to code are commit `b7a875d31`:
+
+| Finding | What was wrong | The mend |
+|---|---|---|
+| X-1 (major), C-1 | The tool never ran code's own check against the vendor's text on a line the list got after a run. The page says the tool's checks of a line are not loosened. The check had been made for the twelve, but by a script outside the tool | The record's door for such a line makes code's three checks of a line itself, against the description that run read. A line code refuses counts as a no, whatever its reader said; the command and the run's sheet tell it, and it is not counted as passed (`scripts/connections/record.mjs:739`). The border is the run's own: five words in a row |
+| K-2 | The record's own rules let a key pass that the record does not write, so a market value or a description added by hand would have stood unseen | The rules refuse every key but the ones the record writes (`scripts/connections/record.mjs:873`) |
+| C-2, S-4 | The rules held a written link to "https" only, by what a web-address parser makes of it, and a day to being a calendar day only | A written link is the very https address it is written as, with no blank in it, and from no site that is never a source; a written day lies in the run's 36 months (one month more, since the record holds the day of its last run alone) and not in the days to come (`scripts/connections/record.mjs:950`). The answer's door for a changed link is held the same way |
+| C-3 | A company could stand in the record with another name than the list's | A company the list names stands with the list's name (`scripts/connections/record.mjs:976`). Left as it was, on purpose: a company a run adds stands on the smaller side without being on the list; the record holds none |
+| D-4 | In the second reading of companies, a planted company counted as refused on a no to its line alone, though a big company comes back on the place's question alone | A planted company counts as refused only on a written no to the place's question (`scripts/connections/readers.mjs:546`). The real second reading refused all four on that very question, so its result stands |
+| S-1 | A run's sheet made from readers who failed their own check still opened with its count of living rows | Such a sheet says in its first lines that no row and no company of it counts (`scripts/connections/sheet.mjs:367`) |
+| R-1 | A run that stopped on an error of its own was told on its sheet as ended "at its end" | The sheet says so in its first lines and where it tells how the run ended, without the error's own words (`scripts/connections/sheet.mjs:368`). The run's own summary file still says "to the end" beside the error: that file is written by a script this step may not change. Neither real run stopped on an error |
+| S-2 | No test held the final sheet document to the record (refuted as a finding, since section 17.8 said so; closed all the same) | A test holds it (`scripts/connections/sheet.test.js:1667`) |
+| D-2, X-2, X-3 | Three sentences of this section and two comments claimed more than the code or a check shows | Set right in 17.3 and 17.5 and in the comments |
+
+**The mends changed nothing that is written.** The mended tool made the record again from both runs with the same answer: the same bytes. The made file and the final sheet are unchanged. The mended tool's own check refuses none of the twelve lines.
+
+**What was left, and why.** One round of mends was allowed, and the page names the files this step may change: not the run, the money, the checks, the prompts or the build script, and of the readers' tool only the companies' part.
+
+| Finding | What it is | Why it is left |
+|---|---|---|
+| K-1 (minor) | A company that a run read with another line than the list's, with no fresh yes to the list's line, is left out even where both readers of an earlier run passed it, or where it is a big company that shows no line | It leaves out and never lets in, and no company of the written record is touched by it: the five that are not in the file are out for other reasons. A test row holds the present reading on purpose. The second reader tried a two-line mend that gives what the pages say, and found that a careless one shows a line nobody read. It is for the plan thread |
+| D-1 (minor) | The rows' own check counts a planted row that one reader skipped and the other passed as caught | The rows' part of the readers' tool may not change. In all three real readings of rows both readers refused 12 of 12 planted rows, with no answer missing |
+| C-5 (minor) | The limit of section 7 about units says too little: a unit word in small letters is never looked up in the source, and a money sign is not compared | The checks may not change. A script went over the 50 facts: no unit word and no money sign stands in a fact that its quote lacks (one writes "percent" where the quote has the sign) |
+| C-6 (minor) | A decimal comma in a source would be read as a number ten times larger | The checks may not change. No quote and no fact of the 50 holds one |
+| C-7 (minor, in half) | A company's name and a plain word are compared without their capitals. The other half, a source's name found in another extract, is what a page allows | The checks may not change. The two readers of every row are the net |
+| C-4 (note) | The names a row "saw" in another extract vouch for themselves in the written record, which keeps no extract | By design: the vendor's and the web's text stay in the run's folder |
+| D-3 (note) | A planted "plan told as done" row always shows one extract | The rows' part may not change; the readers are not told that rows are planted |
+| D-5 (note) | An id written twice in a reader's answer is read as its last | None of the 12 real answer files holds an id twice |
+| D-6, M-1 (notes) | The readers' command checks little about the folder it is given, writes a second score over the first, and a damaged page's error may print a piece of its text to the terminal | The rows' part may not change. Nothing of it reaches a committed file; a second score is what the page's own second pair of readers needs |
+| S-3 (note) | A run's sheet counts its living rows before a place the design thread drops, and names the drop lower down | No place is dropped in the answer the record is made from |
+| S-5 (note) | A sheet's cell does not escape a dollar sign, which a viewer may take for maths where two stand in one cell | The final sheet holds none |
+| R-2, R-3 (notes) | A pair whose search was never sent counts as looked up; the price vendor is read once a company a place, so a company in two places is read twice | The run and the money seam may not change; the sheet names each pair that was not sent |
+| X-4 (note) | The runs' folder is written with its full path in the script | The page itself names that folder; the script may not change |
+| C-8, S-2 | Refuted by their second readers | |
+
+**The tests' reader (T) came back after the other mends had been read.** It planted 153 faults of its own in the code of that commit: 135 were caught and 18 survived. It made seven findings from them, none a blocker and none major: six confirmed, one refuted. They are about what the tests hold, not about what the code does. **Its rows were added as the tail of the same one round: test rows only, no code of the tool** (`b1b155085`).
+
+| Finding | What no row saw | What was done |
+|---|---|---|
+| T-3 (minor) | A description cut to its first 200 letters in the fresh reader's pack, for companies and for lines. The pages say the reader sees the whole description | Two rows: a description of over a thousand letters stands whole in each pack (`scripts/connections/readers.test.js:819`, `scripts/connections/readers.test.js:990`) |
+| T-4 (minor) | A smaller company's line printed raw on the final sheet, where a cell mark or a tag in it would break the founder's table | One row (`scripts/connections/sheet.test.js:1773`) |
+| T-5 (minor) | The two borders of the counts at the final sheet's head: a place with exactly three rows, a place with exactly two smaller companies. The second reader counted the border in the written record: 4 places with exactly three rows, 12 with exactly two smaller companies | One row with both halves (`scripts/connections/sheet.test.js:1784`). The row that holds the final sheet's document to the record holds both borders too, on today's record |
+| T-6 (minor) | Three things a run's sheet would say that are not so: an earlier run's changed source name told as this run's, another run's counts of a later reading, and "in the file" beside a company the answer drops | Three expectations inside two older rows (`scripts/connections/sheet.test.js:1502`, `scripts/connections/sheet.test.js:1625`, `scripts/connections/sheet.test.js:1628`) |
+| T-1 (minor; a note by the second reader) | The record changed by hand within its own rules, and the file made again from it: a fact, a quote and a source name that keep the same names, a line with any run named beside it, a company that is not on the list, a row or a company taken out | Left. The record is written by the tool from the runs' folder, and no test may reach that folder. Since the mends the rules refuse a key the record does not write, a name that is not the list's, a link that is not plain https or is from a site that is never a source, and a day outside the window. What is left is limit 5 of 17.8 |
+| T-7 (note) | Four faults in the money seam that its rows do not see: two numbers the rows work out with the numbers themselves, one border between answers of the model vendor that stop a run at once and those that do not, and the refusal of a free read once the cap is passed | Left. The money seam may not change in this step, no run is left under any go, and none of the four can spend: the second reader names a row for each, for whoever next opens that file |
+| T-2 | Refuted: section 17.8 had said it. Closed all the same by the row of S-2 | |
+
+Six more of its faults survived and were not graded by it: four are equal in effect to the code, two are far-fetched (its own words).
+
+### 17.10 The readers of the mends
+
+Two fresh readers read the mends alone, each on its own copy of the mended commit `b7a875d31`: one the record's code, the other the sheets, the readers' tool and every new test row. Each of their findings then went to a second reader on a copy of its own. **Ten findings, none a blocker and none major. All ten were confirmed: six minor, four notes. None was mended, because the page allows one round.** By each second reader's word none of them can put anything wrong into the written record or the file the screens read: each leaves something out, refuses a write, or misses a warning.
+
+Both readers took each mend out in their copies and saw its row go red; the second planted 23 faults of its own against the mends, and all 23 were caught. Both found the mends inside the files the page allows, and in the readers' tool inside the companies' part.
+
+| Finding | What it is | What a person who runs the tool later would see |
+|---|---|---|
+| MA-1 (minor) | K-1's gate again, with a new way in through the mend: a later line that its reader passed and code refuses now leaves out a company that both readers of an earlier run passed, where the later run's own code had passed the company | The company is missing, and the sheet says it was read with another line. For the twelve lines of this step code refused none |
+| MA-2 (minor) | **A side effect of the new day rule.** Every row is measured from the day of the last run, with one month more. A later run more than about a month after these, from March 2027 on, would make the tool refuse to write the whole record, for a row that was in date when it was read | The write is refused and names the row. The smallest mend: the record keeps the day of its earliest run and measures from that |
+| MA-3 (minor) | **A side effect of the new name rule.** The record writes a company's name from the run's page, and the rules hold it to the list's name of today. If the list renames a company after a run, the write is refused | The write is refused and names the ticker. The smallest mend: the record writes the list's name where the list has one |
+| MA-4 (note) | A run keeps a search link with a blank inside it; the record's rules now refuse it | The write is refused; the answer's own door for a link can replace it |
+| MA-5 (note) | A link with three slashes, or with an unseen format mark at its end, still passes the new link rule | Nothing, unless such a link comes out of a run or an answer. None of the 50 links is one: each reads back the same from a web-address parser (by script) |
+| MB-1 (minor) | The new warning at a sheet's top looks at its own run's readers only. A later sheet made over an earlier run whose readers failed says nothing of it | A sheet that looks normal, and then the record command refuses |
+| MB-2 (note) | Beside earlier runs, the new sentence "no row and no company of this sheet counts" says more than is so: the earlier runs' rows stand on the sheet too | A reader may think the earlier rows are lost as well |
+| MB-3 (minor) | A run that stopped on an error that carries no message at all is not told on its sheet | The run's command fails, and its sheet does not say so |
+| MB-4 (minor) | One mended comment leaves out that seven small words are skipped as well | Only a reader of the code |
+| MB-5 (note) | **The stricter count of planted companies (finding D-4) was made after the plan thread had accepted the readers' check as it stood** (ruling 6). It refuses more and lets nothing in. The result of the real second reading stands: all four planted companies were refused on the place's question itself (read from that reading's own answers) | A later second reading of companies may be refused whole where the older count took it. For the plan thread to know |
+
+A slip of mine: the copies of these two second readers lacked two papers their brief names (the mends' diff and the findings the mends answer). They judged the code as it stands, and both say so.
+
+**The rows for the tests' reader had a fresh reader of their own**, alone on a copy of `b1b155085`. It planted the eight faults one at a time, and each turned its new row red, for the very thing the row names. It found no expectation that can never fail, nothing that leans on Linux, a time zone or line ends, and no change but to the two test files. It made one finding, a note, and a second reader confirmed it as a note:
+
+| Finding | What it is | What a person who runs the tool later would see |
+|---|---|---|
+| MC-1 (note) | The long description the two new rows are made with is 1,116 letters. A cut beyond that length would still pass unseen, and a real description may be up to 2,000 | Nothing today: the code cuts nothing. The smallest mend: make the rows' description as long as the longest the tool lets through |
+
+**In all: eleven findings about the mends, all confirmed, none a blocker and none major: six minor, five notes. None was mended.**
+
+### 17.11 The planted faults
+
+A planted fault is one exact change in one file of this build's own Linux worktree (Node 20, UTC). The test files of that file are run, and the file is put back. A fault is caught when a row fails; a run in which no row ran is a broken plant and is not counted.
+
+| Pass | Code | Listed | Planted | Caught | Survived |
+|---|---|---|---|---|---|
+| Before the review, over the last step's code | `74d31628c` | 66 | 64 | 61 | 3 |
+| After the mends | `b7a875d31` | 98 | 98 | 97 | 1 |
+| After the rows for the tests' reader: the final code | `b1b155085` | 106 | 106 | 105 | 1 |
+
+Of the three survivors of the first pass, two were real holes in the tests: a refused source name written to a spare row, and the count of places with fewer than two smaller companies. Each got a row (`8c8b4e382`), and both are caught from the second pass on. The third survives every pass and is equal in effect to the code: it changes a case that the branch above it has already taken. The two that could not be planted in the first pass had an anchor that stands more than once; with a better anchor both are planted and caught.
+
+The second pass added 32 faults against the mends themselves: each of code's three checks of a later line taken out, the border moved by one word, each of the five key checks, the link, the site, each end of the day window, the name, each new sentence of a sheet, the final sheet's document changed by a letter, and the older count of planted companies put back. All 32 are caught. The third pass added the eight faults the tests' reader named as unseen. All eight are caught.
+
+Beside these, the readers planted faults of their own in their own copies, on Windows: the tests' reader 153 (135 caught, 18 survived, told in 17.9), the second reader of the mends 23 (all caught), and the reader of the last rows the same eight (all caught).
+
+### 17.12 The checks at the end
+
+All on the final code, commit `b1b155085`, unless a line says otherwise. After the suite only this document changed.
+
+| Check | Result |
+|---|---|
+| `git fetch origin` | Friday, January 1, 2027, 5:26 AM US Central. Main was `ea2b6b53c` |
+| The tree GitHub tests: the branch merged into that main, in memory | No conflict. None of the branch's 31 files differs in the merge from the branch's own |
+| **The full suite, once, on that merged tree**: Linux, Node 20.20.2, UTC, 8 workers | **2,215 test files passed, 16 skipped. 76,108 rows passed, 231 skipped, none failed.** Of them this build's folder: 869 rows in 10 files |
+| Gate lint on that tree: the whole repository, no warning allowed | Exit 0, nothing printed |
+| `vite build` on that tree, and main's build beside it | Both exit 0. 129 files each, the same by hash: the app's build is the same with and without this branch |
+| The folder's tests on Windows | 869 rows in 10 files pass |
+| The record's own check, the build's check and the final sheet, by the tool's commands (run on `b7a875d31`; no code of the tool changed after it) | The record keeps its rules: 50 living rows on 98 map rows, companies in 28 places. The made file matches the record. The final sheet the tool prints is the committed document, byte for byte. Rows of the suite hold all three |
+| The record made again by the mended tool, from both runs and the same answer | The same bytes, and no line counted as a no by code |
+| Planted faults on the final code | 106 planted, 105 caught, 1 equal in effect (17.11) |
+| Trial merges in memory with every open draft GitHub lists | #1281, #1094, #1070 and #980 each merge with the branch's head without a conflict. None changes a file of this build. One shared file is named: #980 changes `package-lock.json`, which this build reads and does not change. #1278, #1279 and #1280 were merged into main before this, so they are in the merged tree the suite ran on. No branch `claude/connections-screens` exists on GitHub |
+| Characters that are never welcome, in the changed files | None |
+
+**Not done:** no merged tree but the one with main was tested; the trial merges with the drafts are in memory only. The checks on GitHub were not watched.
 
 ## Appendix: every other planted fault
 
