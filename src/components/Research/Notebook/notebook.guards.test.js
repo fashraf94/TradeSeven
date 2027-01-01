@@ -97,7 +97,7 @@ describe('the folder', () => {
 });
 
 /** Every text in a value, and what a line made by a function says for a few numbers and names. */
-const MADE_WITH = { title: ['Apple'], counts: [2, 3, 'Mar 20'], foundToday: [1], firstLook: ['Mar 20'], noNotes: ['Mar 20'], countsBy: [2, 'Mar 20'], picture: ['Apple', 'Mar 20', 2], keyNone: ['Apple'], planCame: ['Mar 23', '+7.6%'], told: ['Mar 20', 'It held its 50-day average'], shelfCount: ['Its habits', 3, 1], more: [4], reviewed: [3], on: ['Found in the chart', 'Mar 20'], place: [1, 3], back: ['Apple'], isItALot: ['7 of 11'], ofTotal: [654, 1495], visit: ['held', 3.1], lastVisits: [16, 30], outOf: [7, 11], bought: ['$251.49'], sold: ['$270.71'], later: ['$312.51', 'May 28'], ownTitle: ['Apple'], ownAsk: ['Apple'] };
+const MADE_WITH = { title: ['Apple'], counts: [2, 3, 'Mar 20'], foundToday: [1], firstLook: ['Mar 20'], noNotes: ['Mar 20'], countsBy: [2, 'Mar 20'], picture: ['Apple', 'Mar 20', 2], keyPlans: ['The thick line is your plan.'], keyOwned: ['The thick lines are your plans.'], keyNone: ['Apple'], planCame: ['Mar 23', '+7.6%'], told: ['Mar 20', 'It held its 50-day average'], shelfCount: ['Its habits', 3, 1], more: [4], planned: [1], reviewed: [3], on: ['Found in the chart', 'Mar 20'], place: [1, 3], back: ['Apple'], isItALot: ['7 of 11'], ofTotal: [654, 1495], visit: ['held', 3.1], lastVisits: [16, 30], outOf: [7, 11], bought: ['$251.49'], sold: ['$270.71'], started: ['$251.49'], ended: ['$270.71'], later: ['$312.51', 'May 28'], ownTitle: ['Apple'], ownAsk: ['Apple'] };
 const textsOf = (value, name = '') => {
   if (typeof value === 'string') return [value];
   if (typeof value === 'function') return [value(...MADE_WITH[name])];

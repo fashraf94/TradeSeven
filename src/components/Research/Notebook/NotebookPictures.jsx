@@ -209,10 +209,10 @@ function YearColumns({ proof, now, probe, onSay, w, h }) {
 }
 
 /** What a point of a plan's picture says beside its day. Its prices have the decimals of the last one there is, as all of a stock's have (priceFormat.js). */
-function pointSays({ kind, price }, { prices: { closes } }) {
+function pointSays({ kind, price, followed }, { prices: { closes } }) {
   if (kind === 'report') return COPY.report;
   const money = `$${priceText(price, priceDecimals(closes.at(-1)))}`;
-  return kind === 'later' ? money : COPY[kind](money);
+  return kind === 'later' ? money : COPY[followed ? { bought: 'started', sold: 'ended' }[kind] : kind](money);
 }
 
 function Plan({ proof, notebook, ring, w, h }) {
@@ -294,7 +294,7 @@ function Quote({ proof, probe, rows }) {
   return (
     <blockquote style={{ margin: 0, width: '100%' }}>
       <p style={{ margin: 0, fontSize: 18.5, lineHeight: '26px', fontWeight: 500, fontStyle: 'italic', color: NB.ink, textWrap: 'pretty', ...(probe ? {} : clamped(rows)) }}>{proof.text}</p>
-      <footer style={{ marginTop: 8, fontSize: 12.5, lineHeight: '17px', color: NB.faint }}>{proof.by}</footer>
+      {proof.by ? <footer style={{ marginTop: 8, fontSize: 12.5, lineHeight: '17px', color: NB.faint }}>{proof.by}</footer> : null}
     </blockquote>
   );
 }

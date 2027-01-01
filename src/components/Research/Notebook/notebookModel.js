@@ -9,17 +9,20 @@
 //                      weekend, or in the morning
 //   agents             { research: 'Shadow', archetype: 'Trend Follower' }, as the player has named them, or null
 //   prices             { dates: ['2026-03-20', …], closes: [247.99, …] }, oldest first, with LEAST.firstDay closes before `since` where they exist
-//   plans              [{ id, from, to, entry, exit, movePct }], oldest first, when we were in. `entry` and `exit` are our own prices, which need
-//                      not be a close; `to`, `exit` and `movePct` are null while we still are
+//   plans              [{ id, followed, from, to, entry, exit, movePct }], oldest first, when we were in. `entry` and `exit` are our own prices, which
+//                      need not be a close; `to`, `exit` and `movePct` are null while we still are. `followed`: the player followed it and bought
+//                      nothing. Where a price is not known it is null, and no note has that plan for its picture
 //   notes              [Note], those of one day in the order they were found
 //   unknown            { company, habits, plays }: each { question, how, act: 'dig' | 'chart' | null }, or null
 //
 // A NOTE
 //   id, shelf, day     which shelf it stands on, and the day it was found
 //   by, byName         'research' | 'archetype' | 'filmRoom' | 'player', and the agent's own name at the time
-//   source, planId     'chart' | 'dig' | 'check' | 'lab' | 'review' | 'own'; `planId` names the plan a review looked back on
+//   source, planId     'research' | 'chart' | 'dig' | 'check' | 'lab' | 'review' | 'plan' | 'own'; `planId` names the plan it is, or that a review
+//                      looked back on
 //   line, short        what it says, and the same in a few words
-//   state              'holds' (a habit) | 'true' (a fact) | 'stopped' | 'played' (a look back on a plan) | 'own'
+//   state              'holds' (a habit) | 'true' (a fact, checked again) | 'found' (a fact as it was found) | 'stopped' | 'following' (a plan that runs)
+//                      | 'played' (a plan that ended, or a look back on one) | 'own'
 //   proof              what its picture is drawn from (A PROOF, below), or null
 //   tally              the few letters beside it, where neither its plan nor its proof gives them
 //   foot               { label, text, day } or null: one line under the picture; `day` is written after its words
@@ -36,7 +39,7 @@
 //   years              { caption, even: { value, label }, years: [{ year, value }] }: out of 100, against an even one. The last year is now
 //   share              { caption, parts: [{ name, pct, own }] }: what a whole is made of; `own` is the part the note speaks of
 //   pair               { rows: [{ name, value, text }, { name, value, text, own }] }: one number before, and the same one now
-//   quote              { text, by }
+//   quote              { text, by }: `by` is null where its words are known by their source alone
 //   plan               { planId, since, report, later }: the price around one plan. All days may be left out: one before it that the note speaks
 //                      of, a report, one after it
 //
@@ -148,9 +151,10 @@ export const footOf = ({ foot }, today) => (foot ? [foot.label, foot.day ? COPY.
 export function playPoints({ planId, report, later }, { plans, prices: { dates, closes } }) {
   const plan = plans.find((one) => one.id === planId);
   const known = (day) => Boolean(day) && day <= dates.at(-1);
+  const followed = Boolean(plan.followed);
   return [
-    { kind: 'bought', day: plan.from, price: plan.entry },
-    plan.to && { kind: 'sold', day: plan.to, price: plan.exit },
+    { kind: 'bought', day: plan.from, price: plan.entry, followed },
+    plan.to && { kind: 'sold', day: plan.to, price: plan.exit, followed },
     known(report) && { kind: 'report', day: report },
     known(later) && (!plan.to || later > plan.to) && { kind: 'later', day: later, price: closes[placeOf(dates, later)] },
   ].filter(Boolean).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
@@ -163,14 +167,14 @@ export function writerOf(note) {
   return note.byName ?? (note.by === 'archetype' ? COPY.archetype : COPY.research);
 }
 
-/** Where it came from and when: "Found in the chart, Mar 20". A review says which of our plans it looked back on. */
+/** Where it came from and when: "Found in the chart, Mar 20". A plan says which of ours it is, and a review which it looked back on. */
 export function sourceOf(note, { plans, today }) {
   const nth = plans.findIndex((plan) => plan.id === note.planId) + 1;
-  const where = note.source === 'review' ? COPY.reviewed(nth) : COPY.source[note.source];
+  const where = { plan: COPY.planned, review: COPY.reviewed }[note.source]?.(nth) ?? COPY.source[note.source];
   return COPY.on(where, note.day === today ? COPY.today : dayText(note.day, today));
 }
 
-const TONE = Object.freeze({ holds: 'up', true: 'up', stopped: 'stopped', own: 'own' });
+const TONE = Object.freeze({ holds: 'up', true: 'up', stopped: 'stopped', own: 'own', following: 'own' });
 
 const isStopped = (note) => note.state === 'stopped';
 
@@ -182,10 +186,10 @@ export function chipOf(note, plans) {
   return COPY.state[note.state] ? { text: COPY.state[note.state], tone: TONE[note.state] } : null;
 }
 
-/** What stands at the end of a note's row: that it stopped or is new, as on its card, or its few letters. Without a tone it wears its shelf's color. */
+/** What stands at the end of a note's row: that it stopped, runs or is new, as on its card, or its few letters. Without a tone it wears its shelf's color. */
 export function rowEndOf(note, plans) {
   const chip = chipOf(note, plans);
-  return ['stopped', 'new'].includes(chip?.tone) ? chip : { text: tallyOf(note, plans), tone: note.state === 'played' ? chip?.tone ?? null : null };
+  return ['stopped', 'new'].includes(chip?.tone) || note.state === 'following' ? chip : { text: tallyOf(note, plans), tone: note.state === 'played' ? chip?.tone ?? null : null };
 }
 
 /**
@@ -239,9 +243,10 @@ export const plansIn = (plans, dates) => plans.filter((plan) => !plan.to || plan
 /** The line under the picture: what its pins and its thick line are, where it has them. `dates` are the days it shows. */
 export function keyOf({ notes, plans, since, today }, dates) {
   if (!dates.length) return COPY.keyNoPrice;
-  const owned = plansIn(plans, dates).length > 0;
-  if (notes.length) return owned ? COPY.keyPlans : COPY.keyPins;
-  return owned ? COPY.keyOwned : since === today ? COPY.keyNone : COPY.keyWaiting;
+  const drawn = plansIn(plans, dates);
+  const thick = drawn.length && COPY.thick[!drawn.some((plan) => plan.followed) ? 'owned' : drawn.length > 1 ? 'plans' : 'plan'];
+  if (notes.length) return thick ? COPY.keyPlans(thick) : COPY.keyPins;
+  return thick ? COPY.keyOwned(thick) : since === today ? COPY.keyNone : COPY.keyWaiting;
 }
 
 /** The part of the closes the picture shows: from LEAD before the first look, or LEAST in all when that is further back. */

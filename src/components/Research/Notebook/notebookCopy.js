@@ -25,8 +25,10 @@ export const NOTEBOOK_COPY = Object.freeze({
 
   picture: (name, from, notes) => `${name}’s price since ${from}, with ${count(notes, 'note pinned to its day', 'notes pinned to their days')}`,
   keyPins: 'Each pin is a note, on the day it was found.',
-  keyPlans: 'Pins are notes. The thick line is when we owned it.',
-  keyOwned: 'The thick line is when we owned it. No notes yet.',
+  /** What the thick line is. A plan that was followed bought nothing, so it says no more than "your plan". */
+  thick: Object.freeze({ owned: 'The thick line is when we owned it.', plan: 'The thick line is your plan.', plans: 'The thick lines are your plans.' }),
+  keyPlans: (thick) => `Pins are notes. ${thick}`,
+  keyOwned: (thick) => `${thick} No notes yet.`,
   keyNone: 'Its price before your first look. No notes yet.',
   keyWaiting: 'A note gets its pin on the day it is found.',
   keyNoPrice: 'We do not have its price right now.',
@@ -53,18 +55,20 @@ export const NOTEBOOK_COPY = Object.freeze({
   research: 'Your research agent',
   together: 'Film Room and you',
   source: Object.freeze({
+    research: 'Found in your research',
     chart: 'Found in the chart',
     dig: 'Found by Dig Deeper',
     check: 'Found by a nightly check',
     lab: 'The Correlation Lab',
     own: 'Your own words',
   }),
-  reviewed: (nth) => `Your ${ORDINAL[nth - 1] ? `${ORDINAL[nth - 1]} ` : ''}plan, reviewed`,
+  planned: (nth) => `Your ${ORDINAL[nth - 1] ? `${ORDINAL[nth - 1]} ` : ''}plan`,
+  reviewed: (nth) => `${NOTEBOOK_COPY.planned(nth)}, reviewed`,
   on: (where, day) => `${where}, ${day}`,
   today: 'today',
 
   fresh: 'New',
-  state: Object.freeze({ holds: 'Still holds', true: 'Still true', stopped: 'Stopped', own: 'Your words' }),
+  state: Object.freeze({ holds: 'Still holds', true: 'Still true', stopped: 'Stopped', own: 'Your words', following: 'Following' }),
 
   unknown: 'Still unknown',
   act: Object.freeze({ dig: 'Dig deeper', chart: 'Open the chart' }),
@@ -101,6 +105,9 @@ export const NOTEBOOK_COPY = Object.freeze({
   report: 'Its report',
   bought: (price) => `In ${price}`,
   sold: (price) => `Out ${price}`,
+  /** The same two days of a plan that was followed. */
+  started: (price) => `Start ${price}`,
+  ended: (price) => `End ${price}`,
   later: (price, day) => `${price} on ${day}`,
 
   ownTitle: (name) => `Your own note on ${name}`,
