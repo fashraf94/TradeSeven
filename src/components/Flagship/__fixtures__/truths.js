@@ -20,7 +20,7 @@ import { bombModel, levelList } from '../model/bombModel';
 import { levelsModel } from '../model/chartModel';
 import { draftModel } from '../model/draftModel';
 import { draftTalk } from '../model/draftTalkModel';
-import { faceLabel } from '../model/faceModel';
+import { faceLabel, noPrice } from '../model/faceModel';
 import { freeLine, freeModel, lately } from '../model/freeModel';
 import { groupLine, groupModel } from '../model/groupModel';
 import { canStudy, huddleLine } from '../model/huddleLine';
@@ -229,7 +229,7 @@ export const TRUTHS = {
   })],
   'who is moving stands in the order of its own numbers': [7, inWeek(({ facts, tabs: { free } }, wrong) => {
     if (!facts.canSign || facts.answer().asks !== 'move' || facts.closed === 0) return 0;
-    const moves = free.rows.map((r) => Number(r.read.split('%')[0].replace('\u2212', '-')));
+    const moves = free.rows.filter((r) => r.read !== noPrice(facts)).map((r) => Number(r.read.split('%')[0].replace('\u2212', '-')));
     if (!moves.every((v, k) => k === 0 || v <= moves[k - 1])) wrong(free.rows.map((r) => r.read).join(', '));
     return 1;
   })],

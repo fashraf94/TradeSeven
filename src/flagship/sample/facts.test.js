@@ -9,6 +9,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BAGGER_TIERS } from '../../constants/baggerBombScoring.js';
 import { COACHES, PUSHES } from '../coaches.js';
+import { seatOf } from '../draft.js';
 import { fingerprint } from '../__fixtures__/weeks.js';
 import { CHECK, CLOSE, HALF_HOUR, WEEK, barsOf, candlesOf, closeBefore, lastDays, monthPrices, pathOf, priceAt, timeOf, weekly } from './market.js';
 import { coachChecks, coachLine, coachMood, coachReads, coachScore, isStudied, reasonsAtCheck, shadowReads, shadowScore, studyLine, stylesFor, viewsAtCheck, waitFor } from './opinions.js';
@@ -397,19 +398,22 @@ describe('the two agents', () => {
 
   it('read the chart the player sees: every check that is about the chart is true of its candles up to the last close', () => {
     const average = (list) => sum(list) / list.length, days = (symbol, from, to) => ((to / from - 1) * 100) / stockOf(symbol).normalDayPct;
+    const asked = new Set();
     for (const { id } of COACHES) for (const day of DAYS) {
       const facts = factsOf({ ...open('monday').facts().state, loadout: { ...LOADOUT, coach: id, habits: [] }, day, phase: 'open', step: 6 });
       for (const symbol of SYMBOLS) {
         const closes = facts.candles(symbol).slice(0, -1).map((c) => c.close), last = closes[closes.length - 1], far = days(symbol, Math.max(...closes), last), mean = average(closes.slice(-20)), at = `${id} ${symbol}, day ${day}`; // the last candle is today's, and today is not over
-        const said = Object.fromEntries(facts.coachChecks(symbol).map((c) => [c.text, c.ok])), is = (text, ok) => { if (text in said) expect(said[text], `${at}: ${text}`).toBe(ok); };
+        const said = Object.fromEntries(facts.coachChecks(symbol).map((c) => [c.text, c.ok])), is = (text, ok) => { if (!(text in said)) return; asked.add(text); expect(said[text], `${at}: ${text}`).toBe(ok); };
         is('Closed above its average', last > mean); is('Closed below its average', !(last > mean)); is('Closed higher than four weeks ago', last > closes[day]);
         is('Closed near its high', far >= -0.5); is('Closed not far below its high', far > -2); is('Up over the last five days', days(symbol, closes[closes.length - 6], last) >= 0.5);
         if ('It had a real dip' in said) {
           const month = closes.slice(-20), dip = Math.min(...month.map((c, k) => days(symbol, Math.max(...month.slice(0, k + 1)), c)));
+          asked.add('It had a real dip');
           expect([said['It had a real dip'], said['Starting to turn'] && !(dip <= -1.5 && last > closes[closes.length - 3])], at).toEqual([dip <= -1.5, false]);
         }
       }
     }
+    expect([...asked].sort()).toEqual(['Closed above its average', 'Closed below its average', 'Closed higher than four weeks ago', 'Closed near its high', 'Closed not far below its high', 'It had a real dip', 'Up over the last five days']);
   });
 
   it('start the week with as many yeses as the coach\'s verdict needs', () => {
@@ -598,10 +602,23 @@ describe('the two agents', () => {
 
 describe('whose a stock is', () => {
   it('is settled for every one of the forty at any moment', () => {
-    const facts = open('wednesday').facts(), side = (name) => SYMBOLS.filter((s) => facts.sideOf(s) === name);
-    expect(side('mine').sort()).toEqual(facts.roster(WEDNESDAY).slice().sort());
-    expect(side('rival').sort()).toEqual(facts.drafted(facts.seats.rival).slice().sort());
-    expect(side('taken').sort()).toEqual(SYMBOLS.filter((s) => [1, 3].some((seat) => seat !== YOU && facts.drafted(seat).includes(s))).sort());
-    expect(side('free').sort()).toEqual(facts.free().map((f) => f.symbol).sort());
+    const sign = (act) => act.sign('NRG', 'HOOD', 'balanced'), play = (act) => act.play(), coach = (act) => act.answer('coach');
+    /** Who joined and who left by then. A signing of the evening is ours at once, and the one it replaces stays until the bell. */
+    const at = { monday: ['monday', [], [], []], wednesday: ['wednesday', [], [], []], evening: ['check', [coach, sign], ['NRG'], []], morning: ['wednesday', [sign], ['NRG'], ['HOOD']], later: ['wednesday', [sign, play], ['NRG'], ['HOOD']] };
+    for (const [moment, [startAt, moves, joined, left]] of Object.entries(at)) {
+      const facts = open(startAt, (act) => moves.forEach((move) => move(act))).facts(), side = (name) => SYMBOLS.filter((s) => facts.sideOf(s) === name), list = (symbols) => [...symbols].sort();
+      expect([moment, list(side('mine'))]).toEqual([moment, list([...facts.drafted(YOU).filter((s) => !left.includes(s)), ...joined])]);
+      expect([moment, list(side('rival')), list(side('taken'))]).toEqual([moment, list(facts.drafted(facts.seats.rival)), list([1, 3].flatMap((seat) => facts.drafted(seat)))]);
+      expect([moment, list(side('free')), list(['mine', 'rival', 'taken', 'free'].flatMap(side))]).toEqual([moment, list([...SYMBOLS.filter((s) => !facts.state.picks.includes(s) && !joined.includes(s)), ...left]), list(SYMBOLS)]);
+    }
+  });
+
+  it('in the draft it is gone or still on the board, and ours are on the board with the rest', () => {
+    for (const [many, moves] of [[2, () => {}], [28, (act) => act.leaveDraftToTeam()]]) {
+      const facts = open('draft', moves).facts(), { picks } = facts.state, others = picks.filter((s, k) => seatOf(k) !== YOU);
+      expect(SYMBOLS.filter((s) => facts.sideOf(s) === 'gone').sort()).toEqual([...others].sort());
+      expect(SYMBOLS.filter((s) => facts.sideOf(s) === 'board').sort()).toEqual(SYMBOLS.filter((s) => !others.includes(s)).sort());
+      expect([picks.length, others.length]).toEqual([many, many - Math.floor(many / 4)]);
+    }
   });
 });

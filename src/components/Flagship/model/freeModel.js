@@ -6,6 +6,7 @@
 // part of the answer, played bolder or safer.
 
 import { chartWords, dayName, inPoints, money, nameOf, percent, placeName, score, sentences, shortDay, wayOf } from '../words';
+import { noPrice } from './faceModel';
 import { canStudy, foundBy } from './huddleLine';
 import { drawPlan, endsLabel, ownPlan } from './planModel';
 import { coachOn, likedBy, voicesOf } from './voicesModel';
@@ -31,11 +32,11 @@ const waitWords = (wait) => (wait.price === null ? `Waits for ${wait.why} to lea
 const isQuiet = (facts) => facts.closed === 0 && !facts.started;
 /** Over which days facts.moved counts: the last two that have closed, and today while it is on. */
 const spanOf = ({ closed, live }) => (closed === 0 ? 'today' : closed === 1 ? 'so far' : live ? 'in three days' : 'in two days');
-/** What a stock did lately: its move with the days it counts, and before the week (`moved` false) what its chart looks like. */
+/** What a stock did lately: its move with the days it counts. Before the week it has none (`moved` false), only a chart, and a stock nobody has a price for has none at all. */
 export function lately(facts, symbol) {
   if (isQuiet(facts)) return { text: chartWords(facts, symbol), span: '', way: 0, moved: false };
   const move = facts.moved(symbol);
-  return { text: percent(move), span: spanOf(facts), way: wayOf(move), moved: true };
+  return Number.isFinite(move) ? { text: percent(move), span: spanOf(facts), way: wayOf(move), moved: true } : { text: noPrice(facts), span: '', way: 0, moved: false };
 }
 
 /** The plan a free agent comes with: in the place it would start in for `drop`, from the price it waits for or from the price of the moment. */
@@ -117,7 +118,7 @@ function rowsOf(facts, hero, drop) {
     const has = facts.hasPlan(symbol), wait = has ? facts.waits(symbol, drop) : null, ran = moving ? facts.ran(symbol) : null, plan = has ? planFor(facts, symbol, wait, drop) : null;
     return {
       symbol, sum: rated.get(symbol), win: plan?.win ?? null, lose: plan?.lose ?? null, ends: plan && endsLabel(plan), has, likes: likedBy(facts, symbol, drop),
-      read: moving ? `${percent(ran)} ${when}` : wait ? waitWords(wait) : chartWords(facts, symbol), ink: moving ? { 1: 'up', [-1]: 'down' }[wayOf(ran)] ?? null : wait ? 'wait' : null,
+      read: moving ? (Number.isFinite(ran) ? `${percent(ran)} ${when}` : noPrice(facts)) : wait ? waitWords(wait) : chartWords(facts, symbol), ink: moving ? { 1: 'up', [-1]: 'down' }[wayOf(ran)] ?? null : wait ? 'wait' : null,
     };
   });
   if (asks === 'beat') { // the one of ours that would go stands where it would, so everything above it beats ours

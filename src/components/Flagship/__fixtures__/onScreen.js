@@ -108,7 +108,7 @@ export async function until(done) { for (let n = 0; !done(); n += 1) { if (n > 6
 
 // ── A screen reader, more or less ───────────────────────────────────────────
 
-const unseen = (el) => { for (let n = el; n?.nodeType === 1; n = n.parentElement) if (n.style.visibility === 'hidden' || n.getAttribute('aria-hidden') === 'true') return true; return false; };
+const unseen = (el) => { for (let n = el; n?.nodeType === 1; n = n.parentElement) if (n.hidden || n.style.visibility === 'hidden' || n.style.display === 'none' || n.getAttribute('aria-hidden') === 'true') return true; return false; };
 /** What it says: a button or a picture its label, else the words inside; any other part its label and then what is in it. */
 export function said(el) {
   const label = el.getAttribute('aria-label'), within = () => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.data : n.nodeType !== 1 || n.tagName === 'STYLE' || unseen(n) ? '' : said(n))).join(' ').replace(/\s+/g, ' ').trim();

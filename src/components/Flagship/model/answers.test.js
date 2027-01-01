@@ -399,6 +399,16 @@ describe('the Huddle', () => {
   const says = (facts, question) => { const { shadow, coach } = huddleModel(facts, { ...ui(), question }); return [shadow, coach].map(({ verdict, line }) => `${verdict}. ${line}`); };
   const on = (facts, more) => factsOf({ ...facts.state, ...more }), closed = (facts, day) => on(facts, { day, phase: 'after', step: 13 });
 
+  it('is about one thing at a time: a tie before anything else, then somebody to sign or to study, else the day itself', () => {
+    const sign = (act) => act.sign('NRG', 'HOOD', 'balanced'), kept = week('check', answer('coach')), is = (facts) => { const { moment, title } = huddleModel(facts, ui()); return [moment, title]; };
+    expect([
+      week('monday'), during(week('monday'), 5), week('check'), during(kept, 11), kept, week('wednesday'), week('wednesday', (act) => act.passOnSigning()), week('wednesday', sign), week('wednesday', sign, (act) => act.study('NRG')), week('wednesday', play, answer('shadow')),
+    ].map(is)).toEqual([
+      ['before', 'Ready for Monday'], ['quiet', 'Nothing needs you'], ['tie', 'They split on GEV'], ['called', 'You and Coach: keep the plan'], ['after', 'Monday is yours'],
+      ['sign', 'We trail by 113'], ['before', 'Ready for Wednesday'], ['study', 'One night with NRG'], ['before', 'Ready for Wednesday'], ['over', 'Maya takes the week'],
+    ]);
+  });
+
   it('each agent names its own Star', () => {
     expect([huddleLine(monday, 'match').text, ...says(monday).map((text) => text.split('.')[0])]).toEqual(['RCL is my Star. The bell is at 9:30 AM.', 'GEV is my Star', 'RCL is my Star']);
   });

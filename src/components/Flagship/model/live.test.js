@@ -164,8 +164,16 @@ describe('with something missing', () => {
     for (const plan of [page.plan, analysis.plan, sevenModel(facts).rows[0].plan, lineupModel(facts, START).cards[0].plan]) expect(plan).toMatchObject(none);
     expect([page.price, page.change, analysis.say.cards.map((c) => c.ends), levels.levels, levels.note]).toEqual(['\u2013', null, ['no price yet', 'no price yet', 'no price yet'], null, 'no price yet']);
     expect([bombs.plan, bombs.bead, bombs.story]).toEqual([null, null, 'A normal day for GEV is 3.2%. It has no price yet.']);
-    const free = freeModel(at('wednesday', 'a free agent has none'), START).card;
-    expect([free.symbol, free.plan.win, free.plan.out]).toEqual(['NRG', '\u2013', '\u2013']);
+  });
+
+  it('a free agent nobody has a price for has no plan in numbers, and no move', () => {
+    const facts = at('wednesday', 'a free agent has none'), free = freeModel(facts, START).card, { page } = pageOf(facts, 'NRG'), about = aboutModel(facts, START, { symbol: 'NRG', side: 'free', how: 'card' });
+    expect([free.symbol, free.plan.win, free.plan.out, free.lately]).toEqual(['NRG', '\u2013', '\u2013', { text: 'No price yet', span: '', way: 0, moved: false }]);
+    expect([page.price, page.status.text, about.scene.move]).toEqual(['\u2013', 'A free agent with a plan', { text: '3.6% a day', way: 0 }]);
+    const game = createSampleGame({ startAt: 'wednesday', calm: true });
+    game.act.ask('move');
+    const moving = MISSING['a free agent has none'].change(game.snapshot()), rows = freeModel(moving, ui(['tap', { symbol: 'PWR', side: 'free', phase: moving.phase, how: 'look' }])).rows;
+    expect(['SHOP', 'NRG'].map((s) => rows.find((r) => r.symbol === s)).map((r) => [r.read, r.ink])).toEqual([['+3.6% Mon and Tue', 'up'], ['No price yet', null]]);
   });
 
   it('an agent that has named no free agent is still looking, and the other one\'s can be signed', () => {

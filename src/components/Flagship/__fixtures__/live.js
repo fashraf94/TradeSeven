@@ -42,10 +42,10 @@ export function gameWithout(game, symbol) { noPriceFor(symbol); return gameWith(
 
 // ── What is not there (yet) ─────────────────────────────────────────────────
 
-/** Nobody can say anything about this stock's price, not even what it closed at. */
+/** Nobody can say anything about this stock's price, not even what it closed at, or how far it has moved. */
 const unpriced = (symbol) => (facts) => {
   const none = (ask) => (s, ...more) => (s === symbol ? null : ask(s, ...more)), noStart = (ask) => (s, ...more) => (s === symbol ? { ...ask(s, ...more), start: null } : ask(s, ...more));
-  return { ...withoutPrice(facts, symbol), price: none(facts.price), closeBefore: none(facts.closeBefore), startOn: none(facts.startOn), stockDay: noStart(facts.stockDay), rivalDay: noStart(facts.rivalDay) };
+  return { ...withoutPrice(facts, symbol), price: none(facts.price), closeBefore: none(facts.closeBefore), moved: none(facts.moved), ran: none(facts.ran), startOn: none(facts.startOn), stockDay: noStart(facts.stockDay), rivalDay: noStart(facts.rivalDay) };
 };
 /** In the week the two name other free agents than the sample's do. */
 const named = (answer) => (facts) => (facts.stage === 'week' ? { ...facts, answer: () => ({ ...facts.answer(), ...answer }) } : facts);
@@ -62,35 +62,37 @@ const atCheck = (change) => (facts) => ({ ...facts, check: (day) => { const open
 
 /**
  * What a live game can be without, each by its name: what the facts a screen reads say then, which stocks do not trade,
- * when it shows (in the week, before it, or both), and on which stock, if it is another one than GEV.
- * @type {Object<string, { change: (facts: Object) => Object, still?: string[], shows?: 'week'|'before'|'both', symbol?: string }>}
+ * when it shows (in the week, before it, or both), on which stock, if it is another one than GEV, and what no screen may
+ * say then (`never`), though it stands there when nothing is missing.
+ * @type {Object<string, { change: (facts: Object) => Object, never: RegExp, still?: string[], shows?: 'week'|'before'|'both', symbol?: string }>}
  */
 export const MISSING = {
-  'one of our stocks has no price and no last close': { change: unpriced('GEV'), still: ['GEV'], shows: 'both' },
-  'one of theirs has none': { change: unpriced('TSLA'), still: ['TSLA'] },
-  'a free agent has none': { change: unpriced('NRG'), still: ['NRG'] },
-  'only Shadow has named a free agent': { change: named({ coach: null }) },
-  'only Coach has named one': { change: named({ shadow: null }) },
-  'nobody has named one': { change: named({ shadow: null, coach: null, pool: [], ready: [] }) },
-  'there is no free agent left': { change: (facts) => ({ ...named({ shadow: null, coach: null, pool: [], ready: [] })(facts), free: () => [], freeOrder: () => ({ shadow: [], coach: [] }) }) },
-  'the rival has three stocks': { change: rivalHas(3) },
-  'the rival has none': { change: rivalHas(0) },
-  'the rival has no coach, and another team has none': { shows: 'both', change: (facts) => { const teams = facts.teams.map((team, seat) => (seat < 2 ? { ...team, coach: undefined } : team)); return { ...facts, teams, rival: teams[facts.seats.rival] }; } },
+  'one of our stocks has no price and no last close': { change: unpriced('GEV'), still: ['GEV'], shows: 'both', never: /\$(598\.00|626\.71|623\.50|653\.44)/ },
+  'one of theirs has none': { change: unpriced('TSLA'), still: ['TSLA'], never: /TSLA, Maya's Star, Up after|by 113/ },
+  'a free agent has none': { change: unpriced('NRG'), still: ['NRG'], never: /NRG Energy [+\u2212]?\d|in two days|\$1(61\.41|82\.23)/ },
+  'only Shadow has named a free agent': { change: named({ coach: null }), never: /I found SHOP|Coach says SHOP/ },
+  'only Coach has named one': { change: named({ shadow: null }), never: /I found NRG|Shadow says NRG/ },
+  'nobody has named one': { change: named({ shadow: null, coach: null, pool: [], ready: [] }), never: /I found|says (NRG|SHOP)|likes? it|Sign NRG/ },
+  'there is no free agent left': { change: (facts) => ({ ...named({ shadow: null, coach: null, pool: [], ready: [] })(facts), free: () => [], freeOrder: () => ({ shadow: [], coach: [] }) }), never: /I found|says (NRG|SHOP)|likes? it|Sign NRG/ },
+  'the rival has three stocks': { change: rivalHas(3), never: /\b(BA|NKE|SBUX|PYPL)\b|Maya's Support/ },
+  'the rival has none': { change: rivalHas(0), never: /\b(TSLA|UNH|INTC|BA|NKE|SBUX|PYPL)\b|Maya's (Star|Core|Support)/ },
+  'the rival has no coach, and another team has none': { shows: 'both', never: /(Maya|Dev) and the/, change: (facts) => { const teams = facts.teams.map((team, seat) => (seat < 2 ? { ...team, coach: undefined } : team)); return { ...facts, teams, rival: teams[facts.seats.rival] }; } },
   'the coach has named no Star and no place, and has not said how bold or who makes room': {
+    never: /Coach would play|Coach's (Star|choice)|Both (agents )?say/,
     change: (facts) => ({
       ...facts, planned: (day) => [facts.planned(day)[0], null], placeFor: (...asked) => ({ ...facts.placeFor(...asked), coach: null }), stylesOf: (symbol) => ({ ...facts.stylesOf(symbol), coach: null }), ours: (asked) => facts.ours(asked).filter((o) => o.by !== 'coach'),
       makesRoom: (...asked) => { const { shadow, coach, choices } = facts.makesRoom(...asked); return { shadow, coach: null, choices: choices.filter((s) => s === shadow || s !== coach) }; },
     }),
   },
-  'the two have no words about any stock': { shows: 'both', change: (facts) => ({ ...facts, coachLine: () => null, studyLine: () => null }) },
-  'nobody has read a chart yet': { shows: 'both', change: (facts) => ({ ...facts, looks: () => undefined }) },
-  'nobody has worked out how far one stock moves on a normal day': { shows: 'both', change: unmeasured('PWR'), symbol: 'PWR' },
-  'the stocks have no company names and no facts': { shows: 'both', change: (facts) => ({ ...facts, stock: (symbol) => ({ ...facts.stock(symbol), name: undefined, fact: undefined }) }) },
-  'an answer at the check is still on its way, after the time for it': { change: (facts) => atCheck(({ views, why }) => ({ views: { ...views, coach: null }, why: { ...why, coach: null } }))({ ...facts, now: facts.phase === 'check' ? facts.now + 40 * 60_000 : facts.now }) },
-  'nobody has worked out the chance': { change: (facts) => ({ ...facts, chance: null }) },
-  'the player has no direction yet': { shows: 'both', change: (facts) => ({ ...facts, direction: null, loadout: { ...facts.loadout, direction: null }, fitsDirection: () => false }) },
-  'no direction is being studied': { shows: 'before', change: (facts) => ({ ...facts, nextDirection: null }) },
-  'no stock opens the board yet': { shows: 'before', change: (facts) => ({ ...facts, opensWith: () => [] }) },
-  'the coach has named nobody for this pick': { shows: 'before', change: (facts) => ({ ...facts, draftBoard: () => ({ ...facts.draftBoard(), coach: [] }) }) },
-  'the coach has named nobody for the pick after it': { shows: 'before', change: (facts) => ({ ...facts, wantsAfter: (symbol) => { const next = facts.wantsAfter(symbol); return next && { ...next, coach: undefined }; } }) },
+  'the two have no words about any stock': { shows: 'both', never: /Climbing for weeks|I studied it \d|My kind of stock/, change: (facts) => ({ ...facts, coachLine: () => null, studyLine: () => null }) },
+  'nobody has read a chart yet': { shows: 'both', never: /Uptrend|Breaking out|Pullback|Going sideways|long fall|turning up/, change: (facts) => ({ ...facts, looks: () => undefined }) },
+  'nobody has worked out how far one stock moves on a normal day': { shows: 'both', never: /PWR 2\.4% a day|2\.4% on a normal day/, change: unmeasured('PWR'), symbol: 'PWR' },
+  'the stocks have no company names and no facts': { shows: 'both', never: /GE Vernova|NRG Energy|Vistra|Makes the turbines|Sells power/, change: (facts) => ({ ...facts, stock: (symbol) => ({ ...facts.stock(symbol), name: undefined, fact: undefined }) }) },
+  'an answer at the check is still on its way, after the time for it': { never: /Side with Coach|They split|[Bb]reak the tie|I let winners run/, change: (facts) => atCheck(({ views, why }) => ({ views: { ...views, coach: null }, why: { ...why, coach: null } }))({ ...facts, now: facts.phase === 'check' ? facts.now + 40 * 60_000 : facts.now }) },
+  'nobody has worked out the chance': { never: /\d%? to win|\b73%/, change: (facts) => ({ ...facts, chance: null }) },
+  'the player has no direction yet': { shows: 'both', never: /[Ff]its your direction|Who fits us|goes back to your plans/, change: (facts) => ({ ...facts, direction: null, loadout: { ...facts.loadout, direction: null }, fitsDirection: () => false }) },
+  'no direction is being studied': { shows: 'before', never: /still studying|Ready Thursday/, change: (facts) => ({ ...facts, nextDirection: null }) },
+  'no stock opens the board yet': { shows: 'before', never: /opens your board|board opens with/, change: (facts) => ({ ...facts, opensWith: () => [] }) },
+  'the coach has named nobody for this pick': { shows: 'before', never: /Coach wants|plan for RCL/, change: (facts) => ({ ...facts, draftBoard: () => ({ ...facts.draftBoard(), coach: [] }) }) },
+  'the coach has named nobody for the pick after it': { shows: 'before', never: /would want MU or/, change: (facts) => ({ ...facts, wantsAfter: (symbol) => { const next = facts.wantsAfter(symbol); return next && { ...next, coach: undefined }; } }) },
 };
