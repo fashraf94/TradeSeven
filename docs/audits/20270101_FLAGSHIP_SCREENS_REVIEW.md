@@ -1,20 +1,20 @@
 # Flagship game, build 2 (the screens on the sample week): review record
 
-Branch `claude/flagship-screens`, cut from the merged rules (PR 1279, main `ea2b6b53`), code at `8f547bd95`. Reviewed January 1, 2027 (US Central). 117 files besides this record, +14,568 / −51; of the added lines 7,771 are code, 6,760 tests and their saved prints, 37 pages.
+Branch `claude/flagship-screens`, cut from the merged rules (PR 1279, main `ea2b6b53`), code at `6070192e0`. Reviewed January 1, 2027 (US Central). 124 files besides this record, +16,963 / −59; of the added lines 7,821 are code, 8,870 tests and their saved prints, 272 pages.
 
-NON-FENCED. No fenced file is edited, no switch is added or flipped, no prompt is touched, nothing is called and nothing is saved. Of the app's own files one changes: `src/screens/LeagueScreen.jsx`.
+NON-FENCED. No fenced file is edited, no switch is added or flipped, no prompt is touched, nothing is called and nothing is saved. Of the app's own files one changes, `src/screens/LeagueScreen.jsx`, and one of its tests: `src/components/AgentForm/AgentForm.s1.jsdom.test.jsx` keeps a list of every file that draws an agent, and the game's file is on it now.
 
 ## 1. Verdict
 
 | Question | Answer |
 |---|---|
-| How much review? | Four fresh readers, one part of the game each; four new ones told to prove every finding wrong and to break every mend; the app's own review tool over the whole branch; one last reader who only broke the code to see whether its tests notice. Each on its own copy. |
-| How many findings? | 79 in the first round, 35 in the second, 3 by the review tool. The last reader is at work; what it finds is added here before this merges. |
+| How much review? | Four fresh readers, one part of the game each; four new ones told to prove every finding wrong and to break every mend; the app's own review tool over the whole branch; four last readers who only wrote mistakes to plant, to see whether the tests notice. Each on a copy. |
+| How many findings? | 79 in the first round, 35 in the second, 3 by the review tool, 16 by the last four readers on their way, and 4 more that came up while the tests for those were written. All mended or named. |
 | How many held? | All 79 were shown again on the old code: 79 CONFIRMED, 0 REFUTED. Of the 75 that had been mended, 60 mends held and 15 did not hold all the way; those and the new ones were mended after the second round. |
 | What was the worst? | On a phone the second half of a double tap could land on the app's own bar, leave the game and lose the week. And while a day ran, the button "Sign NRG" could become "Sign PWR" in the moment before it was pressed, with one signing a week. |
 | Did any finding touch the app outside the game? | One, and it was there before: the opened sidebar lies over the left 33 px of every screen (S17). Reported, not mended. Nothing of the game reaches the rest of the app: that claim was attacked twice and stands. |
-| What stays open? | Section 7: named, not mended, each with its reason. None of them shows a wrong number in the sample week. |
-| How good are the tests? | Section 6: 947 mistakes planted one at a time. Each of them that changes something for a player is noticed by a test today; 313 of them met a saved print first, and what that is worth stands in section 6. |
+| What stays open? | Section 8: named, not mended, each with its reason. None of them shows a wrong number in the sample week. |
+| How good are the tests? | Section 7: 947 mistakes of the builder's own and 337 that the last four readers wrote, planted one at a time. Each of them that changes something for a player is noticed by a test today. |
 
 ## 2. How it was done
 
@@ -28,7 +28,7 @@ NON-FENCED. No fenced file is edited, no switch is added or flipped, no prompt i
 | Round 1 | `2a86bfe9c` | four readers: the week's numbers; the words; the screens; the way in and out of the app | 79 findings | `d0ab7e4d6`, `262abbb78`, `a82d5dc53` |
 | Round 2 | `2a86bfe9c` against `a82d5dc53` | four new readers: numbers, voices, wording, screens | 79 CONFIRMED; 60 of 75 mends hold; 35 new | `52686deb1`, `7e99ffcd8`, `1a6c7b850` |
 | Review tool | `1a6c7b850` | `/code-review`, level high, the whole branch | 3 findings, 3 CONFIRMED by a failing test | `78cf9b1b0` |
-| Last | the branch as pushed first | one reader that only plants mistakes | at work | added here before this merges |
+| Last | `72a924667` | four readers, one part of the game each, who only wrote mistakes to plant | 337 mistakes; 16 findings on the way | `834919a9d`; the tests in the commits after it |
 
 ## 3. Round 1: the 79, and what the second round made of them
 
@@ -59,8 +59,8 @@ NON-FENCED. No fenced file is edited, no switch is added or flipped, no prompt i
 | N19 | Medium | "It ran 0.5 times its normal day. That is a lot." | holds |
 | N20 | Medium | A coach's sheet said "Lets the plan run", and on Friday the same coach banked | holds |
 | N21 | Low | "That is its four week low" about a price that was not | holds |
-| N22 | Medium | Nine of the 24 habits change no score in the sample | named only, section 7 |
-| N23 | Low | Three limits of the sample (cheap stocks, a week whose last day alone is short, "Play all seven" on a signing day) | named only, section 7 |
+| N22 | Medium | Nine of the 24 habits change no score in the sample | named only, section 8 |
+| N23 | Low | Three limits of the sample (cheap stocks, a week whose last day alone is short, "Play all seven" on a signing day) | named only, section 8 |
 | N24 | Low | The rules page did not say where things are, and left rules out | holds but for four lines, mended |
 
 ### What the two agents say (23)
@@ -130,8 +130,8 @@ NON-FENCED. No fenced file is edited, no switch is added or flipped, no prompt i
 | S13 | Medium | The app's Season strip covered half of the Huddle button | holds |
 | S14 | High | No screen said that the week is a sample | holds |
 | S15 | Medium | The guard could be passed in eleven ways | holds for the eleven; seven more found |
-| S16 | Low | Nothing showed while the game loaded | holds; a failed load is named only, section 7 |
-| S17 | outside | The app's opened sidebar lies over the left 33 px of any screen | named only, section 7 |
+| S16 | Low | Nothing showed while the game loaded | holds; a failed load is named only, section 8 |
+| S17 | outside | The app's opened sidebar lies over the left 33 px of any screen | named only, section 8 |
 
 Attacked in both rounds and never refuted: without `?flagship=1` no file of the game is loaded, no key is listened to, no style is added, nothing is saved and nothing is called.
 
@@ -185,9 +185,30 @@ The 15 mends that did not hold are in section 3, each with what was left. These 
 | T2 | On the day a newcomer first plays, its card showed tomorrow's plan and its page today's | a line in the table of truths, 60 cases and more | both show the plan of the day it plays |
 | T3 | A tap on the coach that is picked already set its two habits back to the coach's own | a test that fails on `1a6c7b850` | the player's habits stay |
 
-## 6. Planted mistakes
+## 6. The last four readers: what they found on their way
 
-One mistake at a time was planted in a copy of the code, and the game's tests were run until one of them failed. Before each round all of them pass without a mistake. What nobody noticed got a test that says what should happen, and that test was run with the mistake and without it; or the line went, when nothing could depend on it.
+Their job was to write mistakes that no test notices (section 7). While they read the code for that, they came upon 16 real ones, each with a test that showed it. The sample week could show the first six; none of them touched a point. The others need a live game.
+
+| | Level | Finding | Now |
+|---|---|---|---|
+| P1 | Medium | The coach said "We have studied it, and a Star needs that" about a stock that is read only tonight | "Shadow reads it tonight, and a Star needs that." |
+| P2 | Medium | A word about the plans after a day's last price still went to the day that was over, and after Friday's last price it still changed something | it counts for the next day's seven, the newcomer among them, and after Friday's last price for nobody |
+| P3 | Medium | In the draft the button "Make a plan" went away while the plan was written, and the button that drafts grew into its place, under the finger | "Writing the plan..." stands in the same place until it is done |
+| P4 | Low | On a desktop the draft had one spoken line for two things: once a stock was put back, a screen reader heard again whose turn it is | each has its own line and is told once |
+| P5 | Low | The card of a tapped stock slid behind its sheet when the sheet got longer | the card stays in view |
+| P6 | Low | Escape did not put back a stock that the player had put on the free agents' card | it does, and what lies over the card closes first |
+| P7 | Low, live | Two places traded at the very moment of the bell: the player read that the stock had not been studied | the tab says that the lineup is locked |
+| P8 to P10 | Medium, live | A player without a direction, without a next one being studied, or without a board to open with: the loadout, its sheet and the record did not open, or a sentence ended in the middle | they open, ask for a direction, and say nothing of what is not there |
+| P11 | Medium, live | A coach who has named nobody for a pick took the draft down | its card says "Still looking" |
+| P12 to P14 | Medium, live | A stock whose normal day nobody has worked out took the board and its page down, and a rival's was called slow; a wish of only one agent read "MU or undefined" | each says what is known, or nothing |
+| P15 | Low, live | Two calls in the record that read the same were one and the same to React | each has a key of its own |
+| P16 | Low, live | A team whose coach nobody knows has an agent on the stage and an empty place in the group's table | stays as it is, on purpose: every side of the stage has a figure, and it is the team's research agent |
+
+Four more came up while the tests for these were written, all for a live game and all mended: an empty piece in the spoken name of a card whose chart nobody has read, an empty entry in a list, bomb prices of "NaN" for a stock whose normal day nobody knows, and "0.0% in two days" on a free agent nobody has a price for.
+
+## 7. Planted mistakes
+
+One mistake at a time was planted in a copy of the code, and the game's tests were run until one of them failed. Rounds 1 to 5 are the builder's own mistakes, round 6 is not. Before each round all of them pass without a mistake. What nobody noticed got a test that says what should happen, and that test was run with the mistake and without it; or the line went, when nothing could depend on it.
 
 | Round | What was broken | Planted | Noticed at once | What became of the rest |
 |---|---|---|---|---|
@@ -197,13 +218,24 @@ One mistake at a time was planted in a copy of the code, and the game's tests we
 | 4 | The lines the second review's mends wrote | 110 | 98 | 10 have a test now; 2 conditions could change nothing and are gone |
 | 5 | 64 that had got through before, 90 new ones in the screens, and 5 smaller slips beside those of round 4 | 159 | 128 | 25 have a test now; 3 conditions could change nothing and are gone; 3 change nothing anybody can see and stay (below) |
 
-Together 947 different mistakes.
+Together 947 different mistakes in these five.
 
 The three of round 5 that stay: two conditions in `parts/useDialog.js` only keep the list of the keyboard's last places short, and in `parts/useSpoken.js` the other order of two words gives the same sentence one render later. Nobody can see or hear a difference.
 
-**What a saved print holds.** Three tests compare with something that was saved: a fingerprint of every word in twelve weeks, the same for sixty stops of a week on three screens, and the ends of ten weeks. They notice nearly every change and never say what would be right. In rounds 2 to 4 they were in the run, and 313 mistakes met one of them first; whether a named test notices those too was not asked. In round 5 two met a print first, and each of those has a named test that notices it; the last 51 were planted without the prints. The sentences themselves are held by `model/truths.test.js`: 46 lines of truth, each checked at every stop of ten weeks that meet every case between them. Run once over 200 random weeks, they found no lie either.
+**Round 6: mistakes somebody else wrote.** An author plants the mistakes they can imagine and writes tests for the same ones. So four readers who had written neither the code nor the tests each took one part of the game, read its code and its tests, looked through the lists of rounds 1 to 5 so as not to repeat them, and wrote the mistakes they expected to get through: 337. The saved prints (below) were left out of the run, so a mistake counted as noticed only when a test said what should happen.
 
-## 7. Named, not mended
+| Part | Planted | Noticed by the tests as they were | Noticed now |
+|---|---|---|---|
+| The rules and the sample week | 70 | 9 | 69; the other one is no mistake any more, it is what the game does since P1 was mended |
+| The words and numbers of the screens | 114 | 2 of the first 24; then the tests were written before the rest was planted | 114 |
+| The phone's screens, and the way in | 78 | not asked: the tests were written first | 78 |
+| The desktop, the loadout, the draft, the small parts | 75 | not asked, for the same reason | 75 |
+
+So the good numbers of rounds 1 to 5 said less than they seemed to. Nine of 70 is what the named tests of that day were worth against somebody else's mistakes; without the saved prints the rest would have gone through. The answer is about 300 more tests: `src/flagship/sample/answers.test.js` and `model/answers.test.js` work every answer out a second time, `phone.jsdom.test.jsx` and `desk.jsdom.test.jsx` ask the screens what a press does, what is said aloud, what a color means and what can be reached, and older tests that asked less than their names said were widened. At the end all 337 were planted once more on the finished code: 336 noticed, and the one above.
+
+**What a saved print holds.** Four tests compare with something that was saved: a fingerprint of every word in twelve weeks, the same for sixty stops of a week on three screens, the ends of ten weeks, and what the two agents say and how they score on January 1, 2027. They notice nearly every change and never say what would be right. In rounds 2 to 4 they were in the run, and 313 mistakes met one of them first; whether a named test notices those too was not asked. In round 5 two met a print first, and each of those has a named test that notices it; the last 51 were planted without the prints. The sentences themselves are held by `model/truths.test.js`: 46 lines of truth, each checked at every stop of ten weeks that meet every case between them. Run once over 200 random weeks, they found no lie either.
+
+## 8. Named, not mended
 
 | What | Where | Why it stays |
 |---|---|---|
@@ -219,17 +251,19 @@ The three of round 5 that stay: two conditions in `parts/useDialog.js` only keep
 | A load of the game that failed cannot be tried again without opening League anew (S16) | `src/screens/LeagueScreen.jsx` | The app's other lazy screens behave the same. |
 | The browser's back button leaves the week | | As on every screen of the app. Nothing of the sample is saved. |
 | React warns once about `rowGap` and `gap` when a chart opens | `src/components/Research/StockChart.jsx:1507` | The app's own chart, used as it is. |
-| A live game must always bring the rival's name and, while a signing is open, somebody to let go | `src/flagship/sample/facts.js` is the model | Everything else may be missing: sixteen kinds of gaps, a rival with three stocks among them, are played to the end in `missing.jsdom.test.jsx`. |
+| A live game must always bring the rival's name and, while a signing is open, somebody to let go | `src/flagship/sample/facts.js` is the model | Everything else may be missing: 22 kinds of gaps, a rival with three stocks among them, are each played through a week in `model/live.test.js` and opened on three screens in `missing.jsdom.test.jsx`, which also holds what no screen may say then. |
+| A signing the store turns down is not told | `src/components/Flagship/weekMoves.js`, where the card signs | The screens offer a signing only when it can be had, and the sample's store then always takes it. A server can say no; the live build has to read the answer. |
+| On a phone of 320 by 568 points a tapped card is out of sight while its stock's sheet is open | `src/components/Flagship/WeekFrame.jsx` | Only 8 px are left between the tabs and the sheet. The sheet names the stock itself and its button can be reached. On 360 by 640, 375 by 667 and everything larger that was looked at, the card stands right above its sheet. |
 | The app's theme guards (`GUARDED_FILES`) do not list the game's files | `src/components/Flagship/flagship.guard.test.js` | The game has a guard of its own that reads every file of it, so the app's lists stay as they are. |
 
-## 8. State after the mends
+## 9. State after the mends
 
 | Check | Result |
 |---|---|
-| The game's own tests | 835 in 18 files pass, on the code as it is here |
+| The game's own tests | 1,134 in 22 files pass, on the code as it is here |
 | Lint: both rule sets on the game's files, and `npm run lint:gate` over the whole app | clean |
-| `vite build` | passes. The game is a file of its own, 326 kB (110 kB packed), loaded only when somebody opens it; the app's main file holds the six lines that ask for it and no word of the game |
-| The whole week in a real browser, in real time | on a phone (390 wide) and on a desktop (1504 wide): 709 to 612, no error, no failed step |
-| Every text on ten screen sizes, 2,254 screens on each | nothing is cut off. Two things are so on purpose: "Constellation Energy" ends in dots on a phone 360 wide, and the number on the Huddle's button stands over its edge |
-| Main | `ea2b6b53` is inside the branch: nothing to merge |
-| The app's full suite | runs on GitHub for this pull request; its result is added here before this merges |
+| `vite build` | passes. The game is a file of its own, 327 kB (111 kB packed), loaded only when somebody opens it; the app's main file holds the six lines that ask for it and no word of the game |
+| The whole week in a real browser, in real time | on a phone (390 wide) and on a desktop (1504 wide): 709 to 612, no error, no failed step, played once more on the finished code |
+| Every text on ten screen sizes, 2,254 screens on each | run once more on the finished code: nothing is cut off. Two things are so on purpose: "Constellation Energy" ends in dots on a phone 360 wide, and the number on the Huddle's button stands over its edge |
+| Main | `ea2b6b53` is inside the branch. Since then main has only the file of connections (#1274, `9b6754ca`), which touches nothing of the game: the two go together without a conflict |
+| The app's full suite | GitHub ran it on `a758f27e5` together with main `9b6754ca`: 77,190 tests in 2,236 files pass and none fails (231 are skipped, none of them the game's). After that commit only tests of the sample week and this page changed. On `72a924667` one test had failed: `AgentForm.s1.jsdom.test.jsx` keeps a list of every file that draws an agent, and the game's file was missing from it. It is on the list since `834919a9d`. |
