@@ -10,7 +10,7 @@ import { coachOf } from '../../../flagship/coaches.js';
 import { factsOf } from '../../../flagship/sample/facts.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { USUAL } from '../../../flagship/__fixtures__/weeks.js';
-import { START, uiReducer } from '../uiState';
+import { START, tappedNow, uiReducer } from '../uiState';
 import { analysisModel } from './analysisModel';
 import { bombModel } from './bombModel';
 import { levelsModel } from './chartModel';
@@ -25,6 +25,7 @@ import { notesOn } from './notesModel';
 import { pageModel } from './pageModel';
 import { recordModel } from './recordModel';
 import { sevenModel } from './sevenModel';
+import { spokenModel } from './spokenModel';
 import { teamLog } from './teamLog';
 import { money, percent } from '../words';
 
@@ -53,6 +54,11 @@ function told(facts, symbol) {
 }
 
 describe('at 2:00 PM', () => {
+  it('a stock tapped while the day ran no longer counts, not even in the first picture after it', () => {
+    const facts = week('check'), from = (phase) => tappedNow({ tapped: { symbol: 'MU', phase } }, facts)?.symbol;
+    expect([from('open'), from('check')]).toEqual([undefined, 'MU']);
+  });
+
   it('the two can also want out of a loss, raise a plan that got there, or let it run', () => {
     const facts = week('check'), { day, step } = facts, open = facts.check(day), seven = facts.lineup(day), tie = (change) => tieModel({ ...facts, check: () => ({ ...open, ...change }) });
     const place = seven.findIndex((s, k) => facts.stockDay(s, day, step, k).pct < 0), raise = { reached: true, views: { shadow: 'bank', coach: 'raise' } };
@@ -163,6 +169,8 @@ describe('at 2:00 PM', () => {
     const won = (monday, friday) => huddleModel(week('check', answer(monday), play, USUAL.wednesday, play, answer(friday)), START).coach;
     expect(won('coach', 'shadow')).toEqual({ verdict: 'Good week', line: 'We made our own points on the close calls.' });
     expect(won('away', 'away')).toEqual({ verdict: 'Good week', line: 'We won it with the lineup.' });
+    const facts = withCall(week('check', answer('away'), play, USUAL.wednesday, play, answer('away')), { by: 'plan' }); // Monday's alone made 60
+    expect([facts.callWorth(0), facts.lead > 0, huddleModel(facts, START).coach.line]).toEqual([expect.objectContaining({ by: 'away', worth: 60 }), true, 'We won it with the lineup.']);
   });
 });
 
@@ -268,6 +276,31 @@ describe('the free agents', () => {
   });
 });
 
+describe('what a screen reader says by itself', () => {
+  /** What is new when one set of facts becomes the next, with the player on this tab. */
+  const news = (tab, before, after) => { const at = ui(['go', tab]); return spokenModel(after, at, false, spokenModel(before, at, false, null)); };
+
+  it('a question that changes a verdict on the same free agent has it read out again', () => {
+    const asked = (question) => weekAs('degen', 'standard', 'power', (act) => act.ask(question)), says = (question) => freeModel(asked(question), ui(['go', 'free'])).card;
+    expect(['beat', 'fit'].map((question) => [says(question).symbol, says(question).coach.verdict])).toEqual([['NRG', 'I like it'], ['NRG', 'Sign it']]);
+    expect(news('free', asked('beat'), asked('fit')).text).toMatch(/^NRG Energy\. .* Coach: Sign it\./);
+  });
+
+  it('another lineup is told where the lineup is, and nowhere else', () => {
+    const told = (tab) => news(tab, week('monday'), week('monday', (act) => act.trade('MU', 'ETN'))).text;
+    expect([told('lineup'), told('match')]).toEqual(['You changed it. It counts from the bell.', 'Ready for Monday. Seven stocks, seven plans. The bell is at 9:30.']); // there the words from before stay
+  });
+
+  it('a game opened after a signing says where the week stands, and not the signing again', () => {
+    expect(spokenModel(week('wednesday', (act) => act.sign('NRG', 'HOOD', 'balanced')), START, false, null).text).toMatch(/^Ready for Wednesday\. /);
+  });
+
+  it('while they look for a free agent, a stock tapped on another tab still has its words', () => {
+    const facts = factsOf({ ...week('monday').state, question: 'safe', looking: true }), tap = ['tap', { symbol: 'GEV', side: 'mine', phase: 'before', how: 'look' }];
+    expect(spokenModel(facts, ui(tap), false, spokenModel(facts, START, false, null)).text).toMatch(/^GE Vernova\. Shadow: /);
+  });
+});
+
 describe('with something missing', () => {
   const wednesday = week('wednesday');
 
@@ -348,6 +381,13 @@ describe('a day that goes far past the last bomb or the last bust, on the uprigh
       expect(Math.max(...list.map((t) => t.to)), said).toBeLessThanOrEqual(PLOT + 8); // under the last bust its price may stand beside the line of time
       [model.bead, model.check, ...model.line].forEach(({ y }) => { expect(y, said).toBeGreaterThan(0); expect(y, said).toBeLessThan(100); });
       expect([model.bead.price, model.bead.move], said).toEqual([money(priceAt(model.last)), percent(model.last * normalDayPct)]); // wherever it stands, it says how far the stock really went
+    }
+  });
+
+  it('within one normal day the price of the moment stays between the first bomb and the first bust', () => {
+    for (const x of [...each.filter((v) => Math.abs(v) < 1), 0.97, -0.97]) {
+      const { levels, bead } = dayLike([0, x]), [bomb, bust] = [1, -1].map((at) => levels.find((l) => l.at === at).y);
+      expect([bead.spot > bomb, bead.spot < bust], `after ${x} normal days`).toEqual([true, true]);
     }
   });
 

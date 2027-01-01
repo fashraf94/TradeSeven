@@ -26,9 +26,9 @@ const NOTHING = Object.freeze({ key: '', say: () => '' });
 function onStock(facts, ui, docked, tapped) {
   const hero = ui.tab === 'free' ? freeHero(facts, ui) : null, whom = docked ? aboutWhom(facts, ui, tapped) : tapped || (hero && { symbol: hero, side: 'free', how: 'card' });
   if (!whom) return NOTHING;
-  const { symbol, side, how } = whom, free = side === 'free', writing = facts.state.writing[symbol];
+  const { symbol, side } = whom, free = side === 'free', writing = facts.state.writing[symbol];
   const voices = () => (docked ? aboutModel(facts, ui, whom) : free ? freeModel(facts, ui).card : sheetModel(facts, whom, facts.day));
-  return { key: `${symbol} ${how === 'denied' ? how : writing ? 'writing' : free ? facts.question : ''}`, say: () => (writing ? WRITING : `${named(facts, symbol)}. ${both(voices())}`) };
+  return { key: `${symbol} ${writing ? 'writing' : free ? facts.question : ''}`, say: () => (writing ? WRITING : `${named(facts, symbol)}. ${both(voices())}`) };
 }
 
 /**

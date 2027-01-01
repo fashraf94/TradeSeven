@@ -96,6 +96,17 @@ describe('after a question', () => {
     await until(() => !game.snapshot().state.looking);
     expect(fresh()).toEqual([expect.stringMatching(/Shadow: .+ Coach: .+/)]);
   });
+
+  it.each(SCREENS)('to the free agents, and something else is opened while they look: what they found is told once that is closed, on %s', async (_, width) => {
+    const game = show(width, { startAt: 'wednesday' });
+    ['Free agents', /^How can we protect/, width === PHONE ? HUDDLE : 'See the plan for NRG'].forEach((name) => press(name));
+    await loaded();
+    const fresh = listen();
+    await until(() => !game.snapshot().state.looking);
+    expect(fresh()).toEqual([]);
+    press(/^Close/);
+    expect(fresh()).toEqual([expect.stringMatching(/Shadow: .+ Coach: .+/)]);
+  });
 });
 
 describe('a stock\'s page', () => {
@@ -110,6 +121,17 @@ describe('a stock\'s page', () => {
     expect(fresh()).toEqual(['They split on GEV. You decide.']);
     expect(has('They split on GEV. You decide.')).toBe(width === PHONE); // there it is also the button that leads to them; on a desktop they stand beside the page
     key('Escape');
+  });
+});
+
+describe('on a phone', () => {
+  it.each([['a stock\'s page', 'MU, your Core', /^See the plan/], ['a loadout sheet', HUDDLE, 'Plans', /^Coach for next week/]])('%s over everything says what happens, and nothing under it says it again', async (_, ...names) => {
+    const game = show(PHONE, { startAt: 'monday' }), split = (said) => said.filter((words) => /^They split on GEV/.test(words)).length, everywhere = () => [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent);
+    press(/Start Monday$/);
+    names.forEach((name) => press(name));
+    await loaded();
+    await until(() => game.snapshot().phase === 'check');
+    expect([split(now()), split(everywhere())]).toEqual([1, 1]);
   });
 });
 

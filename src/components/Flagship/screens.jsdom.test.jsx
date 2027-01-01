@@ -709,6 +709,9 @@ describe('long words on a narrow phone', () => {
     }
     expect(seen.length).toBeGreaterThan(8);
     expect(bad).toEqual([]);
+    press('Match');
+    const over = (name) => inside(document.body).find((el) => el.children.length === 0 && el.textContent === name && el.parentElement.style.position === 'absolute').parentElement.style; // above its score
+    expect([ours, theirs].map((name) => over(name).maxWidth)).toEqual([over(ours).left, over(theirs).right].map((from) => `calc(50% - ${parseFloat(from) + 5}px)`)); // each keeps to its own half
   });
 });
 

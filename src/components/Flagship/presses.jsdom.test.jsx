@@ -332,6 +332,12 @@ describe('the free agents', () => {
     return game;
   });
 
+  on(ALL, 'so does a stock the Huddle led to, also once the team itself finds another one', (width) => {
+    const game = go(width, ['contrarian', 'aggressive', 'shop'], /9:10 AM/, HUDDLE, 'Say nothing and Coach decides', /4:00 PM/, 'Look at GEV', /Start Wednesday$/), facts = game.snapshot();
+    expect([facts.day, facts.answer().shadow, card()]).toEqual([4, 'MU', 'GEV, GE Vernova']);
+    return game;
+  });
+
   on(ALL, 'the stock the player put on the card stays there, whatever they open over it and however the days go, until they sign it', async (width) => {
     const game = go(width, 'monday', 'Free agents', /^CEG, /), shown = [], huddle = width === PHONE ? [HUDDLE, 'Close the Huddle'] : ['Plans', 'Now'];
     const look = (...names) => { names.forEach((name) => press(name)); shown.push(card()); }, at = async (day, phase) => { await until(() => game.snapshot().day === day && game.snapshot().phase === phase); look(); };
@@ -394,6 +400,13 @@ describe('the free agents', () => {
     expect(scrolls.map(({ how, el, to }) => [how, el.hasAttribute('data-scroll'), to.behavior])).toEqual([['scrollTo', true, 'smooth']]);
     press(/^HOOD, Ours/);
     expect(opened()).toBe('HOOD, Robinhood');
+    return game;
+  });
+
+  on(ALL, 'a stock of the list that has no plan says so, also to a screen reader', (width) => {
+    const game = go(width, 'monday', 'Free agents'), shown = buttons().filter((row) => row.textContent.includes('+ Plan'));
+    expect(shown.length).toBeGreaterThan(0);
+    expect(buttons(/, no plan yet/)).toEqual(shown);
     return game;
   });
 
@@ -527,6 +540,14 @@ describe('the Huddle', () => {
     reopen();
     game = go(width, ['contrarian', 'aggressive', 'shop'], ...monday, 'Look at GEV');
     expect(isOn('Shadow says GEV')).toBe(true);
+    return game;
+  });
+
+  on(WIDE, 'goes on to what comes next once a stock it was talking about is signed', (width) => {
+    const game = go(width, 'wednesday', 'Free agents', /^CEG, /), stands = () => [has('Stop looking at CEG'), text().includes('One night with CEG')];
+    expect(stands()).toEqual([true, false]);
+    press(/^Sign CEG, drop/);
+    expect(stands()).toEqual([false, true]);
     return game;
   });
 
@@ -727,6 +748,8 @@ describe('a tap', () => {
   it.each(SCREENS.slice(1))('on a stock counts until the day goes on, and does not come back later, on %s', async (_, width) => {
     const game = go(width, 'monday', /Start Monday$/, 'MU, your Core'), { phase } = game.snapshot(), shown = () => document.querySelectorAll('button[data-symbol][aria-pressed="true"]').length;
     expect([phase, shown()]).toEqual(['open', 1]);
+    act(() => { buttons('Monday is on')[0].click(); }); // the clock has nothing to do now, and puts nothing back either
+    expect(shown()).toBe(1);
     await until(() => game.snapshot().phase === 'check');
     expect(shown()).toBe(0);
     press(/^Side with Coach/);
@@ -856,5 +879,17 @@ describe('the second half of a double tap', () => {
     expect(tab()).toBe('Group');
     touch('Match', { at: 5899 });
     expect(tab()).toBe('Match');
+    touch('Lineup', { at: 7000 });
+    touch(document.querySelector('main'), { at: 7250 }); // a miss in between does not make the wait longer
+    touch('Group', { at: 7450 });
+    expect(tab()).toBe('Group');
+  });
+
+  it('is no matter of the app\'s own buttons: two quick presses on one of them are two', () => {
+    const app = appBar();
+    go(PHONE, 'monday');
+    for (const at of [1000, 1100]) touch(app.button, { at, y: 826 });
+    expect(app.pressed).toEqual(['News', 'News']);
+    app.bar.remove();
   });
 });
