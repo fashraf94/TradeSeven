@@ -1499,6 +1499,8 @@ describe('the last step on the sheet (the plan thread\'s page of 1 Jan 2027)', (
     expect(sourceCell(laterTaken, EARLIER)).toBe('Made Up');
     expect(sourceCell(both({}), EARLIER)).toBe('Made Up Times');
     expect(laterTaken).toContain(`- A source's short name changed, and the run's own check of a source's name passed the new one: ${cell(pair)}. Only the name changed.`);
+    // (review T-6) the name changed on the earlier run's row: the later sheet does not tell it as a change to a row of its own
+    expect(laterTaken).not.toContain('The tables hold the run\'s own name');
     expect(both({})).not.toContain('short name');
     // a name written to the later run's row, which is a spare: not used, and named
     const spare = both({ rows: { 'dry-2': { source: { [pair]: 'Made Up' } } } });
@@ -1620,6 +1622,14 @@ describe('the last step on the sheet (the plan thread\'s page of 1 Jan 2027)', (
     const kept = sheetOf({ run: later, score: noToIt, list: world.list, earlier: [{ run: earlier, score }], decisions: { companyLines: { 'dry-2': { 'building-crews': { MYRG: { does: lineFor('building-crews', 'MYRG'), reader: { c2: 'yes' } } } } }, againChecks: { 'dry-2': LINES_OK } } });
     expect(cellsFor(kept, 'MYRG')[1]).toMatch(/\(MYRG\), smaller; kept, because both readers of the run "dry-1" passed it$/);
     expect(cellsFor(kept, 'MYRG')[2]).toBe(`${cell(OTHER_LINE)} In the file, the line the list got after this run, which one fresh reader passed: ${cell(lineFor('building-crews', 'MYRG'))}`);
+    // (review T-6) the answer drops the company: the file does not hold it, and no cell says it holds the new line
+    const droppedByAnswer = make({ ...lines('yes'), dropCompanies: { 'building-crews': ['MYRG'] } });
+    expect(cellsFor(droppedByAnswer, 'MYRG')[2]).toBe(cell(OTHER_LINE));
+    // (review T-6) a later run's sheet tells nothing of a reading of lines that was the earlier run's
+    const laterPlain = { ...world.run, summary: { ...world.run.summary, name: 'dry-2' } };
+    const onLater = sheetOf({ run: laterPlain, score, list: world.list, earlier: [{ run: read, score }], decisions: lines('yes') });
+    expect(lineOf(onLater, '- The reading of new lines')).toBeUndefined();
+    expect(onLater).not.toContain('for companies of this run, and passed');
   });
 
   it('PLANTED (review X-1): a new line that code\'s own check refuses is told on the sheet as a no, and is not counted as passed', () => {
@@ -1758,6 +1768,42 @@ describe('the final sheet (the plan thread\'s page of 1 Jan 2027, section 5)', (
     expect(row).toHaveLength(7);
     expect(row[3]).toBe(`a \\| b &lt;script&gt;x&lt;/script&gt; \\[go\\](https${NO_LINK}://evil.example)`);
     expect(row[6]).toBe('no https link');
+  });
+
+  it('PLANTED (review T-4): a smaller company\'s line that would start a cell or a tag is printed as text', () => {
+    const record = recordFrom();
+    const place = record.companies.find((c) => c.smaller.length > 0);
+    const [firm] = place.smaller;
+    const nasty = { ...record, companies: record.companies.map((c) => (c !== place ? c : { ...c, smaller: c.smaller.map((s) => (s !== firm ? s : { ...s, does: 'a | b <i>x</i>' })) })) };
+    const firmTable = tablesOf(sectionOf(finalSheetOf({ record: nasty, list: world.list }), nameOf(place.place))).find((t) => t[0][0] === 'Smaller company');
+    const row = firmTable.slice(2).find((r) => r[0].includes(`(${cell(firm.symbol)})`));
+    expect(row).toHaveLength(2);
+    expect(row[1]).toBe('a \\| b &lt;i&gt;x&lt;/i&gt;');
+  });
+
+  it('PLANTED (review T-5): a place with exactly three rows is one with three or more, and a place with exactly two smaller companies is not one with fewer than two', () => {
+    const record = recordFrom();
+    const rowsAt = (rec, id) => rec.connections.reduce((n, c) => n + c.on.filter((o) => o.place === id).length, 0);
+    const lineOf = (text, start) => text.split('\n').find((l) => l.startsWith(start));
+    // rows: a place that has more is cut down to exactly the least
+    const rich = record.places.find((id) => rowsAt(record, id) > ROWS_MIN);
+    expect(rich).toBeDefined();
+    let cut = record;
+    while (rowsAt(cut, rich) > ROWS_MIN) {
+      const drop = cut.connections.find((c) => c.on.some((o) => o.place === rich));
+      cut = { ...cut, connections: cut.connections.filter((c) => c !== drop) };
+    }
+    expect(rowsAt(cut, rich)).toBe(ROWS_MIN);
+    const enough = cut.places.filter((id) => rowsAt(cut, id) >= ROWS_MIN);
+    expect(enough).toContain(rich);
+    expect(lineOf(finalSheetOf({ record: cut, list: world.list }), '- Places in the file: ')).toContain(` Places with ${ROWS_MIN} rows or more: ${enough.length}.`);
+    // companies: a place that has more is cut down to exactly two, and the line of the places with fewer stays as it was
+    const full = record.companies.find((c) => c.smaller.length > SMALLER_MIN);
+    expect(full).toBeDefined();
+    const cutToTwo = { ...record, companies: record.companies.map((c) => (c !== full ? c : { ...c, smaller: c.smaller.slice(0, SMALLER_MIN) })) };
+    const before = lineOf(finalSheetOf({ record, list: world.list }), '- Places with fewer than');
+    expect(before).toBeDefined();
+    expect(lineOf(finalSheetOf({ record: cutToTwo, list: world.list }), '- Places with fewer than')).toBe(before);
   });
 
   it('PLANTED: a smaller company that stands with an earlier run\'s line says which run wrote it, and the count says how many', () => {

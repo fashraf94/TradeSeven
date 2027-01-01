@@ -816,6 +816,17 @@ describe('companies read a second time (the plan thread\'s page of 31 Dec 2026, 
   const answered = (key, no = {}) => Object.fromEntries(Object.keys(key.companies).map((id) => [id, Object.fromEntries(['c1', 'c2'].map((q) => [q, (no[id] ?? []).includes(q) ? 'no' : 'yes']))]));
   const refusing = (ids, q = 'c1') => Object.fromEntries(ids.map((id) => [id, [q]]));
 
+  it('PLANTED (review T-3): a long description stands in the pack whole, to its last word', () => {
+    const long = `${Array.from({ length: 150 }, (_, n) => `word${n}`).join(' ')} and here is its last word.`;
+    expect(long.length).toBeGreaterThan(1000);
+    const [first] = asked;
+    const records = world.run.placeRecords.map((p) => (p.id !== first.place ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== first.symbol ? c : { ...c, shown: long })) }));
+    const longPack = companyAgainPackOf({ companies: companyAgainItemsOf(records, asked, world.list), planted: plantedFirms, seed: 'dry-1', list: world.list });
+    const id = Object.entries(longPack.key.companies).find(([, e]) => e.kind === 'real' && e.place === first.place && e.symbol === first.symbol)[0];
+    const block = longPack.text.split(`### ${id}\n`)[1].split('\n### ')[0];
+    expect(block.split('\n').find((l) => l.startsWith('- The whole description: '))).toBe(`- The whole description: ${long}`);
+  });
+
   it('PLANTED: shows each company whole: the area, the list\'s own question for it, the list\'s line and the whole description, with no words marked', () => {
     const { text, key } = pack;
     expect(asked).toHaveLength(6);
@@ -975,6 +986,17 @@ describe('lines the list got after a run, read by one fresh reader (the plan thr
   const idOfLine = ({ place, symbol }) => Object.entries(pack.key.lines).find(([, e]) => e.kind === 'real' && e.place === place && e.symbol === symbol)[0];
   /** Yes for every id of the key, or "no" for the ids named. */
   const answered = (key, no = []) => Object.fromEntries(Object.keys(key.lines).map((id) => [id, { c2: no.includes(id) ? 'no' : 'yes' }]));
+
+  it('PLANTED (review T-3): a long description stands in the lines\' pack whole, to its last word', () => {
+    const long = `${Array.from({ length: 150 }, (_, n) => `word${n}`).join(' ')} and here is its last word.`;
+    expect(long.length).toBeGreaterThan(1000);
+    const [first] = asked;
+    const records = world.run.placeRecords.map((p) => (p.id !== first.place ? p : { ...p, companies: p.companies.map((c) => (c.symbol !== first.symbol ? c : { ...c, shown: long })) }));
+    const longPack = linePackOf({ lines: lineItemsOf(records, asked), planted: plantedLines, seed: 'dry-1' });
+    const id = Object.entries(longPack.key.lines).find(([, e]) => e.kind === 'real' && e.place === first.place && e.symbol === first.symbol)[0];
+    const block = longPack.text.split(`### ${id}\n`)[1].split('\n### ')[0];
+    expect(block.split('\n').find((l) => l.startsWith('- The whole description: '))).toBe(`- The whole description: ${long}`);
+  });
 
   it('PLANTED: shows each company with the line to read and the whole description, and no place; it tells nothing of what is new, what was planted or what an answer does', () => {
     const { text, key } = pack;
