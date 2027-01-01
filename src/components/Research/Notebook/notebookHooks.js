@@ -92,34 +92,35 @@ const SETTLE_MS = 400;
 
 /**
  * The second tap of a double one lands on what has just come, or on what was under it, and nobody meant that. So when something came or went
- * (`settle`), no press is taken for a moment after the last one. `still` hears every press, and says whether it held it: from its start, or it
- * would take the focus from the box that has just opened. A press is held or taken as a whole: its click goes the way of its start. The click of
- * a key or a screen reader has none. `came`: something came or went while this press was down, so what it was for may be gone.
+ * (`settle`), no press is taken for a moment after the last one. `still` hears every press, and says whether it held it. A press is held or taken
+ * as a whole, from its start: that is its pointer, since a finger sends its mouse down and its click together, as it lifts. And its mouse down is
+ * held too, or it would take the focus from the box that has just opened. The click of a key or a screen reader has no start.
  */
 export function useSettle() {
-  const last = useRef(-Infinity);        // the last press that was taken
+  const last = useRef(-Infinity);        // the last press that was taken: its start, and then its end
   const turned = useRef(false);          // whether something came or went since it began
   const down = useRef(null);             // whether the press that is down was taken
   const still = (event) => {
-    const start = event.type === 'click' && event.detail > 0 ? down.current : null;
-    const taken = start ?? !(turned.current && event.timeStamp < last.current + SETTLE_MS);
-    down.current = event.type === 'mousedown' ? taken : null;
+    const starts = event.type === 'pointerdown';
+    const so = !starts && event.detail > 0 ? down.current : null;
+    const taken = so ?? !(turned.current && event.timeStamp < last.current + SETTLE_MS);
+    if (starts || event.type === 'click') down.current = starts ? taken : null;
     if (taken) {
-      if (start === null) turned.current = false;
+      if (so === null) turned.current = false;
       last.current = event.timeStamp;
-      return false;
+    } else if (!starts) {
+      event.preventDefault();
+      event.stopPropagation();
     }
-    event.preventDefault();
-    event.stopPropagation();
-    return true;
+    return !taken;
   };
-  return { settle: () => { turned.current = true; }, still, came: () => turned.current };
+  return { settle: () => { turned.current = true; }, still };
 }
 
 /* ---- the clock ---- */
 
 const MOST_MS = 80;
-const FRAMES = Object.freeze({ next: (run) => requestAnimationFrame(run), cancel: (id) => cancelAnimationFrame(id) });
+const FRAMES = Object.freeze({ now: () => performance.now(), next: (run) => requestAnimationFrame(run), cancel: (id) => cancelAnimationFrame(id) });
 
 /**
  * THE ONE CLOCK, of "Watch it fill". It holds the moment; notebookModel.js (`fillOf`, `fillAt`) says what that moment shows. It asks for one
@@ -129,6 +130,7 @@ const FRAMES = Object.freeze({ next: (run) => requestAnimationFrame(run), cancel
  *     stops the frames where they are; turned off, they go on from there.
  *   - Another notebook ends it.
  *   - It takes a note from nobody who reads it: with somebody on its page (`reading`) it ends there, and does not go on to the next one.
+ *   - Whoever presses right behind an end that came by itself meant to stop the year: for a moment no other one begins.
  *   - Tests hand in a clock and step it themselves (`clock`).
  * @param {object|null} fill   fillOf(notebook, dates); the same object as long as it is the same notebook
  * @param {() => boolean} p.reading         whether somebody is on the page of the note that shows
@@ -138,6 +140,7 @@ const FRAMES = Object.freeze({ next: (run) => requestAnimationFrame(run), cancel
 export function useYearPlay(fill, { reducedMotion = false, reading = null, onRest = null, clock = FRAMES } = {}) {
   const [kept, setKept] = useState({ fill, t: null });
   const frame = useRef(null);
+  const over = useRef(-Infinity);        // when it ended by itself
   const t = kept.fill === fill ? kept.t : null;
 
   const halt = () => { if (frame.current !== null) clock.cancel(frame.current); frame.current = null; };
@@ -149,11 +152,12 @@ export function useYearPlay(fill, { reducedMotion = false, reading = null, onRes
 
   const run = (from) => {
     let [at, was] = [from, null];
+    const end = (on) => { over.current = clock.now(); rest(fill, on); };
     const tick = (stamp) => {
       const next = at + (was === null ? 0 : Math.min(MOST_MS, stamp - was));
       was = stamp;
-      if (next >= fill.end) { rest(fill, fill.end); return; }
-      if (reading?.() && fillAt(fill, next).id !== fillAt(fill, at).id) { rest(fill, at); return; }
+      if (next >= fill.end) { end(fill.end); return; }
+      if (reading?.() && fillAt(fill, next).id !== fillAt(fill, at).id) { end(at); return; }
       at = next;
       setKept({ fill, t: at });
       frame.current = clock.next(tick);
@@ -169,7 +173,7 @@ export function useYearPlay(fill, { reducedMotion = false, reading = null, onRes
   return {
     t,
     last: t !== null && !after,
-    press: () => { if (!fill) return; if (reducedMotion) next(); else if (t === null) run(0); else rest(fill, t); },
+    press: () => { if (!fill) return; if (reducedMotion) next(); else if (t !== null) rest(fill, t); else if (clock.now() >= over.current + SETTLE_MS) run(0); },
     stop: () => { if (t !== null) rest(fill, t); },
   };
 }

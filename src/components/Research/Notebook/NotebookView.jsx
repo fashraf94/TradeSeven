@@ -77,7 +77,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
   const book = useRef(null);                              // the notebook: the left page, or the phone's whole form
   const right = useRef(null);                             // the page beside it
   const page = useRef(null);                              // the page that lies over it on the phone
-  const { settle, still, came } = useSettle();
+  const { settle, still } = useSettle();
   // However the year ends, it brings today's notes under the finger, where others stood.
   const year = useYearPlay(fill, { reducedMotion, clock, onRest: (id) => { settle(); pick(id); }, reading: () => Boolean(right.current?.contains(document.activeElement)) });
 
@@ -117,11 +117,10 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
   const onShut = () => { settle(); hold(); setWriting(false); setOpen(null); };
   // A note that was opened before the room got wide lies under these no more: it would come back over them in a narrow one.
   const onAdd = (event) => { settle(); from(event); year.stop(); setOpen(null); setWriting(true); };
-  // A press that was for "Stop" begins no other year when this one has ended under it. And it need not bring the focus along: with the focus on a
-  // note's page the year would end before the next one.
-  const onFill = (event) => { if (came()) return; if (!playing) settle(); arrive(event.currentTarget); setOpen(null); setPart(null); year.press(); };
+  // A press need not bring the focus along, and with the focus on a note's page the year would end before the next one.
+  const onFill = (event) => { if (!playing) settle(); arrive(event.currentTarget); setOpen(null); setPart(null); year.press(); };
   // The note stands on its shelf once the notebook it was saved in is handed back.
-  const onKept = (id) => { setWriting(false); go('plays'); setAwaited(id); };
+  const onKept = (id) => { settle(); setWriting(false); go('plays'); setAwaited(id); };
   const onKeyDown = (event) => {
     if (event.key !== 'Escape' || !(writing || laid)) return;
     event.stopPropagation();
@@ -149,6 +148,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
       data-notebook={spread ? 'spread' : 'single'}
       onKeyDown={onKeyDown}
       onKeyDownCapture={goOn}
+      onPointerDownCapture={still}
       onMouseDownCapture={still}
       onClickCapture={(event) => { if (!still(event)) goOn(); }}
       {...keep}

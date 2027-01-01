@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NotebookView from './NotebookView.jsx';
 import { APPLE, FIRST_LOOK, FIRST_NOTES } from './__fixtures__/appleNotebook.js';
 import { NB } from './notebookTheme.js';
+import { useSettle } from './notebookHooks.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,6 +49,8 @@ function clockOf() {
   let waiting = null;
   let now = 0;
   return {
+    now: () => now,
+    wait(ms) { now += ms; },
     next: (run) => { waiting = run; return 1; },
     cancel: () => { waiting = null; },
     get asked() { return waiting !== null; },
@@ -55,7 +58,8 @@ function clockOf() {
     frame(ms = 50) { const run = waiting; waiting = null; now += ms; act(() => run(now)); },
     /** Frames until `done` says so; it has to, before the year ends. */
     until(done) { while (!done()) { if (!waiting) throw new Error('the year ended first'); this.frame(); } },
-    toEnd() { while (waiting) this.frame(); },
+    /** To its end, and a second on. */
+    toEnd() { while (waiting) this.frame(); this.wait(1000); },
   };
 }
 
@@ -81,14 +85,18 @@ const all = (mark) => [...host.querySelectorAll(asked(mark))];
 const text = (mark) => one(mark)?.textContent.replace(/\u00a0/g, ' ') ?? null;
 const send = (el, event, after = 1000) => { time += after; Object.defineProperty(event, 'timeStamp', { value: time }); act(() => { el.dispatchEvent(event); }); };
 /** A finger, or another pointer, on the card. */
-const point = (name, x, y, its = {}) => {
+const point = (name, x, y, its = {}, after = 1000) => {
   const event = new MouseEvent(name, { bubbles: true, clientX: x, clientY: y });
   for (const [what, value] of Object.entries({ pointerType: 'touch', isPrimary: true, ...its })) Object.defineProperty(event, what, { value });
-  act(() => { one('card').dispatchEvent(event); });
+  send(one('card'), event, after);
 };
-const drag = (dx, dy = 0, pointerType = 'touch') => { point('pointerdown', 200, 300, { pointerType }); point('pointerup', 200 + dx, 300 + dy, { pointerType }); };
+const drag = (dx, dy = 0, pointerType = 'touch', after = 1000) => { point('pointerdown', 200, 300, { pointerType }, after); point('pointerup', 200 + dx, 300 + dy, { pointerType }, 60); };
 /** A press, a second after whatever came before it; `soon`, the second tap of a double one, or as many milliseconds as it says. */
 const press = (el, { soon = false, ...at } = {}) => send(el, new MouseEvent('click', { bubbles: true, cancelable: true, ...at }), soon === true ? 150 : soon || 1000);
+/** The same as a browser sends it, in two: the mouse goes down with its pointer, and a finger's mouse only as it lifts, together with its click. */
+const mouse = (kind, el, after) => send(el, new MouseEvent(kind, { bubbles: true, cancelable: true, detail: kind === 'pointerdown' ? 0 : 1 }), after);
+const lay = (el, after, finger = false) => { mouse('pointerdown', el, after); if (!finger) mouse('mousedown', el, 0); };
+const lift = (el, after, finger = false) => { if (finger) mouse('mousedown', el, after); mouse('click', el, finger ? 0 : after); };
 const key = (name, el = document.activeElement, its = {}) => send(el, new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...its }));
 const pin = (id) => one(`[data-notebook-pin="${id}"]`);
 const shelf = (id) => one(`button[data-notebook-shelf="${id}"]`);
@@ -482,6 +490,18 @@ describe('a note, opened', () => {
     expect(one('card').closest('[inert]')).toBeNull();
     expect(document.activeElement).toBe(one('open'));
   });
+  it('a swipe right behind a layer that has shut is heard: it is no second tap', () => {
+    for (const pointerType of ['touch', 'pen']) {
+      act(() => root.render(null));
+      show();
+      press(pin('phone'));
+      press(one('open'));
+      press(one('back'));
+      const was = card();
+      drag(-80, 0, pointerType, 150);
+      expect(card()).not.toBe(was);
+    }
+  });
   it('the second tap of a double one does nothing, neither on what has just opened nor on what was under it', () => {
     const onTake = vi.fn();
     show({ onTake, onAddNote: vi.fn() });
@@ -505,6 +525,19 @@ describe('a note, opened', () => {
     press(close());
     press(one('open'), { soon: true });
     expect([one('own'), one('page')]).toEqual([null, null]);
+    // A finger counts from where it touches, and not from where it lifts.
+    onTake.mockClear();
+    for (const finger of [false, true]) {
+      lay(one('open'), 1000, finger);
+      lift(one('open'), 130, finger);
+      const doubt = one('[data-notebook-take="doubt"]');
+      lay(doubt, 265, finger);
+      lift(doubt, 190, finger);
+      expect(onTake, `${finger}`).not.toHaveBeenCalled();
+      lay(one('back'), 1000, finger);
+      lift(one('back'), 90, finger);
+      expect(one('page')).toBeNull();
+    }
   });
   it('has a name and a role of its own', () => {
     show();
@@ -1148,6 +1181,20 @@ describe('a note of the player’s own', () => {
     await act(async () => done('mine'));
     expect(one('own')).toBeNull();
   });
+  it('gone under a press as the answer comes, it does not hand the next press to what was under it', async () => {
+    let done;
+    start(() => new Promise((resolve) => { done = resolve; }));
+    write('Wait a week.');
+    await submit();
+    // A browser sends no click for a press whose button is gone.
+    lay(one('own'), 3000);
+    await act(async () => done('climb'));
+    expect(one('own')).toBeNull();
+    press(one('open'), { soon: 250 });
+    expect(one('page')).toBeNull();
+    press(one('open'));
+    expect(one('page')).not.toBeNull();
+  });
   it('closed while it is being saved, it is saved all the same, and nobody is moved when the answer comes', async () => {
     let done;
     const onAddNote = vi.fn(() => new Promise((resolve) => { done = resolve; }));
@@ -1374,55 +1421,54 @@ describe('the desktop: two pages', () => {
   it('a press is taken or held as a whole: the year may end while it is down, and the second one does nothing', () => {
     room = [900, 700];
     const onTake = vi.fn();
-    const mouse = (kind, el, after) => send(el, new MouseEvent(kind, { bubbles: true, cancelable: true, detail: 1 }), after);
-    for (const [at, held] of [['story', 90], ['proof', 450]]) {
+    for (const [at, held, finger] of [['story', 90, false], ['proof', 450, false], ['story', 120, true], ['proof', 450, true]]) {
       const clock = clockOf();
       act(() => root.render(null));
       show({ reducedMotion: false, clock, onTake });
       press(one('fill'));
       clock.frame();
       const tab = one(`[data-notebook-part-tab="${at}"]`);
-      mouse('mousedown', tab, 1000);
-      // A browser gives it the focus there, and the next note is due before the finger is up.
-      act(() => tab.focus());
-      clock.toEnd();
+      lay(tab, 1000, finger);
+      // The next note is due while it is down: a mouse has brought the focus there, which ends the year, and so does a notebook that is another one.
+      if (finger) show({ notebook: { ...APPLE }, reducedMotion: false, clock, onTake });
+      else { act(() => tab.focus()); clock.toEnd(); }
       expect([one('fill').textContent, one('note').dataset.notebookNote]).toEqual(['Watch it fill', 'average']);
-      mouse('click', tab, held);
-      expect(tab.getAttribute('aria-selected'), at).toBe('true');
-      // "I doubt it" has come as the year ended. The rest goes on from the click, however long the button was down.
+      lift(tab, held, finger);
+      expect(tab.getAttribute('aria-selected'), `${at} ${held} ${finger}`).toBe('true');
+      // "I doubt it" has come as the year ended. The rest goes on from the end of that press, however long it was down.
       const [doubt] = all('take');
-      mouse('mousedown', doubt, 90);
-      mouse('click', doubt, 300);
+      lay(doubt, 90, finger);
+      lift(doubt, 330, finger);
       expect(onTake).not.toHaveBeenCalled();
-      mouse('mousedown', doubt, 200);
-      mouse('click', doubt, 90);
+      lay(doubt, 200, finger);
+      lift(doubt, 90, finger);
       expect(onTake).toHaveBeenCalledTimes(1);
-      // One that was held and let go elsewhere says nothing about the next one: of the mouse, or of a key, whose click has no start.
-      for (const next of [() => { mouse('mousedown', one('fill'), 1000); mouse('click', one('fill'), 90); }, () => press(one('fill'))]) {
-        press(one('fill'));
-        mouse('mousedown', one('fill'), 200);
-        next();
-        expect([clock.asked, one('fill').textContent]).toEqual([false, 'Watch it fill']);
-      }
       onTake.mockClear();
     }
   });
-  it('a press on “Stop” under which the year ends by itself does not begin it again', () => {
-    for (const size of [null, [900, 700]]) {
+  it('whoever presses right behind the end of the year meant to stop it: for a moment no other one begins', () => {
+    for (const [size, reads] of [[null, false], [[900, 700], false], [[900, 700], true]]) {
       room = size;
       const clock = clockOf();
       act(() => root.render(null));
       show({ reducedMotion: false, clock });
       press(one('fill'));
-      const mouse = (kind, after) => send(one('fill'), new MouseEvent(kind, { bubbles: true, cancelable: true, detail: 1 }), after);
-      mouse('mousedown', 12000);
-      clock.toEnd();
-      mouse('click', 160);
-      expect([clock.asked, one('fill').textContent], `${size}`).toEqual([false, 'Watch it fill']);
-      // The next one does.
-      mouse('mousedown', 500);
-      mouse('click', 90);
+      clock.frame();
+      // It also ends by itself where somebody is on the page beside it.
+      if (reads) act(() => one('[data-notebook-part-tab="story"]').focus());
+      while (clock.asked) clock.frame();
+      for (const after of [60, 300]) {
+        clock.wait(after);
+        press(one('fill'));
+        expect([clock.asked, one('fill').textContent], `${size} ${reads}, ${after} on`).toEqual([false, 'Watch it fill']);
+      }
+      clock.wait(40);
+      press(one('fill'));
       expect([clock.asked, one('fill').textContent]).toEqual([true, 'Stop']);
+      // One that was stopped begins again at once.
+      press(one('fill'));
+      press(one('fill'));
+      expect(clock.asked).toBe(true);
     }
   });
   it('the second tap of a double one is not for the row that has come to stand there as the year stopped', () => {
@@ -1591,5 +1637,48 @@ describe('who wrote it', () => {
     expect([one('figure').dataset.notebookFigure, one('figure').querySelectorAll('path').length]).toEqual(['filmRoom', 1]);
     press(pin('own'));
     expect([one('figure').dataset.notebookFigure, one('figure').textContent]).toEqual(['player', 'You']);
+  });
+});
+
+describe('the moment of rest', () => {
+  it('holds every press that begins in it, as a whole, and no other one: 400 rows of presses', () => {
+    let hook;
+    const heard = [];
+    const Box = () => {
+      hook = useSettle();
+      return <div onPointerDownCapture={hook.still} onMouseDownCapture={hook.still} onClickCapture={hook.still}><button type="button" onMouseDown={() => heard.push('down')} onClick={() => heard.push('click')} /></div>;
+    };
+    act(() => root.render(<Box />));
+    const button = host.querySelector('button');
+    let seed = 7;
+    const any = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    const wrong = [];
+    let gone = false;                      // the last one was let go elsewhere
+    for (let row = 0; row < 400; row += 1) {
+      const ends = [];                     // of the presses at which, or under which, something came or went
+      time += 5000;
+      for (let n = 0; n < 6; n += 1) {
+        // A screen reader may send a press of a mouse that has no pointer.
+        const [by, gap, long, away, turns] = [['mouse', 'finger', 'key', 'reader'][Math.floor(any() * (gone ? 3 : 4))], 20 + Math.floor(any() * 500), 20 + Math.floor(any() * 480), any() < 0.15, any() < 0.5];
+        gone = false;
+        const begins = time + gap;
+        const held = ends.some((end) => begins - end < 400);
+        heard.length = 0;
+        if (by === 'key') press(button, { soon: gap });
+        else if (by === 'reader') { mouse('mousedown', button, gap); mouse('click', button, 0); }
+        else {
+          lay(button, gap, by === 'finger');
+          const under = turns && !held && any() < 0.5;
+          if (under) hook.settle();
+          // One that is let go elsewhere is not heard again: the rest counts from its start.
+          if (away) { if (under) ends.push(time); time += long; gone = true; continue; }
+          lift(button, long, by === 'finger');
+        }
+        const all = by === 'key' ? 'click' : 'down click';
+        if (heard.join(' ') !== (held ? '' : all)) wrong.push([row, n, by, held, heard.join(' ')]);
+        if (turns && !held) { hook.settle(); ends.push(time); }
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });
