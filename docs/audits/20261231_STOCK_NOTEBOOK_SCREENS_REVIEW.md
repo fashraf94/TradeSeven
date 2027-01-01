@@ -1,6 +1,6 @@
 # Review record: the stock notebook's screens
 
-**Date:** 31 Dec 2026. **Branch:** `claude/stock-notebook-screens`, a local branch: nothing is pushed and there is no pull request. **Reviewed:** the whole branch against main `bebe97ef26a3`, 14 new files, at `34f872d`; then each round's mends at the commit that holds them: `1690e48`, `aef7537`, `a6fc31d`, `599f7d5`, `119a0d8`, `7c7f848` and `0123e69`. The build record is `20261231_STOCK_NOTEBOOK_SCREENS_BUILD.md`.
+**Date:** 31 Dec 2026. **Branch:** `claude/stock-notebook-screens`, a local branch while it was reviewed, pushed on 1 January 2027 on the founder's yes. **Reviewed:** the whole branch against main `bebe97ef26a3`, 14 new files, at `34f872d`; then each round's mends at the commit that holds them: `1690e48`, `aef7537`, `a6fc31d`, `599f7d5`, `119a0d8`, `7c7f848` and `0123e69`. The build record is `20261231_STOCK_NOTEBOOK_SCREENS_BUILD.md`.
 
 The change is over the line of `docs/BUILD_RULES.md` §2 (ten files, or 1,500 lines), so this review is the one that section asks for: several lenses, and every finding handed to another reader who is told to refute it.
 

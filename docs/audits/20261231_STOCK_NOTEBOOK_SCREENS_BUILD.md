@@ -1,8 +1,8 @@
 # Build record: the stock notebook's screens
 
-**Date:** 31 Dec 2026. **Branch:** `claude/stock-notebook-screens`, cut from main `bebe97ef26a3` (fetched first; still main's head at 12:38 AM Central on 1 January 2027). A local branch: nothing is pushed, and there is no pull request until the founder says so. Lines are those of `0123e69`, filled in by a script. The review record is `20261231_STOCK_NOTEBOOK_SCREENS_REVIEW.md`.
+**Date:** 31 Dec 2026. **Branch:** `claude/stock-notebook-screens`, cut from main `bebe97ef26a3` (fetched first; still main's head at 2:31 AM Central on 1 January 2027). Pushed that night on the founder's yes ("Yes, as a draft"), as a draft pull request whose title begins with "Hold:". Lines are those of `0123e69`, filled in by a script. The review record is `20261231_STOCK_NOTEBOOK_SCREENS_REVIEW.md`.
 
-**Where it comes from.** The founder asked on 31 Dec for a private notebook on every stock that fills itself while the app is used, ruled that habits are "Earned by your actions", said of the mockup "I absolutely love it and would love to build it out", and chose "Start now": "I build its screens here on sample data, hidden from players." The plan thread agreed, with its terms: a new folder that nothing imports, no push and no pull request before the founder's yes, then a draft titled "Hold:", and no new line in any import guard.
+**Where it comes from.** The founder asked on 31 Dec for a private notebook on every stock that fills itself while the app is used, ruled that habits are "Earned by your actions", and chose "Start now": "I build its screens here on sample data, hidden from players." The plan thread agreed, with its terms: a new folder that nothing imports, no push and no pull request before the founder's yes, then a draft titled "Hold:", and no new line in any import guard.
 
 ## 1. What it is
 
