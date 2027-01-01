@@ -1,0 +1,321 @@
+// src/components/Research/Notebook/NotebookPictures.jsx
+//
+// The notebook's pictures. notebookGeometry.js says where everything goes; this file draws it, in the room each picture is given.
+//   - The year: the price since shortly before the first look, every note pinned to the day it was found, the days we were in in violet.
+//   - A note's proof, by its `kind`: visits, moves, years, share, pair, quote, plan. Each is told in words too, for a screen reader.
+//   - `probe`: on an opened note each part of a picture is a button that says its own day and number. On a card a pointer does the same, and
+//     the Tab key passes the picture by.
+
+import React, { memo, useMemo } from 'react';
+import { motion } from 'framer-motion';
+import { motionToken } from '../../../theme/motion.js';
+import { priceText } from '../priceFormat.js';
+import { NOTEBOOK_COPY as COPY, signed } from './notebookCopy.js';
+import { useBox } from './notebookHooks.js';
+import { dayText } from './notebookModel.js';
+import { MOST_VISITS, linesTo, moveColumns, planPicture, visitStrip, yearColumns, yearPicture } from './notebookGeometry.js';
+import { MONO, NB, SHELF_LOOK, tint } from './notebookTheme.js';
+import { Shape } from './NotebookMarks.jsx';
+
+/** The room a picture is drawn in. What is drawn stands over it, so it never pushes the room larger. */
+function Room({ w, h, style = null, children, ...rest }) {
+  const [ref, box] = useBox({ w, h });
+  return <div ref={ref} {...rest} style={{ position: 'relative', width: '100%', height: '100%', minHeight: 0, ...style }}>{children(box)}</div>;
+}
+
+/** The lines of a picture, as large as its room. The size is said here because src/index.css gives every <svg> `height: auto`. */
+const Lines = ({ children }) => <svg aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', maxWidth: 'none', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>{children}</svg>;
+const Line = ({ d, ink, width, faint = 1 }) => (d ? <path d={d} fill="none" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: ink, strokeOpacity: faint }} /> : null);
+const Dot = ({ x, y, ink, size = 9, ring = NB.bg, glow = false }) => (
+  <span aria-hidden="true" style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size, borderRadius: '50%', background: ink, boxShadow: glow ? `0 0 12px ${tint(ink, 70)}` : `0 0 0 2px ${ring}` }} />
+);
+const small = { position: 'absolute', fontSize: 11, lineHeight: '14px', color: NB.faint, whiteSpace: 'nowrap' };
+const number = { position: 'absolute', fontFamily: MONO, fontSize: 11.5, lineHeight: '15px', fontWeight: 700, letterSpacing: '-0.02em', whiteSpace: 'nowrap' };
+/** A word that a line may pass behind stays readable. */
+const halo = (ground) => ({ textShadow: `0 0 3px ${ground}, 0 0 3px ${ground}, 0 0 5px ${ground}` });
+const Months = ({ months }) => months.map((month) => <span key={month.x} aria-hidden="true" style={{ ...small, bottom: 0, left: month.x }}>{month.text}</span>);
+const Years = ({ years }) => years.map((year) => (
+  <span key={year.left} aria-hidden="true" style={{ ...small, boxSizing: 'border-box', bottom: 0, left: year.left, width: year.wide, borderTop: `1px solid ${tint(NB.ink, 20)}`, paddingTop: 2, fontFamily: MONO, fontSize: 10, textAlign: 'center' }}>{year.text}</span>
+));
+
+/* ---- the year ---- */
+
+/**
+ * @param {object} p.prices       the closes it shows (notebookModel.js shownPrices)
+ * @param {object[]} p.notes      every note of the notebook, as it reads at this moment
+ * @param {number} p.end          how far the year has come, a place in `prices.dates`
+ * @param {string|null} p.chosen  the note whose pin is lit
+ */
+export const YearPicture = memo(function YearPicture({ name, since, prices, plans, notes, end, chosen, onPick, big = false, playing = false, reducedMotion = false }) {
+  const { dates, closes } = prices;
+  return (
+    <Room w={big ? 708 : 358} h={big ? 248 : 176} role="group" aria-label={COPY.picture(name, dayText(dates[0], dates.at(-1)), notes.length)} data-notebook-year="">
+      {({ w, h }) => <Year {...{ since, dates, closes, plans, notes, end, chosen, onPick, big, playing, reducedMotion, w, h }} />}
+    </Room>
+  );
+});
+
+function Year({ since, dates, closes, plans, notes, end, chosen, onPick, big, playing, reducedMotion, w, h }) {
+  // The places hang on the days alone: they stay where they are while the year is played and while a note's words change.
+  const days = notes.map((note) => `${note.id} ${note.day}`).join('|');
+  const picture = useMemo(() => yearPicture({ dates, closes, since, plans, notes, w, h, big, cap: COPY.capFirst }), [dates, closes, since, plans, days, w, h, big]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = linesTo(picture, end);
+  const n = Math.floor(end);
+  const noteOf = (id) => notes.find((note) => note.id === id);
+  const size = picture.r * 2;
+  const pins = picture.pins.filter((pin) => pin.i <= n);
+  // On crowded days the pins' buttons lie over each other: a press goes to the pin it is nearest to. One without a place is the keyboard's.
+  const press = (event, id) => {
+    if (!event.detail) { onPick(id); return; }
+    const { left, top } = event.currentTarget.parentElement.getBoundingClientRect();
+    const far = (pin) => Math.hypot(pin.x - (event.clientX - left), pin.head - (event.clientY - top));
+    onPick(pins.reduce((best, pin) => (far(pin) < far(best) ? pin : best)).id);
+  };
+  return (
+    <>
+      <Lines>
+        <Line d={lines.before} ink={NB.faint} width={1.7} faint={0.6} />
+        <Line d={lines.since} ink={NB.ink} width={2} faint={0.86} />
+        <Line d={lines.inside} ink={NB.violet} width={4} />
+      </Lines>
+      <Months months={picture.months} />
+      {picture.results.filter((result) => result.b <= n).map((result) => (
+        <span key={result.id} style={{ ...number, ...halo(NB.bg), fontSize: 12.5, left: result.left, top: result.top, color: inkOf(result.pct) }}>{signed(result.pct)}</span>
+      ))}
+      <Dot x={lines.at[0]} y={lines.at[1]} ink={NB.ink} glow />
+      {picture.cap ? <span style={{ ...halo(NB.bg), position: 'absolute', left: picture.cap.left, top: picture.cap.top, fontSize: 12, lineHeight: '15px', fontWeight: 700, color: NB.ink, whiteSpace: 'nowrap' }}>{picture.cap.text}</span> : null}
+      {pins.map((pin) => {
+        const note = noteOf(pin.id);
+        const { ink, shape } = SHELF_LOOK[note.shelf];
+        const stopped = note.state === 'stopped';
+        const lit = pin.id === chosen;
+        const says = `${dayText(note.day, dates.at(-1))}: ${note.short}`;
+        return (
+          <React.Fragment key={pin.id}>
+            <span aria-hidden="true" style={{ position: 'absolute', left: pin.x - 0.5, top: pin.stem[0], width: 1, height: Math.max(0, pin.stem[1] - pin.stem[0]), background: stopped ? NB.stopped : ink, opacity: 0.55 }} />
+            <motion.button
+              type="button"
+              data-notebook-pin={pin.id}
+              aria-pressed={lit}
+              aria-label={says}
+              title={says}
+              onClick={(event) => press(event, pin.id)}
+              initial={playing && !reducedMotion ? { scale: 0.2 } : false}
+              animate={{ scale: 1 }}
+              transition={motionToken('bouncy', { reducedMotion })}
+              style={{
+                position: 'absolute', zIndex: lit ? 4 : 2, left: pin.x - 14, top: pin.head - 12, width: 28, height: 24, margin: 0, padding: 0, border: 0, background: 'transparent', cursor: 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <Shape shape={shape} size={size} ink={stopped ? NB.stopped : ink} hollow={stopped} style={{ background: stopped ? NB.bg : ink, borderWidth: stopped ? 2 : 0, boxShadow: lit ? `0 0 0 3px ${NB.ink}` : `0 0 0 2px ${NB.bg}` }} />
+            </motion.button>
+          </React.Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+/* ---- the proofs ---- */
+
+/** One part of a picture that says its own day and number when it is pressed or pointed at: a button on an opened note, plain on a card. */
+function Part({ probe, says, onSay, style, children = null }) {
+  const Tag = probe ? 'button' : 'span';
+  const say = () => onSay(says);
+  return (
+    <Tag {...(probe ? { type: 'button', 'aria-label': says.join(': ') } : {})} data-notebook-part="" onClick={say} onPointerEnter={say} style={{ position: 'absolute', top: 0, height: '100%', margin: 0, padding: 0, border: 0, background: 'transparent', cursor: 'pointer', ...style }}>
+      {children}
+    </Tag>
+  );
+}
+
+const Swatch = ({ ink, dotted = false }) => <span aria-hidden="true" style={{ flex: 'none', width: 14, height: 0, borderTop: `2px ${dotted ? 'dashed' : 'solid'} ${ink}` }} />;
+const Legend = ({ children }) => <div aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: 0, display: 'flex', alignItems: 'center', gap: 11, fontSize: 12, lineHeight: '15px', color: NB.soft, whiteSpace: 'nowrap' }}>{children}</div>;
+const Named = ({ mark, children, push = false }) => <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: push ? 'auto' : 0, minWidth: 0 }}>{mark}{children}</span>;
+const INK = Object.freeze({ held: NB.up, fell: NB.down, neither: NB.flat });
+
+const RESULTS = Object.freeze(['held', 'fell', 'neither']);
+const visitSays = (visit, today) => [dayText(visit.day, today), COPY.visit(COPY[visit.result], visit.pct)];
+const moveSays = (move, today) => [dayText(move.day, today), signed(move.pct)];
+const yearSays = (year) => [String(year.year), COPY.outOf(year.value, 100)];
+
+function Visits({ proof, notebook, probe, onSay, ring, w, h }) {
+  const strip = visitStrip(proof.visits, w, h);
+  return (
+    <>
+      <span aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: strip.line - 1, height: 2, background: NB.average, opacity: 0.8 }} />
+      <Legend>
+        <Named push mark={<Swatch ink={NB.average} />}>{proof.line}</Named>
+        {RESULTS.map((key) => <Named key={key} mark={<Shape shape="dot" size={7} ink={INK[key]} />}>{COPY[key]}</Named>)}
+      </Legend>
+      {strip.cells.map(({ visit, left, wide, before, after, end }) => (
+        <Part key={visit.day} probe={probe} says={visitSays(visit, notebook.today)} onSay={onSay} style={{ left, width: wide }}>
+          <Lines><Line d={before} ink={NB.faint} width={1.6} /><Line d={after} ink={INK[visit.result]} width={2.4} /></Lines>
+          <Dot x={end[0]} y={end[1]} ink={INK[visit.result]} size={8} ring={ring} />
+        </Part>
+      ))}
+      <Years years={strip.years} />
+    </>
+  );
+}
+
+const inkOf = (pct) => (pct > 0 ? NB.up : pct < 0 ? NB.down : NB.flat);
+
+/** A bar inside its part, with its number over or under it and its name at the foot. */
+const Bar = ({ bar, ink, up = true }) => <span aria-hidden="true" style={{ position: 'absolute', left: bar.left, width: bar.wide, top: bar.top, height: bar.tall, background: ink, borderRadius: up ? '4px 4px 0 0' : '0 0 4px 4px' }} />;
+const across = { left: 0, right: 0, textAlign: 'center' };
+
+function Moves({ proof, notebook, probe, onSay, w, h }) {
+  const picture = moveColumns(proof.moves, w, h);
+  return (
+    <>
+      <span aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: picture.line, height: 1, background: tint(NB.ink, 34) }} />
+      {picture.columns.map(({ move, left, wide, bar, number: at, month }) => (
+        <Part key={move.day} probe={probe} says={moveSays(move, notebook.today)} onSay={onSay} style={{ left, width: wide }}>
+          <Bar bar={bar} ink={inkOf(move.pct)} up={move.pct > 0} />
+          {at === null ? null : <span aria-hidden="true" style={{ ...number, ...at, color: NB.ink }}>{signed(move.pct)}</span>}
+          <span aria-hidden="true" style={{ ...small, ...across, bottom: 17, color: NB.soft }}>{month}</span>
+        </Part>
+      ))}
+      <Years years={picture.years} />
+    </>
+  );
+}
+
+function YearColumns({ proof, now, probe, onSay, w, h }) {
+  const picture = yearColumns(proof.years, proof.even.value, w, h);
+  return (
+    <>
+      {picture.columns.map((column) => (
+        <Part key={column.year} probe={probe} says={yearSays(column)} onSay={onSay} style={{ left: column.left, width: column.wide }}>
+          <Bar bar={column.bar} ink={column.last ? now : tint(NB.ink2, 62)} />
+          <span aria-hidden="true" style={{ ...number, ...across, top: column.number, fontSize: 12, color: column.last ? NB.ink : NB.soft }}>{column.value}</span>
+          <span aria-hidden="true" style={{ ...small, ...across, top: picture.bottom + 4, fontFamily: MONO, fontSize: 10.5 }}>{column.year}</span>
+        </Part>
+      ))}
+      <span aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: picture.even, height: 0, borderTop: `1.5px dashed ${NB.soft}`, pointerEvents: 'none' }} />
+      <Legend>
+        <Named push>{proof.caption}</Named>
+        <Named mark={<Swatch ink={NB.soft} dotted />}>{proof.even.label}</Named>
+      </Legend>
+    </>
+  );
+}
+
+const dollars = (price) => `$${priceText(price)}`;
+const planWords = (kind, price, day) => (kind === 'bought' ? COPY.bought(dollars(price)) : kind === 'sold' ? COPY.sold(dollars(price)) : COPY.later(dollars(price), dayText(day)));
+
+function Plan({ proof, notebook, ring, w, h }) {
+  const plan = notebook.plans.find((one) => one.id === proof.planId);
+  const picture = planPicture({ prices: notebook.prices, plan, proof, w, h, say: planWords, reportWord: COPY.report });
+  return (
+    <>
+      {picture.report ? (
+        <>
+          <span aria-hidden="true" style={{ position: 'absolute', left: picture.report.x - 0.75, top: 16, bottom: 18, width: 0, borderLeft: `1.5px dashed ${NB.gold}` }} />
+          <span aria-hidden="true" style={{ position: 'absolute', left: picture.report.left, top: 0, fontSize: 11.5, lineHeight: '14px', fontWeight: 700, color: NB.gold, whiteSpace: 'nowrap' }}>{COPY.report}</span>
+        </>
+      ) : null}
+      <Lines>
+        <Line d={picture.before} ink={NB.faint} width={1.8} />
+        <Line d={picture.after} ink={NB.soft} width={1.8} />
+        <Line d={picture.inside} ink={NB.violet} width={3.4} />
+      </Lines>
+      {picture.dots.map((dot) => <Dot key={`${dot.x} ${dot.own}`} x={dot.x} y={dot.y} ink={dot.own ? NB.violet : NB.ink} ring={ring} />)}
+      {picture.words.map((word) => <span key={word.text} aria-hidden="true" style={{ ...number, ...halo(ring), left: word.left, top: word.top, color: NB.ink }}>{word.text}</span>)}
+      <Months months={picture.months} />
+    </>
+  );
+}
+
+/** Of every $100, how much each part is. A name stands under its part; where one has no room there, they all stand in a row with their numbers. */
+function Share({ proof }) {
+  const [ref, { w }] = useBox({ w: 326, h: 130 });
+  const whole = proof.parts.reduce((sum, part) => sum + part.pct, 0);
+  const parts = proof.parts.map((part) => ({ ...part, wide: (w * part.pct) / whole - 2, ground: part.own ? NB.teal : tint(NB.ink2, 34), style: { flex: `${part.pct} 1 0px`, minWidth: 0, boxSizing: 'border-box' } }));
+  const under = parts.every((part) => part.wide >= Math.max(46, part.name.length * 6.8 + 2));
+  return (
+    <div ref={ref} role="img" aria-label={`${proof.parts.map((part) => `${part.name} $${part.pct}`).join(', ')}. ${proof.caption}`} style={{ width: '100%' }}>
+      <div style={{ display: 'flex', gap: 2, height: 52 }}>
+        {parts.map((part) => (
+          <div key={part.name} style={{ ...part.style, display: 'flex', alignItems: 'center', paddingLeft: 10, borderRadius: 5, background: part.ground, color: part.own ? NB.bg : NB.ink, fontSize: 20, lineHeight: '24px', fontWeight: 800, letterSpacing: '-0.02em', overflow: 'hidden' }}>{part.wide >= 46 ? `$${part.pct}` : null}</div>
+        ))}
+      </div>
+      {under ? (
+        <div style={{ display: 'flex', gap: 2, marginTop: 8 }}>
+          {parts.map((part) => <div key={part.name} style={{ ...part.style, paddingLeft: 2, fontSize: 12.5, lineHeight: '17px', color: NB.soft, whiteSpace: 'nowrap' }}>{part.name}</div>)}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 14, marginTop: 8, fontSize: 12.5, lineHeight: '17px', color: NB.soft }}>
+          {parts.map((part) => <Named key={part.name} mark={<span aria-hidden="true" style={{ flex: 'none', width: 9, height: 9, borderRadius: 2.5, background: part.ground }} />}>{`${part.name} $${part.pct}`}</Named>)}
+        </div>
+      )}
+      <div style={{ marginTop: 14, fontSize: 13, lineHeight: '18px', color: NB.faint }}>{proof.caption}</div>
+    </div>
+  );
+}
+
+/** One number before, and the same one now. Its bars get thinner before its words are cut. */
+function Pair({ proof }) {
+  const most = Math.max(...proof.rows.map((row) => row.value));
+  return (
+    <div style={{ width: '100%', maxHeight: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {proof.rows.map((row) => (
+        <div key={row.name} style={{ flex: '0 1 46px', minHeight: 30, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ flex: 'none', display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, lineHeight: '17px', color: NB.soft }}><span>{row.name}</span><span style={{ fontFamily: MONO, fontWeight: 700, color: NB.ink }}>{row.text}</span></div>
+          <div aria-hidden="true" style={{ flex: 1, minHeight: 6, marginTop: 7, width: `${(100 * row.value) / most}%`, borderRadius: '0 5px 5px 0', background: row.own ? NB.teal : tint(NB.ink2, 62) }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const clamped = (rows) => ({ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: rows, overflow: 'hidden' });
+
+function Quote({ proof, probe, rows }) {
+  return (
+    <blockquote style={{ margin: 0, width: '100%' }}>
+      <p style={{ margin: 0, fontSize: 18.5, lineHeight: '26px', fontWeight: 500, fontStyle: 'italic', color: NB.ink, textWrap: 'pretty', ...(probe ? {} : clamped(rows)) }}>{proof.text}</p>
+      <footer style={{ marginTop: 8, fontSize: 12.5, lineHeight: '17px', color: NB.faint }}>{proof.by}</footer>
+    </blockquote>
+  );
+}
+
+const DRAWN = Object.freeze({ visits: Visits, moves: Moves, years: YearColumns, plan: Plan });
+const LAID = Object.freeze({ share: Share, pair: Pair, quote: Quote });
+
+/** A drawn proof in words. */
+function wordsOf(proof, notebook) {
+  const parts = {
+    visits: () => proof.visits.slice(-MOST_VISITS).map((visit) => visitSays(visit, notebook.today).join(': ')),
+    moves: () => proof.moves.map((move) => moveSays(move, notebook.today).join(': ')),
+    years: () => proof.years.map((year) => yearSays(year).join(': ')),
+    plan: () => {
+      const plan = notebook.plans.find((one) => one.id === proof.planId);
+      return [`${dayText(plan.from, notebook.today)}: ${planWords('bought', plan.entry)}`, plan.to && `${dayText(plan.to, notebook.today)}: ${planWords('sold', plan.exit)}`, proof.report && `${dayText(proof.report, notebook.today)}: ${COPY.report}`].filter(Boolean);
+    },
+  }[proof.kind]();
+  return `${proof.line ? `${proof.line}. ` : proof.caption ? `${proof.caption}. ` : ''}${parts.join('; ')}`;
+}
+
+/**
+ * The picture that proves a note. What is handed to it can be drawn (notebookModel.js readable).
+ * @param {object} p.proof
+ * @param {object} p.notebook     for its prices, its plans and today
+ * @param {boolean} [p.probe]     on an opened note: its parts are buttons, and a quote shows whole
+ * @param {(says: [string, string] | null) => void} p.onSay   what the part under the finger says; null when it is left
+ * @param {string} [p.now]        the color of the column that is now
+ * @param {number} [p.rows]       the most lines of a quote on a card
+ */
+export const Proof = memo(function Proof({ proof, notebook, probe = false, onSay, ring = NB.bg, now = NB.gold, rows = 3 }) {
+  const Picture = DRAWN[proof.kind];
+  const Words = LAID[proof.kind];
+  if (Words) return <Words proof={proof} probe={probe} rows={rows} />;
+  const label = wordsOf(proof, notebook);
+  return (
+    <Room w={326} h={156} role={probe && proof.kind !== 'plan' ? 'group' : 'img'} aria-label={label} data-notebook-proof={proof.kind} onPointerLeave={() => onSay(null)}>
+      {({ w, h }) => <Picture {...{ proof, notebook, probe, onSay, ring, now, w, h }} />}
+    </Room>
+  );
+});

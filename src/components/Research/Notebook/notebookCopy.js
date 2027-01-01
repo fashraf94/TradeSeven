@@ -1,0 +1,103 @@
+// src/components/Research/Notebook/notebookCopy.js
+//
+// EVERY WORD the notebook's screens put on screen by themselves. A note's own words come with the note. All of them are drafts until Flash
+// says yes. Plain sentences: no "should", no "will", no dash inside a sentence, and nothing that tells the player what a stock does next.
+//
+// Every number a line prints is handed to it by the caller, from the same place the picture beside it reads (BUILD_RULES §9).
+
+const count = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+const ORDINAL = Object.freeze(['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']);
+
+/** "+7.6%", "−2.3%", "0.0%"; "+15%" with no decimals. The sign is that of the number as printed. */
+export function signed(pct, decimals = 1) {
+  const printed = Math.abs(pct).toFixed(decimals);
+  return `${Number(printed) === 0 ? '' : pct > 0 ? '+' : '−'}${printed}%`;
+}
+
+export const NOTEBOOK_COPY = Object.freeze({
+  title: (name) => `Your ${name} notebook`,
+  counts: (notes, plans, since) => `${count(notes, 'note', 'notes')}${plans ? ` and ${count(plans, 'plan', 'plans')}` : ''} since ${since}`,
+  foundToday: (notes) => `${count(notes, 'note', 'notes')}, found today`,
+  firstLook: (day) => `Your first look, ${day}`,
+  noNotes: (since) => `No notes yet. Your first look was ${since}`,
+  countsBy: (notes, day) => `${count(notes, 'note', 'notes')} by ${day}`,
+
+  picture: (name, from, notes) => `${name}’s price since ${from}, with ${count(notes, 'note', 'notes')} pinned to their days`,
+  keyPins: 'Each pin is a note, on the day you found it.',
+  keyPlans: 'Each pin is a note. Violet is when we were in.',
+  keyNone: (name) => `${name} before your first look. No notes yet.`,
+  keyNoPrice: 'Its price is not in right now.',
+  capFirst: 'Your first look',
+  fill: 'Watch it fill',
+  fillStop: 'Stop',
+  fillNext: 'Next note',
+
+  add: 'Note',
+  addLabel: 'Add your own note',
+  shelvesLabel: 'The three shelves',
+  shelf: Object.freeze({ company: 'The company', habits: 'Its habits', plays: 'Our plays' }),
+  shelfCount: (name, notes, stopped) => `${name}: ${count(notes, 'note', 'notes')}${stopped ? `, ${stopped} stopped` : ''}`,
+  more: (n) => `+${n}`,
+
+  filmRoom: 'Film Room',
+  you: 'You',
+  archetype: 'Your archetype',
+  research: 'Your research agent',
+  together: 'You and the Film Room',
+  source: Object.freeze({
+    chart: 'Found in the chart',
+    dig: 'Found by Dig Deeper',
+    check: 'Found by a nightly check',
+    lab: 'The Correlation Lab',
+    own: 'Your own words',
+  }),
+  reviewed: (nth) => `Your ${ORDINAL[nth - 1] ? `${ORDINAL[nth - 1]} ` : ''}plan, reviewed`,
+  on: (where, day) => `${where}, ${day}`,
+  today: 'today',
+
+  fresh: 'New',
+  state: Object.freeze({ holds: 'Still holds', true: 'Still true', stopped: 'Stopped', own: 'Your words' }),
+
+  unknown: 'Still unknown',
+  act: Object.freeze({ dig: 'Dig deeper', chart: 'Open the chart' }),
+  nothing: 'Nothing here yet.',
+  before: 'The one before',
+  after: 'The next one',
+  place: (at, of) => `${at} of ${of}`,
+  open: 'Open',
+  back: (name) => `Your ${name} notebook`,
+
+  partsLabel: 'Parts of this note',
+  part: Object.freeze({ visits: 'The count', moves: 'The next day', years: 'Year by year', compared: 'Compared', story: 'Its story' }),
+  isItALot: (tally) => `Is ${tally} a lot?`,
+  table: Object.freeze({ name: 'Average', held: 'Held', fell: 'Fell', neither: 'Neither', times: 'Times' }),
+  ofTotal: (n, of) => `${n.toLocaleString('en-US')} of ${of.toLocaleString('en-US')}`,
+  soFar: 'So far',
+  storyToday: 'Today',
+  storyNight: 'Last night',
+  storyYesterday: 'Yesterday',
+
+  take: 'What do you make of it?',
+  taken: Object.freeze({ trust: 'You trust this note.', doubt: 'You doubt this note.' }),
+  takes: Object.freeze({ trust: 'I trust it', doubt: 'I doubt it' }),
+
+  held: 'held',
+  fell: 'fell',
+  neither: 'neither',
+  visit: (result, pct) => `${result}, ${signed(pct)}`,
+  lastVisits: (shown, of) => `The last ${shown} of ${of} times`,
+  outOf: (n, of) => `${n} of ${of}`,
+  report: 'Its report',
+  bought: (price) => `In ${price}`,
+  sold: (price) => `Out ${price}`,
+  later: (price, day) => `${price} on ${day}`,
+
+  ownTitle: (name) => `Your own note on ${name}`,
+  ownAsk: (name) => `What did you learn about ${name}?`,
+  ownAfter: (name) => `It comes back beside your next ${name} plan.`,
+  ownSave: 'Add it to the notebook',
+  ownSaving: 'Adding it',
+  ownFailed: 'It was not saved. Your words are still here. Try again.',
+  close: 'Close',
+  closeUnsaved: 'Close without saving',
+});
