@@ -22,7 +22,7 @@ The notebook's screens, on a sample: Apple since 20 March 2026, with ten notes a
 | `notebookCopy.js` | Every word the screens say by themselves. All of them are drafts until the founder says yes |
 | `notebookTheme.js` | The colors: `--ft-*` tokens and mixes of them |
 | `__fixtures__/appleNotebook.js` | The sample |
-| four test files | 255 tests |
+| four test files | 257 tests |
 
 ## 2. How it behaves
 
@@ -57,7 +57,7 @@ The reader that puts a notebook together from stored records, and the store itse
 
 | Check | What it showed |
 |---|---|
-| The folder's tests | 255 of 255 pass |
+| The folder's tests | 257 of 257 pass (255 before the change in section 8) |
 | The app's whole suite, `npx vitest run`, once after the last change to the code | 75,054 tests pass and 208 are skipped, in 2,217 files. Five fail, all in one file, `src/components/League/battleArena/mobileHero.bounds.browser.test.jsx`, which measures a page in this machine's browser. The same five fail on main without the folder |
 | The gate's lint, `eslint.gate.config.js`, on the folder | No finding. Plain eslint calls `motion` unused in three files, as it does in the existing files that write `<motion.div>` |
 | `vite build` with the folder and without it | Both end with exit code 0, and all 129 files are the same (in the source maps the name of the working tree was made one first) |
@@ -67,3 +67,13 @@ The reader that puts a notebook together from stored records, and the store itse
 ## 7. Guard lists
 
 None was changed: no existing file is edited by this branch. `git diff --stat` against main names 16 new files only.
+
+## 8. Changed after the push, 1 January 2027: long words on a card
+
+The next piece, the reader that makes a notebook of a player's own records, drew its first ones on these screens. What a record says can be 200 letters; the sample's lines are short. On a phone a long open question ran out of its frame, a long fact told in words alone ran over the lines around it, and on the narrowest phone the button under a question crossed the frame.
+
+- A fact told in words alone is set smaller past 110 letters, and keeps to as many lines as its room holds (`InWords`, `src/components/Research/Notebook/NotebookParts.jsx`). Opened, the note still shows every word.
+- An open question past 80 letters is set smaller and takes the figure's room too. The figure over a question stands only where it fits (`Unknown`, the same file).
+- Two tests more, and the real page was looked at again at 390 x 760, 390 x 640, 360 x 560 and 320 x 532.
+
+The whole suite ran on the next branch, which holds this change and the newest main.
