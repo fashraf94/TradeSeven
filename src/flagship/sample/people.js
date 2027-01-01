@@ -30,11 +30,11 @@ export const YOU = 2;
 export const RIVAL = 0;
 export const HOUSE = 3;
 
-/** The player's directions from Ideas: a sentence in the player's words, and how much it has done so far. */
+/** The player's directions from Ideas: a sentence in the player's words, and how many of their plans it guides there. */
 export const DIRECTIONS = Object.freeze([
-  { id: 'power', name: 'Data center power', words: 'Data centers need more power than the grid can give them.', plans: 2, used: 'Week 1: +143' },
-  { id: 'shop', name: 'Shoppers', words: 'People still spend on trips and small treats.', plans: 1, used: 'Not used yet' },
-  { id: 'steady', name: 'Steady', words: 'When the market gets jumpy, money hides in calm companies.', plans: 1, used: 'Not used yet' },
+  { id: 'power', name: 'Data center power', words: 'Data centers need more power than the grid can give them.', plans: 2 },
+  { id: 'shop', name: 'Shoppers', words: 'People still spend on trips and small treats.', plans: 1 },
+  { id: 'steady', name: 'Steady', words: 'When the market gets jumpy, money hides in calm companies.', plans: 1 },
 ]);
 
 export const directionOf = (id) => DIRECTIONS.find((d) => d.id === id);

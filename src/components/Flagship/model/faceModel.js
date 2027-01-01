@@ -13,6 +13,8 @@ export const onFuse = (days) => 50 + Math.max(-SPAN, Math.min(SPAN, days)) * 20;
 const reached = (hi) => BOMBS.filter((b) => hi >= b.at - EPS).length;
 const fell = (lo) => BUSTS.filter((b) => lo <= -b.at + EPS).length;
 const upTo = (tiers, n) => tiers.slice(0, n).reduce((sum, t) => sum + t.points, 0);
+/** A stock without a price today stands where its plan starts. */
+const NO_PRICE = { pct: 0, x: 0, hi: 0, lo: 0 };
 
 /**
  * @param {Object} facts   the game at this moment (src/flagship/sample/facts.js)
@@ -23,21 +25,21 @@ const upTo = (tiers, n) => tiers.slice(0, n).reduce((sum, t) => sum + t.points, 
  * @param {number} [o.day] [o.step] the moment; now, unless another one is asked for
  */
 export function faceOf(facts, { symbol, place, mine = true, day = facts.day, step = facts.step }) {
-  const { name, normalDayPct } = facts.stock(symbol), at = (s) => (mine ? facts.stockDay : facts.rivalDay)(symbol, day, s, place);
-  const waiting = day === facts.day && !facts.started, now = at(step), was = step > 0 ? at(step - 1) : now;
-  const hits = reached(now.hi), falls = fell(now.lo), grew = !waiting && facts.phase === 'open' && day === facts.day && hits > reached(was.hi);
+  const { name, normalDayPct } = facts.stock(symbol), at = (s) => ({ ...NO_PRICE, ...(mine ? facts.stockDay : facts.rivalDay)(symbol, day, s, place) });
+  const now = at(step), waiting = now.status === 'no_data', was = step > 0 ? at(step - 1) : now;
+  const hits = reached(now.hi), falls = fell(now.lo), grew = facts.phase === 'open' && day === facts.day && hits > reached(was.hi);
   const state = waiting ? 'waiting' : now.end ? (now.end.why === 'out' ? 'out' : 'banked') : 'open';
-  const next = BOMBS[hits], under = BUSTS[falls], move = now.now.x * normalDayPct;
+  const next = BOMBS[hits], under = BUSTS[falls];
   // how the day stands in one short line: an end, a bomb, or how far the next one is
   const stands = state === 'banked' ? { is: 'banked' } : state === 'out' ? { is: 'out' }
     : hits ? { is: 'bomb', name: BOMBS[hits - 1].name, points: upTo(BOMBS, hits) }
       : falls ? { is: 'bust', name: BUSTS[falls - 1].name, points: upTo(BUSTS, falls) }
         : now.pct >= 0 ? { is: 'near', name: next.name, away: next.at * normalDayPct - now.pct } : { is: 'near', name: under.name, away: under.at * normalDayPct + now.pct };
   return {
-    symbol, name, place, mine, state, stands, points: now.points, pct: now.pct, x: now.x, hi: now.hi, move, end: now.end,
+    symbol, name, place, mine, state, stands, points: now.points, pct: now.pct, x: now.x, hi: now.hi, end: now.end,
     word: waiting ? '' : state === 'banked' ? 'Banked' : state === 'out' ? 'Got out' : percent(now.pct),
     hits, falls, grew: grew ? upTo(BOMBS, hits) - upTo(BOMBS, reached(was.hi)) : 0,
-    style: now.style, aims: mine ? now.aims : null, // the player sees where their own plans bank and get out
+    style: mine ? now.style : null, aims: mine ? now.aims : null, // the player sees where their own plans bank and get out
   };
 }
 

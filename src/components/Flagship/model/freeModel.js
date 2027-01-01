@@ -28,7 +28,7 @@ const LAST_PLACE = 6;
 const PLANS_FIRST = ['up', 'safe', 'move'];
 
 /** What a waiting plan waits for, in a few words. */
-export const waitWords = (wait) => (wait.price === null ? `Waits for ${wait.why} to leave` : `Starts ${wait.above ? 'above' : 'below'} ${money(wait.price)}`);
+const waitWords = (wait) => (wait.price === null ? `Waits for ${wait.why} to leave` : `Starts ${wait.above ? 'above' : 'below'} ${money(wait.price)}`);
 
 /** Nothing has moved yet: it is before the week's first bell. */
 const isQuiet = (facts) => facts.closed === 0 && !facts.started;
@@ -97,7 +97,7 @@ function rowsOf(facts, hero, drop) {
   const rows = pool.filter((symbol) => symbol !== hero).map((symbol) => {
     const has = facts.hasPlan(symbol), wait = has ? facts.waits(symbol) : null, moving = asks === 'move' && !quiet, did = moving && lately(facts, symbol), plan = has ? planFor(facts, symbol, wait) : null;
     return {
-      symbol, sum: rated.get(symbol), win: plan?.win, lose: plan?.lose, has, likes: likedBy(facts, symbol),
+      symbol, sum: rated.get(symbol), win: plan?.win ?? null, lose: plan?.lose ?? null, has, likes: likedBy(facts, symbol),
       read: moving ? `${did.text} ${did.span}` : wait ? waitWords(wait) : SETUPS[facts.stock(symbol).setup].line, ink: moving ? (did.way > 0 ? 'up' : 'down') : wait ? 'wait' : null,
     };
   });

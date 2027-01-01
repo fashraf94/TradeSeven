@@ -65,8 +65,8 @@ export function barsOf(symbol, day, step) {
   return Array.from({ length: Math.min(step, CLOSE) }, (_, k) => bar(k, k === 0 ? [0, path[0], path[1]] : [path[k], path[k + 1]]));
 }
 
-/** What a stock did over the days before `day`, two at most, in its normal days. */
-export const lastDays = (symbol, day) => stockOf(symbol).week.slice(Math.max(0, day - 2), day).reduce((sum, move) => sum + move, 0) / stockOf(symbol).normalDayPct;
+/** What a stock did over the days before `day`, two at most, in percent. */
+export const lastDays = (symbol, day) => stockOf(symbol).week.slice(Math.max(0, day - 2), day).reduce((sum, move) => sum + move, 0);
 
 const wave = (x, size, speed) => size * Math.sin(x * speed);
 const SHAPES = {
@@ -79,7 +79,7 @@ const SHAPES = {
 const MONTH = 28;
 
 /** The four weeks before the game as 29 heights from 0 to 1, oldest first, true to the stock's setup. */
-export function monthOf(symbol) {
+function monthOf(symbol) {
   const random = seeded(`shape${symbol}`), shape = SHAPES[stockOf(symbol).setup];
   let drift = 0;
   return Array.from({ length: MONTH + 1 }, (_, k) => {

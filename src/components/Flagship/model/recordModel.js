@@ -15,7 +15,7 @@ const NAMES = Object.freeze({ shadow: 'Shadow', coach: 'Coach' });
 /** The days that have points, each with the moment they count up to. */
 const daysIn = ({ day, started, step, closeStep }) => Array.from({ length: day + (started ? 1 : 0) }, (_, d) => ({ d, now: d === day ? step : closeStep }));
 /** The plan checks that are settled, newest first. */
-export const settledCalls = (facts) => Object.keys(facts.state.calls).map((d) => facts.callWorth(Number(d))).filter(Boolean).reverse();
+const settledCalls = (facts) => Object.keys(facts.state.calls).map((d) => facts.callWorth(Number(d))).filter(Boolean).reverse();
 /** Was a call the player's: made at 2:00 PM, or ahead of it with a standing order. */
 const isYours = ({ by }) => by === 'you' || by === 'order';
 

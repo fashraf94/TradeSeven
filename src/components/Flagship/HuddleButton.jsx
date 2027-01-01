@@ -10,7 +10,7 @@ import { AWAY, C, LAYER, TWO_LINES, inkOf, tint, type } from './gameStyle';
 import { Figure } from './parts/Figure';
 
 /** Shadow and the coach together in one round frame. */
-export function TeamMark({ coach, split = false, size = 74, needs = false, style }) {
+function TeamMark({ coach, split = false, size = 74, needs = false, style }) {
   const part = (share) => Math.round(size * share);
   return (
     <span aria-hidden="true" style={{ position: 'relative', flex: 'none', display: 'block', width: size, height: size, ...style }}>

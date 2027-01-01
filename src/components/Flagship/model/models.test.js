@@ -4,14 +4,41 @@
 // stands anywhere in the game (src/flagship/__fixtures__/weeks.js). Three kinds
 // of checks: every text is one a player can read; a number that stands in two
 // places is the same number (BUILD_RULES §9); and what a button offers is what
-// the rules allow. The models are plain functions, so this runs in Node. The
-// weeks are played once, and every check goes through all of their stops.
+// the rules allow. And nobody says anything that only tomorrow can tell. The
+// models are plain functions, so this runs in Node. The weeks are played once,
+// and every check goes through all of their stops.
 
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+/**
+ * The sample's market knows the whole week, and somebody in the middle of it does not. While `clock.now` holds a moment,
+ * whatever the screens ask the market about a later one is written down in `clock.early`.
+ */
+const clock = vi.hoisted(() => ({ now: null, asked: 0, early: new Set() }));
+vi.mock('../../../flagship/sample/market.js', async (original) => {
+  const market = await original();
+  const look = (name, symbol, day, step) => {
+    const { now } = clock;
+    if (!now) return;
+    clock.asked += 1;
+    if (day > now.day || (day === now.day && step > now.step)) clock.early.add(`${name} of ${symbol} on day ${day}, step ${step}, asked for on day ${now.day}, step ${now.step}`);
+  };
+  const upTo = (name, moment) => [name, (...args) => { look(name, args[0], ...moment(...args)); return market[name](...args); }];
+  return {
+    ...market,
+    pathOf: (symbol, day) => new Proxy(market.pathOf(symbol, day), { get: (path, key) => { if (/^\d+$/.test(String(key))) look('the path', symbol, day, Number(key)); return Reflect.get(path, key); } }),
+    ...Object.fromEntries([
+      upTo('priceAt', (_, day, step) => [day, step]), upTo('barsOf', (_, day, step) => [day, step]), upTo('candlesOf', (_, last) => [last?.day ?? -1, last?.step ?? 0]),
+      upTo('closeBefore', (_, day) => [day - 1, market.CLOSE]), upTo('lastDays', (_, day) => [day - 1, market.CLOSE]),
+    ]),
+  };
+});
+
 import { PICKS, seatOf } from '../../../flagship/draft.js';
+import { factsOf } from '../../../flagship/sample/facts.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { SLATE } from '../../../flagship/sample/slate.js';
-import { dice, anyLoadout, playAtRandom } from '../../../flagship/__fixtures__/weeks.js';
+import { dice, anyLoadout, fingerprint, playAtRandom } from '../../../flagship/__fixtures__/weeks.js';
 import { START, TABS, tappedNow, uiReducer } from '../uiState';
 import { aboutModel, aboutWhom } from './aboutModel';
 import { analysisModel } from './analysisModel';
@@ -79,20 +106,21 @@ function weekScreens(facts, random) {
 
 const screensOf = (facts, random) => ({ loadout: loadoutScreens, draft: draftScreens, week: weekScreens }[facts.stage])(facts, random);
 
-/** Every text and every number somewhere in a model, with the way to it. */
+/** Every text and every number somewhere in a model, with the way to it. And whatever has no value at all. */
 function leaves(value, way = '', found = []) {
-  if (typeof value === 'string' || typeof value === 'number') found.push([way, value]);
+  if (value === undefined || typeof value === 'string' || typeof value === 'number') found.push([way, value]);
   else if (value && typeof value === 'object') Object.entries(value).forEach(([key, v]) => leaves(v, `${way}.${key}`, found));
   return found;
 }
 
-/** Every stop of a dozen weeks with everything the screens say there. */
+/** Every stop of a dozen weeks with everything the screens say there, worked out with the clock on. */
 const STOPS = [];
+const seenAt = (facts, random) => { clock.now = { day: facts.day, step: facts.started ? facts.step : -1 }; try { return screensOf(factsOf(facts.state), random); } finally { clock.now = null; } };
 beforeAll(() => {
   vi.useFakeTimers();
   for (let seed = 101; seed <= 112; seed += 1) {
     const random = dice(seed), game = createSampleGame(), leave = game.subscribe(() => {});
-    playAtRandom({ game, random, wait: (ms) => vi.advanceTimersByTime(ms), look: (facts, when) => { STOPS.push({ facts, screens: screensOf(facts, random), at: `week ${seed}, ${when}, day ${facts.day} step ${facts.step}` }); } });
+    playAtRandom({ game, random, wait: (ms) => vi.advanceTimersByTime(ms), look: (facts, when) => { STOPS.push({ facts, screens: seenAt(facts, random), at: `week ${seed}, ${when}, day ${facts.day} step ${facts.step}` }); } });
     leave();
   }
   vi.useRealTimers();
@@ -105,17 +133,75 @@ describe('every text on every screen', () => {
   /** Shapes, colors, keys and ids are not read by anybody. */
   const SHAPE = /^M[\d.]|^polygon\(|\.(?:id|key|kind|tint|ink|is|date)$/;
 
-  it('can be read, and every number is one', () => {
+  it('can be read, every number is one, and nothing is missing', () => {
     const wrong = new Set();
     let read = 0;
     for (const { screens, at } of STOPS) {
       for (const [way, value] of leaves(screens)) {
         read += 1;
-        if (typeof value === 'number' ? !Number.isFinite(value) : !SHAPE.test(value) && !SHAPE.test(way) && WRONG.test(value)) wrong.add(`${at}${way}: ${value}`);
+        if (value === undefined || (typeof value === 'number' ? !Number.isFinite(value) : !SHAPE.test(value) && !SHAPE.test(way) && WRONG.test(value))) wrong.add(`${at}${way}: ${value}`);
       }
     }
     expect([...wrong].slice(0, 20)).toEqual([]);
     expect(read).toBeGreaterThan(100_000);
+  });
+});
+
+describe('what nobody can know yet', () => {
+  it('no screen asks the market about a moment that has not come', () => {
+    expect([...clock.early].slice(0, 20)).toEqual([]);
+    expect(clock.asked).toBeGreaterThan(100_000);
+  });
+});
+
+/**
+ * What the screens said on December 31, 2026, after they had been compared with the mockup, screen by screen. A word, a
+ * number or an order that changes anywhere in the twelve weeks changes the fingerprint of its model, which says where to
+ * look. Changed on purpose? Then `npx vitest run src/components/Flagship/model -u` writes the new ones down.
+ */
+describe('the dozen weeks', () => {
+  it('read the way they read on December 31, 2026', () => {
+    const said = {};
+    for (const { facts, screens } of STOPS) {
+      const { page, ...rest } = screens, parts = { ...rest, ...(page && Object.fromEntries(Object.entries(page).map(([part, shown]) => [`page ${part}`, shown]))) };
+      Object.entries(parts).forEach(([model, shown]) => { (said[`${facts.stage}: ${model}`] ??= []).push(fingerprint(shown)); });
+    }
+    expect(Object.fromEntries(Object.entries(said).map(([model, all]) => [model, `${all.length} looks, ${fingerprint(all)}`]))).toMatchInlineSnapshot(`
+      {
+        "draft: draft": "246 looks, 0db7faa9",
+        "draft: long": "246 looks, 33daac12",
+        "draft: page analysis": "246 looks, 997626ca",
+        "draft: page bombs": "246 looks, cc002ecd",
+        "draft: page chart": "246 looks, a380ee0c",
+        "draft: page levels": "246 looks, 66afe4bd",
+        "draft: page list": "246 looks, 11b1874e",
+        "draft: page page": "246 looks, 41f38991",
+        "draft: talk": "246 looks, 7514deeb",
+        "loadout: coach": "12 looks, 2ef45438",
+        "loadout: direction": "12 looks, d6456dfb",
+        "loadout: first": "12 looks, 4cdae9e0",
+        "loadout: half": "12 looks, 4a50ccf3",
+        "week: about": "710 looks, 16bc11db",
+        "week: cup": "710 looks, b7759922",
+        "week: free": "710 looks, 34c1ebf9",
+        "week: group": "710 looks, 33e3eb53",
+        "week: huddle": "710 looks, f020ea2c",
+        "week: line": "710 looks, e72096a7",
+        "week: lineup": "710 looks, e8bf1141",
+        "week: match": "710 looks, 38de3f45",
+        "week: notes": "710 looks, 495d8752",
+        "week: page analysis": "710 looks, 37fcb132",
+        "week: page bombs": "710 looks, 80178329",
+        "week: page chart": "710 looks, 6f9838fa",
+        "week: page levels": "710 looks, 368dfdb3",
+        "week: page list": "710 looks, 8f8c936d",
+        "week: page page": "710 looks, 95dea187",
+        "week: record": "710 looks, 7f8c2497",
+        "week: seven": "710 looks, 1f7e7de4",
+        "week: sheet": "710 looks, 5ad2299d",
+        "week: stage": "710 looks, 9ee5ea0a",
+      }
+    `);
   });
 });
 

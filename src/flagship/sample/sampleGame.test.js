@@ -13,6 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STARS } from '../rules.js';
 import { PICKS, byPlayer, seatOf } from '../draft.js';
+import { COACHES } from '../coaches.js';
 import { USUAL, dice, playAtRandom } from '../__fixtures__/weeks.js';
 import { STARTS, createSampleGame } from './sampleGame.js';
 import { SLATE } from './slate.js';
@@ -99,6 +100,22 @@ describe('the usual week of the mockup', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it.each(COACHES.map((c) => c.id))('comes to the same whether its clock ticks or jumps, with "%s" as the coach', (coach) => {
+    const played = (calm, check) => {
+      const { act, facts, leave } = open({ calm });
+      act.setLoadout({ ...LOADOUT, coach, habits: [] });
+      act.toWeek();
+      act.setOrder('check', check);
+      while (!facts().over) {
+        if (facts().phase === 'check') act.answer('shadow'); else act.play();
+        until(() => facts().phase !== 'open');
+      }
+      leave();
+      return [facts().days, facts().state.calls, facts().days.map((_, d) => facts().lineup(d))];
+    };
+    for (const check of ['ask', 'keep', 'bank']) expect(played(true, check), check).toEqual(played(false, check));
+  });
+
   it('starts over with the loadout picked for next week', () => {
     const { act, facts } = open({ calm: true, startAt: 'monday' });
     act.setLoadout({ ...LOADOUT, coach: 'guardian', habits: ['CP-02', 'CP-01'] }, 'next');
@@ -129,13 +146,13 @@ describe('ten weeks of dice', () => {
     expect(lines).toMatchInlineSnapshot(`
       [
         "degen | aggressive | steady | nobody signed | 0 keep COIN (you), 4 bank DECK (you) | 89:112 -18:173 256:50 5:87 264:190",
-        "analyst | aggressive | shop | ANET for AVGO | 0 bank ETN (you), 4 keep SHOP (you) | 107:112 36:173 75:50 91:87 220:190",
+        "analyst | aggressive | shop | ANET for AVGO | 0 bank ETN (you), 4 keep SHOP (you) | 107:112 47:173 75:50 91:87 220:190",
         "analyst | measured | steady | nobody signed | 0 bank XOM (order), 4 bank KO (away) | 95:112 0:173 85:50 27:87 209:190",
         "guardian | measured | power | nobody signed | 0 keep GEV (you), 4 bank COST (you) | 124:112 27:173 157:50 -26:87 221:190",
         "analyst | standard | power | VST for V | 0 bank GEV (order), 4 bank AMZN (order) | 102:112 -54:173 222:50 33:87 170:190",
         "degen | measured | shop | GEV for COST | 0 bank COIN (you), 4 bank SHOP (you) | 196:112 -98:173 179:50 -23:87 325:190",
-        "momentum_chaser | aggressive | shop | DECK for ANET | 0 keep GEV (away), 4 keep SHOP (order) | 193:112 48:173 95:50 103:87 294:190",
-        "momentum_chaser | aggressive | shop | MU for AMZN | 0 keep GEV (you), 4 bank SHOP (away) | 270:112 -76:173 167:50 18:87 217:190",
+        "momentum_chaser | aggressive | shop | DECK for ANET | 0 keep GEV (away), 4 keep SHOP (order) | 193:112 48:173 95:50 103:87 286:190",
+        "momentum_chaser | aggressive | shop | MU for AMZN | 0 keep GEV (you), 4 bank SHOP (away) | 270:112 -112:173 167:50 18:87 216:190",
         "contrarian | aggressive | steady | nobody signed | 0 keep CAT (you), 4 keep KO (you) | 85:104 89:97 46:89 137:55 206:254",
         "degen | aggressive | shop | nobody signed | 0 bank COIN (you), 4 keep DECK (you) | 98:112 -7:173 250:50 6:87 292:190",
       ]
@@ -166,7 +183,10 @@ describe('at every moment of any week', () => {
           expect(facts.lead, at).toBe(facts.week.mine - facts.week.theirs);
           expect(facts.chance, at).toBeGreaterThanOrEqual(0);
           expect(facts.chance, at).toBeLessThanOrEqual(100);
-          expect(sum(facts.matches().map((m) => m.aPoints + m.bPoints)), at).toBe(sum(TEAMS.map((_, seat) => facts.seatWeek(seat))));
+          // everybody plays one match, and a team's points are its stocks' points
+          const made = Object.fromEntries(facts.matches().flatMap((m) => [[m.a, m.aPoints], [m.b, m.bPoints]])), days = facts.days.map((d, k) => (d ? k : null)).filter((d) => d !== null);
+          const theirs = (seat) => sum(days.flatMap((d) => facts.rivalLineup(d, seat).map((s, place) => facts.rivalDay(s, d, d === day ? facts.step : CLOSE, place).points)));
+          expect(made, at).toEqual(Object.fromEntries(TEAMS.map((_, seat) => [seat, seat === YOU ? facts.week.mine : theirs(seat)])));
           // a day that has closed never changes again
           facts.days.slice(0, facts.closed).forEach((d, k) => { const was = closed.get(k) ?? d; expect(d, at).toEqual(was); closed.set(k, d); });
 
@@ -268,6 +288,22 @@ describe('the draft', () => {
   });
 });
 
+describe('the clocks', () => {
+  it('do not run while nobody is looking, whatever is done, and the day goes on when the player comes back', () => {
+    const { game, act, facts, leave } = open({ startAt: 'monday' });
+    leave();
+    act.play();
+    act.ask('up');
+    act.writePlan(facts().free().map((f) => f.symbol).find((s) => !facts().hasPlan(s)));
+    expect(vi.getTimerCount()).toBe(0);
+    expect(facts()).toMatchObject({ phase: 'open', step: 0 });
+    const again = game.subscribe(() => {});
+    until(() => facts().phase === 'check');
+    expect(facts().step).toBe(CHECK);
+    again();
+  });
+});
+
 describe('the lineup', () => {
   it('trades two places before the bell, and only the next day\'s after it', () => {
     const { act, facts } = open({ startAt: 'monday', calm: true });
@@ -304,12 +340,25 @@ describe('the lineup', () => {
 
 describe('a day that has started', () => {
   it('keeps its lineup and its points, whatever the player orders or asks for later', () => {
-    const { act, facts } = open({ startAt: 'wednesday', calm: true }), was = [0, 1].map((d) => [facts().lineup(d), facts().planned(d), facts().fellOn(d), facts().days[d]]);
-    expect(facts().fellOn(1).length + facts().fellOn(2).length).toBeGreaterThan(0);
+    const { act, facts } = open({ startAt: 'wednesday', calm: true }), played = (...days) => days.map((d) => [facts().lineup(d), facts().planned(d), facts().fellOn(d), facts().days[d]]);
+    expect(facts().fellOn(2)).toEqual(['VST']); // it fell hard on Tuesday, so it starts Wednesday in Support
+    act.setOrder('fell', 'leave');
+    expect(facts().fellOn(2)).toEqual([]); // a day that has not started follows the new order
+    act.setOrder('fell', 'support');
+    act.play(); // to Friday, 2:00 PM: every day of the week has started
+    const was = played(0, 1, 2, 3, FRIDAY);
     act.setOrder('fell', 'leave');
     act.study('HOOD');
-    expect([0, 1].map((d) => [facts().lineup(d), facts().planned(d), facts().fellOn(d), facts().days[d]])).toEqual(was);
-    expect(facts().fellOn(2)).toEqual([]); // the day that has not started follows the new order
+    expect(played(0, 1, 2, 3, FRIDAY)).toEqual(was);
+    expect(facts().fellOn(2)).toEqual(['VST']);
+  });
+
+  it('is settled at its bell, not when the next one rings', () => {
+    const { act, facts } = open({ startAt: 'wednesday' }), was = facts().planned(2);
+    act.play();
+    act.setOrder('fell', 'leave');
+    expect(facts()).toMatchObject({ day: 2, phase: 'open' });
+    expect([facts().fellOn(2), facts().planned(2)]).toEqual([['VST'], was]);
   });
 
   it('has one night of study a stock, and none for a stock Shadow knows', () => {
@@ -355,6 +404,19 @@ describe('the free agents', () => {
     act.play();
     expect(facts()).toMatchObject({ day: FRIDAY, canSign: false });
     expect(act.sign('NRG', 'HOOD', 'bold').ok).toBe(false);
+  });
+
+  it('are all looked through for the two questions the score asks, and answered at once for the others', () => {
+    const { act, state } = open({ startAt: 'wednesday' });
+    for (const [question, looking] of [['up', true], ['beat', false], ['safe', true], ['fit', false], ['move', false]]) { act.ask(question); expect(state()).toMatchObject({ question, looking }); }
+  });
+
+  it('can be watched, and passed on for this week', () => {
+    const { act, state } = wednesday();
+    act.watch('SHOP'); act.watch('COIN'); act.watch('SHOP');
+    expect(state().watching).toEqual({ SHOP: false, COIN: true });
+    act.passOnSigning();
+    expect(state().passed).toBe(true);
   });
 
   it('get a plan when the player asks for one: the trade first, then the reason', () => {
@@ -430,6 +492,14 @@ describe('the 2:00 PM check', () => {
     const kept = answered('coach'), banked = answered('shadow');
     expect(kept.callWorth(0).worth).toBe(kept.today.mine - banked.today.mine);
     expect(banked.callWorth(0).worth).toBe(banked.today.mine - kept.today.mine);
+  });
+
+  it('leaves the player\'s own words about a call, one note for each, and a plan can go on in Ideas', () => {
+    const { act, facts } = open({ startAt: 'check', calm: true });
+    act.keepNote('GEV 0', 'Hold on to it.'); act.keepNote('NRG 4', 'Take it.'); act.keepNote('GEV 0', 'Hold on longer.');
+    expect(facts().state.notes).toEqual({ 'GEV 0': 'Hold on longer.', 'NRG 4': 'Take it.' });
+    act.carry('GEV'); act.carry('RCL'); act.carry('GEV');
+    expect(facts().state.carried).toEqual({ GEV: false, RCL: true });
   });
 
   it('is answered once', () => {

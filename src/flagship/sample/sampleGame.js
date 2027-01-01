@@ -66,12 +66,12 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     lockDays();
     listeners.forEach((listen) => listen());
   };
-  /** A day's lineup is settled at its bell. What the player asks for or orders later counts from the next one. */
+  /** The team settles a day's lineup at its bell. What the player asks for or orders later counts from the next one. */
   function lockDays() {
     const last = state.stage !== 'week' ? -1 : state.phase === 'before' ? state.day - 1 : state.day, days = WEEK.map((_, d) => d).filter((d) => d <= last && !state.locked[d]);
     if (!days.length) return;
-    const { planned, lineup, fellOn } = snapshot();
-    state = { ...state, locked: { ...state.locked, ...Object.fromEntries(days.map((d) => [d, { planned: planned(d), lineup: lineup(d), fell: fellOn(d) }])) } };
+    const { planned, fellOn } = snapshot();
+    state = { ...state, locked: { ...state.locked, ...Object.fromEntries(days.map((d) => [d, { planned: planned(d), fell: fellOn(d) }])) } };
     facts = null;
   }
   const setDraft = (change) => set((s) => ({ draft: { ...s.draft, ...change } }));
@@ -117,9 +117,9 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     else later('week', team ? WAIT.afterTeamPick : draft.finishing ? WAIT.whileFinishing : WAIT.otherTeam, draftStep);
   }
 
-  /** The others are done, or the draft is: the player has the whole clock. */
+  /** The others are done, or the draft is. The player's clock starts now; every pick set it to the full time. */
   function yourTurn() {
-    setDraft({ running: false, finishing: false, talk: null, clock: PICK_CLOCK });
+    setDraft({ running: false, finishing: false, talk: null });
     startClock();
   }
 
@@ -144,10 +144,11 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     return call && { ...call, with: ['coach', 'shadow'].find((who) => check.views[who] === call.how) || null };
   }
 
-  /** The check: the week stops for the player when there is a tie to break, unless a standing order answered it. */
-  function reachCheck(day) {
-    if (day in state.calls || !isBigDay(day)) return false;
-    if (state.orders.check === 'ask' && snapshot().check(day)) { set({ day, step: CHECK, phase: 'check' }); return true; }
+  /** It is 2:00 PM: the week stops for the player when there is a tie to break, unless a standing order answered it. */
+  function reachCheck() {
+    const { day } = state;
+    if (day in state.calls) return false;
+    if (state.orders.check === 'ask' && snapshot().check(day)) { set({ phase: 'check' }); return true; }
     set((s) => ({ calls: { ...s.calls, [day]: decided(day) } }));
     return false;
   }
@@ -156,7 +157,7 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     const { day, step } = state, big = isBigDay(day);
     if (state.stage !== 'week' || state.phase !== 'open') return;
     if (big && step === CHECK && !(day in state.calls)) {
-      if (!reachCheck(day)) later('week', WAIT.afterOrder, weekStep);
+      if (!reachCheck()) later('week', WAIT.afterOrder, weekStep);
       return;
     }
     if (step >= CLOSE) { later('week', big ? WAIT.close : WAIT.quickClose, closeDay); return; }
@@ -174,8 +175,8 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
 
   /** With motion turned down the week jumps: to the open question, else to the end of the day. */
   function jump() {
-    const day = state.day === 0 ? 0 : LAST;
-    if (!reachCheck(day)) set({ day, step: CLOSE, phase: day === 0 ? 'after' : 'over' });
+    set({ day: state.day === 0 ? 0 : LAST, step: CHECK });
+    if (!reachCheck()) set({ step: CLOSE, phase: state.day === 0 ? 'after' : 'over' });
   }
 
   // ── The agents at work ────────────────────────────────────────────────────
@@ -301,8 +302,8 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     return () => { listeners.delete(listen); if (!listeners.size) stopAll(); };
   }
 
-  if (startAt === 'check') reachCheck(0);
-  if (startAt === 'wednesday') { set({ day: 0, step: CHECK }); set({ calls: { 0: decided(0, { answer: { how: snapshot().check(0).views.coach, at: WEEK[0].checkMs } }) }, day: 2, step: 0 }); }
+  if (startAt === 'check' || startAt === 'wednesday') { set({ step: CHECK, phase: 'open' }); reachCheck(); }
+  if (startAt === 'wednesday') set({ calls: { 0: decided(0, { answer: { how: snapshot().check(0).views.coach, at: WEEK[0].checkMs } }) }, day: 2, step: 0, phase: 'before' });
 
   return { subscribe, snapshot, act, setCalm: (on) => { quiet = on; startClock(); } };
 }

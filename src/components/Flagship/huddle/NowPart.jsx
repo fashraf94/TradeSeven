@@ -19,7 +19,7 @@ const Did = ({ on, ink }) => <span style={COLUMN}><span style={{ width: 10, heig
 const didBy = ({ shadow, coach, you }) => [shadow && 'Shadow', coach && 'Coach', you && 'you'].filter(Boolean).join(', ');
 
 /** What the team did, newest first, with a dot for everybody who had a hand in it. */
-export function Log({ log, coach }) {
+function Log({ log, coach }) {
   return (
     <section aria-label="What the team did">
       <div style={{ display: 'flex', alignItems: 'center', height: 38, marginTop: 10, padding: '0 2px' }}>

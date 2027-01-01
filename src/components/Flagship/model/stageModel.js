@@ -33,13 +33,13 @@ export function stageModel(facts, large, screen = 'phone') {
 }
 
 /** The clock, and what a tap on it does: the sample week is played by its own clock. */
-export function clockModel({ phase, day, now }) {
+function clockModel({ phase, day, now }) {
   const plays = {
-    before: { icon: 'play', label: `Start ${DAYS[day]}`, next: day === 0 ? 'Start the day' : 'Play to Friday' },
-    open: { icon: 'live', label: 'The clock', next: 'Live' },
-    check: { icon: null, label: 'Open the Huddle', next: 'Waiting for you' },
-    after: { icon: 'play', label: 'Go to Wednesday', next: 'On to Wednesday' },
-    over: { icon: 'again', label: 'Play the week again', next: 'Play it again' },
+    before: { icon: 'play', label: `Start ${DAYS[day]}` },
+    open: { icon: 'live', label: 'The clock' },
+    check: { icon: null, label: 'Open the Huddle' },
+    after: { icon: 'play', label: 'Go to Wednesday' },
+    over: { icon: 'again', label: 'Play the week again' },
   }[phase];
   return { ...plays, phase, text: `${SHORT[day]} ${phase === 'over' ? 'Final' : marketTime(now)}` };
 }

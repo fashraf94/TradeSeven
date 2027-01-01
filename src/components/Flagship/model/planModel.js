@@ -22,13 +22,12 @@ const clamp = (v) => Math.max(0, Math.min(100, v));
  * @param {number|null} [o.raiseTo] the bomb a raised plan aims at; null = none left, it runs to the close
  */
 export function drawPlan(facts, { symbol, style, place, day = facts.day, start = facts.startOn(symbol, day), live = null, raiseTo }) {
-  const { normalDayPct } = facts.stock(symbol), { bank, out, works, fails } = facts.planOf(symbol, { style, place, start, raiseTo });
+  const { bank, out, works, fails } = facts.planOf(symbol, { style, place, start, raiseTo });
   const down = STYLES[style].out, up = raiseTo === undefined ? STYLES[style].bank : raiseTo ?? BOMBS[BOMBS.length - 1].at, on = (days) => clamp(((days + down) / (down + up)) * 100);
   const x = live?.x ?? 0;
   return {
     symbol, style, label: STYLES[style].label, bold: STYLE_IDS.indexOf(style),
-    start: money(start), bank: bank === null ? null : money(bank), out: money(out), prices: { start, bank, out },
-    bankMove: bank === null ? null : percent(up * normalDayPct), outMove: percent(-down * normalDayPct),
+    start: money(start), bank: bank === null ? null : money(bank), out: money(out), prices: { start, bank, out }, outMove: percent(-down * facts.stock(symbol).normalDayPct),
     works, fails, win: works === null ? 'To the close' : signed(works), lose: signed(fails),
     bankName: raiseTo === null ? null : BOMBS.find((b) => b.at === up)?.name,
     zero: on(0), bead: live ? on(x) : null, rising: x >= 0,

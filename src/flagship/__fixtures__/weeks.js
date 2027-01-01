@@ -2,7 +2,8 @@
 //
 // SOMEBODY WHO PLAYS THE SAMPLE WEEK, for the tests: the usual week of the
 // mockup, and weeks in which every choice is a throw of the dice. Both go
-// through the store's own moves, the way a screen does.
+// through the store's own moves, the way a screen does. And a fingerprint, to
+// write down in one word what something looked like.
 
 import { COACHES, HABITS_AT_ONCE, PUSHES, withHabit } from '../coaches.js';
 import { PICKS } from '../draft.js';
@@ -21,6 +22,17 @@ export const dice = (seed) => {
   };
 };
 const pick = (list, random) => list[Math.floor(random() * list.length)];
+
+/**
+ * A short fingerprint of anything a screen shows: the same words, numbers and order give the same one, whatever
+ * machine it runs on (the last digits of a fraction and the kind of space in a time differ between them).
+ */
+export function fingerprint(value) {
+  const text = JSON.stringify(value, (_, v) => (typeof v === 'number' ? Number(v.toPrecision(8)) : typeof v === 'string' ? v.replace(/\s/g, ' ').replace(/\d+\.\d{4,}/g, (n) => Number(n).toFixed(3)) : v));
+  let h = 2166136261;
+  for (let k = 0; k < text.length; k += 1) h = Math.imul(h ^ text.charCodeAt(k), 16777619);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
 
 /** The mockup's usual week: the agents' favorites, the call on GEV with Coach, NRG for HOOD on Wednesday, the call on NRG with Shadow. */
 export const USUAL = Object.freeze({

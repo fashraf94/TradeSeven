@@ -12,7 +12,7 @@
 
 import { PUSHES, coachOf } from '../coaches.js';
 import { GROUPS, SLATE, stockOf } from './slate.js';
-import { lastDays, monthPrices } from './market.js';
+import { monthPrices } from './market.js';
 
 const score = (v) => Math.max(1, Math.min(99, Math.round(v)));
 /** The push as a number: -1 for a measured coach, 0 for a standard one, 1 for an aggressive one. */
@@ -70,9 +70,9 @@ export function boardFor(loadout, taken, team) {
   };
 }
 
-/** How each agent rates a stock the team has, on the morning of a day: its own score, and what the last two days did to it. */
-export const shadowReads = (symbol, day, loadout, study) => shadowScore(symbol, loadout, study) + lastDays(symbol, day) * 6 + (study?.[symbol] <= day ? 26 : 0);
-export const coachReads = (symbol, day, loadout) => coachScore(symbol, loadout) + (loadout.coach === 'contrarian' ? -1 : 1) * lastDays(symbol, day) * 7;
+/** How each agent rates a stock the team has, for a day: its own score, and `run`, what the stock did over the last two days in its normal days. */
+export const shadowReads = (symbol, day, run, loadout, study) => shadowScore(symbol, loadout, study) + run * 6 + (study?.[symbol] <= day ? 26 : 0);
+export const coachReads = (symbol, run, loadout) => coachScore(symbol, loadout) + (loadout.coach === 'contrarian' ? -1 : 1) * run * 7;
 
 /** 1 when the coach likes a stock, 0 when it is neither here nor there, -1 when it does not. */
 export function coachMood(symbol, loadout, team) {
