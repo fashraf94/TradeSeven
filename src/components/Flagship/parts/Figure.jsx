@@ -25,7 +25,7 @@ export function Figure({ coach = null, size, owner = 'you', alive = false, calm 
   // hidden until the figure has drawn itself, so its placeholder never flashes
   const [drawn, setDrawn] = useState(() => !hasWebGL());
   return (
-    <span style={{ display: 'block', flex: 'none', width: size, height: size, visibility: drawn ? 'visible' : 'hidden', pointerEvents: 'none', ...style }}>
+    <span style={{ display: 'block', flex: 'none', width: size, height: size, visibility: drawn ? undefined : 'hidden', pointerEvents: 'none', ...style }}>
       <AgentForm archetype={coach || undefined} size={size} mood={mood} allegiance={ALLEGIANCE[owner]} rate={alive && !calm ? 'half' : 'still'} reducedMotion={calm} bloom="css" batched label={label} onStatus={() => setDrawn(true)} />
     </span>
   );

@@ -6,7 +6,7 @@
 // talked about before it is drafted. Its page opens in the place of the board.
 
 import React, { useEffect, useRef } from 'react';
-import { C, HIDDEN, ONE_LINE, PAGE, digits, glide, inkOf, soft, tint, type } from '../gameStyle';
+import { AWAY, C, HIDDEN, ONE_LINE, PAGE, digits, glide, inkOf, soft, tint, type } from '../gameStyle';
 import { Ground } from '../Stage';
 import Wants from '../draft/Wants';
 import Scene from '../huddle/Scene';
@@ -138,7 +138,7 @@ export default function Draft({ facts, ui, calm, roomy, on, onPage, more }) {
           <>
             <Slots slots={slots} roomy={roomy} />
             <div ref={board} style={{ position: 'relative', flex: 1, minHeight: 0 }}>
-              <div style={{ ...COLUMN, height: '100%', display: 'flex', flexDirection: 'column', visibility: page ? 'hidden' : undefined }}><Board rows={rows} coach={coach} direction={facts.loadout.direction} roomy={roomy} onOpen={on.open} /></div>
+              <div style={{ ...COLUMN, height: '100%', display: 'flex', flexDirection: 'column', ...(page && AWAY) }}><Board rows={rows} coach={coach} direction={facts.loadout.direction} roomy={roomy} onOpen={on.open} /></div>
               {page && <Page facts={facts} ui={ui} on={onPage} roomy={roomy} more={more} />}
             </div>
           </>

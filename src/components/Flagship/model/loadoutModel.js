@@ -8,6 +8,9 @@ import { COACHES, HABITS_AT_ONCE, PUSHES, coachOf } from '../../../flagship/coac
 import { GROUP, STYLES, STYLE_BY_PUSH } from '../../../flagship/rules.js';
 import { listOf } from '../words';
 
+/** The three stocks the draft would open with, and their names. */
+const boardOf = (facts, loadout) => facts.opensWith(loadout).map((symbol) => ({ symbol, name: facts.stock(symbol).name }));
+
 const sameHabits = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
 const sameLoadout = (a, b) => a.coach === b.coach && a.push === b.push && a.direction === b.direction && sameHabits(a.habits, b.habits);
 
@@ -33,7 +36,7 @@ export function coachSheet(facts, edit) {
   return {
     when, id, name, line, drafts, atTwo, coaches: COACHES.map((c) => ({ id: c.id, name: c.name, on: c.id === id, habits: c.starts })),
     pushes: PUSHES.map((p) => ({ id: p.id, label: p.name })), push: loadout.push, pushLine: push[loadout.push], plans: `Its plans start out ${STYLES[STYLE_BY_PUSH[loadout.push]].label}.`,
-    habits: habits.map((h) => ({ ...h, on: loadout.habits.includes(h.id) })), opens: listOf(facts.opensWith(loadout)),
+    habits: habits.map((h) => ({ ...h, on: loadout.habits.includes(h.id) })), opens: listOf(facts.opensWith(loadout)), board: boardOf(facts, loadout),
     done: missing > 0 ? { text: missing === 1 ? 'Pick one more habit' : 'Pick two habits', off: true } : { text: changed ? 'Use this coach' : 'Keep this coach', off: false },
   };
 }
@@ -41,7 +44,8 @@ export function coachSheet(facts, edit) {
 export function directionSheet(facts, edit) {
   const { loadout } = edit, { when, changed } = sheet(facts, edit), { directions, nextDirection } = facts, on = directions.find((d) => d.id === loadout.direction);
   return {
-    when, next: { name: nextDirection.name, line: `Shadow is still studying it. Ready ${nextDirection.ready}.` },
+    when, id: on.id, name: on.name, words: on.words, coach: loadout.coach, board: boardOf(facts, loadout),
+    next: { name: nextDirection.name, line: `Shadow is still studying it. Ready ${nextDirection.ready}.` },
     directions: directions.map(({ id, name, words, plans }) => ({ id, name, words, on: id === on.id, guides: `Guides ${plans} of your plans`, studied: facts.studiedIn(id) })),
     done: { text: `${changed ? 'Equip' : 'Keep'} ${on.name}`, off: false },
   };

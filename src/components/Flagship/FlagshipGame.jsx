@@ -12,7 +12,7 @@
 // a phone's page, or the wide one with the Huddle always beside it (wide/).
 
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
-import { APP_BAR, C, GAME_CSS, ROOM } from './gameStyle';
+import { APP_BAR, AWAY, C, GAME_CSS, ROOM } from './gameStyle';
 import DraftPage from './DraftPage';
 import LoadoutPage from './LoadoutPage';
 import LoadoutSheet from './LoadoutSheet';
@@ -23,6 +23,8 @@ import { loadoutFor } from './model/loadoutModel';
 import { useLayout } from './parts/useMedia';
 import { useGameUi } from './uiState';
 import WideDraft from './wide/Draft';
+import WideLoadout from './wide/Loadout';
+import WideSheet from './wide/Sheet';
 import WideWeek from './wide/Week';
 
 const FILL = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' };
@@ -62,11 +64,17 @@ export default function FlagshipGame({ game, calm = false, bar = true, more = nu
       {ui.page && <StockPage facts={facts} ui={ui} on={onPage} calm={calm} more={more} />}
     </div>
   );
-  const wideScreens = () => {
-    if (stage === 'week') return <WideWeek facts={facts} act={act} ui={ui} go={go} calm={calm} roomy={roomy} onEdit={openSheet} onPage={onPage} more={more} />;
-    if (stage === 'draft') return <WideDraft facts={facts} ui={ui} calm={calm} roomy={roomy} on={{ ...onDraft, back: go.clearBoard }} onPage={onPage} more={more} />;
-    return phoneScreens();
-  };
+  const wideScreens = () => (
+    <>
+      {/* under a loadout sheet the screen stays as it was, out of sight and out of reach */}
+      <div style={{ ...FILL, ...(edit && AWAY) }}>
+        {stage === 'loadout' && <WideLoadout facts={facts} calm={calm} roomy={roomy} on={{ edit: openSheet, enter: act.enterDraft }} />}
+        {stage === 'draft' && <WideDraft facts={facts} ui={ui} calm={calm} roomy={roomy} on={{ ...onDraft, back: go.clearBoard }} onPage={onPage} more={more} />}
+        {stage === 'week' && <WideWeek facts={facts} act={act} ui={ui} go={go} calm={calm} roomy={roomy} onEdit={openSheet} onPage={onPage} more={more} />}
+      </div>
+      {edit && <WideSheet facts={facts} edit={edit} calm={calm} roomy={roomy} on={onSheet} />}
+    </>
+  );
 
   return (
     <div ref={box} data-flagship data-layout={layout || undefined} data-calm={calm || undefined} style={{ position: 'relative', height: '100dvh', display: 'flex', flexDirection: 'column', paddingBottom: bar ? APP_BAR : 0, background: C.ground, overflow: 'hidden' }}>

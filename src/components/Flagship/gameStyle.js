@@ -57,6 +57,8 @@ export const EYEBROW = { ...digits(10.5, 14, 700, 0.11), textTransform: 'upperca
 export const META = { ...digits(11, 14, 500), color: C.ink3, whiteSpace: 'nowrap' };
 /** Said to a screen reader, seen by nobody. */
 export const HIDDEN = { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, border: 0, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
+/** Still there, as it was, but out of sight and out of reach. An agent's canvas says of itself that it is visible, so hiding what it stands on is not enough. */
+export const AWAY = { visibility: 'hidden', opacity: 0 };
 export const ONE_LINE = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 /** Words that take a second row where one is too narrow, and no third. */
 export const TWO_LINES = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' };
@@ -80,6 +82,8 @@ export const ROOM = Object.freeze({ phone: 560, docked: 940, roomy: 1200 });
 export const DOCK = 'clamp(380px, 31%, 440px)';
 /** The widest the screens beside it grow on a very wide window. */
 export const PAGE = 1180;
+/** The largest an agent's figure is drawn while it moves, in px. Where one stands larger it is that picture, scaled. */
+export const LIVING = 560;
 
 const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 /** One movement for everything that glides: 'width', 'left, width'. The scoped rule below stops it for people who asked for less motion. */

@@ -5,7 +5,7 @@
 // the Huddle; the Huddle talks about it.
 
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
-import { PAGE } from '../gameStyle';
+import { AWAY, PAGE } from '../gameStyle';
 import FreeTab from '../FreeTab';
 import GroupTab from '../GroupTab';
 import LineupTab from '../LineupTab';
@@ -51,7 +51,7 @@ export default function Week({ facts, act, ui, go, calm, roomy, onEdit, onPage, 
         <Stage facts={facts} tab={ui.tab} folded={!!page} roomy={roomy} calm={calm} hint={does.hint} onGo={go.go} onClock={does.clock} />
         <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
           {/* the tab stays as it was under a stock's page, out of sight and out of reach */}
-          <div ref={scroller} data-scroll="bar" style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', visibility: page ? 'hidden' : undefined }}>
+          <div ref={scroller} data-scroll="bar" style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', ...(page && AWAY) }}>
             <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', minHeight: '100%', maxWidth: PAGE, margin: '0 auto' }}>{tab()}</div>
           </div>
           {page && <Page facts={facts} ui={ui} on={onPage} roomy={roomy} more={more} />}
