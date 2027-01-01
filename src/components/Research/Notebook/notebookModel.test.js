@@ -6,8 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { APPLE, FIRST_LOOK, FIRST_NOTES } from './__fixtures__/appleNotebook.js';
 import {
-  ASK, LEAD, LEAST, chipOf, countOf, dayText, fillAt, fillOf, footOf, isDrawn, keyOf, noteOn, openingShelf, partsOf, placeOf, placesOn, readable,
-  shelfNotes, shownPrices, sourceOf, storyDay, subtitlesOf, tallyOf, titleName, writerOf,
+  ASK, LEAD, LEAST, chipOf, countOf, dayText, fillAt, fillOf, footOf, isDrawn, keyOf, notebookOn, openingShelf, partsOf, placeOf, placesOn, playPoints,
+  readable, rowEndOf, shelfNotes, shownPrices, sourceOf, storyDay, subtitlesOf, tallyOf, titleName, writerOf,
 } from './notebookModel.js';
 
 const noteOf = (id) => APPLE.notes.find((note) => note.id === id);
@@ -28,9 +28,10 @@ describe('days, as they are written', () => {
     expect(storyDay({ day: '2026-02-27', night: true }, today)).toBe('Feb 27');
     expect(storyDay({ day: null }, today)).toBe('So far');
   });
-  it('finds a day among market days: the first on or after it, and the last for a day past them all', () => {
+  it('finds a day among market days: a weekend stands on its Friday, never on the Monday that had not come', () => {
     const dates = ['2026-03-20', '2026-03-23', '2026-03-24', '2026-03-25'];
-    expect(['2026-01-01', '2026-03-20', '2026-03-21', '2026-03-23', '2026-03-25', '2027-01-01'].map((day) => placeOf(dates, day))).toEqual([0, 0, 1, 1, 3, 3]);
+    expect(['2026-01-01', '2026-03-20', '2026-03-22', '2026-03-23', '2026-03-24', '2026-03-25', '2027-01-01'].map((day) => placeOf(dates, day))).toEqual([0, 0, 0, 1, 2, 3, 3]);
+    expect(placeOf([], '2026-03-20')).toBe(0);
   });
 });
 
@@ -40,6 +41,9 @@ describe('what stands beside a note', () => {
     const moves = [{ pct: -1 }, { pct: 2 }, { pct: 0 }, { pct: 3 }];
     expect(countOf({ kind: 'moves', says: 'fell', moves })).toEqual({ n: 1, of: 4 });
     expect(countOf({ kind: 'moves', says: 'rose', moves })).toEqual({ n: 2, of: 4 });
+    // A move that prints as 0.0% is not a fall, and not a rise.
+    expect(['fell', 'rose'].map((says) => countOf({ kind: 'moves', says, moves: [{ pct: -0.04 }, { pct: 0.04 }, { pct: -0.06 }] }).n)).toEqual([1, 0]);
+    expect(countOf(noteOf('microsoft').proof)).toEqual({ n: 56, of: 100 });
     expect(countOf(noteOf('phone').proof)).toBeNull();
     expect(countOf(null)).toBeNull();
   });
@@ -48,6 +52,10 @@ describe('what stands beside a note', () => {
       phone: '53%', sales: '+15%', chips: '', average: '7 of 11', microsoft: '56 of 100', reports: '6 of 8', sold: '+7.6%', climb: '−7.8%', own: '', held: '−2.3%',
     });
     expect(tallyOf({ proof: { kind: 'share', parts: [{ name: 'The rest', pct: 47 }, { name: 'iPhone', pct: 53, own: true }] } }, [])).toBe('53%');
+    expect(tallyOf({ tally: 'half', proof: { kind: 'share', parts: [{ name: 'iPhone', pct: 53 }] } }, [])).toBe('half');
+    // From nothing, or from a loss, there is no percent.
+    const pair = (was, is) => tallyOf({ proof: { kind: 'pair', rows: [{ value: was }, { value: is }] } }, []);
+    expect([pair(200, 150), pair(0, 150), pair(-3, 2), pair(3, -3)]).toEqual(['−25%', '', '', '−200%']);
     // A plan that still runs has come to nothing yet.
     const running = APPLE.plans.map((plan) => (plan.id === 'third' ? { ...plan, to: null, exit: null, movePct: null } : plan));
     expect(tallyOf(noteOf('held'), running)).toBe('');
@@ -57,12 +65,23 @@ describe('what stands beside a note', () => {
     expect(chip(withNote('held', { isNew: true }))).toEqual({ text: 'New', tone: 'new' });
     expect(chip(noteOf('sold'))).toEqual({ text: '+7.6%', tone: 'up' });
     expect(chip(noteOf('climb'))).toEqual({ text: '−7.8%', tone: 'down' });
-    expect(chipOf(noteOf('sold'), [{ ...APPLE.plans[0], movePct: 0 }])).toEqual({ text: '0.0%', tone: 'flat' });
+    for (const movePct of [0, -0.04, 0.04]) expect(chipOf(noteOf('sold'), [{ ...APPLE.plans[0], movePct }])).toEqual({ text: '0.0%', tone: 'flat' });
+    // A habit that stopped since the player last looked says so, before it says that it is new.
+    expect(chip(withNote('microsoft', { isNew: true }))).toEqual({ text: 'Stopped', tone: 'stopped' });
     expect(['average', 'phone', 'microsoft', 'own'].map((id) => chip(noteOf(id)))).toEqual([
       { text: 'Still holds', tone: 'up' }, { text: 'Still true', tone: 'up' }, { text: 'Stopped', tone: 'stopped' }, { text: 'Your words', tone: 'own' },
     ]);
     // A look back on a plan that still runs has nothing to say yet.
     expect(chipOf(noteOf('held'), [])).toBeNull();
+  });
+  it('a row ends on that word when the note stopped or is new, and on its few letters otherwise', () => {
+    const end = (note) => rowEndOf(note, APPLE.plans);
+    expect(APPLE.notes.map(end)).toEqual([
+      { text: '53%', tone: null }, { text: '+15%', tone: null }, { text: '', tone: null }, { text: '7 of 11', tone: null }, { text: 'Stopped', tone: 'stopped' }, { text: '6 of 8', tone: null },
+      { text: '+7.6%', tone: 'up' }, { text: '−7.8%', tone: 'down' }, { text: '', tone: null }, { text: '−2.3%', tone: 'down' },
+    ]);
+    expect([withNote('held', { isNew: true }), withNote('microsoft', { isNew: true })].map((note) => end(note).text)).toEqual(['New', 'Stopped']);
+    expect(rowEndOf(noteOf('held'), [])).toEqual({ text: '', tone: null });
   });
   it('the player’s own words about a plan do not wear that plan’s result', () => {
     const own = withNote('own', { planId: 'second' });
@@ -91,6 +110,8 @@ describe('what stands beside a note', () => {
     expect(partsOf(noteOf('average')).map((part) => [part.kind, part.title])).toEqual([['proof', 'The count'], ['compared', 'Compared'], ['story', 'Its story']]);
     expect(partsOf(noteOf('reports')).map((part) => part.title)).toEqual(['The next day', 'A month later', 'Its story']);
     expect(partsOf(noteOf('microsoft')).map((part) => part.title)).toEqual(['Year by year', 'Its story']);
+    // Whatever a habit is drawn from, its first part has a name.
+    expect(['sales', 'phone', 'chips', 'sold'].map((id) => partsOf({ ...noteOf(id), shelf: 'habits' })[0].title)).toEqual(['Then and now', 'The parts', 'In their words', 'The plan']);
     expect(partsOf(withNote('average', { proof: null }))).toEqual([]);
     expect(partsOf(noteOf('sold'))).toEqual([]);
   });
@@ -106,8 +127,33 @@ describe('what stands beside a note', () => {
     // A plan from before the prices begin has no place among them, and with no prices none has.
     expect(kept(noteOf('sold').proof, { ...APPLE, prices: { dates: ['2026-06-01'], closes: [300] } })).toBeNull();
     expect(kept(noteOf('sold').proof, { ...APPLE, prices: { dates: [], closes: [] } })).toBeNull();
-    expect([{ kind: 'visits', visits: [] }, { kind: 'moves', moves: [] }, { kind: 'years', years: [] }, { kind: 'a kind of a later day' }].map((proof) => kept(proof))).toEqual([null, null, null, null]);
-    expect(readable(APPLE).notes[0]).toBe(APPLE.notes[0]);
+    const empty = [{ kind: 'visits', visits: [] }, { kind: 'moves', moves: [] }, { kind: 'years', years: [] }, { kind: 'share', parts: [{ name: 'iPhone', pct: 0 }] }, { kind: 'pair', rows: [] }, { kind: 'a kind of a later day' }];
+    expect(empty.map((proof) => kept(proof))).toEqual(empty.map(() => null));
+    readable(APPLE).notes.forEach((note, i) => expect(note).toBe(APPLE.notes[i]));
+  });
+  it('a further part with nothing to be drawn from is left out; what it is compared with stays', () => {
+    const { more: [compared] } = noteOf('average');
+    const month = noteOf('reports').more[0];
+    const [note] = readable({ ...APPLE, notes: [withNote('reports', { more: [compared, { ...month, moves: [] }, month, { kind: 'plan', planId: 'gone', title: 'That plan' }] })] }).notes;
+    expect(note.more).toEqual([compared, month]);
+    expect(note.proof).toBe(noteOf('reports').proof);
+  });
+});
+
+describe('what the picture of a plan tells', () => {
+  const told = (proof, more = {}) => playPoints(proof, { ...APPLE, ...more }).map(({ kind, day, price }) => [kind, day, ...(price ? [price] : [])]);
+  it('is where we came in and left, a report, and the price on a day after it, in the order they came', () => {
+    expect(told(noteOf('sold').proof)).toEqual([['bought', '2026-03-23', 251.49], ['sold', '2026-04-28', 270.71], ['report', '2026-04-30'], ['later', '2026-05-28', 312.51]]);
+    expect(told(noteOf('held').proof).map(([kind]) => kind)).toEqual(['bought', 'report', 'sold']);
+    // Of a weekend: the last price there was.
+    expect(told({ planId: 'first', later: '2026-05-30' }).at(-1)).toEqual(['later', '2026-05-30', 312.06]);
+    expect(told({ planId: 'first', later: '2026-04-28' })).toHaveLength(2);
+  });
+  it('has nothing that comes after the last price: no report that is still to come, and no end of a plan that runs', () => {
+    expect(told({ planId: 'third', report: '2027-01-28', later: '2027-02-10' }).map(([kind]) => kind)).toEqual(['bought', 'sold']);
+    expect(told({ planId: 'third', later: '2026-08-10' }, { plans: [{ ...APPLE.plans[2], to: null, exit: null }] }).map(([kind]) => kind)).toEqual(['bought', 'later']);
+    expect(told({ planId: 'third' }, { plans: [{ ...APPLE.plans[2], to: null, exit: null }] })).toEqual([['bought', '2026-07-09', 316.22]]);
+    expect(playPoints(noteOf('sold').proof, notebookOn(APPLE, '2026-04-29')).map((point) => point.kind)).toEqual(['bought', 'sold']);
   });
 });
 
@@ -149,11 +195,13 @@ describe('the top of the notebook', () => {
     expect(subtitlesOf(FIRST_LOOK)).toEqual(['Your first look, Mar 20']);
     expect(subtitlesOf({ ...FIRST_LOOK, notes: [FIRST_NOTES.phone] })).toEqual(['1 note, found today']);
   });
-  it('says what the pins and the violet are, where there are any', () => {
+  it('says what the pins and the thick line are, where there are any', () => {
     expect(keyOf(FIRST_LOOK)).toBe('Apple before your first look. No notes yet.');
-    expect(keyOf({ ...APPLE, plans: [] })).toBe('Each pin is a note, on the day you found it.');
-    expect(keyOf(APPLE)).toBe('Each pin is a note. Violet is when we were in.');
-    expect(keyOf({ ...APPLE, prices: { dates: [], closes: [] } })).toBe('Its price is not in right now.');
+    // From the second day on the picture shows more than what was before it.
+    expect(keyOf({ ...APPLE, notes: [] })).toBe('A note gets its pin on the day it is found.');
+    expect(keyOf({ ...APPLE, plans: [] })).toBe('Each pin is a note, on the day it was found.');
+    expect(keyOf(APPLE)).toBe('Pins are notes. The thick line is when we owned it.');
+    expect(keyOf({ ...APPLE, prices: { dates: [], closes: [] } })).toBe('We do not have its price right now.');
   });
   it('shows half a year on the first day, and after it a month before the first look or nine weeks in all', () => {
     const shown = (notebook) => shownPrices(notebook).dates;
@@ -172,26 +220,53 @@ describe('the top of the notebook', () => {
   });
 });
 
-describe('a note as it read on an earlier day', () => {
+describe('the notebook as it stood on an earlier day', () => {
+  const on = (day, more = {}) => notebookOn({ ...APPLE, ...more }, day);
+  const noteAt = (id, day, more) => on(day, more).notes.find((note) => note.id === id);
+
+  it('has what had been found by then, whatever day of the week it is', () => {
+    expect(ids(on('2026-04-08').notes)).toEqual(['phone', 'average', 'microsoft']);
+    const weekend = withNote('own', { day: '2026-04-11' });
+    expect([on('2026-04-10', { notes: [weekend] }).notes.length, on('2026-04-11', { notes: [weekend] }).notes.length]).toEqual([0, 1]);
+  });
   it('takes the words of that day, up to the day they changed', () => {
-    const words = (id, day) => { const { state, line } = noteOn(noteOf(id), day); return [state, line, tallyOf(noteOn(noteOf(id), day), APPLE.plans)]; };
-    expect(words('microsoft', '2026-04-08')).toEqual(['holds', 'It moves with Microsoft.', '63 of 100']);
-    expect(words('microsoft', '2026-05-12')).toEqual(['holds', 'It moves with Microsoft.', '63 of 100']);
+    const words = (id, day) => { const note = noteAt(id, day); return [note.state, note.line, tallyOf(note, APPLE.plans)]; };
+    expect(words('microsoft', '2026-04-08')).toEqual(['holds', 'It moves with Microsoft.', '62 of 100']);
+    expect(words('microsoft', '2026-05-12')).toEqual(['holds', 'It moves with Microsoft.', '62 of 100']);
     expect(words('microsoft', '2026-05-13')).toEqual(['stopped', 'It no longer moves with Microsoft.', '53 of 100']);
     expect(words('microsoft', '2026-08-28')).toEqual(['stopped', 'It no longer moves with Microsoft.', '56 of 100']);
     expect(words('average', '2026-03-31')[2]).toBe('6 of 10');
     expect(words('average', '2026-04-01')[2]).toBe('7 of 11');
   });
   it('keeps no line of the story that had not happened, and nothing that speaks of today', () => {
-    const then = noteOn({ ...noteOf('average'), isNew: true }, '2026-03-31');
+    const then = noteAt('average', '2026-03-31', { notes: [withNote('average', { isNew: true })] });
     expect(then.story.map((line) => line.day)).toEqual(['2026-03-20', '2026-03-23']);
     expect(then.isNew).toBe(false);
     // What happened that day is in it.
-    expect(noteOn(noteOf('average'), '2026-04-01').story.at(-1).text).toBe('The 11th time. It held again.');
-    // What was kept with that day's words stays; today's own foot does not.
+    expect(noteAt('average', '2026-04-01').story.at(-1).text).toBe('The 11th time. It held again.');
+    // What was kept with that day’s words stays; today’s own foot does not.
     expect(then.foot.text).toBe('Back at it today, for the 11th time.');
-    expect(noteOn(noteOf('average'), '2026-06-01').foot).toBeNull();
-    expect(noteOn(noteOf('chips'), '2026-12-30').story).toHaveLength(1);
+    expect(noteAt('average', '2026-06-01').foot).toBeNull();
+    expect(noteAt('chips', '2026-12-30').story).toHaveLength(1);
+  });
+  it('a plan that had not ended still runs, and one that had not begun is not there', () => {
+    expect(on('2026-06-08').plans).toEqual([APPLE.plans[0], { ...APPLE.plans[1], to: null, exit: null, movePct: null }]);
+    expect(on('2026-06-09').plans).toEqual(APPLE.plans.slice(0, 2));
+    // So a note on a plan that runs has no result yet.
+    const early = withNote('climb', { day: '2026-06-04' });
+    expect(tallyOf(early, on('2026-06-08').plans)).toBe('');
+    expect(tallyOf(early, on('2026-06-09').plans)).toBe('−7.8%');
+  });
+  it('has no price of a later day', () => {
+    expect(on('2026-04-08').prices.dates.at(-1)).toBe('2026-04-08');
+    expect(on('2026-04-11').prices.dates.at(-1)).toBe('2026-04-10');
+    expect(on('2026-04-08').prices.closes).toHaveLength(on('2026-04-08').prices.dates.length);
+  });
+  it('words of that day whose picture cannot be drawn are told in words alone', () => {
+    const then = [{ until: '2026-05-13', proof: { kind: 'plan', planId: 'gone' } }, { until: '2026-08-28', proof: { kind: 'visits', visits: [] } }];
+    const notes = [withNote('microsoft', { earlier: then })];
+    expect(['2026-04-08', '2026-05-13'].map((day) => noteAt('microsoft', day, { notes }).proof)).toEqual([null, null]);
+    expect(noteAt('microsoft', '2026-08-28', { notes }).proof).toBe(noteOf('microsoft').proof);
   });
 });
 
@@ -207,7 +282,15 @@ describe('the year, played again', () => {
   it('a habit that changed its words without stopping gets one rest, and one that was found stopped as well', () => {
     const days = (note) => fillOf({ ...APPLE, notes: [note, noteOf('chips')] }, prices.dates).steps.map((step) => step.day);
     expect(days(noteOf('reports'))).toEqual(['2026-07-27', '2026-11-04']);
-    expect(days(withNote('microsoft', { earlier: [{ until: '2026-08-28', tally: '53 of 100' }] }))).toEqual(['2026-04-08', '2026-11-04']);
+    expect(days(withNote('microsoft', { earlier: [{ until: '2026-08-28' }] }))).toEqual(['2026-04-08', '2026-11-04']);
+  });
+  it('a habit does not stop before the day it was found, whatever it was given: each rest has its note', () => {
+    for (const until of ['2026-04-02', '2026-04-08']) {
+      const notebook = { ...APPLE, notes: [noteOf('average'), withNote('microsoft', { earlier: [{ until, state: 'holds' }] }), noteOf('chips')] };
+      const { steps } = fillOf(notebook, prices.dates);
+      expect(steps.map((step) => step.id)).toEqual(['average', 'microsoft', 'chips']);
+      steps.forEach((step) => expect(notebookOn(notebook, step.day).notes.some((note) => note.id === step.id)).toBe(true));
+    }
   });
   it('time runs on without a gap, through the last market day, in about twelve seconds', () => {
     expect(fill.steps[0].starts).toBe(0);
@@ -226,22 +309,31 @@ describe('the year, played again', () => {
   });
   it('shows the note it rests on, then the days going by to the next one', () => {
     const at = (t) => fillAt(fill, t);
-    expect(at(0)).toEqual({ id: 'average', at: LEAD, day: '2026-03-20' });
-    expect(at(fill.steps[0].moves)).toEqual({ id: 'average', at: LEAD, day: '2026-03-20' });
-    expect(at(fill.steps[0].moves + 1)).toMatchObject({ id: 'average', day: null });
+    expect(at(0)).toEqual({ id: 'average', at: LEAD, day: '2026-03-20', stood: '2026-03-20' });
+    expect(at(fill.steps[0].moves)).toEqual(at(0));
     const climb = fill.steps.findIndex((step) => step.id === 'climb');
     expect(at(fill.steps[climb].starts).id).toBe('climb');
     expect(at(fill.steps[climb].starts - 1).id).toBe('sold');
     // Two notes of one day take their turns, with no day going by between them.
     expect(at(fill.steps[climb + 1].starts)).toMatchObject({ id: 'own', at: fill.steps[climb].at });
+    // The days pass, and the notebook stands as it did when that note was found.
     const reports = fill.steps.find((step) => step.id === 'reports');
-    expect(at(reports.moves + 3 * fill.pace).at).toBeCloseTo(reports.at + 3, 6);
+    expect(at(reports.moves + 3.5 * fill.pace)).toMatchObject({ id: 'reports', day: '2026-07-30', stood: '2026-07-27' });
+    expect(at(reports.moves + 3.5 * fill.pace).at).toBeCloseTo(reports.at + 3.5, 6);
     expect(at(fill.end).at).toBeCloseTo(prices.dates.length - 1, 6);
   });
-  it('a plan’s picture ends on the day its note was found; no other proof is touched', () => {
-    const proof = (id) => fill.notes.find((note) => note.id === id).proof;
-    expect(proof('sold')).toEqual({ ...noteOf('sold').proof, until: '2026-05-28' });
-    expect(proof('average')).toBe(noteOf('average').proof);
+  it('a note of a weekend has its own day, while the line waits on Friday and then goes on to Monday', () => {
+    const weekend = fillOf({ ...APPLE, notes: [noteOf('phone'), withNote('own', { day: '2026-04-11' }), noteOf('chips')] }, prices.dates);
+    const [, own] = weekend.steps;
+    const at = (days) => { const { id, day, stood, at: place } = fillAt(weekend, own.moves + days * weekend.pace); return [id, day, stood, prices.dates[Math.floor(place)]]; };
+    expect([at(-1), at(0.5), at(1.5)]).toEqual([['own', '2026-04-11', '2026-04-11', '2026-04-10'], ['own', '2026-04-11', '2026-04-11', '2026-04-10'], ['own', '2026-04-13', '2026-04-11', '2026-04-13']]);
+  });
+  it('between two rests no note comes in and none stops', () => {
+    fill.steps.forEach((step, i) => {
+      const next = fill.steps[i + 1]?.day ?? '9999';
+      const standing = (day) => notebookOn(APPLE, day).notes.map((note) => `${note.id} ${note.state === 'stopped'}`);
+      for (const day of prices.dates.filter((one) => one > step.day && one < next)) expect(standing(day), day).toEqual(standing(step.day));
+    });
   });
   it('has nothing to play with one note, or with all of them on the last day', () => {
     expect(fillOf({ ...APPLE, notes: [noteOf('average')] }, prices.dates)).toBeNull();

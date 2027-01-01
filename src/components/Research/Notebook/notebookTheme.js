@@ -24,6 +24,7 @@ export const NB = Object.freeze({
   violet: mix(ST.purple, 58, cssVar('white')),
   up: ST.green,
   down: ST.red,
+  downWords: mix(ST.red, 82, ST.ink),                    // a red number on a lit row still reads
   flat: ST.ink2,
   stopped: ST.amber,
   average: cssVar('cyan'),

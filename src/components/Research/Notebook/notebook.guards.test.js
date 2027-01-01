@@ -23,24 +23,68 @@ const isTest = (file) => /\.test\.(js|jsx)$/.test(file);
 const filesUnder = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && isCode(entry.name)).map((entry) => path.join(entry.parentPath, entry.name));
 const SOURCES = filesUnder(HERE).filter((file) => !isTest(file));
 
-const RULES = { hex: /['"`]#[0-9a-fA-F]{3,8}\b/g, rgb: /\b(rgb|hsl)a?\(/g, inlineTransition: /transition=\{\{/g, variableInMotion: /(animate|initial)=\{\{[^}]*var\(--/g };
-const IMPORTS = /(?:from\s*|import\s*\(?\s*|require\(\s*)['"][^'"]*Research\/Notebook[/'"]/;
+const STYLE = '(?:color|background(?:Color|Image)?|(?:border|outline)\\w*|boxShadow|textShadow|fill|stroke|stopColor|caretColor|accentColor)';
+const NAMED = '(?<![\\w.-])(?:dark|light|medium|pale|deep|hot|dim)?(?:white|black|red|green|blue|yellow|orange|purple|violet|gold|teal|cyan|magenta|pink|gr[ae]y|silver|navy|maroon|olive|lime|aqua|fuchsia|indigo|crimson|tomato|coral|salmon|brown|beige|ivory|khaki|orchid|plum|tan|turquoise)(?![\\w-])';
+const RULES = {
+  hex: /#[0-9a-fA-F]{3,8}\b/,
+  function: /\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(/,
+  named: new RegExp(`\\b${STYLE}\\s*[:=]\\s*[^,;\\n]*['"\`][^'"\`\\n]*${NAMED}`),
+  'a transition that is not a motion token': /\btransition=\{(?!motionToken\()|\btransition\s*:\s*['"`]/,
+};
+/** What a file hands to Framer to move: the whole of each such prop, whatever stands in it. */
+function moved(source) {
+  return [...source.matchAll(/\b(?:initial|animate|exit|variants|while[A-Z]\w*)=\{/g)].map(({ index, 0: opens }) => {
+    let [at, deep] = [index + opens.length, 1];
+    while (deep && at < source.length) { deep += { '{': 1, '}': -1 }[source[at]] ?? 0; at += 1; }
+    return source.slice(index + opens.length, at - 1).trim();
+  });
+}
+/** Framer cannot move to a token's var(): a color there has to come through readToken. A bare name hides what it holds. */
+const notMoved = (value) => /\b(?:NB|ST|SHELF_LOOK|PAPER|ink|tone)\b|\b(?:cssVar|tint|mix)\(|var\(--/.test(value) || (/^[\w$.]+$/.test(value) && value !== 'false');
+const broken = (source) => [...Object.keys(RULES).filter((name) => RULES[name].test(source)), ...(moved(source).some(notMoved) ? ['a token in motion'] : [])];
+
+const NAMES = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\(\s*|\bnew URL\(\s*)(['"`])([^'"`\n]+)\1/g;
+/** What a file names of this folder, from where that file stands: by a relative path, by the app's `@/`, or from the root. */
+function reaches(file, source) {
+  return [...source.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(NAMES)].map(([, , name]) => name).filter((name) => {
+    const at = name.startsWith('.') ? path.resolve(path.dirname(file), name) : name.startsWith('@/') ? path.join(ROOT, 'src', name.slice(2)) : name.startsWith('/') ? path.join(ROOT, name) : '';
+    return `${at}/`.startsWith(`${HERE}/`);
+  });
+}
 
 describe('the folder', () => {
   it('has no color and no motion of its own', () => {
     expect(SOURCES.length).toBeGreaterThanOrEqual(10);
-    const found = SOURCES.flatMap((file) => Object.entries(RULES).filter(([, rule]) => readFileSync(file, 'utf8').match(rule)).map(([name]) => `${path.relative(HERE, file)}: ${name}`));
-    expect(found).toEqual([]);
+    expect(SOURCES.flatMap((file) => moved(readFileSync(file, 'utf8'))).length).toBeGreaterThanOrEqual(8);
+    const found = SOURCES.flatMap((file) => broken(readFileSync(file, 'utf8')).map((name) => `${path.relative(HERE, file)}: ${name}`));
+    expect(found, 'REMEDY: a color comes from notebookTheme.js (--ft-* tokens and mixes of them), a transition from motionToken(), and a color that Framer moves from readToken().').toEqual([]);
   });
-  it('each of those rules bites', () => {
-    const planted = { hex: "color: '#0a0e14'", rgb: "background: 'rgba(0,0,0,.2)'", inlineTransition: '<motion.i transition={{ duration: 1 }} />', variableInMotion: "animate={{ color: 'var(--ft-gold)' }}" };
-    for (const [name, line] of Object.entries(planted)) expect(line.match(RULES[name]), name).toHaveLength(1);
-  });
+  it.each([
+    ['hex', "color: '#0a0e14'"], ['hex', "border: '1px solid #fff'"], ['hex', 'background: `linear-gradient(90deg, #0d0e12 0, transparent 26px)`'],
+    ['function', "background: 'rgba(0,0,0,.2)'"], ['function', "fill: 'oklch(0.5 0.1 20)'"],
+    ['named', "color: 'white'"], ['named', "background: on ? 'black' : NB.bg"], ['named', "border: '1px solid darkred'"], ['named', '<path stroke="gold" />'], ['named', "<path fill={on ? 'red' : 'none'} />"],
+    ['a transition that is not a motion token', '<motion.i transition={{ duration: 1 }} />'], ['a transition that is not a motion token', '<motion.i transition={SPRING} />'], ['a transition that is not a motion token', "style={{ transition: 'opacity .2s' }}"],
+    ['a token in motion', "<motion.i animate={{ color: 'var(--ft-gold)' }} />"], ['a token in motion', '<motion.i initial={on ? false : { background: NB.gold }} />'], ['a token in motion', '<motion.i animate={{ x: 1, style: { color: tint(NB.ink, 9) } }} />'],
+    ['a token in motion', '<motion.i animate={look} />'], ['a token in motion', '<motion.i whileTap={{ borderColor: ink }} />'],
+  ])('that row finds %s: %s', (name, line) => expect(broken(line)).toEqual([name]));
+  it.each(["color: NB.gold", "border: `1px solid ${NB.line}`", "fill={filled ? 'currentColor' : 'none'}", "background: 'transparent'", "fill: `url(#nb-${id})`", '<motion.i initial={on ? false : { scale: 0.2 }} animate={{ scale: 1 }} transition={motionToken(\'fade\', { reducedMotion })} />'])(
+    'and lets this one be: %s', (line) => expect(broken(line)).toEqual([]),
+  );
   it('is imported by nothing yet', () => {
     const outside = ['src', 'api'].flatMap((dir) => filesUnder(path.join(ROOT, dir))).filter((file) => !file.startsWith(HERE + path.sep));
     expect(outside.length).toBeGreaterThan(1000);
-    expect(outside.filter((file) => IMPORTS.test(readFileSync(file, 'utf8'))).map((file) => path.relative(ROOT, file))).toEqual([]);
-    for (const line of ["import NotebookView from '../Research/Notebook/NotebookView.jsx';", "lazy(() => import('./components/Research/Notebook/NotebookView'))", "from '@/components/Research/Notebook'"]) expect(IMPORTS.test(line), line).toBe(true);
+    const found = outside.flatMap((file) => reaches(file, readFileSync(file, 'utf8')).map((name) => `${path.relative(ROOT, file)}: ${name}`));
+    expect(found, 'REMEDY: if this is the step that puts the Notebook on the stock’s page, behind its switch, take this row out. If it is not, take the import out.').toEqual([]);
+  });
+  it.each([
+    ['src/components/Research/AssetResearchModal.jsx', "import NotebookView from './Notebook/NotebookView.jsx';"],
+    ['src/components/Research/Sheet/Tabs.jsx', "const View = lazy(() => import(/* the third view */ '../Notebook/NotebookView'));"],
+    ['src/components/Ideas/Row.jsx', "import { countOf } from '../Research/Notebook/notebookModel.js';"],
+    ['src/App.jsx', "export { default } from '@/components/Research/Notebook/NotebookView';"],
+    ['api/stocks/notes.js', "const { countOf } = await import('../../src/components/Research/Notebook/notebookModel.js');"],
+  ])('that row finds one in %s', (file, line) => expect(reaches(path.join(ROOT, file), line)).toHaveLength(1));
+  it('and no other folder that is called a notebook', () => {
+    expect(reaches(path.join(ROOT, 'src/components/Research/a.jsx'), "import a from './NotebookLab/a.js'; import b from '../Notebook/b.js'; import c from 'notebook';")).toEqual([]);
   });
   it('its words, its model and its geometry load without a browser', () => {
     const urls = ['notebookCopy.js', 'notebookModel.js', 'notebookGeometry.js'].map((file) => pathToFileURL(path.join(HERE, file)).href);
@@ -50,7 +94,7 @@ describe('the folder', () => {
 });
 
 /** Every text in a value, and what a line made by a function says for a few numbers and names. */
-const MADE_WITH = { title: ['Apple'], counts: [2, 3, 'Mar 20'], foundToday: [1], firstLook: ['Mar 20'], noNotes: ['Mar 20'], countsBy: [2, 'Mar 20'], picture: ['Apple', 'Mar 20', 2], keyNone: ['Apple'], shelfCount: ['Its habits', 3, 1], more: [4], reviewed: [3], on: ['Found in the chart', 'Mar 20'], place: [1, 3], back: ['Apple'], isItALot: ['7 of 11'], ofTotal: [654, 1495], visit: ['held', 3.1], lastVisits: [16, 30], outOf: [7, 11], bought: ['$251.49'], sold: ['$270.71'], later: ['$312.51', 'May 28'], ownTitle: ['Apple'], ownAsk: ['Apple'], ownAfter: ['Apple'] };
+const MADE_WITH = { title: ['Apple'], counts: [2, 3, 'Mar 20'], foundToday: [1], firstLook: ['Mar 20'], noNotes: ['Mar 20'], countsBy: [2, 'Mar 20'], picture: ['Apple', 'Mar 20', 2], keyNone: ['Apple'], told: ['Mar 20', 'It held its 50-day average'], shelfCount: ['Its habits', 3, 1], more: [4], reviewed: [3], on: ['Found in the chart', 'Mar 20'], place: [1, 3], back: ['Apple'], isItALot: ['7 of 11'], ofTotal: [654, 1495], visit: ['held', 3.1], lastVisits: [16, 30], outOf: [7, 11], bought: ['$251.49'], sold: ['$270.71'], later: ['$312.51', 'May 28'], ownTitle: ['Apple'], ownAsk: ['Apple'] };
 const textsOf = (value, name = '') => {
   if (typeof value === 'string') return [value];
   if (typeof value === 'function') return [value(...MADE_WITH[name])];
@@ -84,17 +128,23 @@ describe('the sample', () => {
   const planOf = (id) => APPLE.plans.find((plan) => plan.id === id);
 
   it('a habit’s own line says what its picture counts, in every version of it', () => {
-    const counted = all.flatMap((note) => [note, ...(note.more ?? []).map((part) => ({ line: part.line, proof: part }))]).filter((one) => one.line && countOf(one.proof));
+    const counted = all.flatMap((note) => [note, ...(note.more ?? []).map((part) => ({ line: part.line, proof: part }))]).filter((one) => one.line && ['visits', 'moves'].includes(one.proof?.kind));
     expect(counted).toHaveLength(9);
     for (const { line, proof } of counted) {
       const { n, of } = countOf(proof);
       expect(line.replace('200-day', '').match(/\d+/g).map(Number), line).toEqual([n, of]);
     }
   });
-  it('“the same way” beside it is its last column', () => {
-    const [now, first, between] = versions(APPLE.notes.find((note) => note.id === 'microsoft'));
-    for (const note of [now, between]) expect(note.tally).toBe(`${note.proof.years.at(-1).value} of 100`);
-    expect(first.foot.text).toContain(first.tally);
+  it('what the story of “the same way” says of this year is its last column', () => {
+    const now = APPLE.notes.find((note) => note.id === 'microsoft');
+    expect(now.story.at(-1).text).toContain(`${now.proof.years.at(-1).value} of 100 this year`);
+    expect(now.story[0].text).toContain(now.earlier[0].foot.text.replace(/\.$/, ''));
+  });
+  it('a habit never stands alone: each one is set beside any day at all, or beside a coin flip', () => {
+    for (const note of all.filter((one) => one.shelf === 'habits')) {
+      const beside = [note.how, ...(note.more ?? []).flatMap((part) => (part.kind === 'compared' ? part.rows.map((row) => row.name) : [part.how]))].join(' ');
+      expect(beside, `${note.id}: ${note.line}`).toMatch(/any day at all|coin flip/);
+    }
   });
   it('its plans came in and left at the price of those days', () => {
     for (const plan of APPLE.plans) {

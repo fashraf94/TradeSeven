@@ -10,14 +10,14 @@
 // The form hangs on the room it has, not on the device. A place on a shelf is a note's id, or ASK for what is still unknown there, so a note
 // that comes in or moves takes nobody anywhere else.
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { motionToken } from '../../../theme/motion.js';
 import { NOTEBOOK_COPY as COPY } from './notebookCopy.js';
-import { dayText, fillAt, fillOf, keyOf, noteOn, openingShelf, placeOf, placesOn, readable, shownPrices, subtitlesOf, titleName } from './notebookModel.js';
+import { dayText, fillAt, fillOf, keyOf, notebookOn, openingShelf, placesOn, readable, shownPrices, subtitlesOf, titleName } from './notebookModel.js';
 import { NB, PAPER, tint } from './notebookTheme.js';
 import { Icon } from './NotebookMarks.jsx';
-import { arrive, useBox, useReturn, useYearPlay } from './notebookHooks.js';
+import { arrive, useBox, useReturn, useSettle, useYearPlay } from './notebookHooks.js';
 import { YearPicture } from './NotebookPictures.jsx';
 import { AddButton, FillButton, Head, Key, NoteCard, NotePage, NoteRows, OwnNote, Press, ShelfColumns, ShelfTabs, Unknown } from './NotebookParts.jsx';
 
@@ -32,7 +32,10 @@ const TALL = 660;
 const LEAST = 532;
 const BARE = 384;
 
-const scrolls = { overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain' };
+/** What scrolls takes the focus of a press on its empty parts, so that the keys scroll it and Escape is heard. The Tab key passes it by. */
+const scrolls = { outline: 'none', overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain' };
+/** Words for a screen reader alone. */
+const unseen = { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
 
 /**
  * @param {object} p.notebook                          notebookModel.js, A NOTEBOOK: the same object as long as nothing in it changes
@@ -40,7 +43,8 @@ const scrolls = { overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrollin
  * @param {{ research?: (size: number) => React.ReactNode, archetype?: (size: number) => React.ReactNode }} [p.figures]   the app's own figures
  * @param {(() => void) | null} [p.onDig]              opens Dig Deeper on this stock; without it no button is drawn
  * @param {(() => void) | null} [p.onChart]            shows the Chart
- * @param {((words: string) => Promise<string>) | null} [p.onAddNote]   saves the player's own note and answers with its id
+ * @param {((words: string) => Promise<string>) | null} [p.onAddNote]   saves the player's own note and answers with its id. It has to fail when it
+ *                                                     could not, or took too long: until it answers no other one can be written
  * @param {((id: string, take: 'trust' | 'doubt' | null) => void) | null} [p.onTake]
  * @param {object} [p.clock]                           a test's own clock (notebookHooks.js)
  */
@@ -58,103 +62,119 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
   const tall = room.h >= TALL;
 
   const [shelf, setShelf] = useState(() => openingShelf(notebook));
-  const [chosen, setChosen] = useState({});
-  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState({});               // a place on each shelf
+  const [awaited, setAwaited] = useState(null);           // a note of their own that was saved and is not in the notebook yet: it shows as it comes
+  const [open, setOpen] = useState(null);                 // the note that lies open over the phone's notebook
   const [writing, setWriting] = useState(false);
-  const leavesPage = useReturn(open);
-  const leavesSheet = useReturn(writing);
+  const [failed, setFailed] = useState(false);            // a note of their own could not be saved, and waits
 
   const prices = useMemo(() => shownPrices(notebook), [notebook]);
   const fill = useMemo(() => fillOf(notebook, prices.dates), [notebook, prices]);
-  const pick = (id) => {
-    const note = notebook.notes.find((one) => one.id === id);
-    if (note) { setShelf(note.shelf); setChosen((was) => ({ ...was, [note.shelf]: id })); }
-  };
-  const year = useYearPlay(fill, { reducedMotion, clock, onRest: (t) => pick(fillAt(fill, t).id) });
+  const go = (nextShelf, next) => { setShelf(nextShelf); setAwaited(null); if (next) setChosen((was) => ({ ...was, [nextShelf]: next })); };
+  const pick = (id) => { const note = notebook.notes.find((one) => one.id === id); if (note) go(note.shelf, id); };
+  const year = useYearPlay(fill, { reducedMotion, clock, onRest: pick });
 
-  // Everything below is drawn from the notebook as it was at this moment: today's, or a day's of the year while it is played.
-  const playing = year.t !== null;
-  const now = playing ? fillAt(fill, year.t) : null;
-  const until = playing ? Math.floor(now.at) : prices.dates.length - 1;
-  const day = playing ? now.day ?? prices.dates[until] : notebook.today;
-  const notes = useMemo(() => (playing ? fill.notes.map((note) => noteOn(note, day)) : notebook.notes), [notebook, fill, playing, day]);
-  const found = useMemo(() => (playing ? notes.filter((note) => placeOf(prices.dates, note.day) <= until) : notes), [notes, playing, prices, until]);
-  const onShelf = playing ? notes.find((note) => note.id === now.id).shelf : shelf;
-  const places = placesOn(found, onShelf, notebook.unknown);
-  const place = playing ? now.id : places.includes(chosen[onShelf]) ? chosen[onShelf] : places[0] ?? null;
-  const note = found.find((one) => one.id === place) ?? null;
+  // Everything below is drawn from the notebook as it stands at this moment: today's, or as it stood on a day of the year while that is played.
+  const now = year.t === null ? null : fillAt(fill, year.t);
+  const playing = now !== null;
+  const stood = now?.stood ?? null;
+  const shown = useMemo(() => (stood ? notebookOn(notebook, stood) : notebook), [notebook, stood]);
+  const onShelf = playing ? shown.notes.find((note) => note.id === now.id).shelf : shelf;
+  const places = placesOn(shown.notes, onShelf, notebook.unknown);
+  const place = playing ? now.id : [awaited, chosen[onShelf]].find((one) => places.includes(one)) ?? places[0] ?? null;
+  const note = shown.notes.find((one) => one.id === place) ?? null;
   const ask = notebook.unknown?.[onShelf] ?? null;
   const act = { dig: onDig, chart: onChart }[ask?.act] ?? null;
   const name = titleName(notebook);
   // On the phone an opened note lies over the notebook, which rests under it.
-  const laid = open && !spread && note !== null;
+  const laid = open !== null && open === place && !spread;
 
-  const choose = (nextShelf, next) => { year.stop(); setShelf(nextShelf); if (next) setChosen((was) => ({ ...was, [nextShelf]: next })); };
+  // What shows is what stays: a note that comes in, or one that moves, takes nobody anywhere else, and one that is gone does not open again by
+  // itself. An open question gives way to the first note.
+  useEffect(() => {
+    if (playing) return;
+    if (open !== null && open !== place) setOpen(null);
+    if (awaited !== null && awaited === place) setAwaited(null);
+    if (note && chosen[onShelf] !== place) setChosen((was) => ({ ...was, [onShelf]: place }));
+  }, [playing, open, awaited, place, note, chosen, onShelf]);
+
+  const home = useRef(null);
+  const leavesPage = useReturn(laid, home);
+  const leavesSheet = useReturn(writing, home);
+  const { settle, still } = useSettle();
+
+  const choose = (nextShelf, next) => { year.stop(); go(nextShelf, next); };
   const onPin = (id) => { year.stop(); pick(id); };
   const onStep = (by) => choose(onShelf, places[(places.indexOf(place) + by + places.length) % places.length]);
-  const onOpen = (event) => { leavesPage(event); choose(onShelf, place); setOpen(true); };
-  const onAdd = (event) => { leavesSheet(event); year.stop(); setWriting(true); };
-  // The note stands on its shelf once the notebook it was saved in is handed back; choosing it here waits for that.
-  const onSave = async (words) => { const id = await onAddNote(words); setShelf('plays'); setChosen((was) => ({ ...was, plays: id })); setWriting(false); };
+  const onOpen = (event) => { settle(event); leavesPage(event); year.stop(); setOpen(place); };
+  const onShut = (event) => { settle(event); setWriting(false); setOpen(null); };
+  const onAdd = (event) => { settle(event); leavesSheet(event); year.stop(); setWriting(true); };
+  // The note stands on its shelf once the notebook it was saved in is handed back. Whoever goes somewhere else before that stays there.
+  const onKept = (id) => { setWriting(false); go('plays'); setAwaited(id); };
   const onKeyDown = (event) => {
     if (event.key !== 'Escape' || !(writing || laid)) return;
     event.stopPropagation();
-    if (writing) setWriting(false); else setOpen(false);
+    onShut(event);
   };
 
   const canAdd = onAddNote && notebook.notes.length > 0 && !playing;
-  const head = { names: [name, notebook.symbol], lines: playing ? [COPY.countsBy(found.length, dayText(day, notebook.today))] : subtitlesOf(notebook) };
-  const key = { line: keyOf(notebook), day: playing ? dayText(day, notebook.today) : null };
+  const day = playing ? dayText(now.day, notebook.today) : null;
+  const head = { names: [name, notebook.symbol], lines: playing ? [COPY.countsBy(shown.notes.length, day)] : subtitlesOf(notebook) };
+  const key = { line: keyOf(notebook), day };
   const narrow = room.w < BARE;
-  const pages = { notebook, figures, onTake, short: !tall };
+  // What is being read is not judged while the year goes on under it.
+  const pages = { notebook: shown, figures, onTake: playing ? null : onTake, short: !tall };
   const picture = prices.dates.length === 0 ? null : (
-    <YearPicture name={notebook.name} since={notebook.since} prices={prices} plans={notebook.plans} notes={notes} end={playing ? now.at : prices.dates.length - 1} chosen={place} onPick={onPin} big={spread} playing={playing} reducedMotion={reducedMotion} />
+    <YearPicture notebook={notebook} prices={prices} found={shown.notes} end={playing ? now.at : prices.dates.length - 1} chosen={place} onPick={onPin} big={spread} playing={playing} reducedMotion={reducedMotion} />
   );
-  const fillButton = fill ? <FillButton playing={playing} reducedMotion={reducedMotion} onPress={year.press} bare={spread ? room.w < ROOMY : !tall} /> : null;
-  const add = canAdd ? <AddButton onPress={onAdd} bare={narrow && !tall} /> : null;
+  const fillButton = fill ? <FillButton playing={playing} reducedMotion={reducedMotion} last={year.last} onPress={year.press} bare={spread ? room.w < ROOMY : !tall} /> : null;
+  const add = canAdd ? <AddButton onPress={onAdd} failed={failed} bare={narrow && !tall} /> : null;
+  // Said aloud: the note that shows, each time it is another one. While the year runs by itself it is quiet; note by note, it has its day.
+  const aloud = !note ? ask?.question : !playing ? note.line : reducedMotion ? COPY.told(day, note.line) : null;
 
   return (
     <div
       ref={ref}
-      tabIndex={-1}
       data-notebook={spread ? 'spread' : 'single'}
       onKeyDown={onKeyDown}
-      style={{ position: 'relative', outline: 'none', flex: 1, width: '100%', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', color: NB.ink, ...PAPER }}
+      {...still}
+      style={{ position: 'relative', flex: 1, width: '100%', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', color: NB.ink, ...PAPER }}
     >
+      <p aria-live="polite" data-notebook-aloud="" style={unseen}>{aloud}</p>
       <div inert={writing || laid} style={{ height: '100%' }}>
         {spread ? (
           <div style={{ height: '100%', display: 'grid', gridTemplateColumns: 'minmax(0, 1.62fr) minmax(384px, 1fr)' }}>
-            <section aria-label={COPY.title(name)} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '14px 28px 18px' : '14px 22px 16px', display: 'flex', flexDirection: 'column', ...scrolls }}>
+            <section aria-label={COPY.title(name)} tabIndex={-1} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '14px 28px 18px' : '14px 22px 16px', display: 'flex', flexDirection: 'column', ...scrolls }}>
               <Head {...head} big>{fillButton}{add}</Head>
               <div style={{ flex: 'none', height: pictureTall(room), margin: '4px 0 6px' }}>{picture}</div>
               <Key {...key} />
               <div style={{ flex: 'none', height: 10 }} />
               {room.w >= COLUMNS ? (
-                <ShelfColumns notes={found} plans={notebook.plans} unknown={notebook.unknown} agents={notebook.agents} shelf={onShelf} chosen={place} onPick={choose} />
+                <ShelfColumns notes={shown.notes} plans={shown.plans} unknown={notebook.unknown} agents={notebook.agents} shelf={onShelf} chosen={place} onPick={choose} />
               ) : (
                 <>
-                  <ShelfTabs notes={found} unknown={notebook.unknown} chosen={onShelf} onChoose={(next) => choose(next, null)} tall={false} />
+                  <ShelfTabs notes={shown.notes} unknown={notebook.unknown} chosen={onShelf} onChoose={(next) => choose(next, null)} tall={false} />
                   <div role="tabpanel" aria-label={COPY.shelf[onShelf]} style={{ flex: '0 1 auto', minHeight: 160, display: 'flex', flexDirection: 'column', padding: '4px 8px 8px', border: `1px solid ${NB.line}`, borderRadius: '0 0 14px 14px', background: NB.card }}>
-                    <NoteRows notes={found} plans={notebook.plans} ask={ask} shelf={onShelf} chosen={place} onPick={(next) => choose(onShelf, next)} />
+                    <NoteRows key={onShelf} notes={shown.notes} plans={shown.plans} ask={ask} shelf={onShelf} chosen={place} onPick={(next) => choose(onShelf, next)} />
                   </div>
                 </>
               )}
             </section>
-            <section aria-live={playing ? 'off' : 'polite'} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '20px 26px 18px 28px' : '18px 20px 16px 22px', borderLeft: `1px solid ${NB.line}`, background: `linear-gradient(90deg, ${tint(NB.bg, 75)} 0, transparent 26px), ${NB.page}`, display: 'flex', flexDirection: 'column', ...scrolls }}>
-              {note ? <NotePage key={note.id} note={note} {...pages} /> : ask ? <Unknown ask={ask} shelf={onShelf} act={act} figures={figures} big /> : null}
+            <section key={place} ref={home} tabIndex={-1} aria-label={note ? note.short : COPY.unknown} data-notebook-right="" onClickCapture={year.stop} style={{ minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: room.w >= COLUMNS ? '20px 26px 18px 28px' : '18px 20px 16px 22px', borderLeft: `1px solid ${NB.line}`, background: `linear-gradient(90deg, ${tint(NB.bg, 75)} 0, transparent 26px), ${NB.page}`, display: 'flex', flexDirection: 'column', ...scrolls }}>
+              {note ? <NotePage note={note} {...pages} /> : ask ? <Unknown ask={ask} shelf={onShelf} act={act} figures={figures} big /> : null}
             </section>
           </div>
         ) : (
-          <div data-shell-scroll="notebook" style={{ height: '100%', ...scrolls }}>
+          <div ref={home} tabIndex={-1} data-shell-scroll="notebook" style={{ height: '100%', ...scrolls }}>
             <div style={{ height: `max(100%, ${LEAST}px)`, boxSizing: 'border-box', padding: `${tall ? 12 : 8}px ${narrow ? 14 : 16}px ${tall ? 16 : 12}px`, display: 'flex', flexDirection: 'column' }}>
               <Head {...head}>{tall ? null : fillButton}{add}</Head>
               <div style={{ flex: tall ? '1 1 176px' : '1 1 126px', minHeight: 112, maxHeight: 236, marginTop: tall ? 6 : 2 }}>{picture}</div>
               <div style={{ flex: 'none', height: tall ? 4 : 2 }} />
               <Key {...key} tall={tall}>{tall ? fillButton : null}</Key>
               <div style={{ flex: 'none', height: tall ? 10 : 8 }} />
-              <ShelfTabs notes={found} unknown={notebook.unknown} chosen={onShelf} onChoose={(next) => choose(next, null)} tall={tall} />
+              <ShelfTabs notes={shown.notes} unknown={notebook.unknown} chosen={onShelf} onChoose={(next) => choose(next, null)} tall={tall} />
               <div style={{ flex: tall ? '1.6 1 367px' : '2 1 290px', minHeight: 276, display: 'flex' }}>
-                <NoteCard key={onShelf} note={note} notebook={notebook} shelf={onShelf} places={places} at={places.indexOf(place)} onStep={onStep} onOpen={onOpen} act={act} figures={figures} tall={tall} playing={playing} reducedMotion={reducedMotion} />
+                <NoteCard key={onShelf} note={note} notebook={shown} shelf={onShelf} places={places} at={places.indexOf(place)} onStep={onStep} onOpen={onOpen} act={act} figures={figures} tall={tall} reducedMotion={reducedMotion} />
               </div>
             </div>
           </div>
@@ -163,6 +183,9 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
       {laid ? (
         <motion.div
           key={note.id}
+          role="dialog"
+          aria-label={note.short}
+          tabIndex={-1}
           data-notebook-page=""
           initial={reducedMotion ? false : { y: 16, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -170,7 +193,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
           style={{ position: 'absolute', inset: 0, zIndex: 6, ...PAPER, ...scrolls }}
         >
           <div style={{ minHeight: '100%', boxSizing: 'border-box', padding: '4px 16px 16px', display: 'flex', flexDirection: 'column' }}>
-            <Press ref={arrive} onClick={() => setOpen(false)} data-notebook-back="" style={{ alignSelf: 'flex-start', height: 44, marginLeft: -2, padding: '0 12px 0 2px', display: 'flex', alignItems: 'center', gap: 9, color: NB.soft }}>
+            <Press ref={arrive} onClick={onShut} data-notebook-back="" style={{ alignSelf: 'flex-start', height: 44, marginLeft: -2, padding: '0 12px 0 2px', display: 'flex', alignItems: 'center', gap: 9, color: NB.soft }}>
               <Icon name="back" /><span style={{ fontSize: 14, lineHeight: '18px', fontWeight: 700 }}>{COPY.back(name)}</span>
             </Press>
             <div style={{ flex: 'none', height: tall ? 6 : 0 }} />
@@ -178,7 +201,7 @@ function Notebook({ notebook: given, reducedMotion: told = null, figures = null,
           </div>
         </motion.div>
       ) : null}
-      {writing ? <OwnNote name={name} onSave={onSave} onClose={() => setWriting(false)} big={spread} reducedMotion={reducedMotion} /> : null}
+      {onAddNote ? <OwnNote open={writing} name={name} onSave={onAddNote} onKept={onKept} onFailed={setFailed} onClose={onShut} big={spread} reducedMotion={reducedMotion} /> : null}
     </div>
   );
 }

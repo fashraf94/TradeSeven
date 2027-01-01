@@ -8,11 +8,11 @@
 const count = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const ORDINAL = Object.freeze(['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']);
 
-/** "+7.6%", "−2.3%", "0.0%"; "+15%" with no decimals. The sign is that of the number as printed. */
-export function signed(pct, decimals = 1) {
-  const printed = Math.abs(pct).toFixed(decimals);
-  return `${Number(printed) === 0 ? '' : pct > 0 ? '+' : '−'}${printed}%`;
-}
+/** 1, −1 or 0: the sign of a number as it is printed. Its color and its count go by this one, so that a "0.0%" is never red or a fall. */
+export const signOf = (pct, decimals = 1) => (Number(Math.abs(pct).toFixed(decimals)) === 0 ? 0 : Math.sign(pct));
+
+/** "+7.6%", "−2.3%", "0.0%"; "+15%" with no decimals. */
+export const signed = (pct, decimals = 1) => `${{ 1: '+', [-1]: '−', 0: '' }[signOf(pct, decimals)]}${Math.abs(pct).toFixed(decimals)}%`;
 
 export const NOTEBOOK_COPY = Object.freeze({
   title: (name) => `Your ${name} notebook`,
@@ -22,18 +22,23 @@ export const NOTEBOOK_COPY = Object.freeze({
   noNotes: (since) => `No notes yet. Your first look was ${since}`,
   countsBy: (notes, day) => `${count(notes, 'note', 'notes')} by ${day}`,
 
-  picture: (name, from, notes) => `${name}’s price since ${from}, with ${count(notes, 'note', 'notes')} pinned to their days`,
-  keyPins: 'Each pin is a note, on the day you found it.',
-  keyPlans: 'Each pin is a note. Violet is when we were in.',
+  picture: (name, from, notes) => `${name}’s price since ${from}, with ${count(notes, 'note pinned to its day', 'notes pinned to their days')}`,
+  keyPins: 'Each pin is a note, on the day it was found.',
+  keyPlans: 'Pins are notes. The thick line is when we owned it.',
   keyNone: (name) => `${name} before your first look. No notes yet.`,
-  keyNoPrice: 'Its price is not in right now.',
+  keyWaiting: 'A note gets its pin on the day it is found.',
+  keyNoPrice: 'We do not have its price right now.',
   capFirst: 'Your first look',
   fill: 'Watch it fill',
   fillStop: 'Stop',
   fillNext: 'Next note',
+  fillLast: 'Back to today',
+  told: (day, line) => `${day}: ${line}`,
 
   add: 'Note',
   addLabel: 'Add your own note',
+  addFailed: 'Not saved',
+  addFailedLabel: 'Your own note was not saved. Open it again',
   shelvesLabel: 'The three shelves',
   shelf: Object.freeze({ company: 'The company', habits: 'Its habits', plays: 'Our plays' }),
   shelfCount: (name, notes, stopped) => `${name}: ${count(notes, 'note', 'notes')}${stopped ? `, ${stopped} stopped` : ''}`,
@@ -68,7 +73,10 @@ export const NOTEBOOK_COPY = Object.freeze({
   back: (name) => `Your ${name} notebook`,
 
   partsLabel: 'Parts of this note',
-  part: Object.freeze({ visits: 'The count', moves: 'The next day', years: 'Year by year', compared: 'Compared', story: 'Its story' }),
+  part: Object.freeze({
+    visits: 'The count', moves: 'The next day', years: 'Year by year', share: 'The parts', pair: 'Then and now', quote: 'In their words', plan: 'The plan',
+    compared: 'Compared', story: 'Its story',
+  }),
   isItALot: (tally) => `Is ${tally} a lot?`,
   table: Object.freeze({ name: 'Average', held: 'Held', fell: 'Fell', neither: 'Neither', times: 'Times' }),
   ofTotal: (n, of) => `${n.toLocaleString('en-US')} of ${of.toLocaleString('en-US')}`,
@@ -94,7 +102,7 @@ export const NOTEBOOK_COPY = Object.freeze({
 
   ownTitle: (name) => `Your own note on ${name}`,
   ownAsk: (name) => `What did you learn about ${name}?`,
-  ownAfter: (name) => `It comes back beside your next ${name} plan.`,
+  ownAfter: 'It goes under “Our plays”, pinned to today.',
   ownSave: 'Add it to the notebook',
   ownSaving: 'Adding it',
   ownFailed: 'It was not saved. Your words are still here. Try again.',

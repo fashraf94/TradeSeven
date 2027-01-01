@@ -102,7 +102,12 @@ const FIRST_AVERAGE = {
 };
 const FIRST_SALES = { proof: sales(50, 26, 24), how: 'For the year that ended in September 2025.', foot: { label: 'Source', text: 'Apple’s yearly report', day: '2025-10-31' } };
 const SAME_MEANS = 'Days when both rose or both fell, out of 100. A coin flip gives about 50.';
-const aMonthLater = (from, times) => ({ ...afterReports(from, 'rose', 2), title: 'A month later', line: `A month later it was higher ${times} times.`, how: 'Twenty trading days after each report, against the last price before it.' });
+/* Out of 100 days since January 2021: how often it fell on any day at all, and how often it was higher twenty trading days later. */
+const DAY_AFTER = 'The last price before each report against the close of the next day. On any day at all it fell 46 times in 100.';
+const aMonthLater = (from, times, anyDay) => ({
+  ...afterReports(from, 'rose', 2), title: 'A month later', line: `A month later it was higher ${times} times.`,
+  how: `Twenty trading days after each report, against the last price before it. From any day at all it was higher ${anyDay} times in 100.`,
+});
 const RESULTS = { label: 'Source', text: 'Apple’s yearly results', day: '2026-11-02' };
 
 const COMPANY = [
@@ -129,9 +134,9 @@ const COMPANY = [
   },
   {
     id: 'chips', shelf: 'company', day: '2026-11-04', by: 'research', byName: 'Shadow', source: 'dig', state: 'true',
-    line: 'Memory chips cost Apple more every quarter.', short: 'Memory chips cost it more every quarter',
+    line: 'Apple’s CEO says memory chip prices are like nothing before.', short: 'Memory chip prices are like nothing before',
     proof: { kind: 'quote', text: '“What we’re seeing with memory pricing right now is unprecedented.”', by: 'John Ternus, Apple’s CEO' },
-    how: 'Apple expects to keep $45 to $46 of every $100 it sells this winter. In the summer it was $48.', foot: { label: 'Source', text: 'Apple’s call with investors', day: '2026-11-02' },
+    how: 'After the cost of making what it sells, Apple expects $45 to $46 of every $100 to be left this winter. In the summer it was $48.', foot: { label: 'Source', text: 'Apple’s call with investors', day: '2026-11-02' },
     story: [{ day: '2026-11-04', text: 'Found by Dig Deeper.' }, { day: null, text: 'It has not come back yet.' }],
   },
 ];
@@ -151,13 +156,13 @@ const HABITS = [
     ],
   },
   {
-    id: 'microsoft', shelf: 'habits', day: '2026-04-08', by: 'archetype', byName: 'Trend Follower', source: 'lab', state: 'stopped', tally: '56 of 100',
+    id: 'microsoft', shelf: 'habits', day: '2026-04-08', by: 'archetype', byName: 'Trend Follower', source: 'lab', state: 'stopped',
     line: 'It no longer moves with Microsoft.', short: 'It no longer moves with Microsoft',
     proof: sameWay(56), how: `${SAME_MEANS} Beside the whole market it was 84 in 2022, and 62 this year.`,
     foot: { label: 'Before', text: '“It moves with Microsoft.”' },
     earlier: [
-      { until: '2026-05-13', state: 'holds', tally: '63 of 100', line: 'It moves with Microsoft.', short: 'It moves with Microsoft', proof: sameWay(null), how: SAME_MEANS, foot: { label: 'Right now', text: 'The same way on 63 of 100 days.' } },
-      { until: '2026-08-28', tally: '53 of 100', proof: sameWay(53), how: SAME_MEANS, foot: { label: 'Before', text: '“It moves with Microsoft.”' } },
+      { until: '2026-05-13', state: 'holds', line: 'It moves with Microsoft.', short: 'It moves with Microsoft', proof: sameWay(null), how: SAME_MEANS, foot: { label: 'Two years', text: 'The same way on 63 of 100 days.' } },
+      { until: '2026-08-28', proof: sameWay(53), how: SAME_MEANS, foot: { label: 'Before', text: '“It moves with Microsoft.”' } },
     ],
     story: [
       { day: '2026-04-08', text: 'Found in the Correlation Lab. The same way on 63 of 100 days, over two years.' },
@@ -168,11 +173,11 @@ const HABITS = [
   {
     id: 'reports', shelf: 'habits', day: '2026-07-27', by: 'archetype', byName: 'Trend Follower', source: 'check', state: 'holds',
     line: 'It fell the day after 6 of its last 8 reports.', short: 'It fell the day after its reports',
-    proof: afterReports(2, 'fell', 1), how: 'The last price before each report against the close of the next day.', foot: { label: 'Next report', text: 'Expected in late January' },
-    more: [aMonthLater(2, '6 of the 8')],
+    proof: afterReports(2, 'fell', 1), how: DAY_AFTER, foot: { label: 'Next report', text: 'Expected in late January' },
+    more: [aMonthLater(2, '6 of the 8', 60)],
     earlier: [
-      { until: '2026-07-31', line: 'It fell the day after 5 of its last 8 reports.', proof: afterReports(0, 'fell', 1), more: [aMonthLater(0, '7 of the 8')], foot: { label: 'Next report', text: 'In three days' } },
-      { until: '2026-11-03', proof: afterReports(1, 'fell', 1), more: [aMonthLater(0, '7 of the 8')], foot: { label: 'Next report', text: 'Expected in early November' } },
+      { until: '2026-07-31', line: 'It fell the day after 5 of its last 8 reports.', proof: afterReports(0, 'fell', 1), more: [aMonthLater(0, '7 of the 8', 59)], foot: { label: 'Next report', text: 'In three days' } },
+      { until: '2026-11-03', proof: afterReports(1, 'fell', 1), more: [aMonthLater(0, '7 of the 8', 60)], foot: { label: 'Next report', text: 'Expected in early November' } },
     ],
     story: [
       { day: '2026-07-27', text: 'Found by a nightly check, three days before a report. It was 5 of 8.' },
@@ -241,7 +246,7 @@ export const APPLE = {
   notes: [...COMPANY, ...HABITS, ...PLAYS],
   unknown: {
     company: { question: 'How much of it rides on China?', how: 'Dig Deeper can find it.', act: 'dig' },
-    habits: { question: 'What does it do after your Trend Follower’s pattern?', how: 'A nightly check finds it once five cases are in. So far there are two.', act: null },
+    habits: { question: 'What does it do after your Trend Follower’s pattern?', how: 'A nightly check finds it once it has seen five. So far there are two.', act: null },
     plays: { question: 'How do we do when we wait for the pattern?', how: 'The next Film Room review can find it.', act: null },
   },
 };

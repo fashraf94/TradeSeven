@@ -8,7 +8,8 @@
 //   since, today       the day of the first look, and the day it is. `prices` can end before it: on a weekend, or in the morning
 //   agents             { research: 'Shadow', archetype: 'Trend Follower' }, as the player has named them, or null
 //   prices             { dates: ['2026-03-20', …], closes: [247.99, …] }, oldest first, with LEAST.firstDay closes before `since` where they exist
-//   plans              [{ id, from, to, entry, exit, movePct }]   oldest first, when we were in; `to`, `exit` and `movePct` are null while we still are
+//   plans              [{ id, from, to, entry, exit, movePct }], oldest first, when we were in. `entry` and `exit` are our own prices, which need
+//                      not be a close; `to`, `exit` and `movePct` are null while we still are
 //   notes              [Note]
 //   unknown            { company, habits, plays }: each { question, how, act: 'dig' | 'chart' | null }, or null
 //
@@ -18,18 +19,32 @@
 //   source, planId     'chart' | 'dig' | 'check' | 'lab' | 'review' | 'own'; `planId` names the plan a review looked back on
 //   line, short        what it says, and the same in a few words
 //   state              'holds' (a habit) | 'true' (a fact) | 'stopped' | 'played' (a look back on a plan) | 'own'
-//   proof              what its picture is drawn from, by its `kind` (NotebookPictures.jsx), or null
-//   tally              the few letters beside it, where nothing it points to gives them
+//   proof              what its picture is drawn from (A PROOF, below), or null
+//   tally              the few letters beside it, where neither its plan nor its proof gives them
 //   foot               { label, text, day } or null: one line under the picture; `day` is written after its words
 //   how                how it was counted, or null
-//   more               further parts: [{ kind: 'compared', … } | { kind: 'moves' | …, title, line, how }]
+//   more               further parts of a habit, each under a title of its own: [{ kind: 'compared', … } | { …a proof, title, line, how }]
 //   story              [{ day, text, cameBack, night }], oldest first; `day` null reads "So far"
-//   earlier            what it said before: [{ until, …the fields that were different }], oldest first
+//   earlier            what it said before, oldest first: [{ until, …each field that was not as it is today }]; on the day `until` it no longer did
 //   take, isNew        'trust' | 'doubt' | null; found since the player last looked
+//
+// A PROOF, by its `kind`
+//   visits             { line, visits: [{ day, result: 'held' | 'fell' | 'neither', pct, path }] }: each time the price came back to `line`, and how
+//                      far from it the price was, in percent: on the six days before, that day, and until it was settled
+//   moves              { says: 'fell' | 'rose', moves: [{ day, pct }] }: what the price did each time; those that went as it says are counted
+//   years              { caption, even: { value, label }, years: [{ year, value }] }: out of 100, against an even one. The last year is now
+//   share              { caption, parts: [{ name, pct, own }] }: what a whole is made of; `own` is the part the note speaks of
+//   pair               { rows: [{ name, value, text }, { name, value, text, own }] }: one number before, and the same one now
+//   quote              { text, by }
+//   plan               { planId, since, report, later }: the price around one plan. All days may be left out: one before it that the note speaks
+//                      of, a report, one after it
+//
+// `compared` is a part and not a proof: { rows: [{ name, n, of } | { name, own }], verdict, others: { title, rows: [{ name, held, fell, neither } | { name, own }] } }.
+// A row marked `own` takes the note's own count.
 //
 // The number beside a note is worked out from its own proof or its own plan, so it cannot disagree with the picture (BUILD_RULES §9).
 
-import { NOTEBOOK_COPY as COPY, signed } from './notebookCopy.js';
+import { NOTEBOOK_COPY as COPY, signOf, signed } from './notebookCopy.js';
 
 export const SHELVES = Object.freeze(['company', 'habits', 'plays']);
 /** A shelf's last place: what is still unknown there. */
@@ -59,19 +74,20 @@ export function storyDay({ day, night = false }, today) {
   return dayText(day, today);
 }
 
-/** The place of a day in a list of market days: the first one on or after it, or the last there is. */
+/** The place of a day in a list of market days. A day without a market stands on the last one before it: the next one had not come. */
 export function placeOf(dates, day) {
   let [lo, hi] = [0, dates.length - 1];
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (dates[mid] < day) lo = mid + 1; else hi = mid; }
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (dates[mid] <= day) lo = mid; else hi = mid - 1; }
   return lo;
 }
 
 /* ---- one note ---- */
 
-/** What a proof counts: "held" out of its visits, or the moves that went the way the note says. Null for a proof that counts nothing. */
+/** What a proof counts: "held" out of its visits, the moves that went the way it says, or its last year out of 100. Null for one that counts nothing. */
 export function countOf(proof) {
   if (proof?.kind === 'visits') return { n: proof.visits.filter((v) => v.result === 'held').length, of: proof.visits.length };
-  if (proof?.kind === 'moves') return { n: proof.moves.filter((m) => (proof.says === 'fell' ? m.pct < 0 : m.pct > 0)).length, of: proof.moves.length };
+  if (proof?.kind === 'moves') return { n: proof.moves.filter((m) => signOf(m.pct) === (proof.says === 'fell' ? -1 : 1)).length, of: proof.moves.length };
+  if (proof?.kind === 'years') return { n: proof.years.at(-1).value, of: 100 };
   return null;
 }
 
@@ -84,16 +100,22 @@ const CAN_DRAW = Object.freeze({
   moves: (proof) => proof.moves.length > 0,
   years: (proof) => proof.years.length > 0,
   plan: (proof, { plans, prices }) => plans.some((plan) => plan.id === proof.planId && plan.from >= prices.dates[0]),
-  share: () => true,
-  pair: () => true,
+  share: (proof) => proof.parts.some((part) => part.pct > 0),
+  pair: (proof) => proof.rows.length > 0,
   quote: () => true,
 });
 
-/** The notebook as its screens can show it: a note whose picture has nothing to be drawn from is told in words alone. */
-export const readable = (notebook) => ({
-  ...notebook,
-  notes: notebook.notes.map((note) => (note.proof && !CAN_DRAW[note.proof.kind]?.(note.proof, notebook) ? { ...note, proof: null } : note)),
-});
+/** The notebook as its screens can show it: what has nothing to be drawn from is left out. A note whose own picture it was is told in words alone. */
+export function readable(notebook) {
+  const drawn = (proof) => Boolean(CAN_DRAW[proof.kind]?.(proof, notebook));
+  const whole = (note) => (!note.proof || drawn(note.proof)) && (note.more ?? []).every((part) => part.kind === 'compared' || drawn(part));
+  return {
+    ...notebook,
+    notes: notebook.notes.map((note) => (whole(note) ? note : {
+      ...note, proof: note.proof && drawn(note.proof) ? note.proof : null, more: (note.more ?? []).filter((part) => part.kind === 'compared' || drawn(part)),
+    })),
+  };
+}
 
 /** What the plan it looks back on came to, in percent; null while that plan runs, and for a note that looks back on none. */
 const resultOf = (note, plans) => plans.find((plan) => plan.id === note.planId)?.movePct ?? null;
@@ -104,8 +126,11 @@ export function tallyOf(note, plans) {
   if (result !== null) return signed(result);
   const count = countOf(note.proof);
   if (count) return COPY.outOf(count.n, count.of);
-  if (note.proof?.kind === 'share') return `${note.proof.parts.find((part) => part.own).pct}%`;
-  if (note.proof?.kind === 'pair') { const [was, is] = note.proof.rows; return signed(100 * (is.value / was.value - 1), 0); }
+  const own = note.proof?.kind === 'share' && note.proof.parts.find((part) => part.own);
+  if (own) return `${own.pct}%`;
+  // From nothing, or from a loss, there is no percent to a number.
+  const [was, is] = note.proof?.kind === 'pair' ? note.proof.rows : [];
+  if (is && was.value > 0) return signed(100 * (is.value / was.value - 1), 0);
   return note.tally ?? '';
 }
 
@@ -113,12 +138,18 @@ export function tallyOf(note, plans) {
 export const footOf = ({ foot }, today) => (foot ? [foot.label, foot.day ? COPY.on(foot.text, dayText(foot.day, today)) : foot.text] : null);
 
 /**
- * The note as it read on `day`, while the year is played again: its words of that day, and nothing that came after it. What stands under a
- * picture speaks of today, so it is left out unless it was kept with those words.
+ * What the picture of a plan tells, in the order it happened: where we came in and where we left, at our own prices; a report; the price on a
+ * day after it. What had not come by the last price there is, is not in it.
  */
-export function noteOn(note, day) {
-  const then = (note.earlier ?? []).find((words) => day < words.until);
-  return { ...note, foot: null, ...then, isNew: false, story: note.story.filter((line) => line.day && line.day <= day) };
+export function playPoints({ planId, report, later }, { plans, prices: { dates, closes } }) {
+  const plan = plans.find((one) => one.id === planId);
+  const known = (day) => Boolean(day) && day <= dates.at(-1);
+  return [
+    { kind: 'bought', day: plan.from, price: plan.entry },
+    plan.to && { kind: 'sold', day: plan.to, price: plan.exit },
+    known(report) && { kind: 'report', day: report },
+    known(later) && (!plan.to || later > plan.to) && { kind: 'later', day: later, price: closes[placeOf(dates, later)] },
+  ].filter(Boolean).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
 /** Who wrote it, by name. */
@@ -137,12 +168,20 @@ export function sourceOf(note, { plans, today }) {
 
 const TONE = Object.freeze({ holds: 'up', true: 'up', stopped: 'stopped', own: 'own' });
 
+const isStopped = (note) => note.state === 'stopped';
+
 /** The word beside a note: that it is new, what its plan came to, or how it stands. `tone` names a color. Null with nothing to say. */
 export function chipOf(note, plans) {
-  if (note.isNew) return { text: COPY.fresh, tone: 'new' };
+  if (note.isNew && !isStopped(note)) return { text: COPY.fresh, tone: 'new' };
   const result = note.state === 'played' ? resultOf(note, plans) : null;
-  if (result !== null) return { text: signed(result), tone: result > 0 ? 'up' : result < 0 ? 'down' : 'flat' };
+  if (result !== null) return { text: signed(result), tone: { 1: 'up', [-1]: 'down', 0: 'flat' }[signOf(result)] };
   return COPY.state[note.state] ? { text: COPY.state[note.state], tone: TONE[note.state] } : null;
+}
+
+/** What stands at the end of a note's row: that it stopped or is new, as on its card, or its few letters. Without a tone it wears its shelf's color. */
+export function rowEndOf(note, plans) {
+  const chip = chipOf(note, plans);
+  return ['stopped', 'new'].includes(chip?.tone) ? chip : { text: tallyOf(note, plans), tone: note.state === 'played' ? chip?.tone ?? null : null };
 }
 
 /**
@@ -159,8 +198,6 @@ export function partsOf(note) {
 }
 
 /* ---- the shelves ---- */
-
-const isStopped = (note) => note.state === 'stopped';
 
 /** A shelf's notes in the order they were found, so the next one is further right in the picture. One that stopped holding comes last. */
 export function shelfNotes(notes, shelf) {
@@ -193,9 +230,9 @@ export function subtitlesOf({ notes, plans, since, today }) {
 }
 
 /** The line under the picture. */
-export function keyOf({ name, notes, plans, prices }) {
+export function keyOf({ name, notes, plans, prices, since, today }) {
   if (!prices.dates.length) return COPY.keyNoPrice;
-  if (!notes.length) return COPY.keyNone(name);
+  if (!notes.length) return since === today ? COPY.keyNone(name) : COPY.keyWaiting;
   return plans.length ? COPY.keyPlans : COPY.keyPins;
 }
 
@@ -208,24 +245,43 @@ export function shownPrices({ prices, since, today }) {
 
 /* ---- the year, played again ---- */
 
+/** A note as it read on `day`. What stands under a picture speaks of today, so it is left out unless it was kept with the words of that day. */
+function noteOn(note, day) {
+  const then = (note.earlier ?? []).find((words) => day < words.until);
+  return { ...note, foot: null, ...then, isNew: false, story: note.story.filter((line) => line.day && line.day <= day) };
+}
+
+/**
+ * The notebook as it stood on `day`: what had been found, in its words of that day, our plans as far as they had come, and no later price. So
+ * nothing that is drawn from it can tell what came after.
+ */
+export function notebookOn(notebook, day) {
+  const { dates, closes } = notebook.prices;
+  const n = dates.findLastIndex((one) => one <= day) + 1;
+  return readable({
+    ...notebook,
+    notes: notebook.notes.filter((note) => note.day <= day).map((note) => noteOn(note, day)),
+    plans: notebook.plans.filter((plan) => plan.from <= day).map((plan) => (plan.to > day ? { ...plan, to: null, exit: null, movePct: null } : plan)),
+    prices: { dates: dates.slice(0, n), closes: closes.slice(0, n) },
+  });
+}
+
 const FIRST_MS = 700;          // on the first note
 const REST_MS = 900;           // on each other one
 const RESTS_MS = 10000;        // on all of them together, at the most
 const DAY_MS = 12;             // a market day passing
 const DAYS_MS = 4000;          // all of them together, at the most
 
-/** The picture of a plan ends on the day its note was found: the days after it had not come yet. */
-const cutAt = (note) => (note.proof?.kind === 'plan' ? { ...note, proof: { ...note.proof, until: note.day } } : note);
-
 /**
  * The notebook filling up, as one line of time: it rests on every note on the day it was found, and on a habit again on the day it stopped.
- * Null when there is nothing to play. `at` is a place in `dates`; `notes` are the ones to play it with (`noteOn`).
+ * Between two rests no note comes in and none stops. Null when there is nothing to play. `at` is a place in `dates`.
  */
 export function fillOf({ notes }, dates) {
   const stops = notes.flatMap((note) => {
     const words = [...(note.earlier ?? []).map((then) => ({ ...note, ...then })), note];
     const stopped = words.findIndex((now, i) => i > 0 && isStopped(now) && !isStopped(words[i - 1]));
-    return [{ id: note.id, day: note.day }, ...(stopped > 0 ? [{ id: note.id, day: words[stopped - 1].until }] : [])];
+    const until = stopped > 0 ? words[stopped - 1].until : null;
+    return [{ id: note.id, day: note.day }, ...(until > note.day ? [{ id: note.id, day: until }] : [])];
   }).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)).map((stop) => ({ ...stop, at: placeOf(dates, stop.day) }));
   const last = dates.length - 1;
   if (stops.length < 2 || stops[0].at >= last) return null;
@@ -238,12 +294,16 @@ export function fillOf({ notes }, dates) {
     t = moves + ((stops[i + 1]?.at ?? last) - stop.at) * pace;
     return { ...stop, starts, moves };
   });
-  return { end: t, pace, steps, notes: notes.map(cutAt) };
+  return { end: t, pace, steps, dates };
 }
 
-/** What the play shows at `t`: the note it is on, and the place in `dates` it has come to, between two while it moves. `day` is the note's own while it rests. */
-export function fillAt(fill, t) {
-  const n = Math.max(0, fill.steps.findLastIndex((step) => step.starts <= t));
-  const step = fill.steps[n];
-  return { id: step.id, at: step.at + Math.max(0, t - step.moves) / fill.pace, day: t <= step.moves ? step.day : null };
+/**
+ * What the play shows at `t`: the note it is on, the day the notebook stands as of (`stood`), and how far the line has come, a place in
+ * `dates`, between two while it moves. `day` is the day it is there: a note of a weekend has its own, though the line waits on Friday.
+ */
+export function fillAt({ steps, pace, dates }, t) {
+  const step = steps[Math.max(0, steps.findLastIndex((one) => one.starts <= t))];
+  const at = step.at + Math.max(0, t - step.moves) / pace;
+  const reached = dates[Math.floor(at)];
+  return { id: step.id, stood: step.day, at, day: reached > step.day ? reached : step.day };
 }
