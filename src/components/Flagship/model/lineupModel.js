@@ -17,6 +17,15 @@ export function lineupDay(facts, ui) {
   return { shown: next ? openDay : day, next, canTrade: !started || next };
 }
 
+/** Why each agent's Star is its Star. The player can put another stock in its place. */
+export function starsSay(facts, day) {
+  const seven = facts.lineup(day), [one, two] = facts.planned(day), isStar = (symbol) => seven.indexOf(symbol) < STARS, moved = 'You moved my Star. I follow your lineup.';
+  return {
+    shadow: { verdict: `${one} is my Star`, line: isStar(one) ? `${facts.stock(one).fact} ${facts.studyLine(one, day)}` : moved },
+    coach: { verdict: `${two} is my Star`, line: isStar(two) ? facts.coachLine(two, day) : moved },
+  };
+}
+
 export function lineupModel(facts, ui) {
   const { day, started, over, openDay, studied, study } = facts, { shown, next, canTrade } = lineupDay(facts, ui);
   const seven = facts.lineup(shown), planned = facts.planned(shown), changed = !!facts.state.lineups[shown] && canTrade;
@@ -36,15 +45,11 @@ export function lineupModel(facts, ui) {
     };
   });
 
-  const [one, two] = planned, isStar = (symbol) => seven.indexOf(symbol) < STARS, moved = 'You moved my Star. I follow your lineup.';
   return {
     cards, canTrade, changed, lifted, title: `${DAYS[shown]}'s lineup`,
     line: over ? 'The week is over.' : !canTrade ? 'The places are locked. The plans are not.' : lifted ? `Now pick who trades places with ${lifted}.` : changed ? 'You changed it. It is saved.' : 'Each agent names one Star. Pick two to trade places.',
     lock: canTrade ? `Locks ${marketTime(facts.bellOf(shown))}` : 'Locked',
     days: started && openDay !== null ? [{ id: 'today', label: SHORT[day] }, { id: 'next', label: SHORT[openDay] }] : null, dayOn: next ? 'next' : 'today',
-    says: {
-      shadow: { verdict: `${one} is my Star`, line: isStar(one) ? `${facts.stock(one).fact} ${facts.studyLine(one, shown)}` : moved },
-      coach: { verdict: `${two} is my Star`, line: isStar(two) ? facts.coachLine(two, shown) : moved },
-    },
+    says: starsSay(facts, shown),
   };
 }

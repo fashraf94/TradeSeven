@@ -22,7 +22,7 @@ export const START = Object.freeze({
   ...CLEAR,
   tab: 'match',
   huddlePart: 'now', // now, plans or record
-  groupPart: 'group', // group, cup or backing
+  groupPart: 'group', // group or cup
   /** The day whose tomorrow the Lineup tab shows; any other day it shows today. */
   tomorrowOf: null,
   /** Who leaves when a free agent is signed; the team's own suggestion until the player picks another. */
@@ -38,12 +38,12 @@ export const START = Object.freeze({
 const MOVES = {
   /** To a tab. It closes whatever was open over the old one. */
   go: (s, tab, more) => ({ ...CLEAR, hint: false, tab, ...more }),
-  /** The Huddle opens over the tab the player is on, and closes back to it. */
+  /** The Huddle opens over the tab the player is on, and closes back to it. `question` is what the player asked both agents there. */
   openHuddle: (s, huddlePart = 'now') => ({ ...CLEAR, hint: false, huddle: true, huddlePart }),
   closeHuddle: () => ({ huddle: false, question: null }),
   huddleTo: (s, huddlePart) => ({ huddlePart, question: null }),
   askHuddle: (s, question) => ({ question: s.question === question ? null : question }),
-  groupTo: (s, groupPart) => ({ groupPart, tapped: null }),
+  groupTo: (s, groupPart) => ({ groupPart }),
 
   /**
    * A tapped stock: { symbol, side, phase, how }. `how` is 'look' for a stock

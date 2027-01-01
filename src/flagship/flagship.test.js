@@ -395,6 +395,7 @@ describe('a signing', () => {
 // ── The group and the cup ───────────────────────────────────────────────────
 
 describe('the group', () => {
+  const m = (a, b, aPoints, bPoints) => ({ a, b, aPoints, bPoints });
   it('has everybody meet everybody once in three weeks', () => {
     expect(GROUP_MATCHES).toHaveLength(GROUP.weeks);
     expect(GROUP_MATCHES.map((w) => w.flat().sort())).toEqual(Array(GROUP.weeks).fill([0, 1, 2, 3]));
@@ -402,7 +403,6 @@ describe('the group', () => {
   });
 
   it('ranks by wins, half a win for a tie, then points, then the best week', () => {
-    const m = (a, b, aPoints, bPoints) => ({ a, b, aPoints, bPoints });
     const table = standings(['A', 'B', 'C', 'D'], [m('A', 'B', 500, 400), m('C', 'D', 300, 300), m('A', 'C', 200, 250), m('B', 'D', 600, 100)]);
     expect(table.map((r) => [r.team, r.wins, r.losses, r.ties, r.points, r.place, r.through])).toEqual([
       ['C', 1, 0, 1, 550, 1, true], ['B', 1, 1, 0, 1000, 2, true], ['A', 1, 1, 0, 700, 3, false], ['D', 0, 1, 1, 400, 4, false],
@@ -413,6 +413,13 @@ describe('the group', () => {
     expect(ties.map((r) => r.team)).toEqual(['C', 'D', 'A', 'B']); // A's two ties are worth D's one win, and D has more points
     expect(standings(['A', 'B', 'C', 'D'], []).map((r) => r.team)).toEqual(['A', 'B', 'C', 'D']);
     expect([winnerOf(m('A', 'B', 1, 2)), winnerOf(m('A', 'B', 2, 1)), winnerOf(m('A', 'B', 2, 2))]).toEqual(['B', 'A', null]);
+  });
+
+  it('counts the points of a week that is still being played, and its winner only once it has ended', () => {
+    const played = [m('A', 'B', 500, 400), m('C', 'D', 300, 350)], now = [{ ...m('A', 'C', 10, 260), live: true }, { ...m('B', 'D', 40, 40), live: true }];
+    const row = ({ team, wins, losses, ties, points, best }) => [team, wins, losses, ties, points, best];
+    expect(standings(['A', 'B', 'C', 'D'], [...played, ...now]).map(row)).toEqual([['A', 1, 0, 0, 510, 500], ['D', 1, 0, 0, 390, 350], ['C', 0, 1, 0, 560, 300], ['B', 0, 1, 0, 440, 400]]);
+    expect(standings(['A', 'B', 'C', 'D'], [...played, ...now.map((x) => ({ ...x, live: false }))]).map(row)).toEqual([['D', 1, 0, 1, 390, 350], ['C', 1, 1, 0, 560, 300], ['A', 1, 1, 0, 510, 500], ['B', 0, 1, 1, 440, 400]]);
   });
 });
 

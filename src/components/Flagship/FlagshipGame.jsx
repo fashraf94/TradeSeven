@@ -45,7 +45,7 @@ export default function FlagshipGame({ game, calm = false, more = null }) {
       <style>{GAME_CSS}</style>
       {stage === 'loadout' && <LoadoutPage facts={facts} calm={calm} on={{ edit: openSheet, enter: act.enterDraft }} />}
       {stage === 'draft' && <DraftPage facts={facts} ui={ui} calm={calm} on={onDraft} />}
-      {stage === 'week' && <WeekFrame facts={facts} act={act} ui={ui} go={go} calm={calm} />}
+      {stage === 'week' && <WeekFrame facts={facts} act={act} ui={ui} go={go} calm={calm} onEdit={openSheet} />}
       {edit && <LoadoutSheet facts={facts} edit={edit} calm={calm} on={onSheet} />}
       {ui.page && <StockPage facts={facts} ui={ui} on={onPage} calm={calm} more={more} />}
     </div>

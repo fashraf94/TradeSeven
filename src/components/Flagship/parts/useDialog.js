@@ -11,8 +11,9 @@ const STOPS = 'button:not(:disabled), a[href], input:not(:disabled), select:not(
 /**
  * @param {{ current: HTMLElement|null }} box an element with tabIndex -1
  * @param {(() => void)|null} onClose what Escape does
+ * @param {boolean} [modal] false for a sheet that leaves the rest of the screen in use: the Tab key may leave it
  */
-export function useDialog(box, onClose) {
+export function useDialog(box, onClose, modal = true) {
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
   useEffect(() => {
@@ -21,12 +22,12 @@ export function useDialog(box, onClose) {
     node.focus({ preventScroll: true });
     const onKey = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); close.current?.(); return; }
-      if (e.key !== 'Tab') return;
+      if (e.key !== 'Tab' || !modal) return;
       const stops = [...node.querySelectorAll(STOPS)].filter((el) => el.getClientRects().length > 0), first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
       if (!first) { e.preventDefault(); return; }
       if (e.shiftKey && (at === first || at === node)) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
     };
     node.addEventListener('keydown', onKey);
     return () => { node.removeEventListener('keydown', onKey); if (before?.isConnected) before.focus?.({ preventScroll: true }); };
-  }, [box]);
+  }, [box, modal]);
 }

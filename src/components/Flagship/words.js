@@ -22,6 +22,9 @@ const NEW_YORK = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York'
 /** A moment in the market's own time: 2:00 PM. */
 export const marketTime = (ms) => NEW_YORK.format(ms).replace(/\u202f/g, ' ');
 
+/** The same without AM or PM, where the day and its hours are plain: Mon 2:00. */
+export const shortTime = (ms) => marketTime(ms).replace(/ [AP]M$/, '');
+
 /** A place in the lineup by number: Star, Core, Support. */
 export const placeName = (place) => `${PLACES[place][0].toUpperCase()}${PLACES[place].slice(1)}`;
 /** What a place multiplies: 2x, 1.5x, 1x. */

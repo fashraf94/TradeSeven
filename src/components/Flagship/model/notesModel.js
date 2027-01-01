@@ -53,8 +53,10 @@ export function noteBeside(facts, symbol, split = false) {
   return note ? { ...note, ask: null, label: note.label.replace(/^Your (note|call)( with \w+)?, /, (_, word) => `Your ${word} on ${last.symbol}, `) } : own[0] || null;
 }
 
-/** The newest call of the player's own that still waits for its answer. */
+/** The newest call of the player's own that still waits for an answer to "What do we do next time?". */
 export function openNote(facts) {
-  const day = Object.keys(facts.state.calls).map(Number).reverse().find((d) => { const c = facts.callWorth(d); return c?.by === 'you' && !facts.state.notes[keyOf(c.symbol, d)]; });
-  return day === undefined ? null : notesOn(facts, facts.state.calls[day].symbol).find((n) => n.key === keyOf(facts.state.calls[day].symbol, day));
+  const calls = Object.keys(facts.state.calls).map((day) => facts.callWorth(Number(day))).reverse(), open = calls.find((c) => c?.by === 'you' && !facts.state.notes[keyOf(c.symbol, c.day)]);
+  if (!open) return null;
+  const note = notesOn(facts, open.symbol).find((n) => n.key === keyOf(open.symbol, open.day));
+  return { ...note, label: `Your call on ${open.symbol}, ${DAYS[open.day]}`, text: 'What do we do next time?' };
 }

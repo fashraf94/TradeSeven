@@ -7,7 +7,7 @@
 
 import React, { useLayoutEffect, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { C, ONE_LINE, digits, glide, soft, tint, type, wash } from './gameStyle';
+import { C, TWO_LINES, digits, glide, soft, tint, type, wash } from './gameStyle';
 import { CloseButton } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
 import { Figure } from './parts/Figure';
@@ -29,7 +29,7 @@ function Header({ page, direction, onClose }) {
   return (
     <header style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8, height: 54, padding: '0 4px 0 16px' }}>
       <h1 style={{ margin: 0, ...type(18, 24, 800, -0.01) }}>{symbol}</h1>
-      <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ minWidth: 0, ...type(14, 20), color: C.ink2, ...ONE_LINE }}>{name}</span>{inDirection && <DirectionMark id={direction} size={15} label="Fits your direction" />}</span>
+      <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ minWidth: 0, ...type(14, 16), color: C.ink2, ...TWO_LINES }}>{name}</span>{inDirection && <DirectionMark id={direction} size={15} label="Fits your direction" />}</span>
       <span style={{ flex: 'none', ...digits(14, 20, 700, -0.02) }}>{price}</span>
       {change && <span style={{ flex: 'none', height: 26, padding: '0 9px', borderRadius: 13, background: soft(ink, 14), color: ink, ...digits(11.5, 26) }}><span role="img" aria-label={change.up ? 'up' : 'down'}>{change.up ? '\u25b2' : '\u25bc'}</span> {change.text}</span>}
       {clock !== null && <PickClock seconds={clock} size={38} style={{ marginLeft: 4 }} />}

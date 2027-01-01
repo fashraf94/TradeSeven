@@ -36,7 +36,7 @@ function planPart(facts, page) {
   const { plan, live, wait, planDay, nextWeek } = page, end = live?.end, closed = facts.step >= facts.closeStep, changed = changedByYou(facts, page);
   return {
     ...plan, title: `${nextWeek ? "Next week's" : `${DAYS[planDay]}'s`} plan`,
-    meta: changed ? { text: 'Changed by you', ink: 'you' } : wait ? { text: 'Waiting', ink: 'gold' } : { text: nextWeek ? 'New each morning' : 'New prices every morning', ink: null },
+    meta: changed ? { text: 'Changed by you', ink: 'you' } : wait ? { text: 'Waiting', ink: 'gold' } : { text: 'New each morning', ink: null },
     startWord: !wait ? 'Start' : wait.price === null ? 'Starts later' : wait.above ? 'Starts above' : 'Starts below', waits: !!wait, startAt: clamp(plan.zero, 33, 67), bankShown: plan.bank ?? 'The close',
     // a plan that ended at one of its own prices says so there; otherwise the points stand under the bar
     now: live && (!end || end.why === 'call') ? { text: `${points(live.points)} ${end ? 'banked' : closed ? 'at the close' : 'now'}`, at: clamp(plan.bead, 24, 76) } : null,

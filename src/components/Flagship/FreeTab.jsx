@@ -6,7 +6,7 @@
 
 import React, { useRef } from 'react';
 import { Shield, TrendingUp } from 'lucide-react';
-import { BOTH, C, ONE_LINE, glide, inkOf, soft, tint, type, wash } from './gameStyle';
+import { BOTH, C, fits, glide, inkOf, soft, tint, type, wash } from './gameStyle';
 import { Button } from './parts/Buttons';
 import { DirectionMark } from './parts/Direction';
 import { BothSay, Figure } from './parts/Figure';
@@ -89,8 +89,8 @@ function Room({ room, left, onDrop }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, ...type(12.5, 16, 600), color: C.ink3 }}><span id="fg-room">Who makes room?</span><span>{left}</span></div>
       <div role="group" aria-labelledby="fg-room" style={{ display: 'grid', gridTemplateColumns: `repeat(${room.choices.length}, minmax(0, 1fr))`, gap: 6, marginTop: 5 }}>
         {room.choices.map(({ symbol, on, by }) => (
-          <button key={symbol} type="button" onClick={() => onDrop(symbol)} aria-pressed={on} style={{ minWidth: 0, height: 46, padding: '0 4px', borderRadius: 14, border: `1.5px solid ${on ? C.you : tint('white', 14)}`, background: on ? soft(C.you, 16) : 'transparent', cursor: 'pointer' }}>
-            <span style={{ display: 'block', ...type(15, 18, 700) }}>{symbol}</span><span style={{ display: 'block', ...type(11.5, 14), color: by.who ? inkOf(by.who) : C.ink3, whiteSpace: 'nowrap' }}>{by.text}</span>
+          <button key={symbol} type="button" onClick={() => onDrop(symbol)} aria-pressed={on} style={{ minWidth: 0, height: 46, padding: '0 2px', borderRadius: 14, border: `1.5px solid ${on ? C.you : tint('white', 14)}`, background: on ? soft(C.you, 16) : 'transparent', cursor: 'pointer' }}>
+            <span style={{ display: 'block', ...type(15, 18, 700) }}>{symbol}</span><span style={{ display: 'block', ...type(fits(11.5), 14), color: by.who ? inkOf(by.who) : C.ink3, whiteSpace: 'nowrap' }}>{by.text}</span>
           </button>
         ))}
       </div>
@@ -101,7 +101,7 @@ function Room({ room, left, onDrop }) {
 /** What the player can do with the stock on the card. */
 function CardActions({ card, room, left, on }) {
   const { symbol, can, sign, watching, joined } = card, see = (style) => <Button kind="see" onPress={() => on.see(symbol)} label={`See the plan for ${symbol}`} style={style}>See the plan</Button>;
-  const two = (button) => <div style={{ display: 'grid', gridTemplateColumns: '124px minmax(0, 1fr)', gap: 8 }}>{see({ height: 48 })}{button}</div>, words = type(15, 20, 700);
+  const two = (button) => <div style={{ display: 'grid', gridTemplateColumns: 'min(124px, 31vw) minmax(0, 1fr)', gap: 8 }}>{see({ height: 48, padding: 0 })}{button}</div>, words = type(fits(15), 20, 700);
   if (can === 'write') return <Button onPress={() => on.write(symbol)} style={{ height: 48, marginTop: 13, background: C.you, color: C.onYou }} text={words}>Make a plan</Button>;
   if (can === 'see') return see({ marginTop: 12 });
   if (can === 'sign') return <><Room room={room} left={left} onDrop={on.drop} /><div style={{ marginTop: 9 }}>{two(<Button onPress={() => on.sign(symbol, room.drop)} style={{ height: 48 }} text={words}>{sign}</Button>)}</div></>;
@@ -162,7 +162,7 @@ function Row({ row, onPress }) {
         ? { width: 'calc(100% + 16px)', margin: '-1px -8px 0', padding: '0 12px', border: `1.5px dashed ${soft(C.you, 75)}`, borderWidth: '1.5px 0', background: soft(C.you, 9) }
         : { width: '100%', padding: '0 4px', border: 0, borderBottom: `1px solid ${tint('white', 7)}` }) }}>
       <span style={{ flex: 'none', width: 54, ...type(16, 21, 700) }}>{symbol}</span>
-      <span style={{ flex: 1, minWidth: 0, ...type(13, 17, ours ? 600 : 500), color: ours ? C.ink : READ[ink] || C.ink2, ...ONE_LINE }}>{read}</span>
+      <span style={{ flex: 1, minWidth: 0, ...type(13, 16, ours ? 600 : 500), color: ours ? C.ink : READ[ink] || C.ink2 }}>{read}</span>
       <PlanEnds plan={has ? { win, lose } : null} />
       {ours ? <span style={{ flex: 'none', width: 64 }} /> : <Likes {...likes} />}
     </button>

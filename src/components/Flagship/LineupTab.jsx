@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { Lock } from 'lucide-react';
-import { C, ONE_LINE, glide, soft, tint, type } from './gameStyle';
+import { C, ONE_LINE, fits, glide, soft, tint, type } from './gameStyle';
 import { Choices, Link } from './parts/Buttons';
 import { BothSay, Figure, YouMark } from './parts/Figure';
 import { PlanLine } from './parts/PlanParts';
@@ -37,7 +37,7 @@ function StarCard({ card, coach, onTap }) {
           <span style={{ ...type(33, 35, 800, -0.03), textShadow: `0 2px 16px ${C.shade}` }}>{symbol}</span>
           <span style={{ ...type(15, 17, 800), color: C.gold }}>{times}</span>
         </span>
-        <span style={{ display: 'block', height: 17, margin: '2px 0 7px', ...type(13, 17), color: C.ink2, ...ONE_LINE }}>{note}</span>
+        <span style={{ display: 'block', height: 17, margin: '2px 0 7px', ...type(fits(13), 17), color: C.ink2, ...ONE_LINE }}>{note}</span>
         <PlanLine plan={plan} size={13} />
       </span>
     </button>
@@ -52,7 +52,7 @@ function Card({ card, onTap }) {
       <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={type(...name)}>{symbol}</span><span style={{ ...type(timesSize, 17, 800), color: TIMES[role] }}>{times}</span>
       </span>
-      <span style={{ display: 'block', height: 17, margin: '2px 0 7px', ...type(noteSize, 17), color: role === 'Core' ? C.ink2 : C.ink3, ...ONE_LINE }}>{note}</span>
+      <span style={{ display: 'block', height: 17, margin: '2px 0 7px', ...type(fits(noteSize), 17), color: role === 'Core' ? C.ink2 : C.ink3, ...ONE_LINE }}>{note}</span>
       <PlanLine plan={plan} size={size} height={tall} gap={gap} />
     </button>
   );

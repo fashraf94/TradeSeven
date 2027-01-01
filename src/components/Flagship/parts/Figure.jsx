@@ -2,28 +2,31 @@
 //
 // WHO IS SPEAKING. Shadow and the coach are the app's own agent figures
 // (src/components/AgentForm): Shadow bare, the coach in its archetype's armor,
-// a rival's coach in copper and turned the other way. The player is a ring
-// with the word "You".
+// a rival's coach in copper and turned the other way, the other teams' in
+// pewter. The player is a ring with the word "You".
 
 import React, { useState } from 'react';
 import AgentForm from '../../AgentForm/AgentForm';
-import { hasWebGL } from '../../AgentForm/agentFormSpec';
+import { UNLIT, hasWebGL } from '../../AgentForm/agentFormSpec';
 import { C, type, wash } from '../gameStyle';
+
+const ALLEGIANCE = { you: 'player', rival: 'opponent', other: UNLIT };
 
 /**
  * @param {Object} o
  * @param {string|null} [o.coach] the coach's archetype; none = Shadow
  * @param {number} o.size
+ * @param {'you'|'rival'|'other'} [o.owner] whose agent it is
  * @param {boolean} [o.alive] moves, where it is large and stands on its own; the rest are pictures
  * @param {string} [o.mood] one of AgentForm's moods
  * @param {string|null} [o.label] what a screen reader says; the default is nothing, since the name stands beside it
  */
-export function Figure({ coach = null, size, rival = false, alive = false, calm = false, mood = 'idle', label = null, style }) {
+export function Figure({ coach = null, size, owner = 'you', alive = false, calm = false, mood = 'idle', label = null, style }) {
   // hidden until the figure has drawn itself, so its placeholder never flashes
   const [drawn, setDrawn] = useState(() => !hasWebGL());
   return (
     <span style={{ display: 'block', flex: 'none', width: size, height: size, visibility: drawn ? 'visible' : 'hidden', pointerEvents: 'none', ...style }}>
-      <AgentForm archetype={coach || undefined} size={size} mood={mood} allegiance={rival ? 'opponent' : 'player'} rate={alive && !calm ? 'half' : 'still'} reducedMotion={calm} bloom="css" batched label={label} onStatus={() => setDrawn(true)} />
+      <AgentForm archetype={coach || undefined} size={size} mood={mood} allegiance={ALLEGIANCE[owner]} rate={alive && !calm ? 'half' : 'still'} reducedMotion={calm} bloom="css" batched label={label} onStatus={() => setDrawn(true)} />
     </span>
   );
 }

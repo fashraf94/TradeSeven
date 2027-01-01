@@ -43,6 +43,9 @@ export const FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 export const MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 /** size, line, weight and letter spacing as one style. */
 export const type = (size, line, weight = 500, spacing) => ({ fontSize: size, lineHeight: `${line}px`, fontWeight: weight, ...(spacing ? { letterSpacing: `${spacing}em` } : null) });
+/** A size for words that must stay whole on their line: it shrinks with a phone narrower than the one the game is drawn for. */
+const PHONE = 390;
+export const fits = (size) => `min(${size}px, ${((size / PHONE) * 100).toFixed(2)}vw)`;
 /** A number: monospaced, or in the text font with digits of one width. */
 export const digits = (size, line, weight = 700, spacing = 0) => ({ ...type(size, line, weight, spacing), fontFamily: MONO });
 export const figures = { fontVariantNumeric: 'tabular-nums' };
@@ -55,6 +58,8 @@ export const META = { ...digits(11, 14, 500), color: C.ink3, whiteSpace: 'nowrap
 /** Said to a screen reader, seen by nobody. */
 export const HIDDEN = { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, border: 0, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
 export const ONE_LINE = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
+/** Words that take a second row where one is too narrow, and no third. */
+export const TWO_LINES = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' };
 
 /** The smallest thing a thumb should have to hit. */
 export const TOUCH = 44;
@@ -90,6 +95,6 @@ ${ROOT} [data-scroll]::-webkit-scrollbar { display: none; }
 @keyframes fg-flow { to { stroke-dashoffset: -32 } }
 @keyframes fg-need { 0%, 100% { box-shadow: 0 0 0 0 ${tint('gold', 55)}, 0 0 26px ${tint('gold', 55)} } 50% { box-shadow: 0 0 0 9px ${tint('gold', 0)}, 0 0 38px ${tint('gold', 85)} } }
 @keyframes fg-call { 0%, 100% { box-shadow: 0 0 0 0 ${tint('purple', 60)}, 0 0 24px ${tint('purple', 55)} } 50% { box-shadow: 0 0 0 11px ${tint('purple', 0)}, 0 0 34px ${tint('purple', 90)} } }
-${ROOT}[data-calm="true"] * { animation: none !important; transition: none !important; }
-@media (prefers-reduced-motion: reduce) { ${ROOT} * { animation: none !important; transition: none !important; } }
+${ROOT}[data-calm="true"], ${ROOT}[data-calm="true"] * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { ${ROOT}, ${ROOT} * { animation: none !important; transition: none !important; } }
 `;

@@ -22,7 +22,7 @@ function Poster({ facts, page, at, calm }) {
   const agent = ([size, x, y], edge, from) => ({ size, style: { position: 'absolute', [edge]: x, [from]: y } });
   return (
     <section aria-label={`${me.name} against ${rival.name}`} style={{ position: 'relative', flex: `1 0 ${at.poster}px`, marginTop: 12, borderRadius: 28, overflow: 'hidden', background: `linear-gradient(156deg, ${C.mine} 0%, ${C.mineMid} 30%, ${C.mineDeep} 49.6%, ${C.seamTop} 49.8%, ${C.seamEnd} 50.2%, ${C.theirsDeep} 50.4%, ${C.theirsMid} 74%, ${C.theirs} 100%)` }}>
-      <Figure coach={facts.rival.coach} rival alive calm={calm} {...agent(at.theirs, 'right', 'bottom')} />
+      <Figure coach={facts.rival.coach} owner="rival" alive calm={calm} {...agent(at.theirs, 'right', 'bottom')} />
       <Figure coach={facts.coach.id} alive calm={calm} {...agent(at.mine, 'left', 'top')} />
       <div style={{ position: 'absolute', inset: '18px 20px auto', display: 'flex', justifyContent: 'space-between', gap: 10 }}>
         <div><h1 style={{ margin: 0, ...title }}>{me.name}</h1><div style={{ ...under, color: C.mineInk }}>{me.who}</div></div>

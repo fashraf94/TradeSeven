@@ -5,9 +5,11 @@
 // button says so and shows a 1.
 
 import { STARS } from '../../../flagship/rules.js';
-import { DAYS, marketTime, signed } from '../words';
+import { BOMBS, DAYS, marketTime, signed } from '../words';
 import { matchModel } from './matchModel';
-import { BOMBS } from '../words';
+
+/** The morning the two bring the free agents to the player: Wednesday. */
+export const SIGNING_DAY = 2;
 
 const say = (who, text) => ({ who, text });
 const WHO = Object.freeze({ shadow: 'Shadow', coach: 'Coach', both: 'Both' });
@@ -47,13 +49,15 @@ export function huddleLine(facts, tab, { free, group } = {}) {
   const open = facts.phase === 'check' ? facts.check(facts.day) : null;
   const line = open ? say('both', `They split on ${open.symbol}. You break the tie.`)
     : tab === 'lineup' ? say('both', 'Tap any stock to hear us both.') : (tab === 'free' && free) || (tab === 'group' && group) || onMatch(facts);
-  return { ...line, name: WHO[line.who], split: !!open, needs: needsYou(facts) };
+  return { ...line, name: WHO[line.who], split: !!open, needs: !!needOf(facts) };
 }
 
-/** Is the team waiting for the player: a tie to break, a signing to decide, a new stock to study. */
-export function needsYou(facts) {
+/** What the team is waiting for: a tie to break, a signing to decide, or a new stock to study while that can still make it a Star this week. */
+export function needOf(facts) {
   const { phase, day, signed: signing, state } = facts;
-  return phase === 'check' || (phase === 'before' && day === 2 && !signing && !state.passed) || (!!signing && phase !== 'over' && canStudy(facts, signing.symbol));
+  if (phase === 'check') return 'tie';
+  if (phase === 'before' && day === SIGNING_DAY && !signing && !state.passed) return 'sign';
+  return signing && day < DAYS.length - 1 && canStudy(facts, signing.symbol) ? 'study' : null; // one night, so not on the last day
 }
 
 /** A stock nobody has studied, and nobody was asked to. */

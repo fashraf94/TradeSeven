@@ -13,9 +13,18 @@ export const TEAMS = Object.freeze([
 
 /** The group they play in, which of its three weeks this is, when it drafts, and how its first week ended (by seat). */
 export const GROUP = Object.freeze({
-  name: 'Harbor Group', week: 2, draft: { time: '7:00 PM', day: 'tonight' },
+  name: 'Harbor Group', short: 'Harbor', week: 2, draft: { time: '7:00 PM', day: 'tonight' },
   played: [{ a: 0, b: 1, aPoints: 598, bPoints: 540 }, { a: 2, b: 3, aPoints: 634, bPoints: 521 }],
 });
+
+/** The cup after it, and the three other groups it brings together with their first week (by place in `teams`). */
+export const CUP_NAME = 'Winter Cup';
+const firstWeek = ([a, b], [c, d]) => [{ a: 0, b: 1, aPoints: a, bPoints: b }, { a: 2, b: 3, aPoints: c, bPoints: d }];
+export const OTHER_GROUPS = Object.freeze([
+  { short: 'Canyon', teams: ['Night Shift', 'Open Range', 'Bid & Ask', 'Thin Volume'], played: firstWeek([688, 602], [641, 547]) },
+  { short: 'Summit', teams: ['Higher Lows', 'Fair Value', 'Cash Drag', 'Loose Change'], played: firstWeek([671, 590], [615, 533]) },
+  { short: 'Prairie', teams: ['Odd Lot', 'Round Lot', 'Slow Money', 'Second Wind'], played: firstWeek([659, 611], [624, 498]) },
+]);
 
 export const YOU = 2;
 export const RIVAL = 0;
@@ -44,7 +53,7 @@ export const LOADOUT = Object.freeze({ coach: 'momentum_chaser', push: 'standard
  * `right` is who had it right, `worth` what siding with that call was worth.
  */
 export const LAST_WEEK = Object.freeze({
-  GEV: { week: 'week 1', day: 'Mon', text: 'I banked it at 2:00 PM. It kept climbing.', did: 'You sided with Shadow: bank GEV', right: 'Coach', worth: -31 },
-  RCL: { week: 'week 1', day: 'Wed', text: 'Coach wanted to wait. I signed it.', did: 'You sided with Shadow: sign RCL', right: 'Shadow', worth: 37 },
-  VST: { week: 'week 1', day: 'Fri', text: 'I kept the plan past 2:00 PM. It held.', did: "You sided with Coach: keep VST's plan", right: 'Coach', worth: 24 },
+  GEV: { week: 'week 1', day: 'Mon', text: 'I banked it at 2:00 PM. It kept climbing.', did: 'You sided with Shadow: bank GEV', right: 'coach', worth: -31 },
+  RCL: { week: 'week 1', day: 'Wed', text: 'Coach wanted to wait. I signed it.', did: 'You sided with Shadow: sign RCL', right: 'shadow', worth: 37 },
+  VST: { week: 'week 1', day: 'Fri', text: 'I kept the plan past 2:00 PM. It held.', did: "You sided with Coach: keep VST's plan", right: 'coach', worth: 24 },
 });

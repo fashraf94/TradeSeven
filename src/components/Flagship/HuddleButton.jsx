@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { ChevronUp } from 'lucide-react';
-import { C, LAYER, ONE_LINE, inkOf, tint, type } from './gameStyle';
+import { C, LAYER, TWO_LINES, inkOf, tint, type } from './gameStyle';
 import { Figure } from './parts/Figure';
 
 /** Shadow and the coach together in one round frame. */
@@ -23,17 +23,18 @@ export function TeamMark({ coach, split = false, size = 74, needs = false, style
   );
 }
 
-export default function HuddleButton({ line, coach, onOpen }) {
+/** @param {boolean} [o.away] out of sight while the Huddle itself is open; the keyboard comes back to it when that closes */
+export default function HuddleButton({ line, coach, away = false, onOpen }) {
   const { who, name, text, split, needs } = line, ink = split ? C.gold : who === 'both' ? C.mineInk : inkOf(who);
   return (
     <button type="button" onClick={onOpen} aria-label={`Huddle. ${name}: ${text}${needs ? ' They need you.' : ''}`}
-      style={{ position: 'absolute', zIndex: LAYER.bar, left: 10, right: 10, bottom: 10, height: 58, padding: '0 15px 0 80px', borderRadius: 29, border: `1.5px solid ${split ? C.gold : tint('white', 20)}`, background: `linear-gradient(98deg, ${C.shadowSide} 0%, ${C.sheet} 44%, ${split ? C.coachSide : C.coachDim} 100%)`, boxShadow: `0 -6px 26px ${C.drop}`, display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', cursor: 'pointer', animation: needs ? 'fg-need 1.7s ease-in-out infinite' : undefined }}>
+      style={{ position: 'absolute', zIndex: LAYER.bar, left: 10, right: 10, bottom: 10, height: 58, padding: '0 15px 0 80px', borderRadius: 29, border: `1.5px solid ${split ? C.gold : tint('white', 20)}`, background: `linear-gradient(98deg, ${C.shadowSide} 0%, ${C.sheet} 44%, ${split ? C.coachSide : C.coachDim} 100%)`, boxShadow: `0 -6px 26px ${C.drop}`, display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', cursor: 'pointer', visibility: away ? 'hidden' : undefined, animation: needs && !away ? 'fg-need 1.7s ease-in-out infinite' : undefined }}>
       <TeamMark coach={coach} split={split} needs={needs} style={{ position: 'absolute', left: -4, top: -11 }} />
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
           <span style={type(13, 17, 800, -0.01)}>Huddle</span><span style={{ ...type(12, 17, 700), color: ink }}>{name}</span>
         </span>
-        <span style={{ display: 'block', marginTop: 1, ...type(13.5, 18, 600, -0.01), color: C.ink, ...ONE_LINE }}>{text}</span>
+        <span style={{ marginTop: 1, ...type(13.5, 17, 600, -0.01), color: C.ink, ...TWO_LINES }}>{text}</span>
       </span>
       <ChevronUp aria-hidden="true" size={18} strokeWidth={2.6} style={{ flex: 'none', color: split ? C.gold : C.ink2 }} />
     </button>

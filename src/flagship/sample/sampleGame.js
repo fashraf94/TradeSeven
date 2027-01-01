@@ -48,7 +48,7 @@ function weekAt(startAt, loadout = LOADOUT) {
     phase: 'before', day: 0, step: 0,
     lineups: {}, styles: {}, written: {}, writing: null, signed: null, passed: false,
     study: {}, watching: {}, carried: {}, question: null, looking: false,
-    orders: { check: 'ask', fell: 'support', away: 'coach' }, calls: {}, notes: {}, backed: {},
+    orders: { check: 'ask', fell: 'support', away: 'coach' }, calls: {}, notes: {},
   };
 }
 
@@ -260,9 +260,6 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     setOrder: (id, value) => set((s) => ({ orders: { ...s.orders, [id]: value } })),
     /** The player's own words about a call, kept for the next time the two split the same way. */
     keepNote: (key, words) => set((s) => ({ notes: { ...s.notes, [key]: words } })),
-
-    // backing
-    back: (group, team, points) => set((s) => ({ backed: { ...s.backed, [group]: { team, points } } })),
   };
 
   /** The clocks run only while somebody is looking, and pick up where they stopped. */

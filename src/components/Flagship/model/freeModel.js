@@ -15,6 +15,13 @@ const QUESTIONS = Object.freeze([
   { id: 'up', big: true, lead: 'How can we', text: 'catch up?' }, { id: 'safe', big: true, lead: 'How can we', text: 'protect our lead?' },
   { id: 'beat', text: 'Who beats ours?' }, { id: 'fit', text: 'Who fits us?' }, { id: 'move', text: 'Who is moving?' },
 ]);
+/** The question the score asks for, in full: 'How can we catch up?' Null while the gap is small. */
+export function gapQuestion({ behind, ahead }) {
+  const q = QUESTIONS.find(({ id }) => id === (behind ? 'up' : ahead ? 'safe' : null));
+  return q ? { id: q.id, text: `${q.lead} ${q.text}` } : null;
+}
+/** Can a free agent join right now: somebody wrote its plan, and the plan does not wait for a price. */
+export const canJoin = (facts, symbol) => facts.canSign && facts.hasPlan(symbol) && !facts.waits(symbol);
 /** Somebody new starts in the last place of the lineup, a Support. */
 const LAST_PLACE = 6;
 /** The questions whose list ends with the stocks nobody has written a plan for. */

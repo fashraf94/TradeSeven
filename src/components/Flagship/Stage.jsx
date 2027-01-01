@@ -64,8 +64,9 @@ const Side = ({ side, place: [size, x, y], drawn, ...figure }) => (
   </div>
 );
 
-export default function Stage({ facts, tab, calm, hint, onGo, onClock }) {
-  const large = tab === 'match', at = large ? LARGE : SMALL, { mine, theirs, result, mineShape, seamShape, clock } = stageModel(facts, large);
+/** @param {boolean} [o.folded] small on Match too: something else has the screen */
+export default function Stage({ facts, tab, folded = false, calm, hint, onGo, onClock }) {
+  const large = tab === 'match' && !folded, at = large ? LARGE : SMALL, { mine, theirs, result, mineShape, seamShape, clock } = stageModel(facts, large);
   const { me, rival, coach, group } = facts, ground = { position: 'absolute', inset: `${TAB_ROW}px 0 0`, borderRadius: `0 0 ${at.radius}px ${at.radius}px` };
   const clockAt = large ? { height: 34, size: 13 } : { height: 28, size: 12.5 };
   const pill = onClock
@@ -79,7 +80,7 @@ export default function Stage({ facts, tab, calm, hint, onGo, onClock }) {
           <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, ${C.seamTop}, ${C.seamEnd})`, clipPath: seamShape, transition: 'clip-path .55s ease-out' }} />
         </div>
       </div>
-      <Side side="right" place={at.theirs} drawn={LARGE.theirs[0]} coach={rival.coach} rival calm={calm} />
+      <Side side="right" place={at.theirs} drawn={LARGE.theirs[0]} coach={rival.coach} owner="rival" calm={calm} />
       <Side side="left" place={at.mine} drawn={LARGE.mine[0]} coach={coach.id} calm={calm} />
       {/* darker corners behind the two names and scores, so the figures never cost them their contrast */}
       <div aria-hidden="true" style={{ ...ground, background: `radial-gradient(58% 74% at 0% 100%, ${C.shade} 0%, transparent 100%), radial-gradient(58% 74% at 100% 100%, ${C.shade} 0%, transparent 100%)`, opacity: large ? 1 : 0, transition: glide('opacity', 0.3), pointerEvents: 'none' }} />

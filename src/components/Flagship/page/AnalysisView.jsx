@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { Check, ChevronRight, Lightbulb, Plus, X } from 'lucide-react';
-import { C, DIGITS_TIGHT, EYEBROW, META, digits, glide, inkOf, soft, tint, type } from '../gameStyle';
+import { C, DIGITS_TIGHT, EYEBROW, META, digits, fits, glide, inkOf, soft, tint, type } from '../gameStyle';
 import { Link } from '../parts/Buttons';
 import { Tile } from '../parts/Direction';
 import { Figure } from '../parts/Figure';
@@ -94,7 +94,7 @@ function TheirPlan({ theirs: { title, line, costs } }) {
       <div style={{ marginTop: 8, ...type(16, 21, 700) }}>{line}</div>
       {costs.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 12 }}>
-          {costs.map(({ name, points }) => <div key={name} style={{ padding: '9px 11px 10px', borderRadius: 12, background: C.card }}><div style={{ ...type(12.5, 16), color: C.ink2, whiteSpace: 'nowrap' }}>{name}</div><div style={{ marginTop: 2, ...DIGITS_TIGHT, ...type(21, 25, 800, -0.03), color: C.rival }}>{points}</div></div>)}
+          {costs.map(({ name, points }) => <div key={name} style={{ minWidth: 0, padding: '9px 9px 10px', borderRadius: 12, background: C.card }}><div style={{ ...type(fits(12.5), 16), color: C.ink2, whiteSpace: 'nowrap' }}>{name}</div><div style={{ marginTop: 2, ...DIGITS_TIGHT, ...type(21, 25, 800, -0.03), color: C.rival }}>{points}</div></div>)}
         </div>
       )}
     </section>

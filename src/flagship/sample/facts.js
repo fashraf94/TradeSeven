@@ -10,15 +10,15 @@
 // Points, plan prices, lineups, signings and the 2:00 PM check are the rules'
 // own (../plan.js, ../lineup.js, ../week.js); nothing here works out a point.
 
-import { PLACES, STYLES, STYLE_BY_PUSH } from '../rules.js';
+import { GROUP as GROUP_RULE, PLACES, STYLES, STYLE_BY_PUSH } from '../rules.js';
 import { planAtCheck, planPrices, planWorth, playDay } from '../plan.js';
 import { PICKS, byPlayer, ideaOf, rosterOf, seatOf, teamPick } from '../draft.js';
 import { fellHard, lineupAfterSigning, teamLineup } from '../lineup.js';
-import { standings } from '../cup.js';
+import { GROUP_MATCHES, firstRound, standings } from '../cup.js';
 import { coachOf } from '../coaches.js';
 import { GROUPS, SLATE, stockOf } from './slate.js';
 import { CHECK, CLOSE, HALF_HOUR, WEEK, barsOf, candlesOf, closeBefore, lastDays, pathOf, priceAt, timeOf, weekly } from './market.js';
-import { DIRECTIONS, GROUP, HOUSE, IN_IDEAS, LAST_WEEK, NEXT_DIRECTION, RIVAL, TEAMS, YOU, directionOf } from './people.js';
+import { CUP_NAME, DIRECTIONS, GROUP, HOUSE, IN_IDEAS, LAST_WEEK, NEXT_DIRECTION, OTHER_GROUPS, RIVAL, TEAMS, YOU, directionOf } from './people.js';
 import { BIG_LEAD, boardFor, coachChecks, coachLine, coachMood, coachReads, coachScore, fitsDirection, isStudied, reasonsAtCheck, shadowReads, shadowScore, studyLine, stylesFor, viewsAtCheck, waitFor } from './opinions.js';
 import { bestFirst, playOurs, scout, styleAsked } from './scouting.js';
 
@@ -193,14 +193,17 @@ export function factsOf(state) {
     const views = viewsAtCheck(found, d, loadout);
     return { ...found, checkMs, style: styleAt(found.symbol, d, CHECK), views, why: reasonsAtCheck(found, views, d, loadout, studied(found.symbol, d)) };
   });
-  /** What a decision was worth: how the day ended with it, against how it would have ended without. Null until the day has closed. */
-  const callWorth = (d) => {
+  /**
+   * What a decision was worth: how the day ended with it, against how it would have ended with the other choice, and which
+   * of the two agents had it right if they split. Null until the day has closed.
+   */
+  const callWorth = remember((d) => {
     const call = calls[d];
     if (!call || d > day || (d === day && seen < CLOSE)) return null;
     const place = lineup(d).indexOf(call.symbol), ends = (how) => stockDay(call.symbol, d, CLOSE, place, { ...call, how, at: WEEK[d].checkMs }).points;
-    const banked = ends('bank'), left = ends(call.reached ? 'raise' : 'keep');
-    return { ...call, day: d, place, worth: call.how === 'bank' ? banked - left : left - banked };
-  };
+    const goOn = call.reached ? 'raise' : 'keep', { views } = check(d), gap = ends(views.shadow) - ends(views.coach);
+    return { ...call, day: d, place, worth: ends(call.how) - ends(call.how === goOn ? 'bank' : goOn), right: views.shadow === views.coach ? null : gap > 0 ? 'shadow' : gap < 0 ? 'coach' : call.with };
+  });
 
   // the points
   const myPoints = remember((d, upTo) => sum(lineup(d).map((s, k) => stockDay(s, d, upTo, k).points)));
@@ -219,6 +222,19 @@ export function factsOf(state) {
   const chance = over ? (lead >= 0 ? 100 : 0) : Math.max(3, Math.min(97, Math.round(100 / (1 + Math.exp((-1.7 * (lead + 8)) / (DAY_SWING * Math.sqrt(Math.max(0.12, daysLeft))))))));
   /** A team's week so far, by seat. */
   const seatWeek = (seat) => (seat === YOU ? week.mine : sum(before.map((d) => seatPoints(d, CLOSE, seat))) + (started ? seatPoints(day, step, seat) : 0));
+
+  // the group and the cup
+  const SEATS_OF = TEAMS.map((_, seat) => seat);
+  /** This week's matches as they stand. They count as won and lost once the week is over. */
+  const matches = remember(() => GROUP_MATCHES[GROUP.week - 1].map(([a, b]) => ({ a, b, aPoints: seatWeek(a), bPoints: seatWeek(b), live: !over })));
+  /** The group's table right now, best first (../cup.js). `team` is a seat. */
+  const table = remember(() => standings(SEATS_OF, [...GROUP.played, ...matches()]));
+  /** The cup as it would start today: the four groups' tables by team name, and who would meet whom. */
+  const cup = remember(() => {
+    const named = (names, rows) => rows.map((row) => ({ ...row, team: names[row.team] }));
+    const groups = [{ short: GROUP.short, table: named(TEAMS.map((t) => t.name), table()) }, ...OTHER_GROUPS.map((g) => ({ short: g.short, table: named(g.teams, standings(g.teams.map((_, k) => k), g.played)) }))];
+    return { name: CUP_NAME, week: GROUP_RULE.weeks + 1, groups, matches: firstRound(groups.map((g) => g.table)) };
+  });
 
   // the free agents
   const closed = phase === 'after' || over ? day + 1 : day; // the days that have closed
@@ -291,7 +307,8 @@ export function factsOf(state) {
     /** The four teams of the group by seat, the player's own and this week's rival. */
     teams: TEAMS, seats: SEATS, me: TEAMS[YOU], rival: TEAMS[RIVAL], group: GROUP,
     /** A team's wins and losses before this week, by seat. */
-    recordOf: (seat) => standings(TEAMS.map((_, k) => k), GROUP.played).find((row) => row.team === seat),
+    recordOf: (seat) => standings(SEATS_OF, GROUP.played).find((row) => row.team === seat),
+    table, matches, cup,
     /** What time it is, in epoch ms. Before the bell the player looks in on Monday at 9:10 AM ET, on other days at 8:30. */
     now: started ? timeOf(day, step) : WEEK[day].openMs - (day === 0 ? 20 : 60) * 60_000,
     stock: stockOf, closeBefore, everyPick, drafted, roster, studied, planned, placeFor, lineup, rivalLineup, openDay, sideOf,
@@ -309,6 +326,8 @@ export function factsOf(state) {
     coachChecks: (symbol, d = day) => coachChecks(symbol, loadout, beside(d)),
     /** What is on file about a stock from the weeks before, newest first. */
     notebook: (symbol) => (LAST_WEEK[symbol] ? [LAST_WEEK[symbol]] : []),
+    /** The times the two agents split in the weeks before, newest first. */
+    pastSplits: Object.entries(LAST_WEEK).map(([symbol, split]) => ({ symbol, ...split })).reverse(),
     inIdeas: (symbol) => IN_IDEAS.includes(symbol),
     /** Today half hour by half hour, up to now: a stock's price and its move from the last close. */
     track: (symbol) => (started ? pathOf(symbol, day).slice(0, step + 1).map((pct, k) => ({ at: timeOf(day, k), price: priceAt(symbol, day, k), pct })) : []),
@@ -317,8 +336,10 @@ export function factsOf(state) {
     session: WEEK[day], checkStep: CHECK, closeStep: CLOSE, made,
     check, callWorth, closed, moved, moveOn, dayMove, rate, free, freeOrder, price, startOn, waits,
     canSign, joinDay, question, answer, ours, makesRoom, styleFor, hasPlan, stylesOf,
-    /** When a day opens, in epoch ms. */
-    bellOf: (d) => WEEK[d].openMs,
+    /** When a day opens and when its plan check is, in epoch ms; null for a day without one. */
+    bellOf: (d) => WEEK[d].openMs, checkOf: (d) => WEEK[d].checkMs,
+    /** The stocks that start a day in Support because they fell hard the day before. */
+    fellOn: (d) => fell(roster(d), d),
     /** A day of the week as a date: 2027-02-01. */
     dateOf: (d) => WEEK[d].date,
   };
