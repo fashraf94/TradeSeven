@@ -227,7 +227,7 @@ Data center and cell tower owners. Rows: 5. Smaller companies: 2. Big companies:
 | needs | Chips | Data centers buy chips to do their computing. | AMD says hyperscale data centers purchase a substantial portion of its data center products. | AMD | 2024-01-31 | [link](https://ir.amd.com/financial-information/sec-filings/content/0000002488-24-000012/amd-20231230.htm) |
 | bought by | Design software | Chip design software can run on computers in data centers. | Synopsys describes chip design teams running EDA jobs on on-premises data centers. | Synopsys Blog | 2024-03-20 | [link](https://www.synopsys.com/blogs/chip-design/eda-workloads-hybrid-cloud-solution.html) |
 | goes with | Memory | Some memory chips are made for data centers. | Micron runs a business unit focused on memory for data center customers. | Micron | 2026-10-09 | [link](https://www.sec.gov/Archives/edgar/data/723125/000072312526000023/R26.htm) |
-| goes with | Grid equipment | Some makers of electrical gear sell to data centers. | Eaton reports Electrical Americas orders up 16 percent, driven by data center momentum. | Eaton | 2026-02-26 | [link](https://last10k.com/sec-filings/etn/0001551182-26-000007.htm) |
+| goes with | Grid equipment | Some makers of electrical gear sell to data centers. | Eaton reports Electrical Americas orders up 16 percent, driven by data center momentum. | Eaton | 2026-02-26 | [link](https://www.sec.gov/Archives/edgar/data/1551182/000155118226000002/etn12312025exhibit99.htm) |
 | goes with | Building crews | Some data centers hire crews to wire them. | IES Holdings designs, builds and maintains communications infrastructure inside data centers for customers. | IES Holdings | 2026-11-20 | [link](https://www.sec.gov/Archives/edgar/data/1048268/000104826826000175/iesc-20260930.htm) |
 
 | Smaller company | Line |
@@ -284,7 +284,7 @@ Equipment for the electric grid. Rows: 3. Smaller companies: 3. Big companies: 3
 | --- | --- | --- | --- | --- | --- | --- |
 | bought by | Power plants | Power plants need grid hardware to send their electricity out. | Transformers step up voltage from power plants to transmission lines. | NRG Energy | 2025-08-13 | [link](https://www.nrg.com/en/insights/energy-education/navigating-the-impact-of-load-growth) |
 | bought by | Power lines | Power companies buy transformers and turbines from equipment makers. | Duke Energy purchases transformers from GE Vernova in Goldsboro and turbines from Siemens Energy. | Supply Chain Digital | 2026-07-09 | [link](https://supplychaindigital.com/news/inside-duke-energys-dedication-to-american-suppliers) |
-| bought by | Data centers | Some makers of electrical gear sell to data centers. | Eaton reports Electrical Americas orders up 16 percent, driven by data center momentum. | Eaton | 2026-02-26 | [link](https://last10k.com/sec-filings/etn/0001551182-26-000007.htm) |
+| bought by | Data centers | Some makers of electrical gear sell to data centers. | Eaton reports Electrical Americas orders up 16 percent, driven by data center momentum. | Eaton | 2026-02-26 | [link](https://www.sec.gov/Archives/edgar/data/1551182/000155118226000002/etn12312025exhibit99.htm) |
 
 | Smaller company | Line |
 | --- | --- |

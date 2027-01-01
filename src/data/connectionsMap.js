@@ -316,7 +316,7 @@ export const PLACES = [
     ],
     goesWith: [
       { to: 'memory', say: 'Some memory chips are made for data centers.', fact: 'Micron runs a business unit focused on memory for data center customers.', source: 'Micron', day: '2026-10-09', url: 'https://www.sec.gov/Archives/edgar/data/723125/000072312526000023/R26.htm' },
-      { to: 'grid-equipment', say: 'Some makers of electrical gear sell to data centers.', fact: 'Eaton reports Electrical Americas orders up 16 percent, driven by data center momentum.', source: 'Eaton', day: '2026-02-26', url: 'https://last10k.com/sec-filings/etn/0001551182-26-000007.htm' },
+      { to: 'grid-equipment', say: 'Some makers of electrical gear sell to data centers.', fact: 'Eaton reports Electrical Americas orders up 16 percent, driven by data center momentum.', source: 'Eaton', day: '2026-02-26', url: 'https://www.sec.gov/Archives/edgar/data/1551182/000155118226000002/etn12312025exhibit99.htm' },
       { to: 'building-crews', say: 'Some data centers hire crews to wire them.', fact: 'IES Holdings designs, builds and maintains communications infrastructure inside data centers for customers.', source: 'IES Holdings', day: '2026-11-20', url: 'https://www.sec.gov/Archives/edgar/data/1048268/000104826826000175/iesc-20260930.htm' },
     ],
     smaller: [
@@ -389,7 +389,7 @@ export const PLACES = [
     boughtBy: [
       { to: 'power-plants', say: 'Power plants need grid hardware to send their electricity out.', fact: 'Transformers step up voltage from power plants to transmission lines.', source: 'NRG Energy', day: '2025-08-13', url: 'https://www.nrg.com/en/insights/energy-education/navigating-the-impact-of-load-growth' },
       { to: 'power-lines', say: 'Power companies buy transformers and turbines from equipment makers.', fact: 'Duke Energy purchases transformers from GE Vernova in Goldsboro and turbines from Siemens Energy.', source: 'Supply Chain Digital', day: '2026-07-09', url: 'https://supplychaindigital.com/news/inside-duke-energys-dedication-to-american-suppliers' },
-      { to: 'data-centers', say: 'Some makers of electrical gear sell to data centers.', fact: 'Eaton reports Electrical Americas orders up 16 percent, driven by data center momentum.', source: 'Eaton', day: '2026-02-26', url: 'https://last10k.com/sec-filings/etn/0001551182-26-000007.htm' },
+      { to: 'data-centers', say: 'Some makers of electrical gear sell to data centers.', fact: 'Eaton reports Electrical Americas orders up 16 percent, driven by data center momentum.', source: 'Eaton', day: '2026-02-26', url: 'https://www.sec.gov/Archives/edgar/data/1551182/000155118226000002/etn12312025exhibit99.htm' },
     ],
     goesWith: [],
     smaller: [
