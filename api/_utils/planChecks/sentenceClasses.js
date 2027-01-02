@@ -15,7 +15,7 @@
 //                  of people in a job, what is arranged ("will be based in Tulsa"), and the terms of a deal, a recall, a
 //                  layoff or a grant (TERMS). Nothing excuses a word on where the stock goes: that class is asked first.
 //                  Five plain ways to tell company news pass as whole sentences, when one whole sentence of the item tells the
-//                  same (PLAIN_NEWS). A sixth, what a deal is worth, stands with the words of value.
+//                  same (NEWS_AS_PRINTED). A sixth, what a deal is worth, stands with the words of value.
 //   the present    what the stock, the company, the market or "this" IS, LOOKS or HAS today is refused unless it is one of
 //                  the plain facts written here (`doubt`). What they did passes, and so does a comment on anything else.
 // No list of words is whole. What is known to be shown, and which facts are known to be refused, stands in the tests
@@ -1924,7 +1924,7 @@ function printsTheirPlan({ name, form, verb, object }, ctx) {
   }) && itemPrints(verb, ctx, { object, form: `${form} ${verb}`, doer: who });
 }
 
-const PLAIN_NEWS = Object.freeze([
+const NEWS_AS_PRINTED = Object.freeze([
   [BESIDE_ITS_FORECAST, (told, ctx) => tells(besideForecast(resultIn(told), told.side, escaped(told.range)), ctx)],
   [IT_WAS_MOVED, (told, ctx) => tellsTheMove(told, ctx) && (told.what === undefined || tellsTheResult(told, ctx))],
   [MOVED_AND_MORE, (told, ctx) => tellsTheMove(told, ctx) && tellsTheResult(told, ctx)],
@@ -1932,7 +1932,7 @@ const PLAIN_NEWS = Object.freeze([
   [ANOTHERS_PLAN, printsTheirPlan],
 ]);
 /** Is this sentence, whole, one of those, and does its item print it? (In one of the two readings a full stop inside a name is a "_".) */
-const isPlainNews = (text, ctx) => { const sentence = text.replace(/_/g, '.'); return PLAIN_NEWS.some(([form, isPrinted]) => { const told = sentence.match(form)?.groups; return told !== undefined && isPrinted(told, { ...ctx, sentence }); }); };
+const isNewsAsPrinted = (text, ctx) => { const sentence = text.replace(/_/g, '.'); return NEWS_AS_PRINTED.some(([form, isPrinted]) => { const told = sentence.match(form)?.groups; return told !== undefined && isPrinted(told, { ...ctx, sentence }); }); };
 
 /**
  * WHAT EXCUSES A FORM OF THE FUTURE in one part of a sentence, and nothing else does. One question for each place:
@@ -2220,7 +2220,7 @@ function askedApart(told) {
   return [...all, left];
 }
 /** Is any form of the future in this sentence without an excuse? Each act is asked by itself, and two things under one noun are asked once more, each by itself. */
-const futureUnexcused = (text, entry, ctx) => !isPlainNews(text, ctx) && [...new Set([NEXT_IN_LIST, NEXT_OR_A_KIND].flatMap((next) => askedApart(spelledOut(text, ctx.asWritten, next))))].some((told) => isUnexcused(told, text, entry, ctx));
+const futureUnexcused = (text, entry, ctx) => !isNewsAsPrinted(text, ctx) && [...new Set([NEXT_IN_LIST, NEXT_OR_A_KIND].flatMap((next) => askedApart(spelledOut(text, ctx.asWritten, next))))].some((told) => isUnexcused(told, text, entry, ctx));
 function isUnexcused(line, text, entry, about) {
   const ctx = { ...about, sentence: text };
   // an apposition is set aside when it speaks of no future: "X, the washer maker, said it expects"
