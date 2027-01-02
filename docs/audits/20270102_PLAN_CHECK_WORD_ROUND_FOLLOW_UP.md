@@ -12,7 +12,7 @@ preview, the live database was neither read nor written. No exam file and no pri
 | Point of the brief | Result |
 |---|---|
 | Shapes one to five (section 3) | Built, each as one whole sentence that one whole sentence of the item has to tell too |
-| Shape six, what another company says it will do itself | Built. Right at the first try (4 of 4 kept, 7 of 7 refused), then made narrower in the one round of mends |
+| Shape six, what another company says it will do itself | Built. Right at the first try by the page's rows (4 of 4 kept, 7 of 7 refused). The reader then got 7 false sentences past it, and the one round of mends made it narrower |
 | The two forms (section 4) | Both refused |
 | The reader's one look | It got a false sentence past every one of the six shapes: 39 of the 89 it wrote after reading the change. After the one round of mends, none of them (section 7) |
 | Every sentence whose answer changed | 10,186 sentences of the folder's tests were asked on `main` and here. 47 changed their answer. Each is a row of the page, or that row with another company's name (section 5) |
@@ -186,7 +186,8 @@ closed in the same round:
 Still shown of these: a plan or a forecast that the next sentence takes back, and "priced this in" in other words or with a word behind it. Both are
 written limits (section 6).
 
-**No second look was taken**, as the page asks. So nobody but the builder has read the mend.
+**No second look was taken**, as the page asks, so no reader has read the mend. The builder's built-in second opinion saw it once and named one more way
+in, the company's own unit or parent. It is closed.
 
 ## 8. The proofs
 
