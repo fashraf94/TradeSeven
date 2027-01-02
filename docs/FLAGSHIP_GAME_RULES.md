@@ -138,7 +138,7 @@ Measured with this code on 79,864 real mornings: about 500 large US stocks, 2013
 
 62% of the mornings had a pattern of some kind. The three columns on the right are for every morning. With a pattern they hardly change, by four points at most, and no kind ends above its start more often with one than without. So a pattern says what a plan is about and where its prices are; it does not make the plan better.
 
-A real week is also much quieter than the sample week, which was made up to show every kind of ending. See "How often a bomb goes off" below.
+The sample week is kinder than a real one. Three of four of its stock-days end above the day before, so only 1 of the 70 plans in its match gets out, and the two teams make 726 and 590 points. Bombs go off about as often in both. See "What real weeks are like" and "How often a bomb goes off" below.
 
 ## The 2:00 PM check (`plan.js`)
 
@@ -236,10 +236,11 @@ Played with this code: 192 weeks of 2013 to 2018 with each of the six coaches, 1
 | | |
 |---|---|
 | That player wins | 48 to 55% of the weeks, with every coach |
+| Points of a team in a week | 132 on average, half of them between -15 and 279; as many as in the sample week (590 or more) in 4 of 100 |
 | One day's gap between the two teams | usually up to 130 points, to either side |
 | On Monday evening the player is far behind, or far ahead | 17% and 15% of the weeks |
 | Of a week's 35 plans | 2 to 3 bank their points, 6 to 9 get out, 20 to 26 run to the close |
-| Bombs in a week | 4 to 5 BaggerBombs, one Double Bagger, a TenBagger in one week of five; a Bust in two weeks of three |
+| Bombs of a team in a week | 4 to 5 BaggerBombs (3 and 5 in the sample week), one Double Bagger, a TenBagger in one week of five; a Bust in two weeks of three |
 | The chance to win on the screen | comes true: with two days left, where it said 25%, 22% were won; 42 and 39; 57 and 62; 75 and 77; 92 and 93 |
 
 ## What backing gets (`week.js`)
@@ -248,7 +249,7 @@ If backing joins the game, it reads one thing: each team's points for the week, 
 
 ## Still open
 
-- **How often a bomb goes off.** On real days a stock goes up one normal day on 13% of them, one and a half on 4% and two on 1.5% (590,356 days of the same stocks). One number decides that: how a normal day is measured. A normal day a fifth smaller would bring about 22, 8.5 and 3.4% (an estimate). To be settled once real weeks have been played.
+- **How often a bomb goes off.** On real days a stock goes up one normal day on 13% of them, one and a half on 4% and two on 1.5% (590,356 days of the same stocks). In the sample week it is 13.5, 2 and 0.5% of its 200. One number decides that: how a normal day is measured. A normal day a fifth smaller would bring about 22, 8.5 and 3.4% (an estimate). To be settled once real weeks have been played.
 - **Overnight news and the lineup.** A player awake at 9:25 AM can move a stock that jumped overnight into a Star's place. Both sides can, and an absent player's agents set theirs at 8:00 AM. Watch it in testing; the fix would be to count the night in the role the stock had the day before.
 - **The agents' opinions** come in from outside. How Shadow and the coach rank stocks, which plan they would change for the score, or how they vote at 2:00 PM is not in the rules. Against the computer a few lines of arithmetic stand in for them (`solo/opinions.js`, `solo/scouting.js`), in a real week too: its prices are real, and how good a business is or what Shadow has studied is still a sample. There the two offer to play one of the team's own stocks bolder when it is far behind, or safer when it is far ahead, and only where its chart has a pattern for that. Nine of the 24 habits change no points there: what each habit does to an agent is to be written with the live agents.
 - **The rivals' plans in the sample week** are all Balanced, as in the mockup. In a real week each rival's own coach writes them.

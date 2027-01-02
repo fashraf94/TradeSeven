@@ -39,7 +39,7 @@ The builder's own planted mistakes say little about the tests: in build 2 the te
 | Balanced | 38.3% | 5.9% | 20.9% | 73.2% | 47.7% and 48.3% |
 | Bold | 16.5% | 1.9% | 8.0% | 90.1% | 46.9% and 49.3% |
 
-So on real days bombs are rare and most plans run to the close. The sample week is made up and much livelier. How a normal day is measured decides it, and that is to be settled on a real past week.
+So on real days most plans run to the close, and few bank. Corrected on January 2: this said the sample week was much livelier. It has about as many bombs (one normal day up on 13.5% of its 200 stock-days, 13% of real ones), but three of four of its stock-days end higher, so hardly any plan gets out there and its teams make far more points. How a normal day is measured decides how often a bomb goes off, and that is to be settled on a real past week.
 
 ## 4. What reaches the app
 

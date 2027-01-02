@@ -66,9 +66,10 @@ The builder's own planted mistakes say little about the tests: in build 2 the te
 | | |
 |---|---|
 | That player wins | 48 to 55% of the weeks, with every coach |
+| Points of a team in a week | 132 on average, half of them between -15 and 279. The sample week, where three of four stock-days end higher, gives 726 and 590 |
 | One day's gap between the two teams | usually up to 130 points, to either side |
 | Of a week's 35 plans | 2 to 3 bank their points, 6 to 9 get out, 20 to 26 run to the close |
-| Bombs in a week | 4 to 5 BaggerBombs, one Double Bagger, a TenBagger in one week of five |
+| Bombs of a team in a week | 4 to 5 BaggerBombs (3 and 5 in the sample week), one Double Bagger, a TenBagger in one week of five |
 | The chance to win on the screen | with two days left, where it said 25%, 22% were won; 42 and 39; 57 and 62; 75 and 77; 92 and 93 |
 
 ## 6. Named, not mended
