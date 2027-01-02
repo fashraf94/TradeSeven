@@ -11,8 +11,9 @@
 //     boxIsOff), or a start is out, nothing is put in and nothing is closed: the player's own words stay. Either way Plans opens, and the box is asked
 //     for, so it has the focus where it stands.
 //   - AN OFFER GOES ALONG only when the server offers it now, by its id and with the very words the place has.
-//   - A DOUBLE TAP IS ONE TAP (`oneTap`, held by BookLayout.jsx on what holds the panel). Its first half can take away what was pressed: another place is
-//     in the middle, or Plans has opened. Its second half would take what stands there now, a company, an offer or a plan, which the player never chose.
+//   - A DOUBLE TAP IS ONE TAP (`oneTap`, a guard of hub/oneTap.js, held by BookLayout.jsx on what holds the panel). Its first half can take away what was
+//     pressed: another place is in the middle, or Plans has opened. Its second half would take what stands there now, a company, an offer or a plan, which
+//     the player never chose.
 // On the phone the Deploy strip steps aside, as on Plans.
 // No effect, timer, listener or observer.
 
@@ -23,6 +24,7 @@ import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C } from '../hub/hubStyle';
 import { loadConnections } from '../hub/loadConnections';
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
+import { oneTapOn } from '../hub/oneTap';
 import { CONNECTIONS_TAB, PLANS_TAB, stripAsideCss } from '../hub/plansTabs';
 import { HubButton } from '../HubParts';
 import { BodyBoundary, createBodyLoader } from '../SharedResearchSheet';
@@ -39,29 +41,8 @@ export function toBox({ plans, onSelectTab }, text, offeredId = null) {
   onSelectTab(PLANS_TAB);
 }
 
-/** Two presses this close, in milliseconds and in pixels of the glass, are one (as useHubPlans.js SAME_TAP_MS has it for a start). */
-const SAME_TAP_MS = 500;
-const SAME_SPOT_PX = 40;
-/** Where on the glass a press was. Two fingers can zoom a page in, and then one spot has other numbers in the window each time the page has moved under it. */
-function spotOf({ clientX, clientY }) {
-  const { offsetLeft = 0, offsetTop = 0, scale = 1 } = window.visualViewport ?? {};
-  return [(clientX - offsetLeft) * scale, (clientY - offsetTop) * scale];
-}
-/** The last button of these screens that a finger or a mouse pressed: which, when and where. */
-let pressed = null;
-
-/** Lets go of a press on anything else, this soon after one on a button here and at the same spot. A press from the keyboard is never held back. */
-export function oneTap(event) {
-  if (event.detail === 0) return;
-  const on = event.target.closest('button, a');
-  const [x, y] = spotOf(event);
-  if (pressed !== null && on !== pressed.on && event.timeStamp - pressed.at < SAME_TAP_MS && Math.hypot(x - pressed.x, y - pressed.y) < SAME_SPOT_PX) {
-    event.preventDefault();
-    event.stopPropagation();
-    return;
-  }
-  pressed = on?.closest(`[data-hub-book-panel="${CONNECTIONS_TAB}"]`) ? { on, at: event.timeStamp, x, y } : null;
-}
+/** Lets go of a press on anything else, this soon after one on a button here and at the same spot. */
+export const oneTap = /* @__PURE__ */ oneTapOn(`[data-hub-book-panel="${CONNECTIONS_TAB}"]`);
 
 const stay = () => {};
 /** The load failed. Only the words are the alert, said again each time Try again failed too; its button stays, and the focus on it, while that is out. */

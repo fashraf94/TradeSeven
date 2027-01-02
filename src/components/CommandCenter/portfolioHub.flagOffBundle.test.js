@@ -500,11 +500,12 @@ function withoutForm(code) {
   for (let next = withoutSwitch(code, readsFormFirst); next.count > 0; next = withoutSwitch(next.text, readsFormFirst)) out = { text: next.text, count: out.count + next.count };
   return out;
 }
-const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|SectionName|FollowingLine|OverviewFollowed|BookFinding|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|CONNECTIONS_|hasConnections|ConnectionsPanel|bringOpenTab|\/(?:connectionsFlags|slidingRow|ConnectionsTab|plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards|followedIdea|monitorCopy|monitorModel|monitorCalendarModel|monitorDigModel|monitorDrawings|monitorNotesModel|monitorPictures|ideaPictures|replayModel|replayDrawings|MonitorCalendar|MonitorDig|MonitorNotes|MonitorParts|MonitorPicture|MonitorPlan|MonitorReplay|Monitoring|MonitoringSection|FollowedRows|FollowedShort)(?:\.jsx?)?["']/;
+const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|SectionName|FollowingLine|OverviewFollowed|BookFinding|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|oneTapIntoPlans|CONNECTIONS_|hasConnections|ConnectionsPanel|bringOpenTab|\/(?:oneTap|connectionsFlags|slidingRow|ConnectionsTab|plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards|followedIdea|monitorCopy|monitorModel|monitorCalendarModel|monitorDigModel|monitorDrawings|monitorNotesModel|monitorPictures|ideaPictures|replayModel|replayDrawings|MonitorCalendar|MonitorDig|MonitorNotes|MonitorParts|MonitorPicture|MonitorPlan|MonitorReplay|Monitoring|MonitoringSection|FollowedRows|FollowedShort)(?:\.jsx?)?["']/;
 const FORM_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the form switch's sites it holds]
   [SCOPE, ['default'], 1],
-  [HUB, ['default'], 2],
+  // Monitoring's guard against a double tap (the plan thread's page of Jan 1, 2027): four more, the click and the press going down at both sites.
+  [HUB, ['default'], 6],
   // The Connections tab (the plan thread's page of Dec 30, 2026): five more, its panel and what makes a double tap one at both sites, and the row that slides.
   ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 32],
   // Monitoring as its own section (the go of Dec 28, 2026): the agent sheet's door, which says Plans for a player with the five.
@@ -522,7 +523,9 @@ const FORM_MODULES = Object.freeze(['HubPlansScope.jsx', 'NoticeSheet.jsx', 'Pil
   'hub/followedIdea.js', 'hub/monitorCalendarModel.js', 'hub/monitorCopy.js', 'hub/monitorDigModel.js', 'hub/monitorDrawings.js', 'hub/monitorModel.js', 'hub/monitorNotesModel.js', 'hub/monitorPictures.js', 'hub/replayDrawings.js', 'hub/replayModel.js',
   'sections/FollowedRows.jsx', 'sections/MonitorCalendar.jsx', 'sections/MonitorDig.jsx', 'sections/MonitorNotes.jsx', 'sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx',
   // Monitoring as its own section (the go of Dec 28, 2026): the section, and the short rows that lead to it.
-  'sections/FollowedShort.jsx', 'sections/MonitoringSection.jsx']
+  'sections/FollowedShort.jsx', 'sections/MonitoringSection.jsx',
+  // A double tap is one tap (the plan thread's page of Jan 1, 2027): the rule, for Monitoring and for Connections.
+  'hub/oneTap.js']
   .map((name) => `src/components/CommandCenter/${name}`).concat(['src/data/ideaPictures.js', 'src/hooks/hubPlansRun.js', 'src/hooks/useHubPlans.js', 'src/services/directionPlansService.js']));
 
 describe('the form switch off: the Plans tab folds away (the Plans tab, session 1)', () => {
