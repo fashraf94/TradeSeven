@@ -232,7 +232,7 @@ describe('the first screen: a place to start, one group at a time', () => {
   it('a group that has gone from the file is not waited for, and with no place to start from there is no group at all', () => {
     const kept = { current: { way: [], open: null, group: null, seen: [], kind: 'power' } };
     show('beside', { kept, places: powerWith(0) });
-    expect([named('kind'), named('kind-places')]).toEqual([['computers', 'chipmaking', 'materials'].filter((id) => part(`kind="${id}"`)), ['computers']]);
+    expect([named('kind'), named('kind-places')]).toEqual([['computers', 'chipmaking', 'materials'], ['computers']]);
     show('beside', { places: PLACES.map((place) => ({ ...place, needs: [], boughtBy: [], goesWith: [] })) });
     expect([says(), part('kinds')]).toEqual([['Pick a place to start', 'See what is tied to it, one step at a time.'], null]);
   });
@@ -480,6 +480,22 @@ describe('the walk', () => {
         expect(stepsIn(form, { moves: true }), `${way} ${words}`).toEqual(goes ? GOES('smooth') : STAYS);
         expect(stepsIn(form), `${way} ${words}`).toEqual(goes ? GOES('instant') : STAYS);
       }
+    });
+
+    it('a step is measured with the new map\'s height: each place has a box of its own, and it stays while a stop opens and closes', () => {
+      // With reduced motion a box that stays has its old height until the next frame: the app gives every change of a style a very short transition.
+      show('phone');
+      const boxes = STEPS.flatMap((step) => {
+        if (step === 'walk') tap('stop="design-software"');
+        const was = part('map');
+        tap(step);
+        const now = part('map');
+        tap(`stop="${named('stop')[0]}"`);
+        const isSame = [part('map') === was, part('map') === now];
+        tap('back');
+        return [...isSame, part('map') === now];
+      });
+      expect(boxes).toEqual(STEPS.flatMap(() => [false, true, true]));
     });
 
     it('what lies over the edges of the phone\'s pane is not in view: the row of sections over it and the app\'s own row under it; a part that only cuts off at its sides is as high as the window', () => {

@@ -193,8 +193,10 @@ export default function ConnectionsMap({ places, place, rows, walk, isPhone, wid
   const lines = drawn.map((row) => ({ row, line: isPair ? slots.line : lineOf(row, slots, isPhone) }));
   return (
     <div style={{ minWidth: 0 }}>
+      {/* Each place has a box of its own: with reduced motion the app gives every change of a style a very short transition (src/index.css), and one box
+          for all would still have the last place's height as a step is measured. */}
       <div
-        data-hub-connections-map={isPair ? 'pair' : slots.isLow ? 'low' : ''} {...(isPhone && !isPair ? swipe : null)}
+        key={place.id} data-hub-connections-map={isPair ? 'pair' : slots.isLow ? 'low' : ''} {...(isPhone && !isPair ? swipe : null)}
         style={{ position: 'relative', height: isPair ? MAP_HEIGHTS.pair : mapHeightOf(rows, isPhone), background: groundOf({ isPhone, isPair, isLow: slots.isLow }), touchAction: isPhone ? 'pan-y pinch-zoom' : undefined }}
       >
         <Lines key={`${place.id} ${isPhone ? shown : ''}`} drawn={lines} open={open} width={width} pops={pops} reducedMotion={reducedMotion} />
