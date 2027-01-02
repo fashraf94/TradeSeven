@@ -963,11 +963,11 @@
     },
     "src/components/CommandCenter/hub/connectionsModel.js": {
       "count": 0,
-      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the walk and what a place has; it draws nothing. Zero raw transition literals from birth."
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): what a place has, the groups of the first screen and the walk; it draws nothing. Zero raw transition literals from birth."
     },
     "src/components/CommandCenter/hub/connectionsSlots.js": {
       "count": 0,
-      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): where everything stands on the map; it draws nothing. Zero raw transition literals from birth."
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): where everything stands, on the map and on the first screen, and whether a step left the player without sight of it; it draws nothing. Zero raw transition literals from birth."
     },
     "src/components/CommandCenter/hub/loadConnections.js": {
       "count": 0,
@@ -995,7 +995,7 @@
     },
     "src/components/CommandCenter/sections/ConnectionsView.jsx": {
       "count": 0,
-      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the walk's state and its parts; a picture on the first screen grows under the mouse, by the snappy token. Zero raw transition literals from birth."
+      "authority": "The Connections tab (the plan thread's page of Dec 30, 2026): the walk's state and its parts; a group of the first screen slides in, by the smooth token, and a picture there grows under the mouse, by the snappy one, while its ring lights up, by the fade one. Zero raw transition literals from birth."
     },
     "src/components/CommandCenter/sections/PlacePicture.jsx": {
       "count": 0,

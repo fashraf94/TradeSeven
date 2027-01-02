@@ -19,7 +19,7 @@ const Drawn = /* @__PURE__ */ React.memo(function Drawn({ id }) {
   return (PLACE_PICTURES[id] ?? IDEA_PICTURES[id]).shapes.map(shapeOf);
 });
 
-/** The ring of a picture that is nothing special: in the walk, and on the shelf. */
+/** The ring of a picture that is nothing special, as in the walk. */
 const plainRing = () => `inset 0 0 0 1.5px ${tint('scrim', 0.16)}`;
 
 /**

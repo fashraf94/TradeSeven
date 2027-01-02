@@ -1,10 +1,12 @@
 // src/components/CommandCenter/hub/connectionsCopy.test.js
 //
-// The Connections screens' words, TO THE LETTER. Each line is typed here from the list the founder approved as written on Dec 30, 2026, 12:58 AM CT,
-// never read from the table. A changed word is a new approval, and both files change with it.
+// The Connections screens' words, TO THE LETTER. Each line is typed here from the list the founder approved as written on Dec 30, 2026, 12:58 AM CT, and
+// the first screen's four names from the card of Jan 1, 2027, 5:08 PM CT, never read from the table. A changed word is a new approval, and both files
+// change with it.
 
 import { describe, expect, it } from 'vitest';
 import { CONNECTIONS_COPY as C } from './connectionsCopy';
+import { KINDS } from './connectionsModel';
 import { CONNECTIONS_TAB_NAME } from './hubCopy';
 
 /** Every line of the table, each function called with what a screen hands it. */
@@ -39,6 +41,19 @@ describe('the fifteen approved lines', () => {
   });
 });
 
+describe('the names of the first screen\'s groups', () => {
+  it('the four approved ones, letter for letter', () => {
+    const { everyday, ...approved } = C.kinds;
+    expect(approved).toEqual({ computers: 'Computers', chipmaking: 'Making chips', power: 'Power and building', materials: 'Raw materials' });
+    expect(everyday).toBe('Everyday life');
+  });
+
+  it('each group has one, and exactly those with an approved one may show', () => {
+    expect(KINDS.map(({ id }) => id)).toEqual(Object.keys(C.kinds));
+    expect(KINDS.filter(({ isApproved }) => isApproved).map(({ id }) => C.kinds[id])).toEqual(['Computers', 'Making chips', 'Power and building', 'Raw materials']);
+  });
+});
+
 describe('what is not approved', () => {
   it('two names, for a screen reader alone: the way above the map, and the tick', () => {
     expect(C.spoken).toEqual({ way: 'Your walk so far', seen: 'seen' });
@@ -46,7 +61,7 @@ describe('what is not approved', () => {
 
   it('the table holds these and no other line', () => {
     expect(said(C).map(([path]) => path)).toEqual([
-      'start.title', 'start.lead', 'allPlaces', 'groups.needs', 'groups.boughtBy', 'groups.goesWith', 'tied', 'companies.smaller', 'companies.bigNames', 'companies.onlyBig',
+      'start.title', 'start.lead', 'kinds.computers', 'kinds.chipmaking', 'kinds.power', 'kinds.materials', 'kinds.everyday', 'allPlaces', 'groups.needs', 'groups.boughtBy', 'groups.goesWith', 'tied', 'companies.smaller', 'companies.bigNames', 'companies.onlyBig',
       'around', 'direction', 'back', 'spoken.way', 'spoken.seen',
     ]);
   });

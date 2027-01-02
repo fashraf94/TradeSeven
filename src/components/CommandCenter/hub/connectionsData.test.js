@@ -1,7 +1,8 @@
 // src/components/CommandCenter/hub/connectionsData.test.js
 //
-// Connections — THE DATA THE TAB READS: its form, what "All places" makes of it, and where it comes from.
+// Connections — THE DATA THE TAB READS: its form, what the first screen makes of it, and where it comes from.
 //   - The rows on the form run on both files: the real one (src/data/connectionsMap.js), and the sample the screens were built on and are tested with.
+//     They hold no count of the real one, which may still lose or gain a row: the counts are the sample's (the plan thread's page of Jan 1, 2027).
 //   - The last rows hold that the tab reads the real one, and that the sample is in nothing that ships.
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import * as realFile from '../../../data/connectionsMap';
 import { IDEA_PICTURES, PLACE_PICTURES } from '../../../data/ideaPictures';
 import * as sample from '../__fixtures__/connectionsSample';
 import { formatHubMarketDate } from './activityDates';
-import { GROUPS, ROWS_TO_START, placeOf, rowsOf, startsOf } from './connectionsModel';
+import { GROUPS, KINDS, MOST_OF_A_KIND, ROWS_TO_START, kindsOf, placeOf, rowsOf, startsOf } from './connectionsModel';
 
 const FILES = [['the real file', realFile], ['the sample', sample]];
 
@@ -31,14 +32,14 @@ const isText = (value) => typeof value === 'string' && value.trim() === value &&
 describe.each(FILES)('the form of %s', (_name, { PLACES, ...rest }) => {
   const rows = PLACES.flatMap((place) => GROUPS.flatMap((group) => place[group].map((row) => ({ ...row, on: place.id, group }))));
 
-  it('has the two exports, and 28 places with the same fields and a name, a picture and a text of their own', () => {
+  it('has the two exports, and places with the same fields and a name, a picture and a text of their own', () => {
     expect(Object.keys(rest)).toEqual(['CONNECTIONS_READ_ON']);
     expect(formatHubMarketDate(rest.CONNECTIONS_READ_ON)).not.toBe('');
-    expect(PLACES).toHaveLength(28);
+    expect(PLACES.length).toBeGreaterThan(0);
     for (const place of PLACES) expect(Object.keys(place), place.id).toEqual(['id', 'name', 'picture', 'direction', 'offeredId', 'needs', 'boughtBy', 'goesWith', 'smaller', 'big']);
     for (const field of ['id', 'name', 'picture', 'direction']) {
       expect(PLACES.every((place) => isText(place[field])), field).toBe(true);
-      expect(new Set(PLACES.map((place) => place[field])).size, field).toBe(28);
+      expect(new Set(PLACES.map((place) => place[field])).size, field).toBe(PLACES.length);
     }
   });
 
@@ -49,7 +50,7 @@ describe.each(FILES)('the form of %s', (_name, { PLACES, ...rest }) => {
 
   it('an offered direction a place names is one the server has, with the same text', () => {
     const named = PLACES.filter(({ offeredId }) => offeredId !== null);
-    expect(named).toHaveLength(14);
+    expect(named.length).toBeGreaterThan(0);
     expect(named.map(({ offeredId }) => OFFERED.get(offeredId))).toEqual(named.map(({ direction }) => direction));
   });
 
@@ -78,6 +79,21 @@ describe.each(FILES)('the form of %s', (_name, { PLACES, ...rest }) => {
     }
   });
 
+  it('every place is in exactly one group of the first screen, and no group has one that is not in the file', () => {
+    const inGroups = KINDS.flatMap(({ places }) => places);
+    expect([...inGroups].sort()).toEqual(PLACES.map(({ id }) => id).sort());
+  });
+
+  it('its groups show places to start from alone, each once; and one that does not show has none, or a name that is not approved', () => {
+    const starts = startsOf(PLACES).map(({ id }) => id);
+    const shown = kindsOf(PLACES);
+    const its = shown.flatMap(({ places }) => places.map(({ id }) => id));
+    expect(shown.length).toBeGreaterThan(0);
+    expect([its.filter((id) => !starts.includes(id)), new Set(its).size]).toEqual([[], its.length]);
+    for (const { id, places } of shown) expect([places.length > 0, places.length <= MOST_OF_A_KIND], id).toEqual([true, true]);
+    for (const kind of KINDS.filter(({ id }) => !shown.some((one) => one.id === id))) expect(kind.isApproved && kind.places.some((id) => starts.includes(id)), kind.id).toBe(false);
+  });
+
   it('nothing in it is longer than what the screens were measured with', () => {
     expect(PLACES.flatMap((place) => GROUPS.map((group) => place[group].length)).filter((n) => n > MOST.rowsOfAGroup)).toEqual([]);
     expect(rows.filter(({ say, fact, source }) => words(say) > MOST.sayWords || words(fact) > MOST.factWords || source.length > MOST.sourceLetters)).toEqual([]);
@@ -86,9 +102,18 @@ describe.each(FILES)('the form of %s', (_name, { PLACES, ...rest }) => {
   });
 });
 
-describe('the sample holds every case of "All places"', () => {
+describe('the sample holds every case of a place to start from', () => {
   const { PLACES } = sample;
   const count = (id) => rowsOf(PLACES, id).length;
+
+  it('28 places, and 14 of them name a direction the server offers', () => {
+    expect([PLACES.length, PLACES.filter(({ offeredId }) => offeredId !== null).length]).toEqual([28, 14]);
+  });
+
+  it('six, six, five and four places show in the four groups; the fifth has three that could, and does not show', () => {
+    expect(kindsOf(PLACES).map(({ id, places }) => [id, places.length])).toEqual([['computers', 6], ['chipmaking', 6], ['power', 5], ['materials', 4]]);
+    expect(KINDS.at(-1).places.filter((id) => count(id) >= ROWS_TO_START)).toEqual(['cars', 'homes', 'home-internet']);
+  });
 
   it('24 places have three rows or more and are there, in the file\'s order; two have two, one has one and one has none, and are not', () => {
     const left = PLACES.map(({ id }) => id).filter((id) => !startsOf(PLACES).some((place) => place.id === id));

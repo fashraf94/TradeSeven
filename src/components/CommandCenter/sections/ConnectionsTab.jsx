@@ -39,9 +39,14 @@ export function toBox({ plans, onSelectTab }, text, offeredId = null) {
   onSelectTab(PLANS_TAB);
 }
 
-/** Two presses this close, in milliseconds and in pixels, are one (as useHubPlans.js SAME_TAP_MS has it for a start). */
+/** Two presses this close, in milliseconds and in pixels of the glass, are one (as useHubPlans.js SAME_TAP_MS has it for a start). */
 const SAME_TAP_MS = 500;
 const SAME_SPOT_PX = 40;
+/** Where on the glass a press was. Two fingers can zoom a page in, and then one spot has other numbers in the window each time the page has moved under it. */
+function spotOf({ clientX, clientY }) {
+  const { offsetLeft = 0, offsetTop = 0, scale = 1 } = window.visualViewport ?? {};
+  return [(clientX - offsetLeft) * scale, (clientY - offsetTop) * scale];
+}
 /** The last button of these screens that a finger or a mouse pressed: which, when and where. */
 let pressed = null;
 
@@ -49,12 +54,13 @@ let pressed = null;
 export function oneTap(event) {
   if (event.detail === 0) return;
   const on = event.target.closest('button, a');
-  if (pressed !== null && on !== pressed.on && event.timeStamp - pressed.at < SAME_TAP_MS && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < SAME_SPOT_PX) {
+  const [x, y] = spotOf(event);
+  if (pressed !== null && on !== pressed.on && event.timeStamp - pressed.at < SAME_TAP_MS && Math.hypot(x - pressed.x, y - pressed.y) < SAME_SPOT_PX) {
     event.preventDefault();
     event.stopPropagation();
     return;
   }
-  pressed = on?.closest(`[data-hub-book-panel="${CONNECTIONS_TAB}"]`) ? { on, at: event.timeStamp, x: event.clientX, y: event.clientY } : null;
+  pressed = on?.closest(`[data-hub-book-panel="${CONNECTIONS_TAB}"]`) ? { on, at: event.timeStamp, x, y } : null;
 }
 
 const stay = () => {};
@@ -110,7 +116,7 @@ export function createConnectionsPanel(load) {
                 <Body
                   kept={plans.walk}
                   bleed={phone ? 14 : 0}
-                  above={phone ? 0 : 64}
+                  above={phone ? 0 : 6}
                   onDirection={(place) => toBox(way, place.direction, place.offeredId)}
                   onCompany={(company) => toBox(way, company.symbol)}
                   reducedMotion={reducedMotion}

@@ -4,7 +4,7 @@
 //
 // Connections in the connected hub, at both sites (the plan thread's page of Dec 30, 2026): who has the tab at each value of its switch and what everyone
 // else sees; the way from a place, or from a company, into the box on Plans, and when nothing goes in; the focus there, with a board and without one; and
-// that the walk is kept over another tab and is not the next player's. The screens on their own are Connections.jsdom.test.jsx's. The sample's places
+// that the walk, and the first screen's open group, are kept over another tab and are not the next player's. The screens on their own are Connections.jsdom.test.jsx's. The sample's places
 // stand in for the data file here, so these rows hold whatever that file says.
 
 import React, { act } from 'react';
@@ -218,6 +218,25 @@ describe.each(SITES)('the tab, %s', (site) => {
     expect(ticks()).toEqual([]);
   });
 
+  it('the group of the first screen that is open is kept over another section and another screen of the app; the next player has the first', async () => {
+    const shown = () => part('kind-places').dataset.hubConnectionsKindPlaces;
+    await enter(site, A.empty);
+    expect(shown()).toBe('computers');
+    await go('kind="chipmaking"', 'kind="power"');
+    for (const name of ['Plans', 'Connections']) await pickSection(name);
+    expect(shown()).toBe('power');
+    mounted.unmount();
+    mounted = await openHub(CommandCenterHub, site, layout);
+    await pickSection('Connections');
+    expect(shown()).toBe('power');
+    f.reads.identity = { resolved: true, uid: null, authEpoch: 3 };
+    await mounted.again();
+    f.reads.identity = { resolved: true, uid: 'uid-B', authEpoch: 4 };
+    await mounted.again();
+    await pickSection('Connections');
+    expect(shown()).toBe('computers');
+  });
+
   it('a player who no longer has it is on Plans', async () => {
     await enter(site, A.empty);
     await comeBack(A.empty);
@@ -386,6 +405,29 @@ describe.each(SITES)('a double tap is one tap, %s', (site) => {
     expect([sectionOn(), way()]).toEqual(['Connections', ['chips', 'fast-links']]);
     await finger('[data-hub-connections-company]', 800);
     expect([sectionOn(), field().value]).toEqual(['Plans', PLACES.find((place) => place.id === 'fast-links').smaller[0].symbol]);
+  });
+
+  it('on a page that two fingers zoomed in, one spot is one spot of the glass, wherever the page has moved under it', async () => {
+    const glass = (view) => { window.visualViewport = { offsetLeft: 0, offsetTop: 0, scale: 1, ...view }; };
+    await enter(site, A.empty);
+    try {
+      for (const [now, x, y, isHeld] of [
+        // Twice as large, the first press 200 and 300 px into the glass. The page moves 90 px down and 20 across: the same spot is another one in the window.
+        [{ offsetLeft: 120, offsetTop: 240, scale: 2 }, 220, 390, true], [{ offsetLeft: 120, offsetTop: 240, scale: 2 }, 220, 409, true],
+        // 40 px further on the glass, 20 in the window; and the first press's own numbers, by now elsewhere on the glass.
+        [{ offsetLeft: 120, offsetTop: 240, scale: 2 }, 220, 410, false], [{ offsetLeft: 120, offsetTop: 240, scale: 2 }, 200, 300, false],
+      ]) {
+        start += 60_000;
+        if (part('all')) await go('all');
+        glass({ offsetLeft: 100, offsetTop: 150, scale: 2 });
+        await finger('[data-hub-connections-from="chips"]', 0, { x: 200, y: 300 });
+        glass(now);
+        await finger('[data-hub-connections-stop]', 200, { x, y });
+        expect(part('stop').getAttribute('aria-pressed'), JSON.stringify([now, x, y])).toBe(String(!isHeld));
+      }
+    } finally {
+      delete window.visualViewport;
+    }
   });
 
   it('holds back nothing else: the same button again, a button after a miss beside it, and a press that began on another tab', async () => {
