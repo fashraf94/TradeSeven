@@ -20,7 +20,7 @@ describe('a real week while its prices come in', () => {
   it('lets the player choose what to bring from the start, and opens the draft once the stocks have their days', () => {
     const prices = byHand(), game = createRealGame({ week: WEEK, prices, calm: true }), { act } = game, now = () => game.snapshot();
     game.subscribe(() => {});
-    expect(now()).toMatchObject({ stage: 'loadout', canDraft: false, coming: { left: 125_000 } });
+    expect(now()).toMatchObject({ stage: 'loadout', canDraft: false, coming: { left: 130_000 } });
     expect(now().opensWith(now().loadout)).toEqual([]); // nobody knows yet what it would open with
     act.setLoadout(LOADOUT);
     act.enterDraft();
@@ -28,10 +28,10 @@ describe('a real week while its prices come in', () => {
     expect(game.catchUp()).toBe(true); // nothing new, and nothing wrong
     prices.some(12);
     expect(game.catchUp()).toBe(true);
-    expect(now()).toMatchObject({ canDraft: false, coming: { left: 95_000 }, loadout: LOADOUT });
+    expect(now()).toMatchObject({ canDraft: false, coming: { left: 98_800 }, loadout: LOADOUT });
     prices.days();
     expect(game.catchUp()).toBe(true);
-    expect(now()).toMatchObject({ canDraft: true, coming: { left: 125_000 }, loadout: LOADOUT });
+    expect(now()).toMatchObject({ canDraft: true, coming: { left: 130_000 }, loadout: LOADOUT });
     expect(now().opensWith(LOADOUT)).toHaveLength(3);
     act.enterDraft();
     expect(now().stage).toBe('draft');
@@ -45,15 +45,16 @@ describe('a real week while its prices come in', () => {
     game.subscribe(() => {});
     act.enterDraft();
     act.draft(now().draftBoard().board[0]);
-    const { picks } = now().state;
+    const { picks } = now().state, gev = now().stock('GEV');
     prices.some(63);
     game.catchUp();
     expect(now().state.picks).toEqual(picks); // what is done stays done
+    expect(now().stock('GEV')).toBe(gev); // and nothing is worked out again for a few more answers
     act.leaveDraftToTeam();
     act.toWeek();
     const seven = now().lineup(0);
     act.play();
-    expect(now()).toMatchObject({ phase: 'before', day: 0, coming: { left: 92_500 } });
+    expect(now()).toMatchObject({ phase: 'before', day: 0, coming: { left: 96_200 } });
     prices.bars();
     expect(game.catchUp()).toBe(true);
     expect(now()).toMatchObject({ phase: 'before', coming: null });
@@ -156,6 +157,21 @@ describe('a whole real week', () => {
 describe('the clock of a real week', () => {
   afterEach(() => vi.useRealTimers());
   const HALF_HOUR = 600; // ms on the screen
+
+  it('runs half hour by half hour unless somebody asks for it calmly', () => {
+    vi.useFakeTimers();
+    const steps = [undefined, false, true].map((calm) => {
+      const prices = byHand();
+      prices.bars();
+      const { act, snapshot, subscribe } = createRealGame({ week: WEEK, prices, calm });
+      subscribe(() => {});
+      act.enterDraft(); act.toWeek(); act.play();
+      vi.advanceTimersByTime(500 + 2 * HALF_HOUR);
+      return `${snapshot().phase} ${snapshot().step}`;
+    });
+    expect(steps.slice(0, 2)).toEqual(['open 3', 'open 3']);
+    expect(steps[2]).not.toBe('open 3');
+  });
 
   it('runs half hour by half hour, and stands still while the player wants it to', () => {
     vi.useFakeTimers();

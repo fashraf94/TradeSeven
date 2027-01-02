@@ -18,13 +18,13 @@ export const WEEK = weekSessions('2026-12-14');
  * `days` and `bars` may change what is read: (symbol, rows) => other rows.
  */
 export function byHand({ feed = madeUpFeed({ now: NOW }), ...changes } = {}) {
-  const read = { days: (s) => readDays(feed.answerTo(`/x?symbol=${s}&timeframe=1d&days=400`).body), bars: (s) => readBars(feed.answerTo(`/x?symbol=${s}&timeframe=30m&days=20`).body) };
+  const read = { days: (s) => readDays(feed.answerTo(`/x?symbol=${s}&timeframe=1d&days=400`).body), bars: (s) => readBars(feed.answerTo(`/x?symbol=${s}&timeframe=5m&days=20`).body) };
   const all = (what) => new Map(SYMBOLS.map((s) => { const rows = read[what](s); return [s, changes[what]?.(s, rows) ?? rows]; }));
-  const none = { done: 0, of: 100, days: null, bars: null, left: 125_000, stoppedAt: null };
+  const none = { done: 0, of: 100, days: null, bars: null, left: 130_000, stoppedAt: null };
   let now = none, days, bars;
   return {
     snapshot: () => now,
-    some: (done) => { now = { ...now, done, left: 125_000 - (done % 50) * 2500 }; },
+    some: (done) => { now = { ...now, done, left: 130_000 - (done % 50) * 2600 }; },
     days: () => { now = { ...none, done: 50, days: days ??= all('days') }; },
     bars: () => { now = { ...none, done: 100, left: 0, days: days ??= all('days'), bars: bars ??= all('bars') }; },
     stop: () => { now = { ...now, stoppedAt: 'DECK' }; },

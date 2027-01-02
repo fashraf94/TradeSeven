@@ -8,7 +8,7 @@
 // and the route they come from is played by the test
 // (src/flagship/__fixtures__/route.js): nothing leaves it.
 
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { PHONE, ROOMY, SCREENS, all, buttons, has, onScreen, press, render, reopen, said, text, touch, until, wait } from './__fixtures__/onScreen.js';
 import { daysInstead, madeUpFeed } from '../../flagship/__fixtures__/feed.js';
@@ -17,7 +17,7 @@ import { NOW, playedRoute } from '../../flagship/__fixtures__/route.js';
 onScreen({ now: NOW });
 
 /** How long after the one before it a request goes out, in ms, and how long all of them take. */
-const APART = 2500, HALF = 50 * APART, MINUTE = 60_000;
+const APART = 2600, HALF = 50 * APART, MINUTE = 60_000;
 const SAMPLE = 'Sample week. Prices and results are made up.', REAL = "Real prices. The agents' notes are samples.";
 
 /** The preview on a page that was just opened, with a route that answers as the test says. `come` is the player who leaves League and comes back. */
@@ -139,6 +139,49 @@ describe('a real week', () => {
   });
 });
 
+describe('a page that is not on the screen', () => {
+  let hidden;
+  const look = (seen) => act(() => { hidden = !seen; document.dispatchEvent(new Event('visibilitychange')); });
+  /** The preview on a phone, which has no mouse, or on a computer, with a real week whose prices are coming in. */
+  async function begin(phone) {
+    hidden = false;
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    vi.stubGlobal('matchMedia', (query) => ({ matches: phone && query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }));
+    const route = await open(phone ? PHONE : ROOMY);
+    press('Dec 14 to 18 Real prices');
+    await wait(10 * APART);
+    expect(route.sent).toHaveLength(11);
+    return route;
+  }
+
+  it('asks for nothing on a phone, which would cut it off, and goes on where it was once the player is back', async () => {
+    const { sent, addresses } = await begin(true);
+    look(false);
+    await wait(10 * MINUTE);
+    look(false);
+    expect([sent.length, line()]).toEqual([11, 'Real prices are coming in: 11 of 100.']);
+    look(true); look(true);
+    await wait(2 * HALF);
+    expect([line(), sent.length, new Set(addresses()).size]).toEqual([REAL, 100, 100]);
+  });
+
+  it('is not waited for by somebody who has gone back to the sample meanwhile', async () => {
+    const { sent } = await begin(true);
+    look(false);
+    press('Sample week Made up');
+    look(true);
+    await wait(10 * MINUTE);
+    expect([line(), sent.length]).toEqual([SAMPLE, 11]);
+  });
+
+  it('goes on behind another tab of a computer', async () => {
+    const { sent } = await begin(false);
+    look(false);
+    await wait(2 * HALF);
+    expect([line(), sent.length]).toEqual([REAL, 100]);
+  });
+});
+
 describe('a real week that cannot be played', () => {
   const ways = [
     ['the route refuses it', { status: 429, body: { error: 'Rate limit exceeded' } }], ['the route has nothing', { status: 404, body: {} }], ['the feed fails', { status: 502, body: {} }],
@@ -158,7 +201,7 @@ describe('a real week that cannot be played', () => {
   });
 
   it.each([['a phone', PHONE], ['a desktop', ROOMY]])('takes the player back to the first page when the half hours stop on the first morning, on %s', async (_, width) => {
-    const feed = madeUpFeed({ now: NOW }), { sent } = await open(width, { feed, says: (n, address) => (n === 70 ? daysInstead(feed.answerTo(address), feed.answerTo(address.replace('30m', '1d')).body.data) : undefined) }); // the route gives days in their place
+    const feed = madeUpFeed({ now: NOW }), { sent } = await open(width, { feed, says: (n, address) => (n === 70 ? daysInstead(feed.answerTo(address), feed.answerTo(address.replace('5m', '1d')).body.data) : undefined) }); // the route gives days in their place
     press('Dec 14 to 18 Real prices');
     await wait(HALF);
     await toMonday();

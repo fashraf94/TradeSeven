@@ -1,6 +1,6 @@
 # The flagship game: the rules
 
-Version 4, January 1, 2027. The rules of the mockup Flash approved on December 31, 2026 ("I want to build this"), and since January 1 the plans rest on chart patterns, as Flash asked after playing: bold on riskier patterns, safe with an eye on the sector and SPY, and a reason for each price. The tests play the sample week. It ended where the mockup did, 709 to 612, until the plans had patterns; now it ends 726 to 590.
+Version 5, January 2, 2027. The rules of the mockup Flash approved on December 31, 2026 ("I want to build this"). Since January 1 the plans rest on chart patterns, as Flash asked after playing: bold on riskier patterns, safe with an eye on the sector and SPY, and a reason for each price. Since January 2 a real week that is over can be played as well, against three teams of the computer. The tests play the sample week: it ends 726 to 590. They play real weeks on made-up prices, because no price of the vendor's may lie in this repository, which is public.
 
 A rule changes here, in the code and in a test, all in one commit. Rows marked **choice** were not visible in the mockup or not asked for. They were decided while writing the code and are Flash's to change.
 
@@ -10,11 +10,13 @@ A rule changes here, in the code and in a test, all in one commit. Rows marked *
 |---|---|
 | The rules on this page | `src/flagship/`, one file for each part below |
 | The six coaches and their habits | `src/flagship/coaches.js` |
-| The sample week: its stocks, prices and opinions, all made up | `src/flagship/sample/` |
+| One week against the computer, whichever week it is: the clock, the draft, what the agents think, the three other teams | `src/flagship/solo/` |
+| The sample week: its stocks, prices and people, all made up | `src/flagship/sample/` |
+| A real week that is over: which ones, its prices, what is worked out from them | `src/flagship/real/` |
 | The screens | `src/components/Flagship/` |
 | The one way in | `src/screens/LeagueScreen.jsx` |
 
-To see it, open League with `?flagship=1` at the end of the web address. `&at=draft`, `&at=monday`, `&at=check` or `&at=wednesday` after it opens the week at that moment. It says on every page that it is a sample, it saves nothing and it calls nobody. It opens only while the app shows League at all (`LEAGUE_HIDE_ENABLED` in `src/config/featureFlags.js` is off).
+To see it, open League with `?flagship=1` at the end of the web address. `&at=draft`, `&at=monday`, `&at=check` or `&at=wednesday` after it opens the week at that moment. It opens on the sample week, says so on every page, saves nothing and calls nobody. The first page also offers the real weeks that are over, and only when a player picks one are prices asked for. It opens only while the app shows League at all (`LEAGUE_HIDE_ENABLED` in `src/config/featureFlags.js` is off).
 
 ## The week
 
@@ -181,14 +183,74 @@ A real week is also much quieter than the sample week, which was made up to show
 | A tied cup match goes to the higher seed. Group winners are seeds 1 to 4, runners-up 5 to 8, each by record. | **choice** |
 | The two losing semifinalists play for third place in the week of the final, so every cup week is a draft of four as well. | **choice** |
 
+## A real week against the computer (`solo/`, `real/`)
+
+Everything above holds in it. This is what it adds.
+
+### Which weeks, and where their prices come from (`real/weeks.js`, `real/prices.js`)
+
+| Rule | |
+|---|---|
+| A week can be played from the morning after its last day on, and until its first day is 20 days ago: the game asks for no older prices within a day. Usually those are two weeks. | |
+| It has four or five days, all of them full ones. A week with a day that closes early is left out. | **choice** |
+| The player's own browser asks the route the app's charts ask, `/api/stocks/historical`, and only once a real week is picked: first the days of all 40 stocks, SPY and nine sector funds, then their bars of five minutes, which the game puts together into half hours. That is 100 requests, and 300 units of the feed when the route has none of the answers at hand: one for a stock's days, five for its bars. There are never more while the page is open, whichever weeks are played. | |
+| One request after the other, 2.6 seconds apart, so never more than 24 in a minute. The route takes 30 a minute from one address, so six are left for the player's own charts. After an answer that came from the cache in front of the route the next one goes out half a second later. | |
+| On a phone or a tablet nothing is asked for while the game is not on the screen, because the phone would cut it off. It goes on where it was once the player is back. On a computer it goes on behind another tab. | **choice** |
+| The first refusal, failure or missing answer ends it for good, and so does an answer with days where bars were asked for, which is what the route sends when the feed has none. The sample week is back, with what the player had picked for the team, and the line on top says at which stock it stopped. | |
+| The prices stay in the memory of the page and are gone with it. They are not saved, written down or sent on. | |
+| The draft opens once every stock's days are there, after about two minutes. The first bell can ring once the bars are there, about two minutes after that. What the player brings can be changed the whole time. | |
+
+### What is worked out from them (`real/market.js`, `real/reading.js`)
+
+| Rule | |
+|---|---|
+| A normal day is the app's own number for it (`api/volatility/thresholds.js`), from the days before the week. It stays the same all week. | |
+| What a chart looks like, counted in normal days: **just broke out** if it closed over an old high in the last three days and is still there; **climbing** if it is over its 20-day average, that one is over the 50-day one, and it rose 1.5 normal days in four weeks; **falling** if it is under its 20-day average, that one is under the 50-day one, and it fell one normal day or more in four weeks, or three or more while the averages still point up; **turning** if it is up from a real dip, or back over its average after a fall; else **sideways**. | **choice** |
+| A day starts at its opening price, and a plan hears that one first. A plan that is past one of its prices there ends at the opening price. Nobody can change it before that: a word said right after the bell counts from the end of the first half hour. | |
+| A half hour is made of those of its six bars that are there. One without any stands still. A day with fewer than ten of its thirteen half hours has no price at all, so the stock makes 0 points. | **choice** |
+| After a split all prices are counted in the new shares. A dividend is not added back, as in the app: the price falls by it. | |
+| A safe plan looks at SPY and its fund at the end of each half hour, and leaves at the next price. | |
+
+### The clock (`solo/game.js`)
+
+| Rule | |
+|---|---|
+| The week is played day by day at the screen's own speed, a half hour in 0.6 seconds. It stops at 2:00 PM on the first and the last day when the two agents split, on every evening, and on Wednesday morning for the free agents. A day that runs can be paused at any moment, and what the player says meanwhile counts from that moment. | **choice** |
+| Every real week stands on its own. It is the group's first one, so nobody has played yet, and the table does not go on into another week. | **choice** |
+
+### The three teams of the computer (`real/people.js`, `solo/facts.js`)
+
+| Rule | |
+|---|---|
+| Steady Hands, the player's opponent, has the Capital Preserver. Dip Society has the Contrarian and Late Tape the Diversifier. Each has a standard push and the two habits its coach starts with. | **choice** |
+| In every round of the draft such a team takes the stock its own coach wants most of those that are left. | **choice** |
+| Every morning its coach puts the seven in order: how much it likes a stock, and what the stock did over the last two days. | **choice** |
+| Its coach writes every plan from the chart's patterns, the same way the player's coach does. It pushes a step harder on a day that begins 80 points or more behind in its match, and a step less when it is as far ahead. | **choice** |
+| At 2:00 PM its coach decides alone. It signs no free agent. | **choice** |
+| They know what the player's own team knows, the days that have closed, and never a day that is still to come. | |
+
+### What real weeks are like
+
+Played with this code: 192 weeks of 2013 to 2018 with each of the six coaches, 1,152 in all. The days are real; the half hours are drawn between each day's real prices, because no older ones are free to use.
+
+| | |
+|---|---|
+| A player who leaves everything to the team wins | 48 to 55% of the weeks, with every coach |
+| One day's gap between the two teams | usually up to 130 points, to either side |
+| On Monday evening the player is far behind, or far ahead | 17% and 15% of the weeks |
+| Of a week's 35 plans | 2 to 3 bank their points, 6 to 9 get out, 20 to 26 run to the close |
+| Bombs in a week | 4 to 5 BaggerBombs, one Double Bagger, a TenBagger in one week of five; a Bust in two weeks of three |
+| The chance to win on the screen | comes true: with two days left, where it said 25%, 22% were won; 42 and 39; 57 and 62; 75 and 77; 92 and 93 |
+
 ## What backing gets (`week.js`)
 
 If backing joins the game, it reads one thing: each team's points for the week, whether the week is final, and who has the most (two teams can share it). It never reads a stock.
 
 ## Still open
 
-- **How often a bomb goes off.** On real days a stock goes up one normal day on 13% of them, one and a half on 4% and two on 1.5% (590,356 days of the same stocks). One number decides that: how a normal day is measured. To be settled on a real past week.
+- **How often a bomb goes off.** On real days a stock goes up one normal day on 13% of them, one and a half on 4% and two on 1.5% (590,356 days of the same stocks). One number decides that: how a normal day is measured. A normal day a fifth smaller would bring about 22, 8.5 and 3.4% (an estimate). To be settled once real weeks have been played.
 - **Overnight news and the lineup.** A player awake at 9:25 AM can move a stock that jumped overnight into a Star's place. Both sides can, and an absent player's agents set theirs at 8:00 AM. Watch it in testing; the fix would be to count the night in the role the stock had the day before.
-- **The agents' opinions** come in from outside. How Shadow and the coach rank stocks, which plan they would change for the score, or how they vote at 2:00 PM is not in the rules. The sample week has made-up ones (`sample/opinions.js`, `sample/scouting.js`). There the two offer to play one of the team's own stocks bolder when it is far behind, or safer when it is far ahead, and only where its chart has a pattern for that. Nine of the 24 habits change no points there: what each habit does to an agent is to be written with the live agents.
-- **The rivals' plans.** In the sample week all of them play Balanced. Against the computer each rival's own coach has to write them.
-- **Not here either:** which stocks are in play, how a normal day is measured (the app's 14 day measure is the plan, fixed for the week), when the draft opens, and where any of it is stored.
+- **The agents' opinions** come in from outside. How Shadow and the coach rank stocks, which plan they would change for the score, or how they vote at 2:00 PM is not in the rules. Against the computer a few lines of arithmetic stand in for them (`solo/opinions.js`, `solo/scouting.js`), in a real week too: its prices are real, and how good a business is or what Shadow has studied is still a sample. There the two offer to play one of the team's own stocks bolder when it is far behind, or safer when it is far ahead, and only where its chart has a pattern for that. Nine of the 24 habits change no points there: what each habit does to an agent is to be written with the live agents.
+- **The rivals' plans in the sample week** are all Balanced, as in the mockup. In a real week each rival's own coach writes them.
+- **Whether real prices may be shown to invited players** is a question of the price feed's licence. Until it is answered the real weeks stay behind `?flagship=1`.
+- **Not here either:** which stocks are in play in a live week, when its draft opens, and where any of it is stored.

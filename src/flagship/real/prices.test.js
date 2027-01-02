@@ -32,15 +32,15 @@ describe('how much is asked for', () => {
     prices.subscribe(() => {});
     await wait(ALL);
     expect(sent).toEqual([]);
-    expect(prices.snapshot()).toEqual({ done: 0, of: 100, days: null, bars: null, left: 50 * 2500, stoppedAt: null });
+    expect(prices.snapshot()).toEqual({ done: 0, of: 100, days: null, bars: null, left: 50 * 2600, stoppedAt: null });
   });
 
-  it('is every series once: the days of the forty stocks and the ten funds, then their half hours, the way the app\'s charts ask', async () => {
+  it('is every series once: the days of the forty stocks and the ten funds, then their bars', async () => {
     const { prices, sent, addresses, atOnce } = page();
     prices.want();
     await wait(ALL);
     expect(SYMBOLS).toHaveLength(50);
-    expect(addresses()).toEqual([...SYMBOLS.map((s) => `/api/stocks/historical?symbol=${s}&timeframe=1d&days=400`), ...SYMBOLS.map((s) => `/api/stocks/historical?symbol=${s}&timeframe=30m&days=20`)]);
+    expect(addresses()).toEqual([...SYMBOLS.map((s) => `/api/stocks/historical?symbol=${s}&timeframe=1d&days=400`), ...SYMBOLS.map((s) => `/api/stocks/historical?symbol=${s}&timeframe=5m&days=20`)]);
     expect(new Set(addresses()).size).toBe(sent.length);
     expect(sent.length).toBeLessThanOrEqual(LIMITS.most);
     expect(LIMITS.most).toBe(100);
@@ -57,15 +57,32 @@ describe('how much is asked for', () => {
     expect(prices.snapshot()).toMatchObject({ done: 100, left: 0 });
     expect([prices.snapshot().days, prices.snapshot().bars]).toEqual([days, bars]);
   });
+
+  it('is never more than the cap, also if a week ever needed more stocks', async () => {
+    vi.resetModules();
+    vi.doMock('./realWeek.js', () => ({ SYMBOLS: Array.from({ length: 70 }, (_, k) => `S${k}`) }));
+    const { createPrices: longer } = await import('./prices.js'), { feed, sent } = page({ says: (n, address) => ({ status: 200, body: feed.answerTo(address.replace(/symbol=S\d+/, 'symbol=GEV')).body }) }), prices = longer();
+    vi.doUnmock('./realWeek.js');
+    prices.want();
+    await wait(4 * ALL);
+    expect(sent).toHaveLength(100);
+    expect(prices.snapshot()).toMatchObject({ done: 100, of: 140, bars: null, stoppedAt: null });
+  });
 });
 
 describe('how fast', () => {
-  it('is 24 a minute for what reaches the route, which allows 30: the player\'s own charts keep 6', async () => {
+  it('and how much are the numbers that were agreed on for a feed the whole app shares', () => {
+    expect(LIMITS).toEqual({ most: 100, apart: 2600, apartCached: 500, patience: 30_000 });
+    expect(Object.isFrozen(LIMITS)).toBe(true);
+  });
+
+  it('is never more than 24 in a minute for what reaches the route, which allows 30: the player\'s own charts keep 6', async () => {
     const { prices, sent } = page();
     prices.want();
     await wait(ALL);
     expect(new Set(gaps(sent))).toEqual(new Set([LIMITS.apart]));
-    for (const { at } of sent) expect(sent.filter((s) => s.at >= at && s.at < at + MINUTE).length).toBeLessThanOrEqual(24);
+    // from any one of them on, also when that one took two seconds longer to get there than the others
+    for (const { at } of sent) expect(sent.filter((s) => s.at >= at && s.at <= at + MINUTE + 2000).length).toBeLessThanOrEqual(24);
   });
 
   it('is half a second after an answer that the cache in front of the route gave', async () => {
@@ -101,6 +118,7 @@ describe('when it stops', () => {
     ['too many requests', { status: 429, body: { error: 'Too many requests' } }],
     ['a stock it does not know', { status: 404, body: { success: false } }],
     ['a fault of the route', { status: 500, body: { error: 'Failed' } }],
+    ['a refusal that brings prices all the same', { status: 429 }],
     ['no connection', { fails: true }],
     ['a page instead of an answer', { body: html }],
     ['an answer that says no', { body: { success: false } }],
@@ -118,7 +136,7 @@ describe('when it stops', () => {
     expect(heard).toHaveBeenCalledTimes(7);
   });
 
-  it('is also when the route sends days instead of half hours, as it does when it has none', async () => {
+  it('is also when the route sends days instead of bars, as it does when it has none', async () => {
     const { feed } = playedRoute(), { prices, sent } = page({ feed, says: (n, address) => (n === 53 ? daysInstead(feed.answerTo(address), feed.rows(SYMBOLS[2])) : undefined) });
     prices.want();
     await wait(ALL);
@@ -180,7 +198,7 @@ describe('what it hands on', () => {
     expect([bars, left]).toEqual([null, 50 * LIMITS.apart]);
     await wait(50 * LIMITS.apart);
     expect(prices.snapshot().days).toBe(days); // the same answer, so nobody works it out again
-    expect(prices.snapshot().bars.get('XLE')).toEqual(readBars(feed.answerTo('/x?symbol=XLE&timeframe=30m&days=20').body));
+    expect(prices.snapshot().bars.get('XLE')).toEqual(readBars(feed.answerTo('/x?symbol=XLE&timeframe=5m&days=20').body));
   });
 
   it('tells everybody who listens, and nobody who has left', async () => {

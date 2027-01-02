@@ -1,14 +1,14 @@
 // src/flagship/real/weeks.js
 //
-// WHICH REAL WEEKS CAN BE PLAYED NOW: those that are over, and whose half hours
-// the price route still has.
+// WHICH REAL WEEKS CAN BE PLAYED NOW: those that are over, and whose bars the
+// price route still has.
 
 import { CLOSE, HALF_HOUR } from '../solo/moments.js';
 import { weekSessions } from '../week.js';
 import { ASKS } from './answers.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-/** The route's half hours go back this far from the moment they are asked for. Asking for all of them takes a while, so a week that is about to drop out is left out already. */
+/** The route's bars go back this far from the moment they are asked for. Asking for all of them takes a while, so a week that is about to drop out is left out already. */
 const REACH = ASKS.bars.days * DAY - HOUR;
 /** By the next morning the last day's prices are all there. */
 const SETTLED = 14 * HOUR;

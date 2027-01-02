@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { daysInstead, madeUpFeed } from '../__fixtures__/feed.js';
 import { playDay, turnedBy } from '../plan.js';
+import { standOf } from '../solo/moments.js';
 import { weekSessions } from '../week.js';
 import { ASKS, readBars, readDays } from './answers.js';
 import { PRINT, marketOf, standing } from './market.js';
@@ -16,8 +17,8 @@ const answers = (feed, what) => new Map(feed.symbols.map((symbol) => [symbol, (w
 const marketFrom = (feed, { week = WEEK, usual = 2 } = {}) => marketOf({ week, days: answers(feed, 'days'), bars: answers(feed, 'bars'), stockOf: (symbol) => ({ symbol, normalDayPct: usual }) });
 const feed = madeUpFeed({ now: NOW, seed: 5 }), market = marketFrom(feed), SOME = ['GEV', 'NVDA', 'KO', 'TSLA', 'SPY', 'XLU'];
 const cents = (n) => Math.round(n * 100) / 100;
-/** The half hours of a day as the route sent them, oldest first. */
-const sent = (symbol, day, from = feed) => from.bars(symbol).map((b) => ({ ...b, at: Date.parse(b.date) })).filter((b) => b.at >= WEEK[day].openMs && b.at < WEEK[day].closeMs).sort((a, b) => a.at - b.at);
+/** The half hours of a day, oldest first, as the feed made them before it cut them into bars. */
+const sent = (symbol, day, from = feed) => from.halfHours(symbol).filter((b) => b.at >= WEEK[day].openMs && b.at < WEEK[day].closeMs);
 const rowOf = (symbol, day, from = feed) => from.rows(symbol).find((r) => r.date === WEEK[day].date);
 
 describe('a day\'s fourteen moments', () => {
@@ -33,21 +34,10 @@ describe('a day\'s fourteen moments', () => {
   });
 
   it('do not know the hours before the bell and after the close', () => {
-    const quiet = madeUpFeed({ now: NOW, seed: 5 }), bars = quiet.bars('GEV').filter((b) => { const at = Date.parse(b.date); return WEEK.some((d) => at >= d.openMs && at < d.closeMs); });
-    expect(bars.length).toBeLessThan(quiet.bars('GEV').length);
-    const days = answers(quiet, 'days'), only = marketOf({ week: WEEK, days, bars: new Map([['GEV', bars.map((b) => ({ ...b, at: Date.parse(b.date) })).reverse()]]), stockOf: () => ({ normalDayPct: 2 }) });
-    for (let day = 0; day < 5; day += 1) expect(only.barsOf('GEV', day, CLOSE)).toEqual(market.barsOf('GEV', day, CLOSE));
-  });
-
-  it('are the same when the feed has shorter bars', () => {
-    const five = madeUpFeed({ now: NOW, seed: 5, minutes: 5 }), one = marketFrom(five), bars = sent('GEV', 0, five);
-    expect(bars).toHaveLength(78);
-    expect(one.barsOf('GEV', 0, CLOSE)).toHaveLength(14);
-    for (let slot = 0; slot < 13; slot += 1) {
-      const part = bars.slice(slot * 6, slot * 6 + 6), bar = one.barsOf('GEV', 0, CLOSE)[slot + 1];
-      expect([bar.open, bar.high, bar.low, bar.close]).toEqual([part[0].open, Math.max(...part.map((b) => b.high)), Math.min(...part.map((b) => b.low)), part[5].close]);
-      expect(bar.volume).toBeCloseTo(part.reduce((n, b) => n + b.volume, 0) / 1e6, 9);
-    }
+    const all = answers(feed, 'bars').get('GEV'), only = all.filter((b) => WEEK.some((d) => b.at >= d.openMs && b.at < d.closeMs)), quiet = marketOf({ week: WEEK, days: answers(feed, 'days'), bars: new Map([['GEV', only]]), stockOf: () => ({ normalDayPct: 2 }) });
+    expect(only).toHaveLength(5 * 13);
+    for (const { openMs, closeMs } of WEEK) expect(all.filter((b) => [openMs - HALF_HOUR, closeMs].includes(b.at))).toHaveLength(2); // the feed does have them
+    for (let day = 0; day < 5; day += 1) expect(quiet.barsOf('GEV', day, CLOSE)).toEqual(market.barsOf('GEV', day, CLOSE));
   });
 });
 
@@ -94,11 +84,30 @@ describe('a split', () => {
     for (const by of [10, 0.25]) expect(moves(madeUpFeed({ now: NOW, seed: 5, split: { NFLX: { date, by } }, todaysShares }), 'NFLX').flat()).toEqual(close(plain));
   });
 
+  it.each([['of their own day', false], ['of today', true]])('changes how every price and every share of the week is counted, large or small, with bars in the shares %s', (_, todaysShares) => {
+    for (const by of [10, 1.5, 0.25]) {
+      const m = marketFrom(madeUpFeed({ now: NOW, seed: 5, split: { NFLX: { date, by } }, todaysShares })), parts = ['open', 'high', 'low', 'close'];
+      /** How many times the prices of the same week without a split, and how many of its shares. */
+      const same = (now, then) => { expect(now).toHaveLength(then.length); now.forEach((b, k) => { for (const part of parts) expect(b[part] / then[k][part] / by).toBeCloseTo(1, 3); expect((b.volume / then[k].volume) * by).toBeCloseTo(1, 3); }); };
+      for (let day = 0; day < 5; day += 1) same(m.barsOf('NFLX', day, CLOSE).slice(1), market.barsOf('NFLX', day, CLOSE).slice(1));
+      same(m.closedCandles('NFLX', 5), market.closedCandles('NFLX', 5));
+    }
+  });
+
+  it('on the last day before the week leaves that day\'s prices as they were', () => {
+    const from = madeUpFeed({ now: NOW, seed: 5, split: { KO: { date: '2026-12-11', by: 4 } } }), m = marketFrom(from), row = from.rows('KO').find((r) => r.date === '2026-12-11');
+    expect(m.closeBefore('KO', 0)).toBe(row.close);
+    expect(m.candlesOf('KO', null).slice(-2).map((c) => c.close / row.close)).toEqual([expect.closeTo(market.candlesOf('KO', null).slice(-2)[0].close / market.closeBefore('KO', 0), 3), 1]);
+  });
+
   it('leaves the week in the shares it started with, and the months before it too', () => {
     const from = madeUpFeed({ now: NOW, seed: 5, split: { NFLX: { date, by: 10 }, KO: { date: '2026-11-03', by: 3 } } }), m = marketFrom(from);
     expect(m.priceAt('NFLX', 4, CLOSE)).toBeCloseTo(rowOf('NFLX', 4, from).close * 10, 0);
     const candles = m.candlesOf('KO', null), jump = candles.slice(1).map((c, k) => Math.abs(c.open / candles[k].close - 1));
     expect(Math.max(...jump)).toBeLessThan(0.05);
+    const plainly = market.candlesOf('KO', null); // a stock that never split
+    expect(candles).toHaveLength(plainly.length);
+    candles.forEach((c, k) => { for (const part of ['open', 'high', 'low', 'close', 'volume']) expect(c[part] / plainly[k][part]).toBeCloseTo(1, 3); });
     expect(candles[candles.length - 1].close).toBe(from.rows('KO').find((r) => r.date < WEEK[0].date).close); // the prices of the week's start are as they were
   });
 
@@ -118,14 +127,17 @@ describe('what the feed does not have', () => {
     expect(at(CLOSE)).toBe(rowOf('GEV', 0).close);
   });
 
-  it('is no day to play with when there is too little of it', () => {
+  it('is no day to play with when there is too little of it: nine of the thirteen half hours are, ten are enough', () => {
+    const ten = marketFrom(madeUpFeed({ now: NOW, seed: 5, lacks: { GEV: ({ date, slot }) => date === WEEK[1].date && slot > 9 } }));
+    expect(ten.barsOf('GEV', 1, CLOSE)).toHaveLength(14);
+    expect([11, 12].map((step) => ten.priceAt('GEV', 1, step))).toEqual(Array(2).fill(ten.priceAt('GEV', 1, 10)));
     const m = marketFrom(madeUpFeed({ now: NOW, seed: 5, lacks: { GEV: ({ date, slot }) => date === WEEK[1].date && slot > 8 } }));
     expect(m.barsOf('GEV', 1, CLOSE)).toEqual([]);
     expect(m.priceAt('GEV', 1, 5)).toBeNull();
     expect(playDay({ symbol: 'GEV', role: 'star', normalDayPct: 2, lastClose: m.closeBefore('GEV', 1), session: WEEK[1], bars: m.barsOf('GEV', 1, CLOSE), close: m.priceAt('GEV', 1, CLOSE) })).toMatchObject({ status: 'no_data', points: 0 });
-    // it closed somewhere, and the next day starts there
+    // it closed somewhere, which is known in the evening, and the next day starts there
     expect(m.closeBefore('GEV', 2)).toBe(rowOf('GEV', 1).close);
-    expect(m.pathOf('GEV', 1)[CLOSE]).toBeCloseTo((rowOf('GEV', 1).close / rowOf('GEV', 0).close - 1) * 100, 5);
+    expect(m.pathOf('GEV', 1)).toEqual([...Array(CLOSE).fill(0), expect.closeTo((rowOf('GEV', 1).close / rowOf('GEV', 0).close - 1) * 100, 5)]);
   });
 
   it('can be a whole day: then the stock keeps the close it had', () => {
@@ -135,6 +147,14 @@ describe('what the feed does not have', () => {
     expect(m.priceAt('GEV', 3, 4)).toBeNull();
     expect(m.closeBefore('GEV', 4)).toBe(m.closeBefore('GEV', 3));
     expect(m.pathOf('GEV', 3)).toEqual(Array(14).fill(0));
+    expect(m.closedCandles('GEV', 4).pop()).toEqual({ n: m.candlesOf('GEV', null).length + 4, day: 3, date: WEEK[3].date, ...Object.fromEntries(['open', 'high', 'low', 'close'].map((part) => [part, m.closeBefore('GEV', 3)])), volume: 0 });
+  });
+
+  it('can be the whole week: then the stock is worth what it was before it', () => {
+    const days = answers(feed, 'days'), bars = answers(feed, 'bars'), before = days.get('GEV').filter((d) => d.date < WEEK[0].date), m = marketOf({ week: WEEK, days: days.set('GEV', before), bars, stockOf: () => ({ normalDayPct: 2 }) });
+    expect(standing(before, WEEK)).toMatchObject({ before: { length: before.length }, days: Array(5).fill(null) });
+    expect([0, 1, 5].map((day) => m.closeBefore('GEV', day))).toEqual(Array(3).fill(before[before.length - 1].close));
+    expect(m.priceAt('GEV', 0, 0)).toBeNull();
   });
 
   it('is nothing at all when a stock has no day before the week', () => {
@@ -156,6 +176,11 @@ describe('the candles', () => {
     }
   });
 
+  it('are whole for the days before the one that runs', () => {
+    for (const step of [0, 4]) expect(market.candlesOf('NVDA', { day: 2, step }).slice(0, -1)).toEqual(market.closedCandles('NVDA', 2));
+    expect(market.closedCandles('NVDA', 2).slice(-2).map((c) => [c.date, c.close])).toEqual([0, 1].map((day) => [WEEK[day].date, rowOf('NVDA', day).close]));
+  });
+
   it('are the official days once those have closed', () => {
     const candles = market.closedCandles('NVDA', 3), last = candles[candles.length - 1], row = rowOf('NVDA', 2);
     expect(last).toMatchObject({ date: WEEK[2].date, close: row.close, volume: row.volume / 1e6 });
@@ -173,6 +198,11 @@ describe('the candles', () => {
       expect(said.above).toBe(now > all.slice(-20).reduce((a, b) => a + b, 0) / 20);
       expect(said.higher).toBe(now > all[all.length - 21]);
     }
+    // of every stock on every evening: the last twenty one closes, and none that is older
+    for (const symbol of feed.symbols) for (let closed = 0; closed <= 5; closed += 1) {
+      const four = market.closedCandles(symbol, closed).slice(-21).map((c) => c.close);
+      expect([symbol, closed, market.chartOf(symbol, closed)]).toEqual([symbol, closed, standOf({ closes: four, normalDayPct: 2, monthAgo: four[0] })]);
+    }
   });
 
   it('add up two days of moves, not more', () => {
@@ -184,6 +214,6 @@ describe('the candles', () => {
 });
 
 it('is no market without half hours: the route sent days instead', () => {
-  const answer = feed.answerTo('/api/stocks/historical?symbol=GEV&timeframe=30m&days=20');
+  const answer = feed.answerTo('/api/stocks/historical?symbol=GEV&timeframe=5m&days=20');
   expect(readBars(daysInstead(answer, feed.rows('GEV')).body)).toBeNull();
 });

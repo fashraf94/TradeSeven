@@ -11,9 +11,12 @@ import { prices } from '../../flagship/real/prices.js';
 import { createRealGame } from '../../flagship/real/realGame.js';
 import { weeksToPlay } from '../../flagship/real/weeks.js';
 import { createSampleGame } from '../../flagship/sample/sampleGame.js';
+import { useMedia } from './parts/useMedia';
 import { weekName } from './words';
 
 const SAMPLE = 'sample';
+/** A phone or a tablet. */
+const HANDHELD = '(pointer: coarse)';
 
 /** What stands on top of every page. `lost` is the real week that could not be played. */
 function lineOf({ id, lost }, { done, of, bars, stoppedAt }) {
@@ -30,7 +33,7 @@ const saidOf = ({ id, lost }, { days, bars }, line) => (lost ? line : id === SAM
  */
 export function useWeeks({ startAt, calm = false }) {
   const [past, setPast] = useState(() => weeksToPlay(Date.now()).map((week) => ({ id: week[0].date, label: weekName(week), line: 'Real prices', week })));
-  const [on, setOn] = useState(() => ({ id: SAMPLE, game: createSampleGame({ startAt, calm }) })), now = useSyncExternalStore(prices.subscribe, prices.snapshot), line = lineOf(on, now);
+  const [on, setOn] = useState(() => ({ id: SAMPLE, game: createSampleGame({ startAt, calm }) })), now = useSyncExternalStore(prices.subscribe, prices.snapshot), line = lineOf(on, now), handheld = useMedia(HANDHELD);
 
   const open = (id, { loadout }) => {
     const one = past.find((w) => w.id === id), game = one && createRealGame({ week: one.week, prices, loadout, calm });
@@ -41,11 +44,17 @@ export function useWeeks({ startAt, calm = false }) {
   useEffect(() => {
     if (on.id === SAMPLE) return undefined;
     const follow = () => { if (!on.game.catchUp()) open(on.id, on.game.snapshot()); }; // it opens the sample: this week cannot be played
-    const deaf = prices.subscribe(follow), enough = prices.want();
+    const deaf = prices.subscribe(follow);
+    let enough = null;
+    // A phone that shows something else cuts off what is on its way to this page, and one price that does not come ends the
+    // week. So there they are asked for only while the game is on the screen. A computer goes on behind another tab.
+    const ask = () => { if (!handheld || !document.hidden) enough ??= prices.want(); else { enough?.(); enough = null; } };
+    ask();
+    document.addEventListener('visibilitychange', ask);
     follow();
-    return () => { deaf(); enough(); };
+    return () => { document.removeEventListener('visibilitychange', ask); deaf(); enough?.(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a week is followed from the moment it is on until another one is
-  }, [on]);
+  }, [on, handheld]);
 
   const options = [{ id: SAMPLE, label: 'Sample week', line: 'Made up' }, ...(now.stoppedAt ? [] : past)];
   return { game: on.game, line, said: saidOf(on, now, line), weeks: options.length > 1 ? { options, value: on.id, onPick: (id) => { if (id !== on.id) open(id, on.game.snapshot()); } } : null };

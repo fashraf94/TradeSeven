@@ -25,8 +25,6 @@ const MILLION = 1e6;
 
 /** A move in percent, to a millionth of one. */
 const moveOf = (price, last) => Math.round((price / last - 1) * 1e8) / 1e6;
-/** Several bars as one. */
-const joined = (bars) => ({ open: bars[0].open, high: Math.max(...bars.map((b) => b.high)), low: Math.min(...bars.map((b) => b.low)), close: bars[bars.length - 1].close, volume: bars.reduce((sum, b) => sum + b.volume, 0) });
 
 /**
  * A stock's days on the scale of the last one before the week: `before` it, oldest first, and one for each day of the week
@@ -43,7 +41,7 @@ export function standing(days, week) {
  * @param {Object} o
  * @param {Array} o.week                             its trading days (../week.js weekSessions), all of them full ones
  * @param {Map<string, Array>} o.days                every stock's days (answers.js readDays)
- * @param {Map<string, Array>|null} o.bars           every stock's bars (answers.js readBars); null until they are there, which the first bell has to wait for
+ * @param {Map<string, Array>|null} o.bars           every stock's half hours (answers.js readBars); null until they are there, which the first bell has to wait for
  * @param {(symbol: string) => Object} o.stockOf     a stock or a fund, with its normal day
  */
 export function marketOf({ week, days, bars, stockOf }) {
@@ -55,16 +53,14 @@ export function marketOf({ week, days, bars, stockOf }) {
    */
   const dayOf = once((symbol, day) => {
     const row = standOn(symbol).days[day], { openMs, closeMs } = week[day], all = (bars.get(symbol) || []).filter((b) => b.at >= openMs && b.at < closeMs);
-    if (!row || !all.length) return null;
-    // the bars are counted in the shares of their own day, or in today's: the official close says which
-    const raw = row.close / row.by, off = raw / all[all.length - 1].close, by = row.by * (off > SAME || off < 1 / SAME ? off : 1), slots = Array.from({ length: CLOSE }, () => []);
-    all.forEach((b) => slots[Math.floor((b.at - openMs) / HALF_HOUR)].push(b));
-    if (slots.filter((s) => s.length).length < ENOUGH) return null;
-    let last = slots[0].length ? null : row.open;
-    const halfHours = slots.map((slot, k) => {
-      const bar = slot.length ? joined(slot) : null, b = bar ? { open: bar.open * by, high: bar.high * by, low: bar.low * by, close: bar.close * by, volume: bar.volume / by / MILLION } : { open: last, high: last, low: last, close: last, volume: 0 };
+    if (!row || all.length < ENOUGH) return null;
+    // they are counted in the shares of their own day, or in today's: the official close says which
+    const raw = row.close / row.by, off = raw / all[all.length - 1].close, by = row.by * (off > SAME || off < 1 / SAME ? off : 1);
+    let last = row.open;
+    const halfHours = Array.from({ length: CLOSE }, (_, k) => {
+      const at = timeOf(day, k), bar = all.find((b) => b.at === at), b = bar ? { open: bar.open * by, high: bar.high * by, low: bar.low * by, close: bar.close * by, volume: bar.volume / by / MILLION } : { open: last, high: last, low: last, close: last, volume: 0 };
       last = b.close;
-      return { at: timeOf(day, k), ...b };
+      return { at, ...b };
     });
     return { at: [halfHours[0].open, ...halfHours.slice(0, -1).map((b) => b.close), row.close], halfHours };
   });

@@ -80,10 +80,13 @@ describe('a week that cannot be played', () => {
     const few = (symbol) => { const { days } = pricesOf(BAR), before = days.get(symbol).filter((d) => d.date < WEEK[0].date), from = before[before.length - 30].date; return without(BAR, 'days', symbol, (d) => d.date >= from); };
     expect(few('GEV')).toBeNull();
     expect(few('XLU')).toBeNull();
+    for (const left of [0, 1, 14, 15, 54]) { const { days } = pricesOf(BAR), before = days.get('GEV').filter((d) => d.date < WEEK[0].date).slice(-left || Infinity).map((d) => d.date); expect([left, without(BAR, 'days', 'GEV', (d) => d.date >= WEEK[0].date || before.includes(d.date))]).toEqual([left, null]); }
   });
 
   it('is one where the market itself lacks a day, in its days or in its half hours', () => {
     expect(without(BAR, 'days', 'SPY', (d) => d.date !== WEEK[2].date)).toBeNull();
+    const { days } = pricesOf(BAR, 'days'), gap = new Map(days).set('SPY', days.get('SPY').filter((d) => d.date !== WEEK[2].date));
+    expect([days, gap].map((list) => !!realWeek({ week: WEEK, days: list, coming: { left: 1 } }))).toEqual([true, false]); // it is known before the first half hour is there
     expect(without(BAR, 'bars', 'SPY', (b) => b.at < WEEK[2].openMs || b.at > WEEK[2].closeMs)).toBeNull();
     expect(without(BAR, 'bars', 'XLU', (b) => b.at < WEEK[2].openMs || b.at > WEEK[2].closeMs)).not.toBeNull(); // a fund only stands still
   });

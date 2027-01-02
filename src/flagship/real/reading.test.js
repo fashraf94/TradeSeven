@@ -57,6 +57,8 @@ describe('what a chart looks like', () => {
   /** Closes that move by these percents a day: [[days, percent], ...]. */
   const walk = (...parts) => { const list = [100]; for (const [days, pct] of parts) for (let k = 0; k < days; k += 1) list.push(list[list.length - 1] * (1 + pct / 100)); return list; };
   const NORMAL = 2, read = (...parts) => readStock(around(walk(...parts)), NORMAL);
+  /** So much a day that four weeks of it make this many normal days. */
+  const fourWeeksOf = (moves) => ((1 + (moves * NORMAL) / 100) ** (1 / 20) - 1) * 100;
 
   it('says what its days did', () => {
     expect(read([60, 0.3]).setup).toBe('up'); // a steady climb, with no old high in the way
@@ -71,10 +73,28 @@ describe('what a chart looks like', () => {
     expect([slipped.setup, fell.setup]).toEqual(['sideways', 'falling']);
   });
 
-  it('calls a long fall one even while the averages still point up', () => {
+  it('calls a climb one from one and a half normal days in four weeks on, and coming back after a fall a turn from there on', () => {
+    expect([1.46, 1.54].map((moves) => read([60, fourWeeksOf(moves)]).setup)).toEqual(['sideways', 'up']);
+    expect([1.46, 1.54].map((moves) => read([35, -0.8], [25, fourWeeksOf(moves)]).setup)).toEqual(['sideways', 'turning']); // its 20 day average is still under the 50 day one
+  });
+
+  it('calls a long fall one even while the averages still point up: three normal days in four weeks', () => {
     const long = read([50, 0.5], [10, -1.4]), short = read([58, 0.5], [2, -0.9]);
     expect(long.setup).toBe('falling');
     expect(short.setup).not.toBe('falling');
+    expect([-2.92, -3.08].map((moves) => read([40, 0.6], [20, fourWeeksOf(moves)]).setup)).toEqual(['sideways', 'falling']);
+  });
+
+  it('says it broke out as long as it is not under the old high again', () => {
+    const before = walk([40, 0], [6, 1], [8, -0.6]), high = Math.max(...before) * 1.0025, ends = (...last) => readStock(around([...before, ...last]), NORMAL).setup;
+    expect([ends(high * 1.01, high), ends(high * 1.01, high * 0.9999)]).toEqual(['breakout', 'up']);
+  });
+
+  it('scores a chart by how far it went in four weeks and how far it is from its high', () => {
+    // 72 for a chart that went nowhere and is 1.7 normal days from its high, 2.4 for every normal day up, 4 for every one nearer to the high, which is a quarter of a percent over the highest close here
+    expect(read([60, 0]).chart).toBe(78); // 72 + 4 x (1.7 - 0.125) = 78.3
+    expect(read([60, fourWeeksOf(2.5)]).chart).toBe(84); // 78.3 + 2.4 x 2.5 = 84.3
+    expect(read([40, 0], [20, fourWeeksOf(-2)]).chart).toBe(66); // 72 - 2.4 x 2 + 4 x (1.7 - 2.12) = 65.5
   });
 
   it('scores a climb near its high over one that fell far from it, from 50 to 95', () => {

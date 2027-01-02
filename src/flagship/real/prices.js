@@ -19,13 +19,13 @@ import { SYMBOLS } from './realWeek.js';
 
 /**
  * How much is asked for while a page is open, and how fast, in ms. The route answers 30 requests a minute from one address.
- * The next request goes out 2.5 seconds after one that reached it was sent: 24 a minute, which leaves 6 for the player's own
- * charts. One that the cache in front of the route has answered never reached it, and is followed half a second after its
- * answer. Nobody waits longer than half a minute for an answer.
+ * The next request goes out 2.6 seconds after one that reached it was sent, so no minute ever holds more than 24, which
+ * leaves 6 for the player's own charts. One that the cache in front of the route has answered never reached it, and is
+ * followed half a second after its answer. Nobody waits longer than half a minute for an answer.
  */
-export const LIMITS = Object.freeze({ most: 100, apart: 2500, apartCached: 500, patience: 30_000 });
+export const LIMITS = Object.freeze({ most: 100, apart: 2600, apartCached: 500, patience: 30_000 });
 
-/** All a week needs, in the order it is asked for: every series' days, which the draft waits for, then the half hours, which the first bell waits for. */
+/** All a week needs, in the order it is asked for: every series' days, which the draft waits for, then the bars, which the first bell waits for. */
 const WANTED = Object.keys(ASKS).flatMap((what) => SYMBOLS.map((symbol) => ({ symbol, what })));
 const READ = Object.freeze({ days: readDays, bars: readBars });
 const addressOf = ({ symbol, what }) => `/api/stocks/historical?symbol=${symbol}&timeframe=${ASKS[what].timeframe}&days=${ASKS[what].days}`;
