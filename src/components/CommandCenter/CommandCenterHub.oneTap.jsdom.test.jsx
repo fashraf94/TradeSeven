@@ -3,10 +3,9 @@
 // src/components/CommandCenter/CommandCenterHub.oneTap.jsdom.test.jsx
 //
 // A double tap on "Start a new idea", or on "Open Plans", in Monitoring is one tap (the plan thread's page of Jan 1, 2027), in the connected hub at both
-// sites, with the Connections tab there and with its switch off: where the second half comes down, nothing is picked, started, followed or opened, the
-// words in the box stand, and the focus stays where one tap puts it. What is no second half goes through, and so does every press from the keyboard. The
-// rule is hub/oneTap.js's; Connections' own double taps are CommandCenterHub.connections.jsdom.test.jsx's. What lies under the finger was measured in a
-// browser.
+// sites, whatever CONNECTIONS_MODE says: where the second half comes down, nothing is picked, started, followed or opened, the box stands as it was, and
+// the focus stays where one tap puts it. What is no second half goes through, and so does every press from the keyboard. The rule is hub/oneTap.js's;
+// Connections' own double taps are CommandCenterHub.connections.jsdom.test.jsx's. What lies under the finger was measured in a browser.
 
 import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +45,7 @@ const OFFERS = [{ id: 'one', text: 'One offer', why: 'A made-up reason.' }, { id
 const NEW_IDEA = '[data-hub-monitor-act="newIdea"]';
 const OPEN_PLANS = '[data-hub-open-plans]';
 const OFFER = '[data-hub-plans-offer]';
+const FIND = '[data-hub-plans-find]';
 const FOLLOW = '[data-hub-plan-action="follow"]';
 
 let layout;
@@ -82,18 +82,30 @@ afterEach(() => {
   expect(thrown).toEqual([]);
 });
 
-/** A press, so many milliseconds into the row and at a spot of the window. `detail` 0 is one from the keyboard, which is a click alone. */
-async function press(target, ms, { x = 100, y = 100, detail = 1 } = {}) {
-  const el = typeof target === 'string' ? q(target) : target;
-  const send = (kind, at) => {
-    const event = new MouseEvent(kind, { bubbles: true, cancelable: true, detail, clientX: x, clientY: y });
-    Object.defineProperty(event, 'timeStamp', { value: start + at });
-    act(() => { el.dispatchEvent(event); });
-    return event;
-  };
-  // As a browser has it: the press that goes down gives the focus to what lies there, unless that is held back.
-  if (detail !== 0 && !send('mousedown', ms - 60).defaultPrevented) act(() => { el.closest('button, a, textarea, [tabindex]')?.focus(); });
-  send('click', ms);
+/** An event of a press, so many milliseconds into the row; whether it was held back. */
+function send(el, kind, ms, detail, { x = 100, y = 100 } = {}) {
+  const event = new MouseEvent(kind, { bubbles: true, cancelable: true, detail, clientX: x, clientY: y });
+  Object.defineProperty(event, 'timeStamp', { value: start + ms });
+  act(() => { el.dispatchEvent(event); });
+  return event.defaultPrevented;
+}
+const at = (target) => (typeof target === 'string' ? q(target) : target);
+/**
+ * A press by a finger or a mouse, as a browser sends it: the pointer goes down, then the mouse, and the click comes as it is let go (`up` null: it never
+ * does). A button that is off hears of the pointer alone. The focus goes to what lies there, or to what holds that, unless all that went down is held back.
+ */
+async function press(target, down, { up = down + 60, ...spot } = {}) {
+  const el = at(target);
+  const button = el.closest('button');
+  const isOff = button?.disabled === true;
+  const held = [send(el, 'pointerdown', down, 0, spot), isOff || send(el, 'mousedown', down, 1, spot)];
+  if (held.includes(false)) act(() => { (isOff ? button.parentElement : el).closest('button, a, textarea, [tabindex]')?.focus(); });
+  if (!isOff && up !== null) send(el, 'click', up, 1, spot);
+  await settle();
+}
+/** A press from the keyboard: a click alone, which counts no press. */
+async function key(target, ms) {
+  send(at(target), 'click', ms, 0);
   await settle();
 }
 /** The founder's test account, which has Connections where its switch says so: words in the box, then Monitoring. */
@@ -101,7 +113,7 @@ async function toMonitoring(site, body) {
   f.route.on.list = good(asOwner({ ...body, offers: OFFERS }));
   layout.state.followedWidth = site === 'mobile' ? 362 : 932;
   mounted = await openHub(CommandCenterHub, site, layout);
-  expect(sections().some((el) => el.textContent.startsWith('Connections'))).toBe(f.connections === 'listed');
+  expect(sections().some((el) => el.textContent.startsWith('Connections'))).toBe(f.connections !== 'off');
   await pickSection('Plans');
   await type(WORDS);
   await pickSection('Monitoring');
@@ -115,71 +127,121 @@ async function toNewIdea() {
 const field = () => q('[data-hub-plans-words]');
 /** What was sent, and not only read. */
 const sent = () => f.route.calls.filter((call) => call.body !== null && call.body.op !== 'read').map((call) => call.name);
-/** What the player has: the section, the words in the box, whether an offer is picked, a sheet over it all, whether the box has the focus, and what was sent. */
-const now = () => [sectionOn(), field()?.value, q(`${OFFER}[aria-pressed="true"]`) !== null, q('[role="dialog"]') !== null, document.activeElement === field(), sent()];
-const AS_ONE_TAP = ['Plans', WORDS, false, false, true, []];
+/** What has the focus: the box, or a section's name, or another thing by its tag. */
+function focused() {
+  const on = document.activeElement;
+  return on === field() ? 'the box' : on.dataset.hubBookTab ?? on.tagName;
+}
+/** What the player has: the section, the words in the box, whether an offer is picked, a sheet over it all, the focus, and what was sent. */
+const now = () => [sectionOn(), field()?.value, q(`${OFFER}[aria-pressed="true"]`) !== null, q('[role="dialog"]') !== null, focused(), sent()];
+const asOneTap = (words, focus = 'the box') => ['Plans', words, false, false, focus, []];
 
-describe.each(SITES.flatMap((site) => ['listed', 'off'].map((mode) => [site, mode])))('a double tap in Monitoring is one tap, %s, Connections %s', (site, mode) => {
+describe.each(SITES.flatMap((site) => ['listed', 'off', 'everyone'].map((mode) => [site, mode])))('a double tap in Monitoring is one tap, %s, Connections %s', (site, mode) => {
   beforeEach(() => { f.connections = mode; });
 
-  it('"Start a new idea": wherever its second half comes down, the words stand, nothing is picked, started or opened, and the box has the focus', async () => {
+  it('"Start a new idea": wherever its second half comes down, the box stands as it was and has the focus, and nothing is picked, started or opened', async () => {
     await toMonitoring(site, A.boardEnded);
-    for (const [target, ms, spot] of [
+    const last = SAME_TAP_MS - 1;
+    for (const [words, seconds] of [
       // Each thing that was under the finger in a browser: an offer, "Find plans", the way back, a name in the row, a half of the band, and an empty place.
-      [OFFER, 200], ['[data-hub-plans-find]', 200], ['[data-hub-open-monitoring]', 200], ['[data-hub-book-tab="setups"]', 200], ['[data-hub-band-open]', 200], ['[data-hub-book-panel]', 200],
-      // The last moment, and a little beside the first spot.
-      [OFFER, SAME_TAP_MS - 1, { x: 125, y: 125 }], ['[data-hub-plans-find]', SAME_TAP_MS - 1, { x: 75, y: 125 }],
+      // Then the last moment, a little beside the first spot; and a press that goes down in time and is let go late.
+      [WORDS, [
+        [OFFER, 200], [FIND, 200], ['[data-hub-open-monitoring]', 200], ['[data-hub-book-tab="setups"]', 200], ['[data-hub-band-open]', 200], ['[data-hub-book-panel]', 200],
+        [OFFER, last, { x: 125, y: 125 }], [FIND, last, { x: 75, y: 125 }], [OFFER, last, { up: 2 * SAME_TAP_MS }],
+      ]],
+      // Nothing typed yet: "Find plans" is off.
+      ['', [[FIND, 200], [OFFER, 200]]],
     ]) {
-      await toNewIdea();
-      await press(NEW_IDEA, 0);
-      expect(now()).toEqual(AS_ONE_TAP);
-      await press(target, ms, spot);
-      expect(now(), `${target} ${ms} ${JSON.stringify(spot)}`).toEqual(AS_ONE_TAP);
+      await pickSection('Plans');
+      await type(words);
+      for (const [target, down, how] of seconds) {
+        await toNewIdea();
+        await press(NEW_IDEA, -60);
+        expect([now(), q(FIND).disabled]).toEqual([asOneTap(words), words === '']);
+        await press(target, down, how);
+        expect(now(), `"${words}" ${target} ${down} ${JSON.stringify(how)}`).toEqual(asOneTap(words));
+      }
     }
   });
 
   it('a press that is one of its own goes through: later, at another spot, or from the keyboard, also right after a finger\'s', async () => {
     await toMonitoring(site, A.boardEnded);
-    for (const [first, ms, second] of [
-      [{}, SAME_TAP_MS, {}], [{}, 200, { y: 141 }], [{}, 200, { detail: 0 }], [{ detail: 0 }, 200, { detail: 0 }], [{ detail: 0 }, 200, {}],
+    const finger = (down, how) => (target) => press(target, down, how);
+    const enter = (ms) => (target) => key(target, ms);
+    for (const [says, first, second] of [
+      ['half a second later', finger(-60), finger(SAME_TAP_MS)], ['41 px below', finger(-60), finger(200, { y: 141 })], ['41 px beside', finger(-60), finger(200, { x: 141 })],
+      ['a key after a finger', finger(-60), enter(200)], ['a key twice', enter(0), enter(200)], ['a finger after a key', enter(0), finger(200)],
     ]) {
       await toNewIdea();
-      await press(NEW_IDEA, 0, first);
-      expect(now()).toEqual(AS_ONE_TAP);
-      await press(OFFER, ms, second);
-      expect(now().slice(0, 3), JSON.stringify([first, ms, second])).toEqual(['Plans', OFFERS[0].text, true]);
+      await first(NEW_IDEA);
+      expect(now(), says).toEqual(asOneTap(WORDS));
+      await second(OFFER);
+      expect(now().slice(0, 3), says).toEqual(['Plans', OFFERS[0].text, true]);
       await type(WORDS);
     }
   });
 
-  it('"Open Plans": its second half follows no plan that was left open there, and takes nothing of the box; from the keyboard both go through', async () => {
+  it('"Open Plans": its second half follows no plan that was left open there, takes nothing of the box and moves no focus; from the keyboard both go through', async () => {
     await toMonitoring(site, A.boardChoose);
-    for (const target of [OFFER, '[data-hub-plans-find]']) {
+    for (const target of [OFFER, FIND]) {
       start += 60_000;
-      await press(OPEN_PLANS, 0);
+      await press(OPEN_PLANS, -60);
+      // One tap here gives the focus to the section's name, not to the box.
+      expect(now()).toEqual(asOneTap(WORDS, 'plans'));
       await press(target, 200);
-      expect(now().filter((_, i) => i !== 4), target).toEqual(['Plans', WORDS, false, false, []]);
+      expect(now(), target).toEqual(asOneTap(WORDS, 'plans'));
       await pickSection('Monitoring');
     }
     await pickSection('Plans');
     await tap('[data-hub-plan-row]');
-    for (const [detail, expected] of [[1, []], [0, ['follow']]]) {
+    for (const [first, second, expected] of [[(el) => press(el, -60), (el) => press(el, 200), []], [(el) => key(el, 0), (el) => key(el, 200), ['follow']]]) {
       start += 60_000;
       await pickSection('Monitoring');
-      await press(OPEN_PLANS, 0, { detail });
+      await first(OPEN_PLANS);
       expect([sectionOn(), q(FOLLOW) !== null]).toEqual(['Plans', true]);
-      await press(FOLLOW, 200, { detail });
+      await second(FOLLOW);
       expect(sent()).toEqual(expected);
     }
   });
+});
 
-  it('no other button of Monitoring is held: right after "See why" a press at the same spot does what it does', async () => {
+describe.each(SITES)('what the guard leaves as it was, %s', (site) => {
+  beforeEach(() => { f.connections = 'listed'; });
+
+  it.each([['"See why"', A.boardEnded, P.stopped, 'check', 'why'], ['"Open the plan"', A.boardFollowing, P.followed, 'idea', 'open']])(
+    'Monitoring\'s other way %s is not held: a press right after it, at the same spot, does what it does', async (_, board, page, slide, act_) => {
+      await toMonitoring(site, board);
+      f.route.on.readPlan = good(page);
+      start += 60_000;
+      await tap(`[data-hub-monitor-name="${slide}"]`);
+      await press(`[data-hub-monitor-act="${act_}"]`, -60);
+      expect([sectionOn(), q('[data-hub-plan-page]') !== null]).toEqual(['Plans', true]);
+      await press('[data-hub-plan-back]', 200);
+      expect(sectionOn()).toBe('Monitoring');
+    },
+  );
+
+  it('what only went down on "Start a new idea", a scroll or a press let go beside it, is no first half: the next press there does what it does', async () => {
     await toMonitoring(site, A.boardEnded);
     f.route.on.readPlan = good(P.stopped);
     await toNewIdea();
-    await press('[data-hub-monitor-act="why"]', 0);
-    expect([sectionOn(), q('[data-hub-plan-page]') !== null]).toEqual(['Plans', true]);
-    await press('[data-hub-plan-back]', 200);
+    await press(NEW_IDEA, 0, { up: null });
     expect(sectionOn()).toBe('Monitoring');
+    await press('[data-hub-monitor-act="why"]', 100);
+    expect([sectionOn(), q('[data-hub-plan-page]') !== null]).toEqual(['Plans', true]);
+  });
+
+  it('a press that was held holds nothing after it: the next one goes through, also a screen reader\'s, which can click with no pointer going down', async () => {
+    await toMonitoring(site, A.boardEnded);
+    await toNewIdea();
+    await press(NEW_IDEA, -60);
+    // A third press this soon after the first is held as the second is.
+    for (const down of [200, 400]) {
+      await press(OFFER, down);
+      expect(now(), `${down}`).toEqual(asOneTap(WORDS));
+    }
+    send(q(OFFER), 'click', SAME_TAP_MS, 1);
+    await settle();
+    expect(now().slice(0, 3)).toEqual(['Plans', OFFERS[0].text, true]);
   });
 });

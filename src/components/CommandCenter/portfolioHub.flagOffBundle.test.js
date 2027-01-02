@@ -504,8 +504,8 @@ const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLA
 const FORM_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the form switch's sites it holds]
   [SCOPE, ['default'], 1],
-  // Monitoring's guard against a double tap (the plan thread's page of Jan 1, 2027): four more, the click and the press going down at both sites.
-  [HUB, ['default'], 6],
+  // Monitoring's guard against a double tap (the plan thread's page of Jan 1, 2027): two more, on the shell at both sites.
+  [HUB, ['default'], 4],
   // The Connections tab (the plan thread's page of Dec 30, 2026): five more, its panel and what makes a double tap one at both sites, and the row that slides.
   ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 32],
   // Monitoring as its own section (the go of Dec 28, 2026): the agent sheet's door, which says Plans for a player with the five.

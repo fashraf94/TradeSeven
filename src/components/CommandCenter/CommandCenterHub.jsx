@@ -488,8 +488,7 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
         data-hub-width={width ?? ''}
         data-hub-modal-open={runtime.modalOpen ? '' : undefined}
         tabIndex={-1}
-        onClickCapture={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? oneTapIntoPlans : undefined}
-        onMouseDownCapture={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? oneTapIntoPlans : undefined}
+        {...(SHARED_RESEARCH_FORM_MODE === 'allowlist' ? oneTapIntoPlans : null)}
         style={{
           ...rootStyle, height: '100dvh', overflowY: 'auto', overflowX: 'hidden', paddingBottom: placement.scrollClearance,
           // Focus scrolling keeps a focused row clear of the sticky tab row and of the strip and nav (S1 review L3-5).
@@ -839,8 +838,7 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
         data-hub-width={width ?? ''}
         data-hub-modal-open={runtime.modalOpen ? '' : undefined}
         tabIndex={-1}
-        onClickCapture={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? oneTapIntoPlans : undefined}
-        onMouseDownCapture={SHARED_RESEARCH_FORM_MODE === 'allowlist' ? oneTapIntoPlans : undefined}
+        {...(SHARED_RESEARCH_FORM_MODE === 'allowlist' ? oneTapIntoPlans : null)}
         style={{ ...rootStyle, minHeight: '100vh', overflowX: 'hidden' }}
       >
         <HubHeader dateText={shared.dateText} name={shared.name} gutter={desktop || tablet ? 28 : gutter} onOpenProfile={actions.openProfile} onReportBug={actions.reportBug} />
