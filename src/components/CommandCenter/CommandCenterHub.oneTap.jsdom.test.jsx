@@ -4,7 +4,7 @@
 //
 // A double tap on "Start a new idea", or on "Open Plans", in Monitoring is one tap (the plan thread's page of Jan 1, 2027), in the connected hub at both
 // sites, whatever CONNECTIONS_MODE says: where the second half comes down, nothing is picked, started, followed or opened, the box stands as it was, and
-// the focus stays where one tap puts it. What is no second half goes through, and so does every press from the keyboard. The rule is hub/oneTap.js's;
+// the focus stays where one tap puts it. What is no second half goes through, and so does every press from the keyboard. The rule is sections/MonitorParts.jsx's;
 // Connections' own double taps are CommandCenterHub.connections.jsdom.test.jsx's. What lies under the finger was measured in a browser.
 
 import React, { act } from 'react';

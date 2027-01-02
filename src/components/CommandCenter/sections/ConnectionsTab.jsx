@@ -11,9 +11,9 @@
 //     boxIsOff), or a start is out, nothing is put in and nothing is closed: the player's own words stay. Either way Plans opens, and the box is asked
 //     for, so it has the focus where it stands.
 //   - AN OFFER GOES ALONG only when the server offers it now, by its id and with the very words the place has.
-//   - A DOUBLE TAP IS ONE TAP (`oneTap`, a guard of hub/oneTap.js, held by BookLayout.jsx on what holds the panel). Its first half can take away what was
-//     pressed: another place is in the middle, or Plans has opened. Its second half would take what stands there now, a company, an offer or a plan, which
-//     the player never chose.
+//   - A DOUBLE TAP IS ONE TAP (`oneTap`, by the rule in MonitorParts.jsx, held by BookLayout.jsx on what holds the panel). Its first half can take away
+//     what was pressed: another place is in the middle, or Plans has opened. Its second half would take what stands there now, a company, an offer or a
+//     plan, which the player never chose.
 // On the phone the Deploy strip steps aside, as on Plans.
 // No effect, timer, listener or observer.
 
@@ -24,11 +24,11 @@ import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C } from '../hub/hubStyle';
 import { loadConnections } from '../hub/loadConnections';
 import { MONITOR_COPY as M } from '../hub/monitorCopy';
-import { oneTapOn } from '../hub/oneTap';
 import { CONNECTIONS_TAB, PLANS_TAB, stripAsideCss } from '../hub/plansTabs';
 import { HubButton } from '../HubParts';
 import { BodyBoundary, createBodyLoader } from '../SharedResearchSheet';
 import { boxIsOff } from './DirectionBox';
+import { oneTapOn } from './MonitorParts';
 
 /** What was taken goes into the box on Plans where it can, and Plans opens. */
 export function toBox({ plans, onSelectTab }, text, offeredId = null) {

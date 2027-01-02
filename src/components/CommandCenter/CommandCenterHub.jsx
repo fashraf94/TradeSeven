@@ -204,11 +204,9 @@ import { bookMarketWordOf } from './hub/bookHeader';
 // The round before the flip (spec PH-61; Amendment F PH-65): on the phone that first line takes the design's short date ("Fri 27 Nov"), of
 // the same read's instant as the word; the wide layouts keep today's date. A literal ternary at the phone header's own prop.
 import { formatHubShortDate } from './hub/hubDate';
-// The Plans tab, session 1: the form switch, read as a literal at its lines below, and when the notice's sheet has lapsed.
+// The Plans tab, session 1: the form switch, read as a literal at its two lines below, and when the notice's sheet has lapsed.
 import { SHARED_RESEARCH_FORM_MODE } from '../../config/sharedResearchFlags';
 import { plansSheetLapsed } from './hub/plansTabs';
-// A double tap on one of two of Monitoring's ways into Plans is one tap: the shell holds their guard, at both sites.
-import { oneTapIntoPlans } from './hub/oneTap';
 
 /** Shadow's box per composition (the design: 340 desktop, 260 tablet, 200 phone — 196 under 375 px). */
 export function shadowSizeFor(composition, width) {
@@ -488,7 +486,6 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
         data-hub-width={width ?? ''}
         data-hub-modal-open={runtime.modalOpen ? '' : undefined}
         tabIndex={-1}
-        {...(SHARED_RESEARCH_FORM_MODE === 'allowlist' ? oneTapIntoPlans : null)}
         style={{
           ...rootStyle, height: '100dvh', overflowY: 'auto', overflowX: 'hidden', paddingBottom: placement.scrollClearance,
           // Focus scrolling keeps a focused row clear of the sticky tab row and of the strip and nav (S1 review L3-5).
@@ -838,7 +835,6 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
         data-hub-width={width ?? ''}
         data-hub-modal-open={runtime.modalOpen ? '' : undefined}
         tabIndex={-1}
-        {...(SHARED_RESEARCH_FORM_MODE === 'allowlist' ? oneTapIntoPlans : null)}
         style={{ ...rootStyle, minHeight: '100vh', overflowX: 'hidden' }}
       >
         <HubHeader dateText={shared.dateText} name={shared.name} gutter={desktop || tablet ? 28 : gutter} onOpenProfile={actions.openProfile} onReportBug={actions.reportBug} />
