@@ -21,8 +21,8 @@ export function normalDayOf(days) {
   return Number(between(1, 0.7 * mean(far) + 0.3 * mean(far.slice(-5)), 15).toFixed(2));
 }
 
-/** In normal days over the four weeks: how much of a move is a climb, and how much of one is a fall whatever its averages say. */
-const CLIMB = 1.5, FALL = 3;
+/** In normal days over the four weeks: how much of a move is a climb, how much of one is a fall, and how much of one is a fall whatever its averages say. */
+const CLIMB = 1.5, SLIDE = 1, FALL = 3;
 /** The score of a chart that went nowhere and is as far from its high as most are; what a normal day up over the four weeks adds, and what a normal day nearer to the high does. */
 const SCORE = Object.freeze({ from: 72, month: 2.4, high: 4, usual: 1.7, least: 50, most: 95 });
 
@@ -30,7 +30,7 @@ const SCORE = Object.freeze({ from: 72, month: 2.4, high: 4, usual: 1.7, least: 
  * What a chart looks like, and how good it is from 50 to 95.
  *   breakout  it closed over an old high in the last three days and is still there
  *   up        over its averages, the short one over the long one, and higher than four weeks ago
- *   falling   under its averages, the short one under the long one; or a long way down in the four weeks
+ *   falling   under its averages, the short one under the long one, and lower than four weeks ago; or a long way down in the four weeks
  *   turning   it had a real dip and is up from it; or it came back over its average after a fall
  *   sideways  none of these
  * @param {Array} days  the days before the week, oldest first (market.js standing)
@@ -43,7 +43,7 @@ export function readStock(days, normalDayPct) {
   const over = f.close > f.fast, rising = f.fast > f.slow, { turned } = standOf({ closes, normalDayPct, monthAgo: closes[0] });
   const setup = f.broke && f.close >= f.broke.high.price ? 'breakout'
     : over && rising && month >= CLIMB ? 'up'
-      : !over && month < 0 && (!rising || month <= -FALL) ? 'falling'
+      : !over && month <= (rising ? -FALL : -SLIDE) ? 'falling'
         : turned || (over && !rising && month >= CLIMB) ? 'turning' : 'sideways';
   return { setup, chart: Math.round(between(SCORE.least, SCORE.from + SCORE.month * month + SCORE.high * (fromHigh + SCORE.usual), SCORE.most)) };
 }

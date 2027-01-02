@@ -57,12 +57,12 @@ export const draw = (part, props) => { render(createElement(part, props)); retur
 /** The player leaves, and somebody opens the game afresh. */
 export const reopen = () => { act(() => root.unmount()); root = rootOn(host); };
 
-/** Every test of a file starts with an empty screen and leaves nothing behind: no call, nothing saved, no clock, no complaint of React's. */
-export function onScreen() {
+/** Every test of a file starts with an empty screen and leaves nothing behind: no call, nothing saved, no clock, no complaint of React's. With `now` the day is the test's too, and goes on with its clocks. */
+export function onScreen({ now } = {}) {
   let problems, calls;
   vi.setConfig({ testTimeout: 60_000 }); // a whole week takes a few seconds, and many more on a busy machine
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', ...(now ? ['Date'] : [])], now });
     host = document.createElement('div');
     document.body.append(host);
     root = rootOn(host);

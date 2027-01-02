@@ -68,8 +68,9 @@ const MOVES = [
  * @param {() => number} o.random
  * @param {(ms: number) => void} o.wait lets the store's clocks run
  * @param {(facts: Object, when: string) => void} o.look called at every stop on the way
+ * @param {boolean} [o.pauses]  the player also stops a day that is on and lets it go on, as a real week allows
  */
-export function playAtRandom({ game, random, wait, look }) {
+export function playAtRandom({ game, random, wait, look, pauses = false }) {
   const { act } = game, facts = () => game.snapshot(), see = (when) => look(facts(), when);
   act.setLoadout(anyLoadout(random));
   see('loadout');
@@ -95,7 +96,7 @@ export function playAtRandom({ game, random, wait, look }) {
     see('moved');
     const { phase } = facts();
     if (phase === 'check') { if (random() < 0.7) act.answer(pick(['shadow', 'coach', 'away'], random)); }
-    else if (phase !== 'open' && random() < 0.6) act.play();
+    else if (phase !== 'open' ? random() < 0.6 : pauses && random() < 0.15) act.play();
     wait(Math.floor(random() * 2400));
     see(facts().phase);
   }

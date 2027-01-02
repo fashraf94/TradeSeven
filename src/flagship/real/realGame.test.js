@@ -3,31 +3,17 @@
 // A real week from its first moment, without a price, to the close of its last
 // day. The prices are made up (../__fixtures__/feed.js) and come in by hand.
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NOW } from '../__fixtures__/route.js';
 import { madeUpFeed } from '../__fixtures__/feed.js';
+import { byHand, firstMorning } from '../__fixtures__/real.js';
+import { dice, playAtRandom } from '../__fixtures__/weeks.js';
 import { PICKS } from '../draft.js';
 import { weekSessions } from '../week.js';
-import { readBars, readDays } from './answers.js';
 import { createRealGame } from './realGame.js';
-import { SYMBOLS } from './realWeek.js';
 
 const WEEK = weekSessions('2026-12-14'), SHORT = weekSessions('2026-12-28');
 
-/** A stand-in for prices.js whose answers come in when the test says so. */
-function byHand({ feed = madeUpFeed({ now: NOW }), ...lacks } = {}) {
-  const read = { days: (s) => readDays(feed.answerTo(`/x?symbol=${s}&timeframe=1d&days=400`).body), bars: (s) => readBars(feed.answerTo(`/x?symbol=${s}&timeframe=30m&days=20`).body) };
-  const all = (what) => new Map(SYMBOLS.map((s) => [s, lacks[what]?.(s, read[what](s)) ?? read[what](s)]));
-  const none = { done: 0, of: 100, days: null, bars: null, left: 125_000, stoppedAt: null };
-  let now = none, days, bars;
-  return {
-    snapshot: () => now,
-    some: (done) => { now = { ...now, done, left: 125_000 - (done % 50) * 2500 }; },
-    days: () => { now = { ...none, done: 50, days: days ??= all('days') }; },
-    bars: () => { now = { ...none, done: 100, left: 0, days: days ??= all('days'), bars: bars ??= all('bars') }; },
-    stop: () => { now = { ...now, stoppedAt: 'DECK' }; },
-  };
-}
 const LOADOUT = { coach: 'guardian', push: 'measured', habits: ['calm', 'quality'], direction: 'steady' };
 
 describe('a real week while its prices come in', () => {
@@ -164,5 +150,69 @@ describe('a whole real week', () => {
     act.play();
     expect(now()).toMatchObject({ stage: 'loadout', day: 0, over: false });
     expect(now().state.picks).toEqual([]);
+  });
+});
+
+describe('the clock of a real week', () => {
+  afterEach(() => vi.useRealTimers());
+  const HALF_HOUR = 600; // ms on the screen
+
+  it('runs half hour by half hour, and stands still while the player wants it to', () => {
+    vi.useFakeTimers();
+    const { game, act, now } = firstMorning({ calm: false }), at = () => [now().phase, now().day, now().step];
+    expect(now()).toMatchObject({ phase: 'before', day: 0, paused: false, canPause: true });
+    act.play();
+    vi.advanceTimersByTime(500 + 3 * HALF_HOUR);
+    expect(at()).toEqual(['open', 0, 4]);
+    act.play();
+    expect(now().paused).toBe(true);
+    vi.advanceTimersByTime(60_000);
+    expect(at()).toEqual(['open', 0, 4]);
+    // what the player does meanwhile counts from that moment, and the clock stays where it is
+    const stock = now().lineup(0)[6], style = now().styleAt(stock) === 'bold' ? 'safe' : 'bold';
+    act.setStyle(stock, style);
+    expect([now().styleAt(stock), now().paused, ...at()]).toEqual([style, true, 'open', 0, 4]);
+    // somebody who leaves and comes back finds it as they left it
+    const gone = game.subscribe(() => {});
+    gone();
+    vi.advanceTimersByTime(60_000);
+    expect(at()).toEqual(['open', 0, 4]);
+    act.play();
+    vi.advanceTimersByTime(400);
+    expect([now().paused, ...at()]).toEqual([false, 'open', 0, 5]);
+    vi.advanceTimersByTime(HALF_HOUR);
+    expect(at()).toEqual(['open', 0, 6]);
+  });
+
+  it('stops every evening until the player goes on, and on Wednesday morning for the free agents', () => {
+    vi.useFakeTimers();
+    const { act, now } = firstMorning({ calm: false }), stops = [];
+    for (let n = 0; n < 1000 && !now().over; n += 1) {
+      const { phase, day, step } = now();
+      if (phase !== 'open') {
+        stops.push(`${phase} ${day}`);
+        vi.advanceTimersByTime(60_000);
+        expect(now()).toMatchObject({ phase, day, step }); // it waits
+        if (phase === 'check') act.answer('coach'); else act.play();
+      }
+      vi.advanceTimersByTime(HALF_HOUR);
+    }
+    expect(stops.filter((s) => !s.startsWith('check'))).toEqual(['before 0', 'after 0', 'after 1', 'before 2', 'after 2', 'after 3']);
+  });
+});
+
+describe('a real week in which every choice is a throw of the dice', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each(Array.from({ length: 12 }, (_, k) => [k + 1]))('always ends, and always adds up (%i)', (seed) => {
+    vi.useFakeTimers();
+    const week = seed % 3 ? WEEK : SHORT, prices = byHand({ feed: madeUpFeed({ now: NOW, seed }) });
+    prices.bars();
+    const game = createRealGame({ week, prices }), leave = game.subscribe(() => {});
+    let looks = 0;
+    playAtRandom({ game, random: dice(seed), pauses: true, wait: (ms) => vi.advanceTimersByTime(ms), look: (f) => { looks += 1; if (f.stage === 'week' && looks % 4 === 0) sound(f); } });
+    sound(game.snapshot());
+    expect(game.snapshot()).toMatchObject({ over: true, day: week.length - 1 });
+    leave();
   });
 });
