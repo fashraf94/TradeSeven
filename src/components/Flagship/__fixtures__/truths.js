@@ -9,7 +9,7 @@
 import { vi } from 'vitest';
 import { PATTERNS, PATTERN_IDS } from '../../../flagship/patterns.js';
 import { CHECK, STARS, STYLES, TURN } from '../../../flagship/rules.js';
-import { factsOf } from '../../../flagship/sample/facts.js';
+import { factsOf } from '../../../flagship/__fixtures__/sample.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { MARKET, SLATE, fundOf } from '../../../flagship/sample/slate.js';
 import { dice, playAtRandom } from '../../../flagship/__fixtures__/weeks.js';

@@ -4,7 +4,7 @@
 // to a moment, a moment of a day while it runs, and a stock's own page then.
 
 import { coachOf } from '../../../flagship/coaches.js';
-import { factsOf } from '../../../flagship/sample/facts.js';
+import { factsOf } from '../../../flagship/__fixtures__/sample.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { START, uiReducer } from '../uiState';
 import { analysisModel } from '../model/analysisModel';

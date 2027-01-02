@@ -6,7 +6,7 @@
 // truths.test.js throw once in a hundred weeks. Each is set up here by hand.
 
 import { describe, expect, it } from 'vitest';
-import { factsOf } from '../../../flagship/sample/facts.js';
+import { factsOf } from '../../../flagship/__fixtures__/sample.js';
 import { USUAL } from '../../../flagship/__fixtures__/weeks.js';
 import { answer, during, pageOf, play, ui, week, weekAs } from '../__fixtures__/moments.js';
 import { START, tappedNow } from '../uiState';

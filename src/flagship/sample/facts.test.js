@@ -14,7 +14,7 @@ import { seatOf } from '../draft.js';
 import { fingerprint } from '../__fixtures__/weeks.js';
 import { CHECK, CLOSE, HALF_HOUR, WEEK, barsOf, candlesOf, closeBefore, lastDays, monthPrices, pathOf, priceAt, timeOf, weekly } from './market.js';
 import { coachChecks, coachLine, coachMood, coachReads, coachScore, isStudied, reasonsAtCheck, shadowReads, shadowScore, studyLine, stylesFor, viewsAtCheck, waitFor } from './opinions.js';
-import { factsOf } from './facts.js';
+import { factsOf } from '../__fixtures__/sample.js';
 import { LOADOUT, YOU } from './people.js';
 import { createSampleGame } from './sampleGame.js';
 import { SLATE, stockOf } from './slate.js';

@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { PICKS, seatOf } from '../../../flagship/draft.js';
-import { factsOf } from '../../../flagship/sample/facts.js';
+import { factsOf } from '../../../flagship/__fixtures__/sample.js';
 import { SLATE } from '../../../flagship/sample/slate.js';
 import { USUAL } from '../../../flagship/__fixtures__/weeks.js';
 import { answer, during, pageOf, play, ui, week, weekAs } from '../__fixtures__/moments.js';

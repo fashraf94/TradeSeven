@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { PICKS, seatOf } from '../draft.js';
 import { PLACES, STYLE_BY_PUSH } from '../rules.js';
 import { COACHES, PUSHES, coachOf } from '../coaches.js';
-import { factsOf, nextPick } from './facts.js';
+import { factsOf, nextPick } from '../__fixtures__/sample.js';
 import { CHECK, CLOSE, WEEK } from './market.js';
 import { coachChecks, coachMood, coachScore, fitsDirection, shadowScore, viewsAtCheck } from './opinions.js';
 import { DIRECTIONS, LOADOUT, RIVAL, TEAMS, YOU } from './people.js';

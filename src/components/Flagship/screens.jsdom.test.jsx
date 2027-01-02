@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DOCKED, PHONE, ROOMY, SCREENS, all, breakChart, buttons, caught, dialog, draw, has, isOn, key, lastChart, lastFigure, loaded, onScreen, press, render, reopen, said, scrolls, show, showAs, sound, text, until, wait } from './__fixtures__/onScreen.js';
 import { DRAFT } from '../../flagship/rules.js';
-import { factsOf } from '../../flagship/sample/facts.js';
+import { factsOf } from '../../flagship/__fixtures__/sample.js';
 import { createSampleGame } from '../../flagship/sample/sampleGame.js';
 import FlagshipGame from './FlagshipGame';
 import FlagshipPreview from './FlagshipPreview';

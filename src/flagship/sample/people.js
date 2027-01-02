@@ -30,6 +30,9 @@ export const YOU = 2;
 export const RIVAL = 0;
 export const HOUSE = 3;
 
+/** The two seats ahead of the player have picked already: the draft opens on the player's turn. */
+export const FIRST_PICKS = Object.freeze(['TSLA', 'NVDA']);
+
 /** The player's directions from Ideas: a sentence in the player's words, and how many of their plans it guides there. */
 export const DIRECTIONS = Object.freeze([
   { id: 'power', name: 'Data center power', words: 'Data centers need more power than the grid can give them.', plans: 2 },

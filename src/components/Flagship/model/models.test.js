@@ -48,7 +48,7 @@ vi.mock('../../../flagship/sample/market.js', async (original) => {
 
 import { PICKS, seatOf } from '../../../flagship/draft.js';
 import { PATTERN_IDS } from '../../../flagship/patterns.js';
-import { factsOf } from '../../../flagship/sample/facts.js';
+import { factsOf } from '../../../flagship/__fixtures__/sample.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { STYLES } from '../../../flagship/rules.js';
 import { SLATE } from '../../../flagship/sample/slate.js';

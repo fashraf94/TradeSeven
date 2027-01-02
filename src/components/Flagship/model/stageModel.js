@@ -32,7 +32,7 @@ export function stageModel(facts, large, screen = 'phone') {
   };
 }
 
-/** The day the sample week stops at after its first one (src/flagship/sample/sampleGame.js). */
+/** The day the sample week stops at after its first one (src/flagship/solo/game.js). */
 const NEXT_STOP = 2;
 /** The clock, and what a tap on it does: the sample week is played by its own clock. */
 function clockModel(facts) {

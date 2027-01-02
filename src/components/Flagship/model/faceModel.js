@@ -17,7 +17,7 @@ const fell = (lo) => BUSTS.filter((b) => lo <= -b.at + EPS).length;
 const upTo = (tiers, n) => tiers.slice(0, n).reduce((sum, t) => sum + t.points, 0);
 
 /**
- * @param {Object} facts   the game at this moment (src/flagship/sample/facts.js)
+ * @param {Object} facts   the game at this moment (src/flagship/solo/facts.js)
  * @param {Object} o
  * @param {string} o.symbol
  * @param {number} o.place its place in the lineup, 0 to 6

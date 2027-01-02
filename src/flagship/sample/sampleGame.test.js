@@ -17,7 +17,7 @@ import { PICKS, byPlayer, seatOf } from '../draft.js';
 import { GROUP_MATCHES } from '../cup.js';
 import { COACHES } from '../coaches.js';
 import { USUAL, dice, playAtRandom } from '../__fixtures__/weeks.js';
-import { factsOf, teamChoice } from './facts.js';
+import { factsOf, teamChoice } from '../__fixtures__/sample.js';
 import { STARTS, createSampleGame } from './sampleGame.js';
 import { SLATE } from './slate.js';
 import { CHECK, CLOSE, HALF_HOUR, WEEK, timeOf } from './market.js';

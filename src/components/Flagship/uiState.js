@@ -2,7 +2,7 @@
 //
 // WHERE THE PLAYER IS in the game: which tab, what they tapped, what is open
 // over it. It knows nothing about the week itself; that is the game's own state
-// (src/flagship/sample/sampleGame.js). Every move is one line below, so a
+// (src/flagship/solo/game.js). Every move is one line below, so a
 // screen says `ui.see('GEV')` and never sets a field.
 
 import { useMemo, useReducer } from 'react';

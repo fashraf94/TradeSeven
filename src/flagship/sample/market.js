@@ -3,20 +3,17 @@
 // THE SAMPLE WEEK'S MARKET: a made-up price path for every stock and day, the
 // same every time, cut into the half hour bars the rules read (../plan.js).
 //
-// A day is fourteen moments, 9:30 AM to 4:00 PM ET, half an hour apart. There
-// are no opening gaps: a day's first bar starts at the last close.
+// There are no opening gaps: a day's first bar starts at the last close.
 
+import { CHECK, CLOSE, HALF_HOUR, standOf, weekly as inWeeks } from '../solo/moments.js';
 import { weekSessions } from '../week.js';
 import { shapeOf, stockOf } from './slate.js';
 
-/** How long a bar lasts. */
-export const HALF_HOUR = 30 * 60_000;
-
-/** The last moment of a day (the close), and the moment of the plan check. */
-export const CLOSE = 13;
-export const CHECK = 9;
+export { CHECK, CLOSE, HALF_HOUR };
 /** Any week of five full days would do. Only the chart shows its dates. */
 export const WEEK = weekSessions('2027-02-01');
+/** How far apart two teams usually end a day of it, in points. */
+export const DAY_SWING = 105;
 
 /** When a moment of a day is, in epoch ms. */
 export const timeOf = (day, step) => WEEK[day].openMs + step * HALF_HOUR;
@@ -100,20 +97,10 @@ export function monthPrices(symbol) {
   return heights.map((h) => close * (1 + ((h - heights[MONTH]) * size) / 100));
 }
 
-/**
- * What a stock's chart says after some days of the week have closed, worked out from the closes the chart draws: the four
- * weeks before and the days since. Distances are in its normal days.
- */
+/** What a stock's chart says after some days of the week have closed, worked out from the closes the chart draws: the four weeks before and the days since (../solo/moments.js standOf). */
 export function chartOf(symbol, closed) {
-  const closes = [...monthPrices(symbol).slice(1), ...WEEK.slice(0, closed).map((_, day) => closeBefore(symbol, day + 1))], last = closes[closes.length - 1], recent = closes.slice(-20);
-  const days = (from, to) => ((to / from - 1) * 100) / stockOf(symbol).normalDayPct, high = Math.max(...closes), week = closes.slice(-6), low = Math.min(...week);
-  const dropped = recent.some((c, k) => days(Math.max(...recent.slice(0, k + 1)), c) <= -1.5);
-  return {
-    above: last > recent.reduce((a, b) => a + b, 0) / recent.length, higher: last > closes[closes.length - MONTH], // than its 20 day average, and than four weeks ago
-    near: days(high, last) >= -0.5, far: days(high, last) <= -2, // from its high
-    dropped, turned: dropped && days(low, last) >= 0.75 && last > week[week.length - 3], // a real dip in the last four weeks, and up from it now
-    climbs: days(week[0], last) >= 0.5, // over the last five days
-  };
+  const closes = [...monthPrices(symbol).slice(1), ...WEEK.slice(0, closed).map((_, day) => closeBefore(symbol, day + 1))];
+  return standOf({ closes, normalDayPct: stockOf(symbol).normalDayPct, monthAgo: closes[closes.length - MONTH] });
 }
 
 /** How the months before those four weeks went, for each setup and for one that came back over its average: 0 is where the four weeks start, `x` runs from 0 (the oldest day) to 1. */
@@ -172,14 +159,8 @@ export const candlesOf = (symbol, upTo) => [...candlesBefore(symbol), ...(upTo ?
 /** The daily candles of the days that have closed, `closed` of them in the week: what a morning's chart is read from. */
 export const closedCandles = (symbol, closed) => candlesOf(symbol, closed ? { day: closed - 1, step: CLOSE } : null);
 
-/** Five days in one candle, dated by its first day. */
+/** Five days in one candle. Like the daily ones it has its volume as a share of the busiest. */
 export function weekly(candles) {
-  const weeks = [];
-  for (const c of candles) {
-    const w = Math.floor((c.n - 3) / 5), last = weeks[weeks.length - 1];
-    if (last?.w !== w) weeks.push({ ...c, w, from: c.n, to: c.n });
-    else Object.assign(last, { close: c.close, high: Math.max(last.high, c.high), low: Math.min(last.low, c.low), volume: last.volume + c.volume, to: c.n });
-  }
-  const most = Math.max(...weeks.map((c) => c.volume));
-  return weeks.map((c) => ({ ...c, n: (c.from + c.to) / 2, wide: true, volume: c.volume / most }));
+  const weeks = inWeeks(candles), most = Math.max(...weeks.map((c) => c.volume));
+  return weeks.map((c) => ({ ...c, volume: c.volume / most }));
 }

@@ -9,7 +9,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { MISSING, lacks, noPriceFor, theySay, withoutPrice } from '../__fixtures__/live.js';
-import { factsOf } from '../../../flagship/sample/facts.js';
+import { factsOf } from '../../../flagship/__fixtures__/sample.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { holdUp } from '../__fixtures__/truths.js';
 import { START, uiReducer } from '../uiState';
