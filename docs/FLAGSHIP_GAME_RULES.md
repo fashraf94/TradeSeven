@@ -231,11 +231,11 @@ Everything above holds in it. This is what it adds.
 
 ### What real weeks are like
 
-Played with this code: 192 weeks of 2013 to 2018 with each of the six coaches, 1,152 in all. The days are real; the half hours are drawn between each day's real prices, because no older ones are free to use.
+Played with this code: 192 weeks of 2013 to 2018 with each of the six coaches, 1,152 in all, on real daily prices. Thirteen of the forty stocks are not in those prices, so another one stands in for each, and every stock's moves are scaled to the normal day it has in the sample. SPY and each sector's fund are the average of their stocks. The half hours are drawn between each day's real prices, because no older ones are free to use. The player takes the first stock on the board each time and sides with one of the two agents by chance.
 
 | | |
 |---|---|
-| A player who leaves everything to the team wins | 48 to 55% of the weeks, with every coach |
+| That player wins | 48 to 55% of the weeks, with every coach |
 | One day's gap between the two teams | usually up to 130 points, to either side |
 | On Monday evening the player is far behind, or far ahead | 17% and 15% of the weeks |
 | Of a week's 35 plans | 2 to 3 bank their points, 6 to 9 get out, 20 to 26 run to the close |
