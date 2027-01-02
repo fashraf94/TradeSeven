@@ -8,7 +8,7 @@
 
 import { PICKS, byPlayer, roundOf, seatOf } from '../../../flagship/draft.js';
 import { DRAFT } from '../../../flagship/rules.js';
-import { chartWords, commas, likedText, nameOf, sentences, usualDay } from '../words';
+import { chartWords, commas, likedText, nameOf, sentences, usualDay, whose } from '../words';
 import { drawPlan, endsLabel } from './planModel';
 
 /** How many stocks the board shows, best first. */
@@ -17,6 +17,8 @@ const AGENTS = ['shadow', 'coach'];
 
 /** Who somebody is in a sentence: 'Maya', 'The house team'. */
 const named = ({ teams, seats }, seat) => (seat === seats.house ? 'The house team' : teams[seat].manager);
+/** Who picks for another team: the person by hand, or "Maya's team" in the rounds of the agents. Nobody picks by hand for a team of the computer. */
+const picker = ({ teams }, seat, hand) => { const { manager, computer } = teams[seat]; return hand || computer ? manager : `${whose(manager)} team`; };
 /** Which team took a stock that is gone. */
 export const whoTook = (facts, symbol) => named(facts, seatOf(facts.state.picks.indexOf(symbol)));
 
@@ -41,7 +43,7 @@ const COUNT = ['Your team made all seven picks for you.', 'One pick was yours. Y
 export function headOf(facts, turn) {
   const { seats, state } = facts, { draft, chosen } = state, { full, pick, seat, ours, hand, mine } = turn, { talk, last, late } = draft;
   if (full) return { title: 'Your seven are in', ink: 'ink', line: COUNT[chosen.length] };
-  const title = ours ? (hand ? 'Your pick' : "Your team's pick") : seat === seats.house ? 'The house team is picking' : `${named(facts, seat)}${hand ? '' : "'s team"} is picking`;
+  const title = ours ? (hand ? 'Your pick' : "Your team's pick") : `${seat === seats.house ? 'The house team' : picker(facts, seat, hand)} is picking`;
   const ink = ours ? (hand ? 'you' : 'shadow') : seat === seats.rival ? 'rival' : 'pewter';
   const came = late ? `Time ran out, so your team took ${late} for you.` : last ? `Your team took ${last.symbol}. ${last.by === 'both' ? 'They agreed.' : `It was ${last.by === 'shadow' ? "Shadow's" : "Coach's"} turn.`}` : '';
   if (mine) return { title, ink, line: came || 'Then your team picks the next one.' };
@@ -95,10 +97,10 @@ function rowsOf(facts, turn, open, most) {
 
 /** @param {number} [most] how many stocks the board shows */
 export function draftModel(facts, ui, most = BOARD) {
-  const { seats, state, teams } = facts, { picks, chosen, draft } = state, turn = turnOf(facts), { full, mine, pick, ours } = turn, { mine: drafted } = facts.draftBoard(), rows = full ? [] : rowsOf(facts, turn, ui.row, most);
+  const { seats, state } = facts, { picks, chosen, draft } = state, turn = turnOf(facts), { full, mine, pick, ours } = turn, { mine: drafted } = facts.draftBoard(), rows = full ? [] : rowsOf(facts, turn, ui.row, most);
   // a pick of the player's side is violet when the player makes it and teal when the team does
   const byHand = (p) => (picks[p] ? chosen.includes(p) : byPlayer(p) && !draft.finishing);
-  const who = (p) => { const seat = seatOf(p); return seat === seats.you ? (byHand(p) ? 'You' : 'Your team') : seat === seats.house ? 'House' : `${teams[seat].manager}${byPlayer(p) ? '' : "'s team"}`; };
+  const who = (p) => { const seat = seatOf(p); return seat === seats.you ? (byHand(p) ? 'You' : 'Your team') : seat === seats.house ? 'House' : picker(facts, seat, byPlayer(p)); };
   const inkOf = (p) => { const seat = seatOf(p); return seat === seats.you ? (byHand(p) ? 'you' : 'shadow') : seat === seats.rival ? 'rival' : 'pewter'; };
   return {
     full, mine, seconds: turn.seconds, head: headOf(facts, turn), count: full ? `${PICKS} of ${PICKS + facts.draftBoard().board.length} stocks are gone` : `Round ${roundOf(pick) + 1} of ${DRAFT.rounds}`,

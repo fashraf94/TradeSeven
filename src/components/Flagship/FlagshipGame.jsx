@@ -5,8 +5,9 @@
 // whatever is on the screen.
 //
 // It reads one moment of the week (`facts`) and asks for changes through `act`.
-// Both come from a game store: today the sample week (src/flagship/sample),
-// later the live one. No screen works out a point, a price or a lineup itself.
+// Both come from a game store: today a week against the computer
+// (src/flagship/solo), later the live one. No screen works out a point, a price
+// or a lineup itself.
 //
 // The layout follows the room the app leaves it (parts/useMedia.js useLayout):
 // a phone's page, or the wide one with the Huddle always beside it (wide/).
@@ -38,14 +39,15 @@ const FILL = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }
 /**
  * @param {Object} o
  * @param {boolean} [o.bar] the app's bar stands at the bottom, as on a phone
+ * @param {{ options: Array, value: string, onPick: Function }|null} [o.weeks] the weeks there are to play, when there is a choice: the page before the draft offers them
  * @param {React.ReactNode} [o.more] what a stock's page shows after its plan: the app's own research sections
  */
-export default function FlagshipGame({ game, calm = false, bar = true, more = null }) {
+export default function FlagshipGame({ game, calm = false, bar = true, weeks = null, more = null }) {
   const box = useRef(null), layout = useLayout(box), wide = layout === 'docked' || layout === 'roomy', roomy = layout === 'roomy';
   const facts = useSyncExternalStore(game.subscribe, game.snapshot), { act } = game, { stage, phase } = facts, { late } = facts.state.draft;
   useKeepPlace(box);
   useOnePress();
-  const [ui, go] = useGameUi(), openSheet = (what, when = 'now') => go.edit(what, loadoutFor(facts, when), when), { edit } = ui, said = useSpoken(facts, ui, wide);
+  const [ui, go] = useGameUi(game), openSheet = (what, when = 'now') => go.edit(what, loadoutFor(facts, when), when), { edit } = ui, said = useSpoken(facts, ui, wide);
 
   // the week has moved on, so what was tapped before that counts no more
   useEffect(() => { go.moveOn(); }, [facts.day, phase, go]);
@@ -69,7 +71,7 @@ export default function FlagshipGame({ game, calm = false, bar = true, more = nu
   const phoneScreens = () => (
     <div style={{ ...FILL, width: '100%', maxWidth: ROOM.phone, margin: '0 auto' }}>
       <Covered.Provider value={!!(edit || ui.page)}>
-        {stage === 'loadout' && <LoadoutPage facts={facts} calm={calm} on={{ edit: openSheet, enter: act.enterDraft }} />}
+        {stage === 'loadout' && <LoadoutPage facts={facts} weeks={weeks} calm={calm} on={{ edit: openSheet, enter: act.enterDraft }} />}
         {stage === 'draft' && <DraftPage facts={facts} ui={ui} calm={calm} on={onDraft} />}
         {stage === 'week' && <WeekFrame facts={facts} act={act} ui={ui} go={go} calm={calm} onEdit={openSheet} />}
       </Covered.Provider>
@@ -82,7 +84,7 @@ export default function FlagshipGame({ game, calm = false, bar = true, more = nu
       {/* under a loadout sheet the screen stays as it was, out of sight and out of reach */}
       <div style={{ ...FILL, ...(edit && AWAY) }}>
         <Covered.Provider value={!!edit}>
-          {stage === 'loadout' && <WideLoadout facts={facts} calm={calm} roomy={roomy} on={{ edit: openSheet, enter: act.enterDraft }} />}
+          {stage === 'loadout' && <WideLoadout facts={facts} weeks={weeks} calm={calm} roomy={roomy} on={{ edit: openSheet, enter: act.enterDraft }} />}
           {stage === 'draft' && <WideDraft facts={facts} ui={ui} calm={calm} roomy={roomy} on={{ ...onDraft, back: go.clearBoard }} onPage={onPage} more={more} />}
           {stage === 'week' && <WideWeek facts={facts} act={act} ui={ui} go={go} calm={calm} roomy={roomy} onEdit={openSheet} onPage={onPage} more={more} />}
         </Covered.Provider>

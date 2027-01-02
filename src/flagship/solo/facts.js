@@ -337,8 +337,9 @@ export function factsOf(state, world) {
   const hasOpened = (d) => d < day || (d === day && started);
   /** What a day's plan starts from, as far as anyone knows now: the last close before that day, or the opening price on a stock's first day once it has opened; else the price of the moment. */
   const startOn = (symbol, d) => (isFirst(symbol, d) && hasOpened(d) ? barsOf(symbol, d, 0)[0]?.open ?? closeBefore(symbol, d) : d <= closed ? closeBefore(symbol, d) : price(symbol));
-  /** Will it only be known at the bell: a stock's first day, in a week whose stocks open somewhere else than they closed. */
-  const startsAtBell = (symbol, d) => !!PRINT && isFirst(symbol, d) && !hasOpened(d);
+  /** Does a day's plan start at the opening price: a stock's first day, in a week whose stocks open somewhere else than they closed. And is that price still to come. */
+  const fromOpen = (symbol, d) => !!PRINT && isFirst(symbol, d);
+  const startsAtBell = (symbol, d) => fromOpen(symbol, d) && !hasOpened(d);
   /** What the coach wants to see before a plan starts. A price is worked out once, from the close before the week: one that moved along with the stock would never be reached. */
   const wants = (symbol, team) => waitFor(symbol, loadout, team, closeBefore(symbol, 0));
   /** The day a stock closed beyond the price its plan was waiting for, and that price; null while it has not, or when it never waited for one. */
@@ -409,7 +410,7 @@ export function factsOf(state, world) {
 
   return {
     state, stage, loadout, coach, direction: directionOf(loadout.direction), study, orders, signed, phase, day, step: seen, started, over, live,
-    /** The prices that are still coming in, as { done, of }; null once all are there. The draft waits for the first half of them, the first bell for the rest. */
+    /** Prices that are still coming in, with how long the next step waits for them at most, in ms: { left }. Null once all are there. The draft waits for the first half of them, the first bell for the rest. */
     coming: COMING, canDraft: SLATE.length > 0,
     /** Can the player make a running day stand still, and does it. And where the clock goes from an evening: to a day's morning, or right into it. */
     canPause: DAY_BY_DAY, paused: state.paused, next: phase !== 'after' ? null : { day: DAY_BY_DAY ? day + 1 : SIGNING_DAY, starts: DAY_BY_DAY && day + 1 !== SIGNING_DAY },
@@ -454,7 +455,7 @@ export function factsOf(state, world) {
     session: WEEK[day], checkStep: CHECK, closeStep: CLOSE, made,
     /** What a stock did over the last two days that closed, in percent: the order of "who is moving" goes by it. */
     ran: (symbol) => lastDays(symbol, closed),
-    check, callWorth, closed, moved, moveOn, dayMove, rate, free, freeOrder, price, startOn, startsAtBell, waits, cameTo,
+    check, callWorth, closed, moved, moveOn, dayMove, rate, free, freeOrder, price, startOn, fromOpen, startsAtBell, waits, cameTo,
     canSign, joinDay, joinPlace, question, answer, crossed, ours, makesRoom, styleFor, hasPlan, stylesOf,
     /** When a day opens and when its plan check is, in epoch ms; null for a day without one. */
     bellOf: (d) => WEEK[d].openMs, checkOf: (d) => WEEK[d]?.checkMs ?? null,

@@ -16,10 +16,10 @@ const PARTS = [{ id: 'group', label: 'Group' }, { id: 'cup', label: 'Cup' }];
 const SIZE = {
   phone: {
     title: { text: [21, 25], margin: '11px 4px 5px' }, h2: [16, 21], aside: [13, 17], line: [13.5, 18],
-    table: { height: 46, figure: 38, head: [fits(12), 16], name: [15, 19], who: [fits(12), 15], number: 14 },
-    match: { height: 36, columns: '46px 6px 46px', gap: 4, text: [14.5, 18], points: 15, above: 12 },
+    table: { height: 46, figure: 38, head: [fits(12), 16], name: [fits(15), 19], who: [fits(12), 15], number: 14 },
+    match: { height: 36, columns: '46px 6px 46px', gap: 4, text: [fits(14.5), 18], points: 15, above: 12 },
     road: { above: '10px 4px 9px', dot: 18, line: 8, below: 7, title: [13.5, 17], text: [fits(12), 16] },
-    cup: { above: 16, least: 164, card: 70, gap: 26, between: 32, side: 34, team: [fits(13), 17], place: [fits(11.5), 15], semi: 50, next: [12.5, 17], final: 88, mark: 32, last: [13, 16] },
+    cup: { above: 16, least: 160, card: 70, gap: 26, between: 32, side: 34, team: [fits(13), 17], place: [fits(11.5), 15], semi: 50, next: [12.5, 17], final: 88, mark: 32, last: [13, 16] },
   },
   wide: {
     title: { text: [28, 33], margin: '4px 4px 6px' }, h2: [18, 23], aside: [14.5, 19], line: [14.5, 20],
@@ -112,13 +112,13 @@ const Join = ({ from, height }) => (
   </span>
 );
 const Side = ({ side: { team, where, you }, first, size }) => (
-  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, height: size.side, padding: '0 9px', borderTop: first ? 0 : `1px solid ${tint('white', 10)}`, background: you ? tint('teal', 14) : 'transparent' }}>
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, height: size.side, padding: '0 8px', borderTop: first ? 0 : `1px solid ${tint('white', 10)}`, background: you ? tint('teal', 14) : 'transparent' }}>
     <span style={{ minWidth: 0, ...type(...size.team, 700), color: you ? C.teal : C.ink, ...ONE_LINE }}>{team}</span><span style={{ flex: 'none', ...type(...size.place), color: C.ink3 }}>{where}</span>
   </div>
 );
 const pairOf = ({ card, gap }) => 2 * card + gap;
 const Pair = ({ matches, size }) => (
-  <li style={{ display: 'grid', gridTemplateColumns: `minmax(${size.least}px, 168fr) minmax(0, 28fr) minmax(0, 66fr)`, alignItems: 'center', height: pairOf(size) }}>
+  <li style={{ display: 'grid', gridTemplateColumns: `minmax(${size.least}px, 176fr) minmax(0, 24fr) minmax(0, 62fr)`, alignItems: 'center', height: pairOf(size) }}>
     <div style={{ display: 'grid', gap: size.gap }}>{matches.map(({ match, sides }) => <div key={match} style={{ height: size.card, borderRadius: 14, border: `1.5px solid ${tint('white', 14)}`, background: C.card, overflow: 'hidden' }}>{sides.map((side, k) => <Side key={side.team} side={side} first={k === 0} size={size} />)}</div>)}</div>
     <Join from={size.card / 2} height={pairOf(size)} />
     <div style={{ height: size.semi, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 14, border: `1.5px solid ${tint('white', 14)}`, background: C.card, ...type(...size.next, 600), color: C.ink2 }}>Semi</div>

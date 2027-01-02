@@ -6,7 +6,7 @@
 // own words and the proof behind it all come last.
 
 import { STYLES } from '../../../flagship/rules.js';
-import { BOMBS, dayName, marketTime, money, nameOf, percent, sentences, shortDay, signed as points, wayOf } from '../words';
+import { BOMBS, dayName, marketTime, money, nameOf, percent, sentences, shortDay, signed as points, wayOf, whose } from '../words';
 import { decidedVoices } from './checkModel';
 import { changesOn } from './freeModel';
 import { noteBeside } from './notesModel';
@@ -37,11 +37,12 @@ const changedByYou = ({ styleAt, cameAs }, { symbol, mine, board }) => (mine || 
 
 /** The plan as the page draws it: whose day, how bold, the three prices, the points at both ends and where it stands. */
 function planPart(facts, page) {
-  const { plan, live, wait, planDay, nextWeek } = page, end = live?.end, changed = changedByYou(facts, page), how = live && ({ bank: 'banked', out: 'got out' }[endedAs(live)] || (plan.done ? 'at the close' : 'now'));
+  const { symbol, plan, live, wait, planDay, nextWeek } = page, end = live?.end, atBell = !wait && !!facts.startsAtBell?.(symbol, planDay), changed = changedByYou(facts, page), how = live && ({ bank: 'banked', out: 'got out' }[endedAs(live)] || (plan.done ? 'at the close' : 'now'));
   return {
     ...plan, title: `${nextWeek ? "Next week's" : `${dayName(facts, planDay)}'s`} plan`,
-    meta: changed ? { text: 'Changed by you', ink: 'you' } : wait ? { text: 'Waiting', ink: 'gold' } : { text: 'New each morning', ink: null },
-    startWord: !wait ? 'Start' : wait.price === null ? 'Starts later' : wait.above ? 'Starts above' : 'Starts below', waits: !!wait, startAt: clamp(plan.zero, 33, 67), bankShown: plan.bank ?? 'The close',
+    meta: changed ? { text: 'Changed by you', ink: 'you' } : wait ? { text: 'Waiting', ink: 'gold' } : { text: atBell ? 'Set at the bell' : 'New each morning', ink: null },
+    // in a real week a stock's first day starts at a price that nobody knows before the bell
+    startWord: !wait ? (atBell ? 'Starts near' : 'Start') : wait.price === null ? 'Starts later' : wait.above ? 'Starts above' : 'Starts below', waits: !!wait, startAt: clamp(plan.zero, 33, 67), bankShown: plan.bank ?? 'The close',
     // a plan that came to one of its ends says so there; otherwise the points stand under the bar
     now: plan.bead !== null && (!end || (plan.off.win && plan.off.lose)) ? { text: `${points(live.points)} ${how}`, at: clamp(plan.bead, 24, 76) } : null,
     ends: endsOf(plan, live),
@@ -83,7 +84,7 @@ function theirsPart(facts, { symbol, side, place }) {
   if (['mine', 'free', 'board'].includes(side)) return null;
   const rival = side === 'rival', start = facts.startOn(symbol, facts.day), known = rival && place >= 0 && Number.isFinite(start), pays = (at) => points(facts.planOf(symbol, { style: 'balanced', place, start, raiseTo: at }).works);
   return {
-    title: rival ? `${facts.rival.manager}'s plan` : 'Their plan', line: known ? 'We cannot see their plan. This is what it can do to us.' : 'We cannot see their plan.',
+    title: rival ? `${whose(facts.rival.manager)} plan` : 'Their plan', line: known ? 'We cannot see their plan. This is what it can do to us.' : 'We cannot see their plan.',
     costs: known ? BOMBS.map((b) => ({ name: b.name, points: pays(b.at) })) : [],
   };
 }
@@ -122,7 +123,7 @@ function askPart(facts, { symbol, side, mine, leaves, planDay, drop }) {
     if (place < 0) { const move = facts.moveOn(symbol, d, upTo); return as(percent(move), wayOf(move) < 0 ? 'down' : 'quiet'); }
     const played = dayOf(symbol, d, upTo, place);
     if (played.status === 'no_data') return as('\u00b7', null, upTo < closeStep ? 'no price' : 'no trade');
-    const how = played.end?.why === 'call' && state.calls[d]?.by === 'you' ? 'your call' : { bank: 'banked', out: 'got out' }[endedAs(played)];
+    const how = mine && played.end?.why === 'call' && state.calls[d]?.by === 'you' ? 'your call' : { bank: 'banked', out: 'got out' }[endedAs(played)];
     return as(points(played.points), played.points < 0 ? 'down' : 'ink', how || (upTo < closeStep ? 'open' : 'close'));
   });
   return [

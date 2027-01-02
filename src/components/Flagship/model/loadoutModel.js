@@ -6,7 +6,8 @@
 
 import { COACHES, HABITS_AT_ONCE, PUSHES, coachOf } from '../../../flagship/coaches.js';
 import { GROUP } from '../../../flagship/rules.js';
-import { listOf, nameOf } from '../words';
+import { inAbout, listOf, nameOf } from '../words';
+import { managerOf } from './groupModel';
 import { nameOfPattern } from './patternModel';
 
 /** The three stocks the draft would open with, and their names. */
@@ -19,11 +20,13 @@ const sameLoadout = (a, b) => a.coach === b.coach && a.push === b.push && a.dire
 export const NO_DIRECTION = Object.freeze({ id: null, name: 'None yet', words: 'Pick one, and Shadow looks there first.' });
 
 export function firstPage(facts) {
-  const { group, coach, direction, me, rival, seats, loadout } = facts, theirs = coachOf(rival.coach), board = facts.opensWith(loadout), record = (seat) => { const { wins, losses } = facts.recordOf(seat); return `${wins}\u2013${losses}`; };
+  const { group, coach, direction, me, rival, seats, loadout, coming } = facts, waits = facts.canDraft === false, board = facts.opensWith(loadout), record = (seat) => { const { wins, losses } = facts.recordOf(seat); return `${wins}\u2013${losses}`; };
   return {
     week: `Week ${group.week} of ${GROUP.weeks}`, group: group.name, time: group.draft.time, when: `Draft ${group.draft.day}`,
-    me: { name: me.name, who: `You and the ${coach.name}`, record: record(seats.you) }, rival: { name: rival.name, who: theirs ? `${rival.manager} and the ${theirs.name}` : rival.manager, record: record(seats.rival) },
-    opens: board.length ? `It opens your board with ${listOf(board)}.` : '', studied: `${facts.studiedIn().length} studied`, coach: coach.name, direction: (direction ?? NO_DIRECTION).name,
+    me: { name: me.name, who: `You and the ${coach.name}`, record: record(seats.you) }, rival: { name: rival.name, who: managerOf(rival), record: record(seats.rival) },
+    opens: waits ? 'Change what you like while the real prices come in.' : board.length ? `It opens your board with ${listOf(board)}.` : '', studied: `${facts.studiedIn().length} studied`, coach: coach.name, direction: (direction ?? NO_DIRECTION).name,
+    /** The way into the draft. In a real week it opens once every stock has its prices. */
+    enter: waits ? { text: `The draft opens ${inAbout(coming.left)}`, off: true } : { text: 'Enter the draft', off: false },
   };
 }
 

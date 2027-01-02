@@ -6,7 +6,7 @@
 // has not answered yet says so.
 
 import { STARS } from '../../../flagship/rules.js';
-import { dayName, money, normalOf, placeName, sentences, wayOf } from '../words';
+import { dayName, money, normalOf, placeName, sentences, wayOf, whose } from '../words';
 
 const say = (verdict, line) => ({ verdict, line });
 /** What an agent says that has no answer yet. */
@@ -102,7 +102,7 @@ export function voicesOf(facts, { symbol, side, day = facts.day, drop }) {
 export const swingOf = (stock) => { const usual = normalOf(stock); return usual >= 3.4 ? 'It can swing' : usual >= 2.2 ? 'It can move' : usual ? 'It moves slowly' : UNREAD[0]; };
 
 /** Whose a rival's stock is, and as what: "Maya's Star", or only whose while it has no place that day. */
-export const theirPlace = ({ rival: { manager } }, place) => (place < 0 ? `${manager}'s stock` : `${manager}'s ${placeName(place)}`);
+export const theirPlace = ({ rival: { manager } }, place) => `${whose(manager)} ${place < 0 ? 'stock' : placeName(place)}`;
 
 /** What they say when a stock nobody has studied is moved to a Star's place. */
 export function notYet(facts, symbol) {

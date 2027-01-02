@@ -6,12 +6,12 @@
 // screen.
 
 import React from 'react';
-import { FastForward, RotateCcw } from 'lucide-react';
+import { FastForward, Pause, RotateCcw } from 'lucide-react';
 import { C, DIGITS_TIGHT, LAYER, ONE_LINE, digits, glide, tint, type } from './gameStyle';
 import { Figure } from './parts/Figure';
 import { useNarrowScreen } from './parts/useMedia';
 import { TABS } from './uiState';
-import { stageModel } from './model/stageModel';
+import { clockHelp, stageModel } from './model/stageModel';
 
 const TAB_ROW = 46;
 /** How long the stage takes to fold, in seconds. */
@@ -39,25 +39,27 @@ export function Tabs({ tab, onGo }) {
   );
 }
 
-/** The day and the time. In the sample week it is also the way to play it. */
+/** The day and the time. In a week against the computer it is also the way to play it. */
 export function Clock({ clock, onTap, height = 34, size = 13 }) {
-  const { phase, icon } = clock, waiting = phase === 'check', live = phase === 'open';
+  const { phase, icon } = clock, waiting = phase === 'check', live = phase === 'open' && !clock.paused;
   const ground = waiting ? C.gold : live ? tint('bg-dashboard', 78) : C.ink, ink = waiting ? C.onGold : live ? C.ink : C.onInk;
   return (
     <span style={{ display: 'flex', alignItems: 'center', gap: 7, height, padding: `0 ${height / 2 - 4}px`, borderRadius: height / 2, background: ground, color: ink, ...digits(size, height), whiteSpace: 'nowrap', transition: glide('background', 0.3) }}>
-      {icon === 'live' && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: C.teal, animation: 'fg-live 1.2s ease-in-out infinite' }} />}
+      {live && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: C.teal, animation: 'fg-live 1.2s ease-in-out infinite' }} />}
       <span>{clock.text}</span>
       {icon === 'play' && onTap && <FastForward aria-hidden="true" size={15} fill="currentColor" strokeWidth={1.5} />}
+      {icon === 'pause' && onTap && <Pause aria-hidden="true" size={14} fill="currentColor" strokeWidth={1.5} />}
       {icon === 'again' && onTap && <RotateCcw aria-hidden="true" size={15} strokeWidth={3} />}
     </span>
   );
 }
 
-/** The clock where it plays the sample week. While a day runs there is nothing to press, and it only keeps its place, for a keyboard that stands on it. */
+/** The clock where it plays the week. While there is nothing to press it only keeps its place, for a keyboard that stands on it. A day that runs goes without the time in its name, which would be read out every half hour. */
 export function ClockButton({ clock, onTap, style, ...size }) {
-  const runs = clock.phase === 'open';
-  return <button type="button" onClick={runs ? undefined : onTap} aria-disabled={runs || undefined} aria-label={runs ? clock.label : `${clock.text}. ${clock.label}`} style={{ padding: 0, border: 0, background: 'transparent', cursor: runs ? 'default' : 'pointer', ...style }}><Clock clock={clock} onTap={onTap} {...size} /></button>;
+  const { off, phase, text, label } = clock;
+  return <button type="button" onClick={off ? undefined : onTap} aria-disabled={off || undefined} aria-label={phase === 'open' ? label : `${text}. ${label}`} style={{ padding: 0, border: 0, background: 'transparent', cursor: off ? 'default' : 'pointer', ...style }}><Clock clock={clock} onTap={onTap} {...size} /></button>;
 }
+
 
 /** The two sides and the seam between them (model/stageModel.js splitAt). */
 export const Ground = ({ mineShape, seamShape, style }) => (
@@ -95,7 +97,7 @@ export default function Stage({ facts, tab, folded = false, calm, hint, onGo, on
   const narrow = useNarrowScreen(), large = tab === 'match' && !folded, at = large ? LARGE : narrow ? NARROW : SMALL, { mine, theirs, result, mineShape, seamShape, clock } = stageModel(facts, large);
   const { me, rival, coach, group } = facts, ground = { inset: `${TAB_ROW}px 0 0`, borderRadius: `0 0 ${at.radius}px ${at.radius}px` };
   const clockAt = large ? { height: 34, size: 13 } : { height: 28, size: 12.5 };
-  const pill = onClock
+  const help = onClock && clockHelp(clock, tab, hint, 'Tap'), pill = onClock
     ? <ClockButton clock={clock} onTap={onClock} {...clockAt} style={{ height: 44 }} />
     : <Clock clock={clock} {...clockAt} />;
   return (
@@ -118,10 +120,10 @@ export default function Stage({ facts, tab, folded = false, calm, hint, onGo, on
           <span style={{ height: 18, marginTop: onClock ? -5 : 3, padding: '0 9px', borderRadius: 9, background: tint('bg-dashboard', 92), ...type(12, 18, 700), pointerEvents: 'none' }}>{result}</span>
         </div>
       )}
-      {hint && ( // under the clock, which is at the right of the large stage and in the middle of the small one
-        <div style={{ position: 'absolute', zIndex: 2, ...(large ? { right: 14 } : { left: 0, right: 0, width: 'fit-content', margin: '0 auto' }), top: 99, padding: '8px 12px', borderRadius: 12, background: C.ink, color: C.onInk, ...type(13, 17, 600), boxShadow: `0 10px 30px ${C.drop}`, animation: 'fg-nudge 1.8s ease-in-out infinite', pointerEvents: 'none' }}>
+      {help && ( // under the clock, which is at the right of the large stage and in the middle of the small one
+        <div style={{ position: 'absolute', zIndex: 2, ...(large ? { right: 14 } : { left: 0, right: 0, width: 'fit-content', margin: '0 auto' }), top: 99, padding: '8px 12px', borderRadius: 12, background: C.ink, color: C.onInk, ...type(13, 17, 600), boxShadow: `0 10px 30px ${C.drop}`, animation: help.moves ? 'fg-nudge 1.8s ease-in-out infinite' : undefined, pointerEvents: 'none' }}>
           <span aria-hidden="true" style={{ position: 'absolute', right: large ? 26 : 'calc(50% - 6px)', top: -5, width: 12, height: 12, background: C.ink, transform: 'rotate(45deg)', borderRadius: 2 }} />
-          Tap the clock to play the day
+          {help.text}
         </div>
       )}
       <Score side="left" name={me.name} value={mine} at={at} ink={C.mineInk} large={large} />

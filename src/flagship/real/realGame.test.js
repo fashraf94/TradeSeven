@@ -34,7 +34,7 @@ describe('a real week while its prices come in', () => {
   it('lets the player choose what to bring from the start, and opens the draft once the stocks have their days', () => {
     const prices = byHand(), game = createRealGame({ week: WEEK, prices, calm: true }), { act } = game, now = () => game.snapshot();
     game.subscribe(() => {});
-    expect(now()).toMatchObject({ stage: 'loadout', canDraft: false, coming: { done: 0, of: 50, left: 125_000 } });
+    expect(now()).toMatchObject({ stage: 'loadout', canDraft: false, coming: { left: 125_000 } });
     expect(now().opensWith(now().loadout)).toEqual([]); // nobody knows yet what it would open with
     act.setLoadout(LOADOUT);
     act.enterDraft();
@@ -42,10 +42,10 @@ describe('a real week while its prices come in', () => {
     expect(game.catchUp()).toBe(true); // nothing new, and nothing wrong
     prices.some(12);
     expect(game.catchUp()).toBe(true);
-    expect(now()).toMatchObject({ canDraft: false, coming: { done: 12, of: 50, left: 95_000 }, loadout: LOADOUT });
+    expect(now()).toMatchObject({ canDraft: false, coming: { left: 95_000 }, loadout: LOADOUT });
     prices.days();
     expect(game.catchUp()).toBe(true);
-    expect(now()).toMatchObject({ canDraft: true, coming: { done: 0, of: 50, left: 125_000 }, loadout: LOADOUT });
+    expect(now()).toMatchObject({ canDraft: true, coming: { left: 125_000 }, loadout: LOADOUT });
     expect(now().opensWith(LOADOUT)).toHaveLength(3);
     act.enterDraft();
     expect(now().stage).toBe('draft');
@@ -67,7 +67,7 @@ describe('a real week while its prices come in', () => {
     act.toWeek();
     const seven = now().lineup(0);
     act.play();
-    expect(now()).toMatchObject({ phase: 'before', day: 0, coming: { done: 13, of: 50, left: 92_500 } });
+    expect(now()).toMatchObject({ phase: 'before', day: 0, coming: { left: 92_500 } });
     prices.bars();
     expect(game.catchUp()).toBe(true);
     expect(now()).toMatchObject({ phase: 'before', coming: null });

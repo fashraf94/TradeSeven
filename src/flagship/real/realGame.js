@@ -7,8 +7,8 @@
 import { createGame } from '../solo/game.js';
 import { realWeek } from './realWeek.js';
 
-/** What the week waits for now: how many series of the half that is coming in are there, and how long the rest takes at most, in ms. Null once it waits for nothing. */
-const comingOf = ({ done, of, days, bars, left }) => (bars ? null : { done: days ? done - of / 2 : done, of: of / 2, left });
+/** What the week waits for now, and how long that takes at most, in ms. Null once it waits for nothing. */
+const comingOf = ({ bars, left }) => (bars ? null : { left });
 
 /**
  * @param {Object} o

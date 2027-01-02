@@ -47,7 +47,7 @@ export function CloseButton({ onPress, label = 'Close', style }) {
 
 /**
  * A few choices on one line, one of them on: Safe, Balanced, Bold; Group, Cup.
- * @param {Array<{ id: string, label: string, color?: string, onColor?: string, before?: Function }>} options
+ * @param {Array<{ id: string, label: string, line?: string, color?: string, onColor?: string, before?: Function }>} options `line` is a smaller one under the label
  */
 export function Choices({ options, value, onPick, label, height = 38, size = 13, on = tint('white', 14), onInk = C.ink, radius = 13, style }) {
   return (
@@ -57,7 +57,7 @@ export function Choices({ options, value, onPick, label, height = 38, size = 13,
         return (
           <button key={o.id} type="button" onClick={() => onPick(o.id)} aria-pressed={lit}
             style={{ minWidth: 0, height, padding: '0 6px', border: 0, borderRadius: radius - 3, background: lit ? o.color || on : 'transparent', color: ink, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, cursor: 'pointer' }}>
-            {o.before?.(ink)}<span style={{ ...type(size, 18, 700), whiteSpace: 'nowrap' }}>{o.label}</span>
+            {o.before?.(ink)}<span style={{ ...type(size, 18, 700), whiteSpace: 'nowrap' }}>{o.label}{o.line && <span style={{ display: 'block', ...type(12, 15) }}>{o.line}</span>}</span>
           </button>
         );
       })}

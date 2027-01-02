@@ -4,7 +4,7 @@
 // the two sides leans toward whoever trails, so the lead is seen before it is
 // read.
 
-import { dayName, marketTime, score, shortDay } from '../words';
+import { dayName, inAbout, marketTime, score, shortDay } from '../words';
 
 const clamp = (v, far) => Math.max(-far, Math.min(far, v));
 const shape = (points) => `polygon(${points.map(([x, y]) => `${x.toFixed(2)}% ${y}%`).join(', ')})`;
@@ -32,16 +32,19 @@ export function stageModel(facts, large, screen = 'phone') {
   };
 }
 
-/** The day the sample week stops at after its first one (src/flagship/solo/game.js). */
-const NEXT_STOP = 2;
-/** The clock, and what a tap on it does: the sample week is played by its own clock. */
+/**
+ * The clock, and what a tap on it does: a week against the computer is played by its own clock. `off` is a clock there is
+ * nothing to press on: a day that runs by itself, or a first bell that waits for the prices, and `wait` says how long.
+ */
 function clockModel(facts) {
-  const { phase, day, now } = facts, plays = {
-    before: { icon: 'play', label: `Start ${dayName(facts, day)}` },
-    open: { icon: 'live', label: `${dayName(facts, day)} is on` },
+  const { phase, day, now, next, coming, canPause, paused = false } = facts, today = dayName(facts, day), wait = phase === 'before' && coming ? `${today} can start ${inAbout(coming.left)}` : '', plays = {
+    before: wait ? { icon: null, label: `${wait}, once the prices are in`, off: true } : { icon: 'play', label: `Start ${today}` },
+    open: !canPause ? { icon: 'live', label: `${today} is on`, off: true } : paused ? { icon: 'play', label: `Go on with ${today}` } : { icon: 'pause', label: `Pause ${today}` },
     check: { icon: null, label: 'Open the Huddle' },
-    after: { icon: 'play', label: `Go to ${dayName(facts, NEXT_STOP)}` },
+    after: next && { icon: 'play', label: `${next.starts ? 'Start' : 'Go to'} ${dayName(facts, next.day)}` },
     over: { icon: 'again', label: 'Play the week again' },
   }[phase];
-  return { ...plays, phase, text: `${shortDay(facts, day)} ${phase === 'over' ? 'Final' : marketTime(now)}` };
+  return { off: false, ...plays, phase, paused, wait, text: `${shortDay(facts, day)} ${phase === 'over' ? 'Final' : marketTime(now)}` };
 }
+/** What stands under the clock: how long the first bell still waits, or the first line of help. Null for neither. `press` is what one does on this screen: Tap or Click. */
+export const clockHelp = (clock, tab, hint, press) => (clock.wait && tab === 'match' ? { text: clock.wait } : hint ? { text: `${press} the clock to play the day`, moves: true } : null);

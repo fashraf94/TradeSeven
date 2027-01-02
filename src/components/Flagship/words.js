@@ -17,6 +17,10 @@ export const shortDay = (facts, d) => dayName(facts, d).slice(0, 3);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** A day of a chart: 'Jan 14', and 'Friday' for the newest one, `last`. Both are dates, 2027-01-14. */
 export const chartDay = (date, last) => (date === last ? WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()] : `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`);
+/** A week by its first and its last day: 'Dec 14 to 18', 'Mar 30 to Apr 3'. */
+export const weekName = (week) => { const [from, to] = [week[0], week[week.length - 1]].map(({ date }) => chartDay(date)); return `${from} to ${to.startsWith(from.slice(0, 3)) ? to.slice(4) : to}`; };
+/** How long something still takes, in words: 'in about 2 minutes'. */
+export const inAbout = (ms) => { const minutes = Math.round(ms / 60_000); return minutes > 1 ? `in about ${minutes} minutes` : ms > 30_000 ? 'in about a minute' : 'in a few seconds'; };
 const DAY_MS = 86_400_000;
 /** When the market is open again after a day: 'tomorrow', or 'on Friday' when a day without trading lies between. Empty after the last day of the week. */
 export const whenNext = (facts, d) => { const next = facts.dateOf(d + 1); return !next ? '' : Date.parse(next) - Date.parse(facts.dateOf(d)) === DAY_MS ? 'tomorrow' : `on ${dayName(facts, d + 1)}`; };
@@ -76,6 +80,9 @@ export const chartWords = (facts, symbol, size = 'line') => SETUPS[facts.looks(s
 
 /** Whole sentences, one after the other. One that is not there leaves no gap. */
 export const sentences = (...list) => list.filter(Boolean).join(' ');
+
+/** Whose something is: "Maya's", "Steady Hands'". */
+export const whose = (name) => `${name}'${name.endsWith('s') ? '' : 's'}`;
 
 /** A company's name; nothing when it has none of its own, or the same as its symbol. */
 export const nameOf = ({ symbol, name }) => (name && name !== symbol ? name : '');

@@ -39,7 +39,7 @@ const nothingYet = (week) => ({ WEEK: week, CHECK, CLOSE, HALF_HOUR, PRINT });
  * @param {Array} o.week                          its trading days (../week.js weekSessions)
  * @param {Map<string, Array>|null} [o.days]      every symbol's days (answers.js readDays); null until all are there
  * @param {Map<string, Array>|null} [o.bars]      every symbol's bars (answers.js readBars); null until all are there
- * @param {{ done: number, of: number, left: number }|null} [o.coming]  what it still waits for (realGame.js)
+ * @param {{ left: number }|null} [o.coming]      what it still waits for (realGame.js)
  * @returns {Object|null} a world for ../solo/game.js; null when the days are there and too few of them for one of the
  *   stocks, or when the market has no prices for one of the week's days
  */

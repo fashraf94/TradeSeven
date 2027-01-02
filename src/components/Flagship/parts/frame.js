@@ -5,7 +5,7 @@
 
 import { createContext } from 'react';
 
-/** What stands on top of every page, or null. The sample week says there that it is one (../FlagshipPreview.jsx); a live game has nothing to say. */
+/** What stands on top of every page, or null. A week that is not a live one says there where its prices come from (../useWeeks.js); a live game has nothing to say. */
 export const Notice = createContext(null);
 
 /** How a tab takes the keyboard. Group is only read, so the keyboard stands on it as a whole and scrolls it; the others have a button wherever there is something to see. */

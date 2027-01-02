@@ -5,7 +5,7 @@
 // puts a change on.
 
 import React from 'react';
-import { C, soft, tint, type } from '../gameStyle';
+import { C, WAITS, soft, tint, type } from '../gameStyle';
 import { Button, Choices } from '../parts/Buttons';
 
 const H2 = { margin: 0, ...type(16.5, 21, 700, -0.01) };
@@ -44,6 +44,6 @@ export function CoachDetails({ sheet, wide = false, on }) {
   );
 }
 
-const TONES = { coach: { background: C.gold, color: C.onGold }, direction: { background: C.you, color: C.onYou }, off: { background: tint('white', 7), color: C.ink2 } };
+const TONES = { coach: { background: C.gold, color: C.onGold }, direction: { background: C.you, color: C.onYou }, off: WAITS };
 /** Puts the change on. It waits while a habit is missing. */
 export const Done = ({ what, done, onPress }) => <Button onPress={onPress} disabled={done.off} style={TONES[done.off ? 'off' : what]}>{done.text}</Button>;

@@ -28,10 +28,10 @@ export function weekMoves({ facts, act, ui, go, onEdit, docked = false }) {
     /** The first line of help, about the clock, stands until the player has done anything at all. */
     hint: !!act.play && ui.hint && phase === 'before' && facts.day === 0 && ui.tab === 'match',
 
-    /** The clock plays the sample week, and does nothing while a day runs (Stage.jsx ClockButton). While the team waits for an answer it leads to them instead. */
+    /** The clock plays a week against the computer (model/stageModel.js says what a tap does). While the team waits for an answer it leads to them instead. A day that is made to stand still, or goes on, leaves what the player has tapped as it is. */
     clock: act.play && (() => {
       if (phase === 'check') { if (docked) { go.go(ui.tab); first(); } else go.openHuddle('now'); return; }
-      if (phase === 'over') go.restart(); else go.moveOn();
+      if (phase === 'over') go.restart(); else if (phase !== 'open') go.moveOn();
       act.play();
     }),
 

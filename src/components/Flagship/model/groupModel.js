@@ -18,6 +18,12 @@ const record = ({ wins, losses, ties }) => `${wins}\u2013${losses}${ties ? `\u20
 const seenBy = (seat, { a, b, aPoints, bPoints }) => (a === seat ? { foe: b, own: aPoints, theirs: bPoints } : { foe: a, own: bPoints, theirs: aPoints });
 const plays = (seat) => (m) => m.a === seat || m.b === seat;
 
+/** Who plays another team, with its coach: 'Maya and the Capital Preserver', 'Computer, Capital Preserver'. A house team has no coach of its own. */
+export function managerOf({ manager, coach, computer }, house = false) {
+  const style = house ? null : coachOf(coach);
+  return !style ? manager : computer ? `Computer, ${style.name}` : `${manager} and the ${style.name}`;
+}
+
 const sideOf = ({ seats }, seat) => (seat === seats.you ? 'you' : seat === seats.rival ? 'rival' : 'other');
 
 /** The player's weeks in the group, then the cup. */
@@ -25,7 +31,7 @@ function road(facts) {
   const { seats: { you }, group, teams, over, started, day } = facts;
   const weeks = Array.from({ length: GROUP.weeks }, (_, k) => k + 1).map((week) => {
     const now = week === group.week, [a, b] = GROUP_MATCHES[week - 1].find((pair) => pair.includes(you)), match = (week < group.week ? group.played : now ? facts.matches() : []).find((m) => plays(a)(m) && plays(b)(m)); // two teams meet once in a group
-    if (!match) return { week, title: `Week ${week}`, state: 'next', text: 'Next', foe: teams[a === you ? b : a].name };
+    if (!match) return { week, title: `Week ${week}`, state: 'next', text: week > group.week + 1 ? 'Later' : 'Next', foe: teams[a === you ? b : a].name };
     const { foe, own, theirs } = seenBy(you, match), way = Math.sign(own - theirs), points = `${score(own)}\u2013${score(theirs)}`, running = now && !over;
     return { week, title: `Week ${week}`, state: running ? 'live' : way > 0 ? 'won' : way < 0 ? 'lost' : 'tied', text: running ? (started || day > 0 ? points : 'This week') : `${RESULT[way]} ${points}`, foe: teams[foe].name };
   });
@@ -34,7 +40,7 @@ function road(facts) {
 
 export function groupModel(facts) {
   const { seats, group, teams, coach, over, phase, started, day } = facts, { you } = seats, table = facts.table();
-  const who = (seat) => { const own = seat === you, { manager, coach: id } = teams[seat], style = own ? coach : seat !== seats.house && coachOf(id), name = own ? 'You' : manager; return style ? `${name} and the ${style.name}` : name; };
+  const who = (seat) => (seat === you ? `You and the ${coach.name}` : managerOf(teams[seat], seat === seats.house));
   const line = (m) => { const mine = plays(you)(m), left = mine ? you : m.a, { foe, own, theirs } = seenBy(left, m); return { id: left, mine, left: teams[left].name, right: teams[foe].name, own: score(own), theirs: score(theirs), behind: own < theirs, ahead: own > theirs }; };
   return {
     name: group.name, rule: 'Top two go through', cutAfter: GROUP.advance,
@@ -45,14 +51,14 @@ export function groupModel(facts) {
   };
 }
 
-/** The cup's first round as it would be today, and where the player stands for it. */
+/** The cup's first round as it would be today, and where the player stands for it. A group nobody has played in yet sends nobody yet. */
 export function cupModel(facts) {
-  const { seats: { you }, teams } = facts, { name, week, groups, matches } = facts.cup(), mine = facts.table().find((row) => row.team === you);
+  const { seats: { you }, teams, group, started, day } = facts, { name, week, groups, matches } = facts.cup(), mine = facts.table().find((row) => row.team === you), early = !group.played.length && !started && day === 0;
   const where = (team) => { for (const { short, table } of groups) { const row = table.find((r) => r.team === team); if (row) return `${PLACE[row.place - 1]} ${short}`; } return ''; };
-  const side = ({ team }) => ({ team, where: where(team), you: team === teams[you].name });
+  const side = ({ team }) => ({ team: early && teams.some((t) => t.name === team) ? 'Nobody yet' : team, where: where(team), you: !early && team === teams[you].name });
   return {
     name, starts: `Starts week ${week}`, matches: matches.map(({ match, a, b }) => ({ match, sides: [side(a), side(b)] })),
-    line: mine.through ? `You are ${PLACE[mine.place - 1]} in your group. Top two go through.` : `You are ${PLACE[mine.place - 1]}. The top two go through.`,
+    line: early ? 'The top two of your group go through.' : mine.through ? `You are ${PLACE[mine.place - 1]} in your group. Top two go through.` : `You are ${PLACE[mine.place - 1]}. The top two go through.`,
   };
 }
 

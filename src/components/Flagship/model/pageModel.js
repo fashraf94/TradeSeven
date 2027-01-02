@@ -44,7 +44,8 @@ function endedText(facts, today) {
 function statusOf(facts, s) {
   const { symbol, side, mine, free, board, drafted, place, joins, leaves, today, making, has, wait, tie } = s, { day, started, over, signed } = facts, fact = (text, ink = null) => ({ text, ink }), moved = (n, text) => fact(text, { 1: 'up', [-1]: 'down' }[wayOf(n)]);
   const normal = usualDay(facts.stock(symbol)), usual = normal && fact(`${normal} on a normal day`), did = lately(facts, symbol), ran = fact(`${did.text} ${did.span}`.trim(), { 1: 'up', [-1]: 'down' }[did.way]);
-  const pct = today ? today.pct : facts.dayMove(symbol), move = started && moved(pct, percent(pct)), role = place >= 0 && fact(`your ${placeName(place)}`), closed = facts.step >= facts.closeStep;
+  // a stock's first day counts from its opening price, and the price on top of the page is measured from the last close
+  const pct = today ? today.pct : facts.dayMove(symbol), move = started && moved(pct, `${percent(pct)}${today && facts.fromOpen?.(symbol, day) ? ' since the open' : ''}`), role = place >= 0 && fact(`your ${placeName(place)}`), closed = facts.step >= facts.closeStep;
   const say = (text, ink, ...list) => ({ text, ink, facts: list.filter((f) => f?.text) }); // what nobody knows leaves no gap
   if (making) return say('They are writing a plan', 'teal', usual);
   if (board) return say(drafted ? 'On your team' : has ? 'On the board, with a plan' : 'On the board, no plan yet', has ? 'teal' : null, usual, fact('as your Star'));

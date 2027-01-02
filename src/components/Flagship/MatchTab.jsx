@@ -9,7 +9,7 @@ import Fuse from './parts/Fuse';
 import { faceLabel } from './model/faceModel';
 import { matchModel } from './model/matchModel';
 import { resultOf, stageModel } from './model/stageModel';
-import { signed, wayOf } from './words';
+import { signed, wayOf, whose } from './words';
 
 /** The chance to win the week as one bar between the two: the words on its two ends, or over them where there is room. */
 export function ChanceBar({ facts, over = false, style }) {
@@ -23,8 +23,9 @@ export function ChanceBar({ facts, over = false, style }) {
   return <div style={{ display: 'flex', alignItems: 'center', gap: 10, ...type(13, 17, 700), ...style }}>{left}{bar}{right}</div>;
 }
 
-/** The week by day, both sides. Today's column is lit. */
+/** The week by day, both sides. Today's column is lit, and a computer team's longer name gets a wider column. */
 export function DayTable({ days, rival, size = 12.5, line = 18, head = 17 }) {
+  const names = rival.manager.length > 8 ? 28 : 20;
   const lit = (d, radius) => ({ padding: 0, color: d.today ? C.ink : C.ink3, background: d.today ? tint('white', 7) : 'transparent', borderRadius: radius });
   const side = (name, key, ink, radius) => (
     <tr>
@@ -36,8 +37,8 @@ export function DayTable({ days, rival, size = 12.5, line = 18, head = 17 }) {
     <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', ...type(size, line, 700), textAlign: 'center' }}>
       <thead>
         <tr style={type(11.5, head)}>
-          <th scope="col" style={{ width: '20%', padding: 0, fontWeight: 600, color: C.ink3, textAlign: 'left' }}>By day</th>
-          {days.map((d) => <th key={d.name} scope="col" style={{ width: '16%', fontWeight: 600, ...lit(d, '8px 8px 0 0') }}>{d.name}</th>)}
+          <th scope="col" style={{ width: `${names}%`, padding: 0, fontWeight: 600, color: C.ink3, textAlign: 'left' }}>By day</th>
+          {days.map((d) => <th key={d.name} scope="col" style={{ width: `${(100 - names) / 5}%`, fontWeight: 600, ...lit(d, '8px 8px 0 0') }}>{d.name}</th>)}
         </tr>
       </thead>
       <tbody>{side('You', 'mine', C.teal, 0)}{side(rival.manager, 'theirs', C.rival, '0 0 8px 8px')}</tbody>
@@ -46,10 +47,10 @@ export function DayTable({ days, rival, size = 12.5, line = 18, head = 17 }) {
 }
 
 /** One stock of a side: its name, its move, its points and its fuse. The rival's reads from the middle out. Where a long symbol and its points fill the line, the move falls out of sight under it. */
-function Stock({ facts, face, whose, on, onTap }) {
+function Stock({ facts, face, as, on, onTap }) {
   const { symbol, mine, state, points, pct, word, grew } = face, idle = state === 'waiting', turn = mine ? 'row' : 'row-reverse';
   return (
-    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={on} aria-label={faceLabel(facts, face, whose)}
+    <button type="button" data-symbol={symbol} onClick={onTap} aria-pressed={on} aria-label={faceLabel(facts, face, as)}
       style={{ minWidth: 0, height: 48, padding: '3px 8px 0', border: 0, borderRadius: 12, background: on ? tint('white', 9) : 'transparent', cursor: 'pointer' }}>
       <span style={{ display: 'flex', flexDirection: turn, alignItems: 'baseline', gap: 6, height: 22 }}>
         <span style={{ flex: 1, minWidth: 0, height: 22, display: 'flex', flexDirection: turn, flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6, overflow: 'hidden' }}>
@@ -83,9 +84,9 @@ export default function MatchTab({ facts, tapped, onTap }) {
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', marginTop: 4, padding: '0 8px' }}>
         {rows.map(({ place, name, times, mine, theirs }) => (
           <div key={place} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 40px minmax(0, 1fr)', alignItems: 'center', justifyItems: 'stretch', minHeight: 48 }}>
-            <Stock facts={facts} face={mine} whose={`your ${name}`} on={tapped?.symbol === mine.symbol} onTap={() => onTap(mine.symbol, 'mine')} />
+            <Stock facts={facts} face={mine} as={`your ${name}`} on={tapped?.symbol === mine.symbol} onTap={() => onTap(mine.symbol, 'mine')} />
             <span style={{ display: 'flex', justifyContent: 'center' }}><PlaceTag name={name} times={times} /></span>
-            {theirs ? <Stock facts={facts} face={theirs} whose={`${rival.manager}'s ${name}`} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} /> : <Nobody />}
+            {theirs ? <Stock facts={facts} face={theirs} as={`${whose(rival.manager)} ${name}`} on={tapped?.symbol === theirs.symbol} onTap={() => onTap(theirs.symbol, 'rival')} /> : <Nobody />}
           </div>
         ))}
       </div>

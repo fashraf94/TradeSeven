@@ -5,7 +5,7 @@
 // (src/flagship/solo/game.js). Every move is one line below, so a
 // screen says `ui.see('GEV')` and never sets a field.
 
-import { useMemo, useReducer } from 'react';
+import { useMemo, useReducer, useState } from 'react';
 import { withHabit } from '../../flagship/coaches.js';
 
 export const TABS = Object.freeze([
@@ -77,9 +77,13 @@ const MOVES = {
 
 export const uiReducer = (state, [move, ...args]) => ({ ...state, ...MOVES[move](state, ...args) });
 
-/** @returns {[Object, Object]} where the player is, and the moves by name */
-export function useGameUi() {
-  const [state, dispatch] = useReducer(uiReducer, START);
+/**
+ * @param {Object} game the game on the screen: another one starts fresh
+ * @returns {[Object, Object]} where the player is, and the moves by name
+ */
+export function useGameUi(game) {
+  const [state, dispatch] = useReducer(uiReducer, START), [shown, setShown] = useState(game);
+  if (shown !== game) { setShown(game); dispatch(['restart']); }
   const moves = useMemo(() => Object.fromEntries(Object.keys(MOVES).map((move) => [move, (...args) => dispatch([move, ...args])])), []);
   return [state, moves];
 }

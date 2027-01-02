@@ -5,13 +5,13 @@
 // coach and a direction.
 
 import React, { useRef } from 'react';
-import { C, LIVING, digits, tint, type, wash } from '../gameStyle';
+import { C, LIVING, WAITS, digits, tint, type, wash } from '../gameStyle';
 import { Ground, Side } from '../Stage';
 import Scene from '../huddle/Scene';
 import { Headline } from '../huddle/Talk';
 import { firstPage } from '../model/loadoutModel';
 import { splitAt } from '../model/stageModel';
-import { Button } from '../parts/Buttons';
+import { Button, Choices } from '../parts/Buttons';
 import { DirectionMark, Tile } from '../parts/Direction';
 import { Figure } from '../parts/Figure';
 import { useLowWindow, useRoom } from '../parts/useMedia';
@@ -62,13 +62,16 @@ function Part({ name, ink, kind, title, art, foot, height, onPress }) {
   );
 }
 
-/** @param {{ edit: Function, enter: Function }} on */
-export default function Loadout({ facts, calm, roomy, on }) {
+/**
+ * @param {Object|null} [o.weeks] the choice of weeks, when there is one (../FlagshipGame.jsx)
+ * @param {{ edit: Function, enter: Function }} o.on
+ */
+export default function Loadout({ facts, weeks = null, calm, roomy, on }) {
   const page = firstPage(facts), coach = facts.coach.id, { direction } = facts.loadout, height = useLowWindow() ? 66 : 74;
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
       <Poster facts={facts} page={page} roomy={roomy} calm={calm} />
-      <Dock topic="loadout" foot={<Button onPress={on.enter}>Enter the draft</Button>}>
+      <Dock topic="loadout" foot={<>{weeks && <Choices label="Which week" {...weeks} height={46} style={{ marginBottom: 12 }} />}<Button onPress={on.enter} disabled={page.enter.off} style={page.enter.off ? WAITS : undefined}>{page.enter.text}</Button></>}>
         <Scene scene={{ tint: 'you', fill: 1 }} coach={coach} calm={calm} docked><Tile size={62}><DirectionMark id={direction} size={34} style={{ color: C.ink }} /></Tile></Scene>
         <Headline title="Your loadout" line={page.opens} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 18 }}>

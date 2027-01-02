@@ -65,6 +65,8 @@ export const META = { ...digits(11, 14, 500), color: C.ink3, whiteSpace: 'nowrap
 export const HIDDEN = { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, border: 0, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
 /** Still there, as it was, but out of sight and out of reach. An agent's canvas says of itself that it is visible, so hiding what it stands on is not enough. */
 export const AWAY = { visibility: 'hidden', opacity: 0 };
+/** A large button that cannot be pressed yet. */
+export const WAITS = { background: tint('white', 7), color: C.ink2 };
 export const ONE_LINE = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 /** Words that take a second row where one is too narrow, and no third. */
 export const TWO_LINES = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' };

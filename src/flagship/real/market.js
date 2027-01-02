@@ -85,7 +85,7 @@ export function marketOf({ week, days, bars, stockOf }) {
   /** The same for SPY or a fund, which plans only look back at: its first half hour counts once it is over, and its opening price is part of it. */
   const watchedBars = (fund, day, step) => barsOf(fund, day, step).slice(1);
 
-  const candles = once((symbol) => standOn(symbol).before.map(({ by, ...d }, k) => ({ n: k + 1, ...d })));
+  const candles = once((symbol) => standOn(symbol).before.map(({ date, open, high, low, close, volume }, k) => ({ n: k + 1, date, open, high, low, close, volume })));
   /** A day of the week in one candle, up to a moment. Once it has closed, it has the official close and the day's own volume. */
   const candleOn = once((symbol, day, step) => {
     const found = dayOf(symbol, day), row = standOn(symbol).days[day], of = { n: standOn(symbol).before.length + 1 + day, day, date: week[day].date };

@@ -7,7 +7,7 @@
 import { calculateRollingSMA } from '../../../services/technicalIndicators';
 import { money } from '../words';
 
-/** The sample's volume is a share of the busiest day; a chart wants shares traded. */
+/** A week brings its volumes in millions of shares (the sample's are made up); a chart wants shares. */
 const SHARES = 1e6;
 /** The month before the week, and its last part: where the stock's own high and low come from. */
 const MONTH = 28, LATELY = 12;
@@ -51,7 +51,7 @@ export function levelsModel(facts, { symbol, mine, free, board, leaves, drop, pl
   return {
     ...both, note: 'the plan',
     levels: {
-      from: wait ? 'once it starts' : `from ${money(start)}`, out: money(out), risk: part(start - out),
+      from: wait ? 'once it starts' : `from ${facts.startsAtBell?.(symbol, planDay) ? 'about ' : ''}${money(start)}`, out: money(out), risk: part(start - out),
       bank: bank === null ? 'The close' : money(bank), reward: bank === null ? null : part(bank - start), ratio: bank === null ? null : ((bank - start) / (start - out)).toFixed(1),
     },
   };
