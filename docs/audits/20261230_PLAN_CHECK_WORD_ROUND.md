@@ -3,6 +3,7 @@
 Date: 29 and 30 Dec 2026, US Central. Branch `claude/plan-check-word-round`, cut from `main` at `e647a25ae`.
 The brief: "The plan check's word round: no forecast, advice, value word or price view in its sentence", 29 Dec 2026, 10:34 AM
 Central. The record before this one is `20261227_PLAN_CHECK_TAIL_TRIM.md`.
+The record after this one is `20270102_PLAN_CHECK_WORD_ROUND_FOLLOW_UP.md`: six plain ways to tell company news given back, two forms refused.
 
 **No paid call was made** and the build cost $0. Nothing is switched on, nothing was deployed, no request went to the live site
 or a preview, the live database was neither read nor written, and no secret was read. The builder opened no exam file and no
