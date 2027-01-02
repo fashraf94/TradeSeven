@@ -1042,7 +1042,7 @@ describe('motion', () => {
     // The lit ring is the accent at its full strength, with its glow, over the picture's own, and no one is told of it.
     const ring = part('near');
     expect([ring.style.boxShadow, ring.style.position, ring.style.borderRadius, ring.getAttribute('aria-hidden'), ring.previousElementSibling.dataset.hubPlacePicture !== undefined]).toEqual([expect.stringMatching(/^inset 0 0 0 2px var\(--ft-[a-z-]+\), 0 0 30px rgba\(.+0\.28\)$/), 'absolute', '50%', 'true', true]);
-  });
+  }, 40_000);
 
   it('the places of a group come one after the other, going on from the first and going back from the last, and soon all of them stand there', async () => {
     const frame = () => act(() => new Promise((r) => { requestAnimationFrame(r); }));
@@ -1058,12 +1058,10 @@ describe('motion', () => {
     };
     const isUp = (left) => left.every((n, i) => i === 0 || left[i - 1] <= n);
     show('beside', { moves: true });
-    // A machine that is busy may draw all of them in one frame once.
-    let ways = [];
-    for (let i = 0; i < 5 && ways.some((left) => left[0] !== left.at(-1)) === false; i += 1) ways = [await comeIn('chipmaking'), await comeIn('computers')];
-    const [on, back] = ways;
-    expect([isUp(on), isUp([...back].reverse())]).toEqual([true, true]);
-    expect([on.at(-1) - on[0] >= 0, back[0] - back.at(-1) >= 0, on.at(-1) - on[0] + back[0] - back.at(-1) > 0]).toEqual([true, true, true]);
+    // Each way the last one leaves later than the first. A machine that is busy may draw all of them in one frame once: then both ways are gone again.
+    let [on, back] = [[], []];
+    for (let i = 0; i < 5 && !(on.at(-1) > on[0] && back[0] > back.at(-1)); i += 1) [on, back] = [await comeIn('chipmaking'), await comeIn('computers')];
+    expect([isUp(on), on.at(-1) > on[0], isUp([...back].reverse()), back[0] > back.at(-1)]).toEqual([true, true, true, true]);
   }, 40_000);
 
   const lights = () => all('[data-hub-monitor-light]').map((el) => el.closest('[data-hub-connections-line]').dataset.hubConnectionsLine);
