@@ -11,9 +11,9 @@
 //   - THE FOCUS. A stop that is pressed keeps it, on a phone too, and so does a group's name. "Back to chips" and Escape give it back to the stop. After a
 //     step the box's heading has it, and after "All places" the heading of the first screen. An arrow that goes with its press hands it to the other one.
 //     A press on words or on the map's ground gives it to these screens as a whole, so Escape still closes the stop that is open.
-//   - THE PAGE is scrolled only for what would be out of sight. After a step (a place picked, a walk on, a step back) the walk goes to the top of the
-//     window where it, or the heading of the box, is not in view: the map and the heading stand under it then. A stop opened on a phone brings the walk
-//     to the top too, so the two pictures and what is said about them stand under it.
+//   - THE PAGE. After a step (a place picked, a walk on, a step back) the walk goes to the top of the window where it, or the heading of the box, is not
+//     in view: the map and the heading stand under it then. Where both are in view nothing moves. A stop opened on a phone brings the walk to the top each
+//     time, so the two pictures and what is said about them stand under it. "All places" brings the heading of the first screen into view.
 // Each press draws the new screen at once (flushSync), and then gives the focus, the scroll and the picture's way to what is there.
 // No effect, timer, listener or observer: the width is hub/useHubWidth.js's.
 
@@ -36,7 +36,6 @@ import PlacePicture from './PlacePicture';
 const stateCss = () => `[data-hub-connections-stop]:focus-visible { outline-offset: 5px; }
 @media (hover: hover) {
   [data-hub-connections-kind][aria-pressed="false"]:hover { background: ${tint('scrim', 0.05)} !important; color: ${C.ink} !important; }
-  [data-hub-connections-from]:hover [data-hub-place-picture] { box-shadow: inset 0 0 0 2px ${C.teal}, 0 0 30px ${tint('teal', 0.28)} !important; }
   [data-hub-connections-to]:hover { background: ${tint('scrim', 0.05)} !important; color: ${C.ink} !important; }
   [data-hub-connections-company]:hover, [data-hub-connections-direction]:hover { background: ${tint('scrim', 0.06)} !important; }
 }`;
@@ -47,8 +46,9 @@ const NEAR = 'near';
 const dots = () => `repeating-linear-gradient(90deg, ${C.teal} 0 4px, transparent 4px 8px)`;
 const bare = { appearance: 'none', font: 'inherit', border: 'none', background: 'transparent', cursor: 'pointer' };
 
-/** The ring of a picture to start from. */
+/** The ring of a picture to start from, and the one with a glow that comes up over it under a mouse. */
 const START_RING = () => `inset 0 0 0 2px ${tint('teal', 0.5)}`;
+const NEAR_RING = () => `inset 0 0 0 2px ${C.teal}, 0 0 30px ${tint('teal', 0.28)}`;
 /** How far a group slides in, in px, and how long each of its places waits for the one before it, in seconds. */
 const SLIDE_PX = 56;
 const EACH_WAITS = 0.04;
@@ -85,7 +85,10 @@ function Kind({ kind: { id: kindId, places }, isHeld, id, width, form: { isBesid
           key={place.id} type="button" whileHover={NEAR} onClick={(event) => onPick(place.id, event.currentTarget)} data-hub-connections-from={place.id}
           initial={comes ? { opacity: 0, x: side * SLIDE_PX } : false} animate={{ opacity: 1, x: 0 }} transition={runOf(i)} style={look}
         >
-          <motion.span variants={{ [NEAR]: { scale: 1.04 } }} transition={motionToken('snappy', { reducedMotion })} style={{ display: 'block' }}><PlacePicture id={place.picture} size={picture} ring={START_RING()} /></motion.span>
+          <motion.span variants={{ [NEAR]: { scale: 1.04 } }} transition={motionToken('snappy', { reducedMotion })} style={{ display: 'block', position: 'relative' }}>
+            <PlacePicture id={place.picture} size={picture} ring={START_RING()} />
+            <motion.span aria-hidden="true" data-hub-connections-near="" variants={{ [NEAR]: { opacity: 1 } }} transition={motionToken('fade', { reducedMotion })} style={{ position: 'absolute', inset: 0, borderRadius: '50%', boxShadow: NEAR_RING(), opacity: 0 }} />
+          </motion.span>
           {called(place)}
         </motion.button>
       ))}

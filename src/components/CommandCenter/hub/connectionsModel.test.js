@@ -155,6 +155,8 @@ describe('the walk', () => {
   it('the first screen\'s group stays what it was when the way began, through every step and "All places"', () => {
     const opened = toKind(AT_FIRST, 'power');
     expect(opened).toEqual({ ...AT_FIRST, kind: 'power' });
+    // Another group of it takes nothing from what was seen on the walks before.
+    expect(toKind(endWay(on), 'materials')).toEqual({ way: [], open: null, group: null, seen: ['mill', 'bakery'], kind: 'materials' });
     const far = turnTo(walkTo(walkTo(opened, 'mill'), 'bakery'), 'boughtBy');
     expect([walkTo(far, 'mill'), press(far, rowsOf(WORLD, 'bakery')[0]), close(far), far, endWay(far)].map(({ kind }) => kind)).toEqual(['power', 'power', 'power', 'power', 'power']);
   });

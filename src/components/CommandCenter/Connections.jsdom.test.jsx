@@ -30,6 +30,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const WIDTHS = { beside: 932, under: 786, phone: 362 };
 const GROUPS = { needs: 'What this needs', boughtBy: 'Who buys this', goesWith: 'What goes with this' };
+/** The groups of the first screen, in their order. */
+const KIND_ORDER = ['computers', 'chipmaking', 'power', 'materials'];
 
 let layout;
 let view;
@@ -89,6 +91,8 @@ describe('the first screen: a place to start, one group at a time', () => {
   /** What the screen says, line by line, without what only holds its room. */
   const says = () => [...part('first').querySelectorAll('h2, p, button')].map((el) => el.textContent || el.getAttribute('aria-label'));
   const labelOf = (group) => document.getElementById(group.getAttribute('aria-labelledby')).textContent;
+  /** The pictures on the screen, by the place whose button holds them. */
+  const pictures = () => all('[data-hub-place-picture]').map((el) => [el.closest('button').textContent, el.dataset.hubPlacePicture]);
   /** The sample, with so many places to start from in Power and building. */
   const powerWith = (many) => { const its = ['power-plants', 'power-lines', 'grid-equipment', 'building-crews', 'heavy-machines']; return PLACES.map((place) => (its.indexOf(place.id) < many ? place : { ...place, needs: [], boughtBy: [], goesWith: [] })); };
 
@@ -99,7 +103,7 @@ describe('the first screen: a place to start, one group at a time', () => {
     for (const kind of [...KIND_IDS, 'computers']) {
       tap(`kind="${kind}"`);
       expect(all('[data-hub-connections-kind]').map((el) => [el.tagName, el.textContent, el.getAttribute('aria-pressed')]), kind).toEqual(KIND_IDS.map((id) => ['BUTTON', NAMES[id], String(id === kind)]));
-      expect([starts(), all('[data-hub-place-picture]').length], kind).toEqual([SHOWS[kind], SHOWS[kind].length]);
+      expect([starts(), pictures()], kind).toEqual([SHOWS[kind], SHOWS[kind].map((name) => [name, PLACES.find((place) => place.name === name).picture])]);
       expect(all('[role="group"]').map(labelOf), kind).toEqual([NAMES[kind]]);
     }
   });
@@ -158,6 +162,46 @@ describe('the first screen: a place to start, one group at a time', () => {
     expect([named('kind'), focused()]).toEqual([['chipmaking'], 'kind=chipmaking']);
   });
 
+  it('a press lands on what stands in a button: a place pressed on its picture or its words is picked, and a group\'s name or an arrow pressed on its words or its sign has the focus', () => {
+    for (const within of [(place) => place.querySelector('svg').firstElementChild, (place) => place.lastElementChild]) {
+      show('beside');
+      click(within(part('from="memory"')));
+      expect([named('middle'), focused()]).toEqual([['memory'], 'heading']);
+    }
+    show('beside');
+    click(part('kind="power"').firstElementChild);
+    expect([named('kind-places'), focused()]).toEqual([['power'], 'kind=power']);
+    show('phone');
+    click(part('kind="chipmaking"').querySelector('path'));
+    expect([named('kind-places'), focused()]).toEqual([['chipmaking'], 'kind=power']);
+  });
+
+  it('it looks as drawn: the open name stands out, each picture has its ring and its name the size of its form, a group\'s places stand in their own order, and the frame cuts off what slides in', () => {
+    const style = (el, ...keys) => keys.map((key) => el.style[key]).join(' | ');
+    const ROOM = { 900: 'flex |  | nowrap | 8px | 30px 20px 34px', 899: 'flex |  | wrap | 16px 8px | 26px 12px 30px', 620: 'flex |  | wrap | 16px 8px | 26px 12px 30px', 619: 'grid |  |  | 10px 6px | 16px 10px', 352: 'grid |  |  | 10px 6px | 16px 10px', 351: 'grid |  |  | 10px 6px | 16px 10px' };
+    for (const [width, room] of Object.entries(ROOM)) {
+      const [size, phone] = [Number(width), Number(width) < 620];
+      show('beside');
+      layout.resize({ connectionsWidth: size });
+      const frame = part('kinds').parentElement;
+      expect([style(part('first').querySelector('p'), 'margin'), style(frame, 'overflow', 'borderRadius'), style(part('kinds'), 'gridTemplateColumns'), style(part('kind-places'), 'display', 'flexDirection', 'flexWrap', 'gap', 'padding')], width)
+        .toEqual([phone ? '3px 0px 12px' : '3px 0px 18px', `hidden | ${phone ? 18 : 20}px`, 'minmax(0, 1fr)', room]);
+      const name = { 900: '15.5px', 899: '14.5px', 620: '14.5px', 619: '14px', 352: '14px', 351: '13px' }[width];
+      const places = all('[data-hub-connections-from]').map((el) => [style(el, 'minHeight', 'gap', 'padding'), style(el.lastElementChild, 'fontSize', 'overflowWrap'), el.querySelector('[data-hub-place-picture]').style.boxShadow]);
+      expect(places, width).toEqual(Array.from({ length: 6 }, () => [phone ? '126px | 9px | 4px 2px' : '44px | 13px | 8px 2px', `${name} | anywhere`, expect.stringMatching(/^inset 0 0 0 2px rgba\(.+0\.5\)$/)]));
+      // The names in a row from 620 px, and under it a phone's row with its arrows, over a thin rule.
+      const names = all('[data-hub-connections-kind]');
+      const row = phone ? part('kind-shown').parentElement : names[0].parentElement;
+      expect([row.parentElement === frame, names.map((el) => el.tagName + (el.getAttribute('aria-label') === null ? '' : ' arrow')), style(row, 'flexWrap', 'gap', 'padding'), /^1px solid/.test(row.style.borderBottom)], width)
+        .toEqual([true, phone ? ['BUTTON arrow'] : Array.from({ length: 4 }, () => 'BUTTON'), phone ? ' |  | 6px 10px' : 'wrap | 6px | 16px 16px 0px', phone]);
+      if (phone) continue;
+      const [open, ...others] = names.map((el) => style(el, 'background', 'boxShadow', 'color', 'whiteSpace'));
+      expect([open, new Set(others).size], width).toEqual([expect.stringMatching(/^rgba\(.+0\.13\) \| inset 0 0 0 1\.5px rgba\(.+0\.5\) \| var\(--ft-.+\) \| nowrap$/), 1]);
+      expect(others[0], width).toMatch(/^transparent \| none \| var\(--ft-.+\) \| nowrap$/);
+      expect(others[0].split(' | ')[2], width).not.toBe(open.split(' | ')[2]);
+    }
+  });
+
   it('the fifth group never shows: neither its name, which is not approved, nor one of its places, though three of them have rows enough', () => {
     const its = PLACES.filter(({ id }) => ['cars', 'homes', 'hospitals', 'home-internet'].includes(id));
     expect(its.map(({ id }) => rowsOf(PLACES, id).length >= 3)).toEqual([true, true, false, true]);
@@ -173,7 +217,9 @@ describe('the first screen: a place to start, one group at a time', () => {
 
   it('the largest pictures in one row from 900 px; under that five and six are rows of three; on a phone rows of two, so the third of three begins one, at the left', () => {
     const room = (many, width) => {
-      show('beside', { places: powerWith(many), kept: { current: { way: [], open: null, group: null, seen: [], kind: 'power' } } });
+      // Power and building has five places at most: six are the sample's own Making chips.
+      const [kind, places] = many === 6 ? ['chipmaking', PLACES] : ['power', powerWith(many)];
+      show('beside', { places, kept: { current: { way: [], open: null, group: null, seen: [], kind } } });
       layout.resize({ connectionsWidth: width });
       const { style } = part('kind-places');
       const { flex } = part('from').style;
@@ -181,18 +227,20 @@ describe('the first screen: a place to start, one group at a time', () => {
     };
     const THIRD = 'calc(33.3333% - 8px)';
     for (const many of [3, 4]) expect([932, 900, 899, 620].map((width) => room(many, width))).toEqual([[many, '136px', 'nowrap center 196px'], [many, '136px', 'nowrap center 196px'], [many, '120px', 'nowrap center 196px'], [many, '120px', 'nowrap center 196px']]);
-    expect([900, 899, 620].map((width) => room(5, width))).toEqual([[5, '136px', 'nowrap center 196px'], [5, '120px', `wrap center ${THIRD}`], [5, '120px', `wrap center ${THIRD}`]]);
-    for (const many of [3, 4, 5]) expect([619, 362, 292].map((width) => room(many, width))).toEqual(Array.from({ length: 3 }, () => [many, '94px', 'repeat(2, minmax(0, 1fr))']));
+    for (const many of [5, 6]) expect([900, 899, 620].map((width) => room(many, width))).toEqual([[many, '136px', 'nowrap center 196px'], [many, '120px', `wrap center ${THIRD}`], [many, '120px', `wrap center ${THIRD}`]]);
+    for (const many of [3, 4, 5, 6]) expect([619, 362, 292].map((width) => room(many, width))).toEqual(Array.from({ length: 3 }, () => [many, '94px', 'repeat(2, minmax(0, 1fr))']));
   });
 
   it('all groups have one height: those that do not show lie under the one that does, with their names and the room of their pictures, unseen, unheard and out of reach of every key', () => {
     for (const [form, picture] of [['beside', '136px'], ['under', '120px'], ['phone', '94px']]) {
+      const room = ({ style }) => style.cssText.replace(/ ?(?:visibility|pointer-events): [^;]+;/g, '');
+      const ofShown = Object.fromEntries(KIND_IDS.map((kind) => { show(form, { kept: { current: { way: [], open: null, group: null, seen: [], kind } } }); return [named('kind-places')[0], room(part('kind-places'))]; }));
       show(form);
       for (const shown of ['computers', 'chipmaking']) {
         if (shown !== 'computers') tap(`kind="${shown}"`);
         const held = all('[data-hub-connections-kind-held]');
         expect(held.map((el) => [el.dataset.hubConnectionsKindHeld, [...el.children].map((one) => one.textContent)]), form).toEqual(Object.entries(SHOWS).filter(([id]) => id !== shown));
-        for (const el of held) expect([el.getAttribute('aria-hidden'), el.style.visibility, el.querySelectorAll('button, a, svg, [tabindex], [role], [id]').length], form).toEqual(['true', 'hidden', 0]);
+        for (const el of held) expect([el.getAttribute('aria-hidden'), el.style.visibility, el.querySelectorAll('button, a, svg, [tabindex], [role], [id]').length, room(el)], form).toEqual(['true', 'hidden', 0, ofShown[el.dataset.hubConnectionsKindHeld]]);
         // Each place has the room it has when it shows: the same style, and a picture's own width and height.
         const look = (el) => [el.style.cssText.replace(/ ?(?:transform|opacity): [^;]+;/g, ''), el.lastElementChild.style.cssText];
         for (const one of held.flatMap((el) => [...el.children])) expect([look(one), one.firstElementChild.style.width, one.firstElementChild.style.height], form).toEqual([look(part('from')).map((css, i) => (i === 0 ? css.replace(/flex: [^;]+;/, one.style.cssText.match(/flex: [^;]+;/)[0]) : css)), picture, picture]);
@@ -258,6 +306,18 @@ describe('the first screen: a place to start, one group at a time', () => {
       tap('kind="chipmaking"');
       expect([named('kind-places'), coming()], form).toEqual([['chipmaking'], STANDS]);
     }
+    // To the last name and back to the first, over the two between them: no further than to the next one.
+    show('beside', { moves: true });
+    tap('kind="materials"');
+    expect([named('kind-places'), coming()]).toEqual([['materials'], FROM_RIGHT]);
+    tap('kind="computers"');
+    expect([named('kind-places'), coming()]).toEqual([['computers'], FROM_LEFT]);
+    // A swipe does as the arrows do.
+    show('phone', { moves: true });
+    swipe([[300, 200]], [[180, 210]]);
+    expect([named('kind-places'), coming()]).toEqual([['chipmaking'], FROM_RIGHT]);
+    swipe([[100, 200]], [[240, 190]]);
+    expect([named('kind-places'), coming()]).toEqual([['computers'], FROM_LEFT]);
     // Its own name again: the same buttons, drawn once.
     show('beside', { moves: true });
     const before = all('[data-hub-connections-from]');
@@ -418,6 +478,10 @@ describe('a stop', () => {
     tap('back');
     expect([open(), focused(), stop('design-software') === button, named('stop')]).toEqual([[], 'stop=design-software', true, ['chip-making-machines', 'materials-and-gases', 'testing-and-packaging', 'design-software']]);
     expect(scrolls).toHaveLength(1);
+    // Pressed again it closes too, and that moves the page as little.
+    tap('stop="design-software"');
+    tap('stop="design-software"');
+    expect([open(), focused(), scrolls.length]).toEqual([[], 'stop=design-software', 2]);
   });
 
   it('wide, a stop that is opened or closed moves the page nowhere, and there is no "Back to"', () => {
@@ -451,7 +515,7 @@ describe('the walk', () => {
       const before = Element.prototype.getBoundingClientRect;
       vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function height() { return this.matches('[data-hub-connections-heading]') ? 25 : 0; });
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
-        if (this.matches('[data-hub-connections-way]')) return { top: way };
+        if (this.matches('[data-hub-connections-way]')) return { top: way, bottom: way + 48 };
         if (this.matches('[data-hub-connections-said]')) return { top: words };
         // The heading comes up from 7 px lower: read by itself it would stand too low.
         if (this.matches('[data-hub-connections-heading]')) return { top: words + 7, bottom: words + 32 };
@@ -474,7 +538,7 @@ describe('the walk', () => {
     const STAYS = STEPS.map(() => ['heading']);
     const GOES = (behavior) => STEPS.map(() => [`hubConnectionsWay start ${behavior}`, 'heading']);
 
-    it.each(['beside', 'phone'])('%s: where the walk or the heading is out of sight the walk goes to the top of the window, smoothly, and at once with reduced motion; where both are in view nothing moves; the heading has the focus either way', (form) => {
+    it.each(['beside', 'under', 'phone'])('%s: where the walk or the heading is out of sight the walk goes to the top of the window, smoothly, and at once with reduced motion; where both are in view nothing moves; the heading has the focus either way', (form) => {
       for (const [way, words, goes] of [[0, 743, false], [-2, 400, true], [300, 745, true]]) {
         lay(way, words);
         expect(stepsIn(form, { moves: true }), `${way} ${words}`).toEqual(goes ? GOES('smooth') : STAYS);
@@ -516,6 +580,23 @@ describe('the walk', () => {
       // A pane that ends before the window does.
       const low = inPane({ overflowY: 'scroll' }, { top: 100, bottom: 500 });
       expect([low(100, 475), low(98, 400), low(300, 477)]).toEqual([0, 1, 1]);
+      // Of two it is the nearer one, and a part between them that cuts off what stands over its edges is none.
+      lay(100, 475, { top: 100, bottom: 500 });
+      view?.unmount();
+      scrolls.length = 0;
+      view = mount(<div style={{ overflowY: 'auto' }}><div data-pane="" style={{ overflowY: 'auto' }}><div style={{ overflowX: 'hidden', overflowY: 'hidden' }}>{element({})}</div></div></div>);
+      tap('from="chips"');
+      expect(scrolls).toEqual([]);
+    });
+
+    it('the walk\'s own row slides sideways, and a browser then says that it scrolls both ways: it is not what the page is seen through', () => {
+      lay(300, 400);
+      show('phone', { kept: at('chips') });
+      part('way').style.overflowY = 'auto';
+      tap('stop="design-software"');
+      scrolls.length = 0;
+      tap('walk');
+      expect([part('way').style.overflowY, scrolls]).toEqual(['auto', []]);
     });
 
     it('the px asked for stay free over the walk; "All places" brings the first heading into view; the focus moves the page itself nowhere', () => {
@@ -540,8 +621,12 @@ describe('the walk', () => {
       tap('to="cooling"');
       tap('all');
       scrolls.length = 0;
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
       tap('kind="power"');
-      expect(scrolls).toEqual([]);
+      show('phone');
+      for (const kind of KIND_ORDER.slice(1)) tap(`kind="${kind}"`);
+      // The last arrow goes with its press, and the other one has the focus. None of it moves the page by itself.
+      expect([scrolls, focused(), focus.mock.calls.map(([how]) => how?.preventScroll)]).toEqual([[], 'kind=power', Array.from({ length: 5 }, () => true)]);
     });
   });
 
@@ -629,6 +714,8 @@ describe('the walk', () => {
     show('phone', { kept });
     tap('all');
     expect([part('first') !== null, focused(), part('way'), kept.current]).toEqual([true, 'title', null, { way: [], open: null, group: null, seen: ['chips', 'cooling'], kind: null }]);
+    tap('kind="chipmaking"');
+    tap('kind="computers"');
     tap('from="fast-links"');
     expect(all('[data-hub-connections-tick]').map((el) => el.closest('button').textContent)).toEqual(['Chips seen']);
   });
@@ -792,6 +879,29 @@ describe('what it takes as a direction', () => {
 });
 
 describe('read aloud', () => {
+  it('every button is reached by the Tab key and is called by the words that stand in it; an arrow has a sign alone, and is called by the group it leads to', () => {
+    const arrows = [...Object.values(GROUPS), 'Computers', 'Making chips', 'Power and building', 'Raw materials'];
+    const look = (form) => {
+      const buttons = all('button, a');
+      expect(buttons.length).toBeGreaterThan(4);
+      for (const el of buttons) {
+        expect([el.hasAttribute('tabindex'), el.hasAttribute('disabled'), el.hasAttribute('aria-labelledby'), el.hasAttribute('title')], `${form}: ${el.outerHTML.slice(0, 120)}`).toEqual([false, false, false, false]);
+        if (el.textContent === '') expect(arrows, form).toContain(el.getAttribute('aria-label'));
+        else expect([el.getAttribute('aria-label'), /[A-Za-z]/.test(el.textContent)], `${form}: ${el.textContent}`).toEqual([null, true]);
+      }
+      return buttons.filter((el) => el.textContent === '').length;
+    };
+    const arrowsIn = Object.keys(WIDTHS).map((form) => {
+      show(form);
+      const onFirst = look(form);
+      tap('from="chips"');
+      const onMap = look(form);
+      tap('stop="design-software"');
+      return [onFirst, onMap, look(form)];
+    });
+    expect(arrowsIn).toEqual([[0, 0, 0], [0, 0, 0], [1, 1, 0]]);
+  });
+
   it('the box\'s words are one polite place that stays while a stop opens and closes, and is a new one with the next place', () => {
     show('beside', { kept: at('chips') });
     const region = part('said');
@@ -907,6 +1017,55 @@ describe('as the hub loads it (sections/Connections.jsx)', () => {
 });
 
 describe('motion', () => {
+  it('under a mouse a picture of the first screen grows and its ring lights up, in a moment, and both go back; the others stay, and a finger does neither; with reduced motion it is there at once', async () => {
+    const frame = () => act(() => new Promise((r) => { requestAnimationFrame(r); }));
+    const looks = () => all('[data-hub-connections-near]').map((ring) => `${ring.style.opacity} ${ring.parentElement.style.transform || 'none'}`);
+    const [CALM, LIT] = ['0 none', '1 scale(1.04)'];
+    const [allCalm, second] = [Array.from({ length: 6 }, () => CALM), [CALM, LIT, CALM, CALM, CALM, CALM]];
+    /** A mouse or a finger comes or goes, and how strong the ring is in each frame from then on until the pictures look like `then`. */
+    const point = async (type, then, pointerType = 'mouse') => {
+      act(() => { part('from="memory"').dispatchEvent(Object.assign(new MouseEvent(type), { pointerType })); });
+      const ring = [];
+      for (let i = 0; i < 300 && (i < 4 || JSON.stringify(looks()) !== JSON.stringify(then)); i += 1) { await frame(); ring.push(Number(looks()[1].split(' ')[0])); }
+      expect(looks()).toEqual(then);
+      return ring.filter((opacity) => opacity > 0 && opacity < 1).length;
+    };
+    show('beside');
+    expect(looks()).toEqual(allCalm);
+    expect([await point('pointerenter', allCalm, 'touch'), await point('pointerenter', second), await point('pointerleave', allCalm)]).toEqual([0, 0, 0]);
+    show('beside', { moves: true });
+    expect(looks()).toEqual(allCalm);
+    // A machine that is busy may leave out the frames on the way once.
+    let onItsWay = 0;
+    for (let i = 0; i < 5 && onItsWay === 0; i += 1) { onItsWay = await point('pointerenter', second); await point('pointerleave', allCalm); }
+    expect(onItsWay).toBeGreaterThan(0);
+    // The lit ring is the accent at its full strength, with its glow, over the picture's own, and no one is told of it.
+    const ring = part('near');
+    expect([ring.style.boxShadow, ring.style.position, ring.style.borderRadius, ring.getAttribute('aria-hidden'), ring.previousElementSibling.dataset.hubPlacePicture !== undefined]).toEqual([expect.stringMatching(/^inset 0 0 0 2px var\(--ft-[a-z-]+\), 0 0 30px rgba\(.+0\.28\)$/), 'absolute', '50%', 'true', true]);
+  });
+
+  it('the places of a group come one after the other, going on from the first and going back from the last, and soon all of them stand there', async () => {
+    const frame = () => act(() => new Promise((r) => { requestAnimationFrame(r); }));
+    /** In which frame each place has left where it came in, and how all of them stand within three seconds. They need about half of one. */
+    const comeIn = async (kind) => {
+      tap(`kind="${kind}"`);
+      const els = all('[data-hub-connections-from]');
+      const look = () => els.map((el) => `${el.style.transform} ${el.style.opacity}`);
+      const [began, before, left] = [performance.now(), look(), els.map(() => null)];
+      for (let i = 0; performance.now() - began < 3000 && look().some((one) => one !== 'none 1'); i += 1) { await frame(); look().forEach((one, n) => { if (left[n] === null && one !== before[n]) left[n] = i; }); }
+      expect(look(), kind).toEqual(els.map(() => 'none 1'));
+      return left;
+    };
+    const isUp = (left) => left.every((n, i) => i === 0 || left[i - 1] <= n);
+    show('beside', { moves: true });
+    // A machine that is busy may draw all of them in one frame once.
+    let ways = [];
+    for (let i = 0; i < 5 && ways.some((left) => left[0] !== left.at(-1)) === false; i += 1) ways = [await comeIn('chipmaking'), await comeIn('computers')];
+    const [on, back] = ways;
+    expect([isUp(on), isUp([...back].reverse())]).toEqual([true, true]);
+    expect([on.at(-1) - on[0] >= 0, back[0] - back.at(-1) >= 0, on.at(-1) - on[0] + back[0] - back.at(-1) > 0]).toEqual([true, true, true]);
+  }, 40_000);
+
   const lights = () => all('[data-hub-monitor-light]').map((el) => el.closest('[data-hub-connections-line]').dataset.hubConnectionsLine);
 
   it('a light runs along each line, along the lit one alone while a stop is open, and along none with reduced motion', () => {
@@ -934,16 +1093,20 @@ describe('motion', () => {
     const before = Element.prototype.getBoundingClientRect;
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
       const box = (x, y, width) => ({ left: x - width / 2, top: y - width / 2, width, height: width });
-      if (this.matches('[data-hub-connections-stop] [data-hub-place-picture]')) return box(258, 469, 70);
+      if (this.matches('[data-hub-connections-stop] [data-hub-place-picture], [data-hub-connections-from] [data-hub-place-picture]')) return box(258, 469, 70);
       return this.matches('[data-hub-connections-middle]') ? box(334, 257, 132) : before.call(this);
     });
   };
   it('after a step the picture comes from where it was pressed, and the stops out of the middle; with reduced motion all of it stands there at once', () => {
     places();
+    const FROM_THERE = /^translateX\(-76px\) translateY\(212px\) scale\(0\.5303\d*\)$/;
+    show('beside', { moves: true });
+    tap('from="memory"');
+    expect(part('middle').style.transform).toMatch(FROM_THERE);
     show('beside', { kept: at('chips'), moves: true });
     tap('stop="fast-links"');
     tap('walk');
-    expect(part('middle').style.transform).toMatch(/^translateX\(-76px\) translateY\(212px\) scale\(0\.5303\d*\)$/);
+    expect(part('middle').style.transform).toMatch(FROM_THERE);
     expect(all('[data-hub-connections-stop]').every((el) => Number(el.style.opacity) < 1 && el.style.transform.includes('scale(0.3)'))).toBe(true);
     show('beside', { kept: at('chips') });
     tap('stop="fast-links"');

@@ -407,6 +407,29 @@ describe.each(SITES)('a double tap is one tap, %s', (site) => {
     expect([sectionOn(), field().value]).toEqual(['Plans', PLACES.find((place) => place.id === 'fast-links').smaller[0].symbol]);
   });
 
+  it('on a page that two fingers zoomed in, one spot is one spot of the glass, wherever the page has moved under it', async () => {
+    const glass = (view) => { window.visualViewport = { offsetLeft: 0, offsetTop: 0, scale: 1, ...view }; };
+    await enter(site, A.empty);
+    try {
+      for (const [now, x, y, isHeld] of [
+        // Twice as large, the first press 200 and 300 px into the glass. The page moves 90 px down and 20 across: the same spot is another one in the window.
+        [{ offsetLeft: 120, offsetTop: 240, scale: 2 }, 220, 390, true], [{ offsetLeft: 120, offsetTop: 240, scale: 2 }, 220, 409, true],
+        // 40 px further on the glass, 20 in the window; and the first press's own numbers, by now elsewhere on the glass.
+        [{ offsetLeft: 120, offsetTop: 240, scale: 2 }, 220, 410, false], [{ offsetLeft: 120, offsetTop: 240, scale: 2 }, 200, 300, false],
+      ]) {
+        start += 60_000;
+        if (part('all')) await go('all');
+        glass({ offsetLeft: 100, offsetTop: 150, scale: 2 });
+        await finger('[data-hub-connections-from="chips"]', 0, { x: 200, y: 300 });
+        glass(now);
+        await finger('[data-hub-connections-stop]', 200, { x, y });
+        expect(part('stop').getAttribute('aria-pressed'), JSON.stringify([now, x, y])).toBe(String(!isHeld));
+      }
+    } finally {
+      delete window.visualViewport;
+    }
+  });
+
   it('holds back nothing else: the same button again, a button after a miss beside it, and a press that began on another tab', async () => {
     await enter(site, { ...A.empty, offers: OFFERS });
     await finger('[data-hub-connections-from="chips"]', 0);

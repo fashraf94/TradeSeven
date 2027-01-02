@@ -94,7 +94,9 @@ describe('a long name in the middle', () => {
 
   it('of more than 16 letters it stands on two lines, and the lines down begin 18 px lower; one of 16 does not', () => {
     expect([down('Testing machine'), down('Sixteen letters.'), down('Seventeen letters'), down('Chip-making machines')]).toEqual([[false, 100, 284], [false, 100, 284], [true, 118, 302], [true, 118, 302]]);
-    expect(['Sixteen letters.', 'Seventeen letters'].map((name) => name.length)).toEqual([16, 17]);
+    expect(['Sixteen letters.', 'Seventeen letters', 'Electrometallurgy'].map((name) => name.length)).toEqual([16, 17, 17]);
+    // One word is as long as two.
+    expect(down('Electrometallurgy')).toEqual(down('Seventeen letters'));
     expect(pathOf(lineOf(rows[3], slotsOf({ width: WIDE, rows, isPhone: false, name: 'Chip-making machines' }), false))).toBe('M317 302C317 336 241 326.4 241 363');
   });
 

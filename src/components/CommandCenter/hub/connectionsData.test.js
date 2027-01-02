@@ -2,6 +2,7 @@
 //
 // Connections — THE DATA THE TAB READS: its form, what the first screen makes of it, and where it comes from.
 //   - The rows on the form run on both files: the real one (src/data/connectionsMap.js), and the sample the screens were built on and are tested with.
+//     They hold no count of the real one, which may still lose or gain a row: the counts are the sample's (the plan thread's page of Jan 1, 2027).
 //   - The last rows hold that the tab reads the real one, and that the sample is in nothing that ships.
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -31,14 +32,14 @@ const isText = (value) => typeof value === 'string' && value.trim() === value &&
 describe.each(FILES)('the form of %s', (_name, { PLACES, ...rest }) => {
   const rows = PLACES.flatMap((place) => GROUPS.flatMap((group) => place[group].map((row) => ({ ...row, on: place.id, group }))));
 
-  it('has the two exports, and 28 places with the same fields and a name, a picture and a text of their own', () => {
+  it('has the two exports, and places with the same fields and a name, a picture and a text of their own', () => {
     expect(Object.keys(rest)).toEqual(['CONNECTIONS_READ_ON']);
     expect(formatHubMarketDate(rest.CONNECTIONS_READ_ON)).not.toBe('');
-    expect(PLACES).toHaveLength(28);
+    expect(PLACES.length).toBeGreaterThan(0);
     for (const place of PLACES) expect(Object.keys(place), place.id).toEqual(['id', 'name', 'picture', 'direction', 'offeredId', 'needs', 'boughtBy', 'goesWith', 'smaller', 'big']);
     for (const field of ['id', 'name', 'picture', 'direction']) {
       expect(PLACES.every((place) => isText(place[field])), field).toBe(true);
-      expect(new Set(PLACES.map((place) => place[field])).size, field).toBe(28);
+      expect(new Set(PLACES.map((place) => place[field])).size, field).toBe(PLACES.length);
     }
   });
 
@@ -49,7 +50,7 @@ describe.each(FILES)('the form of %s', (_name, { PLACES, ...rest }) => {
 
   it('an offered direction a place names is one the server has, with the same text', () => {
     const named = PLACES.filter(({ offeredId }) => offeredId !== null);
-    expect(named).toHaveLength(14);
+    expect(named.length).toBeGreaterThan(0);
     expect(named.map(({ offeredId }) => OFFERED.get(offeredId))).toEqual(named.map(({ direction }) => direction));
   });
 
@@ -104,6 +105,10 @@ describe.each(FILES)('the form of %s', (_name, { PLACES, ...rest }) => {
 describe('the sample holds every case of a place to start from', () => {
   const { PLACES } = sample;
   const count = (id) => rowsOf(PLACES, id).length;
+
+  it('28 places, and 14 of them name a direction the server offers', () => {
+    expect([PLACES.length, PLACES.filter(({ offeredId }) => offeredId !== null).length]).toEqual([28, 14]);
+  });
 
   it('six, six, five and four places show in the four groups; the fifth has three that could, and does not show', () => {
     expect(kindsOf(PLACES).map(({ id, places }) => [id, places.length])).toEqual([['computers', 6], ['chipmaking', 6], ['power', 5], ['materials', 4]]);
