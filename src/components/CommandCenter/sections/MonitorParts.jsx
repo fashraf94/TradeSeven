@@ -1,7 +1,7 @@
 // src/components/CommandCenter/sections/MonitorParts.jsx
 //
 // Monitoring in tabs — THE SMALL PARTS its screens share: the marks, a slide's box with its heading and its reading box, a button, a word that
-// stands over a drawing, and a light that runs along a wire.
+// stands over a drawing, a light that runs along a wire, and the rule that a double tap is one tap.
 //   - A drawing's lines are stretched to the room that is left; its words, dots and buttons stand over it at their place, never stretched.
 //   - The reading box says what the chosen thing says, and is read aloud when that changes.
 //   - A light runs by the app's own motion token, waits, and runs again; with reduced motion there is none.
@@ -242,4 +242,49 @@ export function Light({ points, color, r = 2.6, delay = 0, reducedMotion }) {
   const run = { ...motionToken('smooth', { reducedMotion }), delay, repeat: Infinity, repeatDelay: 1.6 };
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
   return <motion.circle data-hub-monitor-light="" r={r} initial={{ cx: xs[0], cy: ys[0], opacity: 0 }} animate={{ cx: xs, cy: ys, opacity: [0, 1, 1, 1, 1, 1, 1, 1, 0] }} transition={run} style={{ fill: color }} />;
+}
+
+// A DOUBLE TAP IS ONE TAP, for a button whose press takes its own screen away. The second half of the tap then comes down on whatever stands there now,
+// which the player never chose. So a press by a finger or a mouse this soon after one on such a button, at the same spot and on something else, does
+// nothing. A press from the keyboard is never held back.
+//   - A GUARD REMEMBERS THE LAST PRESS ON ONE OF ITS OWN BUTTONS, and on no other: a press anywhere else is as it was. What holds it says how far the
+//     second half is looked for, so it has to hold every place that can come under the finger.
+//   - THE FOCUS MOVES AS A PRESS GOES DOWN, before its click, and over a button that is off a browser tells of the pointer alone. So a guard that is given
+//     `pointerdown` and `mousedown` too leaves the focus where the first half put it. It judges a press as it goes down, and the click goes the same way.
+//   - Monitoring has one for its ways into Plans (HubPlansScope.jsx). Connections has one of its own (ConnectionsTab.jsx).
+
+/** Two presses this close, in milliseconds and in pixels of the glass, are one (as useHubPlans.js SAME_TAP_MS has it for a start). */
+const SAME_TAP_MS = 500;
+const SAME_SPOT_PX = 40;
+
+/** Where on the glass a press was. Two fingers can zoom a page in, and then one spot has other numbers in the window each time the page has moved under it. */
+function spotOf({ clientX, clientY }) {
+  const { offsetLeft = 0, offsetTop = 0, scale = 1 } = window.visualViewport ?? {};
+  return [(clientX - offsetLeft) * scale, (clientY - offsetTop) * scale];
+}
+
+/** A guard for the buttons that `own` finds: the handler for the clicks of what holds it, and for what goes down before them where the focus is to stay. */
+export function oneTapOn(own) {
+  /** The last of its buttons that a finger or a mouse pressed: which, when and where. */
+  let pressed = null;
+  /** Whether the press that is down now is a second half: its click is held too, however late it comes. */
+  let isHeld = false;
+  return (event) => {
+    const { type, detail, timeStamp } = event;
+    // `detail` counts the presses: none in a key's click. None in a pointer going down either, but no key makes one.
+    if (detail === 0 && type !== 'pointerdown') return;
+    const on = event.target.closest('button, a');
+    const [x, y] = spotOf(event);
+    const isSecondHalf = pressed !== null && on !== pressed.on && timeStamp - pressed.at < SAME_TAP_MS && Math.hypot(x - pressed.x, y - pressed.y) < SAME_SPOT_PX;
+    if (type === 'pointerdown') isHeld = isSecondHalf;
+    if (isHeld || isSecondHalf) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (type === 'click') {
+      // Only a click is a press on the button. What goes down may yet be a scroll, or be let go beside it.
+      pressed = on?.closest(own) ? { on, at: timeStamp, x, y } : null;
+    }
+    // The click ends a press. The next one may be a screen reader's, which can click with no pointer going down first.
+    if (type === 'click') isHeld = false;
+  };
 }
