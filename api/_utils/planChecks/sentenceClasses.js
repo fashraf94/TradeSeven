@@ -14,6 +14,7 @@
 //                  set things that forecast no sales, orders or profit, and pass only when the item prints them: a change
 //                  of people in a job, what is arranged ("will be based in Tulsa"), and the terms of a deal, a recall, a
 //                  layoff or a grant (TERMS). Nothing excuses a word on where the stock goes: that class is asked first.
+//                  Five plain ways to tell company news pass as whole sentences, when the item tells the same (PLAIN_NEWS).
 //   the present    what the stock, the company, the market or "this" IS, LOOKS or HAS today is refused unless it is one of
 //                  the plain facts written here (`doubt`). What they did passes, and so does a comment on anything else.
 // No list of words is whole. What is known to be shown, and which facts are known to be refused, stands in the tests
@@ -254,6 +255,9 @@ const HOW = '(?:(?:now|still|also|not|no|no longer|very|too|so|quite|rather|pret
 const MONEY = '\\$ ?\\d[\\d.,]*';
 /** Money that is a price: no millions. */
 const A_PRICE = `${MONEY}(?![\\d.,]*\\d| ?(?:million|billion|trillion|bn|mn))`;
+/** An amount as news tells it: "9%", "$17 billion". And what it is not the whole of: "$400 million a year", "$17 billion" in "$17". */
+const MUCH = '\\$?\\d+(?:[.,]\\d+)*%?(?: (?:million|billion|trillion))?';
+const ALL_OF_IT = '(?![\\w%]|[.,]\\d| (?:million|billion|trillion|a|an|per|each|every)\\b)';
 const RANK = '(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|latest|only|same|main|largest|biggest|smallest|highest|lowest|longest|sharpest|steepest|fastest|slowest|most|fewest|oldest|newest|\\d+(?:st|nd|rd|th))';
 /** What a word of trading is done to when it is the stock: "time to sell the shares", never "time to sell two plants". */
 const DONE_TO_IT = `(?=\\s*(?:[.,;!?")]|'(?!s\\b)|$)| (?:${CO}(?!'s (?!(?:own |common |battered |cheap )?(?:stock|shares|dip)\\b))|(?:the|its|this|that|these|those|some|any|your|their|a few) (?:stock|shares|name|dip|drop|rally|news|position|bounce|weakness|strength)|to (?:${CO}|it|the (?:stock|shares|position)|positions?)|shares|stock|it\\b|them\\b|this[.,]|now|right now|here|today|yet|instead|at all|at the moment|into (?:it|this|weakness|strength|${CO}|the)|on (?:weakness|strength|dips?|any|a|the)|at (?:this|these|current|a|any)|before|after|until|while|when|if|again|more[.,]|some[.,]|profits?|for now)\\b)`;
@@ -423,7 +427,7 @@ function isAnOrder(text) {
 
 /**
  * One entry a class. `forms` refuse, each under a name that says what it is; `facts` are what only looks like one, set
- * aside first. A form may hold `unless`: other words of the sentence that make it an ordinary one. The first class that
+ * aside first, and `printed` is set aside only as the item prints it. A form may hold `unless`: other words of the sentence that make it an ordinary one. The first class that
  * finds a form gives the reason, so the narrow classes stand before the wide ones. `doubt` is asked last, of every class:
  * it refuses whatever the stock, the company, the market or "this" is said to be today that is not a plain fact.
  */
@@ -527,8 +531,16 @@ export const SENTENCE_CLASSES = Object.freeze([
       'what the company says it needs': each(`(?<=\\b${OWN} (?:has )?(?:said|says) (?:that )?it (?:also |now |still )?)needs\\b`),
       'a company on its own turnaround': each(`(?<=\\b(?:${OWN}|it) (?:said|says) (?:that )?)(?:its|the) (?:[\\w-]+ )?(?:turnaround|recovery|comeback) (?:is|remains) (?=(?:on (?:track|schedule|course|time|plan|budget)|complete|under ?way|done|finished)\\b)`),
     },
+    printed: {
+      // "valued at more than $400 million" is a word on value, unless it is a contract's or a deal's, and the item's too
+      'what a contract or a deal is worth': {
+        form: each(`(?<=\\b(?:contract|deal)(?: (?:with|for|to) [^,;]{1,40}?)?,? )valued at more than (${MUCH})${ALL_OF_IT}`),
+        isPrinted: ([, amount], ctx) => !rx(THE_STOCK).test(ctx.sentence)
+          && tellsOfIt(each(`\\b(?:${OWN}|it)\\b(?:[^.;]|\\.(?=\\S)){0,160}?\\b(?:contract|deal)(?:(?: (?:with|for|to) (?:[^.,;]|\\.(?=\\S)){1,40}?)?,?|(?:,? (?:that|which))? (?:is|was)) (?:valued at|worth) (?:more than|over) ${escaped(amount)}${ALL_OF_IT}`), ctx),
+      },
+    },
     forms: {
-      'a word of value': rx(`\\b${any(WORDS.value)}\\b|\\b(?:is|are|was|were) (?:already |now |all |fully |largely |mostly )*(?:in|reflected in|built into|captured in) the (?:price|stock|shares|share price)\\b|\\b(?:priced|baked|factored) in(?:to (?:the|its) (?:stock|shares|price))?\\b|\\bat (?:this|these|current|today's) (?:levels?|valuations?|multiples?|share prices?|price)\\b|\\b(?:at|for) (?:a|an) (?:fair|good|great|attractive|reasonable|cheap) price\\b`),
+      'a word of value': rx(`\\b${any(WORDS.value)}\\b|\\b(?:is|are|was|were) (?:already |now |all |fully |largely |mostly )*(?:in|reflected in|built into|captured in) the (?:price|stock|shares|share price)\\b|\\b(?:priced|baked|factored) (?:in(?:to (?:the|its) (?:stock|shares|price))?\\b|(?:[\\w'-]+ ){1,4}?in(?=[.,;:!?)]|$| (?:yet|already|now)\\b))|\\bat (?:this|these|current|today's) (?:levels?|valuations?|multiples?|share prices?|price)\\b|\\b(?:at|for) (?:a|an) (?:fair|good|great|attractive|reasonable|cheap) price\\b`),
       'it is or looks so': rx(`\\b(?:${IT_IS_ABOUT}|(?:its|the|${CO}'s|the company's) (?:valuation|multiple|premium|discount|yield|dividend yield|dividend|payout)|the (?:sell-off|selloff|drop|fall|decline|slide|dip|move|rally|jump|rise|gain|rebound|reaction|pullback|punishment)(?: in ${IT})?|sentiment(?: \\w+){0,3})(?: (?:here|now|today|at this price|at this level|at these levels))? ${FACT_ADVERBS}${BE} ${HOW}(?:(?!${any(WORDS.expecting)}\\b)[\\w-]+ )?${any(WORDS.judgment)}\\b(?! (?:to|of|about|on) (?!the (?:stock|shares)))(?<!\\bthe (?:best|worst)(?= (?:in|since) (?:(?:more than|at least|about|over|almost|nearly|the|its) )?(?:\\w+ )?(?:years?|months?|weeks?|decades?|history|\\d{4})\\b))|\\b(?:is|are|was|were) ${IT_IS_ABOUT} ${HOW}${any(WORDS.judgment)}\\b`),
       'it, so judged, did something': rx(`(?<!\\b(?:of|at|for|from|with|to|by|about|on|in|like|than|against|near|and|or) )\\b${IT_IS_ABOUT}(?:, | \\(| - )(?:(?:now|still|already|long|today|once) )*${HOW}(?:(?!(?:with|in|for|of|after|despite|by|on|at|from|under|amid|whose|which|who|where|said|says|and|but)\\b)[\\w-]+ )?${any(WORDS.judgment)}\\b[^,;()]{0,40}(?:,|\\)| -) (?=(?:(?:also|now|later|still|[a-z]+ly) )*(?:\\w+ed|is|has|does|${any(WORDS.past, WORDS.either)})\\b)`),
       'it was called so': rx(`\\b(?:calls?|called|finds?|found|considers?|considered|views?|viewed|deems?|deemed|thinks?|believes?|says?|sees?|regards?|labels?|labell?ed|describes?|described|portrays?|paints?|casts?|depicts?|makes?|making|leaves?|leaving|left) (?:${IT_IS_ABOUT}|(?:the|its|this|that|their)(?: [\\w'-]+)? (?:sell-off|selloff|reaction|response|drop|fall|decline|move|rally|jump|valuation|price|pullback)${gap(25)})(?: (?:as|is|are|to be|look|looking|too|very|still|now|quite|rather|a|an|the|one of the))* ${any(WORDS.judgment)}\\b`),
@@ -1125,6 +1137,7 @@ const A_MAKER = rx(`\\bthe (?:[\\w.'-]+ ){0,3}${any(WORDS.maker)} ${any(WORDS.sa
 /** A company's own forecast, moved or kept: "cut its full-year sales forecast", and set beside what was expected: "its forecast came in below estimates". */
 const FORECAST_MOVED = rx(`\\b(?:(?<=\\b(?:led|prompted|caused|forced|pushed|drove|allowed|helped) ${OWN} to )(?:lower|raise|lift|trim|reduce|slash|narrow|widen|withdraw|pull|scrap|suspend|update|revise)|cut|cuts|cutting|lowered|lowers|lowering|raised|raises|raising|lifted|lifts|lifting|trimmed|trims|reduced|reduces|slashed|boosted|increased|narrowed|widened|withdrew|withdraws|withdrawn|pulled|scrapped|suspended|dropped|kept|keeps|held|maintained|reaffirmed|reiterated|repeated|confirmed|backed|left|updated|revised|changed|gave|gives|issued|issues|set|sets|published|stuck to|sticks to|sticking to|stood by|stands by|standing by|(?:did not|didn't|has not|does not|declined to|refused to) (?:give|provide|offer|issue|update|change|repeat|publish|share))(?: \\w+ly)?(?: (?:its|the|a|an|no|any|${CO}'s|the company's)(?: own)?)?(?: [\\w-]+){0,4} ${any(WORDS.outlook)}$`);
 const OWN_FORECAST = rx(`\\b(?:its|${CO}'s|the company's)(?: [\\w-]+){0,4} ${any(WORDS.outlook)}$`);
+const AN_OUTLOOK_WORD = rx(`^${any(WORDS.outlook)}$`);
 /** "… of $16 billion for the year came in below estimates" (set aside), "… is below the one it gave in July". */
 const BESIDE_ANOTHER = /^(?: of \$?\d[\d.,]*%?(?: (?:million|billion|trillion))?(?: a share)?)?(?: for [\w' -]{1,30}?)?(?:(?: \w+){0,3} setaside\b| (?:is|was|came in|stands|stood) (?:above|below|higher than|lower than|up from|down from|unchanged from|in line with|the same as) (?:the one|its|that|what|last|an? (?:earlier|previous|prior)|the (?:earlier|previous|prior|last)|\$?\d))/i;
 /** "is making", "has been making": what the company is at, and what follows it. */
@@ -1796,6 +1809,124 @@ const itemPrintsTheBodys = (verb, ctx, behind, { form, body, part }) => (/^(?:ru
     return heads.length === 0 || its.length === 0 || its.some((one) => heads.some((other) => one.some((w) => other.includes(w)))) || heads.some((one) => holdsWord(ctx.item.slice(0, m.index), one));
   });
 
+// ------------------------------------------------------------------------ plain company news, given back as its item prints it
+
+/**
+ * PLAIN WAYS TO TELL COMPANY NEWS that are refused for a word in them ("forecast", "due", "will"). Each is a closed form of the WHOLE
+ * sentence, so nothing hangs on it unasked, and one place of the item has to tell the same: the same words, as settled and of the
+ * same company. A sentence that is none of these, or that its item does not print, is read like every other one.
+ *   beside its own forecast   "X said washer orders rose 9%, above its own 4% to 6% forecast"
+ *   its forecast was moved    "the full-year sales forecast was raised to $17 billion": the passive hides whose it is, so the item tells it
+ *   moved, and a second fact  "X raised its full-year sales forecast, and washer orders rose"
+ *   final results are due     "preliminary sales rose 7%, with final results due later this month"
+ *   another one's own plan    "Lowe's said it will cut its orders from X": the one who speaks is the one who acts
+ * What a contract is worth belongs to the class of value words (its "printed").
+ */
+const ITS_OWN = `(?:its|${CO}'s|the company's)(?: own)?`;
+const OUTLOOK = any(WORDS.outlook);
+/** "X said", "the item reports that": nobody else may tell it. */
+const AS_NEWS = `^(?:(?:${OWN}|(?:the|this) (?:news )?${any(WORDS.paper)}) (?:also )?${SAYS} (?:that )?)?`;
+/** A result told as done, and which way it went: "washer orders rose 9%". */
+const WENT = Object.freeze(['rose, grew, climbed, jumped, gained, increased', 'fell, dropped, slipped, declined']);
+const BY_SO_MUCH = ` (?:by )?(?<much>${MUCH})`;
+const aResult = (much) => `(?<what>(?:[\\w'&.-]+ ){1,5}?)(?<went>${any(...WENT)})${much}`;
+const SOME_RESULT = aResult(`(?:${BY_SO_MUCH})?`);
+/** What a company does with its own forecast, by kind, as the past and the passive tell it. */
+const MOVES_IT = Object.freeze(['raised, lifted, boosted, increased', 'cut, lowered, trimmed, reduced, slashed', 'narrowed', 'widened', 'withdrew, withdrawn, pulled, scrapped, suspended, dropped', 'kept, held, maintained, reaffirmed, reiterated, repeated, confirmed, backed']);
+const TO_SO_MUCH = `(?<toWhat>(?: (?:to|from|by|at) ${MUCH}){0,2})`;
+/** When something is due: "later this month", "in May", "by the end of the year". Never "due to be better". */
+const A_TIME_TOLD = `(?:(?:in|on|by|from|over|through|starting|beginning|early|late|later|next|this|last|the|end|of|mid|first|second|third|fourth|fiscal|coming|two|three)[ -])*(?:${CALENDAR}|year|quarter|half|months?|weeks?|days|spring|summer|fall|autumn|winter|20\\d\\d)(?: \\d{1,2})?`;
+const BESIDE_ITS_FORECAST = rx(`${AS_NEWS}${aResult(BY_SO_MUCH)}, (?<side>above|below) ${ITS_OWN} (?<range>${MUCH} to ${MUCH}) ${OUTLOOK}[.!]?$`);
+const IT_WAS_MOVED = rx(`${AS_NEWS}(?:${SOME_RESULT},? and (?:that )?)?(?:the|${ITS_OWN}) (?<which>(?:[\\w-]+ ){0,4}?)${OUTLOOK} (?:was|were|has been|have been) (?<how>${any(...MOVES_IT)})${TO_SO_MUCH}[.!]?$`);
+const MOVED_AND_MORE = rx(`^${OWN} (?:has )?(?<how>${any(...MOVES_IT)}) ${ITS_OWN} (?<which>(?:[\\w-]+ ){0,4}?)${OUTLOOK}${TO_SO_MUCH}, and ${SOME_RESULT}[.!]?$`);
+const FINALS_ARE_DUE = rx(`${AS_NEWS}${SOME_RESULT}, with (?:(?:its|the) )?final (?<which>(?:[\\w-]+ ){0,2}?)results (?:still )?(?:due (?<when>${A_TIME_TOLD})|to come)[.!]?$`);
+
+/** A name with no "the", no "'s" and no mark behind it. Days, months, the plan's company and "U.S." are none. */
+const plainName = (name) => name.replace(/_/g, '.').split(' ').map((w) => w.replace(/(?:'s|[.'-])+$/, '')).filter((w) => !SMALL_WORDS.has(w.toLowerCase()) && !A_DAY_OR_US.test(w) && !/^(?:U\.?[SK]|EU)$/.test(w)).join(' ');
+/** A word with a capital only because a sentence of the item starts on it: this sentence has it in small letters, or starts on it too. */
+const isPlainHere = (name, sentence) => sentence.startsWith(name) || cased(`(?<!\\p{L})${escaped(name.toLowerCase())}(?!\\p{L})`).test(sentence);
+/** The others a text of the item names beside the plan's company. A place ("in Canada") and whom it deals with ("with Halden") do nothing there. */
+const othersIn = (text, ctx, isOne = () => true) => [...text.matchAll(A_NAME)].filter((m) => m[0].endsWith("'s") || !/\b(?:in|with) (?:the )?$/i.test(text.slice(0, m.index))).map((m) => plainName(m[0]))
+  .filter((name) => name !== '' && !ctx.isOwn(name) && (usedAsAName(name, ctx.item) || (isNoWord(name, ctx.item) && isOne(name))) && !isPlainHere(name, ctx.sentence));
+const STARTS_ON_IT = cased(`${A_START}${CO}(?!['-])`);
+const namesIt = (told, ctx) => (told.replace(SET_BESIDE, '').match(A_NAME) ?? []).some((name) => name.startsWith(CO) || ctx.isOwn(name.replace(/'s$/, '')));
+/** Someone else, by a name or by what they are ("a rival", "its biggest customer"). One word that starts a sentence is a name when it does something: "Halden had a good quarter". */
+function namesAnother(told, ctx) {
+  if (othersIn(told, ctx, (name) => doesSomething(name, ctx.item)).length > 0) return true;
+  const text = told.replaceAll(`${CO}'s `, 'its ');
+  return !STARTS_ON_IT.test(told) && [...text.matchAll(ONE_OF_THEM)].some((x) => !BEHIND_A_PREPOSITION.test(text.slice(0, x.index)));
+}
+/**
+ * Whose news the item tells at a place. "The company", "it" and a result with no name are of whoever the item named last: after
+ * "Halden had a good quarter" they are Halden's. Where it has named nobody yet they are the plan's company's. In doubt, another's.
+ */
+function isItsOwnNews(index, ctx) {
+  const before = ctx.item.slice(0, index).split(SENTENCE_END);
+  const here = before.at(-1) + ctx.item.slice(index).split(SENTENCE_END)[0];
+  if (othersIn(here, ctx).length > 0) return false;
+  const last = [here, ...before.slice(0, -1).toReversed()].find((told) => namesAnother(told, ctx) || namesIt(told, ctx));
+  return last === undefined || !namesAnother(last, ctx);
+}
+/** Does some place of the item tell this as settled, and as news of the plan's company? */
+const tellsOfIt = (form, ctx) => [...ctx.item.matchAll(form)].some(({ index }) => isSettledAt(index, ctx.sentence, ctx) && isItsOwnNews(index, ctx));
+/** This result: the same words, the same way and by as much, and right behind it what `beside` asks. */
+const printsTheResult = ({ what, went, much }, ctx, beside = '') => tellsOfIt(each(`(?<![\\w'&-])${escaped(what.trim().replace(rx(`^(?:the|${ITS_OWN}) `), ''))} (?:(?:also|then|again|[a-z]+ly) )?${any(WENT.find((way) => listOf(way).includes(went.toLowerCase())))}(?![\\w-])`
+  + `${much === undefined ? '' : ` (?:by )?${escaped(much)}${ALL_OF_IT}`}${beside}`), ctx);
+/** "…, above the 4% to 6% the company had forecast", "…, above its own forecast of 4% to 6%": its own, and no analyst's. */
+const besideItsForecast = (side, range) => `, ${side} (?:(?:the )?${range}(?: range)?(?: that)? (?:${OWN}|it) (?:had |has )?(?:forecast|expected|projected|predicted)\\b|${ITS_OWN} (?:[\\w-]+ ){0,3}?(?:${range} ${OUTLOOK}\\b|${OUTLOOK} of ${range}${ALL_OF_IT}))`;
+const ITS_FORECAST_MOVED = each(`\\b(?<how>${any(...MOVES_IT)}) ${ITS_OWN} (?<which>(?:[\\w-]+ ){0,5}?)${OUTLOOK}\\b`);
+/** "… for the full year" tells when. "… for its dryers" is the forecast of a part, and not the one the sentence tells of. */
+const OF_A_TIME = '(?:for|in) (?:(?:the|its|this|next|all|of|full|fiscal|calendar|first|second|third|fourth) )*(?:year|quarter|half|20\\d\\d)\\b';
+const OF_ONE_PART = rx(`^ (?!${OF_A_TIME})(?:for|in|on)\\b`);
+const wordsOfIt = (text) => text.toLowerCase().split(' ').filter(Boolean);
+/** That the plan's company itself moved or kept this forecast, as the sentence tells it. */
+function movedItsForecast({ how, which, toWhat }, ctx) {
+  const kind = listOf(MOVES_IT.find((words) => listOf(words).includes(how.toLowerCase())));
+  return [...ctx.item.matchAll(ITS_FORECAST_MOVED)].some((m) => {
+    const head = ctx.item.slice(0, m.index).split(SENTENCE_END).at(-1).replace(SET_BESIDE, '');
+    const behind = ctx.item.slice(m.index + m[0].length).split(SENTENCE_END)[0];
+    const s = subjectOf(head, ctx);
+    const by = s.who === 'it' || s.who === 'and' ? whoseIt([head.split(NEW_CLAUSE).at(-1), head], ctx) : s;
+    return (by.who === 'own' || by.who === 'short') && !by.thing && (namesIt(head, ctx) || isItsOwnNews(m.index, ctx)) && kind.includes(m.groups.how.toLowerCase()) && wordsOfIt(which).every((w) => wordsOfIt(m.groups.which).includes(w))
+      && (toWhat.match(each(` (?:to|from|by|at) ${MUCH}`)) ?? []).every((x) => rx(`^(?: ${OF_A_TIME})?(?: (?:to|from|by|at) ${MUCH})*?${escaped(x)}${ALL_OF_IT}`).test(behind)) && !OF_ONE_PART.test(behind) && isSettledAt(m.index, ctx.sentence, ctx);
+  });
+}
+
+/**
+ * What another company does with its own orders, its own spending and its own shelves. Of the plan's company "its orders" and "spend
+ * more" are a result and an amount, and "carry" stands on the list of acts for freight only: put there for goods in stores it would
+ * pass without the item.
+ */
+const ANOTHERS_PLAN = cased(`^(?<name>[\\p{Lu}\\d].*?) (?:(?:said|says) (?:that )?it )?(?<form>will|plans to) (?<verb>${any(...WORDS.acts)}(?= its orders (?:from|with) ${CO}(?![\\p{L}'-]))|spend(?= (?:more|less) on )|carry(?= (?:[\\p{L}\\p{N}'&.-]+ ){1,5}in (?:[\\p{L}\\p{N}-]+ ){0,4}stores?\\b))(?<object> [^,;:()]+?)[.!]?$`);
+const GOES_ON_TO_MORE = cased('\\b(?:and|or|but|as|if|unless|because|since|when|while|until|after|before|so|which|who|whose|that|where|than|though|although|despite|amid)\\b| to (?!(?:the )?\\p{Lu})| - ');
+const piecesOf = (object) => object.trim().replace(/[.!?]+$/, '').toLowerCase().split(/(?<!\b(?:starting|beginning|early|late|later)) (?=(?:from|with|in|on|by|at|for|to|of|over|under|into|through|next|this|last|early|late|later|starting|beginning)\b)/);
+/** What a sentence may leave out of it: by how much, and when. Never where, for whom or of what. */
+const HOW_MUCH_OR_WHEN = rx(`^(?:by ${AN_AMOUNT}%?(?: (?:million|billion))?|${A_TIME_TOLD})$`);
+/** And how the item's sentence has to start: on the name, with no more than that it said so itself: "Lowe's also said on Monday that it". */
+const ITS_OWN_WORD = `(?:,? ${LEGAL_WORD}[.]?)*(?: (?:also|now|has|had))*(?: (?:said|says|announced|confirmed)(?: (?:(?:on|late|early|last|this) )*\\p{Lu}\\p{Ll}+day| in a (?:filing|statement|release|letter))*(?: that)? it)?$`;
+function printsTheirPlan({ name, form, verb, object }, ctx) {
+  const who = subjectOf(name, ctx, form);
+  if (who.who !== 'other' || who.name !== name.replace(/^The /, '').replace(A_LEGAL_ENDING, '') || !usedAsAName(who.name, ctx.item.replace(SET_BESIDE, '')) || GOES_ON_TO_MORE.test(object)) return false;
+  const itsOwnWord = cased(`^["']?(?:The )?${escaped(who.name)}${ITS_OWN_WORD}`);
+  const mine = piecesOf(object);
+  return [...ctx.item.matchAll(each(`\\b(?:will|'ll|would|plans to)${BETWEEN} ${escaped(verb)}\\b`))].some((m) => {
+    const head = ctx.item.slice(0, m.index).split(SENTENCE_END).at(-1).replace(SET_BESIDE, '').trimEnd();
+    const its = piecesOf(objectBehind(ctx, m.index + m[0].length, [verb]));
+    return itsOwnWord.test(head) && (!/^would\b/i.test(m[0]) || SAID_IT_WOULD.test(`${head} ${m[0]}`)) && mine.every((x) => its.includes(x)) && its.every((x) => mine.includes(x) || HOW_MUCH_OR_WHEN.test(x)) && isSettledAt(m.index, ctx.sentence, ctx);
+  }) && itemPrints(verb, ctx, { object, form: `${form} ${verb}`, doer: who });
+}
+
+const PLAIN_NEWS = Object.freeze([
+  [BESIDE_ITS_FORECAST, (told, ctx) => printsTheResult(told, ctx, besideItsForecast(told.side, escaped(told.range)))],
+  [IT_WAS_MOVED, (told, ctx) => movedItsForecast(told, ctx) && (told.what === undefined || printsTheResult(told, ctx))],
+  [MOVED_AND_MORE, (told, ctx) => movedItsForecast(told, ctx) && printsTheResult(told, ctx)],
+  [FINALS_ARE_DUE, (told, ctx) => printsTheResult(told, ctx)
+    && tellsOfIt(each(`\\bfinal (?:[\\w-]+ ){0,3}?${escaped(told.which)}results (?:(?:are|is|will be) )?(?:still )?(?:due|scheduled|to come)\\b${told.when === undefined ? '' : ` (?:[\\w-]+ ){0,3}?${escaped(told.when)}(?![\\w-])`}`), ctx)],
+  [ANOTHERS_PLAN, printsTheirPlan],
+]);
+/** Is this sentence, whole, one of those, and does its item print it? (In one of the two readings a full stop inside a name is a "_".) */
+const isPlainNews = (text, ctx) => { const sentence = text.replace(/_/g, '.'); return PLAIN_NEWS.some(([form, isPrinted]) => { const told = sentence.match(form)?.groups; return told !== undefined && isPrinted(told, { ...ctx, sentence }); }); };
+
 /**
  * WHAT EXCUSES A FORM OF THE FUTURE in one part of a sentence, and nothing else does. One question for each place:
  *   own outlook     the sentence says who said it, right before or right after a verb of saying or expecting; that is the
@@ -2082,7 +2213,7 @@ function askedApart(told) {
   return [...all, left];
 }
 /** Is any form of the future in this sentence without an excuse? Each act is asked by itself, and two things under one noun are asked once more, each by itself. */
-const futureUnexcused = (text, entry, ctx) => [...new Set([NEXT_IN_LIST, NEXT_OR_A_KIND].flatMap((next) => askedApart(spelledOut(text, ctx.asWritten, next))))].some((told) => isUnexcused(told, text, entry, ctx));
+const futureUnexcused = (text, entry, ctx) => !isPlainNews(text, ctx) && [...new Set([NEXT_IN_LIST, NEXT_OR_A_KIND].flatMap((next) => askedApart(spelledOut(text, ctx.asWritten, next))))].some((told) => isUnexcused(told, text, entry, ctx));
 function isUnexcused(line, text, entry, about) {
   const ctx = { ...about, sentence: text };
   // an apposition is set aside when it speaks of no future: "X, the washer maker, said it expects"
@@ -2126,8 +2257,10 @@ function isUnexcused(line, text, entry, about) {
     if (futureBefore && goesOn && hangsLoose(part, futureBefore, ctx, saidBefore || Boolean(attributed?.who))) return true;
     if (futureBefore && GOES_ON_BESIDE.test(part) && !printsToo(part.replace(/^\w+ /, ''), ctx.sentences, '', false)) return true;
     futureBefore = places.length > 0 ? part : goesOn ? futureBefore : null;
-    // one form may be read at two places ("is set to", "to"): a place inside an excused one is excused with it
-    if (places.some((p) => !good.some((g) => p.at >= g.at && p.at <= g.end + 1))) return true;
+    // one form may be read at two places ("is set to", "to"): a place inside an excused one is excused with it. A forecast excuses
+    // itself and not what stands behind it: "the raised forecast bodes well"
+    const lastOf = (g) => (AN_OUTLOOK_WORD.test(part.slice(g.at, g.end)) ? g.end - 1 : g.end + 1);
+    if (places.some((p) => !good.some((g) => p.at >= g.at && p.at <= lastOf(g)))) return true;
     if (places.length === 0 && !excusedBefore && placesOf(part, entry.beside).some((p) => !excused(p, true))) return true;
     const spoke = speakers.filter((s) => s.who !== null);
     if (spoke.length > 0) before = { who: spoke.at(-1).who === 'officer' ? 'own' : spoke.at(-1).who };
@@ -2148,9 +2281,11 @@ const A_VERB = '(?:is|are|was|were|be|been|has|have|had|will|won\'t|would|should
 const SAID_INSIDE = [rx(`^([^,;]* ${A_VERB}), ([^,;]{1,60} (?:said|says|wrote)), (.+?)([.!?]?)$`), rx(`^([^,;]+), ([^,;]{1,60} (?:said|says|wrote)), (${A_VERB}\\b.+?)([.!?]?)$`)];
 /** Does the sentence use a figure of speech whose words its item does not hold: "in hot water", where nobody sells heaters? */
 const meansNoThing = (form, text, { sentences }) => form !== undefined && (text.match(form) ?? []).some((words) => { const named = keyWords(words); return named.length === 0 || !named.every((w) => sentences.some(standsIn(w))); });
+/** A sentence without what only looks like a form of this class, and without what the class lets pass as the item prints it. */
+const withoutFacts = (view, entry, ctx) => without(Object.values(entry.printed ?? {}).reduce((text, { form, isPrinted }) => text.replace(form, (...m) => (isPrinted(m, { ...ctx, sentence: view }) ? ASIDE : m[0])), view), entry.facts);
 /** Does this class refuse this sentence? */
 function refuses(entry, view, ctx) {
-  const text = without(view, entry.facts);
+  const text = withoutFacts(view, entry, ctx);
   if (finds(entry.forms, text, view)) return true;
   if (entry.excused) return futureUnexcused(text, entry, ctx);
   return entry.of !== undefined && partsOf(text).some((part) => entry.of.test(part) && placesOf(part, entry.future).length > 0);
@@ -2195,5 +2330,5 @@ export function classFailOf(text, { names: written, itemText }) {
   const item = eachWithItsObject(asWritten);
   const ctx = { item, asWritten, mayForJune: tellsMayForJune(text, itemText), sentences: sentencesOf(item), clauses: clausesOf(item), isOwn: (name) => short.includes(name), itemHasOutlook: holdsAnOutlook(item, view) };
   return (SENTENCE_CLASSES.find((entry) => views.some((v) => refuses(entry, v, ctx)))
-    ?? SENTENCE_CLASSES.find((entry) => entry.doubt !== undefined && views.some((v) => finds(entry.doubt, without(v, entry.facts), v) || meansNoThing(entry.orMeant, without(v, entry.facts), ctx))))?.reason ?? null;
+    ?? SENTENCE_CLASSES.find((entry) => entry.doubt !== undefined && views.some((v) => { const text = withoutFacts(v, entry, ctx); return finds(entry.doubt, text, v) || meansNoThing(entry.orMeant, text, ctx); })))?.reason ?? null;
 }

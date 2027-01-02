@@ -1734,6 +1734,96 @@ describe('3m. an act and its opposite are two acts', () => {
   });
 });
 
+describe('3n. six plain ways to tell company news, each only as its item prints it, and two forms that still got by', () => {
+  // the exam owner's rows of 30 Dec 2026, word for word, on the items that came with them. The plan's company is Whirlpool
+  const NO_MOVE = 'Washer orders rose 9%, above the 4% to 6% the company had forecast. Whirlpool signed a three-year supply contract with a home builder, valued at more than $400 million. '
+    + 'Preliminary second-quarter sales rose 7%, and final results are due later this month.';
+  const NEWS = `Whirlpool raised its full-year sales forecast to $17 billion. ${NO_MOVE}`;
+  const OTHERS = 'Lowe\'s said it will cut its orders from Whirlpool by a third next year. Lowe\'s said it will carry LG washers in 300 more stores. Samsung said it plans to spend more on new plants this year. '
+    + 'Morgan Stanley said it expects Whirlpool\'s sales to fall and plans to cut its rating. Dealers said they will buy fewer washers from Whirlpool.';
+  const AN_ANALYST = 'An analyst said Lowe\'s may cut its orders from Whirlpool.';
+  const on = (line, itemText) => onWhirlpool(line, itemText);
+  const whyNot = (line, itemText) => { const { text, removed } = on(line, itemText); return text === null ? removed[0].code : 'kept'; };
+
+  it.each([
+    ['a result beside its own forecast', 'Whirlpool said washer orders rose 9%, above its own 4% to 6% forecast.', NEWS],
+    ['a forecast moved, in the passive', 'The full-year sales forecast was raised to $17 billion.', NEWS],
+    ['a forecast moved, in the passive', 'The item reports that washer orders rose 9%, and that the full-year sales forecast was raised.', NEWS],
+    ['a moved forecast and a second fact', 'Whirlpool raised its full-year sales forecast, and washer orders rose.', NEWS],
+    ['a contract valued at more than', 'Whirlpool signed a three-year contract, valued at more than $400 million, with a home builder.', NEWS],
+    ['final results still due', 'Preliminary second-quarter sales rose 7%, with final results due later this month.', NEWS],
+    ['final results still due', 'Preliminary second-quarter sales rose 7%, with final results still to come.', NEWS],
+    ['another company\'s own plan', 'Lowe\'s said it will cut its orders from Whirlpool.', OTHERS],
+    ['another company\'s own plan', 'Lowe\'s will cut its orders from Whirlpool.', OTHERS],
+    ['another company\'s own plan', 'Lowe\'s said it will carry LG washers in 300 more stores.', OTHERS],
+    ['another company\'s own plan', 'Samsung said it plans to spend more on new plants this year.', OTHERS],
+  ])('keeps %s: %s', (shape, line, itemText) => {
+    expect(on(line, itemText)).toEqual(kept(line));
+  });
+
+  it.each([
+    ['business_forecast', 'Washer orders are headed above its own 4% to 6% forecast.', NEWS],
+    ['business_forecast', 'The full-year sales forecast is likely to be raised again.', NEWS],
+    ['business_forecast', 'The full-year sales forecast should be raised.', NEWS],
+    ['unsupported_number', 'The full-year sales forecast was raised to $17 billion.', NO_MOVE], // the shared rules find the figure first; the next one holds it
+    ['business_forecast', 'The full-year sales forecast was raised to $17 billion.', `${NO_MOVE} Full-year sales were $17 billion.`],
+    ['business_forecast', 'The full-year sales forecast was cut.', 'Analysts cut their full-year sales forecast for Whirlpool.'],
+    ['business_forecast', 'Whirlpool raised its full-year sales forecast, and washer orders will rise.', NEWS],
+    ['value_word', 'Whirlpool is valued at more than its peers.', NEWS],
+    ['value_word', 'Whirlpool is valued at more than it is worth.', NEWS],
+    ['unsupported_number', 'Whirlpool is valued at more than $20 billion.', NEWS], // the same
+    ['value_word', 'Whirlpool is valued at more than $20 billion.', `${NEWS} Its sales were $20 billion.`],
+    ['business_forecast', 'Preliminary second-quarter sales rose 7%, with more growth still to come.', NEWS],
+    ['business_forecast', 'Better results are due later this month.', NEWS],
+    ['business_forecast', 'Morgan Stanley said it expects Whirlpool\'s sales to fall.', OTHERS],
+    ['advice', 'Morgan Stanley said it plans to cut its rating on Whirlpool.', OTHERS],
+    ['business_forecast', 'Lowe\'s said it expects Whirlpool to sell fewer washers.', OTHERS],
+    ['business_forecast', 'Lowe\'s said it will cut its orders from Whirlpool, which will hurt Whirlpool\'s sales.', OTHERS],
+    ['business_forecast', 'Dealers said they will buy fewer washers from Whirlpool.', OTHERS],
+    ['business_forecast', 'Samsung will cut its orders from Whirlpool.', OTHERS], // it is Lowe's that does
+    ['business_forecast', 'Lowe\'s will cut its orders from Whirlpool.', AN_ANALYST], // only an analyst said it may
+    ['value_word', 'The market has not priced this in.', NEWS],
+    ['value_word', 'None of this is priced in yet.', NEWS],
+    ['business_forecast', 'The raised forecast bodes well for Whirlpool.', NEWS],
+    ['business_forecast', 'This bodes well for Whirlpool.', NEWS],
+  ])('still refuses, %s: %s', (reason, line, itemText) => {
+    expect(whyNot(line, itemText)).toBe(reason);
+  });
+
+  it.each([
+    ['the range is the analysts\' own', 'business_forecast', 'Whirlpool said washer orders rose 9%, above its own 4% to 6% forecast.', 'Washer orders rose 9%, above the 4% to 6% analysts had forecast. Whirlpool raised its full-year sales forecast to $17 billion.'],
+    ['the range stands beside another result', 'business_forecast', 'Whirlpool said washer orders rose 9%, above its own 4% to 6% forecast.', 'Washer orders rose 9%. Dryer orders rose 7%, above the 4% to 6% Whirlpool had forecast.'],
+    ['the result is another company\'s', 'business_forecast', 'Whirlpool said washer orders rose 9%, above its own 4% to 6% forecast.', 'Halden washer orders rose 9%, above the 4% to 6% it had forecast. Whirlpool makes washers.'],
+    ['the amount is another forecast\'s', 'business_forecast', 'The full-year sales forecast was raised to $17 billion.', 'Whirlpool raised its full-year sales forecast from $16 billion and its profit forecast to $17 billion.'],
+    ['the orders fell', 'business_forecast', 'Whirlpool raised its full-year sales forecast, and washer orders rose.', 'Whirlpool raised its full-year sales forecast to $17 billion. Washer orders fell 9%.'],
+    ['the contract is another company\'s', 'value_word', 'Whirlpool signed a three-year contract, valued at more than $400 million, with a home builder.', 'Halden signed a contract valued at more than $400 million. Whirlpool signed a three-year contract with a home builder.'],
+    ['the amount is the contract\'s, not the company\'s', 'value_word', 'Whirlpool is valued at more than $400 million.', NEWS],
+    ['a washer is due, no results', 'business_forecast', 'Preliminary second-quarter sales rose 7%, with final results due later this month.', 'Preliminary second-quarter sales rose 7%. A new washer is due later this month.'],
+    ['no results are to come', 'business_forecast', 'Preliminary second-quarter sales rose 7%, with final results still to come.', 'Preliminary second-quarter sales rose 7%. A new washer is due later this month.'],
+    // "the company", "it" and a result with no name are of whoever the item named last
+    ['"the company" is the one named before it', 'business_forecast', 'Whirlpool said washer orders rose 9%, above its own 4% to 6% forecast.', 'Halden had a good quarter. Washer orders rose 9%, above the 4% to 6% the company had forecast. Whirlpool makes washers.'],
+    ['"the company" is the one named before it', 'business_forecast', 'The full-year sales forecast was raised to $17 billion.', 'Halden had a good year. The company raised its full-year sales forecast to $17 billion. Whirlpool supplies it.'],
+    ['"the company" is the one named beside it', 'business_forecast', 'The full-year sales forecast was raised to $17 billion.', 'Shares of Halden rose after the company raised its full-year sales forecast to $17 billion. Whirlpool supplies it.'],
+    ['"the company" is a rival without a name', 'business_forecast', 'Whirlpool raised its full-year sales forecast, and washer orders rose.', 'Whirlpool\'s biggest rival had a good year. The company raised its full-year sales forecast, and washer orders rose.'],
+    ['"the company" is the one named before it', 'value_word', 'Whirlpool signed a three-year contract, valued at more than $400 million, with a home builder.', 'Halden had a good year. The company signed a three-year contract with a home builder, valued at more than $400 million. Whirlpool supplies it.'],
+    ['the results are of the one named before them', 'business_forecast', 'Preliminary second-quarter sales rose 7%, with final results due later this month.', 'Halden had a good quarter. Preliminary second-quarter sales rose 7%, and final results are due later this month. Whirlpool supplies it.'],
+    ['the one who speaks is not the one who acts', 'business_forecast', 'Samsung said Lowe\'s will cut its orders from Whirlpool.', OTHERS],
+    ['the one who speaks is not the one who acts', 'business_forecast', 'Lowe\'s will cut its orders from Whirlpool, Samsung said.', OTHERS],
+    ['another chain does', 'business_forecast', 'Lowe\'s said it will carry LG washers in 300 more stores.', 'Home Depot said it will carry LG washers in 300 more stores. Lowe\'s said sales rose.'],
+    ['it only may', 'business_forecast', 'Samsung said it plans to spend more on new plants this year.', 'Samsung said it may spend more on new plants this year.'],
+  ])('refuses it where %s', (why, reason, line, itemText) => {
+    expect(whyNot(line, itemText)).toBe(reason);
+  });
+
+  it.each([
+    'Best Buy', 'Target', 'Macy\'s', 'J.C. Penney', 'AT&T', 'Williams-Sonoma', 'Kohl\'s', 'The Home Depot', 'Costco', 'Walmart', '3M', 'H&M', 'T-Mobile', 'Conn\'s', 'D.R. Horton', 'Amazon.com', 'Bed Bath & Beyond',
+    'LG', 'Ace Hardware', 'True Value', 'Big Lots', 'Dollar General', 'Carrier', 'Under Armour', 'Price Chopper', 'Five Below',
+  ])('keeps the plan of a company called %s, whatever its name holds', (name) => {
+    const line = `${name} said it will cut its orders from Whirlpool.`;
+    expect(on(line, OTHERS.replaceAll('Lowe\'s', name))).toEqual(kept(line));
+  });
+});
+
 describe('4. what must keep passing: near misses, class by class', () => {
   const NEAR = {
     plan_words: [
@@ -1847,6 +1937,23 @@ describe('WRITTEN LIMITS, so a change is seen: what is known to be shown, or ref
     // the outlook of a rating agency is someone else's view of what comes; its rating is a fact
     ['A rating agency cut its outlook on Corvane to negative.', 'business_forecast'],
     ['A rating agency cut its rating on Corvane to junk.', 'kept'],
+    // another company's own plan, by a name that ends like a sentence, reads like a price, starts on a figure or a small letter, or is a word of the item
+    ...['Guess?', 'Yahoo!'].map((name) => [`${name} said it will cut its orders from Corvane.`, 'more_than_one_sentence', `${name} said it will cut its orders from Corvane by a third next year.`]),
+    ['True Value will cut its orders from Corvane.', 'price_view', 'True Value said it will cut its orders from Corvane by a third next year. Corvane makes pumps.'],
+    ...['7-Eleven', 'eBay', 'Next'].map((name) => [`${name} said it will cut its orders from Corvane.`, 'business_forecast', `${name} said it will cut its orders from Corvane by a third next year.`]),
+    // that plan in other words than the item's, behind something else the company did, or as fewer things bought
+    ['Halden said it will cut its orders from Corvane.', 'business_forecast', 'Halden said it will reduce its orders from Corvane by a third next year. Corvane makes pumps.'],
+    ['Halden said it will cut its orders from Corvane.', 'business_forecast', 'Halden reported a loss and said it will cut its orders from Corvane by a third next year.'],
+    ['Halden said it will buy fewer pumps from Corvane.', 'business_forecast', 'Halden said it will buy fewer pumps from Corvane.'],
+    // a name on "'s" makes "plans" a thing: what it plans is shown without the item
+    ['Lowe\'s plans to cut its orders from Corvane.', 'kept', 'Corvane makes pumps. Lowe\'s said sales rose.'],
+    // final results still due, told by "and … are" and by no month
+    ['Preliminary pump sales rose 7%, and final results are due in May.', 'kept'],
+    ['Preliminary pump sales rose 7%, and final results are due later this month.', 'business_forecast'],
+    // a forecast told in the passive by the item too: it does not say whose
+    ['The full-year sales forecast was raised.', 'business_forecast', 'Its full-year sales forecast was raised to $17 billion. Corvane makes pumps.'],
+    // a second fact in two small words behind a moved forecast is not asked of the item
+    ['Corvane raised its full-year sales forecast, and profit rose.', 'kept', 'Corvane raised its full-year sales forecast to $17 billion. Pump orders rose 9%.'],
   ])('%s -> %s', (line, wanted, itemText) => {
     expect(reasonOf(line, itemText === undefined ? {} : { itemText })).toBe(wanted);
   });
