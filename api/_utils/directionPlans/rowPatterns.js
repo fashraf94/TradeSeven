@@ -18,6 +18,10 @@
 //     deadline it answers at once too, and leaves no timer behind.
 // No cache. The switch is read here, at call time, by the route alone (planPatternStateOn): off, the route hands the
 // tab no rule, and nothing of this file runs.
+//
+// THE TRACKED NUMBERS OF THE FOLLOWED ROWS WAIT THE SAME WAY ("Feel alive", part B, page 1): rowTracking.js calls
+// beginRowPatterns with a deadline of its own and its own name for the piece in the log line (`what`). Not handed, the
+// line is word for word what it was.
 
 import { PLAN_PATTERN_STATE_ENABLED } from '../../../src/config/planPatternStateFlags.js';
 
@@ -37,13 +41,14 @@ const isPiece = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
  * @param {object[]} a.plans      the followed plans, each with its `planId`
  * @param {(plan: object) => Promise<object|null>|object|null} a.patternOf  one plan's piece, or null where it has none
  * @param {number} [a.deadlineMs]
+ * @param {string} [a.what]       what the log line calls the piece
  * @param {AbortSignal|null} [a.gone]  the tab's own word that it has failed and sends no row. Once it is given, no read
  *   begins; reads already begun are left alone, their timer is cleared, and NO log line is written: the line says that
  *   rows are sent without their piece, and a failed tab sends none.
  * @returns {Promise<Map<string, object>>}  the pieces by plan id; a plan whose read was late, threw or answered no piece
  *   is not in it. It never rejects.
  */
-export function beginRowPatterns({ plans, patternOf, deadlineMs = PLAN_PATTERN_DEADLINE_MS, gone = null }) {
+export function beginRowPatterns({ plans, patternOf, deadlineMs = PLAN_PATTERN_DEADLINE_MS, gone = null, what = 'the pattern\'s state' }) {
   const kept = new Map();
   if (!Array.isArray(plans) || plans.length === 0 || gone?.aborted === true) return Promise.resolve(kept);
   return new Promise((resolve) => {
@@ -58,7 +63,7 @@ export function beginRowPatterns({ plans, patternOf, deadlineMs = PLAN_PATTERN_D
       gone?.removeEventListener('abort', drop);
       const late = plans.length - back;
       if (rowsAreSent && (late > 0 || threw > 0)) {
-        console.warn(`[direction-plans] the pattern's state of ${late} of ${plans.length} followed rows was not read within ${deadlineMs} ms, and ${threw} could not be read: those rows are sent without it`);
+        console.warn(`[direction-plans] ${what} of ${late} of ${plans.length} followed rows was not read within ${deadlineMs} ms, and ${threw} could not be read: those rows are sent without it`);
       }
       // a copy: the tab holds what was there at this moment, and nothing a late read does can change it
       resolve(new Map(kept));

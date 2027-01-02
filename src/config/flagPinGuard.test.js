@@ -79,6 +79,8 @@ const FLAG_SOURCE_MODULES = [
   'src/config/onboardingGuideFlags.js',
   // The pattern's state on a followed plan's short row (Dec 31, 2026): its switch, a module of its own (its header says why; both sides read it).
   'src/config/planPatternStateFlags.js',
+  // The tracked numbers of a followed plan (Jan 1, 2027): its switch, a module of its own (its header says why; only the server reads it).
+  'src/config/planTrackedNumbersFlags.js',
 ];
 
 // ── Deliberately-dark flags (founder ruling 2026-08-10: keep the loud tripwire) ─
@@ -571,6 +573,8 @@ const DARK_BY_DESIGN = {
     'The job that finishes a run after the app closes (plans from a direction, session 3, build record docs/audits/20261223_DIRECTION_PLANS_SESSION3_BUILD.md): with it off the job answers skipped before it takes a Firestore handle, and every run answers finishesAlone false, so the Plans tab asks the player to stay. Its steps are paid research taken with nobody watching: the founder turns it on, in a pull request of its own, which drops this entry in the same commit.',
   PLAN_PATTERN_STATE_ENABLED:
     'The pattern\'s state on a followed plan\'s short row (the plan thread\'s page of 31 Dec 2026, part 1; build record docs/audits/20261231_PLAN_PATTERN_STATE_ON_THE_ROW.md): with it off the route hands the tab\'s read no pattern rule, so no pattern read begins, no timer is set, the tab\'s answer is byte for byte what it was, and the screens draw nothing new. The founder reads the lines on the screen before it turns on and may change a line then. It flips in its own pull request, never a build PR; the flip moves the pin in planPatternStateFlags.test.js and the dark rows that name the switch in the same commit (BUILD_RULES §2). Rollback: back to false with those rows.',
+  PLAN_TRACKED_NUMBERS_ENABLED:
+    'The tracked numbers of a followed plan ("Feel alive", part B, page 1; the plan thread\'s page of 1 Jan 2027; build record docs/audits/20270102_PLAN_TRACKED_NUMBERS.md): with it off the route hands the tab\'s read no rule for them, so no read of theirs begins, no timer is set, and the tab\'s answer is byte for byte what it was. No screen draws the piece yet (page 2), and the plan thread reads the numbers of real plans before it turns on. It flips in its own pull request, never a build PR; the flip moves the pin in planTrackedNumbersFlags.test.js and the dark rows that name the switch in the same commit (BUILD_RULES §2). Rollback: back to false with those rows.',
   // PLAIN_LINES_MODE intentionally ABSENT, and it must stay absent: the switch of
   // the plain warning sign and the plain question (plain plan ideas, Part B, build
   // record docs/audits/20261227_PLAIN_PLAN_LINES_BUILD.md) is a STRING TRI-STATE

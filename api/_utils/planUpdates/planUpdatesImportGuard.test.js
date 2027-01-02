@@ -241,11 +241,18 @@ describe('no spend: the folder calls no model, no search and no vendor', () => {
 describe('one way in: the research route, through answer.js', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planupdates') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
-  it('outside the folder only the route imports it, and the route its six functions', () => {
+  it('outside the folder only the route and the tracked numbers\' one door import it: the route its six functions, that door seven names of this folder\'s door', () => {
     // the route; and two tests (no file the app runs but the route loads this folder): the player's copy's, which holds every stored field
     // the panel shows in the file (ruling 12 of 27 Dec 2026), and the route's own panel test, which holds the route's answer equal to the panel's
-    expect(importersIn(FILES)).toEqual(['api/_utils/playerExport/model.test.js', ROUTE, 'api/forge/shared-research.panel.route.test.js']);
-    expect(importersIn(FILES.filter((f) => !isTest(f.path)))).toEqual([ROUTE]);
+    // "Feel alive", part B, page 1 (the tracked numbers of a followed plan; the plan thread's page of 1 Jan 2027, which allows
+    // this importer's line): its one door takes the nightly prices and the days through this folder's door, as they are
+    // exported today, and whether the check runs. It reads and never writes, and the route reaches it only while its own switch is on.
+    const TRACKING_DOOR = 'api/_utils/planTracking/source.js';
+    expect(importersIn(FILES)).toEqual([TRACKING_DOOR, 'api/_utils/playerExport/model.test.js', ROUTE, 'api/forge/shared-research.panel.route.test.js']);
+    expect(importersIn(FILES.filter((f) => !isTest(f.path)))).toEqual([TRACKING_DOOR, ROUTE]);
+    expect(importsOf(FILES.find((f) => f.path === TRACKING_DOOR)).filter(isTheFolder)).toEqual([`${LIB}source.js`]);
+    expect([...onDisk(TRACKING_DOOR).matchAll(/export \{([^}]*)\} from '\.\.\/planUpdates\/source\.js';/g)].flatMap(([, names]) => names.split(',').map((n) => n.trim())).sort())
+      .toEqual(['etDateOf', 'historyOf', 'latestNightOf', 'planCheckFlagOn', 'readBars', 'readNightAnswers', 'splitAnswerAt']);
     const route = code({ path: ROUTE, text: onDisk(ROUTE) });
     // the fourth is a rule and no reader: the night a plan came in, which the route hands to the pattern's replay, so that
     // night and the price line's first day are one (monitoring in tabs, the server half, Part E; ruling 6 of 25 Dec 2026)

@@ -38,6 +38,7 @@ import { isRunOrigin, isRunFormOf, runStandingOf, ranEmpty, runViewOf } from './
 import { runStartAskOf } from './money.js';
 import { ROW_KEEP_DAYS, isPlanRow, chooseRowOf, followedRowOf, rowLeavesMsOf, planLeavesMsOf } from './row.js';
 import { beginRowPatterns } from './rowPatterns.js';
+import { beginRowTracking } from './rowTracking.js';
 import { RUN_DAY_USED, RUN_MONTH_START, TAB_PAUSED, TAB_PAUSED_TODAY } from './lines.js';
 import { plainTestsOn } from '../plainLines/gate.js';
 import { plainViewOf } from '../plainLines/view.js';
@@ -77,6 +78,12 @@ export const PLAN_FIELDS = Object.freeze(['schema', 'planId', 'userId', 'rev', '
  */
 export const ROW_FIELDS_PLAIN = Object.freeze(['plainLines', 'form.fields.wrongIf']);
 export const PLAN_FIELDS_PLAIN = Object.freeze(['plainLines', 'research.fields.wrongIf']);
+/**
+ * What the tracked numbers of a followed row are worked out from ("Feel alive", part B, page 1), asked for only while the
+ * route hands their rule: what the plan kept at its follow, the archetype it was followed with, and whether it began from
+ * a setup. Without the rule the plans are asked for exactly the fields above.
+ */
+export const PLAN_FIELDS_TRACKING = Object.freeze(['atFollow', 'archetype', 'setup']);
 /** The store's code for "this query needs an index". */
 const FAILED_PRECONDITION = 9;
 
@@ -194,9 +201,9 @@ export async function readTabDay(db, { uid, nowMs }) {
  * made and no timer is set (rowPatterns.js).
  */
 export async function readPlansTab(db, asked) {
-  // without the pattern's rule this is the read it has always been, and nothing is set up around it
-  if (typeof asked?.patternOf !== 'function') return readTab(db, asked, null);
-  // with it: should the tab fail on its own account, its pattern reads are closed at that moment (rowPatterns.js `gone`).
+  // without the pattern's rule and the tracked numbers' this is the read it has always been, and nothing is set up around it
+  if (typeof asked?.patternOf !== 'function' && typeof asked?.trackedOf !== 'function') return readTab(db, asked, null);
+  // with one: should the tab fail on its own account, the reads of its rows' pieces are closed at that moment (rowPatterns.js `gone`).
   // None begins from then on, their timer is cleared, and no log line says that rows were sent without a piece: none is sent.
   // The failure itself is handed on as it was.
   const gone = new AbortController();
@@ -209,7 +216,7 @@ export async function readPlansTab(db, asked) {
 }
 
 /** The tab's read itself. `gone`: the signal the pattern reads close on when this read fails; null without the pattern's rule. */
-async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf = null }, gone) {
+async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf = null, trackedOf = null }, gone) {
   const nowIso = new Date(nowMs).toISOString();
   const todayEt = etDateOf(nowIso);
   const days = daysBack(todayEt, TAB_DAYS);
@@ -218,23 +225,45 @@ async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf 
   // are the ones the tab has always asked for, and no row is handed a plain test.
   const plainOn = plainTestsOn();
   const rowFields = plainOn ? [...ROW_FIELDS, ...ROW_FIELDS_PLAIN] : ROW_FIELDS;
-  const planFields = plainOn ? [...PLAN_FIELDS, ...PLAN_FIELDS_PLAIN] : PLAN_FIELDS;
+  const planFieldsAsAlways = plainOn ? [...PLAN_FIELDS, ...PLAN_FIELDS_PLAIN] : PLAN_FIELDS;
+  // the tracked numbers' three fields more, only while the route hands their rule
+  const tracks = typeof trackedOf === 'function';
+  const planFields = tracks ? [...planFieldsAsAlways, ...PLAN_FIELDS_TRACKING] : planFieldsAsAlways;
   /** A row's plain test: the clause and its case, only while it was written from the stored test as it is now. */
   const plainTestOf = (plainLines, wrongIf) => (plainOn ? plainViewOf({ plainLines, wrongIf, question: null, tests: plainOn })?.test ?? null : null);
 
-  // a handed rule is given the plan as the light read has always given it: never the two fields asked for the plain test
-  const lightOf = (plan) => { const { plainLines: _plainLines, research: _research, ...light } = plan; return light; };
+  // a handed rule is given the plan as the light read has always given it: never the two fields asked for the plain test,
+  // and never the three asked for the tracked numbers (their own rule alone is handed those)
+  const lightOf = (plan) => { const { plainLines: _plainLines, research: _research, atFollow: _atFollow, archetype: _archetype, setup: _setup, ...light } = plan; return light; };
+  const wider = plainOn || tracks;
+  /** A followed row's plan: one the player follows, or one that ended in the last seven days. */
+  const isShown = (p) => p.status === 'following' || (planLeavesMsOf(p) !== null && nowMs < planLeavesMsOf(p));
   // THE PATTERN'S STATE ON EACH FOLLOWED ROW: only where the route handed its rule. The reads of every followed plan
   // begin together the moment the plans query answers, so they run beside the reads below, and they are awaited last,
   // under a deadline of their own (rowPatterns.js). Without the rule this hands the plans query on as it is.
   // One read a followed plan and five in all: a player follows five at most, and no sixth read is ever begun.
   let patterns = null;
+  // THE TRACKED NUMBERS ON EACH FOLLOWED ROW ("Feel alive", part B, page 1): only where the route handed their rule. Their
+  // reads begin together at the same moment, for every followed row (an ended plan's too), run beside the reads below and
+  // are awaited last, under a deadline of their own (rowTracking.js). Their rule is handed the plan with its three fields.
+  let tracking = null;
   const withPatterns = (plansAsked) => {
+    if (tracks) {
+      tracking = plansAsked
+        .then((snap) => beginRowTracking({
+          plans: snap.docs.map((d) => d.data()).filter((p) => isOwnedPlan(p, uid)).sort(planOrder).filter(isShown)
+            .map((p) => { const { plainLines: _plainLines, research: _research, ...own } = p; return own; }),
+          trackedOf,
+          gone,
+        }))
+        // the plans query failed (the tab then fails on its own account, as it always did): no piece
+        .catch(() => new Map());
+    }
     if (typeof patternOf !== 'function') return plansAsked;
     patterns = plansAsked
       .then((snap) => beginRowPatterns({
         plans: snap.docs.map((d) => d.data()).filter((p) => isOwnedPlan(p, uid) && p.status === 'following').sort(planOrder).slice(0, PLAN_FOLLOW_MAX)
-          .map((p) => (plainOn ? lightOf(p) : p)),
+          .map((p) => (wider ? lightOf(p) : p)),
         patternOf: (plan) => patternOf(plan, { todayEt }),
         gone,
       }))
@@ -264,7 +293,7 @@ async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf 
 
   // ── the board ──
   const plans = planSnap.docs.map((d) => d.data()).filter((p) => isOwnedPlan(p, uid)).sort(planOrder);
-  const shown = plans.filter((p) => p.status === 'following' || (planLeavesMsOf(p) !== null && nowMs < planLeavesMsOf(p)));
+  const shown = plans.filter(isShown);
   const stored = new Map(rowSessions.filter((s) => isOwnedSession(s, uid) && isPlanRow(s.planRow)).map((s) => [s.sessionId, s.planRow]));
   // a followed plan's row is its form's stored row, read by id: the ones the first query did not already bring
   const missing = shown.map((p) => p.planId).filter((id) => !stored.has(id));
@@ -275,7 +304,7 @@ async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf 
     .sort((a, b) => byNewest((s) => s.planRow.at)(a, b) || (a.sessionId < b.sessionId ? -1 : 1))
     .map((s) => chooseRowOf({ sessionId: s.sessionId, row: s.planRow, nowMs, todayEt, plainTest: plainTestOf(s.plainLines, s.form?.fields?.wrongIf) }));
   const followed = shown.map((plan) => followedRowOf({
-    plan: plainOn ? lightOf(plan) : plan, row: stored.get(plan.planId) ?? null, nowMs, todayEt, checkOf,
+    plan: wider ? lightOf(plan) : plan, row: stored.get(plan.planId) ?? null, nowMs, todayEt, checkOf,
     plainTest: plainTestOf(plan.plainLines, plan.research?.fields?.wrongIf),
   }));
 
@@ -311,15 +340,20 @@ async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf 
   }
 
   const day = dayStandingOf({ opened: playerDay.investigationsOpened, empty: empty.length });
+  // the tracked numbers, awaited beside the pattern's state: what was back by their own deadline. Both began at the plans
+  // query, so the second wait is over by the later of the two deadlines, never their sum
+  const numbers = tracking === null ? null : await tracking;
   // the pattern's state, awaited last: what was back by its deadline. A row whose read was late or failed is as it is today
   const pieces = patterns === null ? null : await patterns;
   const withPiece = (row) => (pieces.has(row.planId) ? { ...row, pattern: pieces.get(row.planId) } : row);
+  const withNumbers = (row) => (numbers.has(row.planId) ? { ...row, trackedNumbers: numbers.get(row.planId) } : row);
+  const withPieces = pieces === null ? followed : followed.map(withPiece);
   return {
     runs: { usedToday: day.usedToday, perDay: day.perDay },
     directionMax: OBSERVATION_MAX,
     offers: offered,
     run,
-    rows: [...choose, ...(pieces === null ? followed : followed.map(withPiece))],
+    rows: [...choose, ...(numbers === null ? withPieces : withPieces.map(withNumbers))],
     counts: { toChoose: choose.length, following: plans.filter((p) => p.status === 'following').length, max: PLAN_FOLLOW_MAX },
     blocked: blockedOf({ room, day, appDay, playerDay, ceiling: globalStepCeiling() }),
   };
