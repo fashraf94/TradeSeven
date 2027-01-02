@@ -146,14 +146,15 @@ describe('rule 1: code only, and it writes nothing', () => {
     const reader = code({ path: READER, text: onDisk(READER) });
     expect([...reader.matchAll(/import\s*\{([^}]*)\}\s*from\s*'\.\.\/([^.'][^']*)'/g)].map(([, names, from]) => [from, names.split(',').map((n) => n.trim()).filter(Boolean)])).toEqual([
       ['archetypeRead/reader.js', ['readArchetypeRead']], ['dailyBars/factsReader.js', ['readFacts']], ['dailyBars/reader.js', ['readBars']], ['companyReports/reader.js', ['readReportDates']],
-      ['ideaPlans/model.js', ['IDEA_PLANS_COLLECTION', 'PLAN_SCHEMA_ID', 'planRefusalOf']], ['setupScan/reader.js', ['readCases', 'readRow', 'readRowOfNight']],
+      ['ideaPlans/model.js', ['IDEA_PLANS_COLLECTION', 'PLAN_SCHEMA_ID', 'planRefusalOf']], ['setupScan/reader.js', ['readCases', 'readNight', 'readRow', 'readRowOfNight']],
     ]);
     // the wrapper is the one place a call is made on it; the rest hand it on
     expect([...reader.matchAll(/db\.(\w+)\(/g)].map((m) => m[1])).toEqual(['collection', 'collection']);
     expect([...reader.matchAll(/(?<!function )\b(\w+)\((db|scan), /g)].map((m) => `${m[1]}(${m[2]})`).sort()).toEqual([
-      // the picture's, and the replay's (its own two steps are readCame and readCoverThen)
-      'readArchetypeRead(scan)', 'readArchetypeRead(scan)', 'readBars(db)', 'readCame(scan)', 'readCases(scan)', 'readCoverThen(scan)', 'readFacts(db)', 'readFacts(db)', 'readFacts(scan)', 'readFacts(scan)', 'readFacts(scan)',
-      'readHistory(db)', 'readHistory(db)', 'readHistory(db)', 'readHistory(db)', 'readReportDates(db)', 'readRow(scan)', 'readRowOfNight(scan)', 'readRowOfNight(scan)', 'readRowOfNight(scan)',
+      // the picture's, and the replay's (its own two steps are readCame and readCoverThen); and the kept cases of one stock,
+      // handed on for the tracked numbers of a followed plan: readCases(db) and readNight(db), the scan's read door as it is
+      'readArchetypeRead(scan)', 'readArchetypeRead(scan)', 'readBars(db)', 'readCame(scan)', 'readCases(db)', 'readCases(scan)', 'readCoverThen(scan)', 'readFacts(db)', 'readFacts(db)', 'readFacts(scan)', 'readFacts(scan)', 'readFacts(scan)',
+      'readHistory(db)', 'readHistory(db)', 'readHistory(db)', 'readHistory(db)', 'readNight(db)', 'readReportDates(db)', 'readRow(scan)', 'readRowOfNight(scan)', 'readRowOfNight(scan)', 'readRowOfNight(scan)',
     ]);
     // it asks for one document and one list itself, both by the plans' own constant; every other one is the doors' to name
     expect(reader.match(/scan\.\w+\([^)]*\)/g)).toEqual(['scan.collection(IDEA_PLANS_COLLECTION)', 'scan.collection(IDEA_PLANS_COLLECTION)']);
@@ -205,7 +206,16 @@ describe('dark: one route imports the folder, and the folder is off', () => {
     // Beta task 6.1, session 1 (the archetype's own sentence): its one door takes format.js's three functions (a percent, a
     // size against the close, a ratio), so a number it hands a model is written as this page writes it; its own guard reads
     // steps.js, to hold that its readings are this page's. Pure and dark: no reader, no picture, and nothing the app runs imports it.
-    expect(importersIn(FILES)).toEqual([...SENTENCE, 'api/_utils/planUpdates/monitoringAnswers.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js', ROUTE, `${PRACTICE}practice.mjs`]);
+    // "Feel alive", part B, page 1 (the tracked numbers of a followed plan; the plan thread's page of 1 Jan 2027, which allows
+    // this importer's line): its one door takes the "not trusted" list and the stored exact splits from source.js, and from
+    // reader.js the one function that hands on a stock's kept cases. No picture is made for it. Its reader's test reads
+    // cases the scan's own case functions shaped, from this folder's stored worlds (as the update panel's reader's test does).
+    const TRACKING_DOOR = 'api/_utils/planTracking/source.js';
+    const TRACKING_READER_TEST = 'api/_utils/planTracking/reader.test.js';
+    expect(importsOf(FILES.find((f) => f.path === TRACKING_READER_TEST)).filter(isTheFolder)).toEqual([`${LIB}__fixtures__/worlds.js`]);
+    expect(importersIn(FILES)).toEqual([...SENTENCE, TRACKING_READER_TEST, TRACKING_DOOR, 'api/_utils/planUpdates/monitoringAnswers.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js', ROUTE, `${PRACTICE}practice.mjs`]);
+    expect(importsOf(FILES.find((f) => f.path === TRACKING_DOOR)).filter(isTheFolder)).toEqual([`${LIB}source.js`, `${LIB}reader.js`]);
+    expect([...onDisk(TRACKING_DOOR).matchAll(/export \{([^}]*)\} from '\.\.\/planPicture\/\w+\.js';/g)].flatMap(([, names]) => names.split(',').map((n) => n.trim())).sort()).toEqual(['exactSplitsIn', 'notTrustedIn', 'readKeptCases']);
     expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/monitoringAnswers.test.js')).filter(isTheFolder).sort()).toEqual([`${LIB}__fixtures__/worlds.js`, `${LIB}answer.js`, `${LIB}format.js`]);
     expect(importsOf(FILES.find((f) => f.path === SENTENCE[1])).filter(isTheFolder)).toEqual([`${LIB}format.js`]);
     expect(importsOf(FILES.find((f) => f.path === SENTENCE[0])).filter(isTheFolder)).toEqual([`${LIB}steps.js`]);
@@ -237,6 +247,9 @@ describe('dark: one route imports the folder, and the folder is off', () => {
       ...SENTENCE,
       'api/_utils/companyReports/companyReportsImportGuard.test.js',
       'api/_utils/dailyBars/dailyBarsImportGuard.test.js',
+      // "Feel alive", part B, page 1 (the tracked numbers of a followed plan): its one door, its own guard, which names what
+      // that door takes, and its reader's test, whose cases are this folder's stored worlds
+      'api/_utils/planTracking/planTrackingImportGuard.test.js', 'api/_utils/planTracking/reader.test.js', 'api/_utils/planTracking/source.js',
       // beta task 3.3 (the update panel): its one door, which reads this folder's switch, its own guard, which says so,
       // and its reader's test, whose fixture is this folder's stored worlds; the monitoring screens' examples, made from them too
       'api/_utils/planUpdates/monitoringAnswers.test.js', 'api/_utils/planUpdates/planUpdatesImportGuard.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js',

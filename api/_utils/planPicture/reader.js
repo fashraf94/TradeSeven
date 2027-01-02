@@ -4,8 +4,10 @@
 // picture.js draws from through the doors that already exist, and decides nothing else. It writes nothing. No model, no
 // search and no vendor is called (planPictureImportGuard.test.js follows every module it loads).
 //
-// SERVER ONLY, AND OFF. mode.js holds the switch: while it is off this answers `off` and the caller's getDb is never
-// called. One route of the app reaches this folder, through answer.js (planPictureImportGuard.test.js names it).
+// SERVER ONLY, AND OFF. mode.js holds the switch: while it is off a picture and a replay are answered `off` and the
+// caller's getDb is never called. One route of the app reaches this folder's pictures, through answer.js
+// (planPictureImportGuard.test.js names it). THE KEPT CASES (readKeptCases, below) make no picture and do not ask this
+// switch: their one caller's own switch decides whether they are read at all.
 //
 // WHAT IS READ, each answer one document unless it says otherwise:
 //   for a form, the plan it would have become  its id is the form's own (ideaPlans/store.js savePlan). One there, followed or
@@ -36,6 +38,13 @@
 //   both           the stock's bars and splits from that night's window to tonight, and the stored facts of tonight
 //   the calendar   the company's stored report dates, one document
 // The player's plans are asked for by one query, whichever night they are for.
+//
+// THE KEPT CASES OF ONE STOCK ("Feel alive", part B, page 1: the tracked numbers of a followed plan) are a third answer,
+// readKeptCases. It makes no picture, so this folder's switch is not asked: the caller's own switch decides whether it runs
+// at all (planTracking/reader.js is its one caller). It hands on what the scan's read door answers, as it is: the stock's
+// cases of one family through the latest finished night, and the stored record of the nights the caller names once it has
+// seen the cases. What it reads: the family's state, one document for each case the stock has ever had, and one for each
+// night named.
 
 import { FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
 import { readArchetypeRead } from '../archetypeRead/reader.js';
@@ -43,7 +52,7 @@ import { readFacts } from '../dailyBars/factsReader.js';
 import { readBars } from '../dailyBars/reader.js';
 import { readReportDates } from '../companyReports/reader.js';
 import { IDEA_PLANS_COLLECTION, PLAN_SCHEMA_ID, planRefusalOf } from '../ideaPlans/model.js';
-import { readCases, readRow, readRowOfNight } from '../setupScan/reader.js';
+import { readCases, readNight, readRow, readRowOfNight } from '../setupScan/reader.js';
 import { planPictureIsOn } from './mode.js';
 import { REFUSALS } from './model.js';
 import { ANSWERS, STATES, TF1_FAMILY, coverOf, coverStocksOf, historyOf, planReadOf, scheduleOf, sessionsBack } from './source.js';
@@ -214,4 +223,25 @@ export async function readPatternReplay(getDb, { uid, plan, startDay, todayEt })
       stock: { history, facts, factsThen }, fund: { symbol: fund, history: fundHistory, facts: fundFacts }, dates: dates.get(symbol) ?? null, todayEt,
     }),
   };
+}
+
+/**
+ * What the scan keeps of one stock in one family, handed on as its read door answers it (see the header). Nothing is
+ * drawn, judged or worked out here, and nothing is written.
+ * @param {object} db   the admin database, handed to the scan's read door and asked for nothing else
+ * @param {object} a
+ * @param {string} a.family    the pattern family (a code of ours)
+ * @param {string} a.symbol    the stock
+ * @param {(cases: object[]) => string[]} [a.nightsOf]  the signal nights whose stored record the caller needs, named once
+ *                             it has seen the cases. Not handed: none
+ * @returns {Promise<{ night: string|null, cases: object[], nights: Object<string, object|null> }>}  `night`: the latest
+ *   finished night, which the cases stand as of (null when none is finished: then there is no case); `cases`: oldest
+ *   first; `nights`: each night named → its stored record, or null when there is none
+ */
+export async function readKeptCases(db, { family, symbol, nightsOf = () => [] }) {
+  const kept = await readCases(db, family, symbol);
+  const cases = [...kept.open, ...kept.notFollowed, ...kept.finished].sort((a, b) => (a.signalSession < b.signalSession ? -1 : a.signalSession > b.signalSession ? 1 : 0));
+  const asked = [...new Set(nightsOf(cases))];
+  const records = await Promise.all(asked.map((night) => readNight(db, family, night)));
+  return { night: kept.night, cases, nights: Object.fromEntries(asked.map((night, i) => [night, records[i]])) };
 }

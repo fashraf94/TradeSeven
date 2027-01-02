@@ -129,6 +129,8 @@ import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
 import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
 import { readTabOffers } from '../_utils/directionPlans/offers.js';
 import { planPatternStateOn } from '../_utils/directionPlans/rowPatterns.js';
+import { planTrackedNumbersOn } from '../_utils/directionPlans/rowTracking.js';
+import { rowTrackingOf } from '../_utils/planTracking/reader.js';
 import { planRowOf, ownReportDaysOf, longerReadNeededOf, SPAN_REPORT_READ_DAYS } from '../_utils/directionPlans/row.js';
 import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
 import { pageFormOf, pagePictureOf, pagePlanOf, pageReplayOf } from '../_utils/directionPlans/pageCheckDay.js';
@@ -1836,6 +1838,11 @@ async function readTabOp(res, { db, uid, invited, nowMs }) {
     // the pattern's state on each followed row (the plan thread's page of 31 Dec 2026, part 1): the panel's own read
     // of it, handed only while its switch is on. Off, the tab is handed no rule: it reads nothing more and sets no timer.
     patternOf: planPatternStateOn() ? (plan, { todayEt }) => readRowPattern(db, { uid, plan, todayEt }) : null,
+    // "Feel alive", part B, page 1: the tracked numbers of each followed row, only while their switch is on. Off, the tab
+    // is handed no rule for them, nothing of theirs runs, and its answer is byte for byte what it was. An invited player
+    // is handed none either way: their view names every field they are sent and does not name this piece, so a read
+    // for them would be thrown away (and a slow one would hold their tab to its deadline for nothing)
+    trackedOf: planTrackedNumbersOn() && invited !== true ? rowTrackingOf(db, { uid, nowMs }) : null,
   });
   return res.status(200).json({ ...head, ...tab });
 }
