@@ -51,6 +51,10 @@ So on real days bombs are rare and most plans run to the close. The sample week 
 
 | What | Why it stays |
 |---|---|
-| Rivals play Balanced all week | In the sample their plans were never theirs. Against the computer each rival's own coach has to write them. |
+| Rivals play Balanced all week | In the sample their plans were never theirs. Mended for real weeks in the second part: there each rival's own coach writes them. |
 | A chart needs 55 days, and the replay 60 | The sample has them. For a stock that is new on the market the page says "Nobody has read its chart yet", and its plan goes by the usual distances. |
-| The lines are those of the evening before | A real stock that opens with a gap can start past some of them. The rules count from the opening price on a first day; the sample has no such gap. |
+| The lines are those of the evening before | A real stock that opens with a gap can start past some of them; the sample has no such gap. In the second part a plan counts from the opening price on a stock's first day, and on a later day it ends at the opening price when that is past its get-out or bank price. |
+
+## 6. Found after the push
+
+GitHub's run on `9d02075c8` failed in one test of the app's, `api/_utils/researchUniverse.boundary.test.js`: a comment in `src/flagship/sample/slate.js` named a file that only its own module may name. The guards run here before the push did not include it. The second part takes the name out, and before its push every test of the app that reads the whole source tree was run (`docs/audits/20270102_FLAGSHIP_REAL_WEEK_REVIEW.md`, section 4).

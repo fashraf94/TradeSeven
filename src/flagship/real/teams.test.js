@@ -10,7 +10,7 @@ import { NOW } from '../__fixtures__/route.js';
 import { coachOf } from '../coaches.js';
 import { rosterOf, seatOf } from '../draft.js';
 import { writePlan } from '../patterns.js';
-import { CLOSE } from '../solo/moments.js';
+import { CHECK, CLOSE } from '../solo/moments.js';
 import { GROUP_MATCHES } from '../cup.js';
 import { SYMBOLS, realWeek } from './realWeek.js';
 
@@ -92,7 +92,21 @@ describe('the week', () => {
 
   it('decides at 2:00 PM by itself, on the first and the last day and on no other', () => {
     const calls = [];
-    for (const seed of SEEDS) { const f = played(seed); for (const seat of OTHERS) for (let d = 0; d < 5; d += 1) f.rivalLineup(d, seat).forEach((s, place) => { const { end } = f.rivalDay(s, d, CLOSE, place); if (end?.why === 'call') calls.push([d, end.at - WEEK[d].checkMs]); }); }
+    for (const seed of SEEDS) {
+      const f = played(seed), world = worldOf(weekOf(seed).feed);
+      for (const seat of OTHERS) for (let d = 0; d < 5; d += 1) {
+        const { checkMs } = WEEK[d], seven = f.rivalLineup(d, seat), at = (upTo) => seven.map((s, place) => f.rivalDay(s, d, upTo, place)), called = ({ end }) => end?.why === 'call';
+        const before = at(CHECK - 1), then = at(CHECK), over = at(CLOSE), [one, ...more] = then.filter(called);
+        expect(before.some(called)).toBe(false); // nobody knows at 1:30 what is decided at 2:00
+        expect(over.map(called)).toEqual(then.map(called)); // and at 2:00 it has happened
+        const banks = !!checkMs && world.viewsAtCheck({ reached: false }, d, f.teams[seat].loadout).coach === 'bank', justBanked = then.some(({ end }) => end?.why === 'bank' && end.seen === checkMs);
+        if (!justBanked) expect(!!one).toBe(banks && then.some((s) => !s.end || called(s))); // what its coach says, as long as a plan is open
+        if (!one) continue;
+        calls.push([d, one.end.at - checkMs]);
+        expect(more).toEqual([]); // one stock a team: the one that is furthest along
+        for (const other of then) if (!other.end) expect(other.now.x).toBeLessThanOrEqual(one.now.x);
+      }
+    }
     expect(calls.length).toBeGreaterThan(3);
     expect(new Set(calls.map(([d]) => d))).toEqual(new Set([0, 4]));
     expect(calls.every(([, late]) => late === 0)).toBe(true);

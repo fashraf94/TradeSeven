@@ -9,7 +9,7 @@
 // research, and nobody has checked them. The preview says so.
 //
 //   groups        what it belongs to; the first is the one it counts for
-//   fund          the fund of its sector, as the app's own lists have it (api/_utils/rankingConfig.js and researchDirectory.js)
+//   fund          the fund of its sector, as the app's own lists have it
 //   studied       how many times Shadow has read up on it
 //   quality       how good the business is, 0 to 100
 //   fact ... watch  what Shadow knows, and what a night of study brings back

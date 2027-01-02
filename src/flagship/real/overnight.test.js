@@ -89,6 +89,19 @@ describe('a word from somebody who has seen the opening price', () => {
     expect(justOpened(stock, jump, 'safe').at().end).toMatchObject({ why: 'out', at: TUESDAY.openMs, seen: TUESDAY.openMs }); // said the evening before
   });
 
+  it('counts from its own moment later in the day: what has ended by then stays ended', () => {
+    const week = firstMorning({ feed: feed(), calm: false }), { act, now } = week, seven = () => now().lineup(1).map((s, k) => now().stockDay(s, 1, now().step, k));
+    to(week, 'after', 0);
+    act.setEveryStyle('safe');
+    act.play();
+    const gone = () => seven().some(({ end }) => end?.at > TUESDAY.openMs);
+    while (!gone() && now().step < CLOSE - 1) vi.advanceTimersByTime(600);
+    expect(gone()).toBe(true);
+    const before = seven();
+    act.setEveryStyle('bold');
+    seven().forEach((day, k) => { if (before[k].end) expect(day).toEqual(before[k]); else expect(day).toMatchObject({ style: 'bold', end: null, points: before[k].points }); });
+  });
+
   it('about all seven plans is no different', () => {
     const { stock, balanced, bold, between } = plansForTuesday(), week = justOpened(stock, between(balanced, bold), 'balanced'), seven = () => week.now().lineup(1).map((s, k) => week.now().stockDay(s, 1, 0, k)), before = seven().map((d) => [d.end?.why, d.points]);
     week.act.setEveryStyle('bold');
@@ -106,6 +119,10 @@ describe('a stock\'s first day', () => {
     expect(f).toMatchObject({ phase: 'open', step: 0, week: { mine: 0, theirs: 0 } });
     f.lineup(0).forEach((s, k) => expect(f.stockDay(s, 0, 0, k)).toMatchObject({ pct: 0, points: 0, end: null, start: f.price(s) }));
     expect(Math.abs(f.dayMove(f.lineup(0)[0]))).toBeCloseTo(6, 1); // what the stock did since its last close is another thing
+    vi.advanceTimersByTime(3 * 600);
+    const later = now();
+    expect(later).toMatchObject({ phase: 'open', step: 3 });
+    for (const s of f.lineup(0)) { expect(later.startOn(s, 0)).toBe(f.price(s)); expect(later.startOn(s, 1)).toBe(later.price(s)); } // today's plans still count from there, and tomorrow's from wherever the stock is now
   });
 
   it('starts at its opening price for a stock that is signed', () => {
@@ -113,7 +130,7 @@ describe('a stock\'s first day', () => {
     const week = firstMorning({ feed: feed({ [add]: { [WEDNESDAY.date]: 7 } }), calm: false }), { act, now } = week;
     to(week, 'before', 2);
     expect(act.sign(add, drop, 'balanced')).toMatchObject({ ok: true });
-    expect(now().startsAtBell(add, 2)).toBe(true);
+    for (const s of now().lineup(2)) expect(now().startsAtBell(s, 2)).toBe(s === add);
     act.play();
     const f = now(), place = f.lineup(2).indexOf(add);
     expect(f.stockDay(add, 2, 0, place)).toMatchObject({ start: f.price(add), pct: 0, points: 0, end: null });

@@ -11,6 +11,7 @@ import { prices } from '../../flagship/real/prices.js';
 import { createRealGame } from '../../flagship/real/realGame.js';
 import { weeksToPlay } from '../../flagship/real/weeks.js';
 import { createSampleGame } from '../../flagship/sample/sampleGame.js';
+import { useAwake } from './parts/useAwake';
 import { useMedia } from './parts/useMedia';
 import { weekName } from './words';
 
@@ -55,6 +56,8 @@ export function useWeeks({ startAt, calm = false }) {
     return () => { document.removeEventListener('visibilitychange', ask); deaf(); enough?.(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a week is followed from the moment it is on until another one is
   }, [on, handheld]);
+
+  useAwake(handheld && on.id !== SAMPLE && !now.bars);
 
   const options = [{ id: SAMPLE, label: 'Sample week', line: 'Made up' }, ...(now.stoppedAt ? [] : past)];
   return { game: on.game, line, said: saidOf(on, now, line), weeks: options.length > 1 ? { options, value: on.id, onPick: (id) => { if (id !== on.id) open(id, on.game.snapshot()); } } : null };

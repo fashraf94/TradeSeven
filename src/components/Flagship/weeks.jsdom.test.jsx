@@ -9,7 +9,7 @@
 // (src/flagship/__fixtures__/route.js): nothing leaves it.
 
 import { act, createElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PHONE, ROOMY, SCREENS, all, buttons, has, onScreen, press, render, reopen, said, text, touch, until, wait } from './__fixtures__/onScreen.js';
 import { daysInstead, madeUpFeed } from '../../flagship/__fixtures__/feed.js';
 import { NOW, playedRoute } from '../../flagship/__fixtures__/route.js';
@@ -141,6 +141,13 @@ describe('a real week', () => {
 
 describe('a page that is not on the screen', () => {
   let hidden;
+  afterEach(() => { delete navigator.wakeLock; });
+  /** A device that can keep its screen on for a page: how often it was asked, and how many such promises hold. */
+  const canStayOn = (willing = true) => {
+    const held = new Set(), asked = [], give = () => { const lock = { release: async () => { held.delete(lock); } }; held.add(lock); return lock; };
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async (what) => { asked.push(what); if (!willing) throw new Error('low battery'); return give(); } } });
+    return { held, asked };
+  };
   const look = (seen) => act(() => { hidden = !seen; document.dispatchEvent(new Event('visibilitychange')); });
   /** The preview on a phone, which has no mouse, or on a computer, with a real week whose prices are coming in. */
   async function begin(phone) {
@@ -172,6 +179,38 @@ describe('a page that is not on the screen', () => {
     look(true);
     await wait(10 * MINUTE);
     expect([line(), sent.length]).toEqual([SAMPLE, 11]);
+  });
+
+  it('does not come about by itself on a phone: the screen stays on until all the prices are in, and no longer', async () => {
+    const { held, asked } = canStayOn();
+    await begin(true);
+    expect([asked, held.size]).toEqual([['screen'], 1]);
+    look(false);
+    held.clear(); // the phone takes it back
+    await wait(MINUTE);
+    expect(asked).toHaveLength(1);
+    look(true);
+    await wait(0);
+    expect([asked.length, held.size]).toEqual([2, 1]);
+    await wait(2 * HALF);
+    expect([line(), asked.length, held.size]).toEqual([REAL, 2, 0]);
+  });
+
+  it('goes dark as always in the sample, on a computer, and on a phone that will not stay on', async () => {
+    const { held, asked } = canStayOn();
+    await begin(true);
+    press('Sample week Made up');
+    await wait(0);
+    expect([asked.length, held.size]).toEqual([1, 0]);
+    look(true);
+    expect(asked).toHaveLength(1);
+    const computer = canStayOn();
+    await begin(false);
+    expect(computer.asked).toEqual([]);
+    const tired = canStayOn(false);
+    await begin(true);
+    await wait(2 * HALF);
+    expect([tired.asked, line()]).toEqual([['screen'], REAL]);
   });
 
   it('goes on behind another tab of a computer', async () => {

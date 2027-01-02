@@ -9,6 +9,7 @@ import { madeUpFeed } from '../__fixtures__/feed.js';
 import { byHand, firstMorning } from '../__fixtures__/real.js';
 import { dice, playAtRandom } from '../__fixtures__/weeks.js';
 import { PICKS } from '../draft.js';
+import { CHECK } from '../solo/moments.js';
 import { weekSessions } from '../week.js';
 import { createRealGame } from './realGame.js';
 
@@ -129,7 +130,7 @@ function sound(f) {
 }
 
 describe('a whole real week', () => {
-  it.each([[WEEK, 1], [WEEK, 2], [SHORT, 3]])('is played from the loadout to the last close, with a stop at every evening (%#)', (week, seed) => {
+  it.each([[WEEK, 1], [WEEK, 2], [SHORT, 3]])('is played from the loadout to the last close, with a stop for every question and at every evening (%#)', (week, seed) => {
     const prices = byHand({ feed: madeUpFeed({ now: NOW, seed }) });
     prices.bars();
     const game = createRealGame({ week, prices, calm: true }), { act } = game, now = () => game.snapshot(), stops = [], last = week.length - 1;
@@ -145,9 +146,7 @@ describe('a whole real week', () => {
     }
     sound(now());
     expect(now().over).toBe(true);
-    const checks = (d) => stops.filter((s) => s === `check ${d}`);
-    expect(stops.filter((s) => !s.startsWith('check'))).toEqual(['before 0', 'after 0', 'after 1', 'before 2', ...Array.from({ length: last - 2 }, (_, k) => `after ${k + 2}`)]);
-    for (let d = 1; d < last; d += 1) expect(checks(d)).toEqual([]); // the two agents only ever ask on the first and the last day
+    expect(stops).toEqual(['before 0', 'check 0', 'after 0', 'after 1', 'before 2', ...Array.from({ length: last - 2 }, (_, k) => `after ${k + 2}`), `check ${last}`]); // the two agents only ever ask on the first and the last day
     act.play();
     expect(now()).toMatchObject({ stage: 'loadout', day: 0, over: false });
     expect(now().state.picks).toEqual([]);
@@ -200,7 +199,7 @@ describe('the clock of a real week', () => {
     expect(at()).toEqual(['open', 0, 6]);
   });
 
-  it('stops every evening until the player goes on, and on Wednesday morning for the free agents', () => {
+  it('stops at 2:00 PM when the two agents split, every evening until the player goes on, and on Wednesday morning for the free agents', () => {
     vi.useFakeTimers();
     const { act, now } = firstMorning({ calm: false }), stops = [];
     for (let n = 0; n < 1000 && !now().over; n += 1) {
@@ -209,11 +208,12 @@ describe('the clock of a real week', () => {
         stops.push(`${phase} ${day}`);
         vi.advanceTimersByTime(60_000);
         expect(now()).toMatchObject({ phase, day, step }); // it waits
+        if (phase === 'check') expect(step).toBe(CHECK);
         if (phase === 'check') act.answer('coach'); else act.play();
       }
       vi.advanceTimersByTime(HALF_HOUR);
     }
-    expect(stops.filter((s) => !s.startsWith('check'))).toEqual(['before 0', 'after 0', 'after 1', 'before 2', 'after 2', 'after 3']);
+    expect(stops).toEqual(['before 0', 'check 0', 'after 0', 'after 1', 'before 2', 'after 2', 'after 3', 'check 4']);
   });
 });
 
