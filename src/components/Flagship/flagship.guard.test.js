@@ -3,7 +3,8 @@
 // WHAT KEEPS THE GAME APART from the rest of the app until it is a live one:
 //   the boundary  the two folders of the game take only the modules named here from the app, and nothing in the app
 //                 takes anything from them but the League screen, and that only when it is asked for
-//   the quiet     no call to a server, nothing saved, nothing written to the console, and no way around that
+//   the quiet     no call to a server but for a real week's prices, and those from one file and one route; nothing saved,
+//                 nothing written to the console, and no way around that
 //   the look      every color is a token the app defines (BUILD_RULES §10), no motion of its own (§11), and no style that
 //                 reaches the rest of the app
 // It reads the files as text, in Node, so it sees what is written plainly. What a color comes to only when it is
@@ -79,9 +80,11 @@ describe('the boundary', () => {
     expect(loadedWith(`${SCREENS}/FlagshipPreview`)).toContain(play); // it does see the way there
   }, 30000);
 
-  it('keeps the rules free of the sample: only the sample itself and the preview know there is one', () => {
-    const knows = game.filter((f) => !f.name.startsWith(`${RULES}/sample/`) && modulesOf(f).some((to) => to.startsWith(`${RULES}/sample/`)));
-    expect(knows.map((f) => f.name)).toEqual([`${SCREENS}/FlagshipPreview.jsx`]);
+  it('keeps the rules and the screens free of which week is played: only the choice of weeks knows the sample and the real ones', () => {
+    const knows = (week) => game.filter((f) => !f.name.startsWith(`${RULES}/${week}/`) && modulesOf(f).some((to) => to.startsWith(`${RULES}/${week}/`))).map((f) => f.name);
+    expect(knows('real')).toEqual([`${SCREENS}/useWeeks.js`]);
+    expect(knows('sample')).toEqual([`${SCREENS}/useWeeks.js`, `${RULES}/real/people.js`]);
+    expect(modulesOf(game.find((f) => f.name === `${RULES}/real/people.js`)).filter((to) => to.includes('/sample/'))).toEqual([`${RULES}/sample/people`]); // what the player brings along, and no price of the sample's
   });
 
   it('is made of code alone: no style sheet, which would reach the whole app, and no picture', () => {
@@ -92,9 +95,14 @@ describe('the boundary', () => {
 });
 
 describe('the quiet', () => {
-  it('calls nobody, saves nothing and logs nothing', () => {
-    const loud = game.filter(({ code }) => /\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\bnew Image\b|\baxios\b|localStorage|sessionStorage|indexedDB|\bcaches\b|document\.cookie|firebase|firestore|\bconsole\b|\bdebugger\b/i.test(code));
-    expect(loud.map((f) => f.name)).toEqual([]);
+  const LOUD = /\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\bnew Image\b|\baxios\b|localStorage|sessionStorage|indexedDB|\bcaches\b|document\.cookie|firebase|firestore|\bconsole\b|\bdebugger\b/gi;
+  /** The one file that may ask, and only for a real week's prices: of the route the app's own charts ask. */
+  const ASKS = `${RULES}/real/prices.js`;
+
+  it('calls nobody, saves nothing and logs nothing, but for one call in one file', () => {
+    expect(game.flatMap(({ name, code }) => (code.match(LOUD) ?? []).map((word) => `${name}: ${word}`))).toEqual([`${ASKS}: fetch`]);
+    expect(game.flatMap(({ name, code }) => (code.match(/\/api\/[\w/-]*|\b(?:https?|wss?):/g) ?? []).map((to) => `${name}: ${to}`))).toEqual([`${ASKS}: /api/stocks/historical`]);
+    expect(game.filter((f) => modulesOf(f).includes(ASKS.replace('.js', ''))).map((f) => f.name)).toEqual([`${SCREENS}/useWeeks.js`]); // and what it got goes through the choice of weeks alone
   });
 
   /** What the words above would not see: files taken by a pattern, a second program, another page, something the browser fetches by itself, a part of the page named by a string, and the app's own style classes. Reading what the address asks for is no way around. */

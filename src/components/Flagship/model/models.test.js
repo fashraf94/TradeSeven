@@ -205,7 +205,7 @@ describe('the dozen weeks', () => {
         "draft: talk": "246 looks, 54fad61d",
         "loadout: coach": "12 looks, bb856d3a",
         "loadout: direction": "12 looks, d6456dfb",
-        "loadout: first": "12 looks, 4cdae9e0",
+        "loadout: first": "12 looks, 9e6b486d",
         "loadout: half": "12 looks, b052b64f",
         "week: about": "694 looks, d267690a",
         "week: cup": "694 looks, 95531c08",
@@ -227,7 +227,7 @@ describe('the dozen weeks', () => {
         "week: record": "694 looks, 21368865",
         "week: seven": "694 looks, 864baf58",
         "week: sheet": "694 looks, 6ce84f26",
-        "week: stage": "694 looks, b5a52977",
+        "week: stage": "694 looks, c2900177",
       }
     `);
   });
