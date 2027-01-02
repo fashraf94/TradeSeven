@@ -564,6 +564,35 @@ describe('late data is a state and never a result', () => {
     const behind = trackedOf({ ...A, casesNight: '2027-01-14' });
     expect([behind.lines.plan.final, behind.lines.plan.asOf, behind.lines.stock.final]).toEqual([false, '2027-01-14', true]);
   });
+  it('the last price in and the plan\'s own cases late: the plan is not called ended until its own line has reached the last open', () => {
+    // THE CONTROL: everything in, it has ended on its "Follow until" day
+    expect(trackedOf(A).state).toEqual({ id: STATES.endedOnFollowUntil, day: '2027-01-15', lastOpen: '2027-01-19' });
+    // the cases a night behind: the two whole lines are final, the plan's own is not, and the state says waiting
+    const behind = trackedOf({ ...A, casesNight: '2027-01-14' });
+    expect(behind.state).toEqual({ id: STATES.waitingLastOpen, by: ENDS.until, lastOpen: '2027-01-19', opened: true });
+    expect([behind.lines.plan.final, behind.lines.stock.final, behind.lines.fund.final]).toEqual([false, true, true]);
+    expect(behind.events.map((e) => e.kind)).not.toContain(EVENTS.lastSale);
+    // no finished night of the family at all: the same state, and the plan's line says why it has no result
+    const none = trackedOf({ ...A, casesNight: null, cases: null });
+    expect([none.state.id, none.lines.plan.why, none.lines.stock.final]).toEqual([STATES.waitingLastOpen, LINE_WHY.casesNotIn, true]);
+    // a stop by the player, the same way
+    const stopped = { ...A, plan: planOf({ ended: { at: iso('2027-01-12', 11), by: 'player' } }), asOfMs: et('2027-01-14', 9), through: '2027-01-13' };
+    expect(trackedOf({ ...stopped, casesNight: '2027-01-13' }).state.id).toBe(STATES.endedByPlayer);
+    expect(trackedOf({ ...stopped, casesNight: '2027-01-11' }).state).toEqual({ id: STATES.waitingLastOpen, by: ENDS.player, lastOpen: '2027-01-13', opened: true });
+  });
+  it('the last price in and an entry check still out: the pending state, never "ended" with a result nobody can know', () => {
+    // a second case found on 13 Jan, its entry on 14 Jan, the check not in; the "Follow until" day is 15 Jan
+    const second = waiting('2027-01-13');
+    const out = trackedOf({ ...A, cases: [CASE_A, second], nights: { ...finishedNight('2027-01-05'), ...finishedNight('2027-01-13') } });
+    expect(out.state).toEqual({ id: STATES.entryCheckPending, signalDay: '2027-01-13', entryDay: '2027-01-14', caseId: second.id });
+    expect([out.lines.plan.result, out.lines.plan.why, out.lines.plan.on]).toEqual([null, LINE_WHY.entryCheckPending, '2027-01-14']);
+    expect([out.lines.stock.final, out.lines.fund.final]).toEqual([true, true]);
+  });
+  it('a gap is not late data: an ended plan whose line met a break is ended, with the reason on its line', () => {
+    const out = trackedOf({ ...A, breaks: { stock: { '2027-01-13': LINE_WHY.split }, fund: {} } });
+    expect(out.state.id).toBe(STATES.endedOnFollowUntil);
+    expect([out.lines.plan.result, out.lines.plan.why, out.lines.plan.on]).toEqual([null, LINE_WHY.split, '2027-01-13']);
+  });
 });
 
 describe('where it stands: every state id is reached', () => {

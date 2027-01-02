@@ -368,6 +368,25 @@ function runningStateOf({ walked, found, family, health, asOfMs, seenTo }) {
 const ENDED_STATES = Object.freeze({ [ENDS.player]: STATES.endedByPlayer, [ENDS.code]: STATES.endedByCode, [ENDS.until]: STATES.endedOnFollowUntil });
 
 /**
+ * The state once something has cut the plan off. Late data is a state and never a result: the plan is called ended only
+ * when its own line has reached the last open, or cannot (a gap, with its reason on the line).
+ */
+function endedStateOf({ cut, last, walked, found, seenTo, asOfMs }) {
+  const waiting = (opened) => ({ id: STATES.waitingLastOpen, by: cut.by, lastOpen: last.day, opened });
+  // the last open's price is not in yet
+  if (seenTo !== last.day) return waiting(asOfMs >= last.openMs);
+  const { line } = walked;
+  // an entry check that is not in yet: whether the plan added at that open is not known, so its last sale is not either
+  if (line.why === LINE_WHY.entryCheckPending) {
+    const pending = found.find((f) => f.pending && f.entryDay === line.on) ?? null;
+    return { id: STATES.entryCheckPending, signalDay: pending?.signalDay ?? null, entryDay: line.on, caseId: pending?.caseId ?? null };
+  }
+  // the last price is in and the cases of the plan's last days are not: its own line has not reached the last open yet
+  if (!line.final && (line.why === null || line.why === LINE_WHY.casesNotIn)) return waiting(true);
+  return { id: ENDED_STATES[cut.by], ...(cut.by === ENDS.until ? { day: cut.day } : { at: cut.at, closeDay: cut.closeDay }), lastOpen: last.day };
+}
+
+/**
  * One followed plan's tracked numbers.
  * @param {object} a
  * @param {object} a.plan  what the model reads of the plan, and nothing else of it:
@@ -425,9 +444,7 @@ export function trackedOf({ plan, asOfMs, through = null, prices = {}, breaks = 
 
   const state = cut === null
     ? runningStateOf({ walked, found, family, health, asOfMs, seenTo: walked.line.asOf ?? seenTo })
-    : seenTo === last.day
-      ? { id: ENDED_STATES[cut.by], ...(cut.by === ENDS.until ? { day: cut.day } : { at: cut.at, closeDay: cut.closeDay }), lastOpen: last.day }
-      : { id: STATES.waitingLastOpen, by: cut.by, lastOpen: last.day, opened: asOfMs >= last.openMs };
+    : endedStateOf({ cut, last, walked, found, seenTo, asOfMs });
 
   const events = [...walked.events];
   // an addition still held, whose own sale day comes before the plan's last open: the sale the schedule still holds ahead
