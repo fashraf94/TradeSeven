@@ -1839,8 +1839,10 @@ async function readTabOp(res, { db, uid, invited, nowMs }) {
     // of it, handed only while its switch is on. Off, the tab is handed no rule: it reads nothing more and sets no timer.
     patternOf: planPatternStateOn() ? (plan, { todayEt }) => readRowPattern(db, { uid, plan, todayEt }) : null,
     // "Feel alive", part B, page 1: the tracked numbers of each followed row, only while their switch is on. Off, the tab
-    // is handed no rule for them, nothing of theirs runs, and its answer is byte for byte what it was
-    trackedOf: planTrackedNumbersOn() ? rowTrackingOf(db, { uid, nowMs }) : null,
+    // is handed no rule for them, nothing of theirs runs, and its answer is byte for byte what it was. An invited player
+    // is handed none either way: their view names every field they are sent and does not name this piece, so a read
+    // for them would be thrown away (and a slow one would hold their tab to its deadline for nothing)
+    trackedOf: planTrackedNumbersOn() && invited !== true ? rowTrackingOf(db, { uid, nowMs }) : null,
   });
   return res.status(200).json({ ...head, ...tab });
 }

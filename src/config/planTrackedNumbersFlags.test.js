@@ -50,7 +50,12 @@ describe('PLAN_TRACKED_NUMBERS_ENABLED — the pin (BUILD_RULES §2)', () => {
   });
 });
 
+/** The rows that read every file under api/ and src/: a cold disk on a small runner needs more than the default five seconds. */
+const WALK_MS = 30_000;
+
 describe('who reads the switch: one gate on the server, and no screen', () => {
+  // The dependency-surface guard for the one module rowTracking.js takes from src/ (this flag file; BUILD_RULES section
+  // 4): the gate is loaded here as the server loads it, with the real flag, and is never mocked in this file.
   it('the server\'s gate reads it at call time: anything but a literal true is off', async () => {
     const { planTrackedNumbersOn } = await import('../../api/_utils/directionPlans/rowTracking.js');
     expect(planTrackedNumbersOn()).toBe(PLAN_TRACKED_NUMBERS_ENABLED);
@@ -58,10 +63,11 @@ describe('who reads the switch: one gate on the server, and no screen', () => {
     expect(gate).toMatch(/import \{ PLAN_TRACKED_NUMBERS_ENABLED \} from '\.\.\/\.\.\/\.\.\/src\/config\/planTrackedNumbersFlags\.js';/);
     expect(gate).toMatch(/return PLAN_TRACKED_NUMBERS_ENABLED === true;/);
   });
-  it('the route asks the gate once, and hands the tab\'s read the tracked numbers\' rule only while it is on', () => {
+  it('the route asks the gate once, and hands the tab\'s read the tracked numbers\' rule only while it is on, and never for an invited player', () => {
     const route = src('api/forge/shared-research.js');
     expect(route.split('planTrackedNumbersOn').length - 1).toBe(2); // its import and its one use
-    expect(route).toMatch(/trackedOf: planTrackedNumbersOn\(\) \? rowTrackingOf\(db, \{ uid, nowMs \}\) : null,/);
+    // the gate is asked first, so with the switch off nothing else of the line is looked at
+    expect(route).toMatch(/trackedOf: planTrackedNumbersOn\(\) && invited !== true \? rowTrackingOf\(db, \{ uid, nowMs \}\) : null,/);
     expect(route.split('rowTrackingOf').length - 1).toBe(2); // its import and its one use
     // and the route does not name the flag itself: it reads the gate
     expect(route).not.toMatch(/PLAN_TRACKED_NUMBERS_ENABLED/);
@@ -79,16 +85,16 @@ describe('who reads the switch: one gate on the server, and no screen', () => {
       'src/config/planTrackedNumbersFlags.js',
       'src/config/planTrackedNumbersFlags.test.js',
     ]);
-  });
+  }, WALK_MS);
   it('no file under src/components reads the piece: no screen draws it yet (page 2)', () => {
     const screens = filesUnder('src/components');
     expect(screens.length).toBeGreaterThan(300);
     expect(screens.filter((f) => /trackedNumbers|planTracking|plan-tracking/.test(src(f)))).toEqual([]);
     // planted: the rule finds a screen that reads the row's field
     expect(/trackedNumbers|planTracking|plan-tracking/.test('const n = row.trackedNumbers?.lines;')).toBe(true);
-  });
+  }, WALK_MS);
   it('and nothing else under src/ reads it either: the tab\'s client and the hub\'s hook pass a row on as it came', () => {
     const client = filesUnder('src').filter((f) => /\.(?:js|jsx|mjs|ts|tsx)$/.test(f) && !f.startsWith('src/config/'));
     expect(client.filter((f) => /trackedNumbers|plan-tracking/.test(src(f)))).toEqual([]);
-  });
+  }, WALK_MS);
 });

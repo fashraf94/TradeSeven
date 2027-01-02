@@ -1,16 +1,20 @@
 // api/_utils/planTracking/reader.test.js
 //
 // THE READ OF ONE PLAN'S TRACKED NUMBERS, through the doors that exist, on an in-memory database: what it reads and how
-// many documents, that a document two plans share is read once, that the fund is the one the plan kept, that late data is
-// a state, that a gap or a split leaves only the line it touches, and that it refuses what it must. It never writes.
+// many documents, that the nights and a fund two plans share are read once for a tab (and what is not shared), that the
+// nights are read before the prices, that the fund is the one the plan kept, that late data is a state, that a gap or a
+// split leaves only the line it touches, and that it refuses what it must. It never writes.
 //
 // The cases of the first rows are typed by hand in the stored case's shape (__fixtures__/tracking.js). The last rows read
-// cases the pattern scan's own code made (the picture's stored worlds), so a field this folder reads is one the scan writes.
+// cases the pattern scan's own case functions shaped (the picture's stored worlds), so a field this folder reads is one
+// the scan writes. WHAT NO ROW HERE DOES: run the scan's nightly job, or its code that works an ending out from prices.
+// In those worlds a case is handed its entry check's result and its ending's kind and day. A row that ran the job would
+// make this file a new importer of the scan's folder, which the page of 1 Jan 2027 forbids while the freeze lasts.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PLAYER, S, caseFoundOn, laterWorld, makeScanDb, sessionsAfter } from '../planPicture/__fixtures__/worlds.js';
 import { sessionsBetween } from './calendar.js';
-import { ENDS, EVENTS, LINE_WHY, NO_ADD, STATES, TRACKING_VERSION } from './constants.js';
+import { ENDS, EVENTS, LINE_WHY, NOT_TRACKED_WHY, NO_ADD, STATES, TRACKING_VERSION } from './constants.js';
 import { rowTrackingOf } from './reader.js';
 import { FUND, after, between, et, iso, kaseOf, stopEnding, waiting } from './__fixtures__/tracking.js';
 
@@ -19,7 +23,15 @@ const flags = vi.hoisted(() => ({ checks: false }));
 vi.mock('../../../src/config/planCheckFlags.js', async (original) => ({ ...(await original()), get PLAN_CHECK_ENABLED() { return flags.checks; } }));
 beforeEach(() => { flags.checks = false; });
 
-const near = (got, want) => expect(got).toBeCloseTo(want, 9);
+// how often the latest night is worked out: the door's own function, counted and passed on as it is
+const asked = vi.hoisted(() => ({ latest: 0 }));
+vi.mock('./source.js', async (original) => {
+  const door = await original();
+  return { ...door, latestNightOf: (ms) => { asked.latest += 1; return door.latestNightOf(ms); } };
+});
+
+/** A number, and that number: a line with no result (null) is never "near 0". */
+const near = (got, want) => { expect(typeof got).toBe('number'); expect(got).toBeCloseTo(want, 9); };
 const HELD = Object.freeze({ held: true, rejected: [], splits: [] });
 const barOf = ([open, close]) => ({ open, high: Math.max(open, close) + 0.4, low: Math.min(open, close) - 0.4, close, volume: 1_234_567 });
 /** day → [open, close] for every market day from `from` to `to`: `flat` for both, but for the days named. */
@@ -140,6 +152,13 @@ describe('a plan that needs no read is handed none', () => {
     const out = await none(PLAN_A, et('2027-01-05', 12));
     expect(out.state).toEqual({ id: STATES.waitingFirstOpen, firstOpen: '2027-01-05', opened: true });
   });
+  it('the morning after the first open\'s day: that night is the first one read, and the numbers stand as of it', async () => {
+    const db = makeScanDb(docsA());
+    const out = await readOne(db, planDoc('plan-first', 'NVDA', { atFollow: KEPT({ family: null }) }), et('2027-01-06', 9));
+    expect([out.state.id, out.asOf, out.lines.stock.asOf, out.lines.fund.asOf]).toEqual([STATES.starterOnlyNoFamily, '2027-01-05', '2027-01-05', '2027-01-05']);
+    near(out.lines.stock.result, 0);
+    expect(readsOf(db).by).toEqual({ dailyBarNights: 1, dailySplitFiles: 1, dailyBars: 2 });
+  });
   it('a plan that ended before any open', async () => {
     const out = await none(planDoc('plan-a', 'NVDA', { atFollow: KEPT(), ended: { at: iso('2027-01-04', 15), by: 'player', reason: 'player_stopped' } }));
     expect(out.state).toEqual({ id: STATES.endedBeforeAnyOpen, by: ENDS.player });
@@ -185,7 +204,7 @@ describe('only what the plan kept is read', () => {
   });
 });
 
-describe('five plans in one tab read: a document two plans share is read once', () => {
+describe('five plans in one tab read: the nights and a shared fund are read once, the family\'s state once for each plan', () => {
   const NOW = et('2027-01-14', 9); // the latest night that can be in is Wednesday 13 Jan
   const held = kaseOf('2027-01-05');
   const jnj = waiting('2027-01-13', { id: '2027-01-13_JNJ_dv1', symbol: 'JNJ' });
@@ -232,6 +251,18 @@ describe('five plans in one tab read: a document two plans share is read once', 
     }
     expect(db.log.reads).toBe(56);
   });
+  it('the latest night that can be in is worked out once for a tab read, by the first plan that needs it', async () => {
+    const db = makeScanDb(docs());
+    asked.latest = 0;
+    const trackedOf = rowTrackingOf(db, { uid: PLAYER, nowMs: NOW });
+    expect(asked.latest).toBe(0); // making the rule works nothing out
+    await Promise.all(plans.map((p) => trackedOf(p)));
+    expect(asked.latest).toBe(1); // four plans needed it
+    // a read whose one plan was followed this morning needs none
+    asked.latest = 0;
+    expect((await readOne(db, plans[4], NOW)).state.id).toBe(STATES.waitingFirstOpen);
+    expect(asked.latest).toBe(0);
+  });
   it('one plan that throws leaves the others their numbers', async () => {
     const db = makeScanDb(docs());
     const trackedOf = rowTrackingOf(db, { uid: PLAYER, nowMs: NOW });
@@ -240,7 +271,107 @@ describe('five plans in one tab read: a document two plans share is read once', 
   });
 });
 
+describe('the nightly job finishes a night while a tab is being read', () => {
+  // The job writes a day's bars and only then calls the night complete. Here the last writes of Wednesday 13 Jan land just
+  // before the reader's k-th read call, for every k: the numbers are whole as of the 12th or whole as of the 13th, and
+  // never say a price is missing that was only late.
+  const NOW = et('2027-01-14', 9);
+  const plans = [
+    planDoc('p1', 'NVDA', { at: iso('2027-01-04', 10), atFollow: KEPT() }),
+    planDoc('p2', 'AMD', { at: iso('2027-01-06', 12), atFollow: KEPT({ family: null }) }), // the same fund
+  ];
+  const world = (to, named = {}) => ({
+    ...barDocs('NVDA', days('2027-01-05', to, 41.37, named)), ...barDocs('AMD', days('2027-01-05', to, 17.3, named)), ...barDocs('XLK', days('2027-01-05', to, 187.3, named)),
+  });
+  const before = () => ({ ...world('2027-01-12'), ...nightDocs(between('2027-01-05', '2027-01-12')), ...scanDocs({ night: '2027-01-12' }) });
+  /** The job's last writes for the 13th, in the job's own order: every symbol's bar, and then the night. */
+  const land = (db) => {
+    for (const [path, doc] of Object.entries(world('2027-01-13', { '2027-01-13': [41.9, 42.3] }))) db.put(path, doc);
+    db.put('dailyBarNights/2027-01-13', { status: 'complete', splits: HELD });
+  };
+  /** The database, with `then` run just before its k-th read call: a getAll, a document's get or a query's get. */
+  const landingBefore = (db, k, then) => {
+    const seen = { calls: 0 };
+    const tick = () => { seen.calls += 1; if (seen.calls === k) then(db); };
+    return {
+      seen,
+      db: {
+        getAll: (...refs) => { tick(); return db.getAll(...refs); },
+        collection: (name) => ({
+          doc: (id) => { const ref = db.collection(name).doc(id); return { ...ref, get: () => { tick(); return ref.get(); } }; },
+          where: (...by) => { const query = db.collection(name).where(...by); return { get: () => { tick(); return query.get(); } }; },
+        }),
+      },
+    };
+  };
+  const readBoth = async (db) => { const trackedOf = rowTrackingOf(db, { uid: PLAYER, nowMs: NOW }); return Promise.all(plans.map((p) => trackedOf(p))); };
+
+  it('wherever the night lands between the reads, each line is whole: as of the day before, or as of that day', async () => {
+    const quiet = landingBefore(makeScanDb(before()), 0, land);
+    expect((await readBoth(quiet.db)).map((o) => o.lines.stock.asOf)).toEqual(['2027-01-12', '2027-01-12']);
+    const calls = quiet.seen.calls;
+    expect(calls).toBeGreaterThanOrEqual(5);
+    const asOf = [];
+    for (let k = 1; k <= calls + 1; k += 1) {
+      const store = makeScanDb(before());
+      const out = await readBoth(landingBefore(store, k, land).db);
+      for (const o of out) {
+        expect([o.lines.stock.why, o.lines.fund.why, o.lines.plan.why], `landing before call ${k}`).toEqual([null, null, null]);
+        expect(o.lines.fund.asOf, `landing before call ${k}`).toBe(o.lines.stock.asOf);
+      }
+      // both plans of one tab read stand on the same night of prices
+      expect(out[1].lines.stock.asOf, `landing before call ${k}`).toBe(out[0].lines.stock.asOf);
+      // the plan with no pattern family walks as far as its prices; the other no further than the scan's own night, the 12th
+      expect([out[0].lines.plan.asOf, out[1].lines.plan.asOf], `landing before call ${k}`).toEqual(['2027-01-12', out[1].lines.stock.asOf]);
+      asOf.push(out[0].lines.stock.asOf);
+      expect(store.log.writes).toBe(0);
+    }
+    // landed before the first read: the 13th is in. Never landed: the 12th. And every place between is one of the two
+    expect(asOf[0]).toBe('2027-01-13');
+    expect(asOf.at(-1)).toBe('2027-01-12');
+    expect([...new Set(asOf)].sort()).toEqual(['2027-01-12', '2027-01-13']);
+  });
+  it('the read after it is whole as of that day', async () => {
+    const store = makeScanDb(before());
+    await readBoth(landingBefore(store, 3, land).db);
+    const out = await readBoth(store);
+    expect(out.map((o) => [o.lines.stock.asOf, o.lines.fund.asOf, o.lines.stock.why])).toEqual([['2027-01-13', '2027-01-13', null], ['2027-01-13', '2027-01-13', null]]);
+    near(out[0].lines.stock.result, 100 * 42.3 / 41.37 - 100);
+  });
+  it('the order of the reads: the nights and their split answers, and only then a price', async () => {
+    const db = makeScanDb(before());
+    await readBoth(db);
+    const first = (collection) => db.log.order.findIndex((line) => line.startsWith(`read ${collection}/`));
+    const last = (collection) => db.log.order.findLastIndex((line) => line.startsWith(`read ${collection}/`));
+    expect(first('dailyBarNights')).toBeGreaterThanOrEqual(0);
+    expect(last('dailyBarNights')).toBeLessThan(first('dailySplitFiles'));
+    expect(last('dailySplitFiles')).toBeLessThan(first('dailyBars'));
+  });
+});
+
+describe('the plan\'s health by night: while the check on a followed plan is off, an empty history', () => {
+  it('a plan that is strained today: the model is handed no history of it, so the addition it made stands as it did', async () => {
+    // the tab asks a plan's health and hands it on with the plan; it is today's state, never a history
+    const strained = { ...PLAN_A, health: { state: 'strained', at: iso('2027-01-04', 16), reason: 'wrong_if', strainedChecks: 2, calmChecks: 0 } };
+    const out = await readOne(makeScanDb(docsA()), strained, NOW_A);
+    expect(out.events.map((e) => e.kind)).toEqual([EVENTS.starterBuy, EVENTS.additionBuy, EVENTS.additionSale, EVENTS.lastSale]);
+    expect(out.patterns).toEqual([]);
+    near(out.lines.plan.result, -5.5);
+  });
+});
+
 describe('what it refuses', () => {
+  it('a read made on a day the calendar of record does not hold: not tracked, and nothing is read', async () => {
+    const db = makeScanDb({});
+    const plan = planDoc('p-late', 'NVDA', { at: '2027-12-27T15:00:00.000Z', atFollow: KEPT({ until: null }) }); // Monday 27 Dec 2027, ten in the morning in New York
+    const out = await readOne(db, plan, Date.parse('2028-01-03T15:00:00.000Z'));
+    expect(out.state).toEqual({ id: STATES.notTracked, why: NOT_TRACKED_WHY.calendarMissing });
+    expect(db.log.reads).toBe(0);
+    // the control: the same plan read on the last market day the calendar holds is tracked, and waits for its first price
+    const held = await readOne(db, plan, Date.parse('2027-12-31T15:00:00.000Z'));
+    expect(held.state).toEqual({ id: STATES.waitingFirstOpen, firstOpen: '2027-12-28', opened: true });
+    expect(db.log.reads).toBeGreaterThan(0);
+  });
   it('a plan of another player\'s: a TypeError, and nothing is read', async () => {
     const db = makeScanDb(docsA());
     await expect(readOne(db, { ...PLAN_A, userId: 'someone-else' }, NOW_A)).rejects.toThrow(TypeError);
@@ -343,16 +474,18 @@ describe('late data is a state, and a gap is a reason', () => {
     // CBSH, 1 Dec 2026 (api/_utils/corporateActionsNotTrusted.js); followed on Monday 30 Nov 2026
     const span = sessionsBetween('2026-12-01', '2026-12-04');
     const flat = (price) => Object.fromEntries(span.map((d) => [d, [price, price]]));
-    const db = makeScanDb({ ...barDocs('CBSH', flat(51.3)), ...barDocs('XLF', flat(47.7)), ...nightDocs(span) });
+    const db = makeScanDb({ ...barDocs('CBSH', flat(51.3)), ...barDocs('XLF', { ...flat(47.7), '2026-12-04': [47.9, 48.654] }), ...nightDocs(span) });
     const plan = planDoc('plan-c', 'CBSH', { at: iso('2026-11-30', 10), atFollow: { family: null, sectorFund: { fund: 'XLF', listVersion: 'sector-funds/1' }, until: null } });
     const out = await readOne(db, plan, et('2026-12-05', 9));
     expect(out.days.firstOpen).toBe('2026-12-01');
     expect([out.lines.stock.why, out.lines.stock.on, out.lines.plan.why, out.lines.plan.on]).toEqual([LINE_WHY.notTrusted, '2026-12-01', LINE_WHY.notTrusted, '2026-12-01']);
-    near(out.lines.fund.result, 0);
+    // the date is the stock's, not its fund's: the fund's line is whole, and has moved
+    expect([out.lines.fund.why, out.lines.fund.on, out.lines.fund.asOf]).toEqual([null, null, '2026-12-04']);
+    near(out.lines.fund.result, (100 / 47.7) * 48.654 - 100);
   });
 });
 
-describe('cases as the pattern scan\'s own code stores them', () => {
+describe('cases shaped by the pattern scan\'s own case functions (their entry check and ending handed in)', () => {
   const FOLLOWED_AT = '2026-12-21T15:00:00.000Z'; // ten in the morning in New York on S, Monday 21 Dec 2026
   const [D1, D2, D3] = sessionsAfter(S, 3);
   const LATER = [[101.3, 102.1], [102.4, 101.7], [101.9, 103.2]];

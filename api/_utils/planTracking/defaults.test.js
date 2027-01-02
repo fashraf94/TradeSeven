@@ -4,12 +4,13 @@
 // alone first, then the same rule seen through the model.
 
 import { describe, it, expect } from 'vitest';
-import { EVENTS, NO_ADD, NOT_TRACKED_WHY, STATES } from './constants.js';
+import { EVENTS, NO_ADD, NOT_TRACKED_WHY, SALE_REASONS, STATES } from './constants.js';
 import { COSTS, FOLLOW_UNTIL_DEFAULT, STRAINED, costOf, followUntilOf, isTracked, mayAddAt, strainedSince } from './defaults.js';
 import { daysOf, trackedOf } from './model.js';
-import { FUND, after, et, finishedNight, iso, kaseOf, planOf, pricesOf, stopEnding } from './__fixtures__/tracking.js';
+import { FUND, after, et, finishedNight, iso, kaseOf, planOf, pricesOf, stopEnding, tenEnding } from './__fixtures__/tracking.js';
 
-const near = (got, want) => expect(got).toBeCloseTo(want, 9);
+/** A number, and that number: a line with no result (null) is never "near 0". */
+const near = (got, want) => { expect(typeof got).toBe('number'); expect(got).toBeCloseTo(want, 9); };
 const LONG = { family: 'tf1', sectorFund: FUND, until: { day: '2027-03-31', from: 'next_report' } };
 const STOCK = pricesOf('2027-01-05', '2027-02-12', 41.37, { '2027-01-06': [43.1, 42.9], '2027-01-11': [40.2, 40.9], '2027-01-25': [42.5, 43.3], '2027-01-26': [43.6, 44.1] });
 const WORLD = Object.freeze({
@@ -73,7 +74,7 @@ describe('default 2, strained: no new addition starts while the plan is strained
     expect(out.patterns.map((p) => p.why)).toEqual([NO_ADD.strained]);
     expect(out.state).toEqual({ id: STATES.notAddingWhileStrained, since: iso('2027-01-05', 16) });
   });
-  it('an addition already held keeps its stop and its ten sessions: strain after the entry sells nothing', () => {
+  it('an addition already held keeps its stop: strain after the entry sells nothing', () => {
     const kase = kaseOf('2027-01-05', { ending: stopEnding('2027-01-08') });
     const health = [rec('2027-01-06', 'strained'), rec('2027-01-07', 'strained'), rec('2027-01-08', 'strained')];
     const calm = trackedOf({ ...WORLD, cases: [kase] });
@@ -82,6 +83,22 @@ describe('default 2, strained: no new addition starts while the plan is strained
     expect(strained.events).toEqual(calm.events);
     expect(strained.events.map((e) => [e.kind, e.day])).toEqual([[EVENTS.starterBuy, '2027-01-05'], [EVENTS.additionBuy, '2027-01-06'], [EVENTS.additionSale, '2027-01-11']]);
     expect(strained.lines.plan.result).toBe(calm.lines.plan.result);
+  });
+  it('an addition already held keeps its ten sessions: strained on every night to the tenth session, it is sold on the case\'s own day and no sooner', () => {
+    const open = kaseOf('2027-01-05');
+    const kase = { ...open, ending: tenEnding(open) };
+    // strained from the night after the entry to the night of the sale itself
+    const health = ['2027-01-06', '2027-01-07', '2027-01-08', '2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-19', '2027-01-20', '2027-01-21', '2027-01-22'].map((night) => rec(night, 'strained'));
+    const calm = trackedOf({ ...WORLD, cases: [kase] });
+    const strained = trackedOf({ ...WORLD, cases: [kase], health });
+    expect(strained.events).toEqual(calm.events);
+    expect(strained.events.map((e) => [e.kind, e.day, e.reason])).toEqual([
+      [EVENTS.starterBuy, '2027-01-05', undefined], [EVENTS.additionBuy, '2027-01-06', undefined], [EVENTS.additionSale, kase.saleSessionIfDue, SALE_REASONS.tenSessions],
+    ]);
+    // ten sessions after the entry of 6 Jan (18 Jan is a holiday): the tenth closes on 21 Jan, the sale is the next open
+    expect(kase.saleSessionIfDue).toBe('2027-01-22');
+    expect(strained.lines.plan.result).toBe(calm.lines.plan.result);
+    expect(typeof strained.lines.plan.result).toBe('number');
   });
   it('never catch up: a pattern missed while strained does not add once the plan is calm again; the next one does, with the 75 still there', () => {
     const missed = kaseOf('2027-01-05');

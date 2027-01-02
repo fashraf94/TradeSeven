@@ -37,7 +37,7 @@
 // RESULTS ARE IN THE PRETEND AMOUNT'S OWN UNITS: a line that ends at 94.5 has the result -5.5. A deepest fall is a percent
 // of the peak it fell from (0 when the line never fell).
 
-import { closeMsOf, etDayOfMs, firstOpenAfter, firstOpenAfterDay, isDay, openMsOf, sessionsBetween } from './calendar.js';
+import { closeMsOf, etDayOfMs, firstOpenAfter, firstOpenAfterDay, holdsDay, isDay, openMsOf, sessionsBetween } from './calendar.js';
 import { ENDS, EVENTS, LINE_WHY, NOT_TRACKED_WHY, NO_ADD, PRETEND, SALE_REASONS, STARTER, STATES, TRACKING_VERSION } from './constants.js';
 import { COSTS, costOf, followUntilOf, isTracked, mayAddAt, strainedSince } from './defaults.js';
 
@@ -67,7 +67,8 @@ export function daysOf({ plan, asOfMs }) {
   const followDay = etDayOfMs(followMs);
   const today = etDayOfMs(asOfMs);
   const first = firstOpenAfter(followMs);
-  if (followDay === null || today === null || first === null) return { tracked: false, why: NOT_TRACKED_WHY.calendarMissing };
+  // the read's own day too: on a day the calendar does not hold, the latest night cannot be named, so nothing is said
+  if (followDay === null || today === null || first === null || !holdsDay(today)) return { tracked: false, why: NOT_TRACKED_WHY.calendarMissing };
   const until = followUntilOf({ atFollow: plan.atFollow, followDay });
 
   // the earliest of the three ends. A stop or an ending on the "Follow until" day itself comes before that day's end
@@ -158,11 +159,15 @@ function saleOf(kase) {
  *   sale: object|null, brokenOn: string|null, brokenWhy: string|null }>}
  */
 function foundOf({ cases, days, nights, health }) {
-  const { followMs, followDay, cut } = days;
+  const { followMs, followDay, until, cut } = days;
   const out = [];
   const inOrder = [...(Array.isArray(cases) ? cases : [])].filter((c) => isDay(c?.signalSession)).sort((a, b) => (a.signalSession < b.signalSession ? -1 : a.signalSession > b.signalSession ? 1 : 0));
+  // the end cuts off new entries: the end of the "Follow until" day, whether or not that day has ended yet, or the moment
+  // of a stop or of an ending by code
+  const entersAfterTheEnd = (entryDay, entryOpenMs) => !((cut === null || cut.by === ENDS.until) ? entryDay <= until.day : entryOpenMs < cut.atMs);
   for (const c of inOrder) {
-    // a signal before the follow's New York day is not the plan's: a Friday signal never adds to a Monday follow
+    // a signal before the follow's New York day is not the plan's: a Friday signal never adds to a Monday follow. It is
+    // not listed: the row's own pattern line names its night, which is earlier than the day this piece says it was followed
     if (c.signalSession < followDay) continue;
     // a pattern found after the end is ignored
     if (cut !== null) {
@@ -179,7 +184,13 @@ function foundOf({ cases, days, nights, health }) {
       item.why = NO_ADD.covered;
       item.coveredBy = c.independence.first;
     } else if (c.followed === false) {
-      if (c.notFollowedWhy === 'fill_check') {
+      const atTheOpen = c.notFollowedWhy === 'fill_check' || c.notFollowedWhy === 'fill_check_not_judged';
+      const entryOpenMs = openMsOf(item.entryDay);
+      if (atTheOpen && entryOpenMs !== null && entersAfterTheEnd(item.entryDay, entryOpenMs)) {
+        // what a case does after the end is ignored, and its entry check at an open after the end is one such thing: the
+        // reason is the plan's end, whatever that check said later
+        item.why = NO_ADD.afterTheEnd;
+      } else if (c.notFollowedWhy === 'fill_check') {
         item.why = NO_ADD.entryCheckNotPassed;
         item.failed = Array.isArray(c.fillCheck?.failed) ? [...c.fillCheck.failed] : [];
       } else if (c.notFollowedWhy === 'fill_check_not_judged') {
@@ -196,8 +207,7 @@ function foundOf({ cases, days, nights, health }) {
       // the entry's open is strictly later than the follow
       if (entryOpenMs === null || !(entryOpenMs > followMs)) continue;
       const night = nights?.[c.signalSession];
-      const beforeTheEnd = cut === null || (cut.by === ENDS.until ? item.entryDay <= cut.day : entryOpenMs < cut.atMs);
-      if (!beforeTheEnd) item.why = NO_ADD.afterTheEnd;
+      if (entersAfterTheEnd(item.entryDay, entryOpenMs)) item.why = NO_ADD.afterTheEnd;
       else if (!(night?.status === 'finished' && Date.parse(night.at) < entryOpenMs)) item.why = NO_ADD.nightLate;
       else if (!mayAddAt({ health, entryOpenMs })) item.why = NO_ADD.strained;
       else if (c.followed === true) {
@@ -235,11 +245,15 @@ export function nightsAskedOf({ plan, asOfMs, cases }) {
 /**
  * The plan's line, walked day by day: the starter at the first open, each addition at its entry's open with the cash that
  * is there, each addition's sale at its stored sale day's open, and everything left at the last open.
- * @returns {{ line: object, events: object[], held: object|null, lastSale: object|null, exposure: object|null, split: object|null }}
+ * @returns {{ line: object, events: object[], held: object|null, lastSale: object|null, reached: string|null, bought: Set<string>,
+ *   exposure: object|null, split: object|null }}  `reached`: the last day the line could be walked to (the earlier of
+ *   the prices' day and the cases' night), wherever it stopped; `bought`: the cases it added at
  */
 function planLineOf({ span, lastDay, prices, breaks, starter, found, family, casesNight }) {
   const events = [];
-  const stopped = (line, held = null, lastSale = null) => ({ line, events, held, lastSale, exposure: null, split: null });
+  const bought = new Set();
+  let reached = null;
+  const stopped = (line, held = null, lastSale = null) => ({ line, events, held, lastSale, reached, bought, exposure: null, split: null });
 
   // how far the cases reach: a day's close needs the cases of that night; the last sale needs them through the day before
   let walk = span;
@@ -248,6 +262,7 @@ function planLineOf({ span, lastDay, prices, breaks, starter, found, family, cas
     walk = span.filter((d, i) => d <= casesNight || (d === lastDay && i > 0 && span[i - 1] <= casesNight));
     if (walk.length === 0) return stopped(noLine(LINE_WHY.casesNotIn));
   }
+  reached = walk[walk.length - 1];
 
   const entries = new Map(found.filter((f) => f.adds || f.pending).map((f) => [f.entryDay, f]));
   const meter = fallMeter();
@@ -266,6 +281,12 @@ function planLineOf({ span, lastDay, prices, breaks, starter, found, family, cas
   let final = false;
 
   for (const [i, day] of walk.entries()) {
+    // a held addition whose own sale day has come, on a night the cases are in, and whose stored ending has not: the
+    // ending is late, or the scan left the case. Either way its sale day is not known, and it is never counted here.
+    // Late data is a state and never a result: the line says nothing from that day on
+    if (held !== null && held.sale === null && held.brokenOn === null && held.scheduledSale !== null && held.scheduledSale <= day && day <= casesNight) {
+      return stopped(noLine(LINE_WHY.additionEndingNotIn, held.scheduledSale), held, lastSale);
+    }
     if (breaks?.[day]) return stopped(noLine(breaks[day], day), held, lastSale);
     const open = priceOf(prices?.[day]?.open);
     const close = priceOf(prices?.[day]?.close);
@@ -316,6 +337,7 @@ function planLineOf({ span, lastDay, prices, breaks, starter, found, family, cas
         addUnits = (put - costOf()) / open;
         cash -= put;
         held = entry;
+        bought.add(entry.caseId);
         reachedFull = true;
         events.push({ kind: EVENTS.additionBuy, day, price: open, amount: put, caseId: entry.caseId, ruleVersion: entry.ruleVersion });
       }
@@ -341,6 +363,8 @@ function planLineOf({ span, lastDay, prices, breaks, starter, found, family, cas
     events,
     held,
     lastSale,
+    reached,
+    bought,
     exposure: { atFull: closes > 0 ? closesAtFull / closes : null, invested: closes > 0 ? investedShares / closes : null, reachedFull },
     split: { starter: starterPart, added: result - starterPart },
   };
@@ -348,13 +372,41 @@ function planLineOf({ span, lastDay, prices, breaks, starter, found, family, cas
 
 // ── where it stands ──────────────────────────────────────────────────────────
 
-/** The state while nothing has cut the plan off, from what the plan's line saw. */
+/**
+ * The stored sale day of a held addition, while it is still ahead: the stored case has no ending, and the day is later than
+ * the last day the plan's line could be walked to. A day that has come is never "ahead".
+ * THE STATE SENDS THIS DAY AS THE CASE STORED IT, also when the plan's own last open comes first: the page asks for the
+ * "full position with its scheduled sale day", and that day "comes from the stored case's own schedule and ending, and is
+ * never counted again here". `days.lastOpen` is then the earlier of the two, and page 2 compares them ("unless it ends
+ * sooner").
+ * @param {{ held: object|null, reached: string|null }} walked
+ */
+const storedSaleAheadOf = ({ held, reached }) => (held !== null && held.sale === null && held.brokenOn === null && held.scheduledSale !== null
+  && reached !== null && held.scheduledSale > reached ? held.scheduledSale : null);
+
+/**
+ * The scheduled sale as an EVENT still ahead: the stored day, where it comes before the plan's own last open. An addition
+ * whose day is the last open or later is sold with everything else in the one last sale: "Later case events are ignored",
+ * so its own day is no sale of this plan's and is not listed as one.
+ * @param {{ held: object|null, reached: string|null }} walked
+ * @param {{ day: string }|null} last  the plan's last open, or null where the calendar does not reach it yet
+ */
+const saleEventAheadOf = (walked, last) => {
+  const day = storedSaleAheadOf(walked);
+  return day !== null && (last === null || day < last.day) ? day : null;
+};
+
+/**
+ * The state while nothing has cut the plan off, from what the plan's line saw. WHERE THE LINE HAS NO RESULT (its `why` and
+ * `on` say so) THE STATE IS THE LAST ONE THE LINE KNEW, the day before it stopped.
+ */
 function runningStateOf({ walked, found, family, health, asOfMs, seenTo }) {
   const { held, lastSale } = walked;
-  if (held !== null) return { id: STATES.fullPosition, since: held.entryDay, scheduledSale: held.scheduledSale, caseId: held.caseId };
+  if (held !== null) return { id: STATES.fullPosition, since: held.entryDay, scheduledSale: storedSaleAheadOf(walked), caseId: held.caseId };
   const pending = found.find((f) => f.pending);
   if (pending) return { id: STATES.entryCheckPending, signalDay: pending.signalDay, entryDay: pending.entryDay, caseId: pending.caseId };
-  const since = strainedSince({ health, asOfMs });
+  // a plan with no pattern family never adds, strained or not: it says so first
+  const since = family === null ? null : strainedSince({ health, asOfMs });
   if (since !== null) return { id: STATES.notAddingWhileStrained, since };
   // the latest thing that happened: an addition's sale, or an entry check that did not pass
   const failed = found.filter((f) => f.why === NO_ADD.entryCheckNotPassed && f.entryDay !== null && f.entryDay <= seenTo).pop() ?? null;
@@ -381,8 +433,9 @@ function endedStateOf({ cut, last, walked, found, seenTo, asOfMs }) {
     const pending = found.find((f) => f.pending && f.entryDay === line.on) ?? null;
     return { id: STATES.entryCheckPending, signalDay: pending?.signalDay ?? null, entryDay: line.on, caseId: pending?.caseId ?? null };
   }
-  // the last price is in and the cases of the plan's last days are not: its own line has not reached the last open yet
-  if (!line.final && (line.why === null || line.why === LINE_WHY.casesNotIn)) return waiting(true);
+  // the last price is in and the cases of the plan's last days are not, or a held addition's ending is not: its own line
+  // has not reached the last open yet
+  if (!line.final && (line.why === null || line.why === LINE_WHY.casesNotIn || line.why === LINE_WHY.additionEndingNotIn)) return waiting(true);
   return { id: ENDED_STATES[cut.by], ...(cut.by === ENDS.until ? { day: cut.day } : { at: cut.at, closeDay: cut.closeDay }), lastOpen: last.day };
 }
 
@@ -419,7 +472,8 @@ export function trackedOf({ plan, asOfMs, through = null, prices = {}, breaks = 
   const base = { ...head, starter, days: { followed: days.followDay, firstOpen: first.day, until, lastOpen: last?.day ?? null, end } };
   const nothingYet = (state) => ({ ...base, state, asOf: null, lines: null, exposure: null, split: null, events: [], patterns: [] });
 
-  // the end comes before any open: no line ever begins
+  // the end comes before any open: no line ever begins. (Before that evening's midnight nothing has cut the plan off yet,
+  // so its days name no end: a stop by the player may still come first)
   if (last !== null && last.day <= first.day) return nothingYet({ id: STATES.endedBeforeAnyOpen, by: cut?.by ?? ENDS.until });
   // the first open's price is not in yet
   const seenTo = isDay(through) && through >= first.day ? (cut !== null && last.day < through ? last.day : through) : null;
@@ -447,11 +501,23 @@ export function trackedOf({ plan, asOfMs, through = null, prices = {}, breaks = 
     : endedStateOf({ cut, last, walked, found, seenTo, asOfMs });
 
   const events = [...walked.events];
-  // an addition still held, whose own sale day comes before the plan's last open: the sale the schedule still holds ahead
-  if (walked.held !== null && walked.held.scheduledSale !== null && (last === null || walked.held.scheduledSale < last.day)) {
-    events.push({ kind: EVENTS.scheduledSale, day: walked.held.scheduledSale, caseId: walked.held.caseId, ruleVersion: walked.held.ruleVersion });
+  // an addition still held, whose own sale day is still ahead and comes before the plan's last open: the sale the
+  // schedule still holds
+  const ahead = saleEventAheadOf(walked, last);
+  if (ahead !== null) {
+    events.push({ kind: EVENTS.scheduledSale, day: ahead, caseId: walked.held.caseId, ruleVersion: walked.held.ruleVersion });
   }
-  const patterns = found.filter((f) => !f.adds).map((f) => ({ caseId: f.caseId, ruleVersion: f.ruleVersion, signalDay: f.signalDay, entryDay: f.entryDay, why: f.why, failed: f.failed, caseWhy: f.caseWhy, coveredBy: f.coveredBy }));
+  // the line stopped before it came to a case that would have added: nothing was added, and the pattern says why
+  if (walked.line.result === null) {
+    for (const f of found) {
+      if (f.adds && !walked.bought.has(f.caseId)) {
+        f.adds = false;
+        f.why = NO_ADD.lineStopped;
+      }
+    }
+  }
+  // (no rule stamp here: the page asks it of each addition, and the events carry it. A pattern that added nothing is named by its case)
+  const patterns = found.filter((f) => !f.adds).map((f) => ({ caseId: f.caseId, signalDay: f.signalDay, entryDay: f.entryDay, why: f.why, failed: f.failed, caseWhy: f.caseWhy, coveredBy: f.coveredBy }));
 
   return { ...base, state, asOf: walked.line.asOf, lines: { plan: walked.line, stock, fund }, exposure: walked.exposure, split: walked.split, events, patterns };
 }

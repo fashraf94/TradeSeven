@@ -2,7 +2,8 @@
 //
 // "Feel alive", part B, page 1 — THE ONE FILE OF THIS FOLDER THAT TAKES A DATABASE. For each followed plan of one Plans
 // tab read it gathers what model.js needs through the doors that already exist, and decides nothing itself. IT READS AND
-// NEVER WRITES. No model, no search, no vendor and no paid read is called, and nothing is kept between two requests.
+// NEVER WRITES. No model, no search, no vendor and no paid read is called, and this file keeps nothing between two
+// requests. (calendar.js keeps each day's calendar answer for the life of the process: no read, nothing of a player.)
 //
 // FOR THE PLAYER'S OWN PLANS ONLY. A plan of another player's is refused. Nothing here reads, counts or lists outcomes
 // across players, and nothing it answers feeds the pattern's bands or any exam.
@@ -17,9 +18,18 @@
 //                                    the night of each case that could add. None when the plan kept no family
 // A plan that is not tracked, that ended before any open, or whose first open has not come reads nothing.
 //
-// ONE TAB READ, EACH DOCUMENT ONCE WHERE PLANS SHARE IT. rowTrackingOf is made once for a tab read. The plans of one read
-// begin together, so the market days they ask about are gathered and read in one go, and a symbol's year is read once
-// though two plans ask for it (two stocks of one sector share their fund). What was read is dropped with the request.
+// ONE TAB READ, AND WHAT ITS PLANS SHARE. rowTrackingOf is made once for a tab read. The plans of one read begin
+// together, so the market days they ask about are gathered and read in one go, and a symbol's years are read once where
+// two plans ask for the same years (two stocks of one sector share their fund). NOT SHARED: the family's state, read once
+// for each plan that kept a family (the cases come through a door that takes the database as it is); and a symbol's year
+// where two plans' spans begin in different years, read once for each. Both cost a document, never a wrong number.
+// What was read is dropped with the request.
+//
+// THE NIGHTS FIRST, THEN THE PRICES. The nightly job writes a day's bars, then its splits, and only then calls the night
+// complete. So the nights' answers are asked first (the cases beside them), and the bars only once those are back: a
+// night that is read as complete had every bar of it written before. Asked the other way round, a night that finished
+// between the two reads would be called complete over bars read before they were written, and a price that was only
+// late would show as missing.
 //
 // THE PLAN'S HEALTH BY NIGHT. The model takes it as a history. While the check on a followed plan is off no plan has one,
 // and the model is handed an empty history. The read of that history from the check's own records is NOT BUILT: should the
@@ -85,7 +95,7 @@ async function readTracked(db, ask, { uid, plan, nowMs }) {
   const days = daysOf({ plan: part, asOfMs: nowMs });
   // not tracked, ended before any open, or the first open has not come: nothing is read
   if (!days.tracked || (days.last !== null && days.last.day <= days.first.day) || nowMs < days.first.openMs) return trackedOf({ plan: part, asOfMs: nowMs, health });
-  const latest = latestNightOf(nowMs);
+  const latest = ask.latest();
   // no night since the first open has been decided yet: its price cannot be in
   if (!latest.ok || latest.night < days.first.day) return trackedOf({ plan: part, asOfMs: nowMs, health });
   const to = days.cut !== null && days.last.day < latest.night ? days.last.day : latest.night;
@@ -95,11 +105,14 @@ async function readTracked(db, ask, { uid, plan, nowMs }) {
   const { symbol } = part;
   const fund = part.atFollow.sectorFund?.fund ?? null;
   const family = part.atFollow.family ?? null;
-  const [history, fundHistory, nights, kept] = await Promise.all([
-    ask.history(symbol, span[0], to),
-    hasText(fund) ? ask.history(fund, span[0], to) : null,
+  // the nights first (see the header), the cases beside them; the bars only once the nights are back
+  const [nights, kept] = await Promise.all([
     ask.nights(span),
     hasText(family) ? readKeptCases(db, { family, symbol, nightsOf: (cases) => nightsAskedOf({ plan: part, asOfMs: nowMs, cases }) }) : null,
+  ]);
+  const [history, fundHistory] = await Promise.all([
+    ask.history(symbol, span[0], to),
+    hasText(fund) ? ask.history(fund, span[0], to) : null,
   ]);
   const through = throughOf({ span, nights });
   const seen = through === null ? [] : span.filter((day) => day <= through);
@@ -126,6 +139,8 @@ async function readTracked(db, ask, { uid, plan, nowMs }) {
  *   `archetype` and `setup`
  */
 export function rowTrackingOf(db, { uid, nowMs }) {
-  const ask = { history: historiesOnce(db), nights: nightsOnce(db) };
+  // the latest night that can be in is the same for every plan of the read: worked out once, by the first plan that asks
+  const night = [];
+  const ask = { history: historiesOnce(db), nights: nightsOnce(db), latest: () => { if (night.length === 0) night.push(latestNightOf(nowMs)); return night[0]; } };
   return (plan) => readTracked(db, ask, { uid, plan, nowMs });
 }

@@ -10,7 +10,8 @@ import {
   DAYS, FUND, after, brokenEnding, covered, et, failedFill, finishedNight, iso, kaseOf, neverFollowed, notJudged, planOf, pricesOf, stopEnding, tenEnding, waiting,
 } from './__fixtures__/tracking.js';
 
-const near = (got, want) => expect(got).toBeCloseTo(want, 9);
+/** A number, and that number: a line with no result (null) is never "near 0". */
+const near = (got, want) => { expect(typeof got).toBe('number'); expect(got).toBeCloseTo(want, 9); };
 
 /** A case as it stood on a finished night (the scan's read door hides what a later night added). */
 const standingOn = (night, c) => {
@@ -160,9 +161,15 @@ describe('an addition: a case that counts and was followed, found on the follow\
     const out = trackedOf({ ...seen(B, '2027-01-13'), plan, cases: [friday], nights: finishedNight('2027-01-08') });
     expect(out.days.firstOpen).toBe('2027-01-11');
     expect(out.events.map((e) => e.kind)).toEqual([EVENTS.starterBuy]);
+    // it is not listed. The piece says the day the plan was followed, and the row's own pattern line names its night:
+    // a night earlier than that day is a pattern found before the follow
     expect(out.patterns).toEqual([]);
+    expect(out.days.followed > friday.signalSession).toBe(true);
     // the same follow a calendar day earlier (Sunday) changes nothing: Friday is before it too
-    expect(trackedOf({ ...seen(B, '2027-01-13'), plan: planOf({ followedAt: iso('2027-01-10', 8), atFollow: LONG }), cases: [friday], nights: finishedNight('2027-01-08') }).events.map((e) => e.kind)).toEqual([EVENTS.starterBuy]);
+    const sunday = trackedOf({ ...seen(B, '2027-01-13'), plan: planOf({ followedAt: iso('2027-01-10', 8), atFollow: LONG }), cases: [friday], nights: finishedNight('2027-01-08') });
+    expect([sunday.events.map((e) => e.kind), sunday.patterns, sunday.days.followed]).toEqual([[EVENTS.starterBuy], [], '2027-01-10']);
+    // and the night of such a case is never asked for: it cannot add
+    expect(nightsAskedOf({ plan, asOfMs: et('2027-01-14', 9), cases: [friday] })).toEqual([]);
   });
   it('a signal on the follow\'s own New York day adds: the starter and the addition are bought at the same first open', () => {
     const plan = planOf({ followedAt: iso('2027-01-11', 10), atFollow: LONG });
@@ -177,7 +184,7 @@ describe('an addition: a case that counts and was followed, found on the follow\
     for (const nights of [night(entryOpen), night(entryOpen + 60_000), night(entryOpen - 1, 'waiting'), {}, { '2027-01-05': null }]) {
       const out = runB({ nights });
       expect(out.events.map((e) => e.kind)).toEqual([EVENTS.starterBuy]);
-      expect(out.patterns).toEqual([{ caseId: B.cases[0].id, ruleVersion: B.cases[0].scan, signalDay: '2027-01-05', entryDay: '2027-01-06', why: NO_ADD.nightLate, failed: null, caseWhy: null, coveredBy: null }]);
+      expect(out.patterns).toEqual([{ caseId: B.cases[0].id, signalDay: '2027-01-05', entryDay: '2027-01-06', why: NO_ADD.nightLate, failed: null, caseWhy: null, coveredBy: null }]);
     }
   });
   it('a pattern found that added nothing carries its reason, read off the stored case', () => {
@@ -297,6 +304,8 @@ describe('an addition\'s sale: the stored case\'s own day, and only the added sh
     const out = trackedOf(seen(world, '2027-01-12'));
     expect(out.lines.plan).toEqual({ result: null, final: false, asOf: null, deepestFall: null, why: LINE_WHY.additionBroken, on: '2027-01-08', detail: 'gap' });
     expect([out.lines.stock.why, out.lines.fund.why]).toEqual([null, null]);
+    // on the very day it broke, with that night's cases in: already no result (not a session later)
+    expect(trackedOf(seen(world, '2027-01-08')).lines.plan).toEqual({ result: null, final: false, asOf: null, deepestFall: null, why: LINE_WHY.additionBroken, on: '2027-01-08', detail: 'gap' });
     // the day before it broke the line still stands
     expect(trackedOf(seen(world, '2027-01-07')).lines.plan.why).toBe(null);
   });
@@ -380,6 +389,44 @@ describe('the end: the earliest of the player\'s stop, an ending by code and the
     const byDay = trackedOf({ ...B, plan: planOf({ followedAt: iso('2027-01-08', 17), atFollow: { ...LONG, until: { day: '2027-01-08', from: 'wrong_if_date' } } }) });
     expect(byDay.state).toEqual({ id: STATES.endedBeforeAnyOpen, by: ENDS.until });
     expect(byDay.lines).toBe(null);
+    // its days name what ended it once something has cut it off. On that Friday evening itself nothing has yet (a stop
+    // by the player may still come first), so they name no end beside the state
+    expect(byDay.days.end).toEqual({ by: ENDS.until, at: null, day: '2027-01-08', closeDay: null });
+    expect(byPlayer.days.end).toEqual({ by: ENDS.player, at: iso('2027-01-04', 15), day: null, closeDay: null });
+    const sameEvening = trackedOf({ ...B, plan: planOf({ followedAt: iso('2027-01-08', 17), atFollow: { ...LONG, until: { day: '2027-01-08', from: 'wrong_if_date' } } }), asOfMs: et('2027-01-08', 18), through: '2027-01-08' });
+    expect([sameEvening.state, sameEvening.days.end, sameEvening.days.until.day]).toEqual([{ id: STATES.endedBeforeAnyOpen, by: ENDS.until }, null, '2027-01-08']);
+  });
+  it('the end of the "Follow until" day cuts off new entries before that day has ended too: a case whose entry falls after it never waits for a check', () => {
+    // the "Follow until" day is Saturday 16 Jan. Friday's pattern is stored on Saturday morning; its entry would be
+    // Tuesday the 19th, which is the plan's last open
+    const saturday = planOf({ atFollow: { ...LONG, until: { day: '2027-01-16', from: 'three_months_from_follow' } } });
+    const lateCase = waiting('2027-01-15');
+    const world = { ...A, plan: saturday, cases: [lateCase], nights: finishedNight('2027-01-15', 6, 40), through: '2027-01-15', casesNight: '2027-01-15' };
+    const thatMorning = trackedOf({ ...world, asOfMs: et('2027-01-16', 10) });
+    expect([thatMorning.days.end, thatMorning.days.lastOpen, lateCase.entrySession]).toEqual([null, '2027-01-19', '2027-01-19']);
+    expect([thatMorning.state.id, thatMorning.patterns.map((p) => [p.signalDay, p.why])]).toEqual([STATES.starterOnly, [['2027-01-15', NO_ADD.afterTheEnd]]]);
+    // the day after, the same reason: it never changes with the hour of the read
+    const sunday = trackedOf({ ...world, asOfMs: et('2027-01-17', 10) });
+    expect([sunday.state.id, sunday.patterns.map((p) => p.why)]).toEqual([STATES.waitingLastOpen, [NO_ADD.afterTheEnd]]);
+    // an entry on the "Follow until" day itself still waits for its check
+    const onTheDay = trackedOf({ ...A, cases: [waiting('2027-01-14')], nights: finishedNight('2027-01-14'), through: '2027-01-14', casesNight: '2027-01-14', asOfMs: et('2027-01-14', 23) });
+    expect([onTheDay.state.id, onTheDay.patterns.map((p) => p.why)]).toEqual([STATES.entryCheckPending, [NO_ADD.pending]]);
+  });
+  it('what a case does after the end is ignored, its entry check too: a pattern whose entry is after the end says so whatever that check said later', () => {
+    // stopped on 5 Jan after the close; the pattern of 5 Jan would enter at 6 Jan's open, which is the plan's last open
+    const plan = stopped(iso('2027-01-05', 17));
+    const whys = (kase, day) => trackedOf({ ...seen({ ...B, plan, cases: [kase] }, day) }).patterns.map((p) => [p.why, p.failed, p.caseWhy]);
+    const theEnd = [[NO_ADD.afterTheEnd, null, null]];
+    // the morning of the last open, the check not in; then, a day later, a check that failed, one not judged, one that passed
+    expect(whys(waiting('2027-01-05'), '2027-01-05')).toEqual(theEnd);
+    expect(whys(failedFill('2027-01-05', ['at_or_below_stop']), '2027-01-06')).toEqual(theEnd);
+    expect(whys(notJudged('2027-01-05', 'no_price'), '2027-01-06')).toEqual(theEnd);
+    expect(whys(kaseOf('2027-01-05'), '2027-01-06')).toEqual(theEnd);
+    // what the scan decided on the pattern's own night, before the end, is still the reason
+    expect(whys(neverFollowed('2027-01-05', 'close_check'), '2027-01-06')).toEqual([[NO_ADD.neverFollowed, null, 'close_check']]);
+    // and a check that failed at an open before the end is the check's
+    const later = stopped(iso('2027-01-06', 11));
+    expect(trackedOf(seen({ ...B, plan: later, cases: [failedFill('2027-01-05', ['at_or_below_stop'])] }, '2027-01-07')).patterns.map((p) => [p.why, p.failed])).toEqual([[NO_ADD.entryCheckNotPassed, ['at_or_below_stop']]]);
   });
 });
 
@@ -514,6 +561,8 @@ describe('a break leaves the line it touches without a result, with the reason a
     near(out.lines.stock.result, -10);
     near(out.lines.fund.result, 2);
     expect(out.asOf).toBe('2027-01-19');
+    // and the plan has ended: prices handed past its last open are cut back to it, never waited for
+    expect(out.state).toEqual({ id: STATES.endedOnFollowUntil, day: '2027-01-15', lastOpen: '2027-01-19' });
   });
 });
 
@@ -595,6 +644,114 @@ describe('late data is a state and never a result', () => {
   });
 });
 
+describe('late data: a held addition whose own sale day has come and whose stored ending has not', () => {
+  // found 5 Jan, entered 6 Jan at 43.1, due 21 Jan, its sale scheduled for the open of 22 Jan; the stored case has no ending
+  const held = kaseOf('2027-01-05');
+  const open = { ...B, cases: [held] };
+  const kinds = (out) => out.events.map((e) => e.kind);
+  it('through its due day the sale is still ahead: a full position with its scheduled sale day, and a result', () => {
+    const out = trackedOf(seen(open, '2027-01-21'));
+    expect(out.state).toEqual({ id: STATES.fullPosition, since: '2027-01-06', scheduledSale: '2027-01-22', caseId: held.id });
+    expect(out.events.at(-1)).toEqual({ kind: EVENTS.scheduledSale, day: '2027-01-22', caseId: held.id, ruleVersion: held.scan });
+    near(out.lines.plan.result, 75 * (41.37 / 43.1 - 1));
+    expect(out.lines.plan.asOf).toBe('2027-01-21');
+  });
+  it('on its sale day, with the cases of that night in and no ending: no result from that day, and no sale day "ahead" that has come', () => {
+    const out = trackedOf(seen(open, '2027-01-22'));
+    expect(out.lines.plan).toEqual({ result: null, final: false, asOf: null, deepestFall: null, why: LINE_WHY.additionEndingNotIn, on: '2027-01-22', detail: null });
+    expect([out.lines.stock.why, out.lines.fund.why]).toEqual([null, null]);
+    // the state is the last one the line knew, without a sale day: 22 Jan is not ahead any more
+    expect(out.state).toEqual({ id: STATES.fullPosition, since: '2027-01-06', scheduledSale: null, caseId: held.id });
+    expect(kinds(out)).toEqual([EVENTS.starterBuy, EVENTS.additionBuy]);
+    expect([out.split, out.exposure]).toEqual([null, null]);
+    // days later it is the same: nothing is sold on the schedule alone, and nothing is counted here
+    const later = trackedOf(seen(open, '2027-01-26'));
+    expect([later.lines.plan.why, later.lines.plan.on, later.state.scheduledSale, kinds(later)]).toEqual([LINE_WHY.additionEndingNotIn, '2027-01-22', null, [EVENTS.starterBuy, EVENTS.additionBuy]]);
+  });
+  it('when the ending comes the line goes on: sold at the stored sale day\'s open, back after ten sessions', () => {
+    const out = trackedOf(seen({ ...B, cases: [{ ...held, ending: tenEnding(held) }] }, '2027-01-22'));
+    expect(out.state).toEqual({ id: STATES.backAfterTen, day: '2027-01-22', closeDay: '2027-01-21', caseId: held.id });
+    near(out.lines.plan.result, 75 * 44.4 / 43.1 + 25 * 44.8 / 41.37 - 100);
+  });
+  it('"ahead" is ahead of what the plan\'s own line has seen: with the cases a night behind the prices, the sale of 22 Jan is still ahead', () => {
+    const out = trackedOf({ ...seen(open, '2027-01-21'), through: '2027-01-26', asOfMs: et('2027-01-27', 9) });
+    expect([out.lines.plan.asOf, out.lines.stock.asOf]).toEqual(['2027-01-21', '2027-01-26']);
+    expect(out.state.scheduledSale).toBe('2027-01-22');
+    expect(out.events.at(-1).kind).toBe(EVENTS.scheduledSale);
+  });
+  it('a later case that would have added is listed: the plan\'s line had stopped. With the ending stored it puts in what came back', () => {
+    const second = kaseOf('2027-01-25');
+    const nights = { ...finishedNight('2027-01-05'), ...finishedNight('2027-01-25') };
+    const out = trackedOf(seen({ ...B, cases: [held, second], nights }, '2027-01-26'));
+    expect(out.patterns).toEqual([{ caseId: second.id, signalDay: '2027-01-25', entryDay: '2027-01-26', why: NO_ADD.lineStopped, failed: null, caseWhy: null, coveredBy: null }]);
+    expect(kinds(out)).toEqual([EVENTS.starterBuy, EVENTS.additionBuy]);
+    const whole = trackedOf(seen({ ...B, cases: [{ ...held, ending: tenEnding(held) }, second], nights }, '2027-01-26'));
+    expect(whole.patterns).toEqual([]);
+    expect(kinds(whole)).toEqual([EVENTS.starterBuy, EVENTS.additionBuy, EVENTS.additionSale, EVENTS.additionBuy, EVENTS.scheduledSale]);
+    near(whole.events[3].amount, 75 * 44.4 / 43.1);
+  });
+  it('an ended plan is not called ended on it: it waits, and with the ending stored it ends with its number', () => {
+    const plan = planOf({ atFollow: { ...LONG, until: { day: '2027-01-29', from: 'wrong_if_date' } } });
+    const out = trackedOf(seen({ ...open, plan }, '2027-02-01'));
+    expect(out.state).toEqual({ id: STATES.waitingLastOpen, by: ENDS.until, lastOpen: '2027-02-01', opened: true });
+    expect([out.lines.plan.result, out.lines.plan.final, out.lines.plan.why]).toEqual([null, false, LINE_WHY.additionEndingNotIn]);
+    // the two whole lines are not the plan's: they have reached the last open
+    expect([out.lines.stock.final, out.lines.fund.final]).toEqual([true, true]);
+    const whole = trackedOf(seen({ ...B, plan, cases: [{ ...held, ending: tenEnding(held) }] }, '2027-02-01'));
+    expect(whole.state.id).toBe(STATES.endedOnFollowUntil);
+    expect(whole.lines.plan.final).toBe(true);
+    near(whole.lines.plan.result, 75 * (44.4 / 43.1 - 1));
+  });
+  it('a last open that is the scheduled sale day itself: with the cases through the day before, everything is sold there once; with that night in and no ending, it waits', () => {
+    const plan = planOf({ atFollow: { ...LONG, until: { day: '2027-01-21', from: 'wrong_if_date' } } });
+    const dayBefore = trackedOf({ ...seen({ ...open, plan }, '2027-01-21'), through: '2027-01-22', asOfMs: et('2027-01-25', 9) });
+    expect(dayBefore.state.id).toBe(STATES.endedOnFollowUntil);
+    expect(kinds(dayBefore)).toEqual([EVENTS.starterBuy, EVENTS.additionBuy, EVENTS.lastSale]);
+    near(dayBefore.lines.plan.result, (25 / 41.37 + 75 / 43.1) * 44.4 - 100);
+    const thatNight = trackedOf({ ...seen({ ...open, plan }, '2027-01-22'), asOfMs: et('2027-01-25', 9) });
+    expect(thatNight.state).toEqual({ id: STATES.waitingLastOpen, by: ENDS.until, lastOpen: '2027-01-22', opened: true });
+    expect([thatNight.lines.plan.why, thatNight.lines.plan.on]).toEqual([LINE_WHY.additionEndingNotIn, '2027-01-22']);
+  });
+});
+
+describe('after the plan\'s line has stopped: the state is the last one it knew, and nothing is dated "ahead" that has come', () => {
+  const SPLIT = { stock: { '2027-01-07': LINE_WHY.split }, fund: {} };
+  const kinds = (out) => out.events.map((e) => e.kind);
+  it('a break while an addition is held: a full position without a sale day once the stored case is over, and no scheduled sale among the events', () => {
+    // the stored case was sold on 11 Jan after its stop; the line met a split on 7 Jan and never came to it
+    const out = trackedOf({ ...seen(B, '2027-02-09'), breaks: SPLIT });
+    expect([out.lines.plan.result, out.lines.plan.why, out.lines.plan.on]).toEqual([null, LINE_WHY.split, '2027-01-07']);
+    expect(out.state).toEqual({ id: STATES.fullPosition, since: '2027-01-06', scheduledSale: null, caseId: B.cases[0].id });
+    expect(kinds(out)).toEqual([EVENTS.starterBuy, EVENTS.additionBuy]);
+    // stopped by the player weeks later: ended, and still no sale dated in the past
+    const ended = trackedOf({ ...seen(B, '2027-02-09'), breaks: SPLIT, plan: planOf({ atFollow: LONG, ended: { at: iso('2027-02-03', 11), by: 'player' } }) });
+    expect([ended.state.id, ended.state.lastOpen]).toEqual([STATES.endedByPlayer, '2027-02-04']);
+    expect(kinds(ended)).toEqual([EVENTS.starterBuy, EVENTS.additionBuy]);
+  });
+  it('while the stored case has no ending and its sale day is later than the line could be walked to, that sale is still ahead', () => {
+    const world = { ...B, cases: [kaseOf('2027-01-05')] };
+    const early = trackedOf({ ...seen(world, '2027-01-12'), breaks: SPLIT });
+    expect(early.state).toEqual({ id: STATES.fullPosition, since: '2027-01-06', scheduledSale: '2027-01-22', caseId: world.cases[0].id });
+    expect(kinds(early)).toEqual([EVENTS.starterBuy, EVENTS.additionBuy, EVENTS.scheduledSale]);
+    // once that day has come it is not ahead, ending or no ending
+    const late = trackedOf({ ...seen(world, '2027-01-22'), breaks: SPLIT });
+    expect([late.state.scheduledSale, kinds(late)]).toEqual([null, [EVENTS.starterBuy, EVENTS.additionBuy]]);
+    // and a case the scan could not follow has no sale day at all
+    const broken = trackedOf(seen({ ...B, cases: [kaseOf('2027-01-05', { ending: brokenEnding('2027-01-08', 'gap') })] }, '2027-01-12'));
+    expect([broken.lines.plan.why, broken.state.id, broken.state.scheduledSale, kinds(broken)]).toEqual([LINE_WHY.additionBroken, STATES.fullPosition, null, [EVENTS.starterBuy, EVENTS.additionBuy]]);
+  });
+  it('a case the scan followed after the line had stopped is listed with that reason; without the break it adds', () => {
+    const later = kaseOf('2027-02-05');
+    const world = { ...B, cases: [later], nights: finishedNight('2027-02-05') };
+    const out = trackedOf({ ...seen(world, '2027-02-09'), breaks: SPLIT });
+    expect(out.state.id).toBe(STATES.starterOnly);
+    expect(kinds(out)).toEqual([EVENTS.starterBuy]);
+    expect(out.patterns).toEqual([{ caseId: later.id, signalDay: '2027-02-05', entryDay: '2027-02-08', why: NO_ADD.lineStopped, failed: null, caseWhy: null, coveredBy: null }]);
+    const whole = trackedOf(seen(world, '2027-02-09'));
+    expect([kinds(whole), whole.patterns]).toEqual([[EVENTS.starterBuy, EVENTS.additionBuy, EVENTS.scheduledSale], []]);
+  });
+});
+
 describe('where it stands: every state id is reached', () => {
   const reached = new Set();
   const stateOf = (input) => { const { state } = trackedOf(input); reached.add(state.id); return state; };
@@ -625,6 +782,8 @@ describe('where it stands: every state id is reached', () => {
     expect(stateOf({ ...seen(B, '2027-01-07'), cases: [], health })).toEqual({ id: STATES.notAddingWhileStrained, since: iso('2027-01-06', 16) });
     // an addition already held is still a full position: it keeps its stop and its ten sessions
     expect(stateOf({ ...seen(B, '2027-01-07'), health }).id).toBe(STATES.fullPosition);
+    // a plan with no pattern family never adds, strained or not: it says that, which is the whole of why
+    expect(stateOf({ ...seen(B, '2027-01-07'), plan: planOf({ atFollow: { ...LONG, family: null } }), cases: null, casesNight: null, health }).id).toBe(STATES.starterOnlyNoFamily);
   });
   it('the states once something has cut the plan off', () => {
     expect(stateOf(seen(A, '2027-01-15')).id).toBe(STATES.waitingLastOpen);
@@ -671,5 +830,142 @@ describe('the nights the reader asks for: only the cases that reach the night\'s
     // a case whose entry comes after the end is not asked about, nor one found after it
     const stopped = planOf({ followedAt: iso('2027-01-06', 10), atFollow: LONG, ended: { at: iso('2027-01-06', 20), by: 'player' } });
     expect(nightsAskedOf({ plan: stopped, asOfMs: et('2027-01-20', 9), cases })).toEqual([]);
+  });
+});
+
+// ── THE ROWS A READER'S MUTATIONS ASKED FOR (the review of 2 Jan 2027). Each fails for the fault its title names. ──
+
+describe('the ids on the wire, as they are written: a screen and a stored answer read the strings, not the names', () => {
+  it('the fifteen states, why a pattern added nothing, the events, the sale reasons, the ends, why a line has no result, why a plan is not tracked', () => {
+    expect(STATES).toEqual({
+      waitingFirstOpen: 'waiting_first_open', starterOnly: 'starter_only', starterOnlyNoFamily: 'starter_only_no_family',
+      entryCheckPending: 'entry_check_pending', entryCheckNotPassed: 'entry_check_not_passed', fullPosition: 'full_position',
+      backAfterStop: 'back_to_starter_after_stop', backAfterTen: 'back_after_ten_sessions', waitingLastOpen: 'waiting_last_open',
+      endedByPlayer: 'ended_by_player', endedByCode: 'ended_by_code', endedOnFollowUntil: 'ended_on_follow_until',
+      endedBeforeAnyOpen: 'ended_before_any_open', notTracked: 'not_tracked', notAddingWhileStrained: 'not_adding_while_strained',
+    });
+    expect(NO_ADD).toEqual({
+      entryCheckNotPassed: 'entry_check_not_passed', neverFollowed: 'never_followed', covered: 'covered_by_earlier_case', notJudged: 'entry_not_judged',
+      nightLate: 'night_finished_late', strained: 'plan_strained', afterTheEnd: 'after_the_end', held: 'addition_held', pending: 'entry_check_pending',
+      lineStopped: 'plan_line_stopped',
+    });
+    expect(EVENTS).toEqual({ starterBuy: 'starter_buy', additionBuy: 'addition_buy', additionSale: 'addition_sale', scheduledSale: 'scheduled_sale', lastSale: 'last_sale' });
+    expect(SALE_REASONS).toEqual({ stop: 'pattern_stop', tenSessions: 'ten_sessions' });
+    expect(ENDS).toEqual({ player: 'player', code: 'code', until: 'follow_until' });
+    expect(LINE_WHY).toEqual({
+      noPrice: 'no_price', notTrusted: 'not_trusted', split: 'split', splitUnverified: 'split_unverified', splitsUnknown: 'splits_unknown', fundNotKept: 'no_fund_kept',
+      casesNotIn: 'cases_not_in', entryCheckPending: 'entry_check_pending', additionBroken: 'addition_broken', additionEndingNotIn: 'addition_ending_not_in',
+    });
+    expect(NOT_TRACKED_WHY).toEqual({ noFollowFacts: 'no_follow_facts', noFollowMoment: 'no_follow_moment', noStock: 'no_stock', calendarMissing: 'calendar_missing' });
+    expect(TRACKING_VERSION).toBe('plan-tracking/1');
+  });
+});
+
+describe('the last open\'s own day is inside the exposure: the shares are held into that open', () => {
+  it('a split on the last open\'s day: the stock\'s line and the plan\'s have no result and no last sale, and the fund\'s stands', () => {
+    const out = trackedOf({ ...A, breaks: { stock: { '2027-01-19': LINE_WHY.split }, fund: {} } });
+    const none = { result: null, final: false, asOf: null, deepestFall: null, why: LINE_WHY.split, on: '2027-01-19', detail: null };
+    expect([out.lines.stock, out.lines.plan]).toEqual([none, none]);
+    near(out.lines.fund.result, 2);
+    expect(out.events.map((e) => e.kind)).not.toContain(EVENTS.lastSale);
+  });
+  it('the same on the fund alone leaves the stock\'s pair whole', () => {
+    const out = trackedOf({ ...A, breaks: { stock: {}, fund: { '2027-01-19': LINE_WHY.notTrusted } } });
+    expect([out.lines.fund.result, out.lines.fund.why, out.lines.fund.on]).toEqual([null, LINE_WHY.notTrusted, '2027-01-19']);
+    near(out.lines.plan.result, -5.5);
+    near(out.lines.stock.result, -10);
+  });
+});
+
+describe('the end, at its edges', () => {
+  const byCode = (at) => planOf({ atFollow: LONG, ended: { at, by: 'code', reason: 'wrong_if', day: '2027-01-07' } });
+  const stoppedAt = (at, more = {}) => planOf({ atFollow: LONG, ended: { at, by: 'player', reason: 'player_stopped', ...more } });
+  it('an ending by code that ran after Friday\'s open over Thursday\'s close: the last open is Monday\'s, counted from the recorded time', () => {
+    const days = daysOf({ plan: byCode(iso('2027-01-08', 10)), asOfMs: et('2027-01-12', 9) });
+    expect([days.cut.by, days.cut.closeDay, days.last.day]).toEqual([ENDS.code, '2027-01-07', '2027-01-11']);
+  });
+  it('an ending by code that ran days late, on the morning of 12 Jan: the last open is that morning\'s, and the close that set it off is shown apart', () => {
+    const at = iso('2027-01-12', 6);
+    const out = trackedOf({ ...seen(B, '2027-01-12'), plan: byCode(at) });
+    expect(out.days.lastOpen).toBe('2027-01-12');
+    expect(out.state).toEqual({ id: STATES.endedByCode, at, closeDay: '2027-01-07', lastOpen: '2027-01-12' });
+  });
+  it('a player\'s stop shows no "close that set it off", whatever the stored ending carries', () => {
+    const at = iso('2027-01-07', 11);
+    const out = trackedOf({ ...seen(B, '2027-01-08'), plan: stoppedAt(at, { day: '2027-01-06' }) });
+    expect(out.days.end).toEqual({ by: ENDS.player, at, day: null, closeDay: null });
+    expect(out.state).toEqual({ id: STATES.endedByPlayer, at, closeDay: null, lastOpen: '2027-01-08' });
+  });
+  it('a stop during a session: that night\'s signal was found after the end and is not listed. A stop after that close: it was found before, and is', () => {
+    const late = kaseOf('2027-01-07');
+    const world = { ...seen(B, '2027-01-08'), cases: [late], nights: finishedNight('2027-01-07') };
+    expect(trackedOf({ ...world, plan: stoppedAt(iso('2027-01-07', 11)) }).patterns).toEqual([]);
+    expect(trackedOf({ ...world, plan: stoppedAt(iso('2027-01-07', 17)) }).patterns.map((p) => [p.caseId, p.why])).toEqual([[late.id, NO_ADD.afterTheEnd]]);
+  });
+});
+
+describe('the follow day is New York\'s', () => {
+  it('a follow on Monday evening there, already Tuesday in UTC: Monday night\'s signal is of the follow day, and adds at Tuesday\'s open', () => {
+    const followedAt = iso('2027-01-11', 21);
+    expect(followedAt.slice(0, 10)).toBe('2027-01-12');
+    const out = trackedOf({ ...seen(B, '2027-01-13'), plan: planOf({ atFollow: LONG, followedAt }), cases: [kaseOf('2027-01-11')], nights: finishedNight('2027-01-11') });
+    expect(out.days.followed).toBe('2027-01-11');
+    expect(out.events.slice(0, 2).map((e) => [e.kind, e.day, e.amount])).toEqual([[EVENTS.starterBuy, '2027-01-12', 25], [EVENTS.additionBuy, '2027-01-12', 75]]);
+    expect(out.patterns).toEqual([]);
+  });
+});
+
+describe('the latest thing that happened is the state', () => {
+  it('two entry checks that did not pass: the state names the later one, with its own failed part', () => {
+    const first = failedFill('2027-01-05', ['at_or_below_stop']);
+    const second = failedFill('2027-01-22', ['under_1_to_1']);
+    const out = trackedOf({ ...B, cases: [first, second], nights: {} });
+    expect(out.state).toEqual({ id: STATES.entryCheckNotPassed, day: '2027-01-25', failed: ['under_1_to_1'], caseId: second.id });
+  });
+});
+
+describe('a held addition whose own sale day is not before the plan\'s last open is sold in the one last sale', () => {
+  // the addition of 6 Jan: its tenth session is 21 Jan, its own sale day Friday 22 Jan
+  const heldWith = (untilDay) => trackedOf({ ...seen(B, '2027-01-07'), plan: planOf({ atFollow: { ...LONG, until: { day: untilDay, from: 'wrong_if_date' } } }) });
+  // THE STATE keeps the case's stored sale day in all three ("full position with its scheduled sale day": the day is the
+  // stored case's own and is not counted again here); `days.lastOpen` is sent beside it, and page 2 compares the two.
+  // THE EVENTS list a scheduled sale only where it comes before the last open ("Later case events are ignored").
+  it.each([
+    ['2027-01-15', '2027-01-19', null], // the plan's last open comes first
+    ['2027-01-21', '2027-01-22', null], // the last open is the sale day itself: one sale, the last
+    ['2027-01-22', '2027-01-25', '2027-01-22'], // the control: its own sale comes before the last open
+  ])('"Follow until" %s, last open %s: the state keeps the stored sale day, and the scheduled sale among the events is %s', (untilDay, lastOpen, ahead) => {
+    const out = heldWith(untilDay);
+    expect(out.days.lastOpen).toBe(lastOpen);
+    expect(out.state).toEqual({ id: STATES.fullPosition, since: '2027-01-06', scheduledSale: '2027-01-22', caseId: B.cases[0].id });
+    expect(out.events.map((e) => [e.kind, e.day])).toEqual([
+      [EVENTS.starterBuy, '2027-01-05'], [EVENTS.additionBuy, '2027-01-06'], ...(ahead === null ? [] : [[EVENTS.scheduledSale, ahead]]),
+    ]);
+  });
+});
+
+describe('what is no price, and numbers that are not cut', () => {
+  it('a price of zero, or under it, is no price', () => {
+    for (const [day, key, value] of [['2027-01-07', 'close', 0], ['2027-01-05', 'open', 0], ['2027-01-08', 'close', -97]]) {
+      const out = trackedOf({ ...A, prices: { stock: { ...STOCK_A, [day]: { ...STOCK_A[day], [key]: value } }, fund: FUND_A } });
+      expect([out.lines.stock.result, out.lines.stock.why, out.lines.stock.on], `${day} ${key} ${value}`).toEqual([null, LINE_WHY.noPrice, day]);
+      expect([out.lines.plan.result, out.lines.plan.why, out.lines.plan.on], `${day} ${key} ${value}`).toEqual([null, LINE_WHY.noPrice, day]);
+    }
+  });
+  it('the deepest fall and the split, to nine places, on prices that do not come out round', () => {
+    // 25 at 41.37, 75 at 43.1; the peak is the close of 6 Jan (42.9), the lowest close after it the 11th: the starter at
+    // 40.9 and what the added shares came back as at that morning's open, 40.2. Then 44.1 on the 26th
+    const starter = 25 / 41.37;
+    const added = 75 / 43.1;
+    const peak = (starter + added) * 42.9;
+    const low = starter * 40.9 + added * 40.2;
+    const out = trackedOf(B);
+    near(out.lines.plan.deepestFall, (peak - low) / peak * 100);
+    near(out.lines.plan.result, starter * 44.1 + added * 40.2 - 100);
+    near(out.split.starter, 25 * 44.1 / 41.37 - 25);
+    near(out.split.added, 75 * 40.2 / 43.1 - 75);
+    // the stock's own line: bought whole at 41.37, lowest at the close of 8 Jan (40.6) under a peak of 42.9
+    near(out.lines.stock.deepestFall, (42.9 - 40.6) / 42.9 * 100);
+    near(out.lines.stock.result, 100 * 44.1 / 41.37 - 100);
   });
 });

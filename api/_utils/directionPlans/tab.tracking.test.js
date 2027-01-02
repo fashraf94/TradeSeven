@@ -28,7 +28,6 @@ vi.mock('../../../src/config/plainLinesFlags.js', async (original) => {
 });
 
 const NOW_MS = Date.parse('2026-12-23T15:00:00.000Z'); // Wednesday 23 Dec 2026, ten in the morning in New York
-const TODAY = '2026-12-23';
 const at = '2026-12-22T15:00:00.000Z';
 const STOCKS = ['ETN', 'DE', 'CAT', 'GE', 'HON', 'MMM', 'EMR', 'ITW', 'PH', 'ROK', 'DOV', 'XYL', 'AME'];
 const KEPT = { family: 'tf1', sectorFund: { fund: 'XLI', listVersion: 'sector-funds/1' }, until: { day: '2027-02-10', from: 'next_report' } };
@@ -354,6 +353,21 @@ describe('the deadline, on the tab\'s own clock', () => {
     expect(b.rows.map((r) => [Object.hasOwn(r, 'pattern'), Object.hasOwn(r, 'trackedNumbers')])).toEqual([[true, false], [true, false]]);
   });
 
+  // the tracked numbers' rule walks the calendar before its reads go out. The pattern's reads begin first, as they do
+  // without this build, so that work is never taken off the pattern's deadline (and the tab answers no later for it)
+  it('the pattern\'s reads begin first: its deadline is already set when the tracked numbers\' rule is first called', async () => {
+    const masked = storeOf(2);
+    const pattern = { archetype: 'momentum_chaser', answer: null, night: null, nightWords: null, why: 'no_read' };
+    const seen = [];
+    const out = await tabOf(masked, (plan) => { seen.push(['tracked', vi.getTimerCount()]); return numbersOf(plan); }, {
+      patternOf: () => { seen.push(['pattern', vi.getTimerCount()]); return pattern; },
+    });
+    // one timer when the pattern's rule is called (its own deadline), two when the tracked numbers' is (both)
+    expect(seen).toEqual([['pattern', 1], ['pattern', 1], ['tracked', 2], ['tracked', 2]]);
+    expect(out.rows.map((r) => [Object.hasOwn(r, 'pattern'), Object.hasOwn(r, 'trackedNumbers')])).toEqual([[true, true], [true, true]]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('the tab itself fails while the reads are out: it fails as it always did, the reads are closed at once, and no timer and no line is left', async () => {
     const masked = storeOf(2);
     const gate = held();
@@ -424,8 +438,3 @@ describe('the deadline, on the tab\'s own clock', () => {
   });
 });
 
-describe('the day the rows are read on', () => {
-  it('is the tab\'s own: the fixture\'s moment is Wednesday 23 Dec 2026 in New York', () => {
-    expect(new Date(NOW_MS).toISOString().slice(0, 10)).toBe(TODAY);
-  });
-});

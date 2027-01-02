@@ -21,6 +21,13 @@ vi.mock('../../../src/config/planTrackedNumbersFlags.js', async (original) => {
   return { get PLAN_TRACKED_NUMBERS_ENABLED() { return sw.value === 'shipped' ? shipped.PLAN_TRACKED_NUMBERS_ENABLED : sw.value; } };
 });
 
+// THE WAITING, as it is, with what it was handed written down: the deadline this file hands it is its own
+const handed = vi.hoisted(() => ({ calls: [] }));
+vi.mock('./rowPatterns.js', async (original) => {
+  const waiting = await original();
+  return { ...waiting, beginRowPatterns: (a) => { handed.calls.push(a); return waiting.beginRowPatterns(a); } };
+});
+
 const plan = (planId) => ({ planId, status: 'following' });
 const piece = (id) => ({ version: 'plan-tracking/1', state: { id: 'starter_only' }, plan: id });
 /** A read the test answers by hand: `answer(value)`, `fail(error)`. */
@@ -61,6 +68,15 @@ describe('the switch, as this file reads it for the route', () => {
 });
 
 describe('the deadline and the count are constants of this file', () => {
+  // today the two deadlines are the same number, so no clock can tell them apart: what the waiting is handed can
+  it('the waiting is handed this file\'s own deadline, never left to its default; and one handed in is passed on', async () => {
+    handed.calls.length = 0;
+    await beginRowTracking({ plans: [plan('p0')], trackedOf: (p) => piece(p.planId) });
+    expect(handed.calls).toHaveLength(1);
+    expect(handed.calls[0].deadlineMs).toBe(PLAN_TRACKING_DEADLINE_MS);
+    await beginRowTracking({ plans: [plan('p0')], trackedOf: (p) => piece(p.planId), deadlineMs: 40 });
+    expect(handed.calls[1].deadlineMs).toBe(40);
+  });
   it('1,500 milliseconds of its own, and ten rows: the five a player follows and as many again that ended lately', () => {
     expect(PLAN_TRACKING_DEADLINE_MS).toBe(1500);
     expect(PLAN_TRACKING_ROWS_MAX).toBe(2 * PLAN_FOLLOW_MAX);

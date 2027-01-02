@@ -248,6 +248,20 @@ async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf 
   // are awaited last, under a deadline of their own (rowTracking.js). Their rule is handed the plan with its three fields.
   let tracking = null;
   const withPatterns = (plansAsked) => {
+    // THE PATTERN'S READS BEGIN FIRST, as they do without the tracked numbers: its deadline is counted from before the
+    // tracked numbers' own work, which walks the calendar before its reads go out. The other way round, that work would
+    // come off the pattern's time, and the tab would answer later by as much.
+    if (typeof patternOf === 'function') {
+      patterns = plansAsked
+        .then((snap) => beginRowPatterns({
+          plans: snap.docs.map((d) => d.data()).filter((p) => isOwnedPlan(p, uid) && p.status === 'following').sort(planOrder).slice(0, PLAN_FOLLOW_MAX)
+            .map((p) => (wider ? lightOf(p) : p)),
+          patternOf: (plan) => patternOf(plan, { todayEt }),
+          gone,
+        }))
+        // the plans query failed (the tab then fails on its own account, as it always did): no piece
+        .catch(() => new Map());
+    }
     if (tracks) {
       tracking = plansAsked
         .then((snap) => beginRowTracking({
@@ -259,16 +273,6 @@ async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf 
         // the plans query failed (the tab then fails on its own account, as it always did): no piece
         .catch(() => new Map());
     }
-    if (typeof patternOf !== 'function') return plansAsked;
-    patterns = plansAsked
-      .then((snap) => beginRowPatterns({
-        plans: snap.docs.map((d) => d.data()).filter((p) => isOwnedPlan(p, uid) && p.status === 'following').sort(planOrder).slice(0, PLAN_FOLLOW_MAX)
-          .map((p) => (wider ? lightOf(p) : p)),
-        patternOf: (plan) => patternOf(plan, { todayEt }),
-        gone,
-      }))
-      // the plans query failed (the tab then fails on its own account, as it always did): no piece
-      .catch(() => new Map());
     return plansAsked;
   };
 
@@ -340,8 +344,8 @@ async function readTab(db, { uid, nowMs, checkOf = null, offers = [], patternOf 
   }
 
   const day = dayStandingOf({ opened: playerDay.investigationsOpened, empty: empty.length });
-  // the tracked numbers, awaited beside the pattern's state: what was back by their own deadline. Both began at the plans
-  // query, so the second wait is over by the later of the two deadlines, never their sum
+  // the tracked numbers, awaited beside the pattern's state: what was back by their own deadline. Both began when the
+  // plans query answered, the pattern's first, so the second wait is over by the later of the two deadlines, never their sum
   const numbers = tracking === null ? null : await tracking;
   // the pattern's state, awaited last: what was back by its deadline. A row whose read was late or failed is as it is today
   const pieces = patterns === null ? null : await patterns;

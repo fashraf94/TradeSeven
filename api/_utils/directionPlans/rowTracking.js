@@ -11,7 +11,9 @@
 //   - A read that is back has its piece. One that is late, or threw, has none: its row is sent as it is today. One line
 //     in the log says how many.
 //   - A late read is left alone and its answer is thrown away. The read writes nothing (planTracking/reader.js only reads).
-//   - It never rejects, and it never slows the tab past the deadline.
+//   - It never rejects, and it waits on no read past the deadline. What it adds besides is its own work before its reads
+//     go out (the calendar's days for each plan: a few milliseconds, some tens the first time a process walks them).
+//     The tab begins the pattern's reads first (tab.js), so that work never comes off the pattern's deadline.
 //   - A tab that fails on its own account closes the set (`gone`).
 // NO MORE READS THAN PLAN_TRACKING_ROWS_MAX ever begin: the plans the player follows now (five at most) and the ones
 // that ended in the last seven days, which are still rows. A row past that count is sent as it is today.

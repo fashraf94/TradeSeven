@@ -31,6 +31,9 @@ function sessionOf(day) {
   return KEPT.get(day);
 }
 
+/** Whether the calendar of record holds a day at all (a market day or a closed one). */
+export const holdsDay = (day) => isDay(day) && sessionOf(day) !== null;
+
 /** The New York day of a moment, or null. */
 export const etDayOfMs = (ms) => (Number.isFinite(ms) ? etDateOf(new Date(ms).toISOString()) : null);
 

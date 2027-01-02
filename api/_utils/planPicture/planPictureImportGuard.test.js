@@ -209,7 +209,7 @@ describe('dark: one route imports the folder, and the folder is off', () => {
     // "Feel alive", part B, page 1 (the tracked numbers of a followed plan; the plan thread's page of 1 Jan 2027, which allows
     // this importer's line): its one door takes the "not trusted" list and the stored exact splits from source.js, and from
     // reader.js the one function that hands on a stock's kept cases. No picture is made for it. Its reader's test reads
-    // cases the scan's own code made, from this folder's stored worlds (as the update panel's reader's test does).
+    // cases the scan's own case functions shaped, from this folder's stored worlds (as the update panel's reader's test does).
     const TRACKING_DOOR = 'api/_utils/planTracking/source.js';
     const TRACKING_READER_TEST = 'api/_utils/planTracking/reader.test.js';
     expect(importsOf(FILES.find((f) => f.path === TRACKING_READER_TEST)).filter(isTheFolder)).toEqual([`${LIB}__fixtures__/worlds.js`]);

@@ -4,8 +4,10 @@
 // picture.js draws from through the doors that already exist, and decides nothing else. It writes nothing. No model, no
 // search and no vendor is called (planPictureImportGuard.test.js follows every module it loads).
 //
-// SERVER ONLY, AND OFF. mode.js holds the switch: while it is off this answers `off` and the caller's getDb is never
-// called. One route of the app reaches this folder, through answer.js (planPictureImportGuard.test.js names it).
+// SERVER ONLY, AND OFF. mode.js holds the switch: while it is off a picture and a replay are answered `off` and the
+// caller's getDb is never called. One route of the app reaches this folder's pictures, through answer.js
+// (planPictureImportGuard.test.js names it). THE KEPT CASES (readKeptCases, below) make no picture and do not ask this
+// switch: their one caller's own switch decides whether they are read at all.
 //
 // WHAT IS READ, each answer one document unless it says otherwise:
 //   for a form, the plan it would have become  its id is the form's own (ideaPlans/store.js savePlan). One there, followed or

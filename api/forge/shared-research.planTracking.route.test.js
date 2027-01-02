@@ -84,7 +84,7 @@ const playerDocs = (uid) => {
     planOf(uid, `${uid}-de`, 'DE', '2026-12-21T15:00:00.000Z'),
     planOf(uid, `${uid}-cat`, 'CAT', '2026-12-23T14:00:00.000Z'),
     old,
-    planOf(uid, `${uid}-ge`, 'GE', '2026-12-15T15:00:00.000Z', { status: 'ended', ended: { at: AT, by: 'player', reason: 'stopped', day: NIGHT } }),
+    planOf(uid, `${uid}-ge`, 'GE', '2026-12-15T15:00:00.000Z', { status: 'ended', ended: { at: AT, by: 'player', reason: 'player_stopped' } }), // as the plans' own code stores a player's stop
   ];
   return Object.fromEntries(plans.flatMap((p) => [[`sharedResearchSessions/${p.planId}`, sessionOf(uid, p.planId, p.choice.symbol)], [`ideaPlans/${p.planId}`, p]]));
 };
@@ -209,7 +209,8 @@ describe('the switch off: not one read more, and the answer is the same byte for
       expect(planFields, String(value)).toEqual(off.planFields);
     }
   });
-  it('off, a player\'s answers of every other kind are untouched: the switch is asked by the tab\'s read alone', async () => {
+  // (that the route asks the switch in one place, the tab's read, is held by src/config/planTrackedNumbersFlags.test.js)
+  it('beside the pattern\'s state: off, the pattern\'s rows stand as they do without this build; on, the piece is the row\'s last field', async () => {
     // the pattern's state on, the tracked numbers off: the pattern's rows stand as they do with this build absent
     useStore({ 'agents/agent-1': { ownerId: OWNER, archetype: 'momentum_chaser', name: 'Ace' } });
     state.pattern = true;
@@ -366,8 +367,10 @@ describe('the switch on: one piece on each followed row', () => {
   });
 
   // WAITS FOR THE PLAN THREAD: the invited players' view (invitedPlayers/playerView.js) names every field a pilot player is
-  // sent, and the page of 1 Jan 2027 names no line of it. Until it does, a pilot player's rows are sent as they are today.
-  it('a pilot player: before the notice is accepted nothing of it is read or sent; after, the invited players\' view does not name the piece, so the rows are sent without it', async () => {
+  // sent, and the page of 1 Jan 2027 names no line of it. Until it does, a pilot player's rows are sent as they are today,
+  // and the route hands the tab no rule for them: nothing is read to be thrown away. THE PAGE THAT NAMES THE PIECE IN THAT
+  // VIEW must also take `invited !== true` out of the route's line, or this row keeps the piece from every pilot player.
+  it('a pilot player: before the notice is accepted nothing of it is read or sent; after, the rows are sent without the piece and not one document is read for it', async () => {
     useStore();
     const before = await billed(GUEST);
     expect(before.status).toBe(200);
@@ -378,10 +381,18 @@ describe('the switch on: one piece on each followed row', () => {
     state.tracked = false;
     const off = await billed(GUEST);
     state.tracked = true;
-    const { status, body } = await billed(GUEST);
+    const { status, body, reads, planFields } = await billed(GUEST);
     expect(status).toBe(200);
     expect(body.pilot).toBe(true);
     expect(statesOf(body)).toEqual({ ETN: 'none', DE: 'none', CAT: 'none', HON: 'none', GE: 'none' });
     expect(JSON.stringify(body)).toBe(JSON.stringify(off.body));
+    // the same reads as with the switch off, the same fields asked of a plan, and no line in the log about the piece
+    expect(reads).toEqual(off.reads);
+    expect(planFields).toEqual(off.planFields);
+    expect(trackingLines()).toEqual([]);
+    // the control: the founder's own account, the same store, the same moment, is read for and is sent the piece
+    const own = await billed(OWNER);
+    expect(own.reads.filter((r) => TRACKING_READS.test(r)).length).toBeGreaterThan(0);
+    expect(Object.values(statesOf(own.body)).every((id) => id !== 'none')).toBe(true);
   });
 });

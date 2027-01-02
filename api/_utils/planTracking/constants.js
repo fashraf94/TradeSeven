@@ -12,7 +12,7 @@ export const TRACKING_VERSION = 'plan-tracking/1';
 export const PRETEND = 100;
 export const STARTER = 25;
 
-/** Where a followed plan's tracked numbers stand. Ids, each sent with its days (model.js stateOf). */
+/** Where a followed plan's tracked numbers stand. Ids, each sent with its days (model.js runningStateOf and endedStateOf). */
 export const STATES = Object.freeze({
   waitingFirstOpen: 'waiting_first_open',
   starterOnly: 'starter_only',
@@ -33,8 +33,14 @@ export const STATES = Object.freeze({
 
 /**
  * Why a pattern that was found added nothing. The first four are read off the stored case and never worked out again;
- * the last five are this model's own rules about the plan (the night, the plan's health, its end, one at a time) and the
- * case whose entry check is not in yet.
+ * the rest are this model's own rules about the plan (the night, the plan's health, its end, one at a time, a line that
+ * had already stopped) and the case whose entry check is not in yet.
+ *
+ * WHERE TWO REASONS ARE TRUE, ONE ID IS SENT, in this order: covered by an earlier case; never followed on its own
+ * night; an entry after the plan's end (what the entry check said at an open after the end is ignored); what the scan
+ * decided at the entry's open (the check not passed, the price not judged); then the plan's own rules: the night
+ * finished late, the plan strained; then the check still out; and last, at the entry's open, an addition still held or
+ * a line that had stopped.
  */
 export const NO_ADD = Object.freeze({
   entryCheckNotPassed: 'entry_check_not_passed',
@@ -46,6 +52,7 @@ export const NO_ADD = Object.freeze({
   afterTheEnd: 'after_the_end',
   held: 'addition_held',
   pending: 'entry_check_pending',
+  lineStopped: 'plan_line_stopped',
 });
 
 /** What happened, in order. */
@@ -65,7 +72,8 @@ export const ENDS = Object.freeze({ player: 'player', code: 'code', until: 'foll
 
 /**
  * Why a line has no result. The first five are the prices' (a day's raw price cannot be compared with the day before, or
- * is not there); the rest are the line's own.
+ * is not there); the rest are the line's own. Three of them are late data, which the next night may bring: the cases not
+ * in, an entry check not in, and a held addition's ending not in though its own sale day has come.
  */
 export const LINE_WHY = Object.freeze({
   noPrice: 'no_price',
@@ -77,6 +85,7 @@ export const LINE_WHY = Object.freeze({
   casesNotIn: 'cases_not_in',
   entryCheckPending: 'entry_check_pending',
   additionBroken: 'addition_broken',
+  additionEndingNotIn: 'addition_ending_not_in',
 });
 
 /** Why a plan is not tracked at all. */
