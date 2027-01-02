@@ -21,19 +21,20 @@ export const winnerOf = ({ a, b, aPoints, bPoints }) => (aPoints === bPoints ? n
  * `through` marks the places that go to the cup, as things stand.
  *
  * @param {string[]} teams
- * @param {Array<{ a, b, aPoints, bPoints }>} matches  every match that has ended
+ * @param {Array<{ a, b, aPoints, bPoints, live }>} matches  every match so far. One that is still
+ *   being played (`live`) counts its points, and nobody has won it yet
  */
 export function standings(teams, matches) {
   const rows = teams.map((team) => {
     const own = matches.filter((m) => m.a === team || m.b === team), weeks = own.map((m) => (m.a === team ? m.aPoints : m.bPoints));
-    const wins = own.filter((m) => winnerOf(m) === team).length, ties = own.filter((m) => winnerOf(m) === null).length;
-    return { team, wins, losses: own.length - wins - ties, ties, points: weeks.reduce((s, p) => s + p, 0), best: weeks.length ? Math.max(...weeks) : 0 };
+    const ended = own.filter((m) => !m.live), wins = ended.filter((m) => winnerOf(m) === team).length, ties = ended.filter((m) => winnerOf(m) === null).length;
+    return { team, wins, losses: ended.length - wins - ties, ties, points: weeks.reduce((s, p) => s + p, 0), best: weeks.length ? Math.max(...weeks) : 0 };
   });
   return rows.sort(byRecord).map((row, k) => ({ ...row, place: k + 1, through: k < GROUP.advance }));
 }
 const byRecord = (p, q) => (q.wins + q.ties / 2) - (p.wins + p.ties / 2) || q.points - p.points || q.best - p.best;
 
-/** Which places of which groups meet in the first round: [group, place]. Two teams of one group can only meet again in the final. */
+/** Which places of which groups meet in the first round: [group, place]. Two teams of one group can only meet again in the last week: in the final, or in the match for third. */
 const FIRST_ROUND = [[[0, 0], [1, 1]], [[2, 0], [3, 1]], [[1, 0], [0, 1]], [[3, 0], [2, 1]]];
 
 /**

@@ -43,25 +43,36 @@ export function lineupProblem({ lineup, roster, studied }) {
 
 /**
  * Trade the places of two stocks. A stock nobody has studied cannot move up
- * into a Star's place.
+ * into a Star's place, unless one stands in there anyway for want of homework.
  * @returns {{ ok: true, lineup: string[] }|{ ok: false, why: 'star_not_studied'|'not_in_lineup', symbol: string }}
  */
 export function tradePlaces({ lineup, a, b, studied }) {
-  const at = [lineup.indexOf(a), lineup.indexOf(b)];
+  const at = [lineup.indexOf(a), lineup.indexOf(b)], next = lineup.map((s) => (s === a ? b : s === b ? a : s));
   if (at.includes(-1)) return { ok: false, why: 'not_in_lineup', symbol: at[0] < 0 ? a : b };
   const up = [[a, at[0], at[1]], [b, at[1], at[0]]].find(([s, from, to]) => to < STARS && from >= STARS && !studied.includes(s));
-  if (up) return { ok: false, why: 'star_not_studied', symbol: up[0] };
-  return { ok: true, lineup: lineup.map((s) => (s === a ? b : s === b ? a : s)) };
+  if (up && lineupProblem({ lineup: next, roster: lineup, studied })) return { ok: false, why: 'star_not_studied', symbol: up[0] };
+  return { ok: true, lineup: next };
+}
+
+/**
+ * The player's own lineup for the day after a hard fall, when it was set before anybody knew of the fall and the standing
+ * order says to move those stocks to Support: they go to its end and the others move up, in the player's own order. A
+ * Star still needs homework, so a fallen stock stays one when nobody else has been studied.
+ */
+export const lineupAfterFall = ({ lineup, fell, studied }) => teamLineup({ roster: lineup, shadow: lineup, coach: lineup, studied, fell });
+
+/** A lineup in which no stock without homework keeps a Star's place from one that has been studied: the two trade places. */
+export function withHomework({ lineup, studied }) {
+  const next = [...lineup];
+  for (let place = 0; place < STARS; place += 1) {
+    const stand = studied.includes(next[place]) ? -1 : next.findIndex((s, k) => k >= STARS && studied.includes(s));
+    if (stand >= 0) [next[place], next[stand]] = [next[stand], next[place]];
+  }
+  return next;
 }
 
 /** The player's own lineup after a signing: the new stock takes the place of the one that left, but never a Star's without homework. */
-export function lineupAfterSigning({ lineup, add, drop, studied }) {
-  const next = lineup.map((s) => (s === drop ? add : s)), place = next.indexOf(add);
-  const stand = next.findIndex((s, k) => k >= STARS && studied.includes(s));
-  if (place < 0 || place >= STARS || studied.includes(add) || stand < 0) return next;
-  [next[place], next[stand]] = [next[stand], next[place]];
-  return next;
-}
+export const lineupAfterSigning = ({ lineup, add, drop, studied }) => withHomework({ lineup: lineup.map((s) => (s === drop ? add : s)), studied });
 
 /**
  * Sign a free agent. One a week, first come first served, at any hour. It
