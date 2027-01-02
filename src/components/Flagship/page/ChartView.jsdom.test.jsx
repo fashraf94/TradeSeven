@@ -28,7 +28,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 it('a chart whose file did not come is asked for again, as often as the player wants', async () => {
   const facts = createSampleGame({ startAt: 'monday' }).snapshot(), page = pageModel(facts, 'GEV', START), caught = vi.fn(), host = document.createElement('div');
   const root = createRoot(host, { onCaughtError: caught }), settled = () => act(async () => { await vi.dynamicImportSettled(); });
-  const says = () => [host.querySelector('[role="status"]')?.textContent, host.textContent.includes('the candles'), host.textContent.includes("The plan's levels")], again = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
+  const says = () => [host.querySelector('[role="status"]')?.textContent, host.textContent.includes('the candles'), host.textContent.includes('On its chart today')], again = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
   await act(async () => { root.render(<ChartView facts={facts} page={page} />); });
   await settled();
   for (const asked of [1, 2]) {

@@ -14,7 +14,7 @@ import { canJoin, gapQuestion, lately, roomFor } from './freeModel';
 import { foundBy, needOf } from './huddleLine';
 import { starsSay } from './lineupModel';
 import { noteBeside, openNote } from './notesModel';
-import { drawPlan } from './planModel';
+import { drawPlan, raisedAt } from './planModel';
 import { teamLog } from './teamLog';
 import { NO_ANSWER, coachOn, voicesOf } from './voicesModel';
 
@@ -159,7 +159,7 @@ function starsToCome(facts) {
 /** Could one of them make up what we trail by, with a bold plan from where it stands. A plan that runs to the close has no top. */
 function oneStarPays(facts, stars) {
   return stars.some(({ symbol, place, day, live }) => {
-    const { works } = drawPlan(facts, { symbol, style: 'bold', place, day, live, raiseTo: live?.aims.bank === null ? null : undefined });
+    const { works } = drawPlan(facts, { symbol, style: 'bold', place, day, live, raiseTo: raisedAt(live) === null ? null : undefined });
     return works === null || works - (live?.points ?? 0) >= -facts.lead;
   });
 }

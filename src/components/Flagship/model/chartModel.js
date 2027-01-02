@@ -11,18 +11,19 @@ import { money } from '../words';
 const SHARES = 1e6;
 /** The month before the week, and its last part: where the stock's own high and low come from. */
 const MONTH = 28, LATELY = 12;
-const AVERAGE_DAYS = 20;
+/** The two averages the patterns go by. */
+const FAST = 20, SLOW = 50;
 
 const bar = ({ date, open, high, low, close, volume }) => ({ date, open, high, low, close, volume: volume * SHARES });
 
 /** What the app's chart takes: candles, the average, the two levels of the month, and the plan's three prices from its own day on. Null for a stock without a candle. */
 export function chartModel(facts, { symbol, plan, wait, planDay }, timeframe) {
-  const daily = facts.candles(symbol), days = daily.map(bar), bars = timeframe === '1W' ? facts.candles(symbol, true).map(bar) : days, last = days[days.length - 1], month = daily.filter((c) => c.day === undefined).slice(-MONTH), before = month.length ? month : daily;
+  const daily = facts.candles(symbol), days = daily.map(bar), bars = timeframe === '1W' ? facts.candles(symbol, true).map(bar) : days, last = days[days.length - 1], month = daily.filter((c) => c.day === undefined).slice(-MONTH), before = month.length ? month : daily, back = days.slice().reverse();
   if (!last) return null;
   const day = last.date < facts.dateOf(planDay) ? last.date : facts.dateOf(planDay); // a plan for a day that has no candle yet starts at the newest one
   return {
     bars, newestFirst: bars.slice().reverse(),
-    average: { sma20: calculateRollingSMA(days.slice().reverse(), AVERAGE_DAYS), sma50: [] },
+    average: { sma20: calculateRollingSMA(back, FAST), sma50: calculateRollingSMA(back, SLOW) },
     levels: { resistance: [{ price: Math.max(...before.map((c) => c.high)) }], support: [{ price: Math.min(...before.slice(-LATELY).map((c) => c.low)) }], currentPrice: last.close },
     marks: plan && !plan.unpriced ? { marks: [], shown: [], lit: [], dailyDates: days.map((d) => d.date), plan: { stop: plan.prices.out, target: plan.prices.bank, close: plan.prices.start, day, words: { stop: 'Get out', target: 'Bank' } } } : null,
     waitsFor: plan && wait && wait.price !== null ? wait.price : null,

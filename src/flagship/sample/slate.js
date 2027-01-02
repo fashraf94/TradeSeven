@@ -36,7 +36,7 @@ export const SLATE = Object.freeze([
     fact: 'Sells power in Texas, where the data centers are going.', drives: 'Texas needs more power every year.', size: 'It sells power to homes and businesses, most of all in Texas.', slows: 'A mild summer, or many new plants in Texas.', watch: 'Texas power prices' },
   { symbol: 'NVDA', name: 'Nvidia', groups: ['chips'], normalDayPct: 2.9, close: 187.65, studied: 0, setup: 'sideways', chart: 82, quality: 92, week: [1.1, -3.1, 1.9, -0.6, 2.1],
     fact: 'Makes the chips AI runs on.', drives: 'Almost everyone building AI buys its chips first.', size: 'Data center chips are most of its sales.', slows: 'Its biggest customers design their own chips.', watch: 'What big tech plans to spend' },
-  { symbol: 'AMD', name: 'AMD', groups: ['chips'], normalDayPct: 3.8, close: 213.9, studied: 0, setup: 'sideways', chart: 66, quality: 78, week: [-0.9, -4.2, 2.7, -1.4, 1.2],
+  { symbol: 'AMD', name: 'AMD', groups: ['chips'], normalDayPct: 3.8, close: 213.9, studied: 0, setup: 'sideways', chart: 66, quality: 78, week: [-0.9, -4.8, 2.7, -1.4, 1.2],
     fact: 'The second choice in AI chips.', drives: 'Big buyers want a second source for AI chips.', size: 'Data center chips are its biggest business.', slows: 'Buyers stay with Nvidia because the software is easier.', watch: 'New AI chip customers' },
   { symbol: 'AVGO', name: 'Broadcom', groups: ['chips', 'power'], normalDayPct: 3.3, close: 361.4, studied: 0, setup: 'up', chart: 81, quality: 88, week: [0.8, -0.9, 2.4, 0.3, -0.8],
     fact: 'Makes custom AI chips for the giants.', drives: 'Big tech pays it to design custom AI chips.', size: 'AI chips are growing fast next to its software business.', slows: 'It leans on a handful of very large customers.', watch: 'Its next custom chip customer' },
@@ -104,7 +104,43 @@ export const SLATE = Object.freeze([
     fact: 'People buy it in any market.', drives: 'It raises prices a little and people keep buying.', size: 'Drinks are all it sells.', slows: 'People cut back on sugar.', watch: 'How many drinks it sells' },
 ]);
 
-const BY_SYMBOL = new Map(SLATE.map((s) => [s.symbol, s]));
+/**
+ * The funds a plan can look at: SPY for the whole market, and one for each sector. They move like the stocks above, and
+ * nobody can play them. Their prices and moves are made up too.
+ */
+export const FUNDS = Object.freeze([
+  { symbol: 'SPY', name: 'the market', normalDayPct: 0.9, close: 684.2, setup: 'up', week: [0.7, -0.5, 0.9, 0.2, 1.1] },
+  { symbol: 'XLU', name: 'power companies', normalDayPct: 1.2, close: 43.8, setup: 'up', week: [1, -1.1, 0.9, 0.1, 1.6] },
+  { symbol: 'XLI', name: 'heavy industry', normalDayPct: 1.1, close: 157.3, setup: 'up', week: [1.2, -0.4, 0.8, 0.5, 1] },
+  { symbol: 'XLK', name: 'technology', normalDayPct: 1.5, close: 145.9, setup: 'turning', week: [0.8, -1.3, 1.6, -0.2, 1.4] },
+  { symbol: 'XLC', name: 'media', normalDayPct: 1.2, close: 118.6, setup: 'up', week: [0.4, 0.5, 0.2, 0.3, 0.8] },
+  { symbol: 'XLY', name: 'shopping', normalDayPct: 1.3, close: 120.4, setup: 'sideways', week: [0.1, 1.2, 0.6, 0.9, 1.6] },
+  { symbol: 'XLP', name: 'everyday brands', normalDayPct: 0.8, close: 78.9, setup: 'up', week: [0.5, 0.7, 0.1, 0.2, 0.9] },
+  { symbol: 'XLV', name: 'health care', normalDayPct: 0.9, close: 154.7, setup: 'turning', week: [0.8, 0.7, 0.3, -0.2, 0.9] },
+  { symbol: 'XLF', name: 'banks and money', normalDayPct: 1.1, close: 54.3, setup: 'up', week: [0.6, -0.5, 1.1, -0.2, 1.1] },
+  { symbol: 'XLE', name: 'oil and gas', normalDayPct: 1.4, close: 45.2, setup: 'falling', week: [0.9, -0.8, 0.4, 1.7, -0.2] },
+]);
+export const MARKET = 'SPY';
 
-/** One stock of the sample week. */
+/** Which fund a stock belongs to, as the app's own lists have it (api/_utils/rankingConfig.js and researchDirectory.js). */
+const IN_FUND = Object.entries({
+  XLU: ['VST', 'CEG', 'NRG'], XLI: ['GEV', 'ETN', 'PWR', 'CAT', 'BA'], XLK: ['NVDA', 'AMD', 'AVGO', 'MU', 'ANET', 'INTC', 'PLTR', 'CRWD', 'NOW', 'SHOP'], XLC: ['NFLX'],
+  XLY: ['AMZN', 'NKE', 'SBUX', 'MCD', 'RCL', 'DECK', 'TSLA'], XLP: ['COST', 'WMT', 'KO'], XLV: ['LLY', 'UNH', 'ISRG', 'JNJ'], XLF: ['JPM', 'COIN', 'HOOD', 'PYPL', 'V'], XLE: ['XOM', 'OXY'],
+});
+const FUND_OF = new Map(IN_FUND.flatMap(([fund, symbols]) => symbols.map((symbol) => [symbol, fund])));
+/** The symbol of the fund of a stock's sector. */
+export const fundOf = (symbol) => FUND_OF.get(symbol);
+
+/**
+ * What the last days before the week did to some of the charts (market.js SHAPES), beside their setup: resting under a
+ * high, through that high on Friday, back over an average, turned up after a hard fall, or under an old low and back.
+ */
+const LATELY = Object.entries({ rested: ['VST', 'MU', 'HOOD', 'CRWD', 'AMZN'], fresh: ['GEV', 'AVGO', 'RCL', 'NRG', 'PLTR', 'SHOP', 'COIN'], recovered: ['AMD', 'MCD', 'NOW'], washed: ['INTC', 'TSLA'], shaken: ['OXY', 'NKE'] });
+const LATELY_OF = new Map(LATELY.flatMap(([how, symbols]) => symbols.map((symbol) => [symbol, how])));
+/** How a stock's last four weeks are drawn: by what its last days did, else by its setup. */
+export const shapeOf = (symbol) => LATELY_OF.get(symbol) ?? stockOf(symbol).setup;
+
+const BY_SYMBOL = new Map([...SLATE, ...FUNDS].map((s) => [s.symbol, s]));
+
+/** One stock of the sample week, or one of its funds. */
 export const stockOf = (symbol) => BY_SYMBOL.get(symbol);

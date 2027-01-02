@@ -74,7 +74,7 @@ const ENDED = Object.freeze({ bank: say('It got there', 'The plan banked it for 
 export function decidedVoices(facts, symbol) {
   const { day, phase, step, state } = facts, call = state.calls[day];
   if (phase !== 'open' || call?.symbol !== symbol || !call.with || call.by === 'plan') return null;
-  const did = decisionOn(facts, day), goesOn = ['raise', 'run', 'keep'].includes(did), since = goesOn ? endedAs(facts.stockDay(symbol, day, step, facts.lineup(day).indexOf(symbol))) : null;
-  const acts = since ? ENDED[since] : ACTS[did](symbol), other = call.with === 'shadow' ? 'coach' : 'shadow';
+  const did = decisionOn(facts, day), goesOn = ['raise', 'run', 'keep'].includes(did), played = facts.stockDay(symbol, day, step, facts.lineup(day).indexOf(symbol)), since = goesOn ? endedAs(played) : null;
+  const acts = !since ? ACTS[did](symbol) : played.end.why === 'watch' ? say('It left early', `${played.end.by} turned down, so the plan left.`) : ENDED[since], other = call.with === 'shadow' ? 'coach' : 'shadow';
   return { [call.with]: acts, [other]: call.by === 'both' ? say('Same here', since ? 'We both wanted to go on.' : 'We both wanted this.') : say('I am in', goesOn && !since ? 'One team. I will watch it with you.' : 'One team. We move on together.') };
 }

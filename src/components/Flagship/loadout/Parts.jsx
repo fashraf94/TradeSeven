@@ -24,11 +24,11 @@ const WIDE = {
  * @param {Object} sheet what ../model/loadoutModel.js coachSheet works out
  */
 export function CoachDetails({ sheet, wide = false, on }) {
-  const { drafts, atTwo, pushes, push, pushLine, plans, habits } = sheet, at = wide ? WIDE : PHONE, small = { ...at.small, color: C.ink2 };
+  const { drafts, atTwo, looksFor, pushes, push, pushLine, plans, habits } = sheet, at = wide ? WIDE : PHONE, small = { ...at.small, color: C.ink2 };
   const fact = (title, text) => <div><div style={small}>{title}</div><div style={at.fact}>{text}</div></div>;
   return (
     <>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>{fact('Drafts', drafts)}{fact('On a close call', atTwo)}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>{fact('Drafts', drafts)}{fact('On a close call', atTwo)}<div style={{ gridColumn: '1 / -1', marginTop: -6 }}>{fact('Looks for these patterns first', looksFor)}</div></div>
       {wide && <h2 style={{ ...H2, marginTop: 22 }}>How hard it pushes</h2>}
       <Choices label="How hard it pushes" options={pushes} value={push} onPick={(next) => on.tune({ push: next })} radius={15} on={C.gold} onInk={C.onGold} {...at.push} />
       <div style={{ ...at.said, color: C.ink2 }}>{pushLine}<br /><span style={{ fontWeight: 600, color: C.ink }}>{plans}</span></div>

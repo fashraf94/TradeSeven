@@ -4,11 +4,12 @@
 // also guards that the sample stays Node-clean. Nothing here is mocked but the
 // clock: the store's timers run on vitest's fake ones.
 //
-// The acceptance test is the mockup's usual week: 709 to 612, once in jumps
-// (motion turned down) and once on the week's own clocks. Ten weeks of dice
-// are written down as they ended on December 31, 2026, after 200 such weeks had
-// been compared with the mockup's own engine. (The two reviews after that mended
-// what five of them had run into.) A change anywhere in the sample moves one.
+// The acceptance test is the mockup's usual week, once in jumps (motion turned
+// down) and once on the week's own clocks. In the mockup it ended 709 to 612, and
+// ../flagship.test.js still plays it that way with the plans it had. Since every
+// plan rests on the stock's chart (../patterns.js, ../lines.js) the same picks and
+// answers come to 726 to 590. Ten weeks of dice are written down as they ended on
+// January 1, 2027. A change anywhere in the sample moves one.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECK as CHECK_RULE, STARS } from '../rules.js';
@@ -41,9 +42,9 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('the usual week of the mockup', () => {
-  const ended = { week: { mine: 709, theirs: 612 }, days: [{ mine: 215, theirs: 112 }, { mine: -43, theirs: 173 }, { mine: 164, theirs: 50 }, { mine: 87, theirs: 87 }, { mine: 286, theirs: 190 }] };
+  const ended = { week: { mine: 726, theirs: 590 }, days: [{ mine: 219, theirs: 92 }, { mine: -30, theirs: 173 }, { mine: 164, theirs: 50 }, { mine: 87, theirs: 87 }, { mine: 286, theirs: 188 }] };
 
-  it('ends 709 to 612 in jumps, for somebody who asked for less motion', () => {
+  it('ends 726 to 590 in jumps, for somebody who asked for less motion', () => {
     const { act, facts, state } = open({ calm: true });
     act.enterDraft();
     while (state().picks.length < PICKS) act.draft(USUAL.draft(facts()));
@@ -52,14 +53,14 @@ describe('the usual week of the mockup', () => {
     expect(facts().lineup(MONDAY)).toEqual(['GEV', 'RCL', 'VST', 'MU', 'HOOD', 'ETN', 'AVGO']);
 
     act.play();
-    expect(facts()).toMatchObject({ day: MONDAY, step: CHECK, phase: 'check', today: { mine: 124, theirs: 65 } });
+    expect(facts()).toMatchObject({ day: MONDAY, step: CHECK, phase: 'check', today: { mine: 124, theirs: 59 } });
     expect(facts().check(MONDAY)).toMatchObject({ symbol: 'GEV', reached: false, views: { shadow: 'bank', coach: 'keep' } });
     act.answer(USUAL.monday);
     expect(facts()).toMatchObject({ day: MONDAY, phase: 'after', week: ended.days[0] });
-    expect(facts().callWorth(MONDAY)).toMatchObject({ symbol: 'GEV', how: 'keep', by: 'you', with: 'coach', worth: 83, right: 'coach' });
+    expect(facts().callWorth(MONDAY)).toMatchObject({ symbol: 'GEV', how: 'keep', by: 'you', with: 'coach', worth: 87, right: 'coach' });
 
     act.play();
-    expect(facts()).toMatchObject({ day: 2, phase: 'before', lead: -113, behind: true, question: 'up' });
+    expect(facts()).toMatchObject({ day: 2, phase: 'before', lead: -76, behind: true, question: 'up' });
     expect(facts().answer()).toMatchObject({ shadow: 'NRG', coach: 'SHOP' });
     expect(USUAL.wednesday(act)).toMatchObject({ ok: true });
     expect(facts().lineup(2)).toEqual(['GEV', 'RCL', 'MU', 'ETN', 'AVGO', 'NRG', 'VST']); // one night before it can be a Star
@@ -141,7 +142,7 @@ describe('ten weeks of dice', () => {
     days.map((d) => `${d.mine}:${d.theirs}`).join(' '),
   ].join(' | ');
 
-  it('end the way they ended on December 31, 2026', () => {
+  it('end the way they ended on January 1, 2027', () => {
     const lines = Array.from({ length: 10 }, (_, k) => {
       const { game, facts, leave } = open();
       playAtRandom({ game, random: dice(k + 1), wait: (ms) => vi.advanceTimersByTime(ms), look: () => {} });
@@ -150,16 +151,16 @@ describe('ten weeks of dice', () => {
     });
     expect(lines).toMatchInlineSnapshot(`
       [
-        "degen | aggressive | steady | nobody signed | 0 keep COIN (you), 4 bank DECK (you) | 89:112 -18:173 256:50 5:87 264:190",
-        "analyst | aggressive | shop | ANET for AVGO | 0 bank ETN (you), 4 keep SHOP (you) | 107:112 47:173 75:50 91:87 224:190",
-        "analyst | measured | steady | nobody signed | 0 bank XOM (you), 4 bank KO (away) | 95:112 0:173 85:50 27:87 208:190",
-        "guardian | measured | power | nobody signed | 0 keep GEV (you), 4 bank COST (you) | 124:112 27:173 157:50 -26:87 221:190",
-        "analyst | standard | power | VST for V | 0 bank GEV (order), 4 bank AMZN (order) | 102:112 -54:173 222:50 33:87 170:190",
-        "degen | measured | shop | GEV for COST | 0 bank COIN (you), 4 bank SHOP (you) | 196:112 -98:173 179:50 -23:87 325:190",
-        "momentum_chaser | aggressive | shop | DECK for ANET | 0 keep GEV (away), 4 keep SHOP (order) | 193:112 48:173 95:50 103:87 286:190",
-        "momentum_chaser | aggressive | shop | ETN for AMZN | 0 keep GEV (you), 4 bank SHOP (away) | 270:112 -112:173 121:50 24:87 236:190",
-        "contrarian | aggressive | steady | nobody signed | 0 keep CAT (you), 4 keep KO (you) | 85:104 89:97 46:89 137:55 206:254",
-        "degen | aggressive | shop | nobody signed | 0 bank COIN (you), 4 keep DECK (you) | 98:112 -7:173 250:50 6:87 292:190",
+        "degen | aggressive | steady | nobody signed | 0 keep COIN (you), 4 bank DECK (you) | 89:92 -18:173 256:50 5:87 264:188",
+        "analyst | aggressive | shop | ANET for AVGO | 0 bank ETN (you), 4 keep SHOP (you) | 107:92 47:173 75:50 91:87 224:188",
+        "analyst | measured | steady | nobody signed | 0 bank XOM (you), 4 bank KO (away) | 95:92 0:173 85:50 27:87 208:188",
+        "guardian | measured | power | nobody signed | 0 keep GEV (you), 4 bank COST (you) | 124:92 -5:173 157:50 -26:87 221:188",
+        "analyst | standard | power | VST for V | 0 bank GEV (order), 4 bank AMZN (order) | 102:92 -46:173 222:50 33:87 170:188",
+        "degen | measured | shop | GEV for COST | 0 bank COIN (you), 4 bank SHOP (you) | 196:92 -96:173 179:50 -23:87 323:188",
+        "momentum_chaser | aggressive | shop | DECK for ANET | 0 keep GEV (away), 4 keep SHOP (order) | 193:92 10:173 95:50 103:87 286:188",
+        "momentum_chaser | aggressive | shop | ETN for AMZN | 0 keep GEV (you), 4 bank SHOP (away) | 270:92 -112:173 121:50 24:87 236:188",
+        "contrarian | aggressive | steady | nobody signed | 0 keep CAT (you), 4 keep KO (you) | 85:84 89:97 46:89 137:55 206:252",
+        "degen | aggressive | shop | nobody signed | 0 bank COIN (you), 4 keep DECK (you) | 98:92 -15:173 250:50 6:87 292:188",
       ]
     `);
   });
@@ -718,34 +719,63 @@ describe('the plans', () => {
 
 describe('a word on a plan', () => {
   it('changes nothing when the plan plays that way already', () => {
-    const { act, state } = open({ startAt: 'wednesday', calm: true });
-    act.setStyle('GEV', 'balanced');
-    act.setEveryStyle('balanced');
-    expect(state().styles).toEqual({});
+    const { act, facts, state } = open({ startAt: 'wednesday', calm: true }), words = () => Object.entries(state().styles).map(([symbol, said]) => `${symbol} ${said.length}`);
+    expect(facts().roster(2).filter((s) => facts().styleAt(s) === 'bold')).toEqual(['GEV', 'RCL', 'AVGO']); // as the coach wrote them: each broke out to a new high
     act.setStyle('GEV', 'bold');
-    act.setEveryStyle('bold');
-    expect(state().styles.GEV).toHaveLength(1);
-    expect(state().styles.RCL).toHaveLength(1);
+    act.setEveryStyle();
+    expect(words()).toEqual([]);
+    act.setEveryStyle('balanced');
+    expect(words()).toEqual(['GEV 1', 'RCL 1', 'AVGO 1']);
+    act.setStyle('GEV', 'safe');
+    act.setEveryStyle('safe');
+    expect(words().sort()).toEqual(['AVGO 2', 'ETN 1', 'GEV 2', 'HOOD 1', 'MU 1', 'RCL 2', 'VST 1']);
   });
 
   it('leaves the ones before it standing, so there is a way back to how the plan was', () => {
     const { act, facts } = open({ startAt: 'wednesday', calm: true }), was = (symbol) => [facts().styleAt(symbol), facts().styleBefore(symbol), facts().cameAs(symbol)];
-    act.sign('NRG', 'HOOD', 'bold');
-    expect(was('NRG')).toEqual(['bold', 'balanced', 'bold']);
+    act.sign('NRG', 'HOOD', 'balanced');
+    expect(was('NRG')).toEqual(['balanced', 'bold', 'balanced']);
     act.setStyle('NRG', 'safe');
-    expect(was('NRG')).toEqual(['safe', 'bold', 'bold']); // it came Bold, and it never played Balanced
-    act.setStyle('GEV', 'safe'); act.setStyle('GEV', 'bold');
-    expect(was('GEV')).toEqual(['bold', 'safe', 'balanced']);
-    expect(was('RCL')).toEqual(['balanced', 'balanced', 'balanced']);
+    expect(was('NRG')).toEqual(['safe', 'balanced', 'balanced']); // it came Balanced, and it never played Bold
+    act.setStyle('GEV', 'safe'); act.setStyle('GEV', 'balanced');
+    expect(was('GEV')).toEqual(['balanced', 'safe', 'bold']);
+    expect(was('MU')).toEqual(['balanced', 'balanced', 'balanced']);
+  });
+
+  it('back to what the coach wrote gives the plan back to the coach: the next morning it writes it anew, while a word of the player stays', () => {
+    const friday = (...words) => {
+      const { act, facts, state } = open({ startAt: 'wednesday', calm: true });
+      words.forEach((style) => (style === 'all' ? act.setEveryStyle() : act.setStyle('AVGO', style)));
+      const said = (state().styles.AVGO || []).map((w) => w.style);
+      act.setOrder('check', 'keep');
+      act.play();
+      return [said, [2, 3, 4].map((d) => facts().styleAt('AVGO', d)), facts().cameAs('AVGO', 4)];
+    };
+    expect(friday()).toEqual([[], ['bold', 'balanced', 'balanced'], 'balanced']); // on Thursday morning its break is old news, and the coach goes by the climb
+    expect(friday('safe', 'bold')).toEqual([['safe', null], ['bold', 'balanced', 'balanced'], 'balanced']);
+    expect(friday('safe', 'all')).toEqual([['safe', null], ['bold', 'balanced', 'balanced'], 'balanced']);
+    expect(friday('balanced')).toEqual([['balanced'], ['balanced', 'balanced', 'balanced'], 'balanced']);
+    expect(friday('safe')).toEqual([['safe'], ['safe', 'safe', 'safe'], 'balanced']);
+  });
+
+  it('all seven at once go back to the way they came, a signed one to the plan it was signed with', () => {
+    const { act, facts } = open({ startAt: 'wednesday', calm: true }), all = () => facts().roster(2).map((s) => `${s} ${facts().styleAt(s)}`);
+    act.sign('NRG', 'HOOD', 'balanced');
+    const came = all();
+    expect(came).toEqual(['GEV bold', 'RCL bold', 'MU balanced', 'VST balanced', 'ETN balanced', 'NRG balanced', 'AVGO bold'].sort((a, b) => came.indexOf(a) - came.indexOf(b)));
+    act.setEveryStyle('safe'); act.setStyle('MU', 'bold');
+    expect(all().filter((line) => came.includes(line))).toEqual([]);
+    act.setEveryStyle();
+    expect(all()).toEqual(came);
   });
 
   it('waits for the answer when the two agents are arguing about that very plan', () => {
     const { act, facts } = open({ startAt: 'check', calm: true });
     expect(facts().check(MONDAY).symbol).toBe('GEV');
     act.setStyle('GEV', 'safe');
-    expect(facts().styleAt('GEV')).toBe('balanced');
-    act.setEveryStyle('bold');
-    expect(facts().roster(0).map((s) => facts().styleAt(s))).toEqual(facts().roster(0).map((s) => (s === 'GEV' ? 'balanced' : 'bold')));
+    expect(facts().styleAt('GEV')).toBe('bold');
+    act.setEveryStyle('balanced');
+    expect(facts().roster(0).map((s) => facts().styleAt(s))).toEqual(facts().roster(0).map((s) => (s === 'GEV' ? 'bold' : 'balanced')));
     act.answer('coach');
     act.setStyle('GEV', 'safe');
     expect(facts().styleAt('GEV')).toBe('safe');
@@ -842,7 +872,7 @@ describe('the ways in', () => {
     const { facts } = open({ startAt });
     expect(facts()).toMatchObject({
       loadout: { stage: 'loadout' }, draft: { stage: 'draft', phase: 'before' }, monday: { stage: 'week', day: 0, phase: 'before' },
-      check: { stage: 'week', day: 0, step: CHECK, phase: 'check' }, wednesday: { stage: 'week', day: 2, phase: 'before', lead: -113 },
+      check: { stage: 'week', day: 0, step: CHECK, phase: 'check' }, wednesday: { stage: 'week', day: 2, phase: 'before', lead: -76 },
     }[startAt]);
   });
 
@@ -864,7 +894,7 @@ describe('the ways in', () => {
       const { act, facts } = open({ startAt, calm: true });
       if (startAt === 'monday') act.play();
       act.answer('coach');
-      expect(facts().today).toEqual({ mine: 215, theirs: 112 });
+      expect(facts().today).toEqual({ mine: 219, theirs: 92 });
       expect(facts().step).toBe(CLOSE);
     }
   });

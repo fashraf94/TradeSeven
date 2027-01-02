@@ -15,10 +15,15 @@
 // it matters the rule takes the careful side: a bar that touches both of a
 // plan's prices got out, and one that touches a bust and the bank price had the
 // bust first.
+//
+// Where the two prices are comes from the plan's style and from the stock's own
+// chart of that morning (lines.js). A safe plan also watches SPY and the fund
+// of the stock's sector, and leaves when one of them turns down.
 
 import { calculateAssetScoreV3 } from '../utils/baggerBombUtils.js';
 import { BAGGER_TIERS } from '../constants/baggerBombScoring.js';
-import { CHECK, DEFAULT_STYLE, STYLES } from './rules.js';
+import { leansOn } from './lines.js';
+import { CHECK, DEFAULT_STYLE, TURN } from './rules.js';
 
 const BOMBS = BAGGER_TIERS.map((tier) => tier.multiplier);
 
@@ -47,14 +52,15 @@ function score({ symbol, role, normalDayPct }, pct, hi, lo) {
  * bank price rounds up and the get-out price down, so a plan that reaches the
  * price on the screen has always reached the bomb it was aimed at.
  * @param {number|null} [raiseTo] the bomb a raised plan now aims at; null = none left, it runs to the close
+ * @param {Array|null} [lines]    the lines of the stock's chart that morning (lines.js); without them the style's usual distances stand
  */
-export function planPrices({ start, normalDayPct, style = DEFAULT_STYLE, raiseTo }) {
-  const s = STYLES[style], to = raiseTo === undefined ? s.bank : raiseTo;
+export function planPrices({ start, normalDayPct, style = DEFAULT_STYLE, raiseTo, lines = null }) {
+  const { bank, out } = leansOn({ start, normalDayPct, style, lines }), to = raiseTo === undefined ? bank.days : raiseTo;
   const at = (days) => start * (1 + (days * normalDayPct) / 100) * 100;
   return {
     start,
     bank: to === null ? null : Math.ceil(at(to) - 1e-6) / 100,
-    out: Math.floor(at(-s.out) + 1e-6) / 100,
+    out: Math.floor(at(-out.days) + 1e-6) / 100,
   };
 }
 
@@ -62,17 +68,32 @@ export function planPrices({ start, normalDayPct, style = DEFAULT_STYLE, raiseTo
  * What a plan is worth in a role, at the very prices it shows: its points if it works (null when it runs to the close),
  * and if it fails. While its day is on, say how far the stock has been (`hi` and `lo`, in normal days, as playDay gives
  * them) and where it is (`now`, a price): a bomb or a bust that was reached stays, and a plan that already has one of its
- * prices behind it ends at the price of the moment, so then both are the same.
+ * prices behind it ends at the price of the moment, so then both are the same. So does a safe one when something it
+ * watches has turned (`turned`, the answer of turnedBy).
  */
-export function planWorth({ symbol, role, normalDayPct, hi = 0, lo = 0, now = null, ...plan }) {
+export function planWorth({ symbol, role, normalDayPct, hi = 0, lo = 0, now = null, turned = null, ...plan }) {
   const { start, bank, out } = planPrices({ normalDayPct, ...plan });
   const at = (price) => {
     const pct = moveOf(price, start), x = daysOf(pct, normalDayPct);
     return score({ symbol, role, normalDayPct }, pct, Math.max(hi, x), Math.min(lo, x)).totalPoints;
   };
-  const ends = now === null ? null : endsAt(now, { bank, out })?.price ?? null;
+  const ends = now === null ? null : endsAt(now, { bank, out })?.price ?? (turned ? now : null);
   return { works: bank === null ? null : at(ends ?? bank), fails: at(ends ?? out) };
 }
+
+/** The price at which SPY or a sector fund has turned down: a part of its own normal day under its last close, in whole cents. */
+export const turnPrice = ({ lastClose, normalDayPct }) => Math.floor(lastClose * (100 - TURN * normalDayPct) + 1e-6) / 100;
+/**
+ * Which of the funds a safe plan watches has turned down by a moment: its last whole bar closed at that price or under it.
+ * Null while none has. (Their bars and the stock's start at the same times, so a bar is whole once the next one starts.)
+ * @param {Array<{ symbol: string, lastClose: number, normalDayPct: number, bars: Array }>} watch
+ */
+export function turnedBy(watch, at, session) {
+  const last = ({ bars }) => (bars || []).filter((b) => isBar(b) && b.at >= session.openMs && b.at < at).reduce((late, b) => (!late || b.at > late.at ? b : late), null);
+  return (watch || []).find((fund) => isPrice(fund.lastClose) && isPrice(fund.normalDayPct) && last(fund) && cents(last(fund).close) <= turnPrice(fund)) ?? null;
+}
+/** The only plans that watch them. */
+const WATCHES = 'safe';
 
 /** The last word on a plan's style at a moment. `styles` is [{ at, style }] in order; the first one stands from the bell. */
 const styleAt = (styles, at) => styles.reduce((now, s) => (s.at <= at ? s : now), { at: -Infinity, style: DEFAULT_STYLE }).style;
@@ -95,8 +116,10 @@ export const raisedFrom = (styles, at) => styleAt(styles.filter((s) => s.at < at
  * @param {number|null} [day.close]  the official close, once there is one: the day's last price
  * @param {Object|null} [day.call]   what was decided about THIS stock at the check (settleCheck's answer);
  *                                   null when replaying a moment before it
+ * @param {Array|null} [day.lines]   the lines of its chart that morning (lines.js)
+ * @param {Array|null} [day.watch]   SPY and the fund of its sector, for as long as its plan is safe (turnedBy)
  */
-export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = false, styles = [], session, bars, close = null, call = null }) {
+export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = false, styles = [], session, bars, close = null, call = null, lines = null, watch = null }) {
   const day = (bars || []).filter((b) => isBar(b) && b.at >= session.openMs && b.at < session.closeMs).sort((a, b) => a.at - b.at);
   if (isPrice(close)) day.push({ at: session.closeMs, open: close, high: close, low: close, close });
   const start = firstDay ? day[0]?.open : lastClose;
@@ -106,7 +129,7 @@ export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = fals
   const x = (price) => daysOf(moveOf(price, start), normalDayPct);
   let hi = 0, lo = 0, end = null, raised = null, waiting = call;
   const see = (price) => { hi = Math.max(hi, x(price)); lo = Math.min(lo, x(price)); };
-  const finish = (why, at, price) => { see(price); end = { why, at, price }; };
+  const finish = (why, at, price, by) => { see(price); end = { why, at, price, ...(by && { by }) }; };
 
   /** The decision takes effect at the first price there is after it. A plan that ended by itself before that stays ended. */
   const decide = (price) => {
@@ -121,9 +144,10 @@ export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = fals
   for (const bar of day) {
     if (waiting && bar.at >= waiting.at) decide(bar.open);
     if (end) continue;
-    const style = styleAt(styles, bar.at), plan = planPrices({ start, normalDayPct, style, raiseTo: raised?.from === style ? raised.to : undefined });
-    const opens = endsAt(bar.open, plan);
+    const style = styleAt(styles, bar.at), plan = planPrices({ start, normalDayPct, style, lines, raiseTo: raised?.from === style ? raised.to : undefined });
+    const opens = endsAt(bar.open, plan), turned = !opens && style === WATCHES && bar.at < session.closeMs ? turnedBy(watch, bar.at, session) : null;
     if (opens) finish(opens.why, bar.at, opens.price);
+    else if (turned) finish('watch', bar.at, bar.open, turned.symbol);
     else if (endsAt(bar.low, plan)?.why === 'out') { see(bar.open); finish('out', bar.at, plan.out); }
     else if (endsAt(bar.high, plan)?.why === 'bank') { see(bar.open); see(bar.low); finish('bank', bar.at, plan.bank); }
     else { see(bar.high); see(bar.low); }
@@ -136,7 +160,7 @@ export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = fals
   return { // x, hi and lo are distances from the start, in normal days
     symbol, role, status: end ? 'ended' : 'open',
     style: styleAt(styles, day[day.length - 1].at),
-    start, end, // how the plan ended, or null: { why: 'bank' | 'out' | 'call', at, price }
+    start, end, // how the plan ended, or null: { why: 'bank' | 'out' | 'call' | 'watch', at, price }, and for a watch `by`, the fund that turned
     price, pct, x: x(price), // what counts for the player
     now: { price: last, x: x(last) }, // where the stock itself is
     hi, lo, points: s.totalPoints, bonus: s.bonusPoints, badges: s.badges,
@@ -146,7 +170,8 @@ export function playDay({ symbol, role, normalDayPct, lastClose, firstDay = fals
 /**
  * The one plan the team talks about at the check: the stock furthest along
  * whose plan is still open, or reached its bank price in the half hour before
- * and is still at it or above. Null when there is none.
+ * and is still at it or above. Null when there is none. A safe plan that is
+ * about to leave, because a fund it watches has just turned, is none to talk about.
  *
  * @param {Array} seven the seven days as playDay takes them, in lineup order
  * @returns {{ symbol, place, x, reached, raiseTo, choices }|null}
@@ -156,7 +181,7 @@ export function planAtCheck(seven, checkMs) {
     const p = playDay({ ...day, call: null, close: null, bars: (day.bars || []).filter((b) => b?.at < checkMs) });
     if (p.status === 'no_data') return null;
     const reached = p.end?.why === 'bank' && p.end.at >= checkMs - CHECK.reachedWithinMs && cents(p.now.price) >= cents(p.end.price);
-    if (p.end && !reached) return null;
+    if ((p.end && !reached) || (p.style === WATCHES && turnedBy(day.watch, checkMs, day.session))) return null;
     return {
       symbol: day.symbol, place, x: p.now.x, reached,
       raiseTo: reached ? BOMBS.find((k) => k > Math.max(p.now.x, p.x)) ?? null : null,

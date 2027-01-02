@@ -5,6 +5,7 @@
 // day (src/flagship/plan.js playDay); nothing here works out a point.
 
 import { BOMBS, BUSTS, chartWords, inPoints, percent, signed } from '../words';
+import { patternName } from './patternModel';
 import { endedAs } from './planModel';
 
 const EPS = 1e-9;
@@ -50,8 +51,11 @@ export const faceLabel = (facts, face, whose) => [face.symbol, whose, ...(face.s
 
 /** Why a stock has no price on a day that runs or has run. */
 export const noPrice = ({ step, closeStep }) => (step >= closeStep ? 'Did not trade' : 'No price yet');
-/** What stands under a fuse: how the day stands, and before the bell what the chart looks like. `is` says how to color it. */
-export const underFuse = (facts, { symbol, state, stands }) => (state !== 'waiting' ? { is: stands.is, text: standsText(stands) } : { is: 'chart', text: facts.started ? noPrice(facts) : chartWords(facts, symbol) });
+/** What stands under a fuse: how the day stands, and before the bell the pattern our plan rests on, else what the chart looks like. `is` says how to color it. */
+export function underFuse(facts, { symbol, state, stands, mine }) {
+  if (state !== 'waiting') return { is: stands.is, text: standsText(stands) };
+  return { is: 'chart', text: facts.started ? noPrice(facts) : (mine && patternName(facts, symbol, facts.styleAt(symbol), facts.day)) || chartWords(facts, symbol) };
+}
 
 /** 'BaggerBomb +15', 'BaggerBomb +15, Bust \u221210', '1.2% to Double Bagger', 'Banked', 'At the close'. */
 export function standsText({ is, name, points, away, then }) {

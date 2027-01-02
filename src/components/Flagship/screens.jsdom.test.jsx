@@ -334,6 +334,9 @@ describe('the marks of the week', () => {
     look(game.snapshot());
     press(/^Side with Shadow/);
     look(game.snapshot());
+    const kept = show(ROOMY, { startAt: 'check', calm: true });
+    press(/^Side with Coach/);
+    look(kept.snapshot()); // a bold plan runs on after its first bomb
     look(changed(ROOMY, 'check', (facts) => ({ stockDay: (symbol, ...asked) => ({ ...facts.stockDay(symbol, ...asked), ...(symbol === 'MU' && { end: null, lo: -1.1 }) }) }))()); // a bold plan holds through a Bust
     expect(Object.keys(inks).filter((is) => !told.has(is))).toEqual([]);
   });
@@ -465,7 +468,7 @@ describe('the marks of the week', () => {
 });
 
 describe('what the player\'s call was worth', () => {
-  it.each([['Coach', '+83', [C.up, C.bank]], ['Shadow', '\u221283', [C.down, C.out]]])('has its color wherever it is told, after siding with %s', (who, worth, [told, paid]) => {
+  it.each([['Coach', '+87', [C.up, C.bank]], ['Shadow', '\u221287', [C.down, C.out]]])('has its color wherever it is told, after siding with %s', (who, worth, [told, paid]) => {
     const inks = (name) => buttons(name).flatMap((b) => inside(b, 'span')).filter((el) => !el.children.length && el.textContent === worth).map((el) => el.style.color);
     show(PHONE, { startAt: 'check', calm: true });
     [/^Huddle/, new RegExp(`^Side with ${who}`), 'Close the Huddle', /Go to Wednesday$/, /^Huddle/].forEach((name) => press(name));
@@ -544,7 +547,7 @@ describe('the room the game has', () => {
     expect(head()).toBe('106px');
     press('GEV, your Star');
     const sheet = document.querySelector('section[aria-label="GEV"]').getAttribute('style');
-    expect(sheet).toContain('max-height: max(100% - 118px, min(100% - 16px, 300px))');
+    expect(sheet).toContain('max-height: max(100% - 118px, min(100% - 16px, 320px))');
   });
 
   it('leaves half the tab in sight when a stock was picked up, so that it can trade places with one it does not cover', () => {
@@ -559,7 +562,7 @@ describe('the room the game has', () => {
     show(PHONE, { startAt: 'check' }); // the lineup is locked: a tap only looks
     press('Lineup');
     press(/^GEV, Star/);
-    expect(most('GEV')).toBe('max(100% - 118px, min(100% - 16px, 300px))');
+    expect(most('GEV')).toBe('max(100% - 118px, min(100% - 16px, 320px))');
   });
 
   it.each(SCREENS.slice(1))('folds the match to one line while a stock\'s page is open under it, on %s', async (_, width) => {
@@ -913,7 +916,7 @@ describe('the bombs of one day', () => {
 });
 
 describe('the chart', () => {
-  const page = (game, symbol) => pageModel(game.snapshot(), symbol, START), cards = () => all('button[aria-pressed]').map((b) => [said(b), b.getAttribute('aria-pressed')]).slice(-2);
+  const page = (game, symbol) => pageModel(game.snapshot(), symbol, START), cards = () => buttons(/^(Patterns|Levels|Coach checks) /).map((b) => [said(b), b.getAttribute('aria-pressed')]);
 
   it('draws the prices of a plan where there is one, and the price it waits for', async () => {
     const game = showAs(PHONE, 'contrarian', 'measured', 'power');
@@ -934,13 +937,13 @@ describe('the chart', () => {
     play.play();
     play.play();
     play.answer('shadow');
-    const { state } = snapshot(), { symbol } = state.calls[4], levels = (calls) => { const facts = factsOf({ ...state, phase: 'open', step: 10, calls: { ...state.calls, ...calls } }); draw(ChartView, { facts, page: pageModel(facts, symbol, START) }); return [/reward/.test(text()), /The close/.test(text())]; };
+    const { state } = snapshot(), { symbol } = state.calls[4], levels = (calls) => { const facts = factsOf({ ...state, phase: 'open', step: 10, calls: { ...state.calls, ...calls } }); draw(ChartView, { facts, page: pageModel(facts, symbol, START) }); press(/^Levels/); return [/reward/.test(text()), /The close/.test(text())]; };
     expect(levels({})).toEqual([true, false]);
     expect(levels({ 4: { ...state.calls[4], how: 'raise', raiseTo: null } })).toEqual([false, true]);
     await loaded();
   });
 
-  it('draws days or weeks, and has two cards under it', async () => {
+  it('draws days or weeks, and has three cards under it', async () => {
     const game = show(PHONE, { startAt: 'monday' });
     [/^GEV, /, /^See the plan/, 'Chart'].forEach((name) => press(name));
     await loaded();
@@ -948,9 +951,11 @@ describe('the chart', () => {
     act(() => { lastChart().onTimeframeChange('1W'); });
     expect(lastChart().timeframe).toBe('1W');
     expect(lastChart().ohlcvData).toEqual(chartModel(game.snapshot(), page(game, 'GEV'), '1W').bars);
-    expect(cards()).toEqual([['Levels the plan', 'true'], [expect.stringMatching(/^Coach checks \d of 3$/), 'false']]);
+    expect(cards()).toEqual([['Patterns 3 today', 'true'], ['Levels the plan', 'false'], [expect.stringMatching(/^Coach checks \d of 3$/), 'false']]);
     press(/^Coach checks/);
-    expect(cards().map(([, on]) => on)).toEqual(['false', 'true']);
+    expect([cards().map(([, on]) => on), has(/^Play /)]).toEqual([['false', 'false', 'true'], false]);
+    press(/^Levels/);
+    expect([cards().map(([, on]) => on), /The plan's levels/.test(text())]).toEqual([['false', 'true', 'false'], true]);
   });
 
   it('takes nothing with it when it cannot be drawn, and can be tried again', async () => {
@@ -960,7 +965,7 @@ describe('the chart', () => {
     for (const once of ['the first time', 'the second time']) {
       await loaded();
       expect([once, new Set(caught.splice(0)), says()]).toEqual([once, new Set(['this chart cannot be drawn']), ['The chart did not load']]);
-      expect(cards()).toHaveLength(2);
+      expect(cards()).toHaveLength(3);
       if (once === 'the second time') breakChart(false);
       press('Try again');
       expect(document.activeElement.getAttribute('aria-label')).toBe('Chart'); // the button is gone, the keyboard is still in the view
@@ -972,7 +977,7 @@ describe('the chart', () => {
 
   it('says so when a stock has no candles yet', () => {
     const facts = show(PHONE, { startAt: 'monday' }).snapshot(), view = draw(ChartView, { facts: { ...facts, candles: () => [] }, page: pageModel(facts, 'GEV', START) });
-    expect(said(view)).toMatch(/^No candles yet Levels/);
+    expect(said(view)).toMatch(/^No candles yet Patterns \d today Levels/);
     expect(has('Try again')).toBe(false);
   });
 
@@ -1268,7 +1273,7 @@ describe('what the Huddle says about the week', () => {
   it('one dial for all seven counts from tomorrow once today\'s plans are done', () => {
     const game = createSampleGame({ startAt: 'check' });
     game.act.answer('shadow'); // he banks GEV
-    const facts = game.snapshot(), line = (day) => { draw(PlansPart, { facts: { ...facts, lineup: () => day }, on: {} }); return text().includes('Today is done. This counts from Tuesday.'); };
+    const facts = game.snapshot(), line = (day) => { draw(PlansPart, { facts: { ...facts, lineup: () => day, ours: () => [] }, on: {} }); return text().includes('Today is done. This counts from Tuesday.'); };
     expect([facts.phase, line(['GEV']), line(['GEV', 'MU'])]).toEqual(['open', true, false]);
   });
 

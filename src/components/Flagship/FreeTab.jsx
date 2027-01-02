@@ -149,7 +149,7 @@ function CardActions({ card, room, left, size: { act, room: roomSize }, on }) {
 }
 
 function AnswerCard({ model, coach, direction, size, wide, on, boxRef }) {
-  const { card, picks, room, left } = model, { symbol, name, inDirection, head, lately, tint: side, plan, planTitle, planLine, waits, making, shadow, coach: gold } = card, ink = side === 'coach' ? 'gold' : 'teal', { card: set } = size;
+  const { card, picks, room, left } = model, { symbol, name, inDirection, head, lately, tint: side, plan, rests, planTitle, planLine, waits, making, shadow, coach: gold } = card, ink = side === 'coach' ? 'gold' : 'teal', { card: set } = size;
   return (
     <section ref={boxRef} tabIndex={-1} aria-label={`${symbol}${name ? `, ${name}` : ''}`} style={{ position: 'relative', marginTop: 10, padding: set.pad, borderRadius: set.radius, border: `1.5px solid ${tint(ink, 42)}`, background: `linear-gradient(150deg, ${wash(ink, 17)} 0%, ${wash('white', 3)} 58%)`, overflow: 'hidden', outline: 'none' }}>
       {picks && <Picks picks={picks} coach={coach} size={size.picks} onPick={on.look} />}
@@ -166,6 +166,7 @@ function AnswerCard({ model, coach, direction, size, wide, on, boxRef }) {
         {plan && (
           <div style={{ flex: 'none', textAlign: 'right' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 7, ...type(...set.plan, 700) }}><Boldness level={plan.bold} height={set.bars} />{planTitle}</div>
+            {rests && <div style={{ ...type(...set.name, 600), whiteSpace: 'nowrap' }}>{rests.name}</div>}
             <div style={{ ...type(...set.name), color: waits ? C.gold : C.ink2 }}>{planLine}</div>
           </div>
         )}
@@ -173,6 +174,7 @@ function AnswerCard({ model, coach, direction, size, wide, on, boxRef }) {
       <div style={{ marginTop: set.under }}>
         {plan ? <PlanCard plan={plan} {...set.ends} /> : <div><EmptyPlan working={!!making} /><div style={{ marginTop: 10, ...type(...set.none, 600) }}>{making || `Nobody has written a plan for ${symbol} yet.`}</div></div>}
       </div>
+      {wide && rests?.line && <div style={{ marginTop: set.under, ...type(...set.name), color: C.ink2 }}>{rests.line}</div>}
       {!wide && <BothSay coach={coach} shadow={shadow} coachSays={gold} size={13} line={17} style={{ marginTop: 13 }} />}
       <CardActions card={card} room={room} left={wide ? null : left} size={size} on={on} />
     </section>

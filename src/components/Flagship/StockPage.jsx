@@ -88,7 +88,7 @@ export default function StockPage({ facts, ui, said = '', on, calm = false, more
       <Header page={page} direction={facts.loadout.direction} onClose={on.close} />
       <Views view={tab} onView={on.view} />
       <ViewPart view={tab} box={scroller} bar={false} style={{ flex: 1 }}>
-        {tab === 'chart' ? <ChartView facts={facts} page={page} /> : tab === 'bombs' ? <BombView facts={facts} page={page} /> : <AnalysisView facts={facts} page={page} opened={ui.opened} on={on} more={more} />}
+        {tab === 'chart' ? <ChartView facts={facts} page={page} calm={calm} /> : tab === 'bombs' ? <BombView facts={facts} page={page} /> : <AnalysisView facts={facts} page={page} opened={ui.opened} calm={calm} on={on} more={more} />}
       </ViewPart>
       {alert && <Waiting text={alert.text} coach={facts.coach.id} onPress={() => on.see(alert.symbol)} />}
       {actions.length > 0 && <Actions actions={actions} onAct={(id) => on.act(id, page)} />}

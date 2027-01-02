@@ -1,10 +1,12 @@
 // src/components/Flagship/model/sheetModel.js
 //
-// A TAPPED STOCK in Match, Lineup or Group: its plan on one line, both
-// opinions, and the one thing the player can do about it from there.
+// A TAPPED STOCK in Match, Lineup or Group: its plan on one line with the
+// pattern it rests on, both opinions, and the one thing the player can do about
+// it from there.
 
 import { dayName, nameOf } from '../words';
 import { canStudy } from './huddleLine';
+import { restsOn } from './patternModel';
 import { ownPlan } from './planModel';
 import { notYet, voicesOf } from './voicesModel';
 
@@ -40,6 +42,6 @@ const dayOfPlan = ({ phase, day }, looked) => (phase === 'after' && looked === d
 function planOn(facts, symbol, looked) {
   const { over, live, step } = facts, day = dayOfPlan(facts, looked), on = (live || over) && day === facts.day, place = facts.lineup(day).indexOf(symbol);
   if (place < 0) return null;
-  const now = on ? facts.stockDay(symbol, day, step, place) : null;
-  return { ...ownPlan(facts, { symbol, place, day, live: now }), when: day === facts.day ? null : `${dayName(facts, day)}'s plan`, ...sayOn(facts, symbol, now?.end) };
+  const now = on ? facts.stockDay(symbol, day, step, place) : null, plan = ownPlan(facts, { symbol, place, day, live: now });
+  return { ...plan, when: day === facts.day ? null : `${dayName(facts, day)}'s plan`, rests: restsOn(facts, symbol, plan.style, day)?.name ?? null, ...sayOn(facts, symbol, now?.end) };
 }

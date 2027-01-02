@@ -8,7 +8,7 @@
 // ../live.jsdom.test.jsx.
 
 import { describe, expect, it, vi } from 'vitest';
-import { MISSING, noPriceFor, theySay, withoutPrice } from '../__fixtures__/live.js';
+import { MISSING, lacks, noPriceFor, theySay, withoutPrice } from '../__fixtures__/live.js';
 import { factsOf } from '../../../flagship/sample/facts.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { holdUp } from '../__fixtures__/truths.js';
@@ -61,10 +61,10 @@ describe('a check at which the two say the same', () => {
   it('is theirs: they agreed, and nobody asks the player about it', () => {
     const banked = monday(() => ({ shadow: 'bank', coach: 'bank' })), kept = monday(() => ({ shadow: 'keep', coach: 'keep' }));
     expect(told(banked)).toEqual({
-      title: 'They agreed: bank GEV', line: 'There was no tie to break.', says: ['Same here', 'Points are ours'], side: 'both', evening: '132 to 112. The call on GEV cost 83.',
+      title: 'They agreed: bank GEV', line: 'There was no tie to break.', says: ['Same here', 'Points are ours'], side: 'both', evening: '132 to 92. The call on GEV cost 87.',
       note: ['They agreed, Monday', 'They banked it. It kept climbing.', null], row: 'They agreed: bank GEV', right: BEFORE, you: 'No ties to break yet', log: 'Banked GEV, both agreed',
     });
-    expect(told(kept)).toMatchObject({ title: 'They agreed: keep the plan', says: ['Same here', 'Plan stays on'], evening: '215 to 112. The call on GEV was worth 83.', note: ['They agreed, Monday', 'They kept the plan. It banked at the Double Bagger.', null], row: "They agreed: keep GEV's plan", log: 'Kept the plan on GEV, both agreed' });
+    expect(told(kept)).toMatchObject({ title: 'They agreed: keep the plan', says: ['Same here', 'Plan stays on'], evening: '219 to 92. The call on GEV was worth 87.', note: ['They agreed, Monday', 'They kept the plan. It ran to a Double Bagger.', null], row: "They agreed: keep GEV's plan", log: 'Kept the plan on GEV, both agreed' });
     expect([openNote(banked.over), openNote(kept.over)]).toEqual([null, null]);
   });
 
@@ -80,8 +80,8 @@ describe('a check at which one of them has no answer', () => {
   it('changes nothing: the plan went on, and that was nobody\'s call', () => {
     for (const views of [{ shadow: 'bank', coach: null }, { shadow: null, coach: 'keep' }, { shadow: null, coach: null }]) {
       expect(told(monday(() => views)), JSON.stringify(views)).toEqual({
-        title: 'The plan goes on', line: 'They did not both answer, so nothing changes.', says: ['Watching GEV', '7 plans are open'], side: null, evening: '215 to 112.',
-        note: ['They did not both answer, Monday', "GEV's plan went on. It banked at the Double Bagger.", null], row: "They did not both answer, so GEV's plan went on", right: BEFORE, you: 'No ties to break yet', log: "GEV's plan went on, they did not both answer",
+        title: 'The plan goes on', line: 'They did not both answer, so nothing changes.', says: ['Watching GEV', '7 plans are open'], side: null, evening: '219 to 92.',
+        note: ['They did not both answer, Monday', "GEV's plan went on. It ran to a Double Bagger.", null], row: "They did not both answer, so GEV's plan went on", right: BEFORE, you: 'No ties to break yet', log: "GEV's plan went on, they did not both answer",
       });
     }
   });
@@ -113,8 +113,8 @@ describe('a stock without a price', () => {
     const facts = noon('GEV'), page = pageModel(facts, 'GEV', ui(['see', 'GEV'])), bombs = bombModel(facts, page), [row] = matchModel(facts).rows;
     expect(faceLabel(facts, row.mine, 'your Star')).toBe('GEV, your Star, No price yet');
     expect([page.status.text, page.status.facts.map((f) => f.text), page.price, page.change]).toEqual(['No price yet', ['your Star'], '$598.00', null]);
-    expect([bombs.bead, bombs.line, bombs.toGo, bombs.check, bombs.story]).toEqual([null, [], null, null, 'Needs $626.71 for the plan to bank +141. It gets out at $580.77.']);
-    expect(analysisModel(facts, page).plan).toMatchObject({ now: null, win: '+141', lose: '\u221258', ends: { win: { line: 'if it works' }, lose: { line: 'if it fails' } } });
+    expect([bombs.bead, bombs.line, bombs.toGo, bombs.check, bombs.story]).toEqual([null, [], null, null, 'Needs $636.28 for the plan to bank +223. It gets out at $570.69.']);
+    expect(analysisModel(facts, page).plan).toMatchObject({ now: null, win: '+223', lose: '\u2212101', ends: { win: { line: 'if it works' }, lose: { line: 'if it fails' } } });
     expect(lineupModel(facts, START).cards[0].note).toBe('No price yet');
     expect(sevenModel(facts).rows[0]).toMatchObject({ done: false, made: 0, text: '' });
     expect(aboutModel(facts, START, { symbol: 'GEV', side: 'mine', how: 'look' }).line).toBe('Your Star. No price yet.');
@@ -145,8 +145,8 @@ describe('a stock without a price', () => {
 });
 
 describe('with something missing', () => {
-  /** A moment of the week as a live game without it would tell it, and how the two answer one of the player's questions then. */
-  const at = (startAt, name) => { const { change, still = [] } = MISSING[name]; noPriceFor(...still); return change(createSampleGame({ startAt, calm: true }).snapshot()); };
+  /** A moment of the week, after some moves, as a live game without it would tell it, and how the two answer one of the player's questions then. */
+  const at = (startAt, name, ...moves) => { lacks(MISSING[name]); const game = createSampleGame({ startAt, calm: true }); moves.forEach((move) => move(game.act)); return MISSING[name].change(game.snapshot()); };
   /** The same day, some half hours after its bell. */
   const during = (facts, step) => { const later = factsOf({ ...facts.state, phase: 'open', step }); return { ...later, stock: facts.stock }; };
   const asked = (facts, id) => { const { shadow, coach } = huddleModel(facts, ui(['askHuddle', id]), 1); return [shadow, coach]; };
@@ -154,9 +154,8 @@ describe('with something missing', () => {
   const SILENT = { verdict: 'Still thinking', line: 'I have no answer yet.' }, LOOKING = { verdict: 'Still looking', line: 'I have not found one yet.' };
 
   it.each(Object.keys(MISSING))('%s: the week goes on to its end, and everything else the screens say is there and true', (name) => {
-    const { change, still = [] } = MISSING[name];
-    noPriceFor(...still);
-    expect(lies([216], change)).toEqual([]);
+    lacks(MISSING[name]);
+    expect(lies([216], MISSING[name].change)).toEqual([]);
   });
 
   it('a plan without a price to start from has dashes for its numbers, and no story', () => {
@@ -167,7 +166,8 @@ describe('with something missing', () => {
   });
 
   it('a free agent nobody has a price for has no plan in numbers, and no move', () => {
-    const facts = at('wednesday', 'a free agent has none'), free = freeModel(facts, START).card, { page } = pageOf(facts, 'NRG'), about = aboutModel(facts, START, { symbol: 'NRG', side: 'free', how: 'card' });
+    // with no chart to read nobody has named it, so the player has to ask for its plan
+    const facts = at('wednesday', 'a free agent has none', (act) => act.writePlan('NRG')), free = freeModel(facts, ui(['tap', { symbol: 'NRG', side: 'free', phase: facts.phase, how: 'look' }])).card, { page } = pageOf(facts, 'NRG'), about = aboutModel(facts, START, { symbol: 'NRG', side: 'free', how: 'card' });
     expect([free.symbol, free.plan.win, free.plan.out, free.lately]).toEqual(['NRG', '\u2013', '\u2013', { text: 'No price yet', span: '', way: 0, moved: false }]);
     expect([page.price, page.status.text, about.scene.move]).toEqual(['\u2013', 'A free agent with a plan', { text: '3.6% a day', way: 0 }]);
     const game = createSampleGame({ startAt: 'wednesday', calm: true });

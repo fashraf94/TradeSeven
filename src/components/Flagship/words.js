@@ -14,6 +14,9 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 export const dayName = (facts, d) => { const date = facts.dateOf(d); return date ? WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()] : ''; };
 /** The same in three letters: 'Mon'. */
 export const shortDay = (facts, d) => dayName(facts, d).slice(0, 3);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A day of a chart: 'Jan 14', and 'Friday' for the newest one, `last`. Both are dates, 2027-01-14. */
+export const chartDay = (date, last) => (date === last ? WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()] : `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`);
 const DAY_MS = 86_400_000;
 /** When the market is open again after a day: 'tomorrow', or 'on Friday' when a day without trading lies between. Empty after the last day of the week. */
 export const whenNext = (facts, d) => { const next = facts.dateOf(d + 1); return !next ? '' : Date.parse(next) - Date.parse(facts.dateOf(d)) === DAY_MS ? 'tomorrow' : `on ${dayName(facts, d + 1)}`; };

@@ -221,8 +221,12 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
   };
   /** After Friday's last price there is no plan left to change. */
   const isOver = () => state.stage === 'week' && state.day === LAST && state.step >= CLOSE;
-  /** One more word on how bold a stock plays. The earlier ones stay, so a step back is always there; `after` tells a word that came after a call of the same moment from one before it. */
-  const withStyle = (styles, symbol, style, from) => ({ ...styles, [symbol]: [...(styles[symbol] || []), { ...from, style, ...(from.day in state.calls && from.step === CHECK && { after: true }) }] });
+  /**
+   * One more word on how bold a stock plays. The earlier ones stay, so a step back is always there; `after` tells a word that
+   * came after a call of the same moment from one before it. Whoever picks what the coach wrote that morning gives the plan
+   * back to the coach (style null): then the next morning's is the coach's again. A signed stock has only the plan it came with.
+   */
+  const withStyle = (styles, symbol, style, from) => ({ ...styles, [symbol]: [...(styles[symbol] || []), { ...from, style: symbol !== state.signed?.symbol && style === snapshot().cameAs(symbol) ? null : style, ...(from.day in state.calls && from.step === CHECK && { after: true }) }] });
   /** Nobody changes a plan while the two agents argue about it: the player answers them first. */
   const argued = (symbol) => state.phase === 'check' && snapshot().check(state.day)?.symbol === symbol;
 
@@ -276,10 +280,11 @@ export function createSampleGame({ startAt = 'loadout', calm = false } = {}) {
     // the plans
     /** From now on. A plan that plays that way already is left alone, so a second press never takes a raised price back. */
     setStyle: (symbol, style) => { if (!isOver() && !argued(symbol) && snapshot().styleFor(symbol) !== style) set((s) => ({ styles: withStyle(s.styles, symbol, style, fromNow()) })); },
-    setEveryStyle: (style) => {
+    /** All seven at once. Without a style every plan goes back to the way it came. */
+    setEveryStyle: (style = null) => {
       if (isOver()) return;
-      const from = fromNow(), { roster, styleAt } = snapshot(), change = roster(from.day).filter((symbol) => !argued(symbol) && styleAt(symbol) !== style);
-      if (change.length) set((s) => ({ styles: change.reduce((styles, symbol) => withStyle(styles, symbol, style, from), s.styles) }));
+      const from = fromNow(), { roster, styleAt, cameAs } = snapshot(), to = (symbol) => style ?? cameAs(symbol), change = roster(from.day).filter((symbol) => !argued(symbol) && styleAt(symbol) !== to(symbol));
+      if (change.length) set((s) => ({ styles: change.reduce((styles, symbol) => withStyle(styles, symbol, to(symbol), from), s.styles) }));
     },
     /** Ask both agents to write a plan for a stock that has none. */
     writePlan(symbol) {

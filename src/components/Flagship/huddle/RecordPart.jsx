@@ -1,8 +1,8 @@
 // src/components/Flagship/huddle/RecordPart.jsx
 //
 // THE HUDDLE, RECORD: what each of the three brought to the week's score, how
-// the plans ended, who was right when the two agents split, and what to study
-// next.
+// the plans ended and how each pattern did, who was right when the two agents
+// split, and what to study next.
 
 import React from 'react';
 import { C, DIGITS_TIGHT, PAID, digits, glide, soft, tint, type, wash } from '../gameStyle';
@@ -10,6 +10,7 @@ import { Button } from '../parts/Buttons';
 import { DirectionMark, Tile } from '../parts/Direction';
 import { Figure, YouMark } from '../parts/Figure';
 import { recordModel } from '../model/recordModel';
+import PatternRecord from './PatternRecord';
 
 const H2 = { margin: 0, ...type(16, 21, 700, -0.01) };
 const INKS = { shadow: C.shadow, coach: C.coach, you: C.you, rest: C.ink3, bank: C.bank, out: C.out, ink2: C.ink2 };
@@ -36,13 +37,13 @@ const Count = ({ name, ink, count, of, below, belowInk }) => (
 );
 
 /** @param {Object} on see(symbol), study(symbol) */
-export default function RecordPart({ facts, on }) {
-  const { parts, plans, splits, study, direction } = recordModel(facts), coach = facts.coach.id;
+export default function RecordPart({ facts, calm, on }) {
+  const { parts, plans, patterns, splits, study, direction } = recordModel(facts), coach = facts.coach.id;
   return (
     <>
       <h2 style={{ margin: '16px 2px 10px', ...type(24, 29, 800, -0.03) }}>What each of you added</h2>
       <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>{parts.map((part) => <Part key={part.who} part={part} coach={coach} />)}</ul>
-      {plans && <section aria-label="How the plans did"><h2 style={{ ...H2, margin: '20px 2px 8px' }}>How the plans did</h2><Three>{plans.map((p) => <Count key={p.id} name={p.name} ink={INKS[p.ink]} count={p.count} below={p.points} belowInk={p.lost ? C.out : C.ink} />)}</Three></section>}
+      {plans && <section aria-label="How the plans did"><h2 style={{ ...H2, margin: '20px 2px 8px' }}>How the plans did</h2><Three>{plans.map((p) => <Count key={p.id} name={p.name} ink={INKS[p.ink]} count={p.count} below={p.points} belowInk={p.lost ? C.out : C.ink} />)}</Three><PatternRecord facts={facts} patterns={patterns} calm={calm} onSee={on.see} /></section>}
       <section aria-label="Who is right when they split">
         <h2 style={{ ...H2, margin: '20px 2px 8px' }}>Who is right when they split</h2>
         <Three>{splits.counts.map((x) => <Count key={x.who} name={x.name} ink={INKS[x.who]} count={x.right} of={x.of} />)}</Three>

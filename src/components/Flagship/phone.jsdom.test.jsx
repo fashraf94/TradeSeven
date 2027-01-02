@@ -129,10 +129,10 @@ describe('which number stands where', () => {
 
   it('the plan\'s two prices, on its page and under its chart', async () => {
     go('monday', 'GEV, your Star', 'See the plan, GEV');
-    expect(text()).toContain('Get out $580.77 Start $598.00 Bank $626.71 \u221258 if it fails +141 if it works');
-    press('Chart');
+    expect(text()).toContain('Get out $570.69 Start $598.00 Bank $636.28 \u2212101 if it fails +223 if it works');
+    ['Chart', /^Levels/].forEach((name) => press(name));
     await loaded();
-    expect(text()).toContain('Get out $580.77 risk $17.23 \u00b7 2.9% Bank $626.71 reward $28.71 \u00b7 4.8%');
+    expect(text()).toContain('Get out $570.69 risk $27.31 \u00b7 4.6% Bank $636.28 reward $38.28 \u00b7 6.4%');
     expect(lastChart()).toMatchObject({ recentBars: true, readPath: true }); // the chart opens on its last days, with buttons for a finger
   });
 
@@ -144,9 +144,9 @@ describe('which number stands where', () => {
     const list = [];
     for (let el = word('All levels').nextElementSibling; el; el = el.nextElementSibling) list.push(said(el));
     expect(list).toEqual([
-      'TenBagger +6.4% \u00b7 $636.28 +50', 'Double Bagger +4.8% \u00b7 $626.71 +30 the plan banks here', 'BaggerBomb +3.2% \u00b7 $617.14 +15 next',
-      'Now $615.34 \u00b7 +2.9%', 'Start $598.00 \u00b7 the opening price', 'The plan gets out \u22122.9% \u00b7 $580.77 \u221258',
-      'Bust \u22123.2% \u00b7 $578.86 \u221210 next', 'Crash \u22124.8% \u00b7 $569.29 \u221220', 'Meltdown \u22126.4% \u00b7 $559.72 \u221235',
+      'TenBagger +6.4% \u00b7 $636.28 +50 the plan banks here', 'Double Bagger +4.8% \u00b7 $626.71 +30', 'BaggerBomb +3.2% \u00b7 $617.14 +15 next',
+      'Now $615.34 \u00b7 +2.9%', 'Start $598.00 \u00b7 the opening price', 'Bust \u22123.2% \u00b7 $578.86 \u221210 next',
+      'The plan gets out \u22124.6% \u00b7 $570.69 \u2212101', 'Crash \u22124.8% \u00b7 $569.29 \u221220', 'Meltdown \u22126.4% \u00b7 $559.72 \u221235',
     ]);
   });
 
@@ -155,7 +155,7 @@ describe('which number stands where', () => {
     const [line, numbers] = inside(dialog(), '[aria-hidden]').find((el) => el.firstElementChild?.style.height === '26px').children, at = (el) => parseFloat(el.style.left), marks = inside(line, 'span');
     const plan = marks.filter((el) => el.style.height === '24px').map((el) => [el.style.background.includes('--ft-neg') ? 'get out' : 'bank', at(el)]), start = marks.filter((el) => el.style.width === '3px').map((el) => ['start', at(el)]), dots = marks.filter((el) => el.style.width === '15px').map(at);
     expect([...numbers.children].map(at)).toEqual(dots);
-    expect([...[...numbers.children].map((el) => [el.textContent, at(el)]), ...plan, ...start].toSorted((a, b) => a[1] - b[1]).map(([name]) => name)).toEqual(['\u221235', '\u221220', '\u221210', 'get out', 'start', '+15', '+30', 'bank', '+50']);
+    expect([...[...numbers.children].map((el) => [el.textContent, at(el)]), ...plan, ...start].toSorted((a, b) => a[1] - b[1]).map(([name]) => name)).toEqual(['\u221235', '\u221220', 'get out', '\u221210', 'start', '+15', '+30', '+50', 'bank']);
   });
 
   it('a day that closes at 1:00 PM ends there, and has its check at 11:00', () => {
@@ -167,7 +167,7 @@ describe('which number stands where', () => {
 
   it('the chance of both, each on its own end of the bar', () => {
     go('check');
-    expect(text()).toContain('63% to win 37%');
+    expect(text()).toContain('64% to win 36%');
   });
 
   it('a bomb that goes off says what it pays, not all that the stock has made', async () => {
@@ -190,11 +190,11 @@ describe('which number stands where', () => {
 
   it('a plan that is over says what it made and no longer what it could, in the Huddle, on its card, and on its page', () => {
     go('check', HUDDLE, /^Side with Shadow/, 'Plans');
-    expect(has('GEV, 2x, Balanced: Banked +58. See the plan')).toBe(true);
+    expect(has('GEV, 2x, Bold, New High: Banked +58. See the plan')).toBe(true);
     ['Close the Huddle', 'Lineup'].forEach((name) => press(name));
     expect(has('GEV, Star, +58 points, banked. Shadow\'s Star')).toBe(true);
     [/^GEV, Star/, /^See /].forEach((name) => press(name));
-    expect(text()).toContain('\u221258 not reached +141 not reached');
+    expect(text()).toContain('\u2212101 not reached +223 not reached');
   });
 });
 
@@ -205,7 +205,7 @@ describe('who says what', () => {
     go('check', HUDDLE);
     expect(buttons(/^Side with /).map(said)).toEqual([
       'Side with Shadow : Bank it now . Keep +58 . My notes do not explain a move like this. Take the points.',
-      'Side with Coach : Keep the plan . +141 at $626.71 . The trend is strong. I let winners run.',
+      'Side with Coach : Keep the plan . +223 at $636.28 . The trend is strong. I let winners run.',
     ]);
   });
 
@@ -219,8 +219,10 @@ describe('who says what', () => {
   it('under the lineup, and in each one\'s vote for how bold a stock plays', () => {
     go('monday', 'Lineup');
     expect(text()).toContain('Shadow GEV is my Star . Makes the turbines data centers wait for. I studied it 3 times. Your coach RCL is my Star . Climbing for weeks.');
-    [/^HOOD, Support/, 'See the plan, HOOD'].forEach((name) => press(name));
-    expect(buttons(/^(Safe|Balanced|Bold): /).map(said)).toEqual(['Safe: +61 if it works, \u221223 if it fails. Shadow says this one', 'Balanced: +114 if it works, \u221241 if it fails. Coach says this one', 'Bold: +187 if it works, \u221274 if it fails']);
+    const votes = (symbol, place) => { [new RegExp(`^${symbol}, ${place}`), `See the plan, ${symbol}`].forEach((name) => press(name)); return buttons(/^(Safe|Balanced|Bold), .*: /).map(said); };
+    expect(votes('GEV', 'Star')).toEqual(['Safe, All Three Up: +79 if it works, \u221232 if it fails', 'Balanced, Steady Climb: +141 if it works, \u221258 if it fails. Shadow says this one', 'Bold, New High: +223 if it works, \u2212101 if it fails. Coach says this one']);
+    press('Close');
+    expect(votes('HOOD', 'Support')).toEqual(['Safe, All Three Up: +61 if it works, \u221224 if it fails. Both agents say this one', 'Balanced, No pattern today: +114 if it works, \u221242 if it fails', 'Bold, No pattern today: +187 if it works, \u221274 if it fails']);
   });
 
   it('in the record, to somebody who cannot see the figures', () => {
@@ -230,7 +232,7 @@ describe('who says what', () => {
 
   it('about the group: both teams of a match, and a line of the Huddle\'s that is about it', () => {
     go('check', 'Group');
-    expect(text()).toContain('Gap & Go 124 \u2013 65 Dip Society Late Tape 73 \u2013 44 Steady Hands');
+    expect(text()).toContain('Gap & Go 124 \u2013 59 Dip Society Late Tape 73 \u2013 44 Steady Hands');
     reopen();
     go('monday', 'Group');
     expect(has('Huddle. Coach: Win this week and the cup is close.')).toBe(true);
@@ -410,7 +412,7 @@ describe('what a color means', () => {
   });
 
   it('the end a plan did not come to is faint, the one it can still come to is not', () => {
-    const ends = () => ['\u221258', '+141'].map((points) => word(points, view()).style.color);
+    const ends = () => ['\u2212101', '+223'].map((points) => word(points, view()).style.color);
     go('monday', 'GEV, your Star', 'See the plan, GEV');
     expect([LOSS.test(ends()[0]), ends()[1]]).toEqual([true, 'var(--ft-pos)']);
     reopen();
@@ -428,7 +430,7 @@ describe('what a color means', () => {
   });
 
   it('a lost week is the rival\'s color on the road to the cup, and nobody celebrates it', () => {
-    for (const [study, who, words, color, mood] of [[false, 'coach', 'Lost 565\u2013612', RIVAL, 'idle'], [true, 'shadow', 'Won 709\u2013612', TEAL, 'celebrating']]) {
+    for (const [study, who, words, color, mood] of [[false, 'coach', 'Lost 582\u2013590', RIVAL, 'idle'], [true, 'shadow', 'Won 726\u2013590', TEAL, 'celebrating']]) {
       const game = go({ startAt: 'wednesday', calm: true });
       act(() => { game.act.sign('NRG', 'HOOD', 'bold'); if (study) game.act.study('NRG'); game.act.play(); game.act.answer(who); });
       press('Group');

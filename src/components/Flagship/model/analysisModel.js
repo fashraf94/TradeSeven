@@ -10,7 +10,10 @@ import { BOMBS, dayName, marketTime, money, nameOf, percent, sentences, shortDay
 import { decidedVoices } from './checkModel';
 import { changesOn } from './freeModel';
 import { noteBeside } from './notesModel';
-import { STYLE_IDS, drawPlan, endedAs, endsLabel } from './planModel';
+import { nameOfPattern } from './patternModel';
+import { STYLE_IDS, drawPlan, endedAs, endsLabel, raisedTo } from './planModel';
+import { reasonsOf } from './reasonModel';
+import { replayOf } from './replayModel';
 import { sayOn } from './sheetModel';
 import { NO_ANSWER, swingOf, voicesOf } from './voicesModel';
 
@@ -51,10 +54,8 @@ function votesText({ shadow, coach }) {
   return [shadow && `Shadow says ${STYLES[shadow].label}`, coach && `Coach says ${STYLES[coach].label}`].filter(Boolean).join(', ');
 }
 
-const STYLE_LINES = { safe: 'Banks at the first bomb. A small win or a small loss.', balanced: 'Banks at the second bomb, the Double Bagger.', bold: 'Waits for the third bomb. A big win or a big loss.' };
-
-/** The bomb a raised plan goes for now: a tier, null once it runs to the close, and undefined for a plan that banks where its style does. */
-const raisedTo = (live) => (!live || live.aims.bank === STYLES[live.style].bank ? undefined : live.aims.bank === null ? null : BOMBS.find((b) => b.at === live.aims.bank));
+/** What each of the three rests on. */
+const STYLE_LINES = { safe: 'Safe needs its sector and SPY to hold.', balanced: 'Balanced follows a steady pattern.', bold: 'Bold takes a riskier pattern.' };
 
 /**
  * The player's say: the same plan safer or bolder, what each pays and costs from here, and which one each agent would play.
@@ -66,12 +67,12 @@ function sayPart(facts, page) {
   if (!has) return null;
   const { picked: own, canChange, from } = sayOn(facts, symbol, live?.end), picked = free ? facts.styleFor(symbol) : own, votes = decidedVoices(facts, symbol) ? null : facts.stylesOf(symbol);
   if (!canChange) return null;
-  const { live: on, ...when } = mine ? changesOn(facts, symbol) : { place: planPlace, day: planDay, start, live: null }, raised = raisedTo(on);
+  const { live: on, ...when } = mine ? changesOn(facts, symbol) : { place: planPlace, day: planDay, start, live: null }, raised = raisedTo(on), read = facts.chartOn(symbol, when.day);
   return {
     hint: votes ? votesText(votes) : '',
     cards: STYLE_IDS.map((id) => {
-      const as = on && id === picked ? plan : drawPlan(facts, { symbol, style: id, live: on, ...when }), { win, lose, atOnce } = as;
-      return { id, name: STYLES[id].label, win, lose, atOnce, ends: endsLabel(as), on: id === picked, shadow: votes?.shadow === id, coach: votes?.coach === id };
+      const as = on && id === picked ? plan : drawPlan(facts, { symbol, style: id, live: on, ...when }), { win, lose, atOnce } = as, pattern = facts.patternOn(symbol, id, when.day);
+      return { id, name: STYLES[id].label, pattern: pattern ? nameOfPattern(pattern) : read ? 'No pattern today' : '', found: !!pattern, win, lose, atOnce, ends: endsLabel(as), on: id === picked, shadow: votes?.shadow === id, coach: votes?.coach === id };
     }),
     line: from || (raised === undefined ? STYLE_LINES[picked] : raised === null ? 'Raised: it runs to the close.' : `Raised: it banks at the ${raised.name}.`), undo: changedByYou(facts, page) ? facts.cameAs(symbol) : null,
   };
@@ -87,16 +88,17 @@ function theirsPart(facts, { symbol, side, place }) {
   };
 }
 
-const TRADES = { safe: 'I bank at the BaggerBomb and get out early if it turns.', balanced: 'I bank at the Double Bagger and get out before a Bust.', bold: 'I go for the TenBagger. A Bust does not scare me out.' };
 /** What the plan says in one breath, in the coach's voice. */
-function tradeLine({ style, live }) {
+function tradeLine({ style, live, plan }, why) {
   const raised = raisedTo(live);
-  return raised === undefined ? TRADES[style] : raised === null ? 'I let it run to the close.' : `We raised it. I bank at the ${raised.name} now.`;
+  if (raised !== undefined) return raised === null ? 'I let it run to the close.' : `We raised it. I bank at the ${raised.name} now.`;
+  if (!why) return '';
+  return style === 'safe' ? `I bank at the ${plan.bankName}, and I leave early if SPY or its sector turns.` : `I ${style === 'bold' ? 'go for' : 'bank at'} the ${plan.bankName} and get out ${why.out.short}.`;
 }
 const waitLine = (facts, symbol, wait) => (wait.price === null ? `It waits until ${wait.why || 'another one'} leaves. We hold enough in ${facts.groupName(symbol)}.` : `It has to close ${wait.above ? 'above' : 'below'} ${money(wait.price)} first. That is ${wait.why}.`);
 const lastDay = (facts) => dayName(facts, facts.days.length - 1);
 
-function authors(facts, page) {
+function authors(facts, page, why) {
   const { symbol, side, mine, free, has, drop, wait, tie, leaves, planDay } = page, { day, over, study } = facts, stock = facts.stock(symbol), asked = study[symbol] ?? null, known = facts.studied(symbol, day);
   const own = tie || decidedVoices(facts, symbol), says = own || voicesOf(facts, { symbol, side, day: mine && !leaves ? planDay : day, drop }), reading = !known && asked !== null, nights = stock.studied + (known && asked !== null ? 1 : 0);
   return {
@@ -106,7 +108,7 @@ function authors(facts, page) {
       risk: known ? stock.slows : 'Not known yet. One night would tell us.', watching: known ? stock.watch : null, canStudy: !known && !reading && !over && !leaves && (mine || free),
     },
     // the coach writes the trade, so it follows what it says about the stock, unless it has no answer yet
-    coach: { verdict: says.coach.verdict, words: wait ? waitLine(facts, symbol, wait) : sentences(says.coach.line, has && !own && says.coach.line !== NO_ANSWER.line && tradeLine(page)), from: facts.coach.name },
+    coach: { verdict: says.coach.verdict, words: wait ? waitLine(facts, symbol, wait) : sentences(says.coach.line, has && !own && says.coach.line !== NO_ANSWER.line && tradeLine(page, why)), from: facts.coach.name },
   };
 }
 
@@ -145,9 +147,11 @@ const emptyPart = (facts, { leaves, making }) => (leaves ? [leaves.title, leaves
 
 /** @param {Object} page pageModel's answer */
 export function analysisModel(facts, page) {
-  const { symbol, has, making, tie } = page, theirs = theirsPart(facts, page), [title, line] = emptyPart(facts, page);
+  const { symbol, has, making, tie, planDay, start } = page, theirs = theirsPart(facts, page), [title, line] = emptyPart(facts, page), why = reasonsOf(facts, page, changedByYou(facts, page));
   return {
     plan: has ? planPart(facts, page) : null, theirs, empty: has || theirs ? null : { working: !!making, title, line },
-    say: sayPart(facts, page), ...authors(facts, page), note: noteBeside(facts, symbol, !!tie), asks: askPart(facts, page), idea: ideaPart(facts, page),
+    /** What the plan rests on, with the reason for each price, and its pattern as something to play (replayModel.js). */
+    why, replay: why?.pattern ? replayOf(facts, { symbol, pattern: why.pattern.id, planDay, start }) : null,
+    say: sayPart(facts, page), ...authors(facts, page, why), note: noteBeside(facts, symbol, !!tie), asks: askPart(facts, page), idea: ideaPart(facts, page),
   };
 }

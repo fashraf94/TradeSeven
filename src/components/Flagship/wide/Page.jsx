@@ -34,7 +34,7 @@ function Header({ page, direction, roomy, onClose }) {
 const VIEWS = { padding: '10px 14px' };
 const COLUMN = { minWidth: 0, overflowX: 'hidden' };
 
-export default function Page({ facts, ui, on, roomy, more = null }) {
+export default function Page({ facts, ui, on, roomy, calm = false, more = null }) {
   const box = useRef(null), left = useRef(null), right = useRef(null), { symbol, tab } = ui.page, page = pageModel(facts, symbol, ui);
   /** With two columns the plan always stands at the left, so its proof opens on the bombs while the team argues about it, else on the chart. */
   const view = roomy && tab === 'plan' ? (page.tie ? 'bombs' : 'chart') : tab;
@@ -42,7 +42,7 @@ export default function Page({ facts, ui, on, roomy, more = null }) {
   useLayoutEffect(() => { if (left.current) left.current.scrollTop = 0; }, [symbol]);
   useLayoutEffect(() => { if (right.current) right.current.scrollTop = 0; }, [symbol, view]);
 
-  const plan = () => <AnalysisView facts={facts} page={page} opened={ui.opened} on={on} more={more} />, proof = () => (view === 'chart' ? <ChartView key={symbol} facts={facts} page={page} wide /> : <BombView key={symbol} facts={facts} page={page} />);
+  const plan = () => <AnalysisView facts={facts} page={page} opened={ui.opened} calm={calm} on={on} more={more} />, proof = () => (view === 'chart' ? <ChartView key={symbol} facts={facts} page={page} calm={calm} wide /> : <BombView key={symbol} facts={facts} page={page} />);
   return (
     <section ref={box} role="dialog" aria-label={page.name ? `${symbol}, ${page.name}` : symbol} tabIndex={-1} style={{ position: 'absolute', inset: '8px 24px 20px', maxWidth: PAGE, margin: '0 auto', display: 'flex', flexDirection: 'column', borderRadius: 24, border: `1px solid ${tint('white', 16)}`, background: C.panel, overflow: 'hidden', animation: 'fg-fade .22s ease-out both' }}>
       <Header page={page} direction={facts.loadout.direction} roomy={roomy} onClose={on.close} />

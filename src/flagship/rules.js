@@ -19,12 +19,20 @@ export const PLACES = Object.freeze(['star', 'star', 'core', 'core', 'support', 
 /** How many of those places are Stars. A Star has to be a stock the team has studied. */
 export const STARS = PLACES.filter((p) => p === 'star').length;
 
-/** How bold a plan is: where it banks and where it gets out, in the stock's normal days. */
+/**
+ * How bold a plan is, in the stock's normal days. `bank` and `out` are its usual two distances. The stock's own chart
+ * can move both (lines.js): it banks at `near`, the bomb before that one, when something is in the way, and it gets out
+ * under a line of the chart that lies between `from` and `to`. A balanced plan is out before a Bust (1 down), a bold
+ * one before a Crash (1.5 down).
+ */
 export const STYLES = Object.freeze({
-  safe: Object.freeze({ label: 'Safe', bank: 1, out: 0.5 }),
-  balanced: Object.freeze({ label: 'Balanced', bank: 1.5, out: 0.9 }),
-  bold: Object.freeze({ label: 'Bold', bank: 2, out: 1.4 }),
+  safe: Object.freeze({ label: 'Safe', bank: 1, near: 1, out: 0.5, from: 0.3, to: 0.65 }),
+  balanced: Object.freeze({ label: 'Balanced', bank: 1.5, near: 1, out: 0.9, from: 0.65, to: 0.95 }),
+  bold: Object.freeze({ label: 'Bold', bank: 2, near: 1.5, out: 1.4, from: 1.05, to: 1.45 }),
 });
+
+/** A safe plan also leaves when SPY, or the fund of the stock's sector, is down this much of its own normal day at the end of a bar. */
+export const TURN = 0.7;
 
 /** A stock whose plan nobody has touched. */
 export const DEFAULT_STYLE = 'balanced';

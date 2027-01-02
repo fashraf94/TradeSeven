@@ -5,8 +5,9 @@
 // sheets change it, for this week or for the next one.
 
 import { COACHES, HABITS_AT_ONCE, PUSHES, coachOf } from '../../../flagship/coaches.js';
-import { GROUP, STYLES, STYLE_BY_PUSH } from '../../../flagship/rules.js';
+import { GROUP } from '../../../flagship/rules.js';
 import { listOf, nameOf } from '../words';
+import { nameOfPattern } from './patternModel';
 
 /** The three stocks the draft would open with, and their names. */
 const boardOf = (facts, loadout) => facts.opensWith(loadout).map((symbol) => ({ symbol, name: nameOf(facts.stock(symbol)) }));
@@ -34,13 +35,16 @@ function sheet(facts, { when, loadout }) {
   return { when: when === 'next' ? 'For next week' : 'For this week', changed: !sameLoadout(loadout, loadoutFor(facts, when)) };
 }
 
+/** What each push does with the patterns on a chart (src/flagship/patterns.js writePlan). */
+const TAKES = Object.freeze({ measured: 'It takes the safest pattern on each chart.', standard: 'It takes the pattern it likes best.', aggressive: 'It takes the boldest pattern on each chart.' });
+
 export function coachSheet(facts, edit) {
-  const { loadout } = edit, { id, name, line, drafts, atTwo, push, habits } = coachOf(loadout.coach), { when, changed } = sheet(facts, edit), missing = HABITS_AT_ONCE - loadout.habits.length;
+  const { loadout } = edit, { id, name, line, drafts, atTwo, push, habits, patterns } = coachOf(loadout.coach), { when, changed } = sheet(facts, edit), missing = HABITS_AT_ONCE - loadout.habits.length;
   return {
-    when, id, name, line, drafts, atTwo,
+    when, id, name, line, drafts, atTwo, looksFor: listOf(patterns.map(nameOfPattern)),
     /** Another coach brings its own two habits; the one that is picked keeps those the player gave it. */
     coaches: COACHES.map((c) => ({ id: c.id, name: c.name, on: c.id === id, habits: c.id === id ? loadout.habits : c.starts })),
-    pushes: PUSHES.map((p) => ({ id: p.id, label: p.name })), push: loadout.push, pushLine: push[loadout.push], plans: `Its plans start out ${STYLES[STYLE_BY_PUSH[loadout.push]].label}.`,
+    pushes: PUSHES.map((p) => ({ id: p.id, label: p.name })), push: loadout.push, pushLine: push[loadout.push], plans: TAKES[loadout.push],
     habits: habits.map((h) => ({ ...h, on: loadout.habits.includes(h.id) })), opens: listOf(facts.opensWith(loadout)), board: boardOf(facts, loadout),
     done: missing > 0 ? { text: missing === 1 ? 'Pick one more habit' : 'Pick two habits', off: true } : { text: changed ? 'Use this coach' : 'Keep this coach', off: false },
   };

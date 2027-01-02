@@ -19,12 +19,13 @@ export const PUSHES = Object.freeze([
 export const HABITS_AT_ONCE = 2;
 
 const habit = (id, name, line) => Object.freeze({ id, name, line });
-/** `opposites` are two of a coach's habits that the app never lets run together. */
-const coach = ({ opposites = null, ...o }) => Object.freeze({ ...o, opposites: Object.freeze(opposites || []), push: Object.freeze(o.push), habits: Object.freeze(o.habits), starts: Object.freeze(o.habits.slice(0, HABITS_AT_ONCE).map((h) => h.id)) });
+/** `opposites` are two of a coach's habits that the app never lets run together. `patterns` are the ones it looks for first when it writes a plan (patterns.js); the first of three coaches' lists is the one the app's own coach waits for in Ideas. */
+const coach = ({ opposites = null, ...o }) => Object.freeze({ ...o, opposites: Object.freeze(opposites || []), patterns: Object.freeze(o.patterns), push: Object.freeze(o.push), habits: Object.freeze(o.habits), starts: Object.freeze(o.habits.slice(0, HABITS_AT_ONCE).map((h) => h.id)) });
 
 export const COACHES = Object.freeze([
   coach({
     id: 'momentum_chaser', name: 'Trend Follower', line: 'Goes where the momentum is.', drafts: 'Stocks already climbing', atTwo: 'Lets the plan run until the last day',
+    patterns: ['pullback', 'newHigh', 'climb'],
     push: { measured: 'Lets the trend prove itself first.', standard: 'Buys strength once the trend is clear.', aggressive: 'Reaches for younger moves and moves on sooner.' },
     habits: [
       habit('TF-04', 'Let Winners Run', 'Gives a winner more room.'), habit('TF-02', 'Confirm First', 'Waits for stronger proof.'),
@@ -33,6 +34,7 @@ export const COACHES = Object.freeze([
   }),
   coach({
     id: 'contrarian', name: 'Contrarian', line: "Buys what everyone's giving up on.", drafts: 'Stocks the crowd has dropped', atTwo: 'Banks into strength',
+    patterns: ['dip', 'bounce'],
     push: { measured: 'Waits for the turn to show.', standard: 'Buys when the selling slows.', aggressive: 'Steps in earlier and harder.' },
     habits: [
       habit('CN-05', 'Sell Into Strength', 'Takes the bounce when it comes.'), habit('CN-02', 'Confirmed Turn', 'Waits until it turns.'),
@@ -41,6 +43,7 @@ export const COACHES = Object.freeze([
   }),
   coach({
     id: 'diversifier', name: 'Diversifier', line: 'No single bet can sink you.', drafts: 'One from every group', atTwo: 'Banks to keep things even',
+    patterns: ['reclaim', 'threeUp'],
     push: { measured: 'Lets the spread sit.', standard: 'Keeps every group in balance.', aggressive: 'Rebalances more often.' },
     habits: [
       habit('DV-02', 'More Sectors', 'Wants more groups covered.'), habit('DV-07', 'Fill The Gaps', 'Drafts what the team lacks.'),
@@ -49,6 +52,7 @@ export const COACHES = Object.freeze([
   }),
   coach({
     id: 'degen', name: 'Speculator', line: 'Chases the biggest moves.', drafts: 'The widest daily swings', atTwo: 'Lets almost anything run until the last day',
+    patterns: ['newHigh', 'knock', 'bounce'],
     push: { measured: 'Fast and bold, with one eye on the exit.', standard: 'Goes where the swings are widest.', aggressive: 'Reaches for the wildest names on the board.' },
     opposites: ['SP-04', 'SP-05'],
     habits: [
@@ -58,6 +62,7 @@ export const COACHES = Object.freeze([
   }),
   coach({
     id: 'analyst', name: 'Fundamental Investor', line: 'Lets the fundamentals do the work.', drafts: 'The strongest businesses', atTwo: 'Holds what it believes in until the last day',
+    patterns: ['pullback', 'reclaim'],
     push: { measured: 'Waits for a better price.', standard: 'Buys good businesses and holds.', aggressive: 'Acts on its conviction sooner.' },
     opposites: ['FI-03', 'FI-04'],
     habits: [
@@ -67,6 +72,7 @@ export const COACHES = Object.freeze([
   }),
   coach({
     id: 'guardian', name: 'Capital Preserver', line: 'Protects the downside first.', drafts: 'The calmest stocks', atTwo: 'Banks early',
+    patterns: ['threeUp', 'climb'],
     push: { measured: 'Only the calmest names.', standard: 'Calm first, points second.', aggressive: 'A little more reach, still careful.' },
     opposites: ['CP-05', 'CP-04'],
     habits: [

@@ -142,11 +142,12 @@ describe('among the free agents', () => {
     expect(new Set(charts).size).toBe(order.length);
   });
 
-  it('a plan is as bold as the coach plays when nothing was asked for, and one the player changed stays there', () => {
+  it('a plan is the one the coach wrote when nothing was asked for, as bold as the coach plays where the chart shows nothing, and one the player changed stays there', () => {
     for (const { id } of PUSHES) {
-      const { act, facts } = week({ ...LOADOUT, push: id }), { free, styleFor, question } = facts();
+      const { act, facts } = week({ ...LOADOUT, push: id }), { free, styleFor, question, cameAs, chartOn } = facts(), bare = SYMBOLS.filter((s) => !chartOn(s).there.length);
       expect(question).toBe('beat');
-      free().forEach(({ symbol }) => expect(styleFor(symbol), `${id}, ${symbol}`).toBe(STYLE_BY_PUSH[id]));
+      free().forEach(({ symbol }) => expect(styleFor(symbol), `${id}, ${symbol}`).toBe(cameAs(symbol)));
+      expect([bare.length, new Set(bare.map(styleFor))], id).toEqual([8, new Set([STYLE_BY_PUSH[id]])]);
       act.ask('up');
       const symbol = facts().answer().ready.find((s) => { act.ask('safe'); const gone = !facts().hasPlan(s); act.ask('up'); return gone; }); // it has a plan only for this question
       act.setStyle(symbol, 'safe');
@@ -159,7 +160,7 @@ describe('among the free agents', () => {
 describe('in the week', () => {
   it('while the two argue about a plan nobody offers to play it another way, though they would a moment before', () => {
     const arguing = open('check').facts(), before = factsOf({ ...arguing.state, phase: 'open', step: CHECK - 1 }), offered = (facts) => ['up', 'safe'].map((question) => facts.ours(question).map((o) => o.symbol));
-    expect([arguing.check(MONDAY).symbol, offered(before), offered(arguing)]).toEqual(['GEV', [['GEV', 'VST'], ['GEV', 'VST']], [['VST', 'MU'], ['VST', 'MU']]]);
+    expect([arguing.check(MONDAY).symbol, offered(before), offered(arguing)]).toEqual(['GEV', [['MU'], ['GEV', 'VST']], [['MU'], ['VST', 'AVGO']]]); // bolder: the one right under its old high; safer: GEV no longer
   });
 
   it('a stock has made nothing yet until it has played, which is not the same as no points', () => {

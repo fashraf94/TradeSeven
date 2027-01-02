@@ -141,7 +141,7 @@ export default function Draft({ facts, ui, calm, roomy, on, onPage, more }) {
             <Slots slots={slots} roomy={roomy} />
             <div ref={board} style={{ position: 'relative', flex: 1, minHeight: 0 }}>
               <div style={{ ...COLUMN, height: '100%', display: 'flex', flexDirection: 'column', ...(page && AWAY) }}><Board rows={rows} coach={coach} direction={facts.loadout.direction} roomy={roomy} onOpen={on.open} /></div>
-              {page && <Page facts={facts} ui={ui} on={onPage} roomy={roomy} more={more} />}
+              {page && <Page facts={facts} ui={ui} on={onPage} roomy={roomy} calm={calm} more={more} />}
             </div>
           </>
         )}

@@ -1176,6 +1176,12 @@ describe('S1 hub side — nothing reads, waits, listens or subscribes beyond the
     // League hide (BB-1, Nov 15, 2026; a deliberate change): App loads the BaggerBomb page, which lives in this directory
     // because it reads the hub's readers, sections and History sheet, through ONE lazy import — so it is its own chunk and
     // never in the main one. The page stays dark behind LEAGUE_HIDE_ENABLED (src/App.jsx, the 'league' route).
+    // Flagship game, build 3 (Jan 1, 2027; a deliberate change): "Play the pattern" in the game is the Ideas player
+    // itself, its five files imported as they are and never copied. One file of the game takes them, inside the
+    // game's own lazy chunk (src/screens/LeagueScreen.jsx, only with ?flagship=1), so none reaches the main one;
+    // flagship.guard.test.js names the same five.
+    const PATTERN_PLAY = 'src/components/Flagship/parts/PatternPlay.jsx';
+    const PLAYER = ['hub/planChartModel', 'hub/planPlayModel', 'hub/usePlanPlay', 'sections/PlanChart', 'sections/PlanPlayer'];
     expect(edges.sort()).toEqual([
       `src/App.jsx -> lazy ${HUB_FILE('BaggerBombPage.jsx')}`,
       `${BATTLE_FORM} -> lazy ${HUB_FILE('hub/selectors/gameOutcome.js')}`,
@@ -1188,6 +1194,7 @@ describe('S1 hub side — nothing reads, waits, listens or subscribes beyond the
       `src/App.jsx -> ${HUB_FILE('CommandCenterHubGate.jsx')}`,
       `src/App.jsx -> ${HUB_FILE('hubChrome.js')}`,
       `src/App.jsx -> ${HUB_FILE('pickDashboardShell.js')}`,
+      ...PLAYER.map((file) => `${PATTERN_PLAY} -> ${HUB_FILE(`${file}.${file.startsWith('hub/') ? 'js' : 'jsx'}`)}`),
     ].sort());
     const literals = outside.flatMap((rel) => hubDirLiterals(codeOf.get(rel)).map((lit) => `${rel}: ${lit}`));
     expect(literals.sort()).toEqual([
@@ -1202,6 +1209,7 @@ describe('S1 hub side — nothing reads, waits, listens or subscribes beyond the
       'src/App.jsx: ./components/CommandCenter/hubChrome',
       'src/App.jsx: ./components/CommandCenter/BaggerBombPage',
       'src/App.jsx: ./components/CommandCenter/pickDashboardShell',
+      ...PLAYER.map((file) => `${PATTERN_PLAY}: ../../CommandCenter/${file}`),
     ].sort());
   }, 30000);
 

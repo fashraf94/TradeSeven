@@ -9,7 +9,7 @@
 // nobody knows then. What is said instead is in model/live.test.js.
 
 import { describe, expect, it } from 'vitest';
-import { MISSING, gameWith, noPriceFor } from './__fixtures__/live.js';
+import { MISSING, gameWith, lacks } from './__fixtures__/live.js';
 import { SCREENS, all, around, before, buttons, loaded, onScreen, press, render, said, sound, text } from './__fixtures__/onScreen.js';
 import { createSampleGame } from '../../flagship/sample/sampleGame.js';
 import FlagshipGame from './FlagshipGame';
@@ -20,8 +20,8 @@ const showing = (when) => Object.keys(MISSING).filter((name) => [when, 'both'].i
 const startOf = (name) => (name.includes('at the check') ? 'check' : 'wednesday');
 /** A game without it, on a screen so wide; without a name one that has everything. */
 function open(width, startAt, name) {
-  const { change = (facts) => facts, still = [] } = MISSING[name] ?? {};
-  noPriceFor(...still);
+  const { change = (facts) => facts, ...without } = MISSING[name] ?? {};
+  lacks(without);
   window.innerWidth = width;
   const game = gameWith(createSampleGame({ startAt, calm: true }), change);
   render(null);

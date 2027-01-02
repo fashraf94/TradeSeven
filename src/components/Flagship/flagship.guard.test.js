@@ -25,13 +25,22 @@ const SCREENS = 'src/components/Flagship', RULES = 'src/flagship';
 const inGame = (name) => name.startsWith(`${SCREENS}/`) || name.startsWith(`${RULES}/`);
 
 const everything = ['src', 'api'].flatMap((dir) => walk(path.join(REPO, dir))).filter((file) => !isTest(file)).map((file) => ({ name: rel(file), text: readFileSync(file, 'utf8') }));
-const game = everything.filter(({ name }) => inGame(name)).map((f) => ({ ...f, code: stripComments(f.text) }));
+const read = new Map(), codeOf = ({ name, text }) => read.get(name) ?? read.set(name, stripComments(text)).get(name); // each file is read once, however often it is asked for
+const game = everything.filter(({ name }) => inGame(name)).map((f) => ({ ...f, code: codeOf(f) }));
 
 /** Every module a file names, as a path from the repo's root (the app's @/ is src/); packages keep their name. One that is worked out while the game runs is called "?". */
-function modulesOf({ name, text }) {
-  const code = stripComments(text), named = [/\bfrom\s*['"]([^'"]+)['"]/g, /\bimport\s*['"]([^'"]+)['"]/g].flatMap((way) => [...code.matchAll(way)].map((m) => m[1]));
-  const called = [...code.matchAll(/\b(?:import|require)\s*\(\s*(?:(['"`])([^'"`$]+)\1\s*\))?/g)].map((m) => m[2] ?? '?');
+function modulesOf(file, { late = true } = {}) {
+  const { name } = file, code = codeOf(file), named = [/\bfrom\s*['"]([^'"]+)['"]/g, /\bimport\s*['"]([^'"]+)['"]/g].flatMap((way) => [...code.matchAll(way)].map((m) => m[1]));
+  const called = late ? [...code.matchAll(/\b(?:import|require)\s*\(\s*(?:(['"`])([^'"`$]+)\1\s*\))?/g)].map((m) => m[2] ?? '?') : [];
   return [...named, ...called].map((to) => to.replace(/^@\//, 'src/')).map((to) => (to.startsWith('.') ? path.posix.join(path.posix.dirname(name), to) : to).replace(/\.(js|jsx|mjs)$/, ''));
+}
+
+/** Every file that is loaded together with one: along each import that is not put off until it is called for. */
+function loadedWith(first) {
+  const files = new Map(), seen = new Set(), next = [first];
+  for (const file of everything) { const name = file.name.replace(/(\/index)?\.(js|jsx|mjs)$/, ''); files.set(name, [...(files.get(name) ?? []), file]); }
+  while (next.length) for (const file of files.get(next.pop()) ?? []) if (!seen.has(file.name)) { seen.add(file.name); next.push(...modulesOf(file, { late: false })); }
+  return [...seen];
 }
 
 describe('the boundary', () => {
@@ -41,7 +50,10 @@ describe('the boundary', () => {
     expect(taken(RULES)).toEqual(['src/constants/baggerBombScoring', 'src/utils/baggerBombUtils', 'src/utils/marketCalendar']); // no React, no screen
     expect(taken(SCREENS)).toEqual([
       'framer-motion', 'lucide-react', 'react', 'react-dom',
-      'src/components/AgentForm/AgentForm', 'src/components/AgentForm/agentFormSpec', 'src/components/Research/ChartRead/ruleMarksPrimitive', 'src/components/Research/StockChart',
+      'src/components/AgentForm/AgentForm', 'src/components/AgentForm/agentFormSpec',
+      // the player of Ideas, used as it is: what it takes as a pattern is drawn by model/replayModel.js
+      'src/components/CommandCenter/hub/planChartModel', 'src/components/CommandCenter/hub/planPlayModel', 'src/components/CommandCenter/hub/usePlanPlay', 'src/components/CommandCenter/sections/PlanChart', 'src/components/CommandCenter/sections/PlanPlayer',
+      'src/components/Research/ChartRead/ruleMarksPrimitive', 'src/components/Research/StockChart',
       'src/constants/baggerBombScoring', 'src/services/technicalIndicators', 'src/theme/cssTokens',
     ]);
   });
@@ -54,6 +66,18 @@ describe('the boundary', () => {
     expect(text.match(/components\/Flagship/g)).toHaveLength(1);
     expect(text).toContain("React.lazy(() => import('../components/Flagship/FlagshipPreview'))");
   });
+
+  it('plays a pattern with the player of Ideas in one file, and nothing of it is loaded with the app itself', () => {
+    const play = `${SCREENS}/parts/PatternPlay.jsx`;
+    expect(game.filter((f) => modulesOf(f).some((to) => to.startsWith('src/components/CommandCenter/'))).map((f) => f.name)).toEqual([play]);
+    expect(everything.filter((f) => modulesOf(f).includes(play.replace('.jsx', ''))).map((f) => f.name).filter((name) => !inGame(name))).toEqual([]);
+    const app = loadedWith('src/main'); // the main bundle: index.html asks for src/main.jsx, and the build cuts only where an import is put off
+    expect(app).toContain('src/App.jsx');
+    expect(app.length).toBeGreaterThan(200);
+    expect(app.filter(inGame)).toEqual([]);
+    expect(loadedWith('src/screens/LeagueScreen').filter(inGame)).toEqual([]); // and not with the League screen either, before ?flagship=1 asks for it
+    expect(loadedWith(`${SCREENS}/FlagshipPreview`)).toContain(play); // it does see the way there
+  }, 30000);
 
   it('keeps the rules free of the sample: only the sample itself and the preview know there is one', () => {
     const knows = game.filter((f) => !f.name.startsWith(`${RULES}/sample/`) && modulesOf(f).some((to) => to.startsWith(`${RULES}/sample/`)));

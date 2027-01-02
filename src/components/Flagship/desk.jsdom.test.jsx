@@ -54,12 +54,12 @@ describe('which number stands where', () => {
   it('each head of the board stands over its own column', () => {
     go(ROOMY, 'draft');
     const [, ...heads] = word('The board').parentElement.children, [, , ...cells] = buttons(/^GEV, GE Vernova/)[0].children;
-    expect(heads.slice(0, 4).map((head, n) => [head.textContent, cells[n].textContent])).toEqual([['Lately', 'Uptrend holding'], ['Normal day', '3.2%'], ['', ''], ['Plan as a Star', '\u221258+141']]);
+    expect(heads.slice(0, 4).map((head, n) => [head.textContent, cells[n].textContent])).toEqual([['Lately', 'Uptrend holding'], ['Normal day', '3.2%'], ['', ''], ['Plan as a Star', '\u2212101+223']]);
   });
 
   it('beside the draft the Huddle shows what the plan of the clicked stock costs and pays', () => {
     go(ROOMY, 'draft', /^RCL, /);
-    expect(said(huddle())).toContain('My kind of stock. \u221250 +129 Your note, week 1');
+    expect(said(huddle())).toContain('My kind of stock. \u221272 +207 Your note, week 1');
   });
 
   it('the board has eighteen stocks on a desktop and fourteen on a phone', () => {
@@ -122,7 +122,7 @@ describe('what is said to somebody who cannot see', () => {
 
   it('a stock played bolder: what its plan would be, and then what it was before', () => {
     go(ROOMY, 'wednesday', 'Plans');
-    expect(has('Shadow would play GEV, Star: +223 if it works, \u2212100 if it fails. Before: +141 if it works, \u221258 if it fails. See the plan')).toBe(true);
+    expect(has('Shadow would play MU, Core, Knocking at Its High: +212 if it works, \u221292 if it fails. Before: +133 if it works, \u221255 if it fails. See the plan')).toBe(true);
   });
 
   it('a direction, as soon as it is picked', () => {

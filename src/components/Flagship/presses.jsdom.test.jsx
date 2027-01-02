@@ -181,7 +181,7 @@ describe('the draft', () => {
     const game = go(width, 'draft', /^VST, /, /^See the plan(,| for) VST/), plan = () => [game.snapshot().styleAt('VST'), has('Undo'), text().includes('Changed by you')];
     await loaded();
     expect(plan()).toEqual(['balanced', false, false]);
-    press(/^Bold: /);
+    press(/^Bold, /);
     expect(plan()).toEqual(['bold', true, true]);
     press('Undo');
     expect(plan()).toEqual(['balanced', false, false]);
@@ -360,6 +360,10 @@ describe('the free agents', () => {
     look(/Go to Wednesday$/);
     await at(2, 'before');
     expect(shown).toEqual(Array(9).fill('CEG, Constellation Energy'));
+    look('Make a plan'); // Monday's plan is gone, and the two wrote Wednesday's for others
+    await until(() => has(/^Sign CEG, drop/));
+    look();
+    expect(shown.slice(9)).toEqual(Array(2).fill('CEG, Constellation Energy'));
     press(/^Sign CEG, drop/);
     expect(game.snapshot().signed.symbol).toBe('CEG');
     return game;
@@ -409,9 +413,9 @@ describe('the free agents', () => {
     let game = null;
     for (const way of [[], [/^Close/]]) {
       if (game) reopen();
-      game = go(width, 'monday', 'Free agents', 'See the plan for NRG', /^Bold: /, ...way, 'Sign NRG, drop HOOD');
+      game = go(width, 'monday', 'Free agents', 'See the plan for NRG', /^Balanced, /, ...way, 'Sign NRG, drop HOOD'); // Coach wrote it bold
       expect(game.snapshot().signed).toMatchObject({ symbol: 'NRG', drop: 'HOOD' });
-      expect(game.snapshot().styleAt('NRG')).toBe('bold');
+      expect(game.snapshot().styleAt('NRG')).toBe('balanced');
     }
     return game;
   });
@@ -476,14 +480,14 @@ describe('the free agents', () => {
   });
 
   on(ALL, 'one of ours is played the way the team would, and taken back', (width) => {
-    const game = go(width, 'wednesday', 'Free agents'), gev = () => game.snapshot().styleAt('GEV', 2, 0);
-    press('Make it bold: GEV');
-    expect(gev()).toBe('bold');
-    expect(isOn('Undo: GEV')).toBe(true);
-    press('Undo: GEV');
-    expect(gev()).toBe('balanced');
-    press(/^Shadow would play GEV, Star/);
-    expect(opened()).toBe('GEV, GE Vernova');
+    const game = go(width, 'wednesday', 'Free agents'), mu = () => game.snapshot().styleAt('MU', 2, 0);
+    press('Make it bold: MU');
+    expect(mu()).toBe('bold');
+    expect(isOn('Undo: MU')).toBe(true);
+    press('Undo: MU');
+    expect(mu()).toBe('balanced');
+    press(/^Shadow would play MU, Core, Knocking at Its High: /);
+    expect(opened()).toBe('MU, Micron');
     return game;
   });
 });
@@ -568,25 +572,41 @@ describe('the Huddle', () => {
   });
 
   on(WIDE, 'goes on to what comes next once a stock it was talking about is signed', (width) => {
-    const game = go(width, 'wednesday', 'Free agents', /^CEG, /), stands = () => [has('Stop looking at CEG'), text().includes('One night with CEG')];
+    const game = go(width, 'wednesday', 'Free agents', /^COIN, /), stands = () => [has('Stop looking at COIN'), text().includes('One night with COIN')];
     expect(stands()).toEqual([true, false]);
-    press(/^Sign CEG, drop/);
+    press(/^Sign COIN, drop/);
     expect(stands()).toEqual([false, true]);
     return game;
   });
 
+  /** What the two offer for our own plans, and how bold some of them play. On a desktop the free agents beside the Huddle ask the same. */
+  const offered = () => [...new Set(buttons(/^Make it /).map(said))], plays = (game, ...symbols) => symbols.map((s) => game.snapshot().styleAt(s)), inHuddle = (name) => buttons(name).pop();
+
   on(ALL, 'once the signing is made, catching up is about the seven plans', (width) => {
     const game = go(width, 'wednesday', 'Free agents', 'Sign NRG, drop HOOD', HUDDLE);
-    press(buttons('Dig deeper on NRG').pop());
+    press(inHuddle('Dig deeper on NRG'));
     expect(game.snapshot().study).toHaveProperty('NRG');
     press('How can we catch up?');
-    expect(isOn('Plans')).toBe(true);
-    const inHuddle = (name) => buttons(name).pop(), bolder = buttons(/^Make it bold: /).slice(-2).map((b) => said(b).split(': ')[1]); // on a desktop the tab beside it asks the same
-    expect([text().includes('They would go bolder on two.'), bolder.map((s) => game.snapshot().styleAt(s))]).toEqual([true, ['balanced', 'balanced']]);
-    press(inHuddle(`Make it bold: ${bolder[0]}`));
-    expect(bolder.map((s) => game.snapshot().styleAt(s))).toEqual(['bold', 'balanced']);
-    press(inHuddle(new RegExp(`would play ${bolder[1]}, .*See the plan$`)));
-    expect(opened()).toMatch(new RegExp(`^${bolder[1]}, `));
+    expect([isOn('Plans'), text().includes('Shadow would go bolder on one.'), offered()]).toEqual([true, true, ['Make it bold: MU']]);
+    expect(plays(game, 'MU', 'NRG', 'VST')).toEqual(['balanced', 'bold', 'balanced']);
+    press(inHuddle('Make it bold: MU'));
+    expect(plays(game, 'MU', 'NRG', 'VST')).toEqual(['bold', 'bold', 'balanced']);
+    press(inHuddle(/would play MU, .*See the plan$/));
+    expect(opened()).toBe('MU, Micron');
+    return game;
+  });
+
+  on(ALL, 'and so is protecting the lead, where each offer changes its own plan alone', (width) => {
+    const game = go(width, { startAt: 'check', calm: true }, HUDDLE, /^Side with Coach/, ...(width === PHONE ? ['Close the Huddle'] : []), 'Free agents', 'Sign PWR, drop HOOD', HUDDLE);
+    press(inHuddle('Dig deeper on PWR'));
+    press(inHuddle('How can we protect our lead?'));
+    expect([isOn('Plans'), text().includes('They would play two safer.'), offered()]).toEqual([true, true, ['Make it safe: GEV', 'Make it safe: AVGO']]);
+    press(inHuddle('Make it safe: GEV'));
+    expect(plays(game, 'GEV', 'AVGO')).toEqual(['safe', 'bold']);
+    press(inHuddle('Undo: GEV'));
+    expect(plays(game, 'GEV', 'AVGO')).toEqual(['bold', 'bold']);
+    press(inHuddle(/would play AVGO, .*See the plan$/));
+    expect(opened()).toMatch(/^AVGO, /);
     return game;
   });
 
@@ -664,15 +684,18 @@ describe('a stock\'s own page', () => {
     return game;
   });
 
-  on(ALL, 'plays its plan bolder, and takes it back', (width) => {
-    const game = go(width, 'monday', 'GEV, your Star', 'See the plan, GEV');
-    expect(has('Undo')).toBe(false);
-    press(/^Bold: /);
-    expect(game.snapshot().styleAt('GEV')).toBe('bold');
-    expect(isOn(/^Bold: /)).toBe(true);
-    press('Undo');
-    expect(game.snapshot().styleAt('GEV')).toBe('balanced');
-    expect(isOn(/^Balanced: /)).toBe(true);
+  on(ALL, 'plays its plan bolder or safer, and takes it back', (width) => {
+    let game = null;
+    for (const [symbol, place, wrote, other] of [['MU', 'Core', 'balanced', 'bold'], ['GEV', 'Star', 'bold', 'safe']]) {
+      if (game) reopen();
+      game = go(width, 'monday', `${symbol}, your ${place}`, `See the plan, ${symbol}`);
+      const lit = () => [game.snapshot().styleAt(symbol), buttons(/^(Safe|Balanced|Bold), /).filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('aria-label').split(',')[0].toLowerCase()), has('Undo')];
+      expect(lit()).toEqual([wrote, [wrote], false]);
+      press(new RegExp(`^${other}, `, 'i'));
+      expect(lit()).toEqual([other, [other], true]);
+      press('Undo');
+      expect(lit()).toEqual([wrote, [wrote], false]);
+    }
     return game;
   });
 
@@ -726,9 +749,12 @@ describe('a stock\'s own page', () => {
     act(() => byDay.onTimeframeChange('1W'));
     expect(lastChart().timeframe).toBe('1W');
     expect(lastChart().ohlcvData.length).toBeLessThan(byDay.ohlcvData.length);
-    expect([isOn(/^Levels/), isOn(/^Coach checks/)]).toEqual([true, false]);
+    const cards = () => [/^Patterns/, /^Levels/, /^Coach checks/].map(isOn);
+    expect(cards()).toEqual([true, false, false]);
+    press(/^Levels/);
+    expect(cards()).toEqual([false, true, false]);
     press(/^Coach checks/);
-    expect([isOn(/^Levels/), isOn(/^Coach checks/)]).toEqual([false, true]);
+    expect(cards()).toEqual([false, false, true]);
     expect(text()).not.toContain('This is the plan itself');
     return game;
   });

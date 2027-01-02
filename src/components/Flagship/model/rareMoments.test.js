@@ -88,7 +88,7 @@ describe('at 2:00 PM', () => {
     const raised = gotThere(answer('shadow')), { NRG: came } = raised.state.styles;
     const then = (...styles) => { const { page, analysis, bombs } = pageOf(during(raised, 10, { styles: { ...raised.state.styles, NRG: [...came, ...styles.map((style) => ({ day: 4, step: 10, style }))] } }), 'NRG'); return [analysis.say.line, page.plan.win, analysis.say.cards.map((c) => c.win).join(' '), bombs.plan.bank.text]; };
     expect(then()).toEqual(['Raised: it banks at the TenBagger.', '+167', '+106 +167 +167', 'Plan banks +167']);
-    expect(then('bold')).toEqual(['Waits for the third bomb. A big win or a big loss.', '+167', '+106 +106 +167', 'Plan banks +167']);
+    expect(then('bold')).toEqual(['Bold takes a riskier pattern.', '+167', '+106 +106 +167', 'Plan banks +167']);
     expect(then('bold', 'balanced')).toEqual(then());
   });
 
@@ -116,9 +116,9 @@ describe('at 2:00 PM', () => {
     const kept = week('check', answer('coach'), play, play, answer('shadow')), { symbol } = kept.state.calls[4], over = withCall(kept, { how: 'raise', raiseTo: null }), now = pageOf(halfPastTwo(over), symbol), then = pageOf(over, symbol);
     expect(now.analysis.say.line).toBe('Raised: it runs to the close.');
     expect([now.bombs.plan.bank, now.page.plan.prices.bank, now.levels.levels.bank, now.page.plan.win]).toEqual([null, null, 'The close', 'To the close']);
-    expect(now.bombs.story).toBe('It runs to the close. It gets out at $177.29.');
+    expect(now.bombs.story).toBe('It runs to the close. It gets out at $178.28.');
     expect(now.analysis.plan.ends.win).toEqual({ points: '+25', line: 'and counting', off: false });
-    expect(then.analysis.plan.ends).toEqual({ win: { points: '+29', line: 'at the close', off: false }, lose: { points: '\u221238', line: 'not reached', off: true } });
+    expect(then.analysis.plan.ends).toEqual({ win: { points: '+29', line: 'at the close', off: false }, lose: { points: '\u221232', line: 'not reached', off: true } });
     expect(then.analysis.coach.words).toContain('I let it run to the close.');
     expect(told(over, symbol)).toMatchObject({ huddle: 'You and Shadow: let it run', story: 'It ran to the close and made +29.', note: 'You let it run. It made no difference.', record: `You sided with Shadow: let ${symbol} run`, you: `You kept the plan on GEV and let ${symbol} run` });
   });
@@ -160,8 +160,8 @@ describe('at 2:00 PM', () => {
     const won = (monday, friday) => huddleModel(week('check', answer(monday), play, USUAL.wednesday, play, answer(friday)), START).coach;
     expect(won('coach', 'shadow')).toEqual({ verdict: 'Good week', line: 'We made our own points on the close calls.' });
     expect(won('away', 'away')).toEqual({ verdict: 'Good week', line: 'We won it with the lineup.' });
-    const facts = withCall(week('check', answer('away'), play, USUAL.wednesday, play, answer('away')), { by: 'plan' }); // Monday's alone made 60
-    expect([facts.callWorth(0), facts.lead > 0, huddleModel(facts, START).coach.line]).toEqual([expect.objectContaining({ by: 'away', worth: 60 }), true, 'We won it with the lineup.']);
+    const facts = withCall(week('check', answer('away'), play, USUAL.wednesday, play, answer('away')), { by: 'plan' }); // Monday's alone made 64
+    expect([facts.callWorth(0), facts.lead > 0, huddleModel(facts, START).coach.line]).toEqual([expect.objectContaining({ by: 'away', worth: 64 }), true, 'We won it with the lineup.']);
   });
 });
 
@@ -190,7 +190,7 @@ describe('between the days', () => {
   it('after the last day nobody speaks of a next one, also when all seven plans are done before its close', () => {
     const allDone = (facts) => ({ ...facts, stockDay: (...asked) => { const played = facts.stockDay(...asked); return { ...played, end: played.end || { why: 'bank', at: facts.now, seen: facts.now, price: played.price } }; } });
     const noCall = ({ state }, day) => allDone(factsOf({ ...state, day, step: 11, phase: 'open', calls: {} })), monday = noCall(week('check'), 0), friday = noCall(week('wednesday', play), 4);
-    expect([sevenModel(monday).dial.line, huddleModel(monday, START).coach]).toEqual(['Today is done. This counts from Tuesday.', { verdict: 'All seven are done', line: 'New prices tomorrow at 8:00.' }]);
+    expect([sevenModel(monday).dial.line, huddleModel(monday, START).coach]).toEqual(['Today is done. This counts from Tuesday. Now 1 safe, 3 balanced and 3 bold.', { verdict: 'All seven are done', line: 'New prices tomorrow at 8:00.' }]);
     expect([sevenModel(friday).dial, huddleModel(friday, START).coach]).toEqual([null, { verdict: 'All seven are done', line: 'Our points are in for the week.' }]);
     expect(bombModel(friday, pageModel(friday, 'GEV', ui(['see', 'GEV']))).story).not.toMatch(/New prices/);
   });
@@ -251,10 +251,10 @@ describe('the free agents', () => {
   it('a price the player asked to hear about is told when a close comes beyond it, and then the stock can be signed', () => {
     const team = ['contrarian', 'measured', 'power'], watch = (act) => { act.writePlan('AMD'); act.watch('AMD'); }, tapped = ui(['tap', { symbol: 'AMD', side: 'free', phase: 'before', how: 'look' }]), card = (facts) => freeModel(facts, tapped).card;
     const monday = weekAs(...team, watch), wednesday = weekAs(...team, watch, play, answer('coach'), play), told = (facts) => [huddleLine(facts, 'match').text, teamLog(facts, 99).map((x) => `${x.when} ${x.text}`).filter((text) => text.includes('waited for'))];
-    expect([monday.waits('AMD').price, card(monday).can, card(monday).coach.verdict]).toEqual([207.39, 'watch', 'Not now']);
+    expect([monday.waits('AMD').price, card(monday).can, card(monday).coach.verdict]).toEqual([202.08, 'watch', 'Not now']);
     expect([monday, weekAs(...team, watch, play, answer('coach'))].map((facts) => told(facts)[1])).toEqual([[], []]);
-    expect(told(wednesday)).toEqual(['AMD closed below $207.39. Its plan can start.', ['Tue 4:00 AMD closed below $207.39, the price we waited for']]);
-    expect([card(wednesday).can, card(wednesday).coach]).toEqual(['sign', { verdict: 'It can start', line: 'It closed below $207.39, as I asked.' }]);
+    expect(told(wednesday)).toEqual(['AMD closed below $202.08. Its plan can start.', ['Tue 4:00 AMD closed below $202.08, the price we waited for']]);
+    expect([card(wednesday).can, card(wednesday).coach]).toEqual(['sign', { verdict: 'It can start', line: 'It closed below $202.08, as I asked.' }]);
     expect(huddleLine(weekAs(...team, play, answer('coach'), play), 'match').text).not.toContain('AMD'); // nobody asked
   });
 
@@ -266,7 +266,7 @@ describe('the free agents', () => {
 
   it('one of ours whose plan has ended can only play safer from the next day, and its offer says which', () => {
     const facts = halfPastTwo(weekAs('contrarian', 'aggressive', 'steady', play, answer('coach'))), { ours } = sevenModel(facts).hint;
-    expect(ours.map(({ symbol, role, ends }) => [symbol, role, ends])).toEqual([['GEV', 'Star, Tue', '+79 if it works, \u221232 if it fails'], ['PYPL', 'Core', '+51 if it works, \u221218 if it fails']]);
+    expect(ours.map(({ symbol, role, ends }) => [symbol, role, ends])).toEqual([['GEV', 'Star, Tue', '+79 if it works, \u221232 if it fails'], ['COST', 'Star', '+41 if it works, \u221213 if it fails']]);
     expect(pageOf(facts, 'GEV').analysis.say.cards.find((c) => c.id === 'safe').ends).toBe(ours[0].ends);
   });
 
@@ -339,7 +339,7 @@ describe('the group and the fuse', () => {
     const facts = week('check', answer('coach')), at = (day, step, symbol) => pageOf({ ...during(facts, step, { day }), rivalLineup: () => [symbol, 'UNH'], sideOf: () => 'rival' }, symbol).page;
     const told = ({ change, status }) => [change.text, status.text, ...status.facts.map((f) => `${f.ink} ${f.text}`)];
     expect(told(at(0, 13, 'GEV'))).toEqual(['5.0%', "Maya's Star", 'up banked at +4.8%', 'ink +141 points for them']);
-    expect(told(at(1, 13, 'VST'))).toEqual(['4.3%', "Maya's Star", 'down got out at \u22123.8%', 'ink \u221276 points for them']);
+    expect(told(at(1, 13, 'VST'))).toEqual(['4.3%', "Maya's Star", 'down got out at \u22123.0%', 'ink \u221259 points for them']);
     expect(told(at(1, 13, 'NKE'))).toEqual(['2.1%', "Maya's Star", 'up +2.1%', 'ink +57 points for them']);
   });
 

@@ -40,7 +40,7 @@ describe('a day', () => {
     await follow(() => game.snapshot().phase === 'after');
     await wait(5000);
     heard.push(...fresh());
-    expect(heard).toEqual([READY, 'Nothing needs you. They check the plans at 2:00 PM.', SPLIT, 'You and Coach: keep the plan. Shadow is in. One team.', 'Monday is yours. 215 to 112. The call on GEV was worth 83.']);
+    expect(heard).toEqual([READY, 'Nothing needs you. They check the plans at 2:00 PM.', SPLIT, 'You and Coach: keep the plan. Shadow is in. One team.', 'Monday is yours. 219 to 92. The call on GEV was worth 87.']);
     expect(scores.size).toBeGreaterThan(8);
   });
 });
@@ -136,7 +136,7 @@ describe('on a phone', () => {
 });
 
 describe('each thing once, whatever else is open', () => {
-  const START = 'Nothing needs you. They check the plans at 2:00 PM.', YES = 'You and Coach: keep the plan. Shadow is in. One team.', EVENING = 'Monday is yours. 215 to 112. The call on GEV was worth 83.', MONDAY = [START, SPLIT, YES, EVENING];
+  const START = 'Nothing needs you. They check the plans at 2:00 PM.', YES = 'You and Coach: keep the plan. Shadow is in. One team.', EVENING = 'Monday is yours. 219 to 92. The call on GEV was worth 87.', MONDAY = [START, SPLIT, YES, EVENING];
   const ANSWER = /^(Side with Coach|Keep the plan)/, MU = 'Now pick who trades places with MU.', CHANGED = 'You changed it. It counts from the bell.', TEAMS = 'Each agent names one Star. Pick two to trade places.';
   const PWR = 'Your new signing: Quanta Services. Joins Tuesday. HOOD leaves at the bell. Shadow: Give me one night with PWR.', NIGHT = 'Quanta Services. Shadow studies it tonight. It can be a Star from Tuesday.';
 

@@ -5,13 +5,15 @@
 // team to do while they are away.
 
 import { coachOf } from '../../../flagship/coaches.js';
-import { dayName, placeTimes, score, shortDay, shortTime, signed as points } from '../words';
+import { STYLES } from '../../../flagship/rules.js';
+import { dayName, listOf, placeTimes, score, sentences, shortDay, shortTime, signed as points } from '../words';
 import { splitWords, tieModel } from './checkModel';
 import { faceOf, noPrice } from './faceModel';
 import { oursModel } from './freeModel';
 import { SIGNING_DAY } from './huddleLine';
 import { NO_DIRECTION, loadoutFor } from './loadoutModel';
-import { ownPlan } from './planModel';
+import { patternName } from './patternModel';
+import { STYLE_IDS, ownPlan } from './planModel';
 
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 
@@ -20,7 +22,7 @@ function rowsOf(facts) {
   const { phase, started } = facts, day = phase === 'after' ? facts.day + 1 : facts.day, live = started && phase !== 'after';
   return facts.lineup(day).map((symbol, place) => {
     const face = live ? faceOf(facts, { symbol, place }) : null, plan = ownPlan(facts, { symbol, place, day, live: face?.played }), halted = face?.state === 'waiting' && facts.step >= facts.closeStep, done = plan.done || halted, made = face?.points ?? 0;
-    return { symbol, place, times: placeTimes(place), plan, done, made, out: face?.state === 'out', text: !done ? '' : halted ? noPrice(facts) : `${face.end ? face.word : 'At the close'} ${points(made)}` };
+    return { symbol, place, times: placeTimes(place), plan, pattern: patternName(facts, symbol, plan.style, day) || (facts.chartOn(symbol, day) ? `No ${plan.label.toLowerCase()} pattern` : ''), done, made, out: face?.state === 'out', text: !done ? '' : halted ? noPrice(facts) : `${face.end ? face.word : 'At the close'} ${points(made)}` };
   });
 }
 
@@ -58,11 +60,12 @@ function needs(facts) {
 }
 
 const COUNT = { 1: 'one', 2: 'two' };
-/** How a gap is played: the style it asks for, and the words for one of ours that goes that way, and for none that does. */
+/** How a gap is played: the style it asks for, and the words for who would play some of ours that way, and for none that they would though its chart has the pattern. */
 const GAP = Object.freeze({
-  up: { style: 'bold', some: (many) => `They would go bolder on ${many}.`, none: 'They would not go bolder on any of ours.' },
-  safe: { style: 'safe', some: (many) => `They would play ${many} safer.`, none: 'They would not play any of ours safer.' },
+  up: { style: 'bold', some: (who, many) => `${who} would go bolder on ${many}.`, none: 'They would not go bolder on any of ours.' },
+  safe: { style: 'safe', some: (who, many) => `${who} would play ${many} safer.`, none: 'They would not play any of ours safer.' },
 });
+const WHO = { shadow: 'Shadow', coach: 'Coach' };
 /**
  * The same question the free agents answer, asked about our own seven, and why nobody would change a thing when that is the
  * answer. Null while the score asks for nothing, and while the player asks the free agents for the opposite.
@@ -71,17 +74,28 @@ function hintOf(facts, rows) {
   const { behind, ahead, over, lead, day, days } = facts, gap = behind ? 'up' : ahead ? 'safe' : null;
   if (!gap || over || facts.crossed()) return null;
   const { style, some, none } = GAP[gap], ours = oursModel(facts, gap), last = day === days.length - 1, open = rows.filter((r) => !r.done).map((r) => r.symbol), left = open.length || last ? open : facts.lineup(day + 1);
-  const answer = ours.length ? some(COUNT[ours.length]) : !left.length ? 'Our plans are done for the week.' : left.every((symbol) => facts.styleAt(symbol) === style) ? `Every plan still on plays ${style} already.` : none;
+  const others = left.filter((symbol) => facts.styleAt(symbol) !== style), found = others.some((symbol) => facts.patternOn(symbol, style, facts.joinDay));
+  const answer = ours.length ? some(ours.length > 1 ? 'They' : WHO[ours[0].by], COUNT[ours.length]) : !left.length ? 'Our plans are done for the week.' : !others.length ? `Every plan still on plays ${style} already.` : found ? none : `None of ${others.length < left.length ? 'the others' : 'ours'} has a ${style} pattern today.`;
   return { text: `${behind ? `We trail by ${score(-lead)}` : `We lead by ${score(lead)}`}. ${answer}`, ours };
 }
 
+/** How many of each style the seven plans are, in words: '1 safe, 3 balanced and 3 bold'. Nothing when they are all alike. */
+function mixOf(facts, symbols) {
+  const counts = STYLE_IDS.map((id) => [symbols.filter((s) => facts.styleAt(s) === id).length, STYLES[id].label.toLowerCase()]).filter(([n]) => n);
+  return counts.length < 2 ? '' : listOf(counts.map(([n, label]) => `${n} ${label}`));
+}
+
 export function sevenModel(facts) {
-  const { phase, over, directions } = facts, day = phase === 'after' ? facts.day + 1 : facts.day, rows = rowsOf(facts), styles = [...new Set(rows.map((r) => facts.styleAt(r.symbol)))];
+  const { phase, over, directions } = facts, day = phase === 'after' ? facts.day + 1 : facts.day, rows = rowsOf(facts), symbols = rows.map((r) => r.symbol), styles = [...new Set(symbols.map((s) => facts.styleAt(s)))], mix = mixOf(facts, symbols);
   const next = loadoutFor(facts, 'next'), argued = tieModel(facts), done = rows.every((r) => r.done), then = dayName(facts, day + 1);
   return {
     title: over ? `How ${dayName(facts, day)}'s plans ended` : `${dayName(facts, day)}'s seven plans`, totals: together(rows), rows,
     /** One style for all seven, when they share one. Nobody changes a plan while the two argue about one of them, or once the week's last seven are done. */
-    dial: over || argued || (done && !then) ? null : { value: styles.length === 1 ? styles[0] : null, line: done ? `Today is done. This counts from ${then}.` : null },
+    dial: over || argued || (done && !then) ? null : {
+      value: styles.length === 1 ? styles[0] : null, line: sentences(done && `Today is done. This counts from ${then}.`, mix && `Now ${mix}.`),
+      /** Is one of them another kind of plan than the coach wrote: then all of them can go back. */
+      back: symbols.some((s) => facts.styleAt(s) !== facts.cameAs(s)) ? 'Back to what Coach wrote' : null,
+    },
     argued: argued && { text: `${splitWords(argued)}. ${argued.late ? 'Once that is settled you can change the plans.' : 'Answer that first, then you can change the plans.'}`, button: argued.late ? 'Hear what they say' : 'Break the tie' },
     hint: argued ? null : hintOf(facts, rows), orders: ordersOf(facts), needs: needs(facts),
     next: { coach: { id: next.coach, name: coachOf(next.coach).name }, direction: directions.find((d) => d.id === next.direction) ?? NO_DIRECTION },

@@ -24,7 +24,7 @@ onScreen();
 const SAID = {};
 
 describe('the whole week, pressed through', () => {
-  it.each(SCREENS)('goes from the loadout to the record on %s, 709 to 612', async (_, width) => {
+  it.each(SCREENS)('goes from the loadout to the record on %s, 726 to 590', async (_, width) => {
     const game = show(width), facts = () => game.snapshot(), phone = width === PHONE, phase = (name) => until(() => facts().phase === name);
     const stop = (name) => { sound(game); (SAID[name] ??= {})[width] = fingerprint(seen()); };
     /** Presses something, looks at what opens, and goes back. */
@@ -50,6 +50,8 @@ describe('the whole week, pressed through', () => {
     stop('Monday morning');
     visit('one of ours', 'RCL, your Star');
     visit('one of theirs', 'TSLA, Maya\'s Star');
+    press('GEV, your Star');
+    visit('the plan and its pattern', /^See the plan/, /^Close/);
     press('Lineup');
     stop('the lineup');
     visit('a stock picked up', /^GEV, Star/);
@@ -86,7 +88,7 @@ describe('the whole week, pressed through', () => {
     if (phone) { press('Lineup'); huddle(); }
     await phase('after');
     stop('Monday\'s close');
-    expect(facts().week).toEqual({ mine: 215, theirs: 112 });
+    expect(facts().week).toEqual({ mine: 219, theirs: 92 });
     huddle(false);
     for (const tab of ['Lineup', 'Free agents', 'Group', 'Match']) { press(tab); stop(`Monday's close, ${tab}`); }
     press(/4:00 PM/);
@@ -94,17 +96,17 @@ describe('the whole week, pressed through', () => {
     stop('Wednesday morning');
 
     huddle();
-    stop('113 behind');
+    stop('76 behind');
     press('How can we catch up?');
     expect(text()).toContain(`Looking at ${facts().free().length} free agents`);
     stop('they look');
     await until(() => !facts().state.looking);
     stop('what they found');
-    press(/^PLTR, /);
+    press(/^PWR, /);
     stop('no plan yet');
     press('Make a plan');
     stop('they write one');
-    await until(() => facts().hasPlan('PLTR'));
+    await until(() => facts().hasPlan('PWR'));
     stop('their plan');
     press('Shadow says NRG');
     press(/^Sign NRG/);
@@ -124,8 +126,8 @@ describe('the whole week, pressed through', () => {
     stop('the record');
     press('Plans');
     stop('the last seven plans');
-    expect(facts().week).toEqual({ mine: 709, theirs: 612 });
-    for (const words of ['709', '612', 'You won']) expect(text()).toContain(words);
+    expect(facts().week).toEqual({ mine: 726, theirs: 590 });
+    for (const words of ['726', '590', 'You won']) expect(text()).toContain(words);
     huddle(false);
     for (const tab of ['Lineup', 'Free agents', 'Group', 'Match']) { press(tab); stop(`the end, ${tab}`); }
     huddle();
@@ -143,65 +145,66 @@ describe('the whole week, pressed through', () => {
   it('says what it said on January 1, 2027, on all three', () => {
     expect(Object.fromEntries(Object.entries(SAID).map(([stop, by]) => [stop, [PHONE, DOCKED, ROOMY].map((width) => by[width] ?? 'not there').join(', ')]))).toMatchInlineSnapshot(`
       {
-        "113 behind": "b5587e88, 66e2e767, 38a6deaf",
-        "2:00 PM": "cb749b40, bc739488, d9d3098d",
-        "Friday, 2:00 PM": "4d41d3ea, c1315e9c, d19df5aa",
-        "Monday morning": "a2d588bb, 9b31f7f0, 89380648",
+        "2:00 PM": "e2bb8bea, b4c9fe00, 88838caf",
+        "76 behind": "cbcf106c, 11a68ba7, ccff06a3",
+        "Friday, 2:00 PM": "acad72d8, 3aa224f2, 8e07e6c2",
+        "Monday morning": "a46dea91, d90481ca, 6a992352",
         "Monday runs": "43351be6, ea9bf8d6, 93af30f6",
-        "Monday's close": "0dfe6741, ee27770b, 020d7a09",
-        "Monday's close, Free agents": "677b8761, d571ca53, 599d2137",
-        "Monday's close, Group": "91ac3266, 035ee89d, e223196a",
-        "Monday's close, Lineup": "38e011d0, 8ebf3b35, 133137bd",
-        "Monday's close, Match": "0fa42d44, 71440392, 36d6a3b2",
-        "Wednesday morning": "3cea120c, 66e2e767, 38a6deaf",
-        "a bomb goes off": "75adbd24, f94ac00b, c5d0b878",
-        "a plan in the draft": "97f1c5e6, 04499365, 988eb545",
+        "Monday's close": "93624f82, 29b5944a, 324b9205",
+        "Monday's close, Free agents": "9ee8579e, 9f61fad9, 0bcf6adf",
+        "Monday's close, Group": "e40edb33, c8a78a3b, 31a4f9ee",
+        "Monday's close, Lineup": "3a0a936c, b1d0a984, 5f7679c0",
+        "Monday's close, Match": "e68920c5, 334fc8ae, f9bda9b1",
+        "Wednesday morning": "ff4b0efb, 11a68ba7, ccff06a3",
+        "a bomb goes off": "8024115c, 4c85d60f, 3c45008e",
+        "a plan in the draft": "fba33daa, cbfdc153, 837f1f67",
         "a question to both": "760342e6, 4007e5b4, 41b8c2cf",
-        "a stock nobody studied": "6d00c75f, 0e6e42b5, 95516c9f",
-        "a stock of the board": "e2463c2a, e1d0c128, 7eb38400",
-        "a stock picked up": "c484b3ee, 5f64c596, 3ae726b8",
-        "no plan yet": "a1c206d8, d56c755b, 60f429f1",
-        "one from the list": "1b499e53, b914d064, 31539cfc",
-        "one of ours": "76adb10c, 7271e944, 43c2c142",
-        "one of theirs": "e0202381, 0a86ef4e, aabcad78",
-        "pick 1, and the others": "4a0d2f96, 740e7e45, 1f126cbe",
-        "pick 1, yours": "356a9d24, f9c73c89, d4b0f3d9",
-        "pick 3, and the others": "a6fdb0cd, 4f2c0a98, d7dce0bb",
-        "pick 3, yours": "5f93cccf, 22b57dbc, 8bde6777",
-        "pick 5, and the others": "4d852f32, a73fc07f, cd032124",
-        "pick 5, yours": "22010601, 47e78134, d1fb6ee0",
+        "a stock nobody studied": "35cb16b0, 2624f023, 2898ba6f",
+        "a stock of the board": "7a76a797, f3946e16, 8a8f1e58",
+        "a stock picked up": "279940c2, 8aadee32, 66319e44",
+        "no plan yet": "9513fef8, ca6f1731, e8e19f27",
+        "one from the list": "a9c3643d, cae4fa57, 40dc6d8f",
+        "one of ours": "dc10a175, b52ac79d, b1affa11",
+        "one of theirs": "fbd0123b, 8d6c73d0, 4c66528e",
+        "pick 1, and the others": "a577bbd8, 54b5738f, b9dea2f2",
+        "pick 1, yours": "325f4343, 1b904a60, b9ed8fca",
+        "pick 3, and the others": "0617350b, 66e8bcfe, 794a5c4b",
+        "pick 3, yours": "7649caf8, b9227749, 1bc6ecc4",
+        "pick 5, and the others": "54ce4149, 71f456e0, eab24411",
+        "pick 5, yours": "c8244173, 0e42d4ee, 143e53c4",
         "pick 7, and the others": "860b821c, 6a95c703, 6a95c703",
-        "pick 7, yours": "c6c1cd4f, e2b8c8ce, 217b6f85",
-        "signed": "977245de, 08592305, 7f2be9ef",
-        "studied tonight": "b6df4231, 82b7d8d4, 4fe3ff90",
+        "pick 7, yours": "d61f4050, 7d6589c3, f70ae094",
+        "signed": "a37320b9, 482802ad, 83f2efc9",
+        "studied tonight": "42808630, c96c8d3c, de088636",
         "the Huddle, Now": "a3fdf1a9, e264d031, 50c4c268",
-        "the Huddle, Plans": "a960d016, d160d5de, 25abc125",
+        "the Huddle, Plans": "42fa2007, 38a330ff, 8559fcea",
         "the Huddle, Record": "7df81a33, eb800b7b, 20bc5ffa",
-        "the coaches": "3a4ade3a, 1ab8ff96, 1ab8ff96",
+        "the coaches": "720bf882, 8d88f93c, 8d88f93c",
         "the cup": "857beaa6, 0869f9ff, not there",
         "the directions": "051c0b2e, d77df078, d77df078",
-        "the end, Free agents": "76230c5a, fa322533, fcc716a5",
-        "the end, Group": "38df8d7c, b3204080, 25a338ed",
-        "the end, Lineup": "77552646, 37cd4fe1, ca62b277",
-        "the end, Match": "c961ac03, 4c3d55d8, 1db2e653",
+        "the end, Free agents": "9a13ee02, b31982c4, e2b367a2",
+        "the end, Group": "a83f27e7, 8179c098, d48608d1",
+        "the end, Lineup": "bfb9b756, 8418a1de, 16307c60",
+        "the end, Match": "426dcb2c, f4d9151e, db7fab2c",
         "the first bell": "b4c9dcad, 3351d77f, 914142b5",
-        "the free agents": "b433872c, d01b7c8a, fdff3bc4",
+        "the free agents": "e92b4d9e, 2e841b6d, 9393e06b",
         "the group": "14a9dd28, e264d031, 50c4c268",
-        "the last bell": "f8f580f0, 2098ddbe, 88a717ff",
-        "the last seven plans": "24b58a52, 4c3d55d8, 1db2e653",
-        "the lineup": "a7789d68, eb4b76b9, be9c33ef",
-        "the lineup, locked": "1231b21d, 46bc04a2, dbbc7b0e",
+        "the last bell": "f20f297c, c899be0b, a488a341",
+        "the last seven plans": "e723b9c1, f4d9151e, db7fab2c",
+        "the lineup": "0cba8904, a3e8a3cd, c6801b33",
+        "the lineup, locked": "7c584bfd, 9b2eec86, 41a8f60a",
         "the loadout": "0ecdac62, f7d2755b, f7d2755b",
-        "the player's word": "5bc2df01, 765ba9b3, 8b653d90",
-        "the record": "047d13e0, c108f50a, 1322a979",
-        "their plan": "22b47d7d, b81871fe, 3c99d174",
-        "they look": "b26d12c6, aeb499f0, 783c185a",
-        "they split, Now": "f00a3dc8, bc739488, d9d3098d",
-        "they split, Plans": "21199c02, 768993c2, 6dfb8175",
-        "they split, Record": "c3a70487, 68bf71c7, 094ee6be",
-        "they write one": "ab8d7f42, fa9d8945, b9c317ff",
-        "tomorrow": "c8bd593b, 3cbdb454, 18bc8d78",
-        "what they found": "c7d70722, 8aedd2ed, 477bf273",
+        "the plan and its pattern": "9ea9b96e, 5a7211e0, c6ac76bd",
+        "the player's word": "2da8b24b, cd55614d, bf734d92",
+        "the record": "f36b85bd, d814fa68, acf498aa",
+        "their plan": "3a32b38b, 75362cd3, fb6add9d",
+        "they look": "04f5bccf, 662b26e2, b8656356",
+        "they split, Now": "9f37cd74, b4c9fe00, 88838caf",
+        "they split, Plans": "a88de524, ba7dac28, c686ccc3",
+        "they split, Record": "36ddba8d, cea82ab1, 679a6d46",
+        "they write one": "bee45d78, 885818ab, f0c6e3e7",
+        "tomorrow": "01a84815, ea3c1dee, 91cf130a",
+        "what they found": "faccd7c2, 11a9fc5e, eb30c4c6",
       }
     `);
   });
@@ -213,7 +216,7 @@ describe('a stock\'s own page', () => {
     const game = show(PHONE, { startAt: 'monday' });
     press('GEV, your Star');
     press('Close'); // the sheet of the stock
-    expect(said(document.activeElement)).toBe('GEV, your Star, Uptrend holding');
+    expect(said(document.activeElement)).toBe('GEV, your Star, New High');
     press('GEV, your Star');
     press(/^See the plan/);
     expect(dialog().getAttribute('aria-label')).toBe('GEV, GE Vernova');
@@ -226,7 +229,7 @@ describe('a stock\'s own page', () => {
     sound(game);
     key('Escape');
     expect(dialog()).toBeUndefined();
-    expect(said(document.activeElement)).toBe('GEV, your Star, Uptrend holding'); // where the player was
+    expect(said(document.activeElement)).toBe('GEV, your Star, New High'); // where the player was
   });
 
   it('opens beside the Huddle on a desktop, which then talks about it', () => {
@@ -247,16 +250,17 @@ describe('a stock\'s own page', () => {
   });
 
   it('shows the plan\'s own prices on the chart, and a bolder plan everywhere at once', async () => {
-    const game = show(PHONE, { startAt: 'monday' }), gev = () => pageModel(game.snapshot(), 'GEV', START).plan.prices;
-    press('GEV, your Star');
+    const game = show(PHONE, { startAt: 'monday' }), mu = () => pageModel(game.snapshot(), 'MU', START).plan.prices, came = mu();
+    press('MU, your Core');
     press(/^See the plan/);
-    press(/^Bold: /);
-    expect(game.snapshot().styleAt('GEV')).toBe('bold');
+    press(/^Bold, Knocking at Its High: /);
+    expect([game.snapshot().cameAs('MU'), game.snapshot().styleAt('MU')]).toEqual(['balanced', 'bold']);
+    expect([mu().bank > came.bank, mu().out < came.out]).toEqual([true, true]);
     press('Chart');
     await loaded();
     expect(document.querySelector('[data-chart]')).not.toBeNull();
     const { ruleMarks } = lastChart();
-    expect(ruleMarks.plan).toMatchObject({ target: gev().bank, stop: gev().out });
+    expect(ruleMarks.plan).toMatchObject({ target: mu().bank, stop: mu().out });
     press('BaggerBomb');
     sound(game);
   });

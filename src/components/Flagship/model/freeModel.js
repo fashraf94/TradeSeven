@@ -8,6 +8,7 @@
 import { chartWords, dayName, inPoints, money, nameOf, percent, placeName, score, sentences, shortDay, wayOf } from '../words';
 import { noPrice } from './faceModel';
 import { canStudy, foundBy } from './huddleLine';
+import { patternName, restsOn } from './patternModel';
 import { drawPlan, endsLabel, ownPlan } from './planModel';
 import { coachOn, likedBy, voicesOf } from './voicesModel';
 
@@ -74,7 +75,7 @@ function cardModel(facts, symbol, room) {
     symbol, name: nameOf(facts.stock(symbol)), inDirection: facts.fitsDirection(symbol), lately: lately(facts, symbol), tint: goldCard ? 'coach' : 'shadow',
     head: named ? null : signed ? { text: 'Your new signing', who: 'shadow' } : canSign || symbol !== shadow ? { text: 'You are looking at', who: null } : { text: "First on Shadow's list", who: 'shadow' },
     making: making && (making === 'coach' ? 'Coach is writing the trade...' : 'Shadow is checking the reason...'), plan,
-    planTitle: plan && `${plan.label} plan`, planLine: wait ? waitWords(wait) : `as ${signed ? 'your' : 'a'} ${placeName(place)}`, waits: !!wait,
+    rests: plan && restsOn(facts, symbol, plan.style, on), planTitle: plan && `${plan.label} plan`, planLine: wait ? waitWords(wait) : `as ${signed ? 'your' : 'a'} ${placeName(place)}`, waits: !!wait,
     // a verdict on signing it makes no sense once there is no signing left
     shadow: canSign ? says.shadow : quiet(says.shadow), coach: canSign ? says.coach : quiet(says.coach),
     can: making ? 'wait' : !has ? 'write' : signed ? 'signed' : !canSign ? 'see' : wait ? 'watch' : 'sign',
@@ -101,7 +102,7 @@ export function oursModel(facts, question) {
     const { day, place, live } = changesOn(facts, symbol), own = facts.styleAt(symbol), on = own === style, before = facts.styleBefore(symbol);
     const as = (s) => (s === own ? ownPlan(facts, { symbol, place, day, live }) : drawPlan(facts, { symbol, style: s, place, day, live })), now = as(style), was = as(on ? before : own);
     return {
-      symbol, by, on, role: `${placeName(place)}${day > facts.day ? `, ${shortDay(facts, day)}` : ''}`, win: now.win, lose: now.lose, winWas: was.win, loseWas: was.lose, ends: endsLabel(now), endsWas: endsLabel(was),
+      symbol, by, on, role: `${placeName(place)}${day > facts.day ? `, ${shortDay(facts, day)}` : ''}`, pattern: patternName(facts, symbol, style, day), win: now.win, lose: now.lose, winWas: was.win, loseWas: was.lose, ends: endsLabel(now), endsWas: endsLabel(was),
       text: on ? 'Undo' : `Make it ${now.label.toLowerCase()}`, to: on ? before : style,
     };
   });
@@ -118,7 +119,7 @@ function rowsOf(facts, hero, drop) {
     const has = facts.hasPlan(symbol), wait = has ? facts.waits(symbol, drop) : null, ran = moving ? facts.ran(symbol) : null, plan = has ? planFor(facts, symbol, wait, drop) : null;
     return {
       symbol, sum: rated.get(symbol), win: plan?.win ?? null, lose: plan?.lose ?? null, ends: plan && endsLabel(plan), has, likes: likedBy(facts, symbol, drop),
-      read: moving ? (Number.isFinite(ran) ? `${percent(ran)} ${when}` : noPrice(facts)) : wait ? waitWords(wait) : chartWords(facts, symbol), ink: moving ? { 1: 'up', [-1]: 'down' }[wayOf(ran)] ?? null : wait ? 'wait' : null,
+      read: moving ? (Number.isFinite(ran) ? `${percent(ran)} ${when}` : noPrice(facts)) : wait ? waitWords(wait) : (plan && patternName(facts, symbol, plan.style, joinDay)) || chartWords(facts, symbol), ink: moving ? { 1: 'up', [-1]: 'down' }[wayOf(ran)] ?? null : wait ? 'wait' : null,
     };
   });
   if (asks === 'beat') { // the one of ours that would go stands where it would, so everything above it beats ours

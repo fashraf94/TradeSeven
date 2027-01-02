@@ -26,12 +26,12 @@ function dayOf(facts, { symbol, mine, place, today, plan, wait, planDay, start }
   return { base, track, xs, played, plan: mine && today ? drawn(ownPlan(facts, { symbol, place, day, live: today })) : null };
 }
 
-/** Where the line of the day stops counting: a whole number of half hours, or the moment between two at which it crossed the plan's price. */
+/** Where the line of the day stops counting: a whole number of half hours, or the moment between two at which it crossed the plan's price. A call, and a plan that left with SPY, took the price of the moment. */
 function endsAt({ xs, played }, { openMs }) {
   const last = xs.length - 1, { end } = played;
   if (!end) return last;
   const at = Math.min(last, (end.seen - openMs) / 1_800_000);
-  if (end.why === 'call' || at === 0) return at;
+  if (end.why === 'call' || end.why === 'watch' || at === 0) return at;
   const from = xs[at - 1], to = xs[at], part = to === from ? 1 : (played.x - from) / (to - from);
   return at - 1 + Math.max(0, Math.min(1, part));
 }
@@ -81,15 +81,16 @@ function storyOf(facts, page, { base, played, plan }) {
   if (side === 'rival') return usual('Each bomb pays them on top of the move.');
   if (!plan && !has) return usual((side === 'free' || side === 'board') && 'There is no plan for it yet.');
   if (!plan) return usual(`Its plan ${nextWeek ? 'is for next week' : !wait ? `starts on ${dayName(facts, planDay)}` : wait.price === null ? `waits until ${wait.why || 'another one'} leaves` : `starts ${wait.above ? 'above' : 'below'} ${money(wait.price)}`}.`);
-  const end = played?.end, when = whenNext(facts, day), after = when && !isLeaving(facts, symbol) ? ` New prices ${when} at 8:00 AM.` : '', { bank, out, win, lose, atOnce, soon } = plan;
+  const end = played?.end, when = whenNext(facts, day), after = when && !isLeaving(facts, symbol) ? ` New prices ${when} at 8:00 AM.` : '', { bank, out, win, lose, atOnce, soon, turned } = plan;
   if (end) {
     const at = money(end.price), { by, reached } = state.calls[day] || {}, who = by === 'you' ? 'You' : 'We';
     const called = endedAs(played) === 'out' ? `${who} got out at ${at}, before the plan did.` : reached ? `It had reached its price. ${who} banked it at ${at}.` : `${who} banked it at ${at}, before the plan did.`;
-    return past(`${{ bank: `It reached ${at}, so the plan banked ${points(played.points)}.`, out: `It fell to ${at}, so the plan got out.`, call: called }[end.why]}${after}`);
+    return past(`${{ bank: `It reached ${at}, so the plan banked ${points(played.points)}.`, out: `It fell to ${at}, so the plan got out.`, watch: `${end.by} turned down, so the plan left at ${at} with ${points(played.points)}.`, call: called }[end.why]}${after}`);
   }
   if (played && step >= closeStep) return past(`It ran to the close and made ${points(played.points)}.${after}`);
+  if (turned) return next(`${turned} has turned down, so the plan leaves at the next price.`);
   if (atOnce) return next(soon === 'your call' ? `It reached ${bank}, its bank price. What happens next is your call.` : atOnce === 'bank' ? `It has passed ${bank} already, so the plan banks ${win} right away.` : `It has fallen past ${out} already, so the plan gets out at ${lose} right away.`);
-  return next(`${bank === null ? 'It runs to the close.' : `Needs ${bank} for the plan to bank ${win}.`} It gets out at ${out}.`);
+  return next(`${bank === null ? 'It runs to the close.' : `Needs ${bank} for the plan to bank ${win}.`} It gets out at ${out}${plan.style === 'safe' ? ', or as soon as SPY or its sector turns' : ''}.`);
 }
 
 /** What a stock still has to go to the next bomb up and the next bust down. */

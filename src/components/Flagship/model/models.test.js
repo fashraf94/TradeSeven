@@ -14,15 +14,27 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
  * The sample's market knows the whole week, and somebody in the middle of it does not. While `clock.now` holds a moment,
  * whatever the screens ask the market about a later one is written down in `clock.early`.
  */
-const clock = vi.hoisted(() => ({ now: null, asked: 0, early: new Set() }));
-vi.mock('../../../flagship/sample/market.js', async (original) => {
-  const market = await original();
-  const look = (name, symbol, day, step) => {
-    const { now } = clock;
+const clock = vi.hoisted(() => {
+  const made = { now: null, asked: 0, charts: 0, early: new Set() };
+  /** A look at `symbol` at a moment: one that has not come yet is written down. */
+  made.look = (name, symbol, day, step) => {
+    const { now } = made;
     if (!now) return;
-    clock.asked += 1;
-    if (day > now.day || (day === now.day && step > now.step)) clock.early.add(`${name} of ${symbol} on day ${day}, step ${step}, asked for on day ${now.day}, step ${now.step}`);
+    made.asked += 1;
+    if (day > now.day || (day === now.day && step > now.step)) made.early.add(`${name} of ${symbol} on day ${day}, step ${step}, asked for on day ${now.day}, step ${now.step}`);
   };
+  return made;
+});
+/** A chart is read once and then kept, so what it was asked for is looked at before it is. */
+vi.mock('../../../flagship/sample/charts.js', async (original) => {
+  const { chartAt, watchOn } = await original(), { CLOSE } = await import('../../../flagship/sample/market.js');
+  return {
+    chartAt: (symbol, closed) => { clock.charts += clock.now ? 1 : 0; clock.look('the chart', symbol, closed - 1, CLOSE); return chartAt(symbol, closed); },
+    watchOn: (symbol, day, step) => { clock.look('what is watched', symbol, day, step); return watchOn(symbol, day, step); },
+  };
+});
+vi.mock('../../../flagship/sample/market.js', async (original) => {
+  const market = await original(), { look } = clock;
   const upTo = (name, moment) => [name, (...args) => { look(name, args[0], ...moment(...args)); return market[name](...args); }];
   return {
     ...market,
@@ -35,6 +47,7 @@ vi.mock('../../../flagship/sample/market.js', async (original) => {
 });
 
 import { PICKS, seatOf } from '../../../flagship/draft.js';
+import { PATTERN_IDS } from '../../../flagship/patterns.js';
 import { factsOf } from '../../../flagship/sample/facts.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
 import { STYLES } from '../../../flagship/rules.js';
@@ -57,8 +70,10 @@ import { coachSheet, directionSheet, firstPage } from './loadoutModel';
 import { matchModel } from './matchModel';
 import { notesOn } from './notesModel';
 import { pageModel } from './pageModel';
+import { patternsModel } from './patternModel';
 import { endedAs } from './planModel';
 import { recordModel } from './recordModel';
+import { replayOf } from './replayModel';
 import { sevenModel } from './sevenModel';
 import { sheetModel } from './sheetModel';
 import { stageModel } from './stageModel';
@@ -78,10 +93,14 @@ const anyStock = (facts, random) => {
   return busy && luck < 0.5 ? busy : luck < 0.4 ? pick(facts.roster(facts.day), random) : pick(SLATE, random).symbol;
 };
 
-/** A stock's own page with its three views. */
+/** A stock's own page with its three views, and one of the eight patterns as it plays on the chart's, each of them in turn. */
+let turn = 0;
 function pageOf(facts, symbol, at) {
-  const page = pageModel(facts, symbol, at), bombs = bombModel(facts, page);
-  return { page, analysis: analysisModel(facts, page), chart: [chartModel(facts, page, '1D'), chartModel(facts, page, '1W')], levels: levelsModel(facts, page), bombs, list: levelList(bombs) };
+  const page = pageModel(facts, symbol, at), bombs = bombModel(facts, page), pattern = PATTERN_IDS[turn++ % PATTERN_IDS.length];
+  return {
+    page, analysis: analysisModel(facts, page), chart: [chartModel(facts, page, '1D'), chartModel(facts, page, '1W')], levels: levelsModel(facts, page), bombs, list: levelList(bombs),
+    patterns: patternsModel(facts, page), replay: replayOf(facts, { symbol, pattern, planDay: page.planDay, start: page.start }),
+  };
 }
 
 function loadoutScreens(facts, random) {
@@ -155,6 +174,7 @@ describe('what nobody can know yet', () => {
   it('no screen asks the market about a moment that has not come', () => {
     expect([...clock.early].slice(0, 20)).toEqual([]);
     expect(clock.asked).toBeGreaterThan(100_000);
+    expect(clock.charts).toBeGreaterThan(10_000);
   });
 });
 
@@ -172,38 +192,42 @@ describe('the dozen weeks', () => {
     }
     expect(Object.fromEntries(Object.entries(said).map(([model, all]) => [model, `${all.length} looks, ${fingerprint(all)}`]))).toMatchInlineSnapshot(`
       {
-        "draft: draft": "246 looks, 7b9a6484",
-        "draft: long": "246 looks, fba92219",
-        "draft: page analysis": "246 looks, f0823c3c",
-        "draft: page bombs": "246 looks, 368d80bb",
-        "draft: page chart": "246 looks, a380ee0c",
-        "draft: page levels": "246 looks, 3ed02939",
-        "draft: page list": "246 looks, a5b80406",
-        "draft: page page": "246 looks, 53e25f32",
-        "draft: talk": "246 looks, 53e70695",
-        "loadout: coach": "12 looks, 5922c8fc",
+        "draft: draft": "246 looks, ebdb7087",
+        "draft: long": "246 looks, 79315737",
+        "draft: page analysis": "246 looks, df8b82df",
+        "draft: page bombs": "246 looks, b6235f49",
+        "draft: page chart": "246 looks, 2fb49b02",
+        "draft: page levels": "246 looks, 52362fa2",
+        "draft: page list": "246 looks, 93fdea6f",
+        "draft: page page": "246 looks, 0a400241",
+        "draft: page patterns": "246 looks, a9b3ed46",
+        "draft: page replay": "246 looks, e2813b8e",
+        "draft: talk": "246 looks, 54fad61d",
+        "loadout: coach": "12 looks, bb856d3a",
         "loadout: direction": "12 looks, d6456dfb",
         "loadout: first": "12 looks, 4cdae9e0",
-        "loadout: half": "12 looks, 3ab288cc",
-        "week: about": "718 looks, b59f6acb",
-        "week: cup": "718 looks, bb1ec9a5",
-        "week: free": "718 looks, 911a9d8e",
-        "week: group": "718 looks, 4bd763c8",
-        "week: huddle": "718 looks, 27cf55eb",
-        "week: line": "718 looks, 1008842b",
-        "week: lineup": "718 looks, e916cdd1",
-        "week: match": "718 looks, b20c8f44",
-        "week: notes": "718 looks, 75e759a5",
-        "week: page analysis": "718 looks, 55899807",
-        "week: page bombs": "718 looks, 7f7b2879",
-        "week: page chart": "718 looks, 0b9b5f70",
-        "week: page levels": "718 looks, c60637fb",
-        "week: page list": "718 looks, 2a45011b",
-        "week: page page": "718 looks, 92f45948",
-        "week: record": "718 looks, 108d8a1c",
-        "week: seven": "718 looks, c698cc9a",
-        "week: sheet": "718 looks, 1c8b3e35",
-        "week: stage": "718 looks, 617e3994",
+        "loadout: half": "12 looks, b052b64f",
+        "week: about": "694 looks, d267690a",
+        "week: cup": "694 looks, 95531c08",
+        "week: free": "694 looks, 562f73e3",
+        "week: group": "694 looks, e594e6fa",
+        "week: huddle": "694 looks, bc4564c8",
+        "week: line": "694 looks, 3579841b",
+        "week: lineup": "694 looks, 984168c0",
+        "week: match": "694 looks, 818ccb50",
+        "week: notes": "694 looks, 4f2ffa73",
+        "week: page analysis": "694 looks, 44e21f06",
+        "week: page bombs": "694 looks, f795d897",
+        "week: page chart": "694 looks, 8e6f1490",
+        "week: page levels": "694 looks, 56af380e",
+        "week: page list": "694 looks, b7ac60e2",
+        "week: page page": "694 looks, f24010d7",
+        "week: page patterns": "694 looks, 0d013147",
+        "week: page replay": "694 looks, 788cde86",
+        "week: record": "694 looks, 21368865",
+        "week: seven": "694 looks, 864baf58",
+        "week: sheet": "694 looks, 6ce84f26",
+        "week: stage": "694 looks, b5a52977",
       }
     `);
   });
@@ -256,7 +280,8 @@ describe('a number that stands in two places is the same number', () => {
       const { page: p, analysis, levels, chart, bombs } = page, where = `${at} ${p.symbol} (${p.side})`;
       if (!p.plan) { expect([analysis.plan, analysis.say, levels.levels, chart[0].marks], where).toEqual([null, null, null, null]); continue; }
       const { bank, out, start } = p.plan.prices, [day] = chart;
-      expect(analysis.plan).toMatchObject({ start: p.plan.start, out: p.plan.out, ends: { lose: { points: p.plan.lose } } });
+      // while the two argue about a plan that got there, the list says "your call" where the page says that it can no longer fail
+      expect(analysis.plan).toMatchObject({ start: p.plan.start, out: p.plan.out, ends: { lose: { points: p.plan.lose === 'your call' ? '\u2013' : p.plan.lose } } });
       expect(day.marks.plan, where).toMatchObject({ stop: out, target: bank, close: start });
       expect(levels.levels.out, where).toBe(p.plan.out);
       expect(levels.levels.bank, where).toBe(p.plan.bank ?? 'The close');
@@ -264,7 +289,7 @@ describe('a number that stands in two places is the same number', () => {
       if (bank !== null) expect(bank, where).toBeGreaterThan(start);
       const on = analysis.say?.cards.find((c) => c.on);
       if (on && !p.live) expect([on.win, on.lose], where).toEqual([p.plan.win, p.plan.lose]);
-      if (bombs.plan?.bank && p.planDay === facts.day) expect(bombs.plan.bank.text, where).toBe(!p.plan.done ? `Plan banks ${p.plan.win}` : p.plan.off.win ? 'Bank price' : `Plan banked ${p.plan.win}`);
+      if (bombs.plan?.bank && p.planDay === facts.day) expect(bombs.plan.bank.text, where).toBe(!p.plan.done ? `Plan banks ${p.plan.win}${p.plan.lose === 'your call' ? ', your call' : ''}` : p.plan.off.win ? 'Bank price' : `Plan banked ${p.plan.win}`);
       // the picture stands where the numbers say: out at the left end, the start between, the bank at the right
       expect(p.plan.zero, where).toBeGreaterThan(0);
       expect(p.plan.zero, where).toBeLessThan(100);

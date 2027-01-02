@@ -8,7 +8,7 @@ import { dayName, inPoints, marketTime, money, nameOf, percent, placeName, place
 import { splitLine, tieModel } from './checkModel';
 import { turnOf, whoTook } from './draftModel';
 import { lately, roomFor } from './freeModel';
-import { drawPlan, endedAs } from './planModel';
+import { drawPlan, endedAs, raisedAt } from './planModel';
 import { theirPlace } from './voicesModel';
 
 /**
@@ -27,15 +27,16 @@ export function standing(facts, symbol, ui) {
   return {
     symbol, side, mine, free, board, drafted: board && facts.draftBoard().team.includes(symbol), place, joins, leaves, today, live, making, has, drop, wait, planDay, planPlace, start, style,
     nextWeek: free && started && lastDay, // too late for this week: nobody new plays after Friday's bell
-    plan: has ? drawPlan(facts, { symbol, style, place: planPlace, day: planDay, start, live, raiseTo: live?.aims.bank }) : null,
+    plan: has ? drawPlan(facts, { symbol, style, place: planPlace, day: planDay, start, live, raiseTo: raisedAt(live) }) : null,
     tie: tie?.symbol === symbol ? tie : null, otherTie: tie && tie.symbol !== symbol ? tie : null,
   };
 }
 
 const TIMES = { '2x': 'twice', '1.5x': '1.5 times', '1x': 'once' };
-/** What ended a stock's day and when: the plan itself, or a decision, and then whose it was. */
+/** What ended a stock's day and when: the plan itself, what a safe plan watches, or a decision, and then whose it was. */
 function endedText(facts, today) {
   const { end } = today, as = endedAs(today), did = as === 'out' ? 'got out' : 'banked it';
+  if (end.why === 'watch') return `The plan left at ${marketTime(end.seen)}, when ${end.by} turned`;
   return `${end.why !== 'call' ? `The plan ${did}` : facts.state.calls[facts.day]?.by === 'you' ? `You ${did}` : as === 'out' ? 'Got out' : 'Banked'} at ${marketTime(end.seen)}`;
 }
 

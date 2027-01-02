@@ -55,11 +55,12 @@ export function PlanBar({ plan, height = 12, bomb = 17 }) {
   );
 }
 
-/** The plan of one of the player's own stocks where it is tapped: whose day, its line, how bold, and from when a change counts (model/sheetModel.js). */
+/** The plan of one of the player's own stocks where it is tapped: whose day, the pattern it rests on, its line, how bold, and from when a change counts (model/sheetModel.js). */
 export function PlanInPlay({ plan, size = 14, gap = 11, onStyle, style }) {
+  const about = [plan.when, plan.rests].filter(Boolean).join(' \u00b7 ');
   return (
     <div style={style}>
-      {plan.when && <div style={{ marginBottom: 5, ...type(12.5, 16, 600), color: C.ink2 }}>{plan.when}</div>}
+      {about && <div style={{ marginBottom: 5, ...type(12.5, 16, 600), color: C.ink2 }}>{about}</div>}
       <PlanLine plan={plan} size={size} height={7} gap={gap} />
       {plan.canChange && <div style={{ marginTop: 11 }}><StylePicker value={plan.picked} onPick={onStyle} />{plan.from && <div style={{ marginTop: 6, ...type(12.5, 17), color: C.ink2 }}>{plan.from}</div>}</div>}
     </div>

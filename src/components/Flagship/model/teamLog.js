@@ -22,7 +22,7 @@ const byWhom = ({ by, with: side }) => (by === 'both' ? ['shadow', 'coach'] : by
 
 const capital = (text) => `${text[0].toUpperCase()}${text.slice(1)}`;
 /** Is a plan that just ended as bold as it was because the player said so? A stock that joined came with its plan. */
-const wasYours = (facts, symbol, style) => style !== facts.cameAs(symbol);
+const wasYours = (facts, symbol, d, style) => style !== facts.cameAs(symbol, d);
 
 /** @param {number} [most] how many of them */
 export function teamLog(facts, most = 4) {
@@ -57,7 +57,8 @@ export function teamLog(facts, most = 4) {
       const played = facts.stockDay(symbol, d, now, place), { end } = played;
       // the line about the decision says it already: also when the price came first, before the answer did
       if (!end || (symbol === call?.symbol && (did === 'bank' || did === 'out') && end.at >= facts.checkOf(d))) return;
-      add(d, end.seen, `${symbol} ${endedAs(played) === 'bank' ? 'reached its price: banked' : 'fell to its exit:'} ${points(played.points)}`, 'coach', wasYours(facts, symbol, played.style) && 'you');
+      const how = end.why === 'watch' ? `left when ${end.by} turned:` : endedAs(played) === 'bank' ? 'reached its price: banked' : 'fell to its exit:';
+      add(d, end.seen, `${symbol} ${how} ${points(played.points)}`, 'coach', wasYours(facts, symbol, d, played.style) && 'you');
     });
   }
   return done.sort((a, b) => b.at - a.at).slice(0, most);

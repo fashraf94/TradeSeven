@@ -11,6 +11,7 @@
 // symbol and the first day it knows it.
 
 import { PUSHES, coachOf } from '../coaches.js';
+import { writePlan } from '../patterns.js';
 import { GROUPS, SLATE, stockOf } from './slate.js';
 import { chartOf, monthPrices } from './market.js';
 
@@ -149,12 +150,14 @@ const ORDER = ['safe', 'balanced', 'bold'];
 /** The score at which both agents change how bold they want to be. */
 export const BIG_LEAD = 60;
 
-/** How bold each agent would play a stock: Shadow by what it knows, the coach by its push, both with an eye on the score. */
-export function stylesFor(symbol, loadout, { team, known, lead }) {
-  const behind = lead <= -BIG_LEAD, ahead = lead >= BIG_LEAD, push = PUSHES.findIndex((p) => p.id === loadout.push);
+/**
+ * How bold each agent would play a stock now, both with an eye on the score: Shadow by what it knows, the coach by the
+ * patterns on its chart (`there`), pushing a step harder when the team is far behind and a step less when it is far ahead.
+ */
+export function stylesFor(symbol, loadout, { there, known, lead }) {
+  const behind = lead <= -BIG_LEAD, ahead = lead >= BIG_LEAD, push = PUSHES.findIndex((p) => p.id === loadout.push) + (behind ? 1 : 0) - (ahead ? 1 : 0);
   const shadow = ahead || !known ? 0 : behind && stockOf(symbol).studied > 1 ? 2 : 1;
-  const coach = coachMood(symbol, loadout, team) <= 0 || (loadout.coach === 'guardian' && !behind) ? 0 : Math.max(0, Math.min(2, push + (behind ? 1 : 0) - (ahead ? 1 : 0)));
-  return { shadow: ORDER[shadow], coach: ORDER[coach] };
+  return { shadow: ORDER[shadow], coach: writePlan({ there, push: ORDER[Math.max(0, Math.min(2, push))], own: coachOf(loadout.coach).patterns }).style };
 }
 
 /** The coaches that let a winner run. */

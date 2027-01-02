@@ -1,13 +1,15 @@
 // src/components/Flagship/model/recordModel.js
 //
 // THE RECORD: how much of the week's points each of the three brought in, how
-// the plans ended, and who was right when the two agents split. Every point in
-// it is one the stocks made; the four parts always add up to the score.
+// the plans ended, how each chart pattern did, and who was right when the two
+// agents split. Every point in it is one the stocks made; the four parts always
+// add up to the score.
 
-import { STARS } from '../../../flagship/rules.js';
-import { listOf, score, shortDay, signed as points } from '../words';
+import { STARS, STYLES } from '../../../flagship/rules.js';
+import { dayName, listOf, money, nameOf, score, shortDay, signed as points } from '../words';
 import { DID, TO_DO, decisionOn, wentOn } from './checkModel';
 import { canStudy } from './huddleLine';
+import { boldOf, nameOfPattern } from './patternModel';
 import { endedAs } from './planModel';
 
 /** The bars are drawn against this many points at least, so a small lead does not look like a big one. */
@@ -57,17 +59,37 @@ function yourPart(facts, calls) {
   return open ? `Your call on ${today.symbol} counts at the close` : calls.some((c) => c.by === 'away') ? 'You were away for the ties' : 'No ties to break yet';
 }
 
-/** How the plans ended so far, and what that was worth. One that is still running does not count yet. */
-function plansDid(facts) {
-  const did = { bank: [0, 0], out: [0, 0], close: [0, 0] };
-  for (const { d, now } of daysIn(facts)) {
-    facts.lineup(d).forEach((symbol, place) => {
-      const played = facts.stockDay(symbol, d, now, place), how = played.status === 'no_data' ? null : endedAs(played) ?? (now >= facts.closeStep ? 'close' : null);
-      if (how) { did[how][0] += 1; did[how][1] += played.points; }
-    });
-  }
-  const box = (id, name, ink) => ({ id, name, ink, count: did[id][0], points: did[id][0] ? points(did[id][1]) : '\u00b7', lost: did[id][1] < 0 });
-  return Object.values(did).some(([count]) => count) ? [box('bank', 'Banked', 'bank'), box('out', 'Got out', 'out'), box('close', 'Ran to the close', 'ink2')] : null;
+/** Every plan of the week that has ended, oldest first: one that is still running does not count yet. `pattern` is what it rested on that morning. */
+const endedPlans = (facts) => daysIn(facts).flatMap(({ d, now }) => facts.lineup(d).flatMap((symbol, place) => {
+  const played = facts.stockDay(symbol, d, now, place), how = played.status === 'no_data' ? null : endedAs(played) ?? (now >= facts.closeStep ? 'close' : null);
+  return how ? [{ d, symbol, how, end: played.end, made: played.points, start: played.start, style: played.style, pattern: facts.patternOn(symbol, played.style, d) }] : [];
+}));
+const sum = (plans) => plans.reduce((all, { made }) => all + made, 0);
+
+/** How the plans ended so far, and what that was worth. */
+function plansDid(ended) {
+  const box = (id, name, ink) => { const plans = ended.filter(({ how }) => how === id), made = sum(plans); return { id, name, ink, count: plans.length, points: plans.length ? points(made) : '\u00b7', lost: made < 0 }; };
+  return ended.length ? [box('bank', 'Banked', 'bank'), box('out', 'Got out', 'out'), box('close', 'Ran to the close', 'ink2')] : null;
+}
+
+const HOW = Object.freeze({ bank: 'banked', out: 'got out', close: 'ran to the close' });
+/** How one plan ended: 'Banked at $612.40', 'Left when SPY turned', 'Ran to the close'. */
+const endWords = ({ how, end }) => (how === 'close' ? 'Ran to the close' : end.why === 'watch' ? `Left when ${end.by} turned` : `${how === 'bank' ? 'Banked' : 'Got out'} at ${money(end.price)}`);
+
+/**
+ * How each pattern did: the one with the most plans first, and the plans without a pattern at the end. Every plan says how
+ * it ended, and one with a pattern can be played again on the chart of its morning (replayModel.js) from `planDay` and `start`.
+ */
+function patternsDid(facts, ended) {
+  const group = (id) => {
+    const plans = ended.filter(({ pattern }) => pattern === id), made = sum(plans);
+    return {
+      id: id ?? 'none', name: id ? nameOfPattern(id) : 'No pattern', style: id ? STYLES[plans[0].style].label : '', bold: id ? boldOf(id) : null, made, points: points(made), way: Math.sign(made),
+      line: Object.keys(HOW).map((how) => [plans.filter((p) => p.how === how).length, HOW[how]]).filter(([count]) => count).map(([count, did]) => `${count} ${did}`).join(', '),
+      plans: plans.reverse().map((p) => ({ key: `${p.d}:${p.symbol}`, symbol: p.symbol, name: nameOf(facts.stock(p.symbol)), when: shortDay(facts, p.d), day: dayName(facts, p.d), planDay: p.d, start: p.start, pattern: id, text: id ? endWords(p) : `${STYLES[p.style].label}. ${endWords(p)}`, points: points(p.made), way: Math.sign(p.made) })),
+    };
+  };
+  return once(ended.map(({ pattern }) => pattern)).map(group).sort((a, b) => (a.id === 'none') - (b.id === 'none') || b.plans.length - a.plans.length || b.made - a.made);
 }
 
 /** 'You sided with Coach: keep GEV's plan'. Without an answer from both nobody decided anything, and the plan went on. */
@@ -88,7 +110,7 @@ function splits(facts, calls) {
 }
 
 export function recordModel(facts) {
-  const { signed, week, direction } = facts, calls = settledCalls(facts), made = shares(facts, calls), rest = week.mine - made.shadow - made.coach - made.you;
+  const { signed, week, direction } = facts, calls = settledCalls(facts), ended = endedPlans(facts), made = shares(facts, calls), rest = week.mine - made.shadow - made.coach - made.you;
   const parts = [
     { who: 'shadow', text: signed && facts.made(signed.symbol) !== null ? `Its Stars, and finding ${signed.symbol}` : 'The Star it named', made: made.shadow },
     { who: 'coach', text: 'The Star it named', made: made.coach }, { who: 'you', text: yourPart(facts, calls), made: made.you }, { who: 'rest', text: 'Everyone else in the lineup', made: rest },
@@ -97,7 +119,7 @@ export function recordModel(facts) {
   const unread = facts.roster(facts.day).filter((s) => s !== signed?.drop && canStudy(facts, s)).map((symbol) => ({ symbol, made: facts.made(symbol) ?? 0 })).sort((a, b) => b.made - a.made)[0];
   return {
     parts: parts.map((p) => ({ ...p, points: points(p.made), lost: p.made < 0, share: Math.max(2, (Math.abs(p.made) / full) * 100) })),
-    plans: plansDid(facts), splits: splits(facts, calls),
+    plans: plansDid(ended), patterns: patternsDid(facts, ended), splits: splits(facts, calls),
     /** The stock that made the most for the player while nobody knows why. */
     study: unread?.made > 0 ? { symbol: unread.symbol, text: `${unread.symbol} has scored ${score(unread.made)} for you, and nobody has studied it.` } : null,
     direction: direction && { id: direction.id, name: direction.name, text: signed && facts.fitsDirection(signed.symbol) ? `${signed.symbol} joined this direction. Your plans can use it too.` : 'What it learns here goes back to your plans.' },

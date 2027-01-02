@@ -56,9 +56,9 @@ describe.each(SCREENS)('on %s', (_, width) => {
     await runToTheClose(width, game);
     const words = await around(game, width);
     expect(words.Match).toMatch(/GEV, your Star, \+58 points, \+2\.9%, Banked/);
-    expect(words.Now).toMatch(/Tuesday is yours 132 to 112\. The call on GEV cost 83\. .*Tue 2:00 Banked GEV, both agreed \(Shadow, Coach\)/);
-    expect(words.Record).toMatch(/Tue They agreed: bank GEV \u221283/);
-    if (words.Analysis) expect(words.Analysis).toMatch(/They agreed, Tuesday \u221283/);
+    expect(words.Now).toMatch(/Tuesday is yours 132 to 92\. The call on GEV cost 87\. .*Tue 2:00 Banked GEV, both agreed \(Shadow, Coach\)/);
+    expect(words.Record).toMatch(/Tue They agreed: bank GEV \u221287/);
+    if (words.Analysis) expect(words.Analysis).toMatch(/They agreed, Tuesday \u221287/);
   });
 
   it('with one who has no answer the plan goes on, and that is nobody\'s call', async () => {
@@ -68,8 +68,8 @@ describe.each(SCREENS)('on %s', (_, width) => {
     expect([lines(), has(/^Side with/)]).toEqual([[0.7, 0.7], false]);
     await runToTheClose(width, game);
     const words = await around(game, width);
-    expect(words.Now).toMatch(/Tuesday is yours 215 to 112\. Shadow .*Tue 2:00 GEV's plan went on, they did not both answer Tue 8:00/);
-    expect(words.Record).toMatch(/Tue They did not both answer, so GEV's plan went on \+83/);
+    expect(words.Now).toMatch(/Tuesday is yours 219 to 92\. Shadow .*Tue 2:00 GEV's plan went on, they did not both answer Tue 8:00/);
+    expect(words.Record).toMatch(/Tue They did not both answer, so GEV's plan went on \+87/);
   });
 
   it('a trade of two places that the bell was faster than puts the stock down, and nobody speaks of homework', () => {
@@ -98,7 +98,7 @@ describe.each(SCREENS)('on %s', (_, width) => {
     if (width === PHONE) press('Close the Huddle');
     const words = await around(game, width);
     expect(words.Match).toMatch(/GEV, your Star, No price yet/);
-    expect(words.Lineup).toMatch(/GEV, Star, No price yet, \+141 if it works, \u221258 if it fails/);
+    expect(words.Lineup).toMatch(/GEV, Star, No price yet, \+223 if it works, \u2212101 if it fails/);
     expect(words.Now).toMatch(/See the plan for GEV, No price .*It has no price yet\./);
     expect(words.Chart).toMatch(/GE Vernova (Fits|In) your direction \$598\.00 Close/); // the last close, and no move
     act(() => game.act.play()); // it runs on to 2:00 PM and past it, whoever is silent

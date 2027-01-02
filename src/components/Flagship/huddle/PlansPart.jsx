@@ -5,13 +5,14 @@
 
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
-import { C, DIGITS_TIGHT, digits, soft, tint, type, wash } from '../gameStyle';
-import { Button, Choices } from '../parts/Buttons';
+import { C, DIGITS_TIGHT, ONE_LINE, digits, soft, tint, type, wash } from '../gameStyle';
+import { Button, Choices, Link } from '../parts/Buttons';
 import { DirectionMark, Tile } from '../parts/Direction';
 import { Figure } from '../parts/Figure';
 import OurPlay from '../parts/OurPlay';
 import { Boldness, PlanLine, StylePicker } from '../parts/PlanParts';
 import { endsLabel } from '../model/planModel';
+import { commas } from '../words';
 import { sevenModel } from '../model/sevenModel';
 
 const H2 = { margin: 0, ...type(16, 21, 700, -0.01) };
@@ -33,12 +34,12 @@ const Totals = ({ totals }) => (
 );
 
 function PlanRow({ row, onSee }) {
-  const { symbol, place, times, plan, done, made, out, text } = row;
+  const { symbol, place, times, plan, pattern, done, made, out, text } = row;
   return (
-    <button type="button" onClick={onSee} aria-label={`${symbol}, ${times}, ${plan.label}: ${done ? text : endsLabel(plan)}. See the plan`}
-      style={{ display: 'grid', gridTemplateColumns: '56px minmax(0, 1fr) 15px 12px', alignItems: 'center', gap: 12, width: '100%', minHeight: 48, padding: '0 2px', border: 0, borderTop: `1px solid ${tint('white', 7)}`, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
+    <button type="button" onClick={onSee} aria-label={`${symbol}, ${times}, ${commas(plan.label, pattern)}: ${done ? text : endsLabel(plan)}. See the plan`}
+      style={{ display: 'grid', gridTemplateColumns: '56px minmax(0, 1fr) 15px 12px', alignItems: 'center', gap: 12, width: '100%', minHeight: 54, padding: '0 2px', border: 0, borderTop: `1px solid ${tint('white', 7)}`, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
       <span><span style={{ display: 'block', ...type(16, 19, 700) }}>{symbol}</span><span style={{ display: 'block', ...type(11.5, 14, 700), color: TIMES(place) }}>{times}</span></span>
-      {done ? <span style={{ ...type(14, 18, 700), color: inkFor(out ? -1 : made) }}>{text}</span> : <PlanLine plan={plan} size={12.5} height={6} gap={9} />}
+      <span style={{ minWidth: 0 }}>{done ? <span style={{ display: 'block', ...type(14, 18, 700), color: inkFor(out ? -1 : made) }}>{text}</span> : <PlanLine plan={plan} size={12.5} height={6} gap={9} />}{pattern && <span style={{ display: 'block', marginTop: 1, ...type(12, 15), color: C.ink2, ...ONE_LINE }}>{pattern}</span>}</span>
       <Boldness level={plan.bold} height={13} /><ChevronRight aria-hidden="true" size={13} strokeWidth={2.8} style={{ color: C.ink3 }} />
     </button>
   );
@@ -82,14 +83,14 @@ const Equip = ({ title, name, ink, edge, ground, onPress, children }) => (
   </button>
 );
 
-/** @param {Object} on see(symbol), every(style), play(symbol, style), order(id, value), edit('coach'|'direction'), toNow() */
+/** @param {Object} on see(symbol), every(style), every() for the coach's own plans, play(symbol, style), order(id, value), edit('coach'|'direction'), toNow() */
 export default function PlansPart({ facts, on }) {
   const { title, totals, rows, dial, argued, hint, orders, needs, next } = sevenModel(facts);
   return (
     <>
       <h2 style={{ margin: '16px 2px 0', ...type(22, 27, 800, -0.03) }}>{title}</h2>
       <Totals totals={totals} />
-      {dial && <div style={{ marginTop: 14 }}><div style={{ padding: '0 2px', ...type(14.5, 19, 600) }}>Play all seven</div><div style={{ marginTop: 7 }}><StylePicker value={dial.value} onPick={on.every} height={44} label="How bold all seven plans are" /></div>{dial.line && <div style={{ ...SMALL, margin: '6px 2px 0', fontSize: 12.5 }}>{dial.line}</div>}</div>}
+      {dial && <div style={{ marginTop: 14 }}><div style={{ padding: '0 2px', ...type(14.5, 19, 600) }}>Play all seven</div><div style={{ marginTop: 7 }}><StylePicker value={dial.value} onPick={on.every} height={44} label="How bold all seven plans are" /></div><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 18, margin: '6px 2px 0', ...SMALL, fontSize: 12.5 }}><span>{dial.line}</span>{dial.back && <Link size={12.5} onPress={() => on.every()} style={{ marginRight: -10 }}>{dial.back}</Link>}</div></div>}
       {argued && <div style={{ marginTop: 14 }}><div style={{ padding: '0 2px', ...SMALL }}>{argued.text}</div><Button kind="ghost" onPress={on.toNow} style={{ marginTop: 8, borderColor: tint('gold', 60) }}>{argued.button}</Button></div>}
       {hint && (
         <div style={{ marginTop: 14, padding: '11px 10px 10px', borderRadius: 18, border: `1.5px solid ${soft(C.you, 34)}`, background: `linear-gradient(140deg, ${wash('purple', 20)} 0%, ${C.panel} 70%)` }}>

@@ -12,8 +12,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { TRUTHS, holdUp } from '../__fixtures__/truths.js';
 import { money, percent } from '../words';
 
-/** Ten weeks that meet every case between them: the best of two hundred. */
-const WEEKS = [216, 226, 247, 279, 285, 293, 306, 331, 349, 363];
+/** Ten weeks that meet every case between them: the best of 140. */
+const WEEKS = [244, 263, 266, 267, 279, 282, 296, 306, 330, 337];
 vi.setConfig({ testTimeout: 60_000 }); // everything said about forty stocks at hundreds of stops: some seconds, and more on a busy machine
 let found;
 beforeAll(() => { found = holdUp(WEEKS); }, 120_000);

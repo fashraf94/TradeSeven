@@ -7,20 +7,21 @@
 // about all forty stocks is looked at with every line of the table.
 
 import { vi } from 'vitest';
-import { CHECK, STARS } from '../../../flagship/rules.js';
+import { PATTERNS, PATTERN_IDS } from '../../../flagship/patterns.js';
+import { CHECK, STARS, STYLES, TURN } from '../../../flagship/rules.js';
 import { factsOf } from '../../../flagship/sample/facts.js';
 import { createSampleGame } from '../../../flagship/sample/sampleGame.js';
-import { SLATE } from '../../../flagship/sample/slate.js';
+import { MARKET, SLATE, fundOf } from '../../../flagship/sample/slate.js';
 import { dice, playAtRandom } from '../../../flagship/__fixtures__/weeks.js';
 import { START, TABS, uiReducer } from '../uiState';
-import { BOMBS, BUSTS, dayName, percent, placeName, signed } from '../words';
+import { BOMBS, BUSTS, dayName, money, percent, placeName, signed } from '../words';
 import { aboutModel } from '../model/aboutModel';
 import { analysisModel } from '../model/analysisModel';
 import { bombModel, levelList } from '../model/bombModel';
 import { levelsModel } from '../model/chartModel';
 import { draftModel } from '../model/draftModel';
 import { draftTalk } from '../model/draftTalkModel';
-import { faceLabel, noPrice } from '../model/faceModel';
+import { faceLabel, noPrice, underFuse } from '../model/faceModel';
 import { freeLine, freeModel, lately } from '../model/freeModel';
 import { groupLine, groupModel } from '../model/groupModel';
 import { canStudy, huddleLine } from '../model/huddleLine';
@@ -29,6 +30,7 @@ import { lineupModel } from '../model/lineupModel';
 import { matchModel } from '../model/matchModel';
 import { notesOn } from '../model/notesModel';
 import { pageModel } from '../model/pageModel';
+import { patternsModel } from '../model/patternModel';
 import { recordModel } from '../model/recordModel';
 import { sevenModel } from '../model/sevenModel';
 import { sheetModel } from '../model/sheetModel';
@@ -58,7 +60,7 @@ function tabsOf(facts) {
 function stockOn(facts, symbol) {
   const side = facts.sideOf(symbol), page = pageModel(facts, symbol, ui(['see', symbol])), bombs = bombModel(facts, page);
   return {
-    symbol, side, page, analysis: analysisModel(facts, page), bombs, list: levelList(bombs), levels: levelsModel(facts, page), notes: notesOn(facts, symbol),
+    symbol, side, page, analysis: analysisModel(facts, page), bombs, list: levelList(bombs), levels: levelsModel(facts, page), patterns: patternsModel(facts, page), notes: notesOn(facts, symbol),
     sheet: side === 'free' ? null : sheetModel(facts, { symbol, side, how: 'look' }, facts.day), denied: side === 'mine' ? sheetModel(facts, { symbol, side, how: 'denied' }, facts.day) : null,
     about: aboutModel(facts, ui(['go', 'free']), { symbol, side, how: 'look' }),
   };
@@ -70,7 +72,7 @@ const isLast = ({ day, days }) => day === days.length - 1;
 const ran = ({ closed, closeStep, moveOn }, symbol) => sum([1, 2].filter((k) => closed >= k).map((k) => moveOn(symbol, closed - k, closeStep)));
 /** How the score would play one of ours, and how the player's own question about the free agents would: 'bold', 'safe', or nothing. */
 const gapStyle = ({ behind, ahead }) => (behind ? 'bold' : ahead ? 'safe' : undefined), askedStyle = (facts) => ({ up: 'bold', safe: 'safe' })[facts.canSign ? facts.answer().asks : ''];
-/** Two of ours that would play bolder or safer, on Free agents and in the Huddle, without the ones that do already. */
+/** Up to two of ours that would play bolder or safer, on Free agents and in the Huddle, without the ones that do already. */
 const offersOf = ({ free, seven }) => [...free.ours, ...(seven.hint?.ours ?? [])].filter((o) => !o.on);
 /** The day's plan of one of our Stars, as long as it runs. */
 const starRuns = (facts, symbol) => { const { day, step, closeStep, started, lineup, stockDay } = facts, place = lineup(day).indexOf(symbol); return place >= 0 && place < STARS && (!started || (step < closeStep && !stockDay(symbol, day, step, place).end)); };
@@ -78,6 +80,14 @@ const inDraft = (run) => ({ facts, draft }, wrong) => (draft ? run(facts, draft,
 const inWeek = (run) => (stop, wrong) => (stop.tabs ? run(stop, wrong) : 0);
 /** The same for every stock on one of the sides. */
 const forStocks = (sides, run) => inWeek((stop, wrong) => sum(stop.stocks.filter((s) => sides.includes(s.side)).map((s) => Number(run(s, stop, (what) => wrong(`${s.symbol}: ${what}`)) ?? 1))));
+
+/** The price that a sentence about a line of the chart names. */
+const priceIn = (text) => Number(text.match(/\$([\d,]+\.\d\d)/)?.[1].replace(/,/g, ''));
+const CENT = 0.0101; // what rounding to whole cents can add
+/** The patterns on a stock's chart that belong to one kind of plan, or all of them. */
+const onChart = (chart, style) => chart.there.filter((id) => !style || PATTERNS[id].style === style);
+/** The prices of a chart's lines that lie between two prices: those that can hold a price up, or those that can stop one. */
+const linesIn = ({ lines }, can, from, to) => lines.filter(({ id, price }) => (id.startsWith('average') || (can === 'hold') === !id.startsWith('high')) && price >= from && price < to).map(({ price }) => price);
 
 /**
  * Every truth by its name: how often its case has to come up at least, and what looks for it. It calls wrong() for a
@@ -99,7 +109,7 @@ export const TRUTHS = {
       if (bank && bank.text !== (why === 'bank' ? `Plan banked ${paid}` : 'Bank price')) wrong(`${symbol}: ${bank.text}`);
       if (out.text !== (why === 'out' ? `Plan got out ${paid}` : 'Get-out price') || out.points !== (why === 'out' ? paid : '')) wrong(`${symbol}: ${out.text} ${out.points}`);
       if (bombs.levels.some((l) => l.tag.startsWith('the plan') && l.tag !== (why === 'bank' ? 'the plan banked here' : 0))) wrong(`${symbol}: ${bombs.levels.map((l) => l.tag)}`);
-      if (!bombs.story.includes({ bank: `so the plan banked ${paid}.`, out: 'so the plan got out.', call: reached ? 'It had reached its price.' : 'before the plan did.' }[why] ?? `It ran to the close and made ${paid}.`)) wrong(`${symbol}: ${bombs.story}`);
+      if (!bombs.story.includes({ bank: `so the plan banked ${paid}.`, out: 'so the plan got out.', watch: `${day.end?.by} turned down, so the plan left at ${money(day.end?.price)} with ${paid}.`, call: reached ? 'It had reached its price.' : 'before the plan did.' }[why] ?? `It ran to the close and made ${paid}.`)) wrong(`${symbol}: ${bombs.story}`);
       if (!tabs.seven.rows[place].text.endsWith(paid) || !tabs.lineup.cards[place].note.startsWith(paid)) wrong(`${symbol}: ${tabs.seven.rows[place].text}, ${tabs.lineup.cards[place].note}`);
       return 1;
     }));
@@ -111,22 +121,24 @@ export const TRUTHS = {
     const shown = [page.plan, analysis.plan, analysis.say, analysis.empty.title, analysis.empty.line, levels.levels, levels.note, levels.empty], says = [null, null, null, title, line, null, 'it leaves', { title, line }];
     if (JSON.stringify(shown) !== JSON.stringify(says) || page.actions.length || analysis.shadow.canStudy || tabs.record.study?.symbol === symbol) wrong(JSON.stringify([shown, page.actions, analysis.shadow.canStudy, tabs.record.study]));
   })],
-  'an offer is about a plan that still runs, and the stock\'s own page says the same about it: who would, and what it then pays': [350, inWeek(({ facts, tabs, stocks }, wrong) => {
+  'an offer is about a plan that still runs and rests on a pattern of its chart, and the stock\'s own page says the same about it: who would, and what it then pays': [150, inWeek(({ facts, tabs, stocks }, wrong) => {
     const offers = offersOf(tabs);
     for (const { symbol, by, to, ...offer } of offers) {
       const { page, analysis } = stocks.find((s) => s.symbol === symbol), today = facts.joinDay === facts.day && facts.started ? page.today : null, cards = analysis.say?.cards ?? [], then = cards.find((c) => c.id === to), now = cards.find((c) => c.on);
       if (today?.end) wrong(`${symbol} can play ${to}, and it has ended`);
       if (facts.phase === 'check' && facts.check(facts.day).symbol === symbol) wrong(`${symbol} can play ${to} while they argue about it`);
       if (analysis.say?.hint && !then[by]) wrong(`${by} would play ${symbol} ${to}: ${analysis.say.hint}`);
+      if (!offer.pattern || then?.pattern !== offer.pattern || !facts.chartOn(symbol, facts.joinDay).there.some((id) => PATTERNS[id].name === offer.pattern && PATTERNS[id].style === to)) wrong(`${symbol} ${to} on ${offer.pattern || 'nothing'}, and its page says ${then?.pattern}`);
       const numbers = [offer.winWas, offer.loseWas, offer.win, offer.lose].join(' '), shown = [now?.win, now?.lose, then?.win, then?.lose].join(' ');
       if (numbers !== shown) wrong(`${symbol} ${to}: ${numbers}, and its page ${shown}`);
     }
     return offers.length;
   })],
-  'what they would change is as many as the Huddle then offers, and it says why when that is none': [150, inWeek(({ tabs: { seven: { hint } } }, wrong) => {
+  'what they would change is as many as the Huddle then offers, and it says who would, or why nobody would': [150, inWeek(({ facts, tabs: { seven: { hint, rows } } }, wrong) => {
     if (!hint) return 0;
-    const many = { one: 1, two: 2 }[hint.text.match(/(one|two)(?: safer)?\.$/)?.[1]] ?? 0;
-    if (hint.ours.length !== many || (!many && !/They would not go bolder on any of ours\.$|They would not play any of ours safer\.$|Every plan still on plays (?:bold|safe) already\.$|Our plans are done for the week\.$/.test(hint.text))) wrong(`${hint.text} ${hint.ours.length}`);
+    const style = gapStyle(facts), { ours, text } = hint, running = rows.filter((r) => !r.done).map((r) => r.symbol), left = running.length || isLast(facts) ? running : facts.lineup(facts.day + 1), others = left.filter((s) => facts.styleAt(s) !== style), shown = others.filter((s) => facts.patternOn(s, style, facts.joinDay));
+    const who = ours.length === 1 ? { shadow: 'Shadow', coach: 'Coach' }[ours[0].by] : 'They', many = ['', 'one', 'two'][ours.length], none = !left.length ? 'Our plans are done for the week.' : !others.length ? `Every plan still on plays ${style} already.` : shown.length ? (style === 'bold' ? 'They would not go bolder on any of ours.' : 'They would not play any of ours safer.') : `None of ${others.length < left.length ? 'the others' : 'ours'} has a ${style} pattern today.`;
+    if (!text.endsWith(`. ${!many ? none : style === 'bold' ? `${who} would go bolder on ${many}.` : `${who} would play ${many} safer.`}`)) wrong(`${text} ${ours.map((o) => o.symbol)}`);
     return 1;
   })],
   'nobody offers to play ours one way while the player asks the free agents for the other': [5, inWeek(({ facts, tabs }, wrong) => {
@@ -168,6 +180,94 @@ export const TRUTHS = {
     return done.length;
   })],
 
+  // why a plan is the way it is
+  'a plan rests on a pattern of its own kind that is on the chart of its morning, or says that there is none': [4000, forStocks(['mine', 'free'], ({ symbol, page, analysis: { why, replay } }, { facts }, wrong) => {
+    const chart = facts.chartOn(symbol, page.planDay);
+    if (!why) return 0;
+    if (!chart) { if (why.pattern || replay || why.none.title !== 'Nobody has read its chart yet' || why.none.others || why.also) wrong(`a chart nobody can read: ${JSON.stringify([why.pattern, why.none, why.also])}`); return 0; }
+    const own = onChart(chart, page.plan.style), names = onChart(chart).map((id) => PATTERNS[id].name), { pattern, none, also } = why, others = names.filter((name) => name !== pattern?.name), told = pattern ? also : none.others;
+    if (pattern ? !own.includes(pattern.id) || none || replay?.state !== 'found' : own.length || !none || replay) wrong(`${page.plan.style}, ${onChart(chart)}: ${JSON.stringify([pattern, none, replay?.state])}`);
+    if (!others.every((name) => told.includes(name)) || (!others.length && told)) wrong(`${others}: ${told}`);
+    return !!pattern;
+  })],
+  'a plan gets out where its reason says: just under a line, or at its usual distance because that line is too far or too close': [5000, forStocks(['mine', 'free'], ({ symbol, page: { plan, planDay }, analysis: { why } }, { facts }, wrong) => {
+    if (!why) return 0;
+    const { start, out } = plan.prices, { style } = plan, day = (start * facts.stock(symbol).normalDayPct) / 100, usual = start - STYLES[style].out * day, chart = facts.chartOn(symbol, planDay), { line } = why.out, at = priceIn(line);
+    const holds = !chart ? line === 'It gets its usual room.' && Math.abs(out - usual) < CENT : /^Just under /.test(line) ? at >= out - CENT && at - out <= 0.1 * day + 2 * CENT && start - out >= STYLES[style].from * day - CENT && start - out <= Math.max(STYLES[style].to, STYLES[style].out) * day + CENT
+      : /is too far down/.test(line) ? at < out + CENT && Math.abs(out - usual) < CENT
+        : /is (?:so|too) close/.test(line) ? at > out && at < start && Math.abs(out - usual) < CENT && !linesIn(chart, 'hold', 0, out).length
+          : /^No line/.test(line) && !linesIn(chart, 'hold', 0, start).length;
+    if (!holds) wrong(`${style} from ${start}, out at ${out}: ${line}`);
+  })],
+  'and banks where its reason says: before a line in its way, past one, or with nothing in its way': [5000, forStocks(['mine', 'free'], ({ symbol, page: { plan, planDay, live }, analysis: { why } }, { facts }, wrong) => {
+    if (!why) return 0;
+    const { start, bank } = plan.prices, { style } = plan, day = (start * facts.stock(symbol).normalDayPct) / 100, usual = start + STYLES[style].bank * day, chart = facts.chartOn(symbol, planDay), { line } = why.bank, at = priceIn(line), raised = !!live?.aims.raised;
+    const holds = /^We raised it/.test(line) ? raised : !chart ? /^It goes for [^.]*\.$/.test(line) && Math.abs(bank - usual) < CENT
+      : /^Nothing is in its way/.test(line) ? Math.abs(bank - usual) < CENT && !linesIn(chart, 'stop', start + 0.25 * day, usual).length
+        : /is in its way, so it banks before that/.test(line) ? at >= bank - CENT && at < usual && Math.abs(bank - start - STYLES[style].near * day) < CENT
+          : /First it has to get past /.test(line) && at > start && at < bank && Math.abs(bank - usual) < CENT;
+    if (!holds || raised !== /^We raised it/.test(line)) wrong(`${style} from ${start}, banks at ${bank}: ${line}`);
+  })],
+  'how often a stock went as far lately is counted on its own last twenty days': [5000, forStocks(['mine', 'free'], ({ symbol, page: { plan, planDay }, analysis: { why } }, { facts }, wrong) => {
+    const chart = facts.chartOn(symbol, planDay);
+    if (!why) return 0;
+    if (!chart) { if (why.out.seen || why.bank.seen) wrong(`${why.out.seen} ${why.bank.seen}`); return 0; }
+    const { start, bank, out } = plan.prices, { days } = chart, last = days.slice(-20).map((d, k) => ({ ...d, was: days[days.length - 21 + k].close })), near = CENT / start;
+    const between = (text, far) => { const said = Number((text.match(/on (\d+|none) of its last 20 days\.$/)?.[1] ?? 'x').replace('none', '0')), [least, most] = [near, -near].map((more) => last.filter((d) => far(d, more)).length); return said >= least && said <= most; };
+    if (!between(why.out.seen, (d, more) => 1 - d.low / d.was >= 1 - out / start + more)) wrong(`out at ${out}: ${why.out.seen}`);
+    if (bank === null ? why.bank.seen : !between(why.bank.seen, (d, more) => d.high / d.was - 1 >= bank / start - 1 + more)) wrong(`bank at ${bank}: ${why.bank.seen}`);
+  })],
+  'only a safe plan watches SPY and the fund of its sector, and it says which of them it left for': [1500, forStocks(['mine', 'free'], ({ symbol, page: { plan, planDay, live }, analysis: { why } }, { facts }, wrong) => {
+    if (!why) return 0;
+    if (!why.watch || plan.style !== 'safe') { if (why.watch || plan.style === 'safe') wrong(`${plan.style}: ${JSON.stringify(why.watch)}`); return 0; }
+    const { line, funds } = why.watch, left = live?.end?.why === 'watch' ? live.end.by : null, known = planDay <= facts.closed;
+    if (String(funds.map((f) => f.symbol)) !== String([MARKET, fundOf(symbol)])) wrong(`${funds.map((f) => f.symbol)}`);
+    if (left ? !line.startsWith(`${left} turned down, so the plan left at `) : line !== `It leaves as soon as one of them falls ${TURN} of a normal day.`) wrong(`${left}: ${line}`);
+    for (const { symbol: fund, leaves, turned } of funds) {
+      const close = facts.startOn(fund, planDay), at = priceIn(leaves);
+      if (known ? !(at < close && at > close * 0.97) : leaves) wrong(`${fund} closed at ${close}, ${leaves}`);
+      if (turned !== (left === fund || facts.turned(symbol, planDay) === fund) || (known && leaves.startsWith('left') !== turned)) wrong(`${fund} ${turned}: ${leaves}, it left for ${left}`);
+    }
+  })],
+  'what a plan rests on reads the same wherever it stands': [450, inWeek(({ facts, tabs: { seven, free, match }, stocks }, wrong) => {
+    const nameOn = (symbol) => stocks.find((s) => s.symbol === symbol).analysis.why?.pattern?.name ?? null, planned = facts.phase === 'after' ? facts.day + 1 : facts.day, none = (symbol, words) => (facts.chartOn(symbol, planned) ? words : ''); // a chart nobody can read has no words
+    for (const { symbol, plan, pattern } of seven.rows) if (pattern !== (nameOn(symbol) ?? none(symbol, `No ${plan.label.toLowerCase()} pattern`)) && !(facts.signed?.drop === symbol)) wrong(`${symbol} on ${planned}, the seven: ${pattern}, its page: ${nameOn(symbol)}`);
+    if (free.card?.rests && free.card.rests.name !== (nameOn(free.card.symbol) ?? none(free.card.symbol, `No ${free.card.plan.label.toLowerCase()} pattern today`))) wrong(`${free.card.symbol} on its card: ${free.card.rests.name}, its page: ${nameOn(free.card.symbol)}`);
+    if (!facts.started) for (const { mine } of match.rows) if (nameOn(mine.symbol) && underFuse(facts, mine).text !== nameOn(mine.symbol)) wrong(`${mine.symbol} in the match: ${underFuse(facts, mine).text}, its page: ${nameOn(mine.symbol)}`);
+    for (const { symbol, page: { plan, planDay }, analysis: { say, why } } of stocks) {
+      for (const card of say?.cards ?? []) if (card.on && plan.style === card.id && why && planDay === (say.day ?? planDay) && card.pattern !== (why.pattern?.name ?? none(symbol, 'No pattern today'))) wrong(`${symbol}, its card ${card.id}: ${card.pattern}, and ${why.pattern?.name}`);
+    }
+    return 1;
+  })],
+  'the eight patterns stand beside the chart once each, the ones on it first and the plan\'s own before them': [15000, forStocks(['mine', 'free', 'rival', 'taken'], ({ symbol, page: { plan, planDay }, patterns: { on, off, found }, analysis: { why } }, { facts }, wrong) => {
+    const chart = facts.chartOn(symbol, planDay);
+    if (!chart) { if (on || off || found !== 'not read yet') wrong(`${found}, and nobody can read its chart`); return 0; }
+    const ids = [...on, ...off].map((row) => row.id);
+    if (String(on.map((row) => row.id).sort()) !== String(onChart(chart).sort()) || String(ids.slice().sort()) !== String(PATTERN_IDS.slice().sort())) wrong(`${onChart(chart)}: ${on.map((r) => r.id)} and ${off.map((r) => r.id)}`);
+    if (found !== (on.length ? `${on.length} today` : 'none today') || [...on, ...off].some((row) => row.there !== on.includes(row) || row.there !== /^(\d) of \1$/.test(row.steps))) wrong(`${found}: ${[...on, ...off].map((r) => r.steps)}`);
+    const rests = [...on, ...off].filter((row) => row.rests).map((row) => row.name);
+    if (why && (String(rests) !== String(why.pattern ? [why.pattern.name] : []) || (rests.length && on[0].name !== rests[0]))) wrong(`${plan?.style} on ${why.pattern?.name}: ${rests}`);
+  })],
+  'a chart knows no day that has not closed, and the replay of a plan ends on the plan\'s own prices': [4000, forStocks(['mine', 'free', 'rival', 'taken'], ({ symbol, page: { plan, planDay, live }, analysis: { replay } }, { facts }, wrong) => {
+    const chart = facts.chartOn(symbol, planDay);
+    if (!chart) { if (replay) wrong('a replay, and nobody can read its chart'); return 0; }
+    const { days, spy, fund } = chart, closes = facts.startOn(symbol, Math.min(planDay, facts.closed)), ends = [days, spy.days, fund.days].map((list) => list[list.length - 1].date);
+    if (Math.abs(days[days.length - 1].close - closes) > 0.006 || new Set(ends).size > 1) wrong(`${days[days.length - 1].close} on ${ends}, and it closed at ${closes}`);
+    if (!replay) return 0;
+    const { target, stop } = replay.levels;
+    if (replay.candles.days.length !== 60 || replay.candles.days[59].date !== ends[0] || stop.text !== plan.out || (!live?.aims.raised && target.text !== plan.bank)) wrong(`${target.text} and ${stop.text}, the plan ${plan.bank} and ${plan.out}`);
+  })],
+  'the Record by pattern counts every plan that is over once, with the points it made': [300, inWeek(({ facts, tabs: { record: { plans, patterns } } }, wrong) => {
+    if (!plans) { if (patterns.length) wrong(`${patterns.length} patterns and no plans`); return 0; }
+    const all = patterns.flatMap((p) => p.plans), made = sum(patterns.map((p) => p.made)), count = sum(plans.map((p) => p.count));
+    if (all.length !== count || new Set(all.map((p) => p.key)).size !== count || made !== sum(all.map(({ symbol, planDay }) => facts.stockDay(symbol, planDay, planDay === facts.day ? facts.step : facts.closeStep, facts.lineup(planDay).indexOf(symbol)).points))) wrong(`${count} plans and ${all.length}, ${made} points`);
+    for (const { id, name, line, plans: rows, points } of patterns) {
+      if (sum(line.split(', ').map((text) => Number(text.split(' ')[0]))) !== rows.length || points !== signed(sum(rows.map((r) => Number(r.points.replace('\u2212', '-')))))) wrong(`${name}: ${line}, ${points}, ${rows.map((r) => r.points)}`);
+      for (const { symbol, planDay, pattern } of rows) if (id === 'none' ? pattern !== null : !facts.chartOn(symbol, planDay).patterns[id].there) wrong(`${symbol} on day ${planDay} as ${name}`);
+    }
+    return 1;
+  })],
+
   // the days
   'after the last bell nobody talks about a tomorrow': [100, inWeek(({ facts, texts }, wrong) => {
     if (!isLast(facts) || !facts.started) return 0;
@@ -196,7 +296,7 @@ export const TRUTHS = {
     return keeps || !!other;
   })],
   'the words over the story of a day say what it is about': [15000, forStocks(['mine', 'rival', 'taken', 'free'], ({ bombs: { about, story } }, _, wrong) => {
-    const is = /^(?:A|Nobody has worked out a) normal day for /.test(story) ? 'Its normal day' : /^(?:Needs |It runs to |It has passed |It has fallen |It reached \$[\d.,]+, its bank price)/.test(story) ? 'What has to happen' : 'What happened';
+    const is = /^(?:A|Nobody has worked out a) normal day for /.test(story) ? 'Its normal day' : /^(?:Needs |It runs to |It has passed |It has fallen |\w+ has turned down, so the plan leaves |It reached \$[\d.,]+, its bank price)/.test(story) ? 'What has to happen' : 'What happened';
     if (about !== is) wrong(`${about}: ${story}`);
   })],
 
@@ -344,7 +444,7 @@ export const TRUTHS = {
     }
     return facts.orders.check !== 'ask' && checks.some(({ d }) => calls[d] && calls[d].by !== 'order');
   })],
-  'the log tells of a price the player waited for, at the close that came beyond it': [45, inWeek(({ facts }, wrong) => {
+  'the log tells of a price the player waited for, at the close that came beyond it': [40, inWeek(({ facts }, wrong) => {
     const log = teamLog(facts, 99), asked = Object.keys(facts.state.watching).filter((s) => facts.state.watching[s]);
     const told = asked.map((symbol) => ({ symbol, came: facts.cameTo(symbol), line: log.find((x) => x.text.startsWith(`${symbol} closed `)) }));
     for (const { symbol, came, line } of told) if ((came?.at ?? null) !== (line?.at ?? null)) wrong(`${symbol}: ${line?.text}`);

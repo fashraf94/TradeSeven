@@ -1,8 +1,9 @@
 // src/components/Flagship/page/AnalysisView.jsx
 //
 // A STOCK'S PAGE, ANALYSIS: the plan is the page. Its prices and points stand
-// first, then how bold the player wants it, then the two agents who wrote it,
-// the player's own words, and the proof to open when they want to know more.
+// first, then how bold the player wants it, then the pattern it rests on with a
+// reason for each price, the two agents who wrote it, the player's own words,
+// and the proof to open when they want to know more.
 
 import React from 'react';
 import { Check, ChevronRight, Lightbulb, Plus, X } from 'lucide-react';
@@ -13,6 +14,7 @@ import { Figure } from '../parts/Figure';
 import { Boldness, EmptyPlan, PlanBar } from '../parts/PlanParts';
 import Voice, { Heading } from '../parts/Voice';
 import { analysisModel } from '../model/analysisModel';
+import WhyPart from './WhyPart';
 
 const INKS = { up: C.up, down: C.down, ink: C.ink, teal: C.teal, gold: C.gold, rival: C.rival, you: C.you, quiet: C.ink2 };
 
@@ -59,16 +61,17 @@ function Plan({ plan }) {
 /** What a card costs or pays. Where that end can no longer come it says what happens instead, in smaller words. */
 const Pays = ({ word, ink, children }) => <span style={word ? { ...type(10.5, 17, 600, -0.01), fontFamily: FONT, color: C.ink2, whiteSpace: 'nowrap' } : { color: ink }}>{children}</span>;
 
-/** How bold: three cards with what each pays and costs. An agent stands on the one it would play. */
+/** How bold: three cards with the pattern each would rest on, and what it pays and costs. An agent stands on the one it would play. */
 function YourSay({ say, coach, onStyle }) {
   return (
     <section aria-label="Your say" style={{ marginTop: 16 }}>
       <Heading ink={C.you} side={say.hint}>Your say</Heading>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 12 }}>
-        {say.cards.map(({ id, name, win, lose, atOnce, ends, on, shadow, coach: gold }) => (
-          <button key={id} type="button" onClick={() => onStyle(id)} aria-pressed={on} aria-label={`${name}: ${ends}${shadow && gold ? '. Both agents say this one' : shadow ? '. Shadow says this one' : gold ? '. Coach says this one' : ''}`}
-            style={{ position: 'relative', minWidth: 0, height: 64, padding: '0 10px', borderRadius: 12, border: `1.5px solid ${on ? C.you : tint('white', 12)}`, background: on ? soft(C.you, 13) : tint('white', 3), color: on ? C.ink : C.ink2, textAlign: 'left', cursor: 'pointer', transition: glide('border-color, background', 0.2) }}>
+        {say.cards.map(({ id, name, pattern, found, win, lose, atOnce, ends, on, shadow, coach: gold }) => (
+          <button key={id} type="button" onClick={() => onStyle(id)} aria-pressed={on} aria-label={`${name}${pattern && `, ${pattern}`}: ${ends}${shadow && gold ? '. Both agents say this one' : shadow ? '. Shadow says this one' : gold ? '. Coach says this one' : ''}`}
+            style={{ position: 'relative', minWidth: 0, height: pattern ? 88 : 64, padding: '0 10px', borderRadius: 12, border: `1.5px solid ${on ? C.you : tint('white', 12)}`, background: on ? soft(C.you, 13) : tint('white', 3), color: on ? C.ink : C.ink2, textAlign: 'left', cursor: 'pointer', transition: glide('border-color, background', 0.2) }}>
             <span style={{ display: 'flex', alignItems: 'center', height: 24 }}><span style={type(14, 18, 700, -0.01)}>{name}</span></span>
+            {pattern && <span style={{ display: 'flex', alignItems: 'center', height: 27, ...type(fits(11.5), 13, 600, -0.01), color: found ? (on ? C.ink : C.ink2) : C.ink3 }}>{pattern}</span>}
             <span style={{ position: 'absolute', right: 1, top: -15, display: 'flex', alignItems: 'center' }}>{shadow && <Figure size={34} style={{ marginRight: gold ? -8 : 0 }} />}{gold && <Figure coach={coach} size={31} />}</span>
             <span style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3, ...digits(13, 17, 700, -0.03) }}><Pays word={atOnce === 'bank'} ink={C.out}>{lose}</Pays><Pays word={atOnce === 'out'} ink={C.bank}>{win}</Pays></span>
           </button>
@@ -179,14 +182,15 @@ function IntoIdeas({ idea, onCarry }) {
   );
 }
 
-/** @param {Object} on what the player can do here: style, study, keepNote, carry, open */
-export default function AnalysisView({ facts, page, opened, on, more }) {
-  const { symbol, status } = page, model = analysisModel(facts, page), { plan, say, empty, theirs, shadow, coach, note, asks, idea } = model, archetype = facts.coach.id;
+/** @param {Object} on what the player can do here: style, study, keepNote, carry, open, view */
+export default function AnalysisView({ facts, page, opened, calm = false, on, more }) {
+  const { symbol, status, name, planDay } = page, model = analysisModel(facts, page), { plan, why, replay, say, empty, theirs, shadow, coach, note, asks, idea } = model, archetype = facts.coach.id;
   return (
     <div style={{ padding: '15px 16px 26px' }}>
       <Status status={status} />
       {plan && <Plan plan={plan} />}
       {say && <YourSay say={say} coach={archetype} onStyle={(style) => on.style(symbol, style)} />}
+      {why && <WhyPart why={why} replay={replay} bold={plan.bold} symbol={symbol} name={name} planDay={planDay} calm={calm} onAll={() => on.view('chart')} />}
       {empty && <NoPlan empty={empty} />}
       {theirs && <TheirPlan theirs={theirs} />}
       <Voice who="shadow" title={`Shadow \u00b7 why now`} side={shadow.from} verdict={shadow.verdict} words={shadow.words}>

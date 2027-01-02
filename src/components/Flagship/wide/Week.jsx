@@ -55,7 +55,7 @@ export default function Week({ facts, act, ui, go, calm, roomy, onEdit, onPage, 
           <div ref={scroller} {...asPart(ui.tab)} data-scroll="bar" style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', outlineOffset: -2, ...(page && AWAY) }}>
             <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', minHeight: '100%', maxWidth: PAGE, margin: '0 auto' }}>{tab()}</div>
           </div>
-          {page && <Page facts={facts} ui={ui} on={onPage} roomy={roomy} more={more} />}
+          {page && <Page facts={facts} ui={ui} on={onPage} roomy={roomy} calm={calm} more={more} />}
         </div>
       </main>
       <Dock topic={`${momentOf(facts)}:${part}:${whom?.symbol ?? ''}:${whom?.how ?? ''}`} side={<Choices label="The Huddle's parts" options={PARTS} value={part} onPick={go.huddleTo} height={36} size={13.5} radius={14} style={{ width: 232 }} />}>
