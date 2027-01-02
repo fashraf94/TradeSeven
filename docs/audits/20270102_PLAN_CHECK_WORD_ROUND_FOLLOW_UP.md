@@ -58,7 +58,7 @@ sentence leaves out the party that the item names. In shape six "will" may stand
 ## 4. Choices the builder made
 
 1. **"Carry" for goods in stores stands beside the sixth shape, not on the shared list of acts.** On that list it would also pass behind "said it
-   will" without asking the item. The page says to add it to the list; this is the one departure from its letter. The goods carry a name
+   will" without asking the item. The page says to add it to the list, so this departs from its letter. The goods carry a name
    ("LG washers"), so "will carry the cost of tariffs in its stores" stays refused.
 2. **Shape six is narrower than the ruling's words.** It takes any act of the list before "its orders from Whirlpool", "spend more" or "spend less
    on", and "carry … in … stores". "Lowe's said it will order fewer washers from Whirlpool" stays refused, as on `main`: the ruling's three
@@ -128,9 +128,10 @@ older row under WRITTEN LIMITS moved.
 
 Two matter most:
 
-- **Each sentence of an item is read alone.** "Lowe's will cut its orders from Whirlpool." is shown on "Lowe's said it will cut its orders from
-  Whirlpool. It later dropped the plan." `main` does the same with the acts it knows ("Halden will close its Ohio plant."), so this is the standard of
-  the rules around it, but for the six shapes it is new.
+- **Each sentence of an item is read alone, and here the page pulls two ways.** "Lowe's will cut its orders from Whirlpool." is shown now on "Lowe's
+  said it will cut its orders from Whirlpool. It later dropped the plan.", and `main` refuses it. By section 6, point 2 of the page a shape that lets
+  such a sentence by stays refused. By section 3 a shape passes when the item prints it, as the rules around it ask, and `main` shows "Halden will close
+  its Ohio plant." on the same kind of item. The builder kept the shapes. The plan thread has to rule.
 - **A fact told only in the first sentence of an article stays refused, as on `main`.** `paid.js` hands the classes an item's title and text as one
   line (`textOfThing`, then `underRule`), so a title without a full stop and the first sentence read as one sentence, and that one tells more than the
   fact. To lift it, `paid.js` has to mark where the title ends. That file is outside this page.
@@ -197,7 +198,7 @@ first one.
 | Proof | Result |
 |---|---|
 | The full suite, once, in WSL (Node 20, `TZ=UTC`, 8 workers), on `02c460a48` | Exit 1. Test Files: 1 failed, 2,224 passed, 16 skipped (2,241). Tests: 1 failed, 76,588 passed, 231 skipped (76,820) |
-| What failed, run again in WSL on `5637a7756` | Exit 0: `plainLines.guards.test.js`, 40 tests. And with it the folder and every test of `api` and `src` that reads source files from disk: exit 0, 154 files, 13,204 tests |
+| What failed, run again in WSL on `5637a7756` | Exit 0: `plainLines.guards.test.js`, 40 tests. And with it this folder, every test that names it, and every test outside `scripts/experiments` that lists a folder's files (`readdirSync`, `globSync`): exit 0, 165 files, 13,920 tests |
 | The tests of `api/_utils/planChecks` | 21 files, 4,481 tests, all pass. `sentenceClasses.test.js` has 3,109 of them, 3,049 before the mend |
 | The tests of `scripts/experiments/plan-check-sitting`, by name | 251, all pass |
 | The lint gate, on the whole tree | Clean |
